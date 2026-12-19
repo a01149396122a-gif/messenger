@@ -1,0 +1,149 @@
+/// أدوار العضو في المحادثة.
+enum ChatRole { owner, admin, member, reader }
+
+ChatRole roleFromString(String? value) {
+  switch (value) {
+    case 'owner':
+      return ChatRole.owner;
+    case 'admin':
+      return ChatRole.admin;
+    case 'reader':
+      return ChatRole.reader;
+    default:
+      return ChatRole.member;
+  }
+}
+
+String roleToArabic(ChatRole role) {
+  switch (role) {
+    case ChatRole.owner:
+      return 'مالك';
+    case ChatRole.admin:
+      return 'أدمن';
+    case ChatRole.member:
+      return 'عضو';
+    case ChatRole.reader:
+      return 'قارئ';
+  }
+}
+
+enum ChatType { direct, group }
+
+class ChatMemberInfo {
+  const ChatMemberInfo({
+    required this.userId,
+    required this.role,
+    required this.username,
+    required this.displayName,
+    this.lastReadSeq = 0,
+  });
+
+  final String userId;
+  final ChatRole role;
+  final String username;
+  final String displayName;
+
+  /// آخر رسالة العضو ده قرأها — منها بنعرف علامة "تمت القراءة".
+  final int lastReadSeq;
+
+  factory ChatMemberInfo.fromMap(Map<String, dynamic> map) => ChatMemberInfo(
+        userId: map['user_id'] as String,
+        role: roleFromString(map['role'] as String?),
+        username: (map['username'] as String?) ?? '',
+        displayName: (map['display_name'] as String?) ?? '',
+        lastReadSeq: (map['last_read_seq'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// صف من الـ view chat_list.
+class ChatSummary {
+  const ChatSummary({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.members,
+    required this.myRole,
+    required this.seq,
+    this.lastMessageText = '',
+    this.lastMessageAt,
+    this.lastSenderId,
+    this.myLastReadSeq = 0,
+    this.unreadCount = 0,
+  });
+
+  final String id;
+  final ChatType type;
+  final String title;
+  final List<ChatMemberInfo> members;
+  final ChatRole myRole;
+  final int seq;
+  final String lastMessageText;
+  final DateTime? lastMessageAt;
+  final String? lastSenderId;
+
+  /// آخر رسالة أنا قرأتها في المحادثة دي.
+  final int myLastReadSeq;
+
+  /// عدد غير المقروء — جاي محسوب من السيرفر (seq المحادثة ناقص آخر قراءة).
+  final int unreadCount;
+
+  bool get isGroup => type == ChatType.group;
+
+  bool get canWrite => myRole != ChatRole.reader;
+  bool get isAdmin => myRole == ChatRole.owner || myRole == ChatRole.admin;
+
+  List<String> get memberIds => members.map((m) => m.userId).toList();
+
+  ChatMemberInfo? memberById(String uid) {
+    for (final m in members) {
+      if (m.userId == uid) return m;
+    }
+    return null;
+  }
+
+  /// اسم العضو، ولو مش موجود نرجّع uid.
+  String nameOf(String uid) {
+    final m = memberById(uid);
+    if (m == null) return uid;
+    return m.displayName.isNotEmpty ? m.displayName : m.username;
+  }
+
+  /// عنوان المحادثة من وجهة نظر المستخدم الحالي.
+  String titleFor(String myUid) {
+    if (type == ChatType.group) {
+      return title.isEmpty ? 'مجموعة' : title;
+    }
+    for (final m in members) {
+      if (m.userId != myUid) {
+        return m.displayName.isNotEmpty ? m.displayName : m.username;
+      }
+    }
+    return title.isEmpty ? 'محادثة' : title;
+  }
+
+  factory ChatSummary.fromMap(Map<String, dynamic> map) {
+    final rawMembers = map['members'];
+    final members = <ChatMemberInfo>[];
+    if (rawMembers is List) {
+      for (final item in rawMembers) {
+        if (item is Map) {
+          members.add(ChatMemberInfo.fromMap(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+    final lastAt = map['last_message_at'];
+    return ChatSummary(
+      id: map['id'] as String,
+      type: (map['type'] as String?) == 'group' ? ChatType.group : ChatType.direct,
+      title: (map['title'] as String?) ?? '',
+      members: members,
+      myRole: roleFromString(map['my_role'] as String?),
+      seq: (map['seq'] as num?)?.toInt() ?? 0,
+      lastMessageText: (map['last_message_text'] as String?) ?? '',
+      lastMessageAt: lastAt is String ? DateTime.tryParse(lastAt)?.toLocal() : null,
+      myLastReadSeq: (map['my_last_read_seq'] as num?)?.toInt() ?? 0,
+      unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,
+      lastSenderId: map['last_sender_id'] as String?,
+    );
+  }
+}

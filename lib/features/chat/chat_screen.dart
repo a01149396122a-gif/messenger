@@ -1,0 +1,727 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../data/local_message_store.dart';
+import '../../data/models/app_user.dart';
+import '../../data/models/chat_summary.dart';
+import '../../data/models/message.dart';
+import '../../theme/app_theme.dart';
+
+/// شاشة محادثة واحدة.
+///
+/// العرض هنا مكتوب عندنا (مش مكتبة جاهزة) عشان الشكل يبقى بتاعنا بالكامل،
+/// ويبقى RTL مظبوط من غير مفاجآت. البيانات كلها من الريبو.
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({
+    super.key,
+    required this.repository,
+    required this.me,
+    required this.chat,
+  });
+
+  final ChatRepository repository;
+  final AppUser me;
+  final ChatSummary chat;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+  final LocalMessageStore _store = LocalMessageStore();
+  final Map<int, ChatMessage> _bySeq = <int, ChatMessage>{};
+  final ScrollController _scroll = ScrollController();
+  final TextEditingController _input = TextEditingController();
+
+  StreamSubscription<List<ChatMessage>>? _sub;
+  Timer? _catchUpTimer;
+  Timer? _readTimer;
+  bool _loadingOlder = false;
+  bool _hasMore = true;
+  bool _sending = false;
+  String? _error;
+
+  /// آخر محاولة إرسال فشلت: بنحتفظ بالـ id والنص، عشان لو حاول تاني
+  /// يتبعتوا بنفس الـ id والسيرفر ما يخزّنش نسخة تانية.
+  String? _pendingClientId;
+  String? _pendingText;
+
+  /// أقصى عدد رسائل بنحتفظ بيها في الذاكرة للشات المفتوح.
+  static const int _maxHeld = 300;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scroll.addListener(_onScroll);
+    _boot();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _catchUpTimer?.cancel();
+    _readTimer?.cancel();
+    _sub?.cancel();
+    _scroll.dispose();
+    _input.dispose();
+    super.dispose();
+  }
+
+  // قناة الـ realtime بتتقفل واحنا في الخلفية، وبتتفتح تاني لما نرجع
+  // (وبتجيب أي رسايل فاتت مع الفتح).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _listen();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      unawaited(_flushRead());
+      _stopListening();
+    }
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
+    final position = _scroll.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      _loadOlder();
+    }
+  }
+
+  Future<void> _boot() async {
+    // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
+    final cached = await _store.load(widget.chat.id);
+    if (!mounted) return;
+    if (cached.isNotEmpty) {
+      setState(() {
+        for (final m in cached) {
+          _bySeq[m.seq] = m;
+        }
+      });
+    }
+
+    // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
+    // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
+    _listen();
+  }
+
+  void _listen() {
+    if (_sub != null) return;
+    // التحديثات الحية للمحادثة دي بس (broadcast)، وبنبدأ من آخر seq عندنا
+    // في الكاش بدل "آخر 30" — عشان ما تبقاش فجوة بين الكاش والداتابيز
+    final cachedMax =
+        _bySeq.isEmpty ? 0 : _bySeq.keys.reduce((a, b) => a > b ? a : b);
+    _sub = widget.repository
+        .watchMessages(widget.chat.id, afterSeq: cachedMax)
+        .listen(
+      (incoming) {
+        if (!mounted) return;
+        setState(() {
+          for (final m in incoming) {
+            _bySeq[m.seq] = m;
+          }
+          _trimHeld();
+          _error = null;
+        });
+        unawaited(_store.save(widget.chat.id, _visible()));
+        _scheduleRead();
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        if (e is ChatAccessRevoked) {
+          _handleRemoved();
+          return;
+        }
+        setState(() => _error = AuthService.arabicError(e));
+      },
+    );
+    _startCatchUp();
+  }
+
+  // شبكة الأمان: لو قناة الـ realtime ماتت (نت فصل ورجع، السيرفر قطع الاتصال)
+  // مفيش إشارة بتيجي، فبنسأل الداتابيز كل 30 ثانية لو فيه جديد.
+  void _startCatchUp() {
+    _catchUpTimer?.cancel();
+    _catchUpTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_catchUp()),
+    );
+  }
+
+  void _stopCatchUp() {
+    _catchUpTimer?.cancel();
+    _catchUpTimer = null;
+  }
+
+  /// بتجيب أي رسالة أحدث من آخر seq عندنا، لحد 5 صفحات في المرة.
+  Future<void> _catchUp() async {
+    if (_bySeq.isEmpty) return;
+    for (var page = 0; page < 5; page++) {
+      final newest = _bySeq.keys.reduce((a, b) => a > b ? a : b);
+      List<ChatMessage> rows;
+      try {
+        rows = await widget.repository.loadNewer(
+          chatId: widget.chat.id,
+          afterSeq: newest,
+        );
+      } catch (_) {
+        return; // نت أو صلاحيات — نحاول في الدورة الجاية
+      }
+      if (!mounted || rows.isEmpty) return;
+      setState(() {
+        for (final m in rows) {
+          _bySeq[m.seq] = m;
+        }
+        _trimHeld();
+        _error = null;
+      });
+      if (rows.length < 50) return;
+    }
+  }
+
+  /// أحدث seq في الشات.
+  int get _latestSeq => _bySeq.isEmpty ? 0 : _bySeq.keys.reduce((a, b) => a > b ? a : b);
+
+  /// بنبلّغ السيرفر إننا قرأنا لحد آخر رسالة. مجمّعة (debounce) عشان
+  /// ما نعملش تحديث لكل رسالة بتوصل.
+  void _scheduleRead() {
+    _readTimer?.cancel();
+    _readTimer = Timer(const Duration(milliseconds: 600), () {
+      unawaited(_flushRead());
+    });
+  }
+
+  Future<void> _flushRead() async {
+    _readTimer?.cancel();
+    _readTimer = null;
+    final seq = _latestSeq;
+    if (seq <= 0 || seq <= _lastReadSent) return;
+    _lastReadSent = seq;
+    try {
+      await widget.repository.markRead(chatId: widget.chat.id, seq: seq);
+    } catch (_) {
+      // نت أو صلاحيات — نحاول تاني في المرة الجاية
+      _lastReadSent = 0;
+    }
+  }
+
+  int _lastReadSent = 0;
+
+  Future<void> _stopListening() async {
+    _stopCatchUp();
+    final current = _sub;
+    _sub = null;
+    await current?.cancel();
+  }
+
+  /// بنحتفظ بأحدث [_maxHeld] رسالة بس، عشان جلسة طويلة ما تكلّفش ذاكرة.
+  void _trimHeld() {
+    if (_bySeq.length <= _maxHeld) return;
+    final keys = _bySeq.keys.toList()..sort();
+    final drop = keys.length - _maxHeld;
+    for (var i = 0; i < drop; i++) {
+      _bySeq.remove(keys[i]);
+    }
+  }
+
+  void _handleRemoved() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('اتشلت من المجموعة دي.')),
+    );
+    Navigator.of(context).maybePop();
+  }
+
+  List<ChatMessage> _visible() {
+    final list = _bySeq.values.where((m) => !m.isDeleted).toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    return list;
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !_hasMore || _bySeq.isEmpty) return;
+    _loadingOlder = true;
+    try {
+      final oldestSeq = _bySeq.keys.reduce((a, b) => a < b ? a : b);
+      final older = await widget.repository.loadOlder(
+        chatId: widget.chat.id,
+        beforeSeq: oldestSeq,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (older.isEmpty) _hasMore = false;
+        for (final m in older) {
+          _bySeq[m.seq] = m;
+        }
+        _trimHeld();
+      });
+    } catch (_) {
+      // نتجاهل: هيحاول تاني لما يوصل لفوق
+    } finally {
+      _loadingOlder = false;
+    }
+  }
+
+  Future<void> _send() async {
+    final text = _input.text.trim();
+    if (text.isEmpty || _sending) return;
+
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+
+    final reuseId =
+        (_pendingClientId != null && _pendingText == text) ? _pendingClientId : null;
+    final clientId = reuseId ?? newClientMessageId();
+
+    setState(() => _sending = true);
+    try {
+      final sent = await widget.repository.sendMessage(
+        chatId: widget.chat.id,
+        senderId: widget.me.id,
+        text: text,
+        clientMsgId: clientId,
+      );
+      if (!mounted) return;
+      _pendingClientId = null;
+      _pendingText = null;
+      _input.clear();
+      // إظهار فوري قبل ما الـ realtime يرجع
+      if (sent != null) {
+        setState(() => _bySeq[sent.seq] = sent);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      }
+    } catch (e) {
+      // نحتفظ بالـ id عشان إعادة المحاولة تبقى نفس الرسالة
+      _pendingClientId = clientId;
+      _pendingText = text;
+      _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _editMessage(ChatMessage message) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditMessageDialog(initialText: message.content),
+    );
+
+    if (result == null || result.isEmpty || result == message.content) return;
+    try {
+      await widget.repository.editMessage(
+        chatId: widget.chat.id,
+        messageId: message.id,
+        text: result,
+      );
+      // نحدّث الشاشة فورًا بدل ما نستنى إشارة الـ realtime
+      if (mounted) {
+        setState(() {
+          _bySeq[message.seq] = message.copyWith(
+            content: result,
+            editedAt: DateTime.now(),
+          );
+        });
+      }
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  Future<void> _deleteMessage(ChatMessage message) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف الرسالة؟'),
+        content: const Text('هتتشال من عند الكل.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('احذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.repository.deleteMessage(
+        chatId: widget.chat.id,
+        messageId: message.id,
+      );
+      if (!mounted) return;
+      setState(() => _bySeq.remove(message.seq));
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  void _openMessageMenu(ChatMessage message) {
+    final mine = message.senderId == widget.me.id;
+    if (!mine && !widget.chat.isAdmin) return;
+
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (mine)
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('تعديل'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _editMessage(message);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              title: const Text('حذف'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _deleteMessage(message);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _memberAction(String action, ChatMemberInfo member) async {
+    try {
+      if (action == 'remove') {
+        await widget.repository.removeMember(chatId: widget.chat.id, uid: member.userId);
+      } else {
+        await widget.repository.setMemberRole(
+          chatId: widget.chat.id,
+          uid: member.userId,
+          role: roleFromString(action),
+        );
+      }
+      _toast('تم');
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  void _showMembers() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final members = widget.chat.members;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'الأعضاء (${members.length})',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: members.length,
+                  itemBuilder: (_, index) {
+                    final m = members[index];
+                    final canManage = widget.chat.isAdmin && m.userId != widget.me.id;
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: AppTheme.bubbleMine,
+                        child: Text(
+                          m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
+                          style: const TextStyle(color: AppTheme.textMain),
+                        ),
+                      ),
+                      title: Text(m.displayName.isEmpty ? m.username : m.displayName),
+                      subtitle: Text('@${m.username} · ${roleToArabic(m.role)}'),
+                      trailing: canManage
+                          ? PopupMenuButton<String>(
+                              onSelected: (value) => _memberAction(value, m),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem<String>(value: 'admin', child: Text('خليه أدمن')),
+                                PopupMenuItem<String>(value: 'member', child: Text('خليه عضو')),
+                                PopupMenuItem<String>(value: 'reader', child: Text('خليه قارئ')),
+                                PopupMenuItem<String>(value: 'remove', child: Text('شيله من المجموعة')),
+                              ],
+                            )
+                          : null,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  String _clock(DateTime at) {
+    final local = at.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _bubble(ChatMessage message) {
+    final mine = message.senderId == widget.me.id;
+    final showName = widget.chat.isGroup && !mine;
+
+    return Align(
+      // direction-aware: في العربي بيتقلب لوحده
+      alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+      child: GestureDetector(
+        onLongPress: () => _openMessageMenu(message),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
+          ),
+          decoration: BoxDecoration(
+            color: mine ? AppTheme.bubbleMine : AppTheme.bubbleOther,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(AppTheme.radius),
+              topRight: const Radius.circular(AppTheme.radius),
+              bottomLeft: Radius.circular(mine ? AppTheme.radius : 4),
+              bottomRight: Radius.circular(mine ? 4 : AppTheme.radius),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showName)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    widget.chat.nameOf(message.senderId),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.seed,
+                    ),
+                  ),
+                ),
+              Text(
+                message.content,
+                style: const TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (message.editedAt != null)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Text(
+                        'معدّلة',
+                        style: TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                      ),
+                    ),
+                  Text(
+                    _clock(message.createdAt),
+                    style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _composer() {
+    if (!widget.chat.canWrite) {
+      return Container(
+        width: double.infinity,
+        color: AppTheme.canvas,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: const SafeArea(
+          top: false,
+          child: Text(
+            'انت قارئ في المجموعة دي — تقدر تقرأ بس.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      color: AppTheme.canvas,
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _input,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.newline,
+                decoration: const InputDecoration(
+                  hintText: 'اكتب رسالة...',
+                  fillColor: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              width: 48,
+              child: ElevatedButton(
+                onPressed: _sending ? null : _send,
+                style: ElevatedButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  shape: const CircleBorder(),
+                  minimumSize: const Size(48, 48),
+                ),
+                child: _sending
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.send_rounded, size: 22),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = _visible();
+    final reversed = messages.reversed.toList();
+    final title = widget.chat.titleFor(widget.me.id);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+            if (widget.chat.isGroup)
+              Text(
+                '${widget.chat.members.length} أعضاء',
+                style: const TextStyle(fontSize: 12, color: Colors.white70),
+              ),
+          ],
+        ),
+        actions: [
+          if (widget.chat.isGroup)
+            IconButton(
+              tooltip: 'الأعضاء',
+              icon: const Icon(Icons.group_outlined),
+              onPressed: _showMembers,
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (_error != null)
+            Container(
+              width: double.infinity,
+              color: const Color(0xFFFFE0E0),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                _error!,
+                style: const TextStyle(fontSize: 12, color: Color(0xFF8B0000)),
+              ),
+            ),
+          Expanded(
+            child: reversed.isEmpty
+                ? const Center(
+                    child: Text(
+                      'مفيش رسايل لسه — ابدأ الكلام',
+                      style: TextStyle(color: AppTheme.textMuted),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    itemCount: reversed.length,
+                    itemBuilder: (_, index) => _bubble(reversed[index]),
+                  ),
+          ),
+          _composer(),
+        ],
+      ),
+    );
+  }
+}
+
+/// حوار تعديل الرسالة. بيملك الـ controller وبيتخلص منه مع نفسه،
+/// عشان مفيش controller بيفضل معلّق بعد ما الحوار يتقفل.
+class _EditMessageDialog extends StatefulWidget {
+  const _EditMessageDialog({required this.initialText});
+
+  final String initialText;
+
+  @override
+  State<_EditMessageDialog> createState() => _EditMessageDialogState();
+}
+
+class _EditMessageDialogState extends State<_EditMessageDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialText);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تعديل الرسالة'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 4,
+        minLines: 1,
+        decoration: const InputDecoration(hintText: 'نص الرسالة'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}

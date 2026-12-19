@@ -1,0 +1,148 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'data/auth_service.dart';
+import 'data/chat_repository.dart';
+import 'data/models/app_user.dart';
+import 'data/supabase_chat_repository.dart';
+import 'features/auth/profile_setup_screen.dart';
+import 'features/auth/sign_in_screen.dart';
+import 'features/chats/chat_list_screen.dart';
+import 'theme/app_theme.dart';
+
+class MessengerApp extends StatelessWidget {
+  const MessengerApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'رسايل',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      // RTL من أول يوم
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const AuthGate(),
+    );
+  }
+}
+
+/// بيقرر يعرض إيه: تسجيل دخول / استكمال بروفايل / قائمة المحادثات.
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  final AuthService _auth = AuthService();
+  final ChatRepository _repository = SupabaseChatRepository();
+
+  User? _user;
+  Future<AppUser?>? _profileFuture;
+  StreamSubscription<AuthState>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _user = _auth.currentUser;
+    _loadProfile();
+    _sub = _auth.authStateChanges.listen((state) {
+      if (!mounted) return;
+      setState(() {
+        _user = state.session?.user;
+        _profileFuture = null;
+      });
+      _loadProfile();
+    });
+  }
+
+  void _loadProfile() {
+    final user = _user;
+    _profileFuture = user == null ? null : _repository.getProfile(user.id);
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = _user;
+    if (user == null) {
+      return SignInScreen(auth: _auth);
+    }
+
+    return FutureBuilder<AppUser?>(
+      future: _profileFuture,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const _LoadingScreen();
+        }
+        if (snap.hasError) {
+          return _ErrorScreen(
+            message: AuthService.arabicError(snap.error!),
+            onRetry: () => setState(_loadProfile),
+          );
+        }
+        final profile = snap.data;
+        if (profile == null || !profile.onboarded) {
+          return ProfileSetupScreen(
+            repository: _repository,
+            authUser: user,
+            onCreated: () => setState(_loadProfile),
+          );
+        }
+        return ChatListScreen(
+          repository: _repository,
+          auth: _auth,
+          me: profile,
+        );
+      },
+    );
+  }
+}
+
+class _LoadingScreen extends StatelessWidget {
+  const _LoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+  }
+}
+
+class _ErrorScreen extends StatelessWidget {
+  const _ErrorScreen({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: onRetry, child: const Text('جرّب تاني')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

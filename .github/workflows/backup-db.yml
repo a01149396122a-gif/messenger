@@ -1,0 +1,64 @@
+name: backup-db
+
+# نسخة احتياطية أسبوعية من الداتابيز + نسخة يدوية وقت ما تحب.
+# الباقة المجانية في Supabase مفيهاش نسخ احتياطي، وأمر SQL غلط واحد ممكن يمسح كل حاجة.
+
+on:
+  schedule:
+    - cron: "17 3 * * 0" # كل يوم أحد 3:17 صباحًا UTC
+  workflow_dispatch:
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Postgres client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Dump public schema
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DB_URL:-}" ]; then
+            echo "::error::SUPABASE_DB_URL مش موجود في الـ secrets"
+            exit 1
+          fi
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          mkdir -p backups
+          # plain SQL عشان تقدر تفتحه وتقراه وترجّعه بـ psql
+          pg_dump "$DB_URL" \
+            --no-owner --no-privileges --clean --if-exists \
+            --schema=public \
+            -f "backups/public-$STAMP.sql"
+          gzip -9 "backups/public-$STAMP.sql"
+          ls -lh backups
+
+      - name: Dump auth schema (best effort)
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -uo pipefail
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          pg_dump "$DB_URL" \
+            --no-owner --no-privileges --clean --if-exists \
+            --schema=auth \
+            -f "backups/auth-$STAMP.sql" \
+            && gzip -9 "backups/auth-$STAMP.sql" \
+            || echo "::warning::نسخة auth ما اتعملتش (متوقع لو مفيش صلاحية) — نسخة public كفاية للاسترجاع"
+          ls -lh backups || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: backups/*.sql.gz
+          if-no-files-found: error
+          retention-days: 90

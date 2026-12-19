@@ -1,0 +1,328 @@
+// Edge Function: push
+//
+// بتنادي عليها الداتابيز نفسها (تريجر على messages) عن طريق pg_net — مش التطبيق.
+// يعني مفيش إشعار ممكن يتبعت من غير رسالة حقيقية متخزنة في الجدول.
+//
+// النشر:
+//   supabase functions deploy push --no-verify-jwt
+// الأسرار:
+//   supabase secrets set PUSH_WEBHOOK_SECRET=<نفس السر اللي في private.push_config>
+//   supabase secrets set FCM_PROJECT_ID=... FCM_CLIENT_EMAIL=... FCM_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
+//
+// ملاحظة: --no-verify-jwt مقصود، لأن pg_net مش بيبعت توكن مستخدم.
+// الحماية هنا بالسر المشترك + إن الدالة مش بتثق في أي بيانات جاية من العميل.
+//
+// مفيش أي مكتبة خارجية هنا: التوقيع بـ WebCrypto اللي جوه Deno نفسه،
+// عشان الدالة ما تقعش لو مكتبة بعيدة اتغيّرت أو وقعت.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const WEBHOOK_SECRET = Deno.env.get("PUSH_WEBHOOK_SECRET") ?? "";
+const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID") ?? "";
+const FCM_CLIENT_EMAIL = Deno.env.get("FCM_CLIENT_EMAIL") ?? "";
+const FCM_PRIVATE_KEY = (Deno.env.get("FCM_PRIVATE_KEY") ?? "").replace(/\\n/g, "\n");
+
+/// نفس الطول اللي في private.push_config (24) — لو الداتابيز قبلت سر
+/// والدالة رفضته، يبقى كل الإشعارات هتفشل من غير ما حد يفهم ليه.
+const MIN_SECRET_LENGTH = 24;
+/// رسالة أقدم من كده = الإشعار اتأخر أو اتكرر، مش هنبعت حد دلوقتي
+const STALE_AFTER_MS = 5 * 60 * 1000;
+const ACTIVE_WINDOW_MS = 30 * 1000;
+const CAP_PER_USER_PER_MINUTE = 5;
+const MAX_TOKENS = 200;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+/// سر فاضي أو placeholder = الدالة ترفض تشتغل خالص (مش تعدّي بصمت)
+function secretIsUsable(secret: string): boolean {
+  const value = secret.trim();
+  if (value.length < MIN_SECRET_LENGTH) return false;
+  if (value.startsWith("PUT_") || value === "CHANGE_ME") return false;
+  return true;
+}
+
+/// مقارنة ثابتة الزمن: بنهش الاتنين الأول، فطول السر مش بيبان من التوقيت
+async function sameSecret(given: string, expected: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [givenHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(given)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  const a = new Uint8Array(givenHash);
+  const b = new Uint8Array(expectedHash);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+// ===== توكن Google (RS256 بـ WebCrypto، من غير مكتبة JWT) =====
+
+function b64url(bytes: Uint8Array): string {
+  let raw = "";
+  for (let i = 0; i < bytes.length; i++) raw += String.fromCharCode(bytes[i]);
+  return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function pemToPkcs8(pem: string): Uint8Array {
+  const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const decoded = atob(body);
+  const out = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) out[i] = decoded.charCodeAt(i);
+  return out;
+}
+
+let signingKey: CryptoKey | null = null;
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+async function googleAccessToken(): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedToken && cachedToken.expiresAt > now + 60) return cachedToken.value;
+
+  let key = signingKey;
+  if (!key) {
+    key = await crypto.subtle.importKey(
+      "pkcs8",
+      pemToPkcs8(FCM_PRIVATE_KEY),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    signingKey = key;
+  }
+
+  const encoder = new TextEncoder();
+  const header = b64url(encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const claims = b64url(
+    encoder.encode(
+      JSON.stringify({
+        iss: FCM_CLIENT_EMAIL,
+        scope: "https://www.googleapis.com/auth/firebase.messaging",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600,
+      }),
+    ),
+  );
+  const signingInput = `${header}.${claims}`;
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    encoder.encode(signingInput),
+  );
+  const assertion = `${signingInput}.${b64url(new Uint8Array(signature))}`;
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+
+  if (!res.ok) throw new Error(`google token failed: ${res.status} ${await res.text()}`);
+  const data = await res.json();
+  cachedToken = { value: data.access_token, expiresAt: now + (data.expires_in ?? 3600) };
+  return cachedToken.value;
+}
+
+/// بيرجّع كمان هل التوكن ميت فعلًا. مهم: ما نمسحش التوكنات لما جوجل
+/// ترد 500 أو 503 — كده انقطاع عندهم يمسح كل الأجهزة.
+async function sendFcm(
+  token: string,
+  chatId: string,
+  senderId: string,
+  seq: string,
+): Promise<{ token: string; ok: boolean; dead: boolean }> {
+  const accessToken = await googleAccessToken();
+  const res = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          token,
+          // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل، فمفيش حاجة
+          // خاصة بتظهر على شاشة القفل. النص العام موجود عشان شاومي
+          // (MIUI) بتوصل الإشعار أسرع لما يكون فيه notification object،
+          // والتطبيق بيستبدله بالنص الحقيقي لو كان شغال.
+          notification: { title: "رسالة جديدة", body: "افتح التطبيق" },
+          data: {
+            type: "new_message",
+            chat_id: chatId,
+            sender_id: senderId,
+            seq: seq,
+          },
+          android: {
+            priority: "HIGH",
+            notification: {
+              // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
+              // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
+              channel_id: "messages_channel",
+              // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
+              tag: "chat_" + chatId,
+            },
+          },
+        },
+      }),
+    },
+  );
+
+  if (res.ok) return { token, ok: true, dead: false };
+
+  const detail = await res.text().catch(() => "");
+  const dead = detail.includes("UNREGISTERED") || detail.includes('"status":"NOT_FOUND"');
+  return { token, ok: false, dead };
+}
+
+// ===== حماية بسيطة في الذاكرة (أفضل مجهود) =====
+// Edge Function ممكن تبرد وترجع، فالحماية دي مش مضمونة 100% — لكنها بتمنع
+// التكرار والسبام في الحالة العادية. الضمان الحقيقي في الداتابيز (trigger واحد
+// لكل رسالة) وفي الـ relay.
+
+const seenMessages = new Map<string, number>();
+const sentPerUser = new Map<string, number[]>();
+
+function prune(now: number) {
+  for (const [id, at] of seenMessages) {
+    if (now - at > STALE_AFTER_MS) seenMessages.delete(id);
+  }
+  for (const [userId, times] of sentPerUser) {
+    const fresh = times.filter((t) => now - t < 60 * 1000);
+    if (fresh.length === 0) sentPerUser.delete(userId);
+    else sentPerUser.set(userId, fresh);
+  }
+}
+
+function userAllowed(userId: string, now: number): boolean {
+  const times = sentPerUser.get(userId) ?? [];
+  if (times.length >= CAP_PER_USER_PER_MINUTE) return false;
+  times.push(now);
+  sentPerUser.set(userId, times);
+  return true;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+
+  if (!secretIsUsable(WEBHOOK_SECRET)) {
+    return json({ error: "webhook secret missing, short or placeholder" }, 500);
+  }
+  const provided = req.headers.get("x-webhook-secret") ?? "";
+  if (!(await sameSecret(provided, WEBHOOK_SECRET))) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  if (!FCM_PROJECT_ID || !FCM_CLIENT_EMAIL || !FCM_PRIVATE_KEY) {
+    return json({ error: "FCM secrets not set" }, 500);
+  }
+
+  // 1) الرسالة جاية من التريجر، مش من عميل
+  // الـ webhook بيبعت رقم الرسالة بس — مفيش نص رسالة بيسافر على الشبكة.
+  // بنقرا الصف من الداتابيز بنفسنا بعد كده.
+  const body = await req.json().catch(() => null);
+  const messageId = body?.message_id ?? body?.record?.id;
+  if (typeof messageId !== "string" || !UUID_RE.test(messageId)) {
+    return json({ error: "message_id must be a uuid" }, 400);
+  }
+
+  const now = Date.now();
+  prune(now);
+
+  if (seenMessages.has(messageId)) {
+    return json({ sent: 0, skipped: "duplicate" });
+  }
+  seenMessages.set(messageId, now);
+
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+  // 2) نتأكد إن الرسالة فعلاً في الجدول (الحقيقة من الداتابيز نفسها)
+  const { data: message } = await admin
+    .from("messages")
+    .select("id, chat_id, sender_id, seq, deleted_at, type, created_at")
+    .eq("id", messageId)
+    .maybeSingle();
+
+  if (!message || message.deleted_at) return json({ sent: 0, skipped: "not found" });
+  if (message.type === "system") return json({ sent: 0, skipped: "system message" });
+
+  const createdAt = message.created_at ? Date.parse(message.created_at) : 0;
+  if (createdAt > 0 && now - createdAt > STALE_AFTER_MS) {
+    return json({ sent: 0, skipped: "stale" });
+  }
+
+  // 3) باقي الأعضاء، ما عدا اللي قاعد قدام الشاشة دلوقتي
+  const { data: members } = await admin
+    .from("chat_members")
+    .select("user_id, muted_until")
+    .eq("chat_id", message.chat_id)
+    .neq("user_id", message.sender_id);
+
+  // الكاتم المحادثة: مفيش إشعار ليه، لكن الرسالة عادية في الشات
+  const memberIds = (members ?? [])
+    .filter((m: { muted_until: string | null }) =>
+      !m.muted_until || Date.parse(m.muted_until) <= now
+    )
+    .map((m: { user_id: string }) => m.user_id);
+  if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
+
+  const { data: presence } = await admin
+    .from("profiles")
+    .select("id, last_seen_at")
+    .in("id", memberIds);
+
+  const cutoff = now - ACTIVE_WINDOW_MS;
+  const activeIds = new Set(
+    (presence ?? [])
+      .filter((p: { last_seen_at: string | null }) =>
+        p.last_seen_at ? Date.parse(p.last_seen_at) > cutoff : false
+      )
+      .map((p: { id: string }) => p.id),
+  );
+
+  const targets = memberIds.filter(
+    (id: string) => !activeIds.has(id) && userAllowed(id, now),
+  );
+  if (targets.length === 0) {
+    return json({ sent: 0, skipped: "everyone is active or rate-limited" });
+  }
+
+  const { data: tokens } = await admin
+    .from("device_tokens")
+    .select("token, user_id")
+    .in("user_id", targets);
+
+  // نفس الجهاز ممكن يكون متسجل بحسابين — إشعار واحد بس
+  const uniqueTokens = [...new Set((tokens ?? []).map((t: { token: string }) => t.token))];
+  if (uniqueTokens.length === 0) return json({ sent: 0 });
+
+  const results = await Promise.all(
+    uniqueTokens.slice(0, MAX_TOKENS).map((token: string) =>
+      sendFcm(token, message.chat_id, message.sender_id, String(message.seq ?? ""))
+    ),
+  );
+
+  const dead = results.filter((r) => r.dead).map((r) => r.token);
+  if (dead.length > 0) {
+    await admin.from("device_tokens").delete().in("token", dead);
+  }
+
+  return json({
+    sent: results.filter((r) => r.ok).length,
+    dead: dead.length,
+    failed: results.filter((r) => !r.ok && !r.dead).length,
+  });
+});

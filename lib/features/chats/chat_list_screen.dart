@@ -1,0 +1,543 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../data/models/app_user.dart';
+import '../../data/models/chat_summary.dart';
+import '../../data/push_service.dart';
+import '../../theme/app_theme.dart';
+import '../chat/chat_screen.dart';
+import '../profile/profile_screen.dart';
+
+class ChatListScreen extends StatefulWidget {
+  const ChatListScreen({
+    super.key,
+    required this.repository,
+    required this.auth,
+    required this.me,
+  });
+
+  final ChatRepository repository;
+  final AuthService auth;
+  final AppUser me;
+
+  @override
+  State<ChatListScreen> createState() => _ChatListScreenState();
+}
+
+class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObserver {
+  List<ChatSummary>? _chats;
+  String? _error;
+  bool _loading = true;
+  bool _busy = false;
+  Timer? _refreshTimer;
+  Timer? _presenceTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _startTimer();
+    // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
+    unawaited(PushService.instance.start(widget.me.id, widget.repository));
+    _startPresence();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    _presenceTimer?.cancel();
+    super.dispose();
+  }
+
+  // القايمة مش مشتركة في realtime (عشان ما نستهلكش اتصالات): بنحدّثها كل 20
+  // ثانية وهي مفتوحة، وأول ما التطبيق يرجع من الخلفية.
+  void _startTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _load(silent: true),
+    );
+  }
+
+  void _stopTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+  }
+
+  // بنقول للسيرفر إننا هنا كل دقيقة، عشان ما يبعتش إشعار لحد قاعد قدام الشاشة.
+  void _startPresence() {
+    _presenceTimer?.cancel();
+    unawaited(widget.repository.touchLastSeen());
+    _presenceTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => unawaited(widget.repository.touchLastSeen()),
+    );
+  }
+
+  void _stopPresence() {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _load(silent: true);
+      _startTimer();
+      _startPresence();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _stopTimer();
+      _stopPresence();
+    }
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent && mounted) setState(() => _loading = true);
+    try {
+      final chats = await widget.repository.loadChats();
+      if (!mounted) return;
+      setState(() {
+        _chats = chats;
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (!silent) _error = AuthService.arabicError(e);
+      });
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _open(ChatSummary chat) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(
+          repository: widget.repository,
+          me: widget.me,
+          chat: chat,
+        ),
+      ),
+    );
+    if (mounted) _load(silent: true);
+  }
+
+  Future<void> _startDirect() async {
+    final username = await _askUsername();
+    if (username == null || username.isEmpty) return;
+
+    setState(() => _busy = true);
+    try {
+      final user = await widget.repository.findByUsername(username);
+      if (user == null) {
+        _toast('مفيش حد بالاسم ده');
+        return;
+      }
+      if (user.id == widget.me.id) {
+        _toast('ده اسمك انت');
+        return;
+      }
+      final chatId = await widget.repository.createDirectChat(user.id);
+      if (!mounted) return;
+      await _open(
+        ChatSummary(
+          id: chatId,
+          type: ChatType.direct,
+          title: '',
+          myRole: ChatRole.owner,
+          seq: 0,
+          members: [
+            ChatMemberInfo(
+              userId: widget.me.id,
+              role: ChatRole.owner,
+              username: widget.me.username,
+              displayName: widget.me.displayName,
+            ),
+            ChatMemberInfo(
+              userId: user.id,
+              role: ChatRole.member,
+              username: user.username,
+              displayName: user.displayName,
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _startGroup() async {
+    final draft = await _askGroup();
+    if (draft == null) return;
+
+    setState(() => _busy = true);
+    try {
+      final members = <AppUser>[];
+      for (final name in draft.usernames) {
+        final user = await widget.repository.findByUsername(name);
+        if (user == null) {
+          _toast('مش لاقي: $name');
+          return;
+        }
+        if (user.id != widget.me.id) members.add(user);
+      }
+      if (members.isEmpty) {
+        _toast('محتاج عضو واحد على الأقل');
+        return;
+      }
+
+      final chatId = await widget.repository.createGroupChat(
+        draft.title,
+        members.map((m) => m.id).toList(),
+      );
+      if (!mounted) return;
+
+      await _open(
+        ChatSummary(
+          id: chatId,
+          type: ChatType.group,
+          title: draft.title,
+          myRole: ChatRole.owner,
+          seq: 0,
+          members: [
+            ChatMemberInfo(
+              userId: widget.me.id,
+              role: ChatRole.owner,
+              username: widget.me.username,
+              displayName: widget.me.displayName,
+            ),
+            for (final m in members)
+              ChatMemberInfo(
+                userId: m.id,
+                role: ChatRole.member,
+                username: m.username,
+                displayName: m.displayName,
+              ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _askUsername() {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => const _UsernameDialog(),
+    );
+  }
+
+  Future<_GroupDraft?> _askGroup() {
+    return showDialog<_GroupDraft>(
+      context: context,
+      builder: (_) => const _GroupDialog(),
+    );
+  }
+
+  void _showNewChatSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.person_add_alt_1),
+              title: const Text('محادثة جديدة'),
+              subtitle: const Text('باسم المستخدم'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _startDirect();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.group_add),
+              title: const Text('مجموعة جديدة'),
+              subtitle: const Text('باسم + أعضاء'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _startGroup();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _timeLabel(DateTime? at) {
+    if (at == null) return '';
+    final local = at.toLocal();
+    final now = DateTime.now();
+    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
+    if (isToday) {
+      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    }
+    final yesterday = now.subtract(const Duration(days: 1));
+    final isYesterday =
+        local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
+    if (isYesterday) return 'أمس';
+    return '${local.day}/${local.month}';
+  }
+
+  Widget _buildTile(ChatSummary chat) {
+    final title = chat.titleFor(widget.me.id);
+    final preview = chat.lastMessageText.trim();
+    final mine = chat.lastSenderId == widget.me.id;
+    final subtitle = preview.isEmpty
+        ? (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام')
+        : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
+
+    return ListTile(
+      onTap: () => _open(chat),
+      leading: CircleAvatar(
+        radius: 26,
+        backgroundColor: chat.isGroup ? const Color(0xFF0F7A6E) : AppTheme.bubbleMine,
+        child: chat.isGroup
+            ? const Icon(Icons.groups, color: Colors.white)
+            : Text(
+                title.isEmpty ? '?' : title.substring(0, 1),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textMain,
+                ),
+              ),
+      ),
+      title: Row(
+        children: [
+          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Text(
+            _timeLabel(chat.lastMessageAt),
+            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+          ),
+        ],
+      ),
+      subtitle: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chats = _chats;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('رسايل'),
+        actions: [
+          IconButton(
+            tooltip: 'بروفايلك',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ProfileScreen(
+                    repository: widget.repository,
+                    auth: widget.auth,
+                    me: widget.me,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _busy ? null : _showNewChatSheet,
+        backgroundColor: AppTheme.seed,
+        child: const Icon(Icons.chat_bubble_outline, color: Colors.white),
+      ),
+      body: _buildBody(chats),
+    );
+  }
+
+  Widget _buildBody(List<ChatSummary>? chats) {
+    if (_loading && chats == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null && chats == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off, size: 48, color: Colors.redAccent),
+              const SizedBox(height: 12),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: _load, child: const Text('جرّب تاني')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (chats == null || chats.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.forum_outlined, size: 64, color: AppTheme.textMuted),
+              SizedBox(height: 16),
+              Text(
+                'مفيش محادثات لسه',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'دوس على الزرار تحت وابدأ محادثة باسم صاحبك.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted, height: 1.6),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _load(silent: true),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: chats.length,
+        separatorBuilder: (_, __) => const Divider(height: 1, indent: 82),
+        itemBuilder: (_, index) => _buildTile(chats[index]),
+      ),
+    );
+  }
+}
+
+class _GroupDraft {
+  const _GroupDraft(this.title, this.usernames);
+
+  final String title;
+  final List<String> usernames;
+}
+
+/// حوارات بتملك الـ controllers بتاعتها وبتتخلص منها مع نفسها.
+class _UsernameDialog extends StatefulWidget {
+  const _UsernameDialog();
+
+  @override
+  State<_UsernameDialog> createState() => _UsernameDialogState();
+}
+
+class _UsernameDialogState extends State<_UsernameDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('محادثة جديدة'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('افتح'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GroupDialog extends StatefulWidget {
+  const _GroupDialog();
+
+  @override
+  State<_GroupDialog> createState() => _GroupDialogState();
+}
+
+class _GroupDialogState extends State<_GroupDialog> {
+  final TextEditingController _title = TextEditingController();
+  final TextEditingController _names = TextEditingController();
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _names.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final list = _names.text
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (_title.text.trim().isEmpty || list.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pop(_GroupDraft(_title.text.trim(), list));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('مجموعة جديدة'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _title,
+            decoration: const InputDecoration(labelText: 'اسم المجموعة'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _names,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              labelText: 'أعضاء',
+              helperText: 'افصل بينهم بفاصلة: ali, sara',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(onPressed: _submit, child: const Text('أنشئ')),
+      ],
+    );
+  }
+}

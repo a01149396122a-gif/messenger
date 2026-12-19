@@ -1,0 +1,96 @@
+import 'dart:math';
+
+import 'models/app_user.dart';
+import 'models/chat_summary.dart';
+import 'models/message.dart';
+
+/// بيترمي على الشاشة لما المستخدم يتشال من محادثة وهو فاتحها.
+class ChatAccessRevoked implements Exception {
+  const ChatAccessRevoked();
+}
+
+/// كل الوصول للبيانات بيعدّي من هنا.
+/// الشاشات مبتعرفش Supabase خالص — عشان تقدر تبدّل الطبقة دي لو حبيت.
+abstract class ChatRepository {
+  // ---------- بروفايل ----------
+  Future<AppUser?> getProfile(String uid);
+  Future<AppUser?> findByUsername(String username);
+  Future<bool> isUsernameFree(String username);
+  /// تثبيت اسم المستخدم لأول مرة (الصف نفسه بيتعمل تلقائي عند التسجيل).
+  Future<void> claimUsername({required String username, required String displayName});
+  Future<void> updateDisplayName(String uid, String displayName);
+  Future<void> saveDeviceToken({required String userId, required String token});
+
+  /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.
+  Future<void> unregisterDeviceToken({required String token});
+
+  /// بيعلّم إن المستخدم قاعد قدام الشاشة دلوقتي (الإشعارات بتستخدمها).
+  Future<void> touchLastSeen();
+
+  // ---------- المحادثات ----------
+  Future<List<ChatSummary>> loadChats();
+  Future<String> createDirectChat(String otherUid);
+  Future<String> createGroupChat(String title, List<String> memberUids);
+  Future<void> renameChat({required String chatId, required String title});
+
+  // ---------- الرسائل ----------
+  /// آخر [limit] رسالة، وبعدها التحديثات الحية للمحادثة دي بس.
+  /// [afterSeq] = آخر seq معروف عند الشاشة (من الكاش). لو أكبر من صفر،
+  /// بنجيب اللي بعده بدل "آخر 30" — عشان ما تبقاش فيه فجوة.
+  Stream<List<ChatMessage>> watchMessages(
+    String chatId, {
+    int limit = 30,
+    int afterSeq = 0,
+  });
+  /// الرسايل الأحدث من seq معيّن — للتعافي بعد انقطاع الشبكة وسدّ أي فجوة.
+  /// هل أنا لسه عضو في المحادثة؟ بيتسأل عند كل رجوع للتطبيق، لأن حدث
+  /// الطرد ممكن يضيع لو الجهاز كان مقفول.
+  Future<bool> isMember(String chatId);
+
+  /// بيعيد قراءة آخر رسايل المحادثة عشان نلحق أي تعديل أو حذف حصل وإحنا بعيد.
+  Future<List<ChatMessage>> refreshRecent({required String chatId, int count = 50});
+
+  Future<List<ChatMessage>> loadNewer({
+    required String chatId,
+    required int afterSeq,
+    int limit = 50,
+  });
+  Future<List<ChatMessage>> loadOlder({
+    required String chatId,
+    required int beforeSeq,
+    int limit = 30,
+  });
+  /// [clientMsgId] بيتولّد عند العميل مرة واحدة، وبيتبعت مع كل محاولة.
+  /// لو المحاولة الأولى فشلت والنت رجع، إعادة الإرسال بنفس الـ id مش
+  /// بتخزّن رسالة تانية.
+  Future<ChatMessage?> sendMessage({
+    required String chatId,
+    required String senderId,
+    required String text,
+    String? clientMsgId,
+  });
+  Future<void> editMessage({
+    required String chatId,
+    required String messageId,
+    required String text,
+  });
+  Future<void> deleteMessage({required String chatId, required String messageId});
+
+  // ---------- الأعضاء ----------
+  Future<void> addMember({required String chatId, required String uid});
+  /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.
+  Future<int> markRead({required String chatId, required int seq});
+  Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
+  Future<void> removeMember({required String chatId, required String uid});
+}
+
+/// uuid v4 من غير أي باكدج زيادة — العميل بيولّد بيه client_msg_id.
+String newClientMessageId() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}

@@ -1,0 +1,163 @@
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../data/models/app_user.dart';
+import '../../theme/app_theme.dart';
+import '../../data/push_service.dart';
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({
+    super.key,
+    required this.repository,
+    required this.auth,
+    required this.me,
+  });
+
+  final ChatRepository repository;
+  final AuthService auth;
+  final AppUser me;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late String _displayName = widget.me.displayName;
+  bool _busy = false;
+
+  Future<void> _editName() async {
+    final controller = TextEditingController(text: _displayName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تعديل الاسم'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null || result.isEmpty || result == _displayName) return;
+
+    setState(() => _busy = true);
+    try {
+      await widget.repository.updateDisplayName(widget.me.id, result);
+      if (!mounted) return;
+      setState(() => _displayName = result);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الاسم اتغير')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthService.arabicError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    // نشيل توكن الإشعارات قبل الخروج، وإلا الجهاز يفضل يستقبل إشعارات
+    // الحساب اللي خرج منه.
+    await PushService.instance.unregister(widget.repository);
+    await widget.auth.signOut();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('بروفايلك')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Center(
+              child: CircleAvatar(
+                radius: 46,
+                backgroundColor: AppTheme.seed,
+                child: Text(
+                  _displayName.isEmpty ? '?' : _displayName.substring(0, 1),
+                  style: const TextStyle(
+                    fontSize: 36,
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: Text(
+                _displayName,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Center(
+              child: Text(
+                '@${widget.me.username}',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(color: AppTheme.textMuted),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Card(
+              elevation: 0,
+              color: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.badge_outlined),
+                    title: const Text('الاسم الظاهر'),
+                    subtitle: Text(_displayName),
+                    trailing: const Icon(Icons.edit_outlined, size: 20),
+                    onTap: _busy ? null : _editName,
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.alternate_email),
+                    title: const Text('اسم المستخدم'),
+                    subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _signOut,
+              icon: const Icon(Icons.logout),
+              label: const Text('تسجيل خروج'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                foregroundColor: Colors.redAccent,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'الإشعارات والميديا في النسخة الجاية.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

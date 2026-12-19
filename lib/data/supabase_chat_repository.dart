@@ -1,0 +1,532 @@
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'chat_repository.dart';
+import 'models/app_user.dart';
+import 'models/chat_summary.dart';
+import 'models/message.dart';
+
+/// التنفيذ الحقيقي على Supabase.
+///
+/// ملاحظات مهمة:
+/// - كل القراءات محدودة (limit) — مفيش stream مفتوح على كل الرسائل.
+/// - seq بيتحسب في الداتابيز، التطبيق بيقرأه بس.
+/// - الصلاحيات مش هنا: هي في RLS جوه supabase/schema.sql.
+class SupabaseChatRepository implements ChatRepository {
+  SupabaseChatRepository({SupabaseClient? client})
+      : _db = client ?? Supabase.instance.client;
+
+  final SupabaseClient _db;
+
+  static const int _maxBuffered = 200;
+
+  // ================= بروفايل =================
+
+  @override
+  Future<AppUser?> getProfile(String uid) async {
+    final row = await _db.from('profiles').select().eq('id', uid).maybeSingle();
+    if (row == null) return null;
+    return AppUser.fromMap(row);
+  }
+
+  @override
+  Future<AppUser?> findByUsername(String username) async {
+    final name = username.trim().toLowerCase();
+    if (name.isEmpty) return null;
+    final row = await _db.from('profiles').select().eq('username', name).maybeSingle();
+    if (row == null) return null;
+    return AppUser.fromMap(row);
+  }
+
+  @override
+  Future<bool> isUsernameFree(String username) async {
+    final name = username.trim().toLowerCase();
+    if (name.isEmpty) return false;
+    final row = await _db.from('profiles').select('id').eq('username', name).maybeSingle();
+    return row == null;
+  }
+
+  @override
+  Future<void> claimUsername({
+    required String username,
+    required String displayName,
+  }) async {
+    // الدالة دي هي الطريق الوحيد لتغيير الـ username (صلاحية العمود مسحوبة)
+    await _db.rpc('claim_username', params: {
+      'p_username': username.trim().toLowerCase(),
+      'p_display_name': displayName.trim(),
+    });
+  }
+
+  @override
+  Future<void> touchLastSeen() async {
+    try {
+      await _db.rpc('touch_last_seen');
+    } catch (_) {
+      // مش حرج: لو فشل، المستخدم ممكن ياخد إشعار وهو قاعد
+    }
+  }
+
+  @override
+  Future<void> saveDeviceToken({required String userId, required String token}) async {
+    // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)
+    await _db.rpc('register_device_token', params: {
+      'p_token': token,
+      'p_platform': 'android',
+    });
+  }
+
+  @override
+  Future<void> unregisterDeviceToken({required String token}) async {
+    await _db.rpc('unregister_device_token', params: {'p_token': token});
+  }
+
+  @override
+  Future<void> updateDisplayName(String uid, String displayName) async {
+    await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
+  }
+
+  // ================= المحادثات =================
+
+  @override
+  Future<List<ChatSummary>> loadChats() async {
+    final rows = await _db
+        .from('chat_list')
+        .select()
+        .order('last_message_at', ascending: false)
+        .limit(50);
+    return rows.map(ChatSummary.fromMap).toList();
+  }
+
+  @override
+  Future<bool> isMember(String chatId) async {
+    try {
+      final role = await _db.rpc('chat_role', params: {'p_chat': chatId});
+      return role != null;
+    } catch (_) {
+      // لو السؤال نفسه فشل (نت)، منقفلش الشات بالغلط
+      return true;
+    }
+  }
+
+  @override
+  Future<List<ChatMessage>> refreshRecent({
+    required String chatId,
+    int count = 50,
+  }) async {
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .order('seq', ascending: false)
+        .limit(count);
+    return rows.map(ChatMessage.fromMap).toList();
+  }
+
+  @override
+  Future<int> markRead({required String chatId, required int seq}) async {
+    if (seq <= 0) return 0;
+    final result = await _db.rpc('mark_read', params: {
+      'p_chat': chatId,
+      'p_seq': seq,
+    });
+    return (result as num?)?.toInt() ?? seq;
+  }
+
+  @override
+  Future<String> createDirectChat(String otherUid) async {
+    final result = await _db.rpc('create_direct_chat', params: {'p_other': otherUid});
+    return result as String;
+  }
+
+  @override
+  Future<String> createGroupChat(String title, List<String> memberUids) async {
+    final result = await _db.rpc('create_group_chat', params: {
+      'p_title': title.trim(),
+      'p_members': memberUids,
+    });
+    return result as String;
+  }
+
+  @override
+  Future<void> renameChat({required String chatId, required String title}) async {
+    await _db.from('chats').update({'title': title.trim()}).eq('id', chatId);
+  }
+
+  // ================= الرسائل =================
+
+  @override
+  Stream<List<ChatMessage>> watchMessages(
+    String chatId, {
+    int limit = 30,
+    int afterSeq = 0,
+  }) {
+    late final StreamController<List<ChatMessage>> controller;
+    RealtimeChannel? channel;
+    final buffer = <int, ChatMessage>{};
+    var catching = false;
+    var rerun = false;
+
+    // مؤشر "آخر رسالة عندنا بشكل متصل" — مش أعلى رقم في المخزن.
+    //
+    // الفرق مهم: لو إشارة وصلت لرسالة بعيدة (5000) واحنا لسه على 100،
+    // fetchSeq بتخزن 5000 في المخزن. لو استخدمنا "أعلى رقم" كمؤشر،
+    // هنقفز من 100 لـ 5000 ونسيب 101..4999 ضايعة للأبد.
+    var cursor = afterSeq;
+
+    int maxSeq() => buffer.isEmpty ? 0 : buffer.keys.reduce((a, b) => a > b ? a : b);
+
+    /// بيمشي المؤشر خطوة خطوة على الرسايل المتصلة اللي عندنا.
+    void advanceCursor() {
+      while (buffer.containsKey(cursor + 1)) {
+        cursor++;
+      }
+    }
+
+    void trim() {
+      if (buffer.length <= _maxBuffered) return;
+      final keys = buffer.keys.toList()..sort();
+      final drop = keys.length - _maxBuffered;
+      for (var i = 0; i < drop; i++) {
+        buffer.remove(keys[i]);
+      }
+    }
+
+    void push() {
+      trim();
+      if (controller.isClosed) return;
+      final list = buffer.values.toList()..sort((x, y) => x.seq.compareTo(y.seq));
+      controller.add(list);
+    }
+
+    /// يجيب اللي فات: أول مرة (آخر [limit] أو اللي بعد [afterSeq])، وبعد كل
+    /// إعادة اتصال، وبعد أي فجوة في الـ seq. الحماية من التزاحم: لو اتنادى
+    /// وهو شغال، بينفّذ نفسه مرة تانية بعد ما يخلص.
+    Future<void> catchUp() async {
+      if (controller.isClosed) return;
+      if (catching) {
+        rerun = true;
+        return;
+      }
+      catching = true;
+      try {
+        if (buffer.isEmpty && afterSeq <= 0) {
+          final rows = await _db
+              .from('messages')
+              .select()
+              .eq('chat_id', chatId)
+              .order('seq', ascending: false)
+              .limit(limit);
+          for (final row in rows) {
+            final m = ChatMessage.fromMap(row);
+            buffer[m.seq] = m;
+          }
+          // آخر [limit] رسالة متصلة ببعضها، فالمؤشر يروح لآخرها.
+          cursor = maxSeq();
+        } else {
+          var from = cursor;
+          for (var page = 0; page < 10; page++) {
+            final rows = await _db
+                .from('messages')
+                .select()
+                .eq('chat_id', chatId)
+                .gt('seq', from)
+                .order('seq', ascending: true)
+                .limit(200);
+            for (final row in rows) {
+              final m = ChatMessage.fromMap(row);
+              buffer[m.seq] = m;
+              if (m.seq > from) from = m.seq;
+            }
+            // الصفحة جاية مرتّبة ومتصلة، فالمؤشر يروح لآخرها.
+            cursor = from;
+            advanceCursor();
+            if (rows.length < 200) break;
+          }
+        }
+        push();
+      } catch (e, st) {
+        if (controller.isClosed) return;
+        // 42501 = الصلاحيات رفضت. غالبًا اتشال من المحادثة وهو offline،
+        // ومش هيوصل حدث الطرد. لازم نوقف ونقول للشاشة، مش نفضل نحاول.
+        if (e is PostgrestException && e.code == '42501') {
+          controller.addError(const ChatAccessRevoked(), st);
+          return;
+        }
+        controller.addError(e, st);
+      } finally {
+        catching = false;
+        if (rerun) {
+          rerun = false;
+          unawaited(catchUp());
+        }
+      }
+    }
+
+    /// بيجيب آخر [count] رسالة تاني ويحدّث اللي عندنا.
+    ///
+    /// السبب: التعديل والحذف بيحصلوا على رسايل شفناها خلاص، والـ catchUp
+    /// بيجيب اللي بعد آخر seq بس — يعني تعديل حصل وإحنا offline كان بيضيع.
+    Future<void> refreshRecent({int count = 50}) async {
+      if (controller.isClosed) return;
+      try {
+        final rows = await _db
+            .from('messages')
+            .select()
+            .eq('chat_id', chatId)
+            .order('seq', ascending: false)
+            .limit(count);
+        if (rows.isEmpty) return;
+        var changed = false;
+        for (final row in rows) {
+          final m = ChatMessage.fromMap(row);
+          final old = buffer[m.seq];
+          if (old == null || old.content != m.content || old.isDeleted != m.isDeleted) {
+            buffer[m.seq] = m;
+            changed = true;
+          }
+        }
+        if (changed) push();
+      } catch (_) {
+        // نت أو صلاحيات — المحاولة الجاية
+      }
+    }
+
+    Future<void> fetchSeq(int seq) async {
+      try {
+        final row = await _db
+            .from('messages')
+            .select()
+            .eq('chat_id', chatId)
+            .eq('seq', seq)
+            .maybeSingle();
+        if (row == null) return;
+        final m = ChatMessage.fromMap(row);
+        buffer[m.seq] = m;
+        advanceCursor();
+        push();
+      } catch (_) {
+        // اتحذف أو مش مسموح ليك — مفيش حاجة نعملها
+      }
+    }
+
+    /// الإشارة بتيجي من الداتابيز من غير نص: {chat_id, seq, event}.
+    /// بنقرأ الصف بنفسنا، فـ RLS بتتحقق على كل قراءة — مش على القناة بس.
+    void onSignal(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      if (signal == null) return;
+      final seq = signal['seq'];
+      if (seq is! num) return;
+      final value = seq.toInt();
+      if (value > cursor + 1) {
+        // فجوة: رسايل بيننا وبينها فاتتنا — نجيب اللي بعد آخر واحد عندنا
+        unawaited(catchUp());
+        return;
+      }
+      unawaited(fetchSeq(value));
+    }
+
+    void onMemberRemoved(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      if (signal == null) return;
+      final removed = signal['user_id'];
+      final me = _db.auth.currentUser?.id;
+      if (removed is String && me != null && removed == me) {
+        if (!controller.isClosed) {
+          controller.addError(const ChatAccessRevoked());
+          unawaited(controller.close());
+        }
+      }
+    }
+
+    controller = StreamController<List<ChatMessage>>(
+      onListen: () {
+        // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
+        final realtime = _db.channel(
+          'chat:$chatId',
+          opts: const RealtimeChannelConfig(private: true),
+        );
+        realtime
+            .onBroadcast(event: 'message_changed', callback: onSignal)
+            .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
+            .subscribe((status, error) {
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات
+            unawaited(catchUp());
+          } else if (status == RealtimeSubscribeStatus.channelError ||
+              status == RealtimeSubscribeStatus.timedOut) {
+            if (!controller.isClosed) {
+              controller.addError(error ?? 'realtime: $status');
+            }
+            // على الأقل نعرض اللي في الداتابيز
+            unawaited(catchUp());
+          }
+        });
+        channel = realtime;
+      },
+      onCancel: () async {
+        final current = channel;
+        channel = null;
+        if (current != null) await _db.removeChannel(current);
+      },
+    );
+
+    return controller.stream;
+  }
+
+  /// الإشارة جوه payload.payload (شكل الرسالة)، أو في الجذر لو جت مسطّحة.
+  Map<String, dynamic>? _signalOf(Map<String, dynamic> payload) {
+    final inner = payload['payload'];
+    if (inner is Map) return Map<String, dynamic>.from(inner);
+    if (payload.containsKey('seq') || payload.containsKey('user_id')) {
+      return Map<String, dynamic>.from(payload);
+    }
+    return null;
+  }
+
+  @override
+  Future<List<ChatMessage>> loadNewer({
+    required String chatId,
+    required int afterSeq,
+    int limit = 50,
+  }) async {
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .gt('seq', afterSeq)
+        .order('seq', ascending: true)
+        .limit(limit);
+    return rows.map(ChatMessage.fromMap).toList();
+  }
+
+  @override
+  Future<List<ChatMessage>> loadOlder({
+    required String chatId,
+    required int beforeSeq,
+    int limit = 30,
+  }) async {
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .lt('seq', beforeSeq)
+        .order('seq', ascending: false)
+        .limit(limit);
+    final list = rows.map(ChatMessage.fromMap).toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    return list;
+  }
+
+  @override
+  Future<ChatMessage?> sendMessage({
+    required String chatId,
+    required String senderId,
+    required String text,
+    String? clientMsgId,
+  }) async {
+    final content = text.trim();
+    if (content.isEmpty) return null;
+
+    // نفس الـ id في كل محاولة: لو النت قطع بعد ما السيرفر خزّن الرسالة،
+    // إعادة المحاولة بترجع 23505 على الفهرس الفريد، وساعتها بنعتبرها
+    // "اتبعتت خلاص" وبنرجّع الرسالة اللي متخزنة.
+    final clientId = clientMsgId ?? newClientMessageId();
+
+    try {
+      final row = await _db
+          .from('messages')
+          .insert({
+            'chat_id': chatId,
+            'sender_id': senderId,
+            'content': content,
+            'type': 'text',
+            'client_msg_id': clientId,
+          })
+          .select()
+          .single();
+
+      // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
+      return ChatMessage.fromMap(row);
+    } on PostgrestException catch (e) {
+      // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار
+      // (chat_id, seq)) لازم يطلع كخطأ حقيقي، مش يتجاهل.
+      final detail = '${e.message} ${e.details ?? ''}';
+      final isDuplicateSend = e.code == '23505' && detail.contains('client_msg_id');
+      if (!isDuplicateSend) rethrow;
+
+      final existing = await _db
+          .from('messages')
+          .select()
+          .eq('chat_id', chatId)
+          .eq('sender_id', senderId)
+          .eq('client_msg_id', clientId)
+          .maybeSingle();
+      if (existing == null) rethrow;
+      return ChatMessage.fromMap(existing);
+    }
+  }
+
+  @override
+  Future<void> editMessage({
+    required String chatId,
+    required String messageId,
+    required String text,
+  }) async {
+    final content = text.trim();
+    if (content.isEmpty) return;
+    // RLS بترجّع 0 صفوف من غير خطأ — لازم نتأكد إن صف واحد اتعدّل فعلًا
+    final rows = await _db
+        .from('messages')
+        // edited_at مش بيتبعت من هنا: السيرفر هو اللي بيحطه (now())
+        // في التريجر، وأي قيمة من العميل بتتجاهل. ساعتها مش محتاجين
+        // صلاحية كتابة عليه أصلاً.
+        .update({'content': content})
+        .eq('id', messageId)
+        .eq('chat_id', chatId)
+        .select('id');
+    if (rows.isEmpty) {
+      throw StateError('مش مسموح لك تعدّل الرسالة دي');
+    }
+  }
+
+  @override
+  Future<void> deleteMessage({required String chatId, required String messageId}) async {
+    final rows = await _db
+        .from('messages')
+        // deleted_at كمان السيرفر بيحطه، ومحتوى الرسالة بيتشال من عنده.
+        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', messageId)
+        .eq('chat_id', chatId)
+        .select('id');
+    if (rows.isEmpty) {
+      throw StateError('مش مسموح لك تحذف الرسالة دي');
+    }
+  }
+
+  // ================= الأعضاء =================
+
+  @override
+  Future<void> addMember({required String chatId, required String uid}) async {
+    await _db.rpc('add_chat_member', params: {'p_chat': chatId, 'p_user': uid});
+  }
+
+  @override
+  Future<void> setMemberRole({
+    required String chatId,
+    required String uid,
+    required ChatRole role,
+  }) async {
+    await _db.rpc('set_member_role', params: {
+      'p_chat': chatId,
+      'p_user': uid,
+      'p_role': role.name,
+    });
+  }
+
+  @override
+  Future<void> removeMember({required String chatId, required String uid}) async {
+    await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': uid});
+  }
+}

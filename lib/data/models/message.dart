@@ -1,0 +1,70 @@
+/// رسالة واحدة في محادثة.
+///
+/// seq: رقم متزايد لكل محادثة، بيتحسب في الداتابيز (تريجر)، ومستخدم
+/// في الترتيب والـ pagination بدل created_at.
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.chatId,
+    required this.seq,
+    required this.senderId,
+    required this.content,
+    required this.createdAt,
+    this.type = 'text',
+    this.editedAt,
+    this.deletedAt,
+  });
+
+  final String id;
+  final String chatId;
+  final int seq;
+  final String senderId;
+  final String content;
+  final String type;
+  final DateTime createdAt;
+  final DateTime? editedAt;
+  final DateTime? deletedAt;
+
+  bool get isDeleted => deletedAt != null;
+
+  ChatMessage copyWith({String? content, DateTime? editedAt, DateTime? deletedAt}) => ChatMessage(
+        id: id,
+        chatId: chatId,
+        seq: seq,
+        senderId: senderId,
+        content: content ?? this.content,
+        type: type,
+        createdAt: createdAt,
+        editedAt: editedAt ?? this.editedAt,
+        deletedAt: deletedAt ?? this.deletedAt,
+      );
+
+  factory ChatMessage.fromMap(Map<String, dynamic> map) {
+    final created = map['created_at'];
+    final edited = map['edited_at'];
+    final deleted = map['deleted_at'];
+    return ChatMessage(
+      id: map['id'] as String,
+      chatId: map['chat_id'] as String,
+      seq: (map['seq'] as num?)?.toInt() ?? 0,
+      senderId: (map['sender_id'] as String?) ?? '',
+      content: (map['content'] as String?) ?? '',
+      type: (map['type'] as String?) ?? 'text',
+      createdAt: created is String ? (DateTime.tryParse(created)?.toLocal() ?? DateTime.now()) : DateTime.now(),
+      editedAt: edited is String ? DateTime.tryParse(edited)?.toLocal() : null,
+      deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
+    );
+  }
+
+  Map<String, dynamic> toLocalJson() => <String, dynamic>{
+        'id': id,
+        'chat_id': chatId,
+        'seq': seq,
+        'sender_id': senderId,
+        'content': content,
+        'type': type,
+        'created_at': createdAt.toIso8601String(),
+        'edited_at': editedAt?.toIso8601String(),
+        'deleted_at': deletedAt?.toIso8601String(),
+      };
+}

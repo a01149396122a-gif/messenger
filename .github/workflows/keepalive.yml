@@ -1,0 +1,44 @@
+# تنبيه: جيت هاب بيوقف الـ scheduled workflows لو المستودع قعد 60 يوم من غير أي commit.
+# فلو المشروع وقف شهرين، لازم commit صغير (أو تشغيل يدوي من تبويب Actions) عشان يرجع يشتغل.
+name: keepalive
+
+# Supabase بيوقف المشاريع المجانية لو مفيش نشاط حقيقي لمدة أسبوع.
+# استدعاء دالة فاضية مش بيتحسب — فلازم INSERT في جدول فعلي (activity_pings).
+
+on:
+  schedule:
+    - cron: "0 */6 * * *" # كل 6 ساعات
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Insert an activity row
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SERVICE_KEY:-}" ]; then
+            echo "::error::محتاج SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY في الـ secrets"
+            exit 1
+          fi
+
+          CODE=$(curl -sS -o /tmp/keepalive.txt -w '%{http_code}' \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SERVICE_KEY" \
+            -H "Authorization: Bearer $SERVICE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"p_source":"github-actions"}')
+
+          echo "HTTP $CODE"
+          cat /tmp/keepalive.txt || true
+
+          if [ "$CODE" != "204" ] && [ "$CODE" != "200" ]; then
+            echo "::error::النبضة فشلت — المشروع ممكن يكون متوقف أو المفتاح غلط"
+            exit 1
+          fi
+          echo "النبضة نجحت"

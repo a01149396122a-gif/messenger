@@ -1,0 +1,217 @@
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../theme/app_theme.dart';
+
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key, required this.auth});
+
+  final AuthService auth;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _displayName = TextEditingController();
+  final _username = TextEditingController();
+
+  bool _busy = false;
+  bool _isSignUp = false;
+  String? _error;
+  String? _info;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _displayName.dispose();
+    _username.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+
+    try {
+      if (_isSignUp) {
+        final res = await widget.auth.signUp(
+          _email.text,
+          _password.text,
+          _displayName.text.isEmpty ? 'مستخدم' : _displayName.text,
+          _username.text,
+        );
+        if (res.session == null && mounted) {
+          setState(() {
+            _info = 'اتعمل الحساب. لو الإيميل محتاج تأكيد، افتح اللينك اللي اتبعتلك وبعدين ادخل.';
+            _isSignUp = false;
+          });
+        }
+      } else {
+        await widget.auth.signIn(_email.text, _password.text);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const CircleAvatar(
+                    radius: 38,
+                    backgroundColor: AppTheme.seed,
+                    child: Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 38),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'رسايل',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'شات بينك وبين أصحابك',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppTheme.textMuted),
+                  ),
+                  const SizedBox(height: 28),
+
+                  if (_isSignUp) ...[
+                    TextFormField(
+                      controller: _displayName,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'اسمك', hintText: 'الاسم اللي هيشوفوه'),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return 'اكتب اسمك';
+                        if (v.trim().length > 40) return 'الاسم طويل أوي';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _username,
+                      textInputAction: TextInputAction.next,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(
+                        labelText: 'اليوزر',
+                        hintText: 'abdullah_99',
+                        prefixText: '@',
+                      ),
+                      validator: (v) {
+                        final value = (v ?? '').trim().toLowerCase();
+                        if (value.isEmpty) return 'اختار يوزر';
+                        if (value.length < 3 || value.length > 24) return 'اليوزر من 3 لـ 24 حرف';
+                        if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
+                          return 'حروف إنجليزي صغيرة وأرقام و _ بس';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(labelText: 'الإيميل', hintText: 'you@example.com'),
+                    validator: (v) {
+                      final value = (v ?? '').trim();
+                      if (value.isEmpty) return 'اكتب الإيميل';
+                      if (!value.contains('@') || !value.contains('.')) return 'الإيميل مش صحيح';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  TextFormField(
+                    controller: _password,
+                    obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(labelText: 'الباسورد', hintText: '6 حروف على الأقل'),
+                    onFieldSubmitted: (_) => _busy ? null : _submit(),
+                    validator: (v) {
+                      if ((v ?? '').isEmpty) return 'اكتب الباسورد';
+                      if ((v ?? '').length < 6) return 'الباسورد قصير';
+                      return null;
+                    },
+                  ),
+
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: Colors.redAccent, height: 1.5),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  if (_info != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _info!,
+                      style: const TextStyle(color: AppTheme.seed, height: 1.5),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+
+                  const SizedBox(height: 22),
+                  ElevatedButton(
+                    onPressed: _busy ? null : _submit,
+                    child: _busy
+                        ? const SizedBox(
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _isSignUp = !_isSignUp;
+                              _error = null;
+                              _info = null;
+                            }),
+                    child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
