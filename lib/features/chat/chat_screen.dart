@@ -4360,7 +4360,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           _saveDraftSoon();
                         },
                         minLines: 1,
-                        maxLines: 4,
+                        // سطرين بس: المسودة الطويلة كانت بتكبر الكومبوزر
+                        // لـ4 أسطر وتاكل ~13% من الشاشة. الباقي بيتزحلق جوّه.
+                        maxLines: 2,
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.newline,
                         style: TextStyle(
@@ -4745,6 +4747,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               !_sameDay(older.createdAt, message.createdAt);
                           final sameSender = older != null &&
                               older.senderId == message.senderId;
+                          // الفاصل بيتحط مرة واحدة بالظبط: تحت آخر رسالة
+                          // قريتها، ولو اللي بعدها رسالة من غيري. قبل كده
+                          // الشرط كان بيتحقق مع كل رسالة قديمة، فكان بيطلع
+                          // 4 فواصل متتالية — حتى فوق رسايلي أنا.
+                          final newer =
+                              index > 0 ? reversed[index - 1] : null;
+                          final firstUnread = _firstUnreadSeq;
+                          final showUnreadDivider = firstUnread != null &&
+                              message.seq < firstUnread &&
+                              newer != null &&
+                              newer.seq >= firstUnread &&
+                              newer.senderId != widget.me.id;
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -4756,11 +4770,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               ),
                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                               // مقروءة، يعني فوق أول رسالة جديدة.
-                              if (_firstUnreadSeq != null &&
-                                  message.seq < _firstUnreadSeq! &&
-                                  (older == null ||
-                                      older.seq < _firstUnreadSeq!))
-                                _unreadDivider(),
+                              if (showUnreadDivider) _unreadDivider(),
                             ],
                           );
                         },
