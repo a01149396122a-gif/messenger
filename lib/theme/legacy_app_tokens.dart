@@ -4,7 +4,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'chat_colors.dart';
 import 'design_tokens.dart';
 /// Immutable spacing scale adhering strictly to the 4/8/12/16/20/24/32/40 grid.
 @immutable
