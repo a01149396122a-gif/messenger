@@ -11,6 +11,10 @@ on:
     paths:
       - 'e2e/run.json'
 
+concurrency:
+  group: android-e2e
+  cancel-in-progress: true
+
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -64,9 +68,26 @@ jobs:
 
       # نسخة x86_64: الـAPK المنشور arm فقط ومش بيتسطّب على المحاكي.
       - name: Build x86_64 APK
+        env:
+          MESSENGER_INCLUDE_X86: 'true'
         run: |
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          if 'MESSENGER_INCLUDE_X86' in s:
+              print('project supports MESSENGER_INCLUDE_X86 already')
+          else:
+              s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
+                            'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
+              s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
+                            'excludes += listOf("lib/x86/**")')
+              open(p, 'w').write(s)
+              print('patched build.gradle.kts for x86_64 (CI only)')
+          PYEOF
           flutter build apk --release --target-platform android-x64
           ls -la build/app/outputs/flutter-apk/
+          echo '--- ABIs in APK:'
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | awk '{print $4}' | grep '^lib/' | cut -d/ -f1-2 | sort -u
 
       - name: Enable KVM
         run: |
