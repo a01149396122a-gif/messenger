@@ -12,6 +12,7 @@ class CachedMediaImage extends StatefulWidget {
   const CachedMediaImage({
     super.key,
     required this.path,
+    this.bucket,
     this.width,
     this.height,
     this.fit = BoxFit.cover,
@@ -22,6 +23,10 @@ class CachedMediaImage extends StatefulWidget {
 
   /// مسار الملف جوه باكت chat-media.
   final String path;
+
+  /// الباكت لو معروف. null معناها: جرّب باكت المحادثات وبعده باكت
+  /// الملصقات — الملصقات مسارها شكل مختلف بس نفس شكل الصورة.
+  final String? bucket;
   final double? width;
   final double? height;
   final BoxFit fit;
@@ -39,14 +44,14 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   @override
   void initState() {
     super.initState();
-    _future = MediaCache.instance.get(widget.path);
+    _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
   }
 
   @override
   void didUpdateWidget(CachedMediaImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.path != widget.path) {
-      _future = MediaCache.instance.get(widget.path);
+    if (oldWidget.path != widget.path || oldWidget.bucket != widget.bucket) {
+      _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
     }
   }
 
