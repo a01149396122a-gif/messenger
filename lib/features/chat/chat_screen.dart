@@ -4273,7 +4273,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             fallback: Icon(
               widget.chat.isGroup ? Icons.groups : Icons.person,
               size: 22,
-              color: c.topBarIcon,
+              color: context.colors.textSecondary,
             ),
           ),
           if (online)

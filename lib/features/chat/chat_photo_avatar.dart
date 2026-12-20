@@ -63,7 +63,12 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
   Widget build(BuildContext context) {
     final file = _file;
     if (file == null) {
-      return CircleAvatar(radius: widget.radius, child: widget.fallback);
+      // من غير صورة: دايرة رمادية زي واتساب، مش لون العلامة.
+      return CircleAvatar(
+        radius: widget.radius,
+        backgroundColor: context.colors.border,
+        child: widget.fallback,
+      );
     }
     return CircleAvatar(
       radius: widget.radius,

@@ -947,19 +947,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           : CircleAvatar(
               radius: 26,
               backgroundColor:
-                  chat.isGroup ? t.surfaceSubtle : scheme.primaryContainer,
+                  chat.isGroup ? t.surfaceSubtle : context.colors.border,
               child: chat.isGroup
                   ? Icon(Icons.groups, color: scheme.primary, size: 24)
                   : title == deletedAccountLabel
                       ? Icon(
                           Icons.person_off_outlined,
-                          color: t.textSecondary,
+                          color: context.colors.textSecondary,
                           size: 22,
                         )
                       : Text(
                           title.isEmpty ? '?' : title.substring(0, 1),
                           style: texts.titleLarge?.copyWith(
-                            color: scheme.onPrimaryContainer,
+                            color: context.colors.textSecondary,
                           ),
                         ),
             ),
