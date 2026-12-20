@@ -31,7 +31,8 @@ class MediaStorageFull implements Exception {
   const MediaStorageFull();
 
   /// الرسالة اللي بتوصل للمستخدم.
-  static const String message = 'مساحة التخزين خلصت — الملف مش هينفع يترفع دلوقتي';
+  static const String message =
+      'مساحة التخزين خلصت — الملف مش هينفع يترفع دلوقتي';
 }
 
 /// رفض من دالة الرفع برسالة جاهزة للمستخدم (حجم ناقص، نوع مش مسموح،
@@ -169,34 +170,18 @@ class B2MediaStorage implements MediaStorage {
     required PickedMedia media,
   }) async {
     final path = pathFor(chatId: chatId, uid: uid, name: media.name);
-    final signed = await _client.functions.invoke(
+    final signed = await _uploadFunction(
       'media-upload-url',
-      body: <String, dynamic>{
+      <String, dynamic>{
         'path': path,
         'content_type': media.mime,
-        // الحجم جزء إلزامي: الدالة بترفض الطلب من غيره (missing_size)،
-        // وبتستخدمه عشان ترفض الملف الكبير قبل ما البايتات تتحول.
         'size': media.size,
       },
+      size: media.size,
     );
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
-      final code = data is Map ? '${data['error'] ?? ''}' : '';
-      switch (code) {
-        case 'missing_size':
-          throw const MediaUploadRejected(
-            'مش قادر أرفع الملف: حجمه مش معروف. جرّب تختاره تاني.',
-          );
-        case 'file_too_large':
-          throw const MediaUploadRejected(
-            'الملف أكبر من الحد المسموح — مش هينفع يتبعت. اختار ملف أصغر.',
-          );
-        case 'unsupported_type':
-          throw const MediaUploadRejected(
-            'النوع ده مش مسموح في الشات. جرّب صورة أو ملف تاني.',
-          );
-      }
-      throw StateError('media-upload-url failed (${signed.status})');
+      throw StateError('media-upload-url returned an invalid response');
     }
     final url = Uri.parse(data['url'] as String);
     final headers = <String, String>{
@@ -215,6 +200,10 @@ class B2MediaStorage implements MediaStorage {
       final response = await request.close();
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final status = response.statusCode;
+        if (status == 413) {
+          await response.drain<void>();
+          throw MediaTooLarge(media.size);
+        }
         // B2 بيقول «مساحة الحساب خلصت» بـ 403 وجسم فيه
         // storage_cap_exceeded. ده مش خطأ شبكة: إعادة المحاولة نفسها
         // هتفشل، والمستخدم محتاج يعرف السبب.
@@ -239,7 +228,55 @@ class B2MediaStorage implements MediaStorage {
     } finally {
       client.close();
     }
+    // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
+    // غير بعد ما السيرفر يتأكد من حجم الأوبجكت نفسه في B2.
+    final verified = await _uploadFunction(
+      'media-verify',
+      <String, dynamic>{'path': path},
+      size: media.size,
+    );
+    final result = verified.data;
+    if (verified.status != 200 || result is! Map || result['ok'] != true) {
+      throw StateError('media-verify did not confirm the upload');
+    }
     return path;
+  }
+
+  Future<FunctionResponse> _uploadFunction(
+    String function,
+    Map<String, dynamic> body, {
+    required int size,
+  }) async {
+    try {
+      return await _client.functions.invoke(function, body: body);
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final code = details is Map ? details['error'] : null;
+      if (error.status == 413) {
+        final verifiedSize = details is Map ? details['size'] : null;
+        throw MediaTooLarge(verifiedSize is int ? verifiedSize : size);
+      }
+      if (error.status == 400 && code == 'missing_size') {
+        throw const MediaUploadRejected(
+          'مش قادر أرفع الملف: حجمه مش معروف. جرّب تختاره تاني.',
+        );
+      }
+      if (error.status == 415 && code == 'unsupported_type') {
+        throw const MediaUploadRejected(
+          'النوع ده مش مسموح في الشات. جرّب صورة أو ملف تاني.',
+        );
+      }
+      if (error.status == 403) {
+        if (code == 'invite_required') {
+          throw const MediaUploadRejected(
+              'فعّل حسابك بكود دعوة عشان تقدر تبعت ملفات.');
+        }
+        if (code == 'storage_cap_exceeded') throw const MediaStorageFull();
+        throw const MediaUploadRejected(
+            'مش مسموح لك ترفع ملفات في المحادثة دي.');
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -295,7 +332,6 @@ class B2MediaStorage implements MediaStorage {
     }
   }
 }
-
 
 /// المزوّد الشغال: الكتابة على B2، والقراءة من B2 وبعدين سوبابيز.
 ///
