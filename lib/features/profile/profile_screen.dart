@@ -513,7 +513,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'الإشعارات، الميكروفون، الصور',
                       style: Tokens.caption,
                     ),
-                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const PermissionsScreen(),
@@ -528,7 +528,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'تشوفهم وتفك الحظر',
                       style: context.texts.bodySmall,
                     ),
-                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => BlockedUsersScreen(
@@ -542,7 +542,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
-                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: _busy ? null : _createInvite,
                   ),
                 ],

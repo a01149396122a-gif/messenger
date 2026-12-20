@@ -2303,6 +2303,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 )
               : CachedMediaImage(
         path: path,
+        bucket: MediaCache.stickerBucket,
         width: boxWidth,
         height: boxHeight,
         fit: BoxFit.contain,
