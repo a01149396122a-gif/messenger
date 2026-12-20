@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../firebase_options.dart';
 import 'chat_repository.dart';
@@ -55,8 +56,16 @@ class PushService {
   }
 
   void _handleOpen(RemoteMessage message) {
+    unawaited(_openFrom(message));
+  }
+
+  Future<void> _openFrom(RemoteMessage message) async {
     final payload = PushPayload.fromData(message.data);
-    final id = payload.conversationId;
+    final id = await resolveConversationId(
+      conversationId: payload.conversationId,
+      messageId: payload.messageId,
+      lookupByMessage: _chatIdForMessage,
+    );
     if (id == null || id.isEmpty || _opens.isClosed) return;
     // الدوس على الإشعار معناه إن المستخدم شاف الرسالة دي — بنحجز
     // المفاتيح عشان ما يظهرش إشعار تاني ليها من المسار التاني.
@@ -65,6 +74,22 @@ class PushService {
       unawaited(NotifiedLog.instance.claimAny(keys));
     }
     openChat(id);
+  }
+
+  /// احتياطي لما الإشعار ييجي بـ message_id من غير conversation_id.
+  /// RLS هي اللي بتقرر: لو المستخدم مش عضو، النتيجة فاضية ومفيش فتح.
+  Future<String?> _chatIdForMessage(String messageId) async {
+    try {
+      final row = await Supabase.instance.client
+          .from('messages')
+          .select('chat_id')
+          .eq('id', messageId)
+          .maybeSingle();
+      final chatId = row?['chat_id'];
+      return chatId is String ? chatId : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// إشعار وصل والتطبيق شغال. النظام مش بيعرضه بنفسه في الحالة دي،
