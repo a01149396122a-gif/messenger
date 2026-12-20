@@ -83,6 +83,14 @@ Future<void> _loadAppFonts() async {
   await defaultFont.load();
 
   final noto = FontLoader('Noto Sans Arabic');
+  final robotoRegular = File('$_sdkFonts/Roboto-Regular.ttf');
+  if (robotoRegular.existsSync()) {
+    noto.addFont(
+      Future<ByteData>.value(
+        ByteData.view(robotoRegular.readAsBytesSync().buffer),
+      ),
+    );
+  }
   if (notoFile.existsSync()) {
     noto.addFont(
       Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),

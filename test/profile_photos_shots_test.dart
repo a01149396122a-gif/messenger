@@ -79,6 +79,14 @@ Future<void> _loadAppFonts() async {
   await defaultFont.load();
 
   final noto = FontLoader('Noto Sans Arabic');
+  final robotoRegular = File('$_sdkFonts/Roboto-Regular.ttf');
+  if (robotoRegular.existsSync()) {
+    noto.addFont(
+      Future<ByteData>.value(
+        ByteData.view(robotoRegular.readAsBytesSync().buffer),
+      ),
+    );
+  }
   if (notoFile.existsSync()) {
     noto.addFont(
       Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),
@@ -94,6 +102,16 @@ ThemeData _theme(bool dark) {
   final titleStyle = base.appBarTheme.titleTextStyle ?? base.textTheme.titleLarge;
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
+    // ListTile بيحط DefaultTextStyle من listTileTheme من غير عائلة خط،
+    // فكانت عناوين الصفوف بتطلع مربعات في اللقطات.
+    listTileTheme: base.listTileTheme.copyWith(
+      titleTextStyle: (base.listTileTheme.titleTextStyle ??
+              base.textTheme.titleMedium)
+          ?.copyWith(fontFamily: 'Roboto'),
+      subtitleTextStyle: (base.listTileTheme.subtitleTextStyle ??
+              base.textTheme.bodyMedium)
+          ?.copyWith(fontFamily: 'Roboto'),
+    ),
     appBarTheme: base.appBarTheme.copyWith(
       titleTextStyle: titleStyle?.copyWith(fontFamily: 'Noto Sans Arabic'),
     ),
