@@ -43,6 +43,16 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatWallpaper({
+    required String chatId,
+    Map<String, dynamic>? wallpaper,
+  }) async {
+    wallpapers[chatId] = wallpaper;
+  }
+
+  final Map<String, Map<String, dynamic>?> wallpapers = <String, Map<String, dynamic>?>{};
+
+  @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
     calls.add('loadChatFlags');
     return <String, ChatFlags>{};

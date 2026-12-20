@@ -9,7 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/chat_wallpaper_store.dart';
 import '../../data/media_cache.dart';
+import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
@@ -22,6 +24,8 @@ import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import 'cached_media_image.dart';
+import 'chat_wallpaper_layer.dart';
+import 'chat_wallpaper_sheet.dart';
 import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
 
@@ -114,6 +118,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// كتم/تثبيت المحادثة دي.
   ChatFlags _flags = const ChatFlags();
 
+  /// خلفية المحادثة (اختيار شخصي) — بتتحمّل محليًا أول حاجة.
+  late final ChatWallpaperStore _wallpapers =
+      ChatWallpaperStore(repository: widget.repository);
+  ChatWallpaper _wallpaper = const ChatWallpaper.inherit();
+
   /// اسم المجموعة بعد التعديل — عشان العنوان يتغير من غير ما نرجع للقائمة.
   String? _titleOverride;
 
@@ -151,6 +160,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     NotificationService.instance.setActiveChat(widget.chat.id);
     _boot();
     unawaited(_loadFlags());
+    unawaited(_loadWallpaper());
     unawaited(_loadStarred());
     _reactionSub = widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
       _reactionRefresh?.cancel();
@@ -583,7 +593,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       final flags = await widget.repository.loadChatFlags();
       if (!mounted) return;
-      setState(() => _flags = flags[widget.chat.id] ?? const ChatFlags());
+      final mine = flags[widget.chat.id] ?? const ChatFlags();
+      setState(() => _flags = mine);
+      // الخلفية بتيجي مع نفس النداء — لو الجهاز لسه معندهوش حاجة، ناخدها.
+      if (mine.wallpaper != null) {
+        await _wallpapers.syncFromServer(<String, ChatWallpaper>{
+          widget.chat.id: ChatWallpaper.fromJson(mine.wallpaper),
+        });
+        if (mounted) await _loadWallpaper();
+      }
     } catch (_) {
       // الترحيل لسه ما اتطبقش — القائمة بتفضل شغالة من غيره
     }
@@ -708,6 +726,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         case 'photo':
           await _changeGroupPhoto();
           return;
+        case 'wallpaper':
+          await _openWallpaperSheet();
+          return;
         case 'clear':
           await _clearChat();
           return;
@@ -717,6 +738,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
+  }
+
+  Future<void> _loadWallpaper() async {
+    final wallpaper = await _wallpapers.get(widget.chat.id);
+    if (!mounted) return;
+    if (wallpaper.kind != _wallpaper.kind ||
+        wallpaper.colorA != _wallpaper.colorA ||
+        wallpaper.sha256 != _wallpaper.sha256 ||
+        wallpaper.dim != _wallpaper.dim) {
+      setState(() => _wallpaper = wallpaper);
+    }
+  }
+
+  Future<void> _openWallpaperSheet() async {
+    final result = await showModalBottomSheet<ChatWallpaper>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => ChatWallpaperSheet(
+        initial: _wallpaper,
+        store: _wallpapers,
+      ),
+    );
+    if (result == null) return;
+    setState(() => _wallpaper = result);
+    await _wallpapers.set(widget.chat.id, result);
   }
 
   Future<void> _refreshReadCeiling() async {
@@ -2295,6 +2341,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 value: 'pin',
                 child: Text(_flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
               ),
+              const PopupMenuItem<String>(
+                value: 'wallpaper',
+                child: Text('خلفية المحادثة'),
+              ),
               if (widget.chat.isGroup && widget.chat.isAdmin)
                 const PopupMenuItem<String>(
                   value: 'rename',
@@ -2332,13 +2382,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           Expanded(
             child: reversed.isEmpty
-                ? const Center(
-                    child: Text(
-                      'مفيش رسايل لسه — ابدأ الكلام',
-                      style: TextStyle(color: AppTheme.textMuted),
-                    ),
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      ChatWallpaperLayer(
+                        wallpaper: _wallpaper,
+                        store: _wallpapers,
+                      ),
+                      const Center(
+                        child: Text(
+                          'مفيش رسايل لسه — ابدأ الكلام',
+                          style: TextStyle(color: AppTheme.textMuted),
+                        ),
+                      ),
+                    ],
                   )
-                : ListView.builder(
+                : Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      // الخلفية جوه الـ Stack مع القايمة، مش حوّالها: تغيير
+                      // الخلفية بيعيد رسم طبقتها لوحدها، والقايمة مبتتبنيش
+                      // تاني مع كل حرف في مربع الكتابة.
+                      ChatWallpaperLayer(
+                        wallpaper: _wallpaper,
+                        store: _wallpapers,
+                      ),
+                      ListView.builder(
                     controller: _scroll,
                     reverse: true,
                     padding: const EdgeInsets.symmetric(vertical: Tokens.s10),
@@ -2357,6 +2426,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         ],
                       );
                     },
+                      ),
+                    ],
                   ),
           ),
           if (_replyingTo != null) _replyBar(),

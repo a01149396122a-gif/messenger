@@ -126,6 +126,12 @@ abstract class ChatRepository {
   /// حالة الكتم والتثبيت لكل محادثاتي في سؤال واحد.
   Future<Map<String, ChatFlags>> loadChatFlags();
 
+  /// خلفية المحادثة (اختيار شخصي، بيتزامن مع السيرفر).
+  Future<void> setChatWallpaper({
+    required String chatId,
+    Map<String, dynamic>? wallpaper,
+  });
+
   /// خروج من المجموعة بنفسي.
   Future<void> leaveChat(String chatId);
 

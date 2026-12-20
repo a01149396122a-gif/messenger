@@ -156,10 +156,13 @@ class ChatSummary {
 
 /// حالة الكتم والتثبيت لمحادثة، من my_chat_flags().
 class ChatFlags {
-  const ChatFlags({this.mutedUntil, this.pinnedAt});
+  const ChatFlags({this.mutedUntil, this.pinnedAt, this.wallpaper});
 
   final DateTime? mutedUntil;
   final DateTime? pinnedAt;
+
+  /// خلفية المحادثة زي ما جاية من السيرفر (null = الافتراضي).
+  final Map<String, dynamic>? wallpaper;
 
   bool get muted {
     final until = mutedUntil;
@@ -174,6 +177,9 @@ class ChatFlags {
             : null,
         pinnedAt: map['pinned_at'] is String
             ? DateTime.tryParse(map['pinned_at'] as String)?.toLocal()
+            : null,
+        wallpaper: map['wallpaper'] is Map
+            ? Map<String, dynamic>.from(map['wallpaper'] as Map)
             : null,
       );
 }

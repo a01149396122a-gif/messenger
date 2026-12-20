@@ -245,7 +245,6 @@ class SupabaseChatRepository implements ChatRepository {
 
   // ================= الرسائل =================
 
-  @override
   /// هل أنا لسه عضو؟ ده السؤال الوحيد اللي بيحدد "اتشال من المحادثة".
   /// بنسأله صريح بدل ما نستنتج من كود خطأ، لأن RLS على SELECT بترجّع
   /// قائمة فاضية مش استثناء.
@@ -617,6 +616,17 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<void> setChatPin(String chatId, bool pinned) async {
     await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
+  }
+
+  @override
+  Future<void> setChatWallpaper({
+    required String chatId,
+    Map<String, dynamic>? wallpaper,
+  }) async {
+    await _db.rpc('set_chat_wallpaper', params: {
+      'p_chat': chatId,
+      'p_wallpaper': wallpaper,
+    });
   }
 
   @override

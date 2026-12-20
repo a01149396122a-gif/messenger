@@ -1,0 +1,170 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../data/chat_wallpaper_store.dart';
+import '../../data/models/chat_wallpaper.dart';
+import '../../theme/design_tokens.dart';
+
+/// طبقة خلفية المحادثة.
+///
+/// بتتحط **تحت** القايمة جوه Stack، مش حوالين الفقاعات: كده السكرول
+/// والكتابة مش بيعيدوا رسم الخلفية، والخلفية لو اتغيرت بتعيد رسم نفسها بس.
+///
+/// مفيش Blur حي (BackdropFilter) خلف قايمة بتسكرول — بياكل الإطارات على
+/// أجهزة متوسطة. التعتيم لون مسطح، والنقش مرسوم بـ CustomPaint (مفيش أصل
+/// صورة، فمفيش حجم زيادة في الـ APK ولا فك ترميز).
+class ChatWallpaperLayer extends StatelessWidget {
+  const ChatWallpaperLayer({
+    super.key,
+    required this.wallpaper,
+    this.store,
+  });
+
+  final ChatWallpaper wallpaper;
+  final ChatWallpaperStore? store;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(child: _build(context));
+  }
+
+  Widget _build(BuildContext context) {
+    switch (wallpaper.kind) {
+      case WallpaperKind.inherit:
+        return const ColoredBox(color: Tokens.canvas);
+      case WallpaperKind.solid:
+        return _dimmed(ColoredBox(color: _parse(wallpaper.colorA, Tokens.canvas)));
+      case WallpaperKind.gradient:
+        final a = _parse(wallpaper.colorA, Tokens.surface1);
+        final b = _parse(wallpaper.colorB, Tokens.canvas);
+        return _dimmed(
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[a, b],
+              ),
+            ),
+            child: const SizedBox.expand(),
+          ),
+        );
+      case WallpaperKind.doodle:
+        final base = _parse(wallpaper.colorA, Tokens.canvas);
+        return _dimmed(
+          CustomPaint(
+            painter: _DoodlePainter(base),
+            child: const SizedBox.expand(),
+          ),
+        );
+      case WallpaperKind.customLocal:
+        return _dimmed(_CustomImage(sha256: wallpaper.sha256, store: store));
+    }
+  }
+
+  /// تعتيم فوق الخلفية — الفقاعات غامقة، فمن غير تعتيم الصورة ممكن
+  /// تخلّي النص غير مقروء.
+  Widget _dimmed(Widget child) {
+    if (wallpaper.dim <= 0) return child;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        child,
+        IgnorePointer(
+          child: ColoredBox(
+            color: Colors.black.withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static Color _parse(String? hex, Color fallback) {
+    if (hex == null) return fallback;
+    final cleaned = hex.replaceAll('#', '');
+    if (cleaned.length != 6) return fallback;
+    final value = int.tryParse(cleaned, radix: 16);
+    if (value == null) return fallback;
+    return Color(0xFF000000 | value);
+  }
+}
+
+class _CustomImage extends StatefulWidget {
+  const _CustomImage({required this.sha256, this.store});
+
+  final String? sha256;
+  final ChatWallpaperStore? store;
+
+  @override
+  State<_CustomImage> createState() => _CustomImageState();
+}
+
+class _CustomImageState extends State<_CustomImage> {
+  Future<File?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _resolve();
+  }
+
+  @override
+  void didUpdateWidget(_CustomImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sha256 != widget.sha256) _future = _resolve();
+  }
+
+  Future<File?> _resolve() async {
+    final sha = widget.sha256;
+    if (sha == null || sha.isEmpty) return null;
+    final store = widget.store ?? ChatWallpaperStore();
+    return store.customImageFile(sha);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<File?>(
+      future: _future,
+      builder: (context, snapshot) {
+        final file = snapshot.data;
+        if (file == null) return const ColoredBox(color: Tokens.canvas);
+        final media = MediaQuery.of(context);
+        final width = (media.size.width * media.devicePixelRatio).round();
+        return Image.file(
+          file,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          // فك الترميز بعرض الشاشة مش بحجم الصورة الأصلي: صورة 12 ميجا
+          // بكسل كانت بتاخد ~48 ميجا في الذاكرة.
+          cacheWidth: width,
+          errorBuilder: (context, error, stack) =>
+              const ColoredBox(color: Tokens.canvas),
+        );
+      },
+    );
+  }
+}
+
+/// نقاط خفيفة على خلفية غامقة — بديل بلا أصل صورة.
+class _DoodlePainter extends CustomPainter {
+  _DoodlePainter(this.base);
+
+  final Color base;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = base);
+    final dot = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    const step = 34.0;
+    for (double y = step / 2; y < size.height; y += step) {
+      for (double x = step / 2; x < size.width; x += step) {
+        canvas.drawCircle(Offset(x, y), 1.6, dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DoodlePainter oldDelegate) => oldDelegate.base != base;
+}
