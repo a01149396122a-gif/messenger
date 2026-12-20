@@ -227,6 +227,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// رسايل المحادثة دي المستنية النت.
   int _outboxCount = 0;
+
+  /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
+  /// "حاول تاني" بدل ما تفضل تعيد بصمت.
+  int _outboxFailed = 0;
   String? _playingVoiceUrl;
 
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
@@ -651,7 +655,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _flushOutboxInner() async {
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
-    setState(() => _outboxCount = pending.length);
+    setState(() {
+      _outboxCount = pending.where((e) => !e.failed).length;
+      _outboxFailed = pending.where((e) => e.failed).length;
+    });
     await _showLostFiles();
     if (pending.isEmpty) return;
 
@@ -1473,7 +1480,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_isOfflineError(e)) {
         // مفيش نت: بتدخل الطابور وبتتبعت لوحدها. الحالة بتفضل "بتتبعت"
         // مش "فشلت" — الفشل معناه إن حد لازم يتصرف، وهنا مفيش.
-        await Outbox.instance.enqueue(OutboxItem(
+        final queued = await Outbox.instance.enqueue(OutboxItem(
           clientMsgId: clientId,
           chatId: widget.chat.id,
           text: text,
@@ -1481,6 +1488,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           replyTo: replyTo,
         ));
         if (!mounted) return;
+        if (!queued) {
+          // الطابور مليان: منقولش "هتتبعت" وهي مش محفوظة أصلًا.
+          setState(() => _markOutgoing(clientId, MessageStatus.failed));
+          _toast('الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
+          return;
+        }
         setState(() => _outboxCount = _outboxCount + 1);
         _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
         return;
@@ -1585,7 +1598,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _toast(AuthService.arabicError(e));
     } catch (_) {
       // النت قطع: التعديل بيتحفظ في الطابور وبيتحاول تاني بدل ما يضيع
-      await Outbox.instance.enqueue(OutboxItem(
+      final queued = await Outbox.instance.enqueue(OutboxItem(
         clientMsgId: 'edit-${message.id}-${DateTime.now().millisecondsSinceEpoch}',
         chatId: widget.chat.id,
         text: result,
@@ -1594,6 +1607,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         messageId: message.id,
       ));
       if (!mounted) return;
+      if (!queued) {
+        _toast('الطابور مليان — التعديل ما اتحفظش، جرّب تاني');
+        return;
+      }
       setState(() {
         _bySeq[message.seq] = message.copyWith(
           content: result,
@@ -2577,7 +2594,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) _toast('مش قادر أحفظ الملف — جرّب تاني');
       return;
     }
-    await Outbox.instance.enqueue(OutboxItem(
+    final queued = await Outbox.instance.enqueue(OutboxItem(
       clientMsgId: clientId,
       chatId: widget.chat.id,
       text: text,
@@ -2593,6 +2610,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       localPath: stashed,
     ));
     if (!mounted) return;
+    if (!queued) {
+      // الطابور مليان: بنمسح النسخة اللي حفظناها عشان ما تفضلش ميديا
+      // يتيمة على الجهاز من غير رسالة.
+      try {
+        await File(stashed).delete();
+      } catch (_) {}
+      _toast('الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
+      return;
+    }
     setState(() {
       _outboxCount = _outboxCount + 1;
       _replyingTo = null;
@@ -3372,7 +3398,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _outboxBar() {
-    if (_outboxCount <= 0) return const SizedBox.shrink();
+    if (_outboxCount <= 0 && _outboxFailed <= 0) {
+      return const SizedBox.shrink();
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.only(
@@ -3380,21 +3408,66 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         left: Tokens.s20,
         bottom: Tokens.s4,
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_off, size: 14, color: Tokens.warning),
-          const SizedBox(width: Tokens.s6),
-          Expanded(
-            child: Text(
-              _outboxCount == 1
-                  ? 'رسالة مستنية النت'
-                  : '$_outboxCount رسايل مستنية النت',
-              style: Tokens.caption.copyWith(color: Tokens.warning),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (_outboxFailed > 0)
+            Row(
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 14,
+                  color: Tokens.accentCrimson,
+                ),
+                const SizedBox(width: Tokens.s6),
+                Expanded(
+                  child: Text(
+                    _outboxFailed == 1
+                        ? 'رسالة السيرفر رفضها'
+                        : '$_outboxFailed رسايل السيرفر رفضها',
+                    style: Tokens.caption.copyWith(color: Tokens.accentCrimson),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _retryFailedOutbox,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('حاول تاني', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ),
-          ),
+          if (_outboxCount > 0)
+            Row(
+              children: [
+                const Icon(Icons.cloud_off, size: 14, color: Tokens.warning),
+                const SizedBox(width: Tokens.s6),
+                Expanded(
+                  child: Text(
+                    _outboxCount == 1
+                        ? 'رسالة مستنية النت'
+                        : '$_outboxCount رسايل مستنية النت',
+                    style: Tokens.caption.copyWith(color: Tokens.warning),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
+  }
+
+  /// بيرجّع الرسايل المرفوضة لمحاولة جديدة، وبعدها بيفرّغ الطابور.
+  Future<void> _retryFailedOutbox() async {
+    final count = await Outbox.instance.retryFailed(widget.chat.id);
+    if (!mounted) return;
+    if (count == 0) {
+      _toast('مفيش رسايل مرفوضة');
+      return;
+    }
+    await _flushOutbox();
   }
 
   /// فاصل "رسايل جديدة" — زي واتساب.

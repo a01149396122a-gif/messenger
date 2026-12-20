@@ -23,6 +23,8 @@ class OutboxItem {
     this.attempts = 0,
     this.nextAttemptAt,
     this.lostFile = false,
+    this.rejections = 0,
+    this.failed = false,
   });
 
   /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
@@ -50,13 +52,26 @@ class OutboxItem {
   /// مش بنحاول قبل الوقت ده (باك أوف).
   final DateTime? nextAttemptAt;
 
+  /// عدد المرات اللي السيرفر رفض فيها العنصر (مش فشل شبكة).
+  /// بعد [Outbox.maxRejections] بيبقى failed ومش بيتحاول لوحده تاني.
+  final int rejections;
+
+  /// السيرفر رفض العنصر نهائيًا (صلاحيات، محادثة اتشالت...). مش بيتبعت
+  /// تلقائيًا تاني؛ المستخدم بيدوس "حاول تاني".
+  final bool failed;
+
   /// الملف اللي كان في الطابور مش موجود على الجهاز.
   ///
   /// العنصر بيفضل في الطابور لحد ما المستخدم يشيله — السقوط الصامت معناه
   /// إن المستخدم فاكر إن الصورة اتبعتت وهي ضاعت.
   final bool lostFile;
 
-  OutboxItem withAttempt({required int attempts, required DateTime nextAttemptAt}) =>
+  OutboxItem withAttempt({
+    required int attempts,
+    required DateTime nextAttemptAt,
+    int? rejections,
+    bool? failed,
+  }) =>
       OutboxItem(
         clientMsgId: clientMsgId,
         chatId: chatId,
@@ -70,6 +85,24 @@ class OutboxItem {
         localPath: localPath,
         attempts: attempts,
         nextAttemptAt: nextAttemptAt,
+        lostFile: lostFile,
+        rejections: rejections ?? this.rejections,
+        failed: failed ?? this.failed,
+      );
+
+  /// نسخة "محاولة من الأول" بعد ما المستخدم يدوس حاول تاني.
+  OutboxItem resetForRetry() => OutboxItem(
+        clientMsgId: clientMsgId,
+        chatId: chatId,
+        text: text,
+        createdAt: createdAt,
+        type: type,
+        replyTo: replyTo,
+        metadata: metadata,
+        kind: kind,
+        messageId: messageId,
+        localPath: localPath,
+        attempts: 0,
         lostFile: lostFile,
       );
 
@@ -88,6 +121,8 @@ class OutboxItem {
         if (nextAttemptAt != null)
           'next_attempt_at': nextAttemptAt!.toIso8601String(),
         if (lostFile) 'lost_file': true,
+        if (rejections > 0) 'rejections': rejections,
+        if (failed) 'failed': true,
       };
 
   static OutboxItem? fromJson(Map<String, dynamic> map) {
@@ -112,6 +147,8 @@ class OutboxItem {
           ? DateTime.tryParse(map['next_attempt_at'] as String)
           : null,
       lostFile: map['lost_file'] == true,
+      rejections: (map['rejections'] as num?)?.toInt() ?? 0,
+      failed: map['failed'] == true,
     );
   }
 }
@@ -139,6 +176,10 @@ class Outbox {
   /// أقصى عدد رسايل مستنية — حماية من طابور بيكبر للأبد لو الجهاز
   /// قعد أسبوع من غير نت.
   static const int _maxItems = 200;
+
+  /// عدد مرات الرفض من السيرفر بعدها العنصر بيبقى failed ومش بيتحاول
+  /// لوحده تاني (المستخدم بيدوس "حاول تاني").
+  static const int maxRejections = 3;
 
   /// بيتنادى عند تسجيل الدخول/الخروج. تغيير المستخدم بيفرّغ الذاكرة
   /// عشان حساب تاني ما يبعتش طابور الأول.
@@ -213,14 +254,15 @@ class Outbox {
     return completer.future;
   }
 
-  Future<void> enqueue(OutboxItem item) => _serialize(() async {
+  /// بيرجّع false لو الطابور مليان. **مش** بنشيل أقدم رسالة عشان نحط
+  /// الجديدة: الرسالة القديمة كانت هتضيع من غير ما المستخدم يعرف.
+  Future<bool> enqueue(OutboxItem item) => _serialize(() async {
         await load();
-        if (_items.any((e) => e.clientMsgId == item.clientMsgId)) return;
+        if (_items.any((e) => e.clientMsgId == item.clientMsgId)) return true;
+        if (_items.length >= _maxItems) return false;
         _items.add(item);
-        if (_items.length > _maxItems) {
-          _items = _items.sublist(_items.length - _maxItems);
-        }
         await _flushToDisk();
+        return true;
       });
 
   Future<void> remove(String clientMsgId) => _serialize(() async {
@@ -235,6 +277,7 @@ class Outbox {
     String clientMsgId, {
     required int attempts,
     required DateTime nextAttemptAt,
+    int? rejections,
   }) =>
       _serialize(() async {
         await load();
@@ -243,8 +286,38 @@ class Outbox {
         _items[index] = _items[index].withAttempt(
           attempts: attempts,
           nextAttemptAt: nextAttemptAt,
+          rejections: rejections,
         );
         await _flushToDisk();
+      });
+
+  /// بيعلم العنصر إن السيرفر رفضه نهائيًا: مش بيتحاول لوحده تاني،
+  /// والشات بيعرضه بزر "حاول تاني".
+  Future<void> fail(String clientMsgId, {required int rejections}) =>
+      _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return;
+        _items[index] = _items[index].withAttempt(
+          attempts: _items[index].attempts,
+          nextAttemptAt: DateTime.now(),
+          rejections: rejections,
+          failed: true,
+        );
+        await _flushToDisk();
+      });
+
+  /// بيرجّع العناصر المرفوضة في المحادثة دي للمحاولة من الأول.
+  Future<int> retryFailed(String chatId) => _serialize(() async {
+        await load();
+        var count = 0;
+        for (var i = 0; i < _items.length; i++) {
+          if (_items[i].chatId != chatId || !_items[i].failed) continue;
+          _items[i] = _items[i].resetForRetry();
+          count++;
+        }
+        if (count > 0) await _flushToDisk();
+        return count;
       });
 
   /// بيعلم العنصر إن ملفه ضاع — من غير ما يتشال.
