@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'call_kit_service.dart';
+import '../../data/user_realtime.dart';
 import 'call_models.dart';
 import 'call_repository.dart';
 
@@ -128,7 +129,7 @@ class CallService {
   MediaStream? _localStream;
   MediaStream? _remoteStream;
   RealtimeChannel? _chatChannel;
-  RealtimeChannel? _userChannel;
+  StreamSubscription<Map<String, dynamic>>? _incomingSubscription;
 
   /// كل معالجة إشارة بتتصف ورا اللي قبلها: الترتيب هو اللي بيمنع
   /// offer/answer/ICE إنهم يتلخبطوا.
@@ -154,38 +155,19 @@ class CallService {
   // التطبيق مفتوح على شاشة تانية.
   // ---------------------------------------------------------------
   Future<void> listenForIncoming() async {
-    final me = _myUid;
-    if (me == null) return;
-    if (_userChannel != null) return;
-    final channel = _db.channel(
-      'user:$me',
-      opts: const RealtimeChannelConfig(private: true),
-    );
-    channel.onBroadcast(
-      event: 'call_changed',
-      callback: (payload) {
-        final map = _asMap(payload);
-        if (map == null) return;
-        if ((map['callee_id'] as String?) != me) return;
-        if ((map['status'] as String?) != 'ringing') return;
-        final callId = map['call_id'] as String?;
-        if (callId == null) return;
-        unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
-      },
-    );
-    channel.subscribe();
-    _userChannel = channel;
+    _incomingSubscription ??= UserRealtime.instance.calls.listen((map) {
+      final me = _myUid;
+      if (me == null || map['callee_id'] != me || map['status'] != 'ringing') return;
+      final callId = map['call_id'];
+      if (callId is! String) return;
+      unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
+    });
   }
 
-  /// بتتقفل وقت تسجيل الخروج.
   Future<void> stopListening() async {
-    final channel = _userChannel;
-    _userChannel = null;
-    if (channel != null) {
-      try {
-        await _db.removeChannel(channel);
-      } catch (_) {}
-    }
+    final subscription = _incomingSubscription;
+    _incomingSubscription = null;
+    await subscription?.cancel();
   }
 
   // ---------------------------------------------------------------

@@ -13,6 +13,7 @@ import 'data/push_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
 import 'data/theme_mode_service.dart';
+import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/profile_setup_screen.dart';
@@ -104,6 +105,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // "أنا هنا" كل 20 ثانية، في المقدمة وفي الخلفية، عشان السيرفر ما يبعتش
     // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
+      unawaited(UserRealtime.instance.useUser(null));
       unawaited(NotificationService.instance.stop());
       // مكالمات: بطلنا نسمع قناة المستخدم مع الخروج
       unawaited(CallService.instance.stopListening());
@@ -129,6 +131,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
       unawaited(CallService.instance.listenForIncoming());
+      unawaited(UserRealtime.instance.useUser(user.id));
     }
   }
 

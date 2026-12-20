@@ -8,6 +8,7 @@ import '../auth/invite_code_dialog.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
+import '../../data/user_realtime.dart';
 import '../../data/permission_service.dart';
 import '../../data/push_service.dart';
 import '../permissions/permission_prompt.dart';
@@ -30,11 +31,15 @@ class ChatListScreen extends StatefulWidget {
     required this.repository,
     required this.auth,
     required this.me,
+    this.messageChanges,
+    this.reconnections,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
+  final Stream<Map<String, dynamic>>? messageChanges;
+  final Stream<String>? reconnections;
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -69,8 +74,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   bool _loading = true;
   bool _busy = false;
   StreamSubscription<String>? _pushOpenSub;
-  Timer? _refreshTimer;
-  int _flushTick = 0;
+  Timer? _outboxTimer;
+  Timer? _changesDebounce;
+  StreamSubscription<Map<String, dynamic>>? _messageChanges;
+  StreamSubscription<String>? _reconnections;
+  final Set<String> _changedChatIds = <String>{};
+  bool _appActive = true;
+  bool _applyingChanges = false;
+  int _fullLoadGeneration = 0;
+  bool _fullLoadInFlight = false;
 
   /// حجم صفحة قايمة المحادثات. القايمة مش مسقوفة: بتيجي صفحة صفحة مع
   /// التمرير، عشان صاحب 300 محادثة يشوفهم كلهم.
@@ -86,10 +98,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _messageChanges = (widget.messageChanges ?? UserRealtime.instance.messages).listen((event) {
+      final chatId = event['chat_id'];
+      if (chatId is! String || chatId.isEmpty || !_appActive) return;
+      _changedChatIds.add(chatId);
+      _scheduleChatChanges();
+    });
+    _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected).listen((uid) {
+      if (uid == widget.me.id && _appActive) unawaited(_load(silent: true));
+    });
     _load();
     unawaited(_loadDrafts());
     unawaited(_loadBlocked());
-    _startTimer();
+    _startOutboxTimer();
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
@@ -165,43 +186,73 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void dispose() {
     _searchDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _refreshTimer?.cancel();
+    _outboxTimer?.cancel();
+    _changesDebounce?.cancel();
+    unawaited(_messageChanges?.cancel());
+    unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
     super.dispose();
   }
 
-  // القايمة مش مشتركة في realtime (عشان ما نستهلكش اتصالات): بنحدّثها كل 20
-  // ثانية وهي مفتوحة، وأول ما التطبيق يرجع من الخلفية.
-  void _startTimer() {
-    _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 20),
-      (_) {
-        _load(silent: true);
-        // كل تالت دورة (دقيقة) بنحاول نفرّغ الطابور كمان: الرسالة المستنية
-        // ما ينفعش تستنى المستخدم يفتح الشات بالظبط.
-        _flushTick++;
-        if (_flushTick % 3 == 0) unawaited(_flushOutbox());
-      },
-    );
+  void _startOutboxTimer() {
+    _outboxTimer?.cancel();
+    _outboxTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      unawaited(_flushOutbox());
+    });
   }
 
-  void _stopTimer() {
-    _refreshTimer?.cancel();
-    _refreshTimer = null;
+  void _scheduleChatChanges() {
+    _changesDebounce?.cancel();
+    _changesDebounce = Timer(const Duration(milliseconds: 250), () {
+      unawaited(_applyChatChanges());
+    });
   }
 
-  // نبضة الحضور بقت في PresenceService: مالك واحد، كل 20 ثانية، من أول
-  // تسجيل دخول لآخر خروج. الشاشة دي ما بقتش تبعت touch_last_seen خالص.
+  Future<void> _applyChatChanges() async {
+    if (!mounted || !_appActive || _applyingChanges || _fullLoadInFlight || _chats == null) return;
+    _applyingChanges = true;
+    final ids = _changedChatIds.toList(growable: false);
+    final generation = _fullLoadGeneration;
+    _changedChatIds.clear();
+    try {
+      for (final id in ids) {
+        try {
+          final updated = await widget.repository.loadChat(id);
+          if (!mounted || !_appActive) return;
+          if (generation != _fullLoadGeneration) {
+            _changedChatIds.addAll(ids);
+            return;
+          }
+          final current = _chats;
+          if (current == null) return;
+          setState(() {
+            current.removeWhere((chat) => chat.id == id);
+            if (updated != null) current.add(updated);
+            _sortChats(current);
+          });
+        } catch (_) {
+          // لو النت وقع، المزامنة عند رجوع الاتصال بتجيب الحالة الحالية.
+        }
+      }
+    } finally {
+      _applyingChanges = false;
+      if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
+    }
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _load(silent: true);
-      _startTimer();
+      _appActive = true;
+      unawaited(_load(silent: true));
+      _startOutboxTimer();
     } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      _stopTimer();
+      _appActive = false;
+      _outboxTimer?.cancel();
+      _changesDebounce?.cancel();
+      _changedChatIds.clear();
     }
   }
 
@@ -214,7 +265,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final pending = await Outbox.instance.all();
     if (pending.isEmpty) return;
     await OutboxFlusher.flush(repository: widget.repository, uid: widget.me.id);
-    if (mounted) _load(silent: true);
+    // الرسائل اللي اتبعتت بتحدّث الصف بالقناة، مش بسحب القايمة كلها.
   }
 
   void _toggleSearch() {
@@ -358,10 +409,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<void> _load({bool silent = false}) async {
+    final generation = ++_fullLoadGeneration;
+    _fullLoadInFlight = true;
     if (!silent && mounted) setState(() => _loading = true);
     try {
-      // بنسحب نفس عدد الصفحات اللي المستخدم وصله، عشان التحديث الدوري
-      // ما يقفزش بالقايمة لفوق.
+      // عند إعادة المزامنة نحافظ على عدد الصفحات المفتوحة.
       final loaded = _chats?.length ?? 0;
       final want = loaded > _pageSize ? loaded : _pageSize;
       final chats = await widget.repository.loadChats(limit: want);
@@ -370,7 +422,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       try {
         flags = await widget.repository.loadChatFlags();
       } catch (_) {}
-      if (!mounted) return;
+      if (!mounted || generation != _fullLoadGeneration) return;
       NotificationService.instance.setMutedChats(
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
@@ -386,18 +438,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _fullLoadGeneration) return;
       setState(() {
         _loading = false;
         if (!silent) _error = AuthService.arabicError(e);
       });
+    } finally {
+      if (generation == _fullLoadGeneration) {
+        _fullLoadInFlight = false;
+        if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
+      }
     }
   }
 
   /// بتحمّل الصفحة اللي بعد اللي معروض. بتتنادى من فوتر القايمة لما
   /// يظهر في الشاشة (تمرير لتحت).
   Future<void> _loadMoreChats() async {
-    if (_loadingMore || !_hasMoreChats) return;
+    if (_loadingMore || _fullLoadInFlight || !_hasMoreChats) return;
+    final generation = _fullLoadGeneration;
     final loaded = _chats?.length ?? 0;
     _loadingMore = true;
     try {
@@ -405,9 +463,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         offset: loaded,
         limit: _pageSize,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _fullLoadGeneration) return;
       setState(() {
-        _chats = <ChatSummary>[...?_chats, ...more];
+        final byId = {for (final row in more) row.id: row};
+        for (final row in _chats ?? const <ChatSummary>[]) {
+          byId[row.id] = row;
+        }
+        _chats = byId.values.toList();
         _hasMoreChats = more.length >= _pageSize;
         _sortChats(_chats!);
       });
