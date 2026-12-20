@@ -3341,8 +3341,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       style: Tokens.label.copyWith(color: Tokens.textPrimary),
                     ),
                     const Spacer(),
+                    // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم
+                    // مكتوب بالإيد بيتنسى لما السقف يتغيّر.
                     Text(
-                      'دقيقتين بالكتير',
+                      '${VoiceService.maxRecording.inMinutes} دقايق بالكتير',
                       style: Tokens.caption,
                     ),
                   ],
