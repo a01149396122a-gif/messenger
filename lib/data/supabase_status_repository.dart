@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import 'media_service.dart';
-import 'media_storage.dart';
+import 'status_media.dart';
 import 'models/status.dart';
 import 'status_mute_store.dart';
 import 'status_repository.dart';
@@ -18,21 +18,20 @@ import 'status_repository.dart';
 class SupabaseStatusRepository implements StatusRepository {
   SupabaseStatusRepository({
     SupabaseClient? client,
-    MediaStorage? storage,
     StatusMuteStore? muteStore,
+    StatusMedia? statusMedia,
   })  : _client = client,
-        _mediaStorage = storage,
-        _muteStore = muteStore ?? StatusMuteStore();
+        _muteStore = muteStore ?? StatusMuteStore(),
+        _statusMedia = statusMedia ?? StatusMedia();
 
   /// الاتنين بيتقروا وقت الاستخدام مش وقت الإنشاء: الشاشة بتعمل الكائن
   /// في initState، ولو Supabase لسه ما اتهيأش (اختبار ودجت) الإنشاء نفسه
   /// ما يفشلش، والفشل بيظهر كخطأ تحميل عادي.
   final SupabaseClient? _client;
-  final MediaStorage? _mediaStorage;
   final StatusMuteStore _muteStore;
+  final StatusMedia _statusMedia;
 
   SupabaseClient get _db => _client ?? Supabase.instance.client;
-  MediaStorage get _storage => _mediaStorage ?? activeMediaStorage;
 
   /// نفس اسم مجلد الحالات في باكت الميديا. الباكت واحد، والمجلد الأول
   /// هو اللي بيفرّق (سياسات التخزين بتتحقق منه).
@@ -124,13 +123,9 @@ class SupabaseStatusRepository implements StatusRepository {
     required PickedMedia media,
     String? caption,
   }) async {
-    // نفس مسار الميديا بالحرف: <folder>/<uid>/<file>. الرفع بيرجع المسار،
-    // والمسار هو هوية الملف — مفيش لينكات بتتخزن.
-    final path = await _storage.upload(
-      chatId: mediaFolder,
-      uid: _me,
-      media: media,
-    );
+    // ميديا الحالات على B2: رفع عبر media-upload-url + PUT + media-verify،
+    // والمسار status/<uid>/<file> هو هوية الملف — مفيش لينك بيتخزن.
+    final path = await _statusMedia.upload(uid: _me, media: media);
 
     try {
       final row = await _db
@@ -148,9 +143,7 @@ class SupabaseStatusRepository implements StatusRepository {
       return StatusItem.fromMap(row);
     } catch (error) {
       // الصف مش اتعمل: الملف مالوش لازمة، وبنشيله عشان الباكت ما يتكومش.
-      try {
-        await _storage.delete(path);
-      } catch (_) {}
+      await _statusMedia.delete(path);
       rethrow;
     }
   }
@@ -220,11 +213,8 @@ class SupabaseStatusRepository implements StatusRepository {
     await _db.from('statuses').delete().eq('id', item.id);
     final path = item.mediaPath;
     if (path != null && path.isNotEmpty) {
-      try {
-        await _storage.delete(path);
-      } catch (_) {
-        // الصف اتشال؛ الملف هيتشال في التنظيف الدوري لو فضل.
-      }
+      // الصف اتشال؛ لو حذف الملف فشل، التنظيف الدوري هيمسحه.
+      await _statusMedia.delete(path);
     }
   }
 
@@ -299,11 +289,11 @@ class SupabaseStatusRepository implements StatusRepository {
     final stamp = DateTime.now().millisecondsSinceEpoch;
 
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
-      final url = await _storage.readUrl(item.mediaPath!);
+      final url = await _statusMedia.readUrl(item.mediaPath!);
       if (url == null) return 'مش قادر أجيب الصورة، جرّب تاني';
       final client = HttpClient();
       try {
-        final request = await client.getUrl(Uri.parse(url.url));
+        final request = await client.getUrl(Uri.parse(url));
         final response = await request.close();
         if (response.statusCode < 200 || response.statusCode >= 300) {
           return 'مش قادر أجيب الصورة، جرّب تاني';
