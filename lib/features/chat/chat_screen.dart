@@ -290,10 +290,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   // قناة الـ realtime بتتقفل واحنا في الخلفية، وبتتفتح تاني لما نرجع
   // (وبتجيب أي رسايل فاتت مع الفتح).
   @override
+  /// رجوع للتطبيق: بنسحب أي رسالة بعد آخر seq عندنا. FCM مش مصدر
+  /// وحيد — إشعار ممكن يضيع أو يتأخر، والرسالة نفسها لازم توصل.
+  Future<void> _syncAfterResume() async {
+    try {
+      final newer = await widget.repository.loadNewer(
+        chatId: widget.chat.id,
+        afterSeq: _latestSeq,
+        limit: 100,
+      );
+      if (!mounted || newer.isEmpty) return;
+      setState(() {
+        for (final m in newer) {
+          _bySeq[m.seq] = m;
+        }
+      });
+    } catch (_) {
+      // مش حرج: الإشارة الحية أو الفتح الجاي هيجيبها
+    }
+  }
+
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listen();
       unawaited(_flushOutbox());
+      // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
+      unawaited(_syncAfterResume());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       unawaited(_flushRead());
       _stopListening();
@@ -2069,11 +2091,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (path == null || path.isEmpty) {
       return _expiredMedia('ملصق مش متاح', Icons.emoji_emotions_outlined);
     }
+    // مقاس ثابت + RepaintBoundary: السكرول مش بيعيد رسم الملصق،
+    // وفك الترميز بحجم العرض مش بحجم الصورة الأصلي.
+    final width = (message.metadata?['width'] as num?)?.toDouble();
+    final height = (message.metadata?['height'] as num?)?.toDouble();
+    final boxWidth = width != null && width > 0 ? width.clamp(96.0, 160.0) : 132.0;
+    final boxHeight = height != null && height > 0 ? height.clamp(96.0, 160.0) : 132.0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Tokens.s4),
-      child: CachedMediaImage(
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: boxWidth,
+          height: boxHeight,
+          child: CachedMediaImage(
         path: path,
-        width: 132,
+        width: boxWidth,
+        height: boxHeight,
         fit: BoxFit.contain,
         placeholder: const SizedBox(
           height: 132,
@@ -2087,6 +2120,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ),
         errorWidget: _expiredMedia('ملصق مش متاح', Icons.emoji_emotions_outlined),
+          ),
+        ),
       ),
     );
   }
