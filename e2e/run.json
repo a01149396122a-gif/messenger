@@ -1,13 +1,11 @@
 {
-  "mode": "video",
+  "mode": "all",
   "email": "e2e.android@example.com",
-  "password": "E2eTest!2026#m",
   "peer_email": "e2e.peer@example.com",
   "invite": "E2EANDROID",
   "note": "حساب اختبار مؤقت للتطبيق - مش حساب حقيقي",
-  "run": 4,
-  "ref": "feat/statuses",
+  "run": 5,
+  "ref": "main",
   "video_email": "statustest@example.com",
-  "video_password": "A##HP#*s*OBQl&*SWmSX7z",
   "video_user": "statustest"
 }
