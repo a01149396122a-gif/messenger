@@ -70,6 +70,12 @@ class ChatMessage {
   bool get isFile => type == 'file';
   bool get isVoice => type == 'voice';
 
+  /// ملصق: بيتعرض من غير فقاعة، والحجم ثابت.
+  bool get isSticker => type == 'sticker';
+
+  /// باكت الملصق (لو رسالة ملصق).
+  String? get stickerPackId => metadata?['pack_id'] as String?;
+
   /// طول الرسالة الصوتية بالثواني (من الـ metadata).
   int get voiceSeconds =>
       ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();

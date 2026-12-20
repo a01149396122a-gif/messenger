@@ -2056,6 +2056,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.
+  ///
+  /// الملف بيتنزّل من مساره (مش من لينك محفوظ)، فملصق من باكت مش مثبت
+  /// عند المستقبل لسه بيظهر — السياسة على bucket stickers بتسمح لأي
+  /// مستخدم مسجل بالقراءة.
+  Widget _stickerBubble(ChatMessage message) {
+    if (message.mediaExpired) {
+      return _expiredMedia('الملصق ده اتشال', Icons.emoji_emotions_outlined);
+    }
+    final path = message.attachmentPath;
+    if (path == null || path.isEmpty) {
+      return _expiredMedia('ملصق مش متاح', Icons.emoji_emotions_outlined);
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Tokens.s4),
+      child: CachedMediaImage(
+        path: path,
+        width: 132,
+        fit: BoxFit.contain,
+        placeholder: const SizedBox(
+          height: 132,
+          width: 132,
+          child: Center(
+            child: SizedBox(
+              height: 18,
+              width: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+        errorWidget: _expiredMedia('ملصق مش متاح', Icons.emoji_emotions_outlined),
+      ),
+    );
+  }
+
   /// عرض الصورة بالحجم الكامل جوه التطبيق — من الملف المحلي، مش لينك.
   Future<void> _showImage(String path) async {
     final file = await MediaCache.instance.get(path);
@@ -2509,10 +2544,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
+              if (message.isSticker) _stickerBubble(message),
               if (message.isImage) _imageBubble(message),
               if (message.isFile) _fileBubble(message),
               if (message.isVoice) _voiceBubble(message),
-              if (!message.isImage && !message.isFile && !message.isVoice)
+              if (!message.isImage &&
+                  !message.isFile &&
+                  !message.isVoice &&
+                  !message.isSticker)
                 _messageText(message),
               if ((_reactions[message.id]?.counts.isNotEmpty ?? false))
                 Padding(
