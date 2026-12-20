@@ -979,11 +979,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           onTap: () => _openUrl(url),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: Image.network(
-              url,
-              // المفتاح هنا بالرسالة: لما اللينك يتجدد، نفس الصورة تفضل
-              // من الكاش بدل ما تتنزّل تاني كل ساعة.
-              cacheKey: ValueKey<String>('media-${message.id}'),
+            child: Image(
+              // الكاش بمفتاح الرسالة مش اللينك: لما اللينك الموقّع
+              // يتجدد، نفس الصورة تفضل من الكاش بدل ما تتنزّل تاني.
+              image: _MessageImage(messageId: message.id, url: url),
               width: 220,
               fit: BoxFit.cover,
               loadingBuilder: (c, child, progress) {
@@ -1848,4 +1847,32 @@ class _SignedMedia {
 
   final String? url;
   final DateTime expiresAt;
+}
+
+
+/// صورة مرفق بمفتاح ثابت هو id الرسالة.
+///
+/// اللينك الموقّع بيتغير كل ساعة، ولو خلّينا المفتاح هو اللينك، كل
+/// تجديد معناه تنزيل تاني لنفس الصورة. المفتاح هنا الرسالة، فالتحميل
+/// بيحصل مرة واحدة، واللينك الجديد بيستخدم لو الكاش اتفضى.
+class _MessageImage extends ImageProvider<_MessageImage> {
+  const _MessageImage({required this.messageId, required this.url});
+
+  final String messageId;
+  final String url;
+
+  @override
+  Future<_MessageImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<_MessageImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(_MessageImage key, ImageDecoderCallback decode) =>
+      NetworkImage(url).loadImage(key, decode);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _MessageImage && other.messageId == messageId;
+
+  @override
+  int get hashCode => messageId.hashCode;
 }
