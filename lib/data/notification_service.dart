@@ -318,7 +318,9 @@ class NotificationService with WidgetsBindingObserver {
             importance: Importance.high,
             priority: Priority.high,
             tag: 'chat_$chatId',
-            styleInformation: const BigTextStyleInformation(''),
+            // النص الممتد لازم يبقى نص الرسالة نفسه؛ الفاضي كان بيخلي
+            // الإشعار في الوضع الممتد يبان فاضي.
+            styleInformation: BigTextStyleInformation(body),
           ),
         ),
       );
