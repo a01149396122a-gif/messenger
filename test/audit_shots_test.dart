@@ -188,6 +188,38 @@ void main() {
     );
   });
 
+  testWidgets('settings_320', (tester) async {
+    await _shoot(
+      tester,
+      'settings_320',
+      (repo) =>
+          SettingsScreen(repository: repo, auth: AuthService(), me: _me),
+      size: const Size(320, 640),
+    );
+  });
+
+  testWidgets('settings_320_long_names', (tester) async {
+    const longUser = AppUser(
+      id: 'me',
+      username: 'abdullah_khaled_design',
+      displayName: 'عبدالله خالد محمد السيد',
+      onboarded: true,
+    );
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final repo = _repository()
+      ..savedDisplayName = 'عبدالله خالد محمد السيد إبراهيم'
+      ..abouts['me'] = '$_longBio $_longBio';
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_wrap(
+        SettingsScreen(repository: repo, auth: AuthService(), me: longUser)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byType(MaterialApp),
+        matchesGoldenFile('audit/settings_320_long_names.png'));
+  });
+
   testWidgets('account_desktop', (tester) async {
     await _shoot(
       tester,

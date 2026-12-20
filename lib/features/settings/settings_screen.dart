@@ -48,6 +48,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _about;
   String? _version;
   bool _signingOut = false;
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -107,7 +114,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('الإعدادات'),
-      body: DesktopSettingsBody(child: ListView(
+      body: DesktopSettingsBody(child: SettingsScrollFade(child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: ListView(
+        controller: _scroll,
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           _buildHeader(context),
@@ -182,7 +193,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _signingOut || widget.onSignOut == null ? null : _signOut),
           ]),
         ],
-      )),
+      )))),
     );
   }
 

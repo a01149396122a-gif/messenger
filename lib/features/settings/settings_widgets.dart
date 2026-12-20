@@ -135,6 +135,69 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
   }
 }
 
+/// بيفتح تلاشي بسيط تحت القايمة لما يبقى فيه محتوى مستخبي تحت،
+/// عشان الكارت المقطوع ما يبانش كأنه آخر حاجة.
+class SettingsScrollFade extends StatefulWidget {
+  const SettingsScrollFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SettingsScrollFade> createState() => _SettingsScrollFadeState();
+}
+
+class _SettingsScrollFadeState extends State<SettingsScrollFade> {
+  bool _show = false;
+
+  bool _update(ScrollMetrics metrics) {
+    final show =
+        metrics.maxScrollExtent > 0 && metrics.pixels < metrics.maxScrollExtent - 1;
+    if (show == _show) return false;
+    // جاي من الـlayout، فالتحديث بعد الفريم.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && show != _show) setState(() => _show = show);
+    });
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    return Stack(
+      children: <Widget>[
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) => _update(notification.metrics),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) => _update(notification.metrics),
+            child: widget.child,
+          ),
+        ),
+        if (_show)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Container(
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      background.withValues(alpha: 0),
+                      background,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// على سطح المكتب الشاشات بتفضل بعرض مقروء في النص بدل ما تتمدد.
 class DesktopSettingsBody extends StatelessWidget {
   const DesktopSettingsBody({super.key, required this.child});
