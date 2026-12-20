@@ -312,8 +312,13 @@ class MediaService {
   }
 
   /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.
-  Future<String?> signedUrl(String path) async {
+  Future<String?> signedUrl(String path, {String? bucketId}) async {
     try {
+      if (bucketId != null && bucketId != bucket) {
+        return await Supabase.instance.client.storage
+            .from(bucketId)
+            .createSignedUrl(path, 900);
+      }
       final media = await activeMediaStorage.readUrl(path);
       return media?.url;
     } catch (_) {

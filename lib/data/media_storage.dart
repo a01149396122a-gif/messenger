@@ -346,6 +346,11 @@ class FallbackMediaStorage implements MediaStorage {
   final MediaStorage _primary;
   final MediaStorage _legacy;
 
+  // التطبيق القديم كان بيحفظ <chatId>/<uid>/<name> من غير بادئة.
+  // الدالة الجديدة بترفض الشكل ده قبل ما ترجع URL، فاقراه من الباكت القديم.
+  bool _isLegacyChatPath(String path) =>
+      !path.startsWith('status/') && path.split('/').length == 3;
+
   @override
   Future<String> upload({
     required String chatId,
@@ -356,6 +361,7 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
+    if (_isLegacyChatPath(path)) return _legacy.readUrl(path);
     final primary = await _primary.readUrl(path);
     if (primary != null) return primary;
     return _legacy.readUrl(path);
@@ -363,6 +369,7 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<List<int>?> download(String path) async {
+    if (_isLegacyChatPath(path)) return _legacy.download(path);
     final primary = await _primary.download(path);
     if (primary != null) return primary;
     return _legacy.download(path);
@@ -370,6 +377,10 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<void> delete(String path) async {
+    if (_isLegacyChatPath(path)) {
+      await _legacy.delete(path);
+      return;
+    }
     try {
       await _primary.delete(path);
     } catch (_) {

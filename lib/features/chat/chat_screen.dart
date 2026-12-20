@@ -2481,8 +2481,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// عرض الصورة بالحجم الكامل جوه التطبيق — من الملف المحلي، مش لينك.
   Future<void> _showImage(String path) async {
-    final file = await MediaCache.instance.get(path);
-    if (!mounted || file == null) return;
+    // على الويب مفيش ملف على القرص: بنعرض من لينك موقّع.
+    final String? url = kIsWeb ? await MediaService.instance.signedUrl(path) : null;
+    final file = kIsWeb ? null : await MediaCache.instance.get(path);
+    if (!mounted) return;
+    if (kIsWeb && (url == null || url.isEmpty)) return;
+    if (!kIsWeb && file == null) return;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
@@ -2493,7 +2497,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             InteractiveViewer(
               minScale: 1,
               maxScale: 4,
-              child: Center(child: Image.file(file)),
+              child: Center(
+                child: kIsWeb ? Image.network(url!) : Image.file(file!),
+              ),
             ),
             Positioned(
               top: 4,
