@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
+import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
@@ -52,6 +53,24 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final LocalMessageStore _store = LocalMessageStore();
   final Map<int, ChatMessage> _bySeq = <int, ChatMessage>{};
+
+  /// رسايل لسه ما اتأكدتش من السيرفر — بتتعرض فوق الكل فورًا.
+  ///
+  /// الـ seq المحلي عالي عمدًا (2^40) عشان ما يتعارضش مع seq الحقيقي،
+  /// والترتيب على الشاشة بيفضل بالـ seq.
+  final List<ChatMessage> _outgoing = <ChatMessage>[];
+  int _localSeqCounter = 1 << 40;
+
+  int _localSeq() => ++_localSeqCounter;
+
+  void _markOutgoing(String clientMsgId, MessageStatus status) {
+    for (var i = 0; i < _outgoing.length; i++) {
+      if (_outgoing[i].clientMsgId == clientMsgId) {
+        _outgoing[i] = _outgoing[i].copyWith(localStatus: status);
+        return;
+      }
+    }
+  }
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
 
@@ -60,10 +79,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _readTimer;
   bool _loadingOlder = false;
   bool _hasMore = true;
-  /// رد الرسالة اللي بانتظار محاولة تانية — جزء من مفتاح إعادة الإرسال
-  /// زي النص بالظبط، وإلا رسالة برد مختلف بتاخد نفس الـ id.
-  String? _pendingReplyId;
-
   /// آخر revision محفوظ للمحادثة — بيتقرأ من الكاش وبيتبعت للمزامنة.
   int _cachedRevision = 0;
 
@@ -72,16 +87,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _flushing = false;
   String? _error;
 
-  /// آخر محاولة إرسال فشلت: بنحتفظ بالـ id والنص، عشان لو حاول تاني
-  /// يتبعتوا بنفس الـ id والسيرفر ما يخزّنش نسخة تانية.
-  String? _pendingClientId;
-  String? _pendingText;
-
   /// الرسالة المردود عليها دلوقتي (لو فيه رد مفتوح).
   ChatMessage? _replyingTo;
 
   /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
   final Map<String, GlobalKey> _bubbleKeys = <String, GlobalKey>{};
+
+  /// الرسالة اللي رحنا لها دلوقتي — بتتلوّن لحظة عشان المستخدم يشوفها.
+  String? _highlightedMessageId;
+
+  /// أول رسالة ما اتقرتش وأنا بفتح الشات — الفاصل بين المقروء والجديد.
+  /// بيتحدد مرة واحدة عند الفتح ويثبت، عشان ما يتحركش تحت إيد المستخدم
+  /// وهو بيقرأ.
+  int? _firstUnreadSeq;
+
+  /// رسايل وصلت وأنا مش في آخر القايمة — العدد اللي على زرار النزول.
+  int _missedWhileAway = 0;
+
+  /// أعلى seq شفناه — للعدّاد بس.
+  int _maxSeenSeq = 0;
+
+  /// الرسايل الطويلة اللي المستخدم فتحها بـ"اقرأ المزيد".
+  final Set<String> _expandedMessages = <String>{};
+
+  /// مسودة الرسالة: بتتحفظ أثناء الكتابة وبتترجع لما الشات يتفتح تاني.
+  final DraftStore _drafts = DraftStore();
+  Timer? _draftTimer;
+  String _lastSavedDraft = '';
 
   /// لينكات موقّعة للمرفقات — المفتاح هو id الرسالة مش المسار.
   ///
@@ -158,6 +190,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _scroll.addListener(_onScroll);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
     NotificationService.instance.setActiveChat(widget.chat.id);
+    if (widget.chat.unreadCount > 0 && widget.chat.myLastReadSeq > 0) {
+      _firstUnreadSeq = widget.chat.myLastReadSeq + 1;
+    }
+    unawaited(_restoreDraft());
     _boot();
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
@@ -204,6 +240,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _draftTimer?.cancel();
+    // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
+    final draft = _input.text;
+    if (draft.trim() != _lastSavedDraft.trim()) {
+      unawaited(_drafts.save(widget.chat.id, draft));
+    }
     NotificationService.instance.setActiveChat(null);
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
@@ -239,7 +281,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final atBottom = _scroll.position.pixels <= 40;
-    if (atBottom != _atBottom && mounted) setState(() => _atBottom = atBottom);
+    if (atBottom != _atBottom && mounted) {
+      setState(() {
+        _atBottom = atBottom;
+        if (atBottom) _missedWhileAway = 0;
+      });
+    }
     // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
     final position = _scroll.position;
     if (position.pixels >= position.maxScrollExtent - 200) {
@@ -283,8 +330,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       (incoming) {
         if (!mounted) return;
         setState(() {
+          // عدّاد "وصل جديد وأنا مش تحت": بنعدّ اللي فوق آخر seq شفناه،
+          // عشان إعادة نفس الرسالة (تحديث) ما تتعدش مرتين.
+          if (!_atBottom) {
+            for (final m in incoming) {
+              if (m.senderId != widget.me.id && m.seq > _maxSeenSeq) {
+                _missedWhileAway++;
+              }
+            }
+          }
           for (final m in incoming) {
             _bySeq[m.seq] = m;
+            if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
+          }
+          // الرسالة رجعت من السيرفر: نشيل نسختها المؤقتة
+          final acked = incoming
+              .map((m) => m.clientMsgId)
+              .whereType<String>()
+              .toSet();
+          if (acked.isNotEmpty) {
+            _outgoing.removeWhere((m) => acked.contains(m.clientMsgId));
           }
           _trimHeld();
           _error = null;
@@ -449,9 +514,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
         await Outbox.instance.remove(item.clientMsgId);
         if (!mounted) return;
-        if (sent != null) {
-          setState(() => _bySeq[sent.seq] = sent);
-        }
+        setState(() {
+          _outgoing.removeWhere((m) => m.clientMsgId == item.clientMsgId);
+          if (sent != null) _bySeq[sent.seq] = sent;
+        });
       } on PostgrestException catch (e) {
         // التعديل على رسالة اتحذفت في الوقت ده مش هينجح أبدًا —
         // بنشيله من الطابور ونقول السبب بدل ما يفضل يلف للأبد.
@@ -484,12 +550,70 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (picked == null || !mounted) return;
 
     setState(() => _bySeq[picked.seq] = picked);
+    _scrollToBubble(picked.id);
+  }
+
+  /// بيفتح النافذة حوالين رسالة مش محمّلة، وبعدين بيروح لها.
+  ///
+  /// من غيرها: نتيجة بحث أو إشعار أو رد على رسالة قديمة كان بيقول
+  /// "اسحب لفوق" — وده مش حل.
+  Future<void> _jumpToSeq({int? seq, String? messageId}) async {
+    if (seq != null && _bySeq.containsKey(seq)) {
+      _scrollToBubble(_bySeq[seq]!.id);
+      return;
+    }
+    if (seq == null && messageId != null) {
+      for (final m in _bySeq.values) {
+        if (m.id == messageId) {
+          _scrollToBubble(m.id);
+          return;
+        }
+      }
+    }
+    try {
+      final window = await widget.repository.loadAround(
+        chatId: widget.chat.id,
+        seq: seq,
+        messageId: messageId,
+      );
+      if (!mounted) return;
+      if (window.isEmpty) {
+        _toast('الرسالة مش موجودة — يمكن اتحذفت');
+        return;
+      }
+      setState(() {
+        for (final m in window) {
+          _bySeq[m.seq] = m;
+        }
+        _hasMore = true;
+      });
+      final target = (seq != null ? _bySeq[seq] : null) ??
+          window.firstWhere(
+        (m) => messageId == null || m.id == messageId,
+        orElse: () => window.first,
+      );
+      _scrollToBubble(target.id);
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// سكرول لرسالة معروضة. الفقاعة ممكن تكون لسه ما اتبنتش، فبنحاول
+  /// تاني بعد فريم بدل ما نقول "مش موجودة".
+  void _scrollToBubble(String messageId, {int attempt = 0}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _bubbleKeys[picked.id]?.currentContext;
+      if (!mounted) return;
+      final ctx = _bubbleKeys[messageId]?.currentContext;
       if (ctx != null) {
         Scrollable.ensureVisible(ctx, duration: Tokens.medium, alignment: 0.35);
-      } else {
-        _toast('الرسالة مش ظاهرة دلوقتي — جرّب تسحب لفوق');
+        setState(() => _highlightedMessageId = messageId);
+        Future<void>.delayed(const Duration(milliseconds: 1400), () {
+          if (mounted && _highlightedMessageId == messageId) {
+            setState(() => _highlightedMessageId = null);
+          }
+        });
+      } else if (attempt < 3) {
+        _scrollToBubble(messageId, attempt: attempt + 1);
       }
     });
   }
@@ -740,6 +864,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _restoreDraft() async {
+    final draft = await _drafts.load(widget.chat.id);
+    if (!mounted || draft.isEmpty || _input.text.isNotEmpty) return;
+    _lastSavedDraft = draft;
+    _input.text = draft;
+    _input.selection = TextSelection.collapsed(offset: draft.length);
+  }
+
+  /// بنحفظ المسودة بعد ما المستخدم يسكت شوية، مش مع كل حرف.
+  void _saveDraftSoon() {
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 500), () {
+      final text = _input.text;
+      if (text == _lastSavedDraft) return;
+      _lastSavedDraft = text;
+      unawaited(_drafts.save(widget.chat.id, text));
+    });
+  }
+
   Future<void> _loadWallpaper() async {
     final wallpaper = await _wallpapers.get(widget.chat.id);
     if (!mounted) return;
@@ -846,62 +989,97 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     final replyTo = _replyingTo?.id;
-    // نفس الـ id بيتعاد استخدامه بس لو النص **ورد** الرسالة هما هما.
-    final reuseId = (_pendingClientId != null &&
-            _pendingText == text &&
-            _pendingReplyId == replyTo)
-        ? _pendingClientId
-        : null;
-    final clientId = reuseId ?? newClientMessageId();
+    final clientId = newClientMessageId();
+
+    // 1) تظهر على الشاشة في نفس اللحظة، من غير ما نستنى السيرفر.
+    final optimistic = ChatMessage(
+      id: 'local-$clientId',
+      chatId: widget.chat.id,
+      seq: _localSeq(),
+      senderId: widget.me.id,
+      content: text,
+      createdAt: DateTime.now(),
+      replyTo: replyTo,
+      clientMsgId: clientId,
+      localStatus: MessageStatus.sending,
+    );
+    setState(() {
+      _outgoing.insert(0, optimistic);
+      _input.clear();
+      _replyingTo = null;
+    });
+    _lastSavedDraft = '';
+    unawaited(_drafts.clear(widget.chat.id));
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+
     try {
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
         senderId: widget.me.id,
         text: text,
         clientMsgId: clientId,
-        replyTo: _replyingTo?.id,
+        replyTo: replyTo,
       );
       if (!mounted) return;
-      _pendingClientId = null;
-      if (_replyingTo != null) {
-        setState(() => _replyingTo = null);
-      }
-      _pendingText = null;
-      _input.clear();
-      // إظهار فوري قبل ما الـ realtime يرجع
+      setState(() {
+        _outgoing.removeWhere((m) => m.clientMsgId == clientId);
+        if (sent != null) _bySeq[sent.seq] = sent;
+      });
       if (sent != null) {
-        setState(() => _bySeq[sent.seq] = sent);
         unawaited(_refreshReadCeiling());
         unawaited(_loadReactions());
-        if (_scroll.hasClients) _scroll.jumpTo(0);
       }
     } catch (e) {
-      // خطأ من الداتابيز (صلاحيات، محادثة اتشالت) مش هيتحل بالاستنيا —
-      // بنسيبه للمستخدم يشوفه. أما النت فبيدخل الطابور ويتبعت لوحده.
+      if (!mounted) return;
       if (_isOfflineError(e)) {
+        // مفيش نت: بتدخل الطابور وبتتبعت لوحدها. الحالة بتفضل "بتتبعت"
+        // مش "فشلت" — الفشل معناه إن حد لازم يتصرف، وهنا مفيش.
         await Outbox.instance.enqueue(OutboxItem(
           clientMsgId: clientId,
           chatId: widget.chat.id,
           text: text,
-          createdAt: DateTime.now(),
-          replyTo: _replyingTo?.id,
+          createdAt: optimistic.createdAt,
+          replyTo: replyTo,
         ));
-        if (mounted) {
-          _pendingClientId = null;
-          _pendingText = null;
-          _input.clear();
-          setState(() {
-            _replyingTo = null;
-            _outboxCount = _outboxCount + 1;
-          });
-          _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
-        }
+        if (!mounted) return;
+        setState(() => _outboxCount = _outboxCount + 1);
+        _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
         return;
       }
-      // نحتفظ بالـ id عشان إعادة المحاولة تبقى نفس الرسالة
-      _pendingClientId = clientId;
-      _pendingText = text;
-      _pendingReplyId = replyTo;
+      // خطأ حقيقي (صلاحيات، محادثة اتشالت): الرسالة بتفضل ظاهرة بزر
+      // إعادة محاولة بدل ما تختفي.
+      setState(() => _markOutgoing(clientId, MessageStatus.failed));
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// إعادة محاولة رسالة فشلت — بنفس الـ client_msg_id عشان ما تتكررش.
+  Future<void> _retryOutgoing(ChatMessage message) async {
+    final clientId = message.clientMsgId;
+    if (clientId == null) return;
+    setState(() => _markOutgoing(clientId, MessageStatus.sending));
+    // الطابور على القرص ممكن يكون مش متاح — ده مش سبب يمنع إعادة
+    // المحاولة، فبنشيله في الخلفية من غير ما نستناه.
+    unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
+
+    try {
+      final sent = await widget.repository.sendMessage(
+        chatId: widget.chat.id,
+        senderId: widget.me.id,
+        text: message.content,
+        clientMsgId: clientId,
+        type: message.type,
+        metadata: message.metadata,
+        replyTo: message.replyTo,
+      );
+      if (!mounted) return;
+      setState(() {
+        _outgoing.removeWhere((m) => m.clientMsgId == clientId);
+        if (sent != null) _bySeq[sent.seq] = sent;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _markOutgoing(clientId, MessageStatus.failed));
       _toast(AuthService.arabicError(e));
     }
   }
@@ -1469,15 +1647,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return GestureDetector(
       onTap: () {
         final ctx = _bubbleKeys[message.replyTo]?.currentContext;
-        if (ctx != null) {
-          Scrollable.ensureVisible(
-            ctx,
-            duration: const Duration(milliseconds: 250),
-            alignment: 0.3,
-          );
-        } else {
-          _toast('الرسالة الأصلية مش محمّلة');
+        if (ctx == null) {
+          unawaited(_jumpToSeq(messageId: message.replyTo));
+          return;
         }
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0.3,
+        );
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 5),
@@ -1497,7 +1675,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// مرفق اتشال من التخزين: بديل هادي بدل صورة مكسورة أو حلقة تحميل
+  /// بتلف للأبد.
+  Widget _expiredMedia(String label, IconData icon) {
+    return Container(
+      width: 220,
+      padding: const EdgeInsets.symmetric(
+        horizontal: Tokens.s12,
+        vertical: Tokens.s12,
+      ),
+      decoration: BoxDecoration(
+        color: Tokens.surface3,
+        borderRadius: BorderRadius.circular(Tokens.rCard),
+        border: Border.all(color: Tokens.borderSubtle),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 18, color: Tokens.textSecondary),
+          const SizedBox(width: Tokens.s8),
+          Flexible(
+            child: Text(
+              label,
+              style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _imageBubble(ChatMessage message) {
+    if (message.mediaExpired) {
+      return _expiredMedia(
+        'الصورة دي اتشالت لتوفير المساحة — الرسالة لسه موجودة',
+        Icons.image_not_supported_outlined,
+      );
+    }
     final path = message.attachmentPath;
     if (path == null) {
       return const SizedBox(
@@ -1558,6 +1772,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _fileBubble(ChatMessage message) {
+    if (message.mediaExpired) {
+      return _expiredMedia(
+        'الملف ده اتشال لتوفير المساحة',
+        Icons.insert_drive_file_outlined,
+      );
+    }
     return InkWell(
       onTap: () async {
         final url = await _urlFor(message);
@@ -1757,15 +1977,111 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// علامة الحالة لرسايلي: ساعة (بتتبعت)، شرطة (وصلت)، علامتين (اتقرت)،
+  /// أو علامة خطأ تدوس عليها تحاول تاني.
+  Widget _tick(ChatMessage message) {
+    switch (message.localStatus) {
+      case MessageStatus.sending:
+        return const Padding(
+          padding: EdgeInsets.only(left: 4),
+          child: Icon(Icons.schedule_rounded, size: 13, color: Tokens.tickSent),
+        );
+      case MessageStatus.failed:
+        return const Padding(
+          padding: EdgeInsets.only(left: 4),
+          child: Icon(
+            Icons.error_outline_rounded,
+            size: 14,
+            color: Color(0xFFFF6B6B),
+          ),
+        );
+      case MessageStatus.sent:
+      case null:
+        final read = message.seq <= _readCeiling;
+        return Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Icon(
+            read ? Icons.done_all_rounded : Icons.done_rounded,
+            size: 14,
+            color: read ? Tokens.tickRead : Tokens.tickSent,
+          ),
+        );
+    }
+  }
+
+  /// نص الرسالة، ومعاه "اقرأ المزيد" لو طويلة.
+  ///
+  /// الرسالة الطويلة كانت بتاخد الشاشة كلها في فقاعة واحدة، وده بيخلي
+  /// المحادثة صعبة تتابع.
+  Widget _messageText(ChatMessage message) {
+    final text = message.content;
+    const style = TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain);
+    final long = text.length > 700 || '\n'.allMatches(text).length > 10;
+    final expanded = _expandedMessages.contains(message.id);
+    if (!long || expanded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(text, style: style),
+          if (long)
+            GestureDetector(
+              onTap: () => setState(() => _expandedMessages.remove(message.id)),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  'اقرأ أقل',
+                  style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          text,
+          style: style,
+          maxLines: 10,
+          overflow: TextOverflow.ellipsis,
+        ),
+        GestureDetector(
+          onTap: () => setState(() => _expandedMessages.add(message.id)),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              'اقرأ المزيد',
+              style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _bubble(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
 
+    // سحب لليمين على الرسالة = رد عليها، زي واتساب.
+    double dragDx = 0;
     return Align(
       // direction-aware: في العربي بيتقلب لوحده
       alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: GestureDetector(
-        onLongPress: () => _openMessageMenu(message),
+        onHorizontalDragStart: (_) => dragDx = 0,
+        onHorizontalDragUpdate: (details) => dragDx += details.delta.dx,
+        onHorizontalDragEnd: (_) {
+          if (dragDx.abs() < 56 || message.isLocal) return;
+          HapticFeedback.selectionClick();
+          setState(() => _replyingTo = message);
+        },
+        onLongPress:
+            message.isLocal ? null : () => _openMessageMenu(message),
+        onTap: message.localStatus == MessageStatus.failed
+            ? () => _retryOutgoing(message)
+            : null,
         child: Container(
           key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
@@ -1776,8 +2092,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           decoration: BoxDecoration(
             color: mine ? Tokens.accentCyanSurface : Tokens.surface2,
             border: Border.all(
-              color: mine ? Tokens.accentCyanBorder : Tokens.borderSubtle,
-              width: 1,
+              color: _highlightedMessageId == message.id
+                  ? Tokens.accentCyan
+                  : (mine ? Tokens.accentCyanBorder : Tokens.borderSubtle),
+              width: _highlightedMessageId == message.id ? 2 : 1,
             ),
             borderRadius: BorderRadiusDirectional.only(
               topStart: const Radius.circular(Tokens.rBubble),
@@ -1807,10 +2125,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (message.isFile) _fileBubble(message),
               if (message.isVoice) _voiceBubble(message),
               if (!message.isImage && !message.isFile && !message.isVoice)
-                Text(
-                  message.content,
-                  style: const TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain),
-                ),
+                _messageText(message),
               if ((_reactions[message.id]?.counts.isNotEmpty ?? false))
                 Padding(
                   padding: const EdgeInsets.only(top: Tokens.s4),
@@ -1859,19 +2174,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _clock(message.createdAt),
                     style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
                   ),
-                  if (mine)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Icon(
-                        message.seq <= _readCeiling
-                            ? Icons.done_all_rounded
-                            : Icons.done_rounded,
-                        size: 14,
-                        color: message.seq <= _readCeiling
-                            ? Tokens.tickRead
-                            : Tokens.tickSent,
-                      ),
-                    ),
+                  if (mine) _tick(message),
                 ],
               ),
             ],
@@ -2005,6 +2308,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _voiceBubble(ChatMessage message) {
+    if (message.mediaExpired) {
+      return _expiredMedia(
+        'الرسالة الصوتية دي اتشالت لتوفير المساحة',
+        Icons.volume_off_outlined,
+      );
+    }
     final path = message.attachmentPath;
     final playing = _playingVoiceUrl != null &&
         path != null &&
@@ -2142,6 +2451,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// فاصل "رسايل جديدة" — زي واتساب.
+  Widget _unreadDivider() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
+      child: Row(
+        children: <Widget>[
+          const Expanded(child: Divider(color: Tokens.accentCyanBorder, height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tokens.s10),
+            child: Text(
+              'رسايل جديدة',
+              style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+            ),
+          ),
+          const Expanded(child: Divider(color: Tokens.accentCyanBorder, height: 1)),
+        ],
+      ),
+    );
+  }
+
   Widget _typingBar() {
     final names = _typingNames;
     if (names.isEmpty) return const SizedBox.shrink();
@@ -2212,7 +2541,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
                 child: TextField(
                   controller: _input,
-                  onChanged: (_) => _signalTyping(),
+                  onChanged: (_) {
+                    _signalTyping();
+                    _saveDraftSoon();
+                  },
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.newline,
@@ -2266,7 +2598,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final messages = _visible();
-    final reversed = messages.reversed.toList();
+    // الرسايل المؤقتة فوق الكل: المستخدم بيشوف رسالته في نفس اللحظة
+    final reversed = <ChatMessage>[..._outgoing, ...messages.reversed];
     final title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
 
     return Scaffold(
@@ -2274,6 +2607,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ? null
           : FloatingActionButton.small(
               onPressed: () {
+                setState(() => _missedWhileAway = 0);
                 if (_scroll.hasClients) {
                   _scroll.animateTo(
                     0,
@@ -2284,7 +2618,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               },
               backgroundColor: Tokens.surface3,
               foregroundColor: Tokens.accentCyan,
-              child: const Icon(Icons.arrow_downward_rounded, size: 20),
+              child: _missedWhileAway > 0
+                  ? Badge.count(
+                      count: _missedWhileAway,
+                      backgroundColor: Tokens.accentCyan,
+                      textColor: Colors.black,
+                      child: const Icon(Icons.arrow_downward_rounded, size: 20),
+                    )
+                  : const Icon(Icons.arrow_downward_rounded, size: 20),
             ),
       appBar: AppBar(
         leading: widget.chat.isGroup
@@ -2423,6 +2764,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         children: [
                           if (showDay) _daySeparator(message.createdAt),
                           _bubble(message),
+                          // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
+                          // مقروءة، يعني فوق أول رسالة جديدة.
+                          if (_firstUnreadSeq != null &&
+                              message.seq < _firstUnreadSeq! &&
+                              (older == null || older.seq < _firstUnreadSeq!))
+                            _unreadDivider(),
                         ],
                       );
                     },

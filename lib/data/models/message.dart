@@ -1,3 +1,10 @@
+/// حالة الرسالة وهي لسه على الجهاز (مش موجودة في الداتابيز).
+///
+/// الرسالة بتتحط في القايمة فورًا بحالة [sending] قبل ما السيرفر يرد،
+/// فالمستخدم بيشوف رسالته في نفس اللحظة. [failed] بتفضل ظاهرة بزر إعادة
+/// محاولة — الرسالة الفاشلة مش بتختفي.
+enum MessageStatus { sending, sent, failed }
+
 /// رسالة واحدة في محادثة.
 ///
 /// seq: رقم متزايد لكل محادثة، بيتحسب في الداتابيز (تريجر)، ومستخدم
@@ -16,6 +23,8 @@ class ChatMessage {
     this.replyTo,
     this.metadata,
     this.revision = 0,
+    this.clientMsgId,
+    this.localStatus,
   });
 
   final String id;
@@ -39,6 +48,16 @@ class ChatMessage {
   /// الترتيب على الشاشة بيفضل بالـ seq؛ الـ revision للمزامنة بس.
   final int revision;
 
+  /// الـ id اللي العميل ولّده للسيرفر — بيمنع التكرار وبيربط الرسالة
+  /// المؤقتة اللي على الشاشة باللي رجعت من الداتابيز.
+  final String? clientMsgId;
+
+  /// حالة محلية بس: sending / failed. null يعني رسالة مؤكدة من السيرفر.
+  final MessageStatus? localStatus;
+
+  /// رسالة لسه ما وصلتش السيرفر (معرّفها محلي).
+  bool get isLocal => localStatus != null;
+
   String? get attachmentPath => metadata?['path'] as String?;
   String? get attachmentName => metadata?['name'] as String?;
   String? get attachmentMime => metadata?['mime'] as String?;
@@ -54,7 +73,21 @@ class ChatMessage {
 
   bool get isDeleted => deletedAt != null;
 
-  ChatMessage copyWith({String? content, DateTime? editedAt, DateTime? deletedAt}) => ChatMessage(
+  /// المرفق اتشال من التخزين (سياسة المساحة للمستخدم المجاني).
+  ///
+  /// الرسالة نفسها باقية والنص بيتقرأ — اللي بيتشال هو الملف بس. لازم
+  /// نعرضها كده بهدوء بدل ما نحاول ننزّل حاجة مش موجودة.
+  bool get mediaExpired => metadata?['media_expired'] == true;
+
+  ChatMessage copyWith({
+    String? content,
+    DateTime? editedAt,
+    DateTime? deletedAt,
+    int? revision,
+    Map<String, dynamic>? metadata,
+    MessageStatus? localStatus,
+  }) =>
+      ChatMessage(
         id: id,
         chatId: chatId,
         seq: seq,
@@ -64,6 +97,11 @@ class ChatMessage {
         createdAt: createdAt,
         editedAt: editedAt ?? this.editedAt,
         deletedAt: deletedAt ?? this.deletedAt,
+        replyTo: replyTo,
+        metadata: metadata ?? this.metadata,
+        revision: revision ?? this.revision,
+        clientMsgId: clientMsgId,
+        localStatus: localStatus ?? this.localStatus,
       );
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
@@ -82,6 +120,7 @@ class ChatMessage {
       deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
       revision: (map['revision'] as num?)?.toInt() ?? 0,
       replyTo: map['reply_to'] as String?,
+      clientMsgId: map['client_msg_id'] as String?,
       metadata: map['metadata'] is Map
           ? Map<String, dynamic>.from(map['metadata'] as Map)
           : null,
@@ -101,5 +140,6 @@ class ChatMessage {
         'revision': revision,
         'reply_to': replyTo,
         'metadata': metadata,
+        'client_msg_id': clientMsgId,
       };
 }

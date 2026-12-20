@@ -77,6 +77,31 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> loadAround({
+    required String chatId,
+    int? seq,
+    String? messageId,
+    int before = 25,
+    int after = 15,
+  }) async {
+    final all = (_messages[chatId] ?? <ChatMessage>[])
+        .where((m) => m.chatId == chatId)
+        .toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    var anchor = seq;
+    if (anchor == null && messageId != null) {
+      for (final m in all) {
+        if (m.id == messageId) anchor = m.seq;
+      }
+    }
+    final at = anchor;
+    if (at == null) return <ChatMessage>[];
+    return all
+        .where((m) => m.seq <= at + after && m.seq >= at - before)
+        .toList();
+  }
+
+  @override
   Future<List<ChatMessage>> loadOlder({
     required String chatId,
     required int beforeSeq,
@@ -96,6 +121,12 @@ class FakeRepository implements ChatRepository {
     return <ChatMessage>[];
   }
 
+  /// لو مش null: الإرسال بيستنى الـ completer — لاختبار الإرسال المتفائل.
+  Completer<void>? sendGate;
+
+  /// لو مش null: الإرسال بيرمي الخطأ ده مرة واحدة وبعدين يتشال.
+  Object? sendError;
+
   @override
   Future<ChatMessage?> sendMessage({
     required String chatId,
@@ -107,6 +138,13 @@ class FakeRepository implements ChatRepository {
     String? replyTo,
   }) async {
     calls.add('sendMessage:$text');
+    final gate = sendGate;
+    if (gate != null) await gate.future;
+    final error = sendError;
+    if (error != null) {
+      sendError = null;
+      throw error;
+    }
     final message = ChatMessage(
       id: 'm${_seq + 1}',
       chatId: chatId,

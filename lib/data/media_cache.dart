@@ -43,6 +43,14 @@ class MediaCache {
     final uid = LocalMessageStore.currentUser ?? 'anon';
     final dir = Directory('${base.path}/media_cache/$uid');
     if (!await dir.exists()) await dir.create(recursive: true);
+    // من غير .nomedia، أندرويد بيفهرس الصور دي في معرض الجهاز — يعني صور
+    // شات خاصة تظهر وسط صور الكاميرا.
+    final marker = File('${base.path}/media_cache/.nomedia');
+    try {
+      if (!await marker.exists()) await marker.writeAsString('', flush: true);
+    } catch (_) {
+      // مش حرج
+    }
     _dir = dir;
     return dir;
   }

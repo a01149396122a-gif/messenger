@@ -490,6 +490,50 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> loadAround({
+    required String chatId,
+    int? seq,
+    String? messageId,
+    int before = 25,
+    int after = 15,
+  }) async {
+    var anchor = seq;
+    if (anchor == null) {
+      if (messageId == null) return <ChatMessage>[];
+      final row = await _db
+          .from('messages')
+          .select('seq')
+          .eq('chat_id', chatId)
+          .eq('id', messageId)
+          .maybeSingle();
+      if (row == null) return <ChatMessage>[];
+      anchor = (row['seq'] as num).toInt();
+    }
+    // استعلامين بدل واحد: PostgREST مش بيعرف "قبل وبعد" في نفس النداء.
+    final older = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .lte('seq', anchor)
+        .order('seq', ascending: false)
+        .limit(before + 1);
+    final newer = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .gt('seq', anchor)
+        .order('seq', ascending: true)
+        .limit(after);
+    final byId = <String, ChatMessage>{};
+    for (final row in <dynamic>[...older, ...newer]) {
+      final message = ChatMessage.fromMap(Map<String, dynamic>.from(row as Map));
+      byId[message.id] = message;
+    }
+    final list = byId.values.toList()..sort((a, b) => a.seq.compareTo(b.seq));
+    return list;
+  }
+
+  @override
   Future<List<ChatMessage>> loadOlder({
     required String chatId,
     required int beforeSeq,

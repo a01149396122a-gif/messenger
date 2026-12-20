@@ -85,6 +85,21 @@ abstract class ChatRepository {
     required int afterSeq,
     int limit = 50,
   });
+  /// نافذة حوالين رسالة معيّنة: اللي قبلها واللي بعدها.
+  ///
+  /// بيستخدمها البحث وفتح إشعار قديم والرد على رسالة قديمة — من غيرها
+  /// الطريقة الوحيدة كانت "اسحب لفوق لحد ما تلاقيها".
+  ///
+  /// [messageId] بديل عن [seq] لما يكون معانا الـ id بس (رد على رسالة
+  /// مش محمّلة).
+  Future<List<ChatMessage>> loadAround({
+    required String chatId,
+    int? seq,
+    String? messageId,
+    int before = 25,
+    int after = 15,
+  });
+
   Future<List<ChatMessage>> loadOlder({
     required String chatId,
     required int beforeSeq,

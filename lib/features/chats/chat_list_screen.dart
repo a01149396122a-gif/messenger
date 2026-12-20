@@ -12,6 +12,7 @@ import '../../data/push_service.dart';
 import '../../theme/app_theme.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../data/draft_store.dart';
 import '../../data/outbox.dart';
 import '../../theme/design_tokens.dart';
 import '../chat/chat_photo_avatar.dart';
@@ -39,6 +40,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   List<ChatSummary>? _chats;
   Map<String, ChatFlags> _flags = <String, ChatFlags>{};
 
+  /// مسودات مكتوبة ومش مبعوتة — بتتعرض في مكان آخر رسالة.
+  Map<String, String> _drafts = <String, String>{};
+  final DraftStore _draftStore = DraftStore();
+
   /// بحث في قايمة المحادثات — بالاسم أو بآخر رسالة.
   bool _searching = false;
   final TextEditingController _searchQuery = TextEditingController();
@@ -53,6 +58,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
+    unawaited(_loadDrafts());
     _startTimer();
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
@@ -280,7 +286,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ),
       ),
     );
-    if (mounted) _load(silent: true);
+    if (mounted) {
+      _load(silent: true);
+      unawaited(_loadDrafts());
+    }
+  }
+
+  Future<void> _loadDrafts() async {
+    final drafts = await _draftStore.loadAll();
+    if (!mounted) return;
+    setState(() => _drafts = drafts);
   }
 
   Future<void> _startDirect() async {
@@ -618,9 +633,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final title = chat.titleFor(widget.me.id);
     final preview = chat.lastMessageText.trim();
     final mine = chat.lastSenderId == widget.me.id;
-    final subtitle = preview.isEmpty
-        ? (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام')
-        : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
+    final draft = (_drafts[chat.id] ?? '').trim();
+    final subtitle = draft.isNotEmpty
+        ? 'مسودة: $draft'
+        : preview.isEmpty
+            ? (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام')
+            : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
     final unread = chat.unreadCount;
 
