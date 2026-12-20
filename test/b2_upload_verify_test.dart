@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_service.dart';
@@ -75,6 +76,20 @@ void main() {
 
   test('returns the path only after PUT and successful verify', () async {
     final path = await upload();
+    expect(path, uploadedPath);
+    expect(calls, ['presign', 'put', 'verify']);
+  });
+
+  test('byte-backed attachment uses PUT and the same verification gate',
+      () async {
+    final payload = PickedMedia.fromBytes(
+      bytes: Uint8List.fromList(utf8.encode('abc')),
+      name: 'probe.txt',
+      mime: 'text/plain',
+    );
+    expect(payload.localFile, isNull);
+    final path =
+        await storage.upload(chatId: 'chat1', uid: 'user1', media: payload);
     expect(path, uploadedPath);
     expect(calls, ['presign', 'put', 'verify']);
   });
