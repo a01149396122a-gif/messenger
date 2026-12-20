@@ -1,0 +1,336 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/chat_repository.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/data/models/reply_snapshot.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+/// بيبني شاشة الشات الحقيقية على ريبو في الذاكرة.
+Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatScreen(repository: repo, me: repo.me, chat: chat),
+    );
+
+/// بيفتح الشات وبيخلّص أول تحميل لردود الفعل (فيه تأخير ٣٠٠ms مقصود
+/// عشان الرسايل اللي بتوصل ورا بعض ما تعملش استعلام لكل واحدة).
+Future<void> openChat(WidgetTester tester, FakeRepository repo, ChatSummary chat) async {
+  await tester.pumpWidget(chatApp(repo, chat));
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pumpAndSettle();
+}
+
+ChatMessage at({
+  required String id,
+  required int seq,
+  String chatId = 'chat-1',
+  String senderId = 'friend',
+  String content = 'رسالة',
+  String? replyTo,
+  Map<String, dynamic>? metadata,
+}) =>
+    ChatMessage(
+      id: id,
+      chatId: chatId,
+      seq: seq,
+      senderId: senderId,
+      content: content,
+      createdAt: DateTime(2026, 12, 20, 10, 30),
+      replyTo: replyTo,
+      metadata: metadata,
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  group('ردود الفعل', () {
+    testWidgets('الدوس المطول بيفتح شريط الإيموجي فوق قائمة الرسالة',
+        (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [at(id: 'm1', seq: 1, content: 'أهلاً')],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      await tester.longPress(find.text('أهلاً'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('❤️'), findsOneWidget);
+      expect(find.text('🙏'), findsOneWidget);
+      // الشريط فوق باقي القائمة، مش في نصها.
+      expect(
+        tester.getTopLeft(find.text('❤️')).dy,
+        lessThan(tester.getTopLeft(find.text('انسخ النص')).dy),
+      );
+    });
+
+    testWidgets('اختيار إيموجي بيضيف التفاعل ويظهر بالعدد تحت الرسالة',
+        (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [at(id: 'm1', seq: 1, content: 'أهلاً')],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      await tester.longPress(find.text('أهلاً'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('❤️'));
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, contains('toggleReaction:m1:❤️'));
+      expect(find.text('❤️ 1'), findsOneWidget);
+    });
+
+    testWidgets('الدوس على شريط التفاعل بيشيل تفاعلي', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [at(id: 'm1', seq: 1, content: 'أهلاً')],
+        },
+      );
+      repo.reactions['m1'] = const ReactionSummary(
+        counts: <String, int>{'❤️': 1},
+        mine: '❤️',
+        reactors: <String, List<String>>{
+          '❤️': <String>['me'],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      await tester.tap(find.text('❤️ 1'));
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, contains('toggleReaction:m1:❤️'));
+      expect(find.text('❤️ 1'), findsNothing);
+    });
+
+    testWidgets('الدوس المطول على التفاعل بيوضح مين عمله', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [at(id: 'm1', seq: 1, content: 'أهلاً')],
+        },
+      );
+      repo.reactions['m1'] = const ReactionSummary(
+        counts: <String, int>{'👍': 2},
+        reactors: <String, List<String>>{
+          '👍': <String>['friend', 'me'],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      await tester.longPress(find.text('👍 2'));
+      await tester.pumpAndSettle();
+
+      // 'سارة' في عنوان الشات وفي شيت اللي عملوا التفاعل.
+      expect(find.text('سارة'), findsNWidgets(2));
+      expect(find.text('انت'), findsOneWidget);
+      // الدوس المطول ما بيعملش تفاعل جديد.
+      expect(repo.calls.where((c) => c.startsWith('toggleReaction')), isEmpty);
+    });
+  });
+
+  group('الرد المقتبس', () {
+    testWidgets('الاقتباس بيعرض اسم المرسل والنص', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [
+            at(id: 'm1', seq: 1, content: 'السطر الأول\nالسطر التاني'),
+            at(id: 'm2', seq: 2, senderId: 'me', content: 'تمام', replyTo: 'm1'),
+          ],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      // اسم المرسل جوه الاقتباس نفسه (خط 11 عريض)، مش عنوان الشات.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 11,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Text &&
+              w.data == 'السطر الأول\nالسطر التاني' &&
+              w.style?.fontSize == 12,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('رد على رسالة مش محمّلة بيعرض اللمحة المحفوظة', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [
+            at(
+              id: 'm2',
+              seq: 2,
+              senderId: 'me',
+              content: 'تمام',
+              replyTo: 'gone-1',
+              metadata: <String, dynamic>{
+                replySnapshotKey: const <String, dynamic>{
+                  'id': 'gone-1',
+                  'sender_id': 'friend',
+                  'sender_name': 'سارة',
+                  'preview': 'رسالة قديمة من زمان',
+                },
+              },
+            ),
+          ],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 11,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('رسالة قديمة من زمان'), findsOneWidget);
+      expect(find.text('رسالة مش موجودة'), findsNothing);
+    });
+
+    testWidgets('من غير أصل ولا لمحة بيقول رسالة مش موجودة', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [
+            at(id: 'm2', seq: 2, senderId: 'me', content: 'تمام', replyTo: 'gone-1'),
+          ],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      expect(find.text('رسالة مش موجودة'), findsOneWidget);
+    });
+
+    testWidgets('الرد من القائمة بيبعت replyTo ولمحة من الأصل', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat()],
+        messages: {
+          'chat-1': [
+            at(id: 'm1', seq: 1, content: 'أهلاً بيك'),
+          ],
+        },
+      );
+      await openChat(tester, repo, directChat());
+
+      await tester.longPress(find.text('أهلاً بيك'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('رد على الرسالة'));
+      await tester.pumpAndSettle();
+
+      // شريط الرد فوق خانة الكتابة.
+      expect(find.text('رد على سارة'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, 'ردي');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+
+      expect(repo.sent, hasLength(1));
+      final sent = repo.sent.single;
+      expect(sent.replyTo, 'm1');
+      final snap = ReplySnapshot.fromMetadata(sent.metadata);
+      expect(snap, isNotNull);
+      expect(snap!.messageId, 'm1');
+      expect(snap.senderName, 'سارة');
+      expect(snap.preview, 'أهلاً بيك');
+    });
+  });
+
+  group('ReplySnapshot', () {
+    test('بيرجع ويقرا من الـ metadata', () {
+      final original = at(id: 'm9', seq: 9, content: 'كلام');
+      final snap = ReplySnapshot.of(original, 'سارة');
+      final back = ReplySnapshot.fromMetadata(<String, dynamic>{
+        replySnapshotKey: snap.toJson(),
+      });
+      expect(back, isNotNull);
+      expect(back!.messageId, 'm9');
+      expect(back.senderId, 'friend');
+      expect(back.senderName, 'سارة');
+      expect(back.preview, 'كلام');
+    });
+
+    test('النص الطويل بيتقص ومش بيتقطع في نص سطر جديد', () {
+      final long = at(id: 'm1', seq: 1, content: 'ا' * 400);
+      final preview = ReplySnapshot.previewOf(long);
+      expect(preview.length, ReplySnapshot.maxPreview + 1);
+      expect(preview.endsWith('…'), isTrue);
+
+      final twoLines = at(id: 'm2', seq: 2, content: 'أول\nتاني');
+      expect(ReplySnapshot.previewOf(twoLines), 'أول\nتاني');
+    });
+
+    test('الرسالة المحذوفة والملف والملصق ليهم وصف', () {
+      expect(
+        ReplySnapshot.previewOf(ChatMessage(
+          id: 'x',
+          chatId: 'chat-1',
+          seq: 1,
+          senderId: 'friend',
+          content: 'اتشالت',
+          createdAt: DateTime(2026, 12, 20),
+          deletedAt: DateTime(2026, 12, 20),
+        )),
+        'رسالة محذوفة',
+      );
+      expect(
+        ReplySnapshot.previewOf(ChatMessage(
+          id: 'y',
+          chatId: 'chat-1',
+          seq: 2,
+          senderId: 'friend',
+          content: 'ملف',
+          type: 'file',
+          createdAt: DateTime(2026, 12, 20),
+          metadata: <String, dynamic>{'name': 'تقرير.pdf'},
+        )),
+        'تقرير.pdf',
+      );
+      expect(
+        ReplySnapshot.previewOf(ChatMessage(
+          id: 'z',
+          chatId: 'chat-1',
+          seq: 3,
+          senderId: 'friend',
+          content: '',
+          type: 'sticker',
+          createdAt: DateTime(2026, 12, 20),
+        )),
+        'ملصق',
+      );
+    });
+
+    test('لمحة ناقصة بترجع null', () {
+      expect(ReplySnapshot.fromMetadata(null), isNull);
+      expect(ReplySnapshot.fromMetadata(<String, dynamic>{}), isNull);
+      expect(
+        ReplySnapshot.fromMetadata(<String, dynamic>{
+          replySnapshotKey: <String, dynamic>{'sender_name': 'سارة'},
+        }),
+        isNull,
+      );
+    });
+  });
+}

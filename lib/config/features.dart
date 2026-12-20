@@ -10,3 +10,11 @@ library;
 /// ({{ .Token }}) — القالب الافتراضي بيبعت لينك بس، والتطبيق مفيهوش
 /// deep link، فالمسار كان هيوعد بحاجة مش بتكمل.
 const bool passwordResetWithCode = false;
+
+/// إشارات ردود الفعل بتيجي على نفس قناة المحادثة (broadcast) بدل ما كل
+/// محادثة تفتح قناة زيادة وتشترك في تغييرات جدول `message_reactions`.
+///
+/// محتاجة `supabase/patch_034_reaction_broadcast.sql` يكون متطبّق. لو
+/// الترحيل لسه ما اشتغلش، التفاعلات بتتحدّث عند فتح المحادثة وبعد كل
+/// رسالة بس — مش لحظيًا. رجّعها `false` كحل مؤقت لو ده حصل.
+const bool reactionsOnChatChannel = true;

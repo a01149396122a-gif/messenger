@@ -222,13 +222,35 @@ class FakeRepository implements ChatRepository {
   Future<String?> toggleReaction({required String messageId, required String emoji}) async {
     calls.add('toggleReaction:$messageId:$emoji');
     final current = reactions[messageId];
+    final counts = Map<String, int>.from(current?.counts ?? <String, int>{});
+    final reactors = <String, List<String>>{
+      for (final entry in (current?.reactors ?? const <String, List<String>>{}).entries)
+        entry.key: List<String>.from(entry.value),
+    };
+
+    void drop(String who) {
+      final left = (counts[who] ?? 1) - 1;
+      if (left <= 0) {
+        counts.remove(who);
+      } else {
+        counts[who] = left;
+      }
+      reactors[who]?.remove('me');
+      if (reactors[who]?.isEmpty ?? false) reactors.remove(who);
+    }
+
     if (current?.mine == emoji) {
-      reactions[messageId] = ReactionSummary(counts: <String, int>{}, mine: null);
+      drop(emoji);
+      reactions[messageId] =
+          ReactionSummary(counts: counts, mine: null, reactors: reactors);
       return null;
     }
-    final counts = Map<String, int>.from(current?.counts ?? <String, int>{});
+    final previous = current?.mine;
+    if (previous != null) drop(previous);
     counts[emoji] = (counts[emoji] ?? 0) + 1;
-    reactions[messageId] = ReactionSummary(counts: counts, mine: emoji);
+    reactors.putIfAbsent(emoji, () => <String>[]).add('me');
+    reactions[messageId] =
+        ReactionSummary(counts: counts, mine: emoji, reactors: reactors);
     return emoji;
   }
 

@@ -26,6 +26,7 @@ import '../../data/local_message_store.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
+import '../../data/models/reply_snapshot.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import 'cached_media_image.dart';
@@ -191,6 +192,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// ردود الفعل: message_id → (إمبوجي → عدد + إمبوجي بتاعي).
   Map<String, ReactionSummary> _reactions = <String, ReactionSummary>{};
+
+  /// الرسايل اللي سألنا عن ردود فعلها خلاص — عشان ما نكرّرش نفس
+  /// الاستعلام مع كل رسالة جديدة بتوصل.
+  final Set<String> _reactionsLoaded = <String>{};
   StreamSubscription<String>? _reactionSub;
   Timer? _reactionRefresh;
 
@@ -411,6 +416,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _error = null;
         });
         unawaited(_store.save(widget.chat.id, _visible()));
+        _loadReactionsSoon();
         // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
         // تاريخ المحادثة من revision = 0 (باندويدث مجاني بيتحرق).
         var maxRev = _cachedRevision;
@@ -688,8 +694,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// ردود الفعل للرسايل المعروضة دلوقتي.
-  Future<void> _loadReactions() async {
-    final ids = _visible().map((m) => m.id).toList();
+  ///
+  /// [onlyMissing] بيستخدم لما توصل رسالة جديدة: بنسأل عن الرسايل الجديدة
+  /// بس وبنضيف النتيجة على اللي عندنا، بدل ما نعيد سؤال الشاشة كلها مع كل
+  /// رسالة.
+  Future<void> _loadReactions({bool onlyMissing = false}) async {
+    final ids = _visible()
+        .map((m) => m.id)
+        .where((id) => !onlyMissing || !_reactionsLoaded.contains(id))
+        .toList();
     if (ids.isEmpty) return;
     try {
       final map = await widget.repository.loadReactions(
@@ -697,10 +710,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         messageIds: ids,
       );
       if (!mounted) return;
-      setState(() => _reactions = map);
+      setState(() {
+        _reactions = onlyMissing
+            ? <String, ReactionSummary>{..._reactions, ...map}
+            : map;
+        _reactionsLoaded.addAll(ids);
+      });
     } catch (_) {
       // الترحيل لسه ما اتطبقش — الشات شغال من غير ردود
     }
+  }
+
+  /// ردود الفعل للرسايل اللي لسه ما سألناش عنها.
+  ///
+  /// أول فتح للمحادثة بيجيب الرسايل بعد [_boot]، فلازم نعيد السؤال لما
+  /// تظهر رسايل جديدة — وإلا الشيبس مش بتظهر غير لما تبعت رسالة.
+  void _loadReactionsSoon() {
+    if (_visible().every((m) => _reactionsLoaded.contains(m.id))) return;
+    _reactionRefresh?.cancel();
+    _reactionRefresh = Timer(const Duration(milliseconds: 300), () {
+      final missing = _visible().any((m) => !_reactionsLoaded.contains(m.id));
+      if (missing) unawaited(_loadReactions(onlyMissing: true));
+    });
   }
 
   Future<void> _react(ChatMessage message, String emoji) async {
@@ -1283,6 +1314,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// لمحة الأصل اللي بتتحفظ مع الرد نفسه.
+  ///
+  /// الاقتباس بيرسم من الأصل لو موجود عند القارئ. لو الأصل خرج من
+  /// الرسايل المحمّلة (رد على رسالة قديمة) اللمحة دي هي اللي بتتعرض.
+  Map<String, dynamic>? _replyMetadata(String? replyTo) {
+    final target = _replyingTo;
+    if (replyTo == null || target == null || target.id != replyTo) return null;
+    final snapshot = ReplySnapshot.of(
+      target,
+      widget.chat.nameOf(target.senderId),
+    );
+    return <String, dynamic>{replySnapshotKey: snapshot.toJson()};
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty) return;
@@ -1293,6 +1338,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     final replyTo = _replyingTo?.id;
+    final replyMeta = _replyMetadata(replyTo);
     final clientId = newClientMessageId();
 
     // 1) تظهر على الشاشة في نفس اللحظة، من غير ما نستنى السيرفر.
@@ -1304,6 +1350,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       content: text,
       createdAt: DateTime.now(),
       replyTo: replyTo,
+      metadata: replyMeta,
       clientMsgId: clientId,
       localStatus: MessageStatus.sending,
     );
@@ -1322,6 +1369,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         senderId: widget.me.id,
         text: text,
         clientMsgId: clientId,
+        metadata: replyMeta,
         replyTo: replyTo,
       );
       if (!mounted) return;
@@ -1571,6 +1619,102 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// شريط الإيموجي السريع — أول حاجة في قائمة الدوس المطول.
+  ///
+  /// التفاعل هو أكتر حاجة بتتعمل على رسالة، فمكانه فوق: دوسة مطولة +
+  /// دوسة واحدة، من غير سحب القائمة ولا تدوير.
+  Widget _quickReactionBar(ChatMessage message, BuildContext sheetContext) {
+    final mine = _reactions[message.id]?.mine;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Tokens.s8,
+        vertical: Tokens.s6,
+      ),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Tokens.borderSubtle)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: _reactionEmojis.map((emoji) {
+          final selected = mine == emoji;
+          return InkWell(
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(_react(message, emoji));
+            },
+            customBorder: const CircleBorder(),
+            child: Container(
+              padding: const EdgeInsets.all(Tokens.s8),
+              decoration: BoxDecoration(
+                color: selected ? Tokens.accentCyanSoft : Colors.transparent,
+                shape: BoxShape.circle,
+              ),
+              child: Text(emoji, style: const TextStyle(fontSize: 24)),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  /// مين عمل التفاعل — بيتفتح بالدوس المطول على شريط التفاعل تحت
+  /// الفقاعة. الدوس العادي بيسيب/يحط تفاعلي زي ما هو.
+  void _showReactors(ChatMessage message, String emoji) {
+    final summary = _reactions[message.id];
+    if (summary == null || summary.counts.isEmpty) return;
+
+    final ordered = summary.counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: Tokens.s8),
+              for (final entry in ordered)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Tokens.s16,
+                    vertical: Tokens.s8,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(entry.key, style: const TextStyle(fontSize: 20)),
+                          const SizedBox(width: Tokens.s8),
+                          Text('${entry.value}', style: Tokens.label),
+                          if (summary.mine == entry.key) ...[
+                            const SizedBox(width: Tokens.s6),
+                            const Text('(انت)', style: Tokens.caption),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: Tokens.s4),
+                      for (final uid in summary.reactorsFor(entry.key))
+                        Padding(
+                          padding: const EdgeInsets.only(top: Tokens.s2),
+                          child: Text(
+                            uid == widget.me.id ? 'انت' : widget.chat.nameOf(uid),
+                            style: Tokens.body,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: Tokens.s8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openMessageMenu(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
 
@@ -1584,6 +1728,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (!message.isDeleted) _quickReactionBar(message, sheetContext),
             ListTile(
               leading: const Icon(Icons.checklist_rounded),
               title: const Text('تحديد رسايل'),
@@ -1629,34 +1774,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   await Clipboard.setData(ClipboardData(text: message.content));
                   _toast('اتنسخ');
                 },
-              ),
-            if (!message.isDeleted)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Tokens.s16,
-                  vertical: Tokens.s8,
-                ),
-                child: Wrap(
-                  spacing: Tokens.s8,
-                  children: _reactionEmojis.map((emoji) {
-                    final mine = _reactions[message.id]?.mine == emoji;
-                    return InkWell(
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _react(message, emoji);
-                      },
-                      borderRadius: BorderRadius.circular(Tokens.rPill),
-                      child: Container(
-                        padding: const EdgeInsets.all(Tokens.s6),
-                        decoration: BoxDecoration(
-                          color: mine ? Tokens.accentCyanSoft : Colors.transparent,
-                          borderRadius: BorderRadius.circular(Tokens.rPill),
-                        ),
-                        child: Text(emoji, style: const TextStyle(fontSize: 22)),
-                      ),
-                    );
-                  }).toList(),
-                ),
               ),
             if (!message.isDeleted)
               ListTile(
@@ -1973,17 +2090,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _replyQuote(ChatMessage message) {
     final original = _byId(message.replyTo ?? '');
-    String text;
-    if (original == null) {
-      text = 'رسالة مش موجودة';
-    } else if (original.isDeleted) {
-      text = 'رسالة محذوفة';
-    } else if (original.isImage) {
-      text = 'صورة';
-    } else if (original.isFile) {
-      text = original.attachmentName ?? 'ملف';
+    // الأصل مش محمّل (رد على رسالة قديمة) — بنستخدم اللمحة اللي اتحفظت
+    // مع الرد وقت الإرسال.
+    final snapshot = original == null
+        ? ReplySnapshot.fromMetadata(message.metadata)
+        : null;
+
+    final String name;
+    final String text;
+    if (original != null) {
+      name = widget.chat.nameOf(original.senderId);
+      text = ReplySnapshot.previewOf(original);
+    } else if (snapshot != null) {
+      name = snapshot.senderName.isEmpty ? 'رسالة' : snapshot.senderName;
+      text = snapshot.preview.isEmpty ? 'رسالة' : snapshot.preview;
     } else {
-      text = original.content;
+      name = 'رسالة';
+      text = 'رسالة مش موجودة';
     }
 
     return GestureDetector(
@@ -2007,11 +2130,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           borderRadius: BorderRadius.circular(6),
           border: const Border(right: BorderSide(color: AppTheme.seed, width: 3)),
         ),
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.seed,
+              ),
+            ),
+            Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            ),
+          ],
         ),
       ),
     );
@@ -2427,7 +2566,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         text: media.isImage ? 'صورة' : media.name,
         clientMsgId: newClientMessageId(),
         type: media.isImage ? 'image' : 'file',
-        metadata: media.toMetadata(path),
+        metadata: <String, dynamic>{
+          ...media.toMetadata(path),
+          ...?_replyMetadata(replyTo),
+        },
         replyTo: replyTo,
       );
       if (!mounted) return;
@@ -2449,6 +2591,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           text: media.isImage ? 'صورة' : media.name,
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
+          extra: _replyMetadata(replyTo),
         );
       } else {
         _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
@@ -2661,6 +2804,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       final mine = _reactions[message.id]?.mine == e.key;
                       return GestureDetector(
                         onTap: () => _react(message, e.key),
+                        onLongPress: () => _showReactors(message, e.key),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: Tokens.s6,

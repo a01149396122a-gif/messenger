@@ -7,7 +7,11 @@ import 'models/message.dart';
 
 /// ملخص ردود الفعل على رسالة واحدة.
 class ReactionSummary {
-  const ReactionSummary({this.counts = const <String, int>{}, this.mine});
+  const ReactionSummary({
+    this.counts = const <String, int>{},
+    this.mine,
+    this.reactors = const <String, List<String>>{},
+  });
 
   /// إمبوجي → عدد.
   final Map<String, int> counts;
@@ -15,7 +19,17 @@ class ReactionSummary {
   /// الإمبوجي اللي أنا حاطه (واحد بس).
   final String? mine;
 
+  /// إمبوجي → ids اللي حاطينه.
+  ///
+  /// بتيجي مع نفس استعلام العدّاد، عشان سؤال "مين عمل التفاعل ده"
+  /// ما يحتاجش طلب تاني للداتابيز.
+  final Map<String, List<String>> reactors;
+
   bool get isEmpty => counts.isEmpty;
+
+  /// اللي حاطين الإمبوجي ده بالترتيب اللي رجع من السيرفر.
+  List<String> reactorsFor(String emoji) =>
+      reactors[emoji] ?? const <String>[];
 }
 
 /// نتيجة بحث في كل المحادثات (من الدالة الحية search_messages).
@@ -230,6 +244,9 @@ abstract class ChatRepository {
   Future<String?> toggleReaction({required String messageId, required String emoji});
 
   /// تغييرات ردود الفعل على الرسايل (realtime).
+  ///
+  /// بترجّع message_id لكل تغيير. الإشارة بتيجي على نفس قناة المحادثة
+  /// المستخدمة للرسايل، مش على قناة زيادة.
   Stream<String> watchReactionChanges(String chatId);
 
   /// بحث في نص رسايل محادثة واحدة.

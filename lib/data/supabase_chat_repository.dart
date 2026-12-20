@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/features.dart';
 import 'chat_repository.dart';
 import 'models/app_user.dart';
 import 'models/chat_summary.dart';
@@ -22,6 +23,13 @@ class SupabaseChatRepository implements ChatRepository {
   final SupabaseClient _db;
 
   static const int _maxBuffered = 200;
+
+  /// إشارات ردود الفعل، بتيجي من قناة المحادثة نفسها (نفس بث الرسايل).
+  ///
+  /// الاشتراك في قناة زيادة لكل محادثة كان بيكلف اتصال إضافي، والاشتراك
+  /// في تغييرات الجدول كان بيوصل لكل الأجهزة المفتوحة على أي محادثة.
+  final StreamController<_ReactionSignal> _reactionSignals =
+      StreamController<_ReactionSignal>.broadcast();
 
   // ================= بروفايل =================
 
@@ -419,6 +427,18 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
+    /// تغيّر تفاعل على رسالة في المحادثة دي.
+    ///
+    /// الإشارة فيها message_id بس — مفيش إمبوجي ولا اسم. الشاشة بتعيد
+    /// قراءة الجدول، وRLS بتتحقق على كل قراءة.
+    void onReactionSignal(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      final id = signal?['message_id'];
+      if (id is String && id.isNotEmpty && !_reactionSignals.isClosed) {
+        _reactionSignals.add(_ReactionSignal(chatId: chatId, messageId: id));
+      }
+    }
+
     controller = StreamController<List<ChatMessage>>(
       onListen: () {
         // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
@@ -429,6 +449,7 @@ class SupabaseChatRepository implements ChatRepository {
         realtime
             .onBroadcast(event: 'message_changed', callback: onSignal)
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
+            .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
             .subscribe((status, error) {
           if (status == RealtimeSubscribeStatus.subscribed) {
             // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
@@ -467,7 +488,9 @@ class SupabaseChatRepository implements ChatRepository {
   Map<String, dynamic>? _signalOf(Map<String, dynamic> payload) {
     final inner = payload['payload'];
     if (inner is Map) return Map<String, dynamic>.from(inner);
-    if (payload.containsKey('seq') || payload.containsKey('user_id')) {
+    if (payload.containsKey('seq') ||
+        payload.containsKey('user_id') ||
+        payload.containsKey('message_id')) {
       return Map<String, dynamic>.from(payload);
     }
     return null;
@@ -845,6 +868,7 @@ class SupabaseChatRepository implements ChatRepository {
         .inFilter('message_id', messageIds);
 
     final counts = <String, Map<String, int>>{};
+    final reactors = <String, Map<String, List<String>>>{};
     final mine = <String, String>{};
     for (final row in rows) {
       final map = Map<String, dynamic>.from(row as Map);
@@ -853,12 +877,21 @@ class SupabaseChatRepository implements ChatRepository {
       if (id == null || emoji == null) continue;
       counts.putIfAbsent(id, () => <String, int>{});
       counts[id]![emoji] = (counts[id]![emoji] ?? 0) + 1;
+      final uid = map['user_id'];
+      if (uid is String && uid.isNotEmpty) {
+        reactors.putIfAbsent(id, () => <String, List<String>>{});
+        reactors[id]!.putIfAbsent(emoji, () => <String>[]).add(uid);
+      }
       if (me != null && map['user_id'] == me) mine[id] = emoji;
     }
 
     return counts.map((id, c) => MapEntry(
           id,
-          ReactionSummary(counts: c, mine: mine[id]),
+          ReactionSummary(
+            counts: c,
+            mine: mine[id],
+            reactors: reactors[id] ?? const <String, List<String>>{},
+          ),
         ));
   }
 
@@ -876,6 +909,22 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Stream<String> watchReactionChanges(String chatId) {
+    if (!reactionsOnChatChannel) {
+      return _watchReactionChangesFromTable(chatId);
+    }
+    // نفس قناة المحادثة اللي الرسايل بتيجي عليها: التريجر على الجدول
+    // بيبعت 'reaction_changed' عليها (patch_034). يعني قناة واحدة لكل
+    // محادثة مفتوحة، ومفيش اشتراك في تغييرات الجدول بيوصل لكل الأجهزة.
+    return _reactionSignals.stream
+        .where((signal) => signal.chatId == chatId)
+        .map((signal) => signal.messageId);
+  }
+
+  /// المسار القديم: قناة زيادة + اشتراك في تغييرات الجدول.
+  ///
+  /// متساب كاحتياطي لو تريجر patch_034 لسه ما اتطبقش — التبديل من
+  /// [reactionsOnChatChannel].
+  Stream<String> _watchReactionChangesFromTable(String chatId) {
     // الجدول مش فيه chat_id، فبنسمع الجدول كله: RLS بتمنع أي صف مش من
     // رسايل انت عضو فيها. كل تغيير بيرجّع message_id والشاشة بتعيد السؤال.
     RealtimeChannel? channel;
@@ -982,4 +1031,12 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> removeMember({required String chatId, required String uid}) async {
     await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': uid});
   }
+}
+
+/// إشارة تغيير تفاعل، جاية على قناة المحادثة نفسها.
+class _ReactionSignal {
+  const _ReactionSignal({required this.chatId, required this.messageId});
+
+  final String chatId;
+  final String messageId;
 }
