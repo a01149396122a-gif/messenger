@@ -3831,7 +3831,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (kIsWeb) {
       final signed = await MediaService.instance.signedUrl(path);
       if (!mounted) return;
-      if (signed == null || signed.isEmpty) return;
+      if (signed == null || signed.isEmpty) {
+        // لينك القراءة فشل (صلاحية/شبكة): نقولها صريح بدل ما الزرار يبان
+        // إنه مش شغال.
+        _toast('مش قادر أشغّل الرسالة الصوتية دلوقتي — جرّب تاني.');
+        return;
+      }
       if (_playingVoiceUrl == signed && VoiceService.instance.isPlaying) {
         await VoiceService.instance.stopPlayback();
         if (mounted) setState(() => _playingVoiceUrl = null);
@@ -3849,7 +3854,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     // على الموبايل: من الملف المحلي — أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null || !mounted) return;
+    if (!mounted) return;
+    if (file == null) {
+      _toast('مش قادر أنزّل الرسالة الصوتية — اتأكد من النت وجرّب تاني.');
+      return;
+    }
     final url = file.path;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
