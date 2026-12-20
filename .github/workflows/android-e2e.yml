@@ -149,6 +149,7 @@ jobs:
           set -x
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           adb start-server
           nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim \
             -gpu swiftshader -no-snapshot -no-metrics -memory 2048 \
@@ -170,6 +171,7 @@ jobs:
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
         run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           adb devices
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           python3 /tmp/android_e2e.py
