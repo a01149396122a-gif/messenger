@@ -48,6 +48,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
 
+  /// بحث في نص الرسايل عبر كل المحادثات (على السيرفر).
+  List<MessageSearchHit> _hits = <MessageSearchHit>[];
+  bool _hitsLoading = false;
+  bool _hitsUnavailable = false;
+  Timer? _searchDebounce;
+  String _hitsQuery = '';
+
   /// بحث في قايمة المحادثات — بالاسم أو بآخر رسالة.
   bool _searching = false;
   final TextEditingController _searchQuery = TextEditingController();
@@ -143,6 +150,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     unawaited(_pushOpenSub?.cancel());
@@ -199,8 +207,75 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void _toggleSearch() {
     setState(() {
       _searching = !_searching;
-      if (!_searching) _searchQuery.clear();
+      if (!_searching) {
+        _searchQuery.clear();
+        _hits = <MessageSearchHit>[];
+        _hitsQuery = '';
+      }
     });
+  }
+
+  /// بحث في نص الرسايل: بعد ما المستخدم يسكت 400ms، وعلى السيرفر.
+  void _scheduleSearch() {
+    _searchDebounce?.cancel();
+    final query = _searchQuery.text.trim();
+    if (query.length < 2) {
+      setState(() {
+        _hits = <MessageSearchHit>[];
+        _hitsQuery = '';
+      });
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+      unawaited(_runSearch(query));
+    });
+  }
+
+  Future<void> _runSearch(String query) async {
+    setState(() {
+      _hitsLoading = true;
+      _hitsQuery = query;
+    });
+    try {
+      final hits = await widget.repository.searchAllMessages(query);
+      if (!mounted || _hitsQuery != query) return;
+      setState(() {
+        _hits = hits;
+        _hitsLoading = false;
+        _hitsUnavailable = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      // الترحيل لسه ما اتطبقش: بنقولها صريح بدل ما نقول "مفيش نتايج".
+      setState(() {
+        _hits = <MessageSearchHit>[];
+        _hitsLoading = false;
+        _hitsUnavailable = true;
+      });
+    }
+  }
+
+  Future<void> _openHit(MessageSearchHit hit) async {
+    final chats = _chats ?? <ChatSummary>[];
+    ChatSummary? chat;
+    for (final c in chats) {
+      if (c.id == hit.chatId) chat = c;
+    }
+    if (chat == null) {
+      _toast('المحادثة دي مش في القايمة');
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(
+          repository: widget.repository,
+          me: widget.me,
+          chat: chat!,
+          initialSeq: hit.seq,
+        ),
+      ),
+    );
+    if (mounted) _load(silent: true);
   }
 
   /// القايمة بعد الفلترة. البحث محلي لأن القايمة كلها في الذاكرة أصلاً.
@@ -655,6 +730,68 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return '${local.day}/${local.month}';
   }
 
+  /// قسم نتايج البحث في نص الرسايل.
+  List<Widget> _buildHitSection() {
+    final items = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Tokens.s16, Tokens.s16, Tokens.s16, Tokens.s8,
+        ),
+        child: Text(
+          'رسايل فيها "${_hitsQuery}"',
+          style: Tokens.label,
+        ),
+      ),
+    ];
+    if (_hitsLoading) {
+      items.add(const Padding(
+        padding: EdgeInsets.all(Tokens.s16),
+        child: Center(child: CircularProgressIndicator()),
+      ));
+      return items;
+    }
+    if (_hitsUnavailable) {
+      items.add(Padding(
+        padding: const EdgeInsets.all(Tokens.s16),
+        child: Text(
+          'البحث في الرسايل مش متاح دلوقتي — جرّب تاني بعد شوية.',
+          style: Tokens.caption,
+        ),
+      ));
+      return items;
+    }
+    if (_hits.isEmpty) {
+      items.add(Padding(
+        padding: const EdgeInsets.all(Tokens.s16),
+        child: Text('مفيش رسالة فيها الكلمة دي', style: Tokens.caption),
+      ));
+      return items;
+    }
+    for (final hit in _hits) {
+      items.add(ListTile(
+        onTap: () => _openHit(hit),
+        leading: const Icon(Icons.chat_bubble_outline, color: Tokens.textSecondary),
+        title: Text(
+          hit.chatTitle.isEmpty ? 'محادثة' : hit.chatTitle,
+          style: Tokens.bodyStrong,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          hit.content,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Tokens.caption,
+        ),
+        trailing: Text(
+          _timeLabel(hit.createdAt),
+          style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+        ),
+      ));
+    }
+    return items;
+  }
+
   Widget _buildTile(ChatSummary chat) {
     final title = chat.titleFor(widget.me.id);
     final preview = chat.lastMessageText.trim();
@@ -762,10 +899,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ? TextField(
                 controller: _searchQuery,
                 autofocus: true,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) {
+                  setState(() {});
+                  _scheduleSearch();
+                },
                 style: Tokens.body,
                 decoration: const InputDecoration(
-                  hintText: 'دوّر على محادثة',
+                  hintText: 'دوّر على محادثة أو رسالة',
                   border: InputBorder.none,
                 ),
               )
@@ -860,7 +1000,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
 
     final visible = _filtered(chats);
-    if (visible.isEmpty && _searching) {
+    final showHits = _searching && _hitsQuery.isNotEmpty;
+    if (visible.isEmpty && _searching && !showHits) {
       return Center(
         child: Text('مفيش محادثة بالاسم ده', style: Tokens.caption),
       );
@@ -868,11 +1009,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     return RefreshIndicator(
       onRefresh: () => _load(silent: true),
-      child: ListView.separated(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: visible.length,
-        separatorBuilder: (_, __) => const Divider(height: 1, indent: 82),
-        itemBuilder: (_, index) => _buildTile(visible[index]),
+        children: <Widget>[
+          for (final chat in visible) _buildTile(chat),
+          if (showHits) ..._buildHitSection(),
+        ],
       ),
     );
   }

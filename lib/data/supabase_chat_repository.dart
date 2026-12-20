@@ -690,6 +690,21 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30}) async {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) return <MessageSearchHit>[];
+    final rows = await _db.rpc('search_my_messages', params: {
+      'p_query': trimmed,
+      'p_limit': limit,
+    });
+    if (rows is! List) return <MessageSearchHit>[];
+    return <MessageSearchHit>[
+      for (final row in rows)
+        if (row is Map) MessageSearchHit.fromMap(Map<String, dynamic>.from(row)),
+    ];
+  }
+
+  @override
   Future<void> setMemberRole({
     required String chatId,
     required String uid,

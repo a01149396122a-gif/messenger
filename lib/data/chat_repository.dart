@@ -18,6 +18,39 @@ class ReactionSummary {
   bool get isEmpty => counts.isEmpty;
 }
 
+/// نتيجة بحث في كل المحادثات.
+class MessageSearchHit {
+  const MessageSearchHit({
+    required this.messageId,
+    required this.chatId,
+    required this.chatTitle,
+    required this.senderId,
+    required this.content,
+    required this.seq,
+    required this.createdAt,
+  });
+
+  final String messageId;
+  final String chatId;
+  final String chatTitle;
+  final String senderId;
+  final String content;
+  final int seq;
+  final DateTime createdAt;
+
+  factory MessageSearchHit.fromMap(Map<String, dynamic> map) => MessageSearchHit(
+        messageId: (map['message_id'] ?? '') as String,
+        chatId: (map['chat_id'] ?? '') as String,
+        chatTitle: (map['chat_title'] as String?) ?? '',
+        senderId: (map['sender_id'] as String?) ?? '',
+        content: (map['content'] as String?) ?? '',
+        seq: (map['seq'] as num?)?.toInt() ?? 0,
+        createdAt:
+            DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
+                DateTime.now(),
+      );
+}
+
 /// بيترمي على الشاشة لما المستخدم يتشال من محادثة وهو فاتحها.
 class ChatAccessRevoked implements Exception {
   const ChatAccessRevoked();
@@ -190,6 +223,9 @@ abstract class ChatRepository {
     required String query,
     int limit = 50,
   });
+
+  /// بحث في كل المحادثات اللي أنا عضو فيها.
+  Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30});
 
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});

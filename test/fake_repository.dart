@@ -293,6 +293,30 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30}) async {
+    calls.add('searchAllMessages:$query');
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) return <MessageSearchHit>[];
+    final out = <MessageSearchHit>[];
+    for (final entry in _messages.entries) {
+      for (final m in entry.value) {
+        if (m.content.toLowerCase().contains(q)) {
+          out.add(MessageSearchHit(
+            messageId: m.id,
+            chatId: m.chatId,
+            chatTitle: '',
+            senderId: m.senderId,
+            content: m.content,
+            seq: m.seq,
+            createdAt: m.createdAt,
+          ));
+        }
+      }
+    }
+    return out.take(limit).toList();
+  }
+
+  @override
   Future<void> setMemberRole({
     required String chatId,
     required String uid,
