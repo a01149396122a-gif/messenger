@@ -1,14 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
+import '../../data/permission_service.dart';
 import '../../data/push_service.dart';
+import '../permissions/permission_prompt.dart';
+import '../permissions/xiaomi_guide_screen.dart';
 import '../../theme/app_theme.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
@@ -89,19 +91,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     // إذن الإشعارات بعد تسجيل الدخول، مش قبل أول إطار.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_askNotificationPermission());
+      if (!mounted) return;
+      unawaited(_askNotificationPermission());
+      unawaited(_maybeShowXiaomiGuide());
     });
   }
 
-  /// إذن الإشعارات: شرح بالعربي الأول، وبعدين طلب النظام — مرة واحدة،
-  /// وبعدها بنسأل النظام كل مرة (لو المستخدم رفض من إعدادات النظام).
+  /// إذن الإشعارات بعد أول دخول.
+  ///
+  /// الخدمة الموحّدة هي اللي بتقرر: لو الإذن مفتوح مفيش أي حوار، ولو
+  /// اتسأل قبل كده بتطلب من النظام على طول، ولو بقى مقفول نهائيًا بتقول
+  /// للمستخدم يفتح الإعدادات بدل ما تزعجه كل مرة.
   Future<void> _askNotificationPermission() async {
-    const askedKey = 'notif_permission_asked_v1';
     try {
-      // من غير بلجن إشعارات (اختبار أو جهاز غريب) مفيش حاجة تتطلب.
-      if (!NotificationService.instance.available) return;
-      // لو الإذن متفعّل خلاص، مفيش داعي لأي حوار.
-      if (await NotificationService.instance.notificationsEnabled()) {
+      final service = PermissionService.instance;
+      // من غير منصة (اختبار) مفيش حاجة تتطلب.
+      if (!await service.supported) return;
+      if (await service.status(AppPermission.notifications) ==
+          PermissionState.granted) {
         if (mounted) {
           await NotificationService.instance.maybeAskBatteryExemption(context);
         }
@@ -110,44 +117,34 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // استنى شوية عشان الحوار ما يطلعش فوق شاشة بتتفتح لسه.
       await Future<void>.delayed(const Duration(milliseconds: 800));
       if (!mounted) return;
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(askedKey) == true) {
-        await NotificationService.instance.requestPermission();
-        if (mounted) {
-          await NotificationService.instance.maybeAskBatteryExemption(context);
-        }
-        return;
-      }
-      if (!mounted) return;
-      final allow = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('عشان الرسايل توصلك'),
-          content: const Text(
-            'محتاجين إذن الإشعارات عشان نعرفك بالرسالة الجديدة وقت ما التطبيق '
-            'مقفول أو في الخلفية. لو رفضت، التطبيق شغال عادي — بس مش هيوصلك تنبيه.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('مش دلوقتي'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('سماح'),
-            ),
-          ],
-        ),
+      final outcome = await askForPermission(
+        context,
+        AppPermission.notifications,
       );
-      await prefs.setBool(askedKey, true);
-      if (allow == true) {
-        await NotificationService.instance.requestPermission();
-      }
-      if (mounted) {
+      if (!mounted) return;
+      if (outcome == PermissionOutcome.granted) {
         await NotificationService.instance.maybeAskBatteryExemption(context);
       }
     } catch (_) {
       // أي فشل هنا مش حرج
+    }
+  }
+
+  /// توجيه شاومي: بيظهر مرة واحدة بس، وللمستخدمين اللي على شاومي.
+  Future<void> _maybeShowXiaomiGuide() async {
+    try {
+      final service = PermissionService.instance;
+      if (!await service.supported) return;
+      if (!await service.shouldShowXiaomiGuide()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      if (!mounted) return;
+      await service.markXiaomiGuideSeen();
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const XiaomiGuideScreen()),
+      );
+    } catch (_) {
+      // شاشة التوجيه تحسين، مش شرط
     }
   }
 

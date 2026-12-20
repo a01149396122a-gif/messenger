@@ -7,6 +7,7 @@ import '../firebase_options.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notified_log.dart';
+import 'push_payload.dart';
 
 /// تسجيل توكن الإشعارات.
 ///
@@ -47,30 +48,31 @@ class PushService {
   }
 
   void _handleOpen(RemoteMessage message) {
-    final id = message.data['chat_id'];
-    if (id is String && id.isNotEmpty && !_opens.isClosed) {
-      // الدوس على الإشعار معناه إن المستخدم شاف الرسالة دي — بنحجز
-      // المفتاح عشان ما يظهرش إشعار تاني ليها من المسار التاني.
-      final seq = int.tryParse('${message.data['seq']}');
-      if (seq != null) {
-        unawaited(NotifiedLog.instance.claim(
-          NotifiedLog.keyFor(chatId: id, seq: seq),
-        ));
-      }
-      openChat(id);
+    final payload = PushPayload.fromData(message.data);
+    final id = payload.conversationId;
+    if (id == null || id.isEmpty || _opens.isClosed) return;
+    // الدوس على الإشعار معناه إن المستخدم شاف الرسالة دي — بنحجز
+    // المفاتيح عشان ما يظهرش إشعار تاني ليها من المسار التاني.
+    final keys = payload.dedupeKeys;
+    if (keys.isNotEmpty) {
+      unawaited(NotifiedLog.instance.claimAny(keys));
     }
+    openChat(id);
   }
 
   /// إشعار وصل والتطبيق شغال. النظام مش بيعرضه بنفسه في الحالة دي،
   /// فبنمرّره لخدمة الإشعارات وهي اللي تقرر تعرض ولا لأ (بعد claim
   /// مشترك مع مسار الريل تايم، عشان ما نعملش إشعارين لرسالة واحدة).
   void _handleForeground(RemoteMessage message) {
-    final chatId = message.data['chat_id'];
-    final seq = int.tryParse('${message.data['seq']}');
-    if (chatId is! String || chatId.isEmpty || seq == null) return;
+    final payload = PushPayload.fromData(message.data);
+    final chatId = payload.conversationId;
+    if (chatId == null || chatId.isEmpty) return;
+    // أي إشعار مش رسالة جديدة (تعديل/حذف) ميعملش تنبيه في المقدمة.
+    if (!payload.isNewMessage) return;
     unawaited(NotificationService.instance.onPushWhileAlive(
       chatId: chatId,
-      seq: seq,
+      messageId: payload.messageId,
+      seq: payload.seq,
     ));
   }
 
@@ -85,8 +87,9 @@ class PushService {
 
       final messaging = FirebaseMessaging.instance;
 
-      // أندرويد 13+ بيطلب الإذن وقت التشغيل
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      // إذن الإشعارات مش بيطلب من هنا خلاص: PermissionService هو المالك
+      // الوحيد للأذونات، وهو اللي بيشرح للمستخدم الأول ويطلب في لحظته.
+      // طلب التوكن مش محتاج إذن، فالتسجيل بيكمل عادي.
 
       final token = await messaging.getToken();
       if (token != null && token.isNotEmpty) {

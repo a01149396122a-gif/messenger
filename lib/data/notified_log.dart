@@ -24,6 +24,10 @@ class NotifiedLog {
   static String keyFor({required String chatId, required int seq}) =>
       '$chatId:$seq';
 
+  /// مفتاح بالرسالة نفسها — السيرفر الجديد بيبعت `message_id`،
+  /// والمسار المحلي عنده نفس الـ id، فالمفتاح ده بيوحّد الاتنين.
+  static String keyForMessage(String messageId) => 'msg:$messageId';
+
   Future<List<String>> _load() async {
     final cached = _ids;
     if (cached != null) return cached;
@@ -37,11 +41,22 @@ class NotifiedLog {
   }
 
   /// true لو إحنا أول واحد بيحاول يعرض إشعار للرسالة دي.
-  Future<bool> claim(String key) async {
-    if (key.isEmpty) return false;
+  Future<bool> claim(String key) => claimAny(<String>[key]);
+
+  /// بتحجز كل مفاتيح الرسالة مرة واحدة (id الرسالة + محادثة:seq).
+  ///
+  /// ليه؟ مسار الريل تايم ومسار FCM ممكن يكون معاهم مفاتيح مختلفة
+  /// للرسالة الواحدة، فلو كل واحد حجز مفتاحه بس، ممكن يطلعوا إشعارين.
+  /// بحجز الاتنين، أول مسار ياخدهم بيمنع التاني أيًا كان اللي معاه.
+  Future<bool> claimAny(List<String> keys) async {
+    final wanted = <String>{
+      for (final key in keys)
+        if (key.isNotEmpty) key,
+    }.toList();
+    if (wanted.isEmpty) return false;
     final ids = await _load();
-    if (ids.contains(key)) return false;
-    ids.add(key);
+    if (wanted.any(ids.contains)) return false;
+    ids.addAll(wanted);
     if (ids.length > _cap) {
       ids.removeRange(0, ids.length - _cap);
     }
@@ -50,9 +65,15 @@ class NotifiedLog {
   }
 
   /// لو العرض نفسه فشل، بنرجّع المفتاح عشان محاولة تانية تقدر تعرض.
-  Future<void> release(String key) async {
+  Future<void> release(String key) => releaseAll(<String>[key]);
+
+  Future<void> releaseAll(List<String> keys) async {
     final ids = await _load();
-    if (ids.remove(key)) await _save(ids);
+    var changed = false;
+    for (final key in keys) {
+      if (ids.remove(key)) changed = true;
+    }
+    if (changed) await _save(ids);
   }
 
   /// عند تسجيل الخروج — الحساب بيتغيّر، فالسجل القديم مش مفيد.

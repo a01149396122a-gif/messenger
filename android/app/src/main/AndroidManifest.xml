@@ -4,6 +4,11 @@
     <!-- بلجن flutter_contacts مبيكتبش الإذن في المانيفست بتاعه،
          فلازم نكتبه هنا وإلا الطلب بيرجع مرفوض على الجهاز -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- أندرويد 12 وتحت بس: اختيار صورة من المعرض. أندرويد 13+ بيستخدم
+         منتقي صور النظام اللي مش محتاج إذن، فالإذن ده بيتقفل هناك. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- خدمة الخلفية اللي بتخلي التطبيق عايش عشان الرسايل توصل -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

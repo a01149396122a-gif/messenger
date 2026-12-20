@@ -268,9 +268,12 @@ class NotificationService with WidgetsBindingObserver {
     // (حدث INSERT وقت وصولها)، وده كفاية. أي تعويض بعد إعادة اتصال
     // مش بيرمي حدث INSERT جديد أصلًا.
 
-    // مفتاح مشترك مع مسار FCM: اللي بياخده الأول هو اللي بيعرض.
-    final key = NotifiedLog.keyFor(chatId: chatId, seq: seq);
-    if (!await NotifiedLog.instance.claim(key)) return;
+    // مفاتيح مشتركة مع مسار FCM: اللي بياخدهم الأول هو اللي بيعرض.
+    final keys = <String>[
+      NotifiedLog.keyFor(chatId: chatId, seq: seq),
+      if (message.id.isNotEmpty) NotifiedLog.keyForMessage(message.id),
+    ];
+    if (!await NotifiedLog.instance.claimAny(keys)) return;
 
     final chat = _chats[chatId];
     final sender = chat?.nameOf(message.senderId) ?? 'رسالة جديدة';
@@ -281,8 +284,8 @@ class NotificationService with WidgetsBindingObserver {
       title: title,
       body: _preview(message.content),
     );
-    // لو العرض نفسه فشل، بنرجّع المفتاح عشان مسار تاني يقدر يعرض.
-    if (!shown) await NotifiedLog.instance.release(key);
+    // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
+    if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 
   String _preview(String text) {
@@ -334,7 +337,8 @@ class NotificationService with WidgetsBindingObserver {
   /// ولو السوكيت واقع، إحنا اللي بنعرض. النتيجة في الحالتين: إشعار واحد.
   Future<void> onPushWhileAlive({
     required String chatId,
-    required int seq,
+    String? messageId,
+    int? seq,
   }) async {
     if (chatId == _activeChatId) return;
     if (_mutedChats.contains(chatId)) return;
@@ -344,12 +348,16 @@ class NotificationService with WidgetsBindingObserver {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (chatId == _activeChatId) return;
 
-    final key = NotifiedLog.keyFor(chatId: chatId, seq: seq);
-    if (!await NotifiedLog.instance.claim(key)) return;
+    final keys = <String>[
+      if (messageId != null && messageId.isNotEmpty)
+        NotifiedLog.keyForMessage(messageId),
+      if (seq != null) NotifiedLog.keyFor(chatId: chatId, seq: seq),
+    ];
+    if (!await NotifiedLog.instance.claimAny(keys)) return;
 
     final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
     final shown = await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
-    if (!shown) await NotifiedLog.instance.release(key);
+    if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 
   // ================= استثناء البطارية =================

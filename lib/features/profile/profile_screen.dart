@@ -13,6 +13,7 @@ import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
+import '../permissions/permissions_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -504,6 +505,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: _busy ? null : _clearCache,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  ListTile(
+                    leading: const Icon(Icons.verified_user_outlined),
+                    title: const Text('الأذونات'),
+                    subtitle: const Text(
+                      'الإشعارات، الميكروفون، الصور',
+                      style: Tokens.caption,
+                    ),
+                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PermissionsScreen(),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
                   ListTile(
                     leading: const Icon(Icons.block_outlined),
                     title: const Text('المحظورون'),

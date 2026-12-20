@@ -23,6 +23,7 @@ import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
+import '../../data/permission_service.dart';
 import '../../data/local_message_store.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
@@ -30,6 +31,7 @@ import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
@@ -942,6 +944,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// chat-media/<chat_id>/<uid>/<file> اللي الصور بتترفع عليه،
   /// والمسار بس هو اللي بيتحفظ على المحادثة.
   Future<void> _changeGroupPhoto() async {
+    final permission = await askForPermission(context, AppPermission.photos);
+    if (!mounted) return;
+    if (permission == PermissionOutcome.denied ||
+        permission == PermissionOutcome.blocked) {
+      _toast('محتاج إذن الصور عشان تختار صورة للمجموعة');
+      return;
+    }
     final picked = await MediaService.instance.pickImage();
     if (picked == null || !mounted) return;
     try {
@@ -2471,6 +2480,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
       return;
     }
+    // إذن الصور بيتطلب لحظة الإرسال، ومش بيظهر أصلاً على أندرويد 13+
+    // لأن منتقي الصور بتاع النظام مش محتاج إذن.
+    if (image) {
+      final permission = await askForPermission(context, AppPermission.photos);
+      if (!mounted) return;
+      if (permission == PermissionOutcome.denied ||
+          permission == PermissionOutcome.blocked) {
+        _toast('محتاج إذن الصور عشان تختار صورة وتبعتها');
+        return;
+      }
+    }
     PickedMedia? media;
     try {
       media = image
@@ -2980,6 +3000,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _startRecording() async {
+    // إذن الميكروفون بيتطلب لحظة التسجيل، ومعاه شرح قصير أول مرة.
+    final permission = await askForPermission(
+      context,
+      AppPermission.microphone,
+    );
+    if (!mounted) return;
+    if (permission == PermissionOutcome.denied ||
+        permission == PermissionOutcome.blocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('محتاج إذن الميكروفون عشان تسجل'),
+          action: permission == PermissionOutcome.blocked
+              ? SnackBarAction(
+                  label: 'الإعدادات',
+                  onPressed: () => PermissionService.instance.openSettings(),
+                )
+              : null,
+        ),
+      );
+      return;
+    }
     final started = await VoiceService.instance.start();
     if (!mounted) return;
     if (!started) {
