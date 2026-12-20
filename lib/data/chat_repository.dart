@@ -123,7 +123,9 @@ abstract class ChatRepository {
   Future<DateTime?> lastSeenOf(String uid);
 
   // ---------- المحادثات ----------
-  Future<List<ChatSummary>> loadChats();
+  /// صفحة من قايمة المحادثات. [offset] بيتقدّم مع التمرير، عشان مفيش
+  /// سقف ثابت على عدد المحادثات اللي المستخدم يقدر يشوفها.
+  Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50});
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
   Future<void> renameChat({required String chatId, required String title});

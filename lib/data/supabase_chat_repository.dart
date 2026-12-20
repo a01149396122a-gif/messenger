@@ -162,12 +162,13 @@ class SupabaseChatRepository implements ChatRepository {
   // ================= المحادثات =================
 
   @override
-  Future<List<ChatSummary>> loadChats() async {
+  Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
+    // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
     final rows = await _db
         .from('chat_list')
         .select()
         .order('last_message_at', ascending: false)
-        .limit(50);
+        .range(offset, offset + limit - 1);
     return rows.map(ChatSummary.fromMap).toList();
   }
 

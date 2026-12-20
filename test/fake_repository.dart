@@ -37,9 +37,11 @@ class FakeRepository implements ChatRepository {
   int _seq = 100;
 
   @override
-  Future<List<ChatSummary>> loadChats() async {
-    calls.add('loadChats');
-    return _chats;
+  Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
+    calls.add('loadChats:$offset');
+    if (offset >= _chats.length) return <ChatSummary>[];
+    final end = (offset + limit) > _chats.length ? _chats.length : offset + limit;
+    return _chats.sublist(offset, end);
   }
 
   @override
