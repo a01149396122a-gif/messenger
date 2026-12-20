@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
@@ -86,19 +88,30 @@ class SupabaseMediaStorage implements MediaStorage {
   }
 }
 
-/// تنفيذ B2 — الهيكل جاهز، والتفعيل مستني الدوال على السيرفر.
+/// تنفيذ B2: التطبيق بيطلب من السيرفر لينك PUT موقّع، وبعدين بيرفع
+/// البايتات عليه. الهوية لسه المسار، والسيرفر هو اللي بيقرر مين له حق
+/// الرفع (بيتحقق من الجلسة والعضوية ومقطع المستخدم في المسار).
 ///
-/// الشكل اللي اتفقنا عليه: ثلاث دوال (رفع/قراءة/حذف)، كل واحدة بتتحقق من
-/// الجلسة والعضوية، والرفع والحذف كمان بيتأكدوا إن مقطع المستخدم في
-/// المسار هو صاحب الطلب.
+/// لسه مش مفعّل: الدوال مش منشورة. الكود مكتوب عشان التحويل يبقى سطر
+/// واحد، وأي فشل بيرجع خطأ واضح بدل ما يبعت بايتات لمكان مش موجود.
 class B2MediaStorage implements MediaStorage {
   B2MediaStorage({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
 
-  // ignore: unused_field
   final SupabaseClient _client;
 
   static const Duration readUrlLifetime = Duration(minutes: 15);
+
+  /// نفس شكل المسار الحالي بالحرف — مفيش حاجة في العميل بتتغير.
+  static String pathFor({
+    required String chatId,
+    required String uid,
+    required String name,
+  }) {
+    final safe = name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    return 'chat/$chatId/$uid/${stamp}_$safe';
+  }
 
   @override
   Future<String> upload({
@@ -106,23 +119,70 @@ class B2MediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
   }) async {
-    // 1) نطلب لينك PUT موقّع للمسار
-    // 2) نرفع البايتات على اللينك ده
-    // 3) نرجّع المسار زي ما هو
-    //
-    // مش مفعّل: الدوال لسه مش منشورة. بنرمي خطأ واضح بدل ما نبعت
-    // بايتات لمكان مش موجود.
-    throw UnimplementedError('B2 media functions are not deployed yet');
+    final path = pathFor(chatId: chatId, uid: uid, name: media.name);
+    final signed = await _client.functions.invoke(
+      'media-upload-url',
+      body: <String, dynamic>{
+        'path': path,
+        'content_type': media.mime,
+      },
+    );
+    final data = signed.data;
+    if (signed.status != 200 || data is! Map || data['url'] is! String) {
+      throw StateError('media-upload-url failed (${signed.status})');
+    }
+    final url = Uri.parse(data['url'] as String);
+    final headers = <String, String>{
+      'Content-Type': media.mime,
+      if (data['headers'] is Map)
+        for (final entry in (data['headers'] as Map).entries)
+          entry.key.toString(): entry.value.toString(),
+    };
+
+    final client = HttpClient();
+    try {
+      final request = await client.putUrl(url);
+      headers.forEach(request.headers.set);
+      request.headers.contentLength = media.size;
+      await request.addStream(media.file.openRead());
+      final response = await request.close();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await response.drain<void>();
+        throw StateError('B2 upload failed (${response.statusCode})');
+      }
+      await response.drain<void>();
+    } finally {
+      client.close();
+    }
+    return path;
   }
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
-    throw UnimplementedError('B2 media functions are not deployed yet');
+    final response = await _client.functions.invoke(
+      'media-read-url',
+      body: <String, dynamic>{'path': path},
+    );
+    final data = response.data;
+    if (response.status != 200 || data is! Map || data['url'] is! String) {
+      return null;
+    }
+    return MediaUrl(
+      url: data['url'] as String,
+      provider: 'b2',
+      expiresAt: DateTime.now().add(readUrlLifetime),
+    );
   }
 
   @override
   Future<void> delete(String path) async {
-    throw UnimplementedError('B2 media functions are not deployed yet');
+    final response = await _client.functions.invoke(
+      'media-delete',
+      body: <String, dynamic>{'path': path},
+    );
+    if (response.status != 200) {
+      throw StateError('media-delete failed (${response.status})');
+    }
   }
 }
 
