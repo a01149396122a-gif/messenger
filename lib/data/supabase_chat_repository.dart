@@ -35,7 +35,11 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<AppUser?> getProfile(String uid) async {
-    final row = await _db.from('profiles').select().eq('id', uid).maybeSingle();
+    final row = await _db
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, onboarded')
+        .eq('id', uid)
+        .maybeSingle();
     if (row == null) return null;
     return AppUser.fromMap(row);
   }
@@ -44,7 +48,11 @@ class SupabaseChatRepository implements ChatRepository {
   Future<AppUser?> findByUsername(String username) async {
     final name = username.trim().toLowerCase();
     if (name.isEmpty) return null;
-    final row = await _db.from('profiles').select().eq('username', name).maybeSingle();
+    final row = await _db
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, onboarded')
+        .eq('username', name)
+        .maybeSingle();
     if (row == null) return null;
     return AppUser.fromMap(row);
   }
@@ -197,16 +205,20 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<DateTime?> lastSeenOf(String uid) async {
-    if (uid.isEmpty) return null;
-    final row = await _db
-        .from('profiles')
-        .select('last_seen_at')
-        .eq('id', uid)
-        .maybeSingle();
-    final raw = row?['last_seen_at'];
-    if (raw is! String) return null;
-    return DateTime.tryParse(raw)?.toLocal();
+  Future<DateTime?> lastSeenOf(String chatId, String uid) async {
+    if (chatId.isEmpty || uid.isEmpty) return null;
+    // الحضور بييجي من الدالة (دقة دقيقة) مش من profiles.last_seen_at:
+    // العمود ده مش متاح للعميل، والدالة بتتحقق إنك عضو في المحادثة.
+    final rows = await _db.rpc('chat_presence', params: {'p_chat': chatId});
+    if (rows is! List) return null;
+    for (final row in rows) {
+      if (row is! Map) continue;
+      if (row['user_id'] != uid) continue;
+      final raw = row['last_seen_bucket'];
+      if (raw is! String) return null;
+      return DateTime.tryParse(raw)?.toLocal();
+    }
+    return null;
   }
 
   @override
