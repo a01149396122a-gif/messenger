@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// أول مرة يدخل بعد التسجيل: يختار username فريد.
 class ProfileSetupScreen extends StatefulWidget {
@@ -96,9 +96,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'اختار اسم مستخدم، أصحابك هيلاقوك بيه.',
-                  style: Tokens.body,
+                  style: context.texts.bodyLarge,
                 ),
                 const SizedBox(height: 24),
                 TextFormField(
@@ -155,23 +155,23 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   const SizedBox(height: 14),
                   Text(
                     _error!,
-                    style: Tokens.label.copyWith(
-                      color: Tokens.accentCrimson,
+                    style: context.texts.labelMedium?.copyWith(
+                      color: context.colors.error,
                       height: 1.5,
                     ),
                     textAlign: TextAlign.center,
                   ),
                 ],
                 const SizedBox(height: 24),
-                ElevatedButton(
+                FilledButton(
                   onPressed: _busy ? null : _save,
                   child: _busy
-                      ? const SizedBox(
+                      ? SizedBox(
                           height: 22,
                           width: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Tokens.canvas,
+                            color: context.tokens.bg,
                           ),
                         )
                       : const Text('يلا نبدأ'),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// استرجاع كلمة السر بكود على الإيميل — خطوتين في نفس الشيت.
 ///
@@ -99,33 +99,33 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       top: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          Tokens.s20,
-          Tokens.s16,
-          Tokens.s20,
-          MediaQuery.of(context).viewInsets.bottom + Tokens.s20,
+          context.tokens.spacing.xl,
+          context.tokens.spacing.lg,
+          context.tokens.spacing.xl,
+          MediaQuery.of(context).viewInsets.bottom + context.tokens.spacing.xl,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text('نسيت كلمة السر', style: Tokens.screenTitle),
-            const SizedBox(height: Tokens.s8),
+            Text('نسيت كلمة السر', style: context.texts.titleLarge),
+            SizedBox(height: context.tokens.spacing.sm),
             if (_done) ...<Widget>[
-              const Text(
+              Text(
                 'اتغيرت. ادخل بالباسورد الجديد.',
-                style: Tokens.body,
+                style: context.texts.bodyLarge,
               ),
-              const SizedBox(height: Tokens.s16),
-              ElevatedButton(
+              SizedBox(height: context.tokens.spacing.lg),
+              FilledButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('تمام'),
               ),
             ] else if (!_codeSent) ...<Widget>[
-              const Text(
+              Text(
                 'هنبعت كود 6 أرقام على إيميلك، وتكتبه هنا مع الباسورد الجديد.',
-                style: Tokens.caption,
+                style: context.texts.bodySmall,
               ),
-              const SizedBox(height: Tokens.s12),
+              SizedBox(height: context.tokens.spacing.md),
               TextField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
@@ -133,11 +133,11 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 decoration: const InputDecoration(labelText: 'الإيميل'),
               ),
               if (_error != null) ...<Widget>[
-                const SizedBox(height: Tokens.s8),
-                Text(_error!, style: Tokens.caption.copyWith(color: Tokens.accentCrimson)),
+                SizedBox(height: context.tokens.spacing.sm),
+                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.error)),
               ],
-              const SizedBox(height: Tokens.s16),
-              ElevatedButton(
+              SizedBox(height: context.tokens.spacing.lg),
+              FilledButton(
                 onPressed: _busy ? null : _sendCode,
                 child: _busy
                     ? const SizedBox(
@@ -150,9 +150,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
             ] else ...<Widget>[
               Text(
                 'الكود اتبعت على ${_email.text.trim()}. لو مش لاقيه، بص في الـ Spam.',
-                style: Tokens.caption,
+                style: context.texts.bodySmall,
               ),
-              const SizedBox(height: Tokens.s12),
+              SizedBox(height: context.tokens.spacing.md),
               TextField(
                 controller: _code,
                 keyboardType: TextInputType.number,
@@ -163,7 +163,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 textDirection: TextDirection.ltr,
                 decoration: const InputDecoration(labelText: 'الكود'),
               ),
-              const SizedBox(height: Tokens.s10),
+              SizedBox(height: context.tokens.spacing.md),
               TextField(
                 controller: _password,
                 obscureText: true,
@@ -171,11 +171,11 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 decoration: const InputDecoration(labelText: 'الباسورد الجديد'),
               ),
               if (_error != null) ...<Widget>[
-                const SizedBox(height: Tokens.s8),
-                Text(_error!, style: Tokens.caption.copyWith(color: Tokens.accentCrimson)),
+                SizedBox(height: context.tokens.spacing.sm),
+                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.error)),
               ],
-              const SizedBox(height: Tokens.s16),
-              ElevatedButton(
+              SizedBox(height: context.tokens.spacing.lg),
+              FilledButton(
                 onPressed: _busy ? null : _confirm,
                 child: _busy
                     ? const SizedBox(

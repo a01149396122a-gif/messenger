@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 
 import '../../data/media_cache.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// صورة مجموعة/محادثة: بتقرا المسار من المحادثة، بتجيب لينك موقّع،
 /// ولو مفيش صورة بترجع الأيقونة الافتراضية.
@@ -67,7 +67,7 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     }
     return CircleAvatar(
       radius: widget.radius,
-      backgroundColor: Tokens.surface3,
+      backgroundColor: context.tokens.surfaceSubtle,
       backgroundImage: FileImage(file),
     );
   }

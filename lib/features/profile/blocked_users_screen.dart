@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// قايمة المحظورين: تشوفهم وتفك الحظر من هنا.
 ///
@@ -77,34 +77,34 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       body: users == null
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(Tokens.s24),
+                    padding: EdgeInsets.all(context.tokens.spacing.xxl),
                     child: Text(
                       'مفيش حد محظور.\nلو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
                       textAlign: TextAlign.center,
-                      style: Tokens.caption,
+                      style: context.texts.bodySmall,
                     ),
                   ),
                 )
               : ListView.separated(
                   itemCount: users.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: Tokens.borderSubtle),
+                      Divider(height: 1, color: context.tokens.border),
                   itemBuilder: (context, index) {
                     final user = users[index];
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: Tokens.surface3,
+                        backgroundColor: context.tokens.surfaceSubtle,
                         child: Text(
                           user.displayName.isEmpty
                               ? '?'
                               : user.displayName.substring(0, 1),
-                          style: const TextStyle(color: Tokens.accentCyan),
+                          style: TextStyle(color: context.colors.primary),
                         ),
                       ),
-                      title: Text(user.displayName, style: Tokens.bodyStrong),
-                      subtitle: Text('@${user.username}', style: Tokens.caption),
+                      title: Text(user.displayName, style: context.texts.titleMedium),
+                      subtitle: Text('@${user.username}', style: context.texts.bodySmall),
                       trailing: TextButton(
                         onPressed: _busy ? null : () => _unblock(user),
                         child: const Text('إلغاء الحظر'),

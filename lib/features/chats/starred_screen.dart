@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// الرسايل المحفوظة: كل اللي حافظه في أي محادثة، الأحدث الأول.
 class StarredScreen extends StatefulWidget {
@@ -65,19 +65,19 @@ class _StarredScreenState extends State<StarredScreen> {
           : items.isEmpty
               ? Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(Tokens.s24),
+                    padding: EdgeInsets.all(context.tokens.spacing.xxl),
                     child: Text(
                       _error ??
                           'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
                       textAlign: TextAlign.center,
-                      style: Tokens.caption,
+                      style: context.texts.bodySmall,
                     ),
                   ),
                 )
               : ListView.separated(
                   itemCount: items.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: Tokens.borderSubtle),
+                      Divider(height: 1, color: context.tokens.border),
                   itemBuilder: (_, index) {
                     final m = items[index];
                     final local = m.createdAt.toLocal();
@@ -95,12 +95,12 @@ class _StarredScreenState extends State<StarredScreen> {
                         label,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Tokens.body,
+                        style: context.texts.bodyLarge,
                       ),
-                      subtitle: Text(when, style: Tokens.caption),
+                      subtitle: Text(when, style: context.texts.bodySmall),
                       trailing: IconButton(
                         tooltip: 'شيلها',
-                        icon: const Icon(Icons.star, color: Tokens.warning),
+                        icon: Icon(Icons.star, color: context.tokens.warning),
                         onPressed: () => _unstar(m),
                       ),
                     );

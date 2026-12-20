@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_config_service.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// بوابة التحديث.
 ///
@@ -88,11 +88,11 @@ class _UpdateGateState extends State<UpdateGate> {
                 blocking
                     ? 'النسخة اللي عندك مش هتشتغل صح مع السيرفر. نزّل النسخة الجديدة وكمّل.'
                     : 'نزلت نسخة جديدة. التحديث بياخد دقيقة، ومش إجباري.',
-                style: Tokens.body,
+                style: context.texts.bodyLarge,
               ),
               if (config.releaseNotes.trim().isNotEmpty) ...[
-                const SizedBox(height: Tokens.s12),
-                Text(config.releaseNotes.trim(), style: Tokens.caption),
+                SizedBox(height: context.tokens.spacing.md),
+                Text(config.releaseNotes.trim(), style: context.texts.bodySmall),
               ],
             ],
           ),
