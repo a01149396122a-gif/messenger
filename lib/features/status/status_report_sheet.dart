@@ -23,7 +23,7 @@ Future<bool?> showStatusReportSheet(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: const Color(0x73000000),
+    barrierColor: statusInk73000000,
     builder: (context) => _ReportSheet(onReport: onReport),
   );
 }
@@ -86,7 +86,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                   Text(
                     'إبلاغ عن الحالة',
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: statusFont16,
                       fontWeight: FontWeight.w700,
                       color: t.textPrimary,
                     ),
@@ -111,7 +111,8 @@ class _ReportSheetState extends State<_ReportSheet> {
                   activeColor: t.brandPrimary,
                   title: Text(
                     statusReportReasons[i],
-                    style: TextStyle(fontSize: 14, color: t.textPrimary),
+                    style:
+                        TextStyle(fontSize: statusFont14, color: t.textPrimary),
                   ),
                 ),
               ),
@@ -121,7 +122,7 @@ class _ReportSheetState extends State<_ReportSheet> {
               activeColor: t.brandPrimary,
               title: Text(
                 'كتم حالات هذا الشخص أيضاً',
-                style: TextStyle(fontSize: 14, color: t.textPrimary),
+                style: TextStyle(fontSize: statusFont14, color: t.textPrimary),
               ),
             ),
             Padding(

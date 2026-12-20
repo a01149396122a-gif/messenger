@@ -25,8 +25,8 @@ class StatusViewerScreen extends StatefulWidget {
     required this.repository,
     required this.meId,
     this.now,
-    this.textDuration = const Duration(seconds: 5),
-    this.imageDuration = const Duration(seconds: 7),
+    this.textDuration = statusDur5s,
+    this.imageDuration = statusDur7s,
     this.onSaved,
     this.avatarImages,
   });
@@ -246,7 +246,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          duration: Duration(seconds: 3),
+          duration: statusDur3s,
           content: Text('الحذف مافيش، جرّب تاني'),
         ),
       );
@@ -255,7 +255,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        duration: Duration(milliseconds: 2500),
+        duration: statusDur2500ms,
         content: Text('تم حذف الحالة'),
       ),
     );
@@ -267,7 +267,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 3),
+        duration: statusDur3s,
         content: Text(message),
       ),
     );
@@ -280,7 +280,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 4),
+        duration: statusDur4s,
         content: Text(
           muted
               ? 'تم إلغاء كتم حالات ${_group.author.displayName}'
@@ -337,7 +337,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          duration: Duration(seconds: 2),
+          duration: statusDur2s,
           content: Text('تم إرسال ردك'),
         ),
       );
@@ -354,7 +354,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   @override
   Widget build(BuildContext context) {
     if (_groups.isEmpty) {
-      return const Scaffold(backgroundColor: Colors.black);
+      return const Scaffold(backgroundColor: statusMatBlack);
     }
     final t = statusTokensOf(context);
     final media = MediaQuery.of(context);
@@ -439,7 +439,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                     children: <Widget>[
                       AnimatedOpacity(
                         opacity: _chromeVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 150),
+                        duration: statusDur150ms,
                         child: Column(
                           children: <Widget>[
                             const SizedBox(height: 8),
@@ -546,10 +546,10 @@ class _StatusCanvas extends StatelessWidget {
             textAlign: TextAlign.center,
             textDirection: TextDirection.rtl,
             style: style.copyWith(
-              color: Colors.white,
+              color: statusMatWhite,
               shadows: const <Shadow>[
                 Shadow(
-                  color: Color(0x33000000),
+                  color: statusInk33000000,
                   blurRadius: 6,
                   offset: Offset(0, 2),
                 ),
@@ -575,7 +575,7 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: <Color>[Color(0xA6000000), Color(0x00000000)],
+                colors: <Color>[statusInkA6000000, statusInk00000000],
               ),
             ),
             child: SizedBox(height: 120, width: double.infinity),
@@ -586,7 +586,7 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
-                colors: <Color>[Color(0xB3000000), Color(0x00000000)],
+                colors: <Color>[statusInkB3000000, statusInk00000000],
               ),
             ),
             child: SizedBox(height: 140, width: double.infinity),
@@ -623,16 +623,16 @@ class _ProgressBars extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      const ColoredBox(color: Color(0x6BFFFFFF)),
+                      const ColoredBox(color: statusInk6BFFFFFF),
                       if (i < index)
-                        const ColoredBox(color: Colors.white)
+                        const ColoredBox(color: statusMatWhite)
                       else if (i == index)
                         AnimatedBuilder(
                           animation: progress,
                           builder: (context, _) => FractionallySizedBox(
                             alignment: AlignmentDirectional.centerStart,
                             widthFactor: progress.value.clamp(0.0, 1.0),
-                            child: const ColoredBox(color: Colors.white),
+                            child: const ColoredBox(color: statusMatWhite),
                           ),
                         ),
                     ],
@@ -678,14 +678,14 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const name = TextStyle(
-      color: Colors.white,
-      fontSize: 15,
+      color: statusMatWhite,
+      fontSize: statusFont15,
       fontWeight: FontWeight.w600,
       height: 1.3,
     );
     const time = TextStyle(
-      color: Color(0xFFE5ECE8),
-      fontSize: 12,
+      color: statusInkFFE5ECE8,
+      fontSize: statusFont12,
       fontWeight: FontWeight.w400,
       height: 1.3,
     );
@@ -701,7 +701,7 @@ class _Header extends StatelessWidget {
               height: 40,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0x66FFFFFF)),
+                border: Border.all(color: statusInk66FFFFFF),
               ),
               child: ClipOval(
                 child: StatusRing(
@@ -743,7 +743,7 @@ class _Header extends StatelessWidget {
                 onPressed: onDelete,
                 icon: const Icon(
                   Icons.delete_outline_rounded,
-                  color: Color(0xFFFFB3B3),
+                  color: statusInkFFFFB3B3,
                 ),
               ),
               const SizedBox(width: 8),
@@ -757,7 +757,7 @@ class _Header extends StatelessWidget {
             IconButton(
               tooltip: 'إغلاق',
               onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              icon: const Icon(Icons.close_rounded, color: statusMatWhite),
             ),
           ],
         ),
@@ -786,7 +786,7 @@ class _MoreButton extends StatelessWidget {
     final t = statusTokensOf(context);
     return PopupMenuButton<String>(
       tooltip: 'المزيد',
-      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+      icon: const Icon(Icons.more_vert_rounded, color: statusMatWhite),
       onSelected: (value) {
         switch (value) {
           case 'save':
@@ -893,9 +893,9 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
           constraints: const BoxConstraints(minWidth: 140),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
-            color: const Color(0x29FFFFFF),
+            color: statusInk29FFFFFF,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0x4DFFFFFF)),
+            border: Border.all(color: statusInk4DFFFFFF),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -903,19 +903,19 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
               const Icon(
                 Icons.keyboard_arrow_up_rounded,
                 size: 18,
-                color: Colors.white,
+                color: statusMatWhite,
               ),
               const Icon(
                 Icons.visibility_outlined,
                 size: 18,
-                color: Colors.white,
+                color: statusMatWhite,
               ),
               const SizedBox(width: 6),
               Text(
                 label,
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
+                  color: statusMatWhite,
+                  fontSize: statusFont14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -953,11 +953,9 @@ class _ReplyBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tokens;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = isDark ? const Color(0xFF1D2823) : Colors.white;
-    final textColor =
-        isDark ? const Color(0xFFF0F5F2) : const Color(0xFF121815);
-    final hintColor =
-        isDark ? const Color(0xFFA8B5AE) : const Color(0xFF525D57);
+    final fill = isDark ? statusInkFF1D2823 : statusMatWhite;
+    final textColor = isDark ? statusInkFFF0F5F2 : statusInkFF121815;
+    final hintColor = isDark ? statusInkFFA8B5AE : statusInkFF525D57;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
@@ -986,7 +984,7 @@ class _ReplyBar extends StatelessWidget {
                         child: Center(
                           child: Text(
                             emoji,
-                            style: const TextStyle(fontSize: 24),
+                            style: const TextStyle(fontSize: statusFont24),
                           ),
                         ),
                       ),
@@ -1006,9 +1004,8 @@ class _ReplyBar extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: fill,
                     borderRadius: BorderRadius.circular(22),
-                    border: isDark
-                        ? Border.all(color: const Color(0xFF6E7D76))
-                        : null,
+                    border:
+                        isDark ? Border.all(color: statusInkFF6E7D76) : null,
                   ),
                   child: TextField(
                     controller: controller,
@@ -1016,14 +1013,15 @@ class _ReplyBar extends StatelessWidget {
                     onTap: onExpand,
                     minLines: 1,
                     maxLines: 3,
-                    style: TextStyle(fontSize: 14, color: textColor),
+                    style: TextStyle(fontSize: statusFont14, color: textColor),
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => onSend(),
                     decoration: InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
                       hintText: 'رد على حالة $authorName...',
-                      hintStyle: TextStyle(fontSize: 14, color: hintColor),
+                      hintStyle:
+                          TextStyle(fontSize: statusFont14, color: hintColor),
                     ),
                   ),
                 ),

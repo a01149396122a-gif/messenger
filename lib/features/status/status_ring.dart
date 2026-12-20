@@ -117,7 +117,7 @@ class _AvatarContent extends StatelessWidget {
       child: Text(
         initial,
         style: TextStyle(
-          color: Colors.white,
+          color: statusMatWhite,
           fontSize: letterSize,
           fontWeight: FontWeight.w600,
           height: 1.0,

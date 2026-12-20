@@ -173,7 +173,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     Color background,
   ) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111815),
+      backgroundColor: statusInkFF111815,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: Column(
@@ -199,7 +199,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
                   _error!,
-                  style: TextStyle(fontSize: 12, color: t.dangerAccent),
+                  style:
+                      TextStyle(fontSize: statusFont12, color: t.dangerAccent),
                 ),
               ),
             if (!_previewing && !_isImage)
@@ -237,8 +238,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.rtl,
                   textCapitalization: TextCapitalization.sentences,
-                  cursorColor: Colors.white,
-                  style: style.copyWith(color: Colors.white),
+                  cursorColor: statusMatWhite,
+                  style: style.copyWith(color: statusMatWhite),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -251,7 +252,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     contentPadding: EdgeInsets.zero,
                     counterText: '',
                     hintText: 'اكتب حالتك هنا...',
-                    hintStyle: style.copyWith(color: const Color(0xB3FFFFFF)),
+                    hintStyle: style.copyWith(color: statusInkB3FFFFFF),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -286,14 +287,14 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                         const Icon(
                           Icons.videocam_outlined,
                           size: 56,
-                          color: Colors.white70,
+                          color: statusMatWhite70,
                         ),
                         const SizedBox(height: 8),
                         Text(
                           'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
                           style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
+                            color: statusMatWhite70,
+                            fontSize: statusFont13,
                           ),
                         ),
                       ],
@@ -305,7 +306,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                         errorBuilder: (context, error, stack) => const Center(
                           child: Icon(
                             Icons.broken_image_outlined,
-                            color: Colors.white54,
+                            color: statusMatWhite54,
                           ),
                         ),
                       ),
@@ -320,12 +321,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               IconButton(
                 tooltip: 'استبدال الملف',
                 onPressed: () => _pick(video: _isVideo),
-                icon: const Icon(Icons.sync_rounded, color: Colors.white),
+                icon: const Icon(Icons.sync_rounded, color: statusMatWhite),
               ),
               IconButton(
                 tooltip: 'شيل الصورة',
                 onPressed: _removeImage,
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
+                icon: const Icon(Icons.close_rounded, color: statusMatWhite),
               ),
               Expanded(
                 child: TextField(
@@ -333,14 +334,15 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   maxLength: 140,
                   minLines: 1,
                   maxLines: 3,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(
+                      color: statusMatWhite, fontSize: statusFont14),
                   decoration: InputDecoration(
                     counterText: '',
                     isDense: true,
                     hintText: 'تعليق (اختياري)',
-                    hintStyle: const TextStyle(color: Color(0xB3FFFFFF)),
+                    hintStyle: const TextStyle(color: statusInkB3FFFFFF),
                     filled: true,
-                    fillColor: const Color(0x33FFFFFF),
+                    fillColor: statusInk33FFFFFF,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
                       borderSide: BorderSide.none,
@@ -404,7 +406,7 @@ class _Header extends StatelessWidget {
             IconButton(
               tooltip: 'إغلاق',
               onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              icon: const Icon(Icons.close_rounded, color: statusMatWhite),
             ),
             const SizedBox(width: 4),
             const Expanded(
@@ -413,8 +415,8 @@ class _Header extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
+                  color: statusMatWhite,
+                  fontSize: statusFont16,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -425,7 +427,7 @@ class _Header extends StatelessWidget {
               icon: Icon(
                 previewing ? Icons.edit_outlined : Icons.visibility_outlined,
                 size: 22,
-                color: const Color(0xFFE5ECE8),
+                color: statusInkFFE5ECE8,
               ),
             ),
             const SizedBox(width: 4),
@@ -463,7 +465,7 @@ class _Header extends StatelessWidget {
                           : const Text(
                               'نشر',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: statusFont14,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -491,14 +493,14 @@ class _CounterCapsule extends StatelessWidget {
     final Color background;
     final Color textColor;
     if (length >= max) {
-      background = const Color(0xFFFF7B7B);
-      textColor = const Color(0xFF1A0707);
+      background = statusInkFFFF7B7B;
+      textColor = statusInkFF1A0707;
     } else if (length >= warnFrom) {
-      background = const Color(0xFFFFD166);
-      textColor = const Color(0xFF1A1200);
+      background = statusInkFFFFD166;
+      textColor = statusInkFF1A1200;
     } else {
-      background = const Color(0x80000000);
-      textColor = Colors.white;
+      background = statusInk80000000;
+      textColor = statusMatWhite;
     }
     return Container(
       height: 26,
@@ -511,7 +513,7 @@ class _CounterCapsule extends StatelessWidget {
       child: Text(
         '$length/$max',
         style: TextStyle(
-          fontSize: 12,
+          fontSize: statusFont12,
           fontWeight: FontWeight.w600,
           color: textColor,
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
@@ -555,7 +557,7 @@ class _BottomBar extends StatelessWidget {
         final circle = (slot - 6).clamp(16.0, 28.0).toDouble();
         return Container(
           height: 60,
-          color: const Color(0xFF111815),
+          color: statusInkFF111815,
           padding: EdgeInsetsDirectional.only(start: 4, end: edge),
           child: Row(
             children: <Widget>[
@@ -569,7 +571,7 @@ class _BottomBar extends StatelessWidget {
                   iconSize: iconSize,
                   icon: const Icon(
                     Icons.add_photo_alternate_outlined,
-                    color: Colors.white,
+                    color: statusMatWhite,
                   ),
                 ),
               ),
@@ -583,7 +585,7 @@ class _BottomBar extends StatelessWidget {
                   iconSize: iconSize,
                   icon: const Icon(
                     Icons.videocam_outlined,
-                    color: Colors.white,
+                    color: statusMatWhite,
                   ),
                 ),
               ),
@@ -594,7 +596,7 @@ class _BottomBar extends StatelessWidget {
                   start: compact ? 2 : 4,
                   end: compact ? 6 : 8,
                 ),
-                color: const Color(0xFF3D4F47),
+                color: statusInkFF3D4F47,
               ),
               Expanded(
                 child: SingleChildScrollView(
@@ -659,16 +661,17 @@ class _ColorSwatch extends StatelessWidget {
               border: selected
                   ? null
                   : needsBorder
-                      ? Border.all(color: const Color(0xFF6E7D76))
+                      ? Border.all(color: statusInkFF6E7D76)
                       : null,
               boxShadow: selected
                   ? const <BoxShadow>[
-                      BoxShadow(color: Colors.white, spreadRadius: 2),
+                      BoxShadow(color: statusMatWhite, spreadRadius: 2),
                     ]
                   : null,
             ),
             child: selected
-                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                ? const Icon(Icons.check_rounded,
+                    size: 16, color: statusMatWhite)
                 : null,
           ),
         ),
