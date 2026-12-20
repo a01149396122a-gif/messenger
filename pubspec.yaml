@@ -25,6 +25,7 @@ dependencies:
   record: any
   just_audio: any
   path_provider: any
+  google_sign_in: ^6.2.2
 
 dev_dependencies:
   flutter_test:

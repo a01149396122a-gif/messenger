@@ -1,4 +1,8 @@
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config/oauth.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
 class AuthService {
@@ -28,9 +32,53 @@ class AuthService {
         },
       );
 
-  Future<void> signOut() => _client.auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {
+      // مش مسجل بجوجل أصلاً — مش مشكلة
+    }
+    await _client.auth.signOut();
+  }
+
+  /// الدخول بجوجل: بنجيب idToken من جوجل وبنسلّمه لـ Supabase.
+  ///
+  /// مفيش باسورد بيتخزن في أي مكان، ولو المستخدم قفل النافذة بنرجع
+  /// من غير أي خطأ.
+  Future<AuthResponse?> signInWithGoogle() async {
+    if (!googleSignInConfigured) {
+      throw const GoogleNotConfigured();
+    }
+    final google = GoogleSignIn(
+      scopes: const ['email', 'profile'],
+      serverClientId: kGoogleWebClientId,
+    );
+    final account = await google.signIn();
+    if (account == null) return null; // المستخدم قفل النافذة بنفسه
+    final idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const GoogleNoToken();
+    }
+    return _client.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+    );
+  }
 
   static String arabicError(Object error) {
+    if (error is GoogleNotConfigured) {
+      return 'الدخول بجوجل لسه مش متظبط. ادخل بالإيميل دلوقتي، وهيتظبط قريب.';
+    }
+    if (error is PlatformException) {
+      // أشهر سبب: بصمة التطبيق مش متسجلة على الـ OAuth client في جوجل
+      if (error.code == 'sign_in_failed' || error.code == 'network_error') {
+        return 'جوجل رفض الدخول من التطبيق ده. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+      }
+      return 'الدخول بجوجل مكملش. جرب تاني أو ادخل بالإيميل.';
+    }
+    if (error is GoogleNoToken) {
+      return 'جوجل مرجّعش تصريح دخول. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+    }
     if (error is AuthException) {
       final msg = error.message.toLowerCase();
       if (msg.contains('invalid login credentials')) return 'الإيميل أو الباسورد غلط.';
@@ -43,6 +91,16 @@ class AuthService {
       }
       if (msg.contains('email not confirmed')) return 'لازم تأكد الإيميل من اللينك اللي اتبعتلك.';
       if (msg.contains('rate limit') || msg.contains('too many')) return 'محاولات كتير، استنى شوية وجرب.';
+      if (msg.contains('provider is not enabled') ||
+          msg.contains('unsupported provider') ||
+          msg.contains('provider not enabled')) {
+        return 'الدخول بجوجل لسه متفعّلش من ناحية السيرفر. ادخل بالإيميل دلوقتي.';
+      }
+      if (msg.contains('invalid id token') ||
+          msg.contains('audience mismatch') ||
+          msg.contains('invalid token')) {
+        return 'جوجل رجّع تصريح مش مطابق للإعداد. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+      }
       return 'خطأ: ${error.message}';
     }
     if (error is PostgrestException) {
@@ -57,4 +115,14 @@ class AuthService {
     }
     return 'حصل خطأ غير متوقع، جرب تاني.';
   }
+}
+
+/// الإعداد لسه ما اكتملش (الـ Web client id مش موجود).
+class GoogleNotConfigured implements Exception {
+  const GoogleNotConfigured();
+}
+
+/// جوجل رجّع حساب من غير idToken — نادر، بس بيحصل لو الـ client غلط.
+class GoogleNoToken implements Exception {
+  const GoogleNoToken();
 }

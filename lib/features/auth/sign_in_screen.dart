@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
 import '../../theme/design_tokens.dart';
 
@@ -20,6 +21,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _username = TextEditingController();
 
   bool _busy = false;
+  bool _googleBusy = false;
   bool _isSignUp = false;
   String? _error;
   String? _info;
@@ -31,6 +33,26 @@ class _SignInScreenState extends State<SignInScreen> {
     _displayName.dispose();
     _username.dispose();
     super.dispose();
+  }
+
+  Future<void> _google() async {
+    if (_googleBusy) return;
+    setState(() {
+      _googleBusy = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      final res = await widget.auth.signInWithGoogle();
+      if (res == null) {
+        // المستخدم قفل نافذة جوجل — مفيش خطأ نعرضه
+        return;
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _googleBusy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -100,7 +122,45 @@ class _SignInScreenState extends State<SignInScreen> {
                     textAlign: TextAlign.center,
                     style: Tokens.caption,
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
+                  OutlinedButton.icon(
+                    onPressed: _googleBusy || _busy ? null : _google,
+                    icon: _googleBusy
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Tokens.accentCyan,
+                            ),
+                          )
+                        : const Icon(Icons.account_circle_outlined, size: 22),
+                    label: Text(
+                      googleSignInConfigured
+                          ? 'الدخول بجوجل'
+                          : 'الدخول بجوجل (هيتظبط قريب)',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      foregroundColor: Tokens.accentCyan,
+                      side: const BorderSide(color: Tokens.accentCyanBorder),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(Tokens.rField),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      const Expanded(child: Divider(color: Tokens.borderSubtle)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Tokens.s10),
+                        child: Text('أو بالإيميل', style: Tokens.caption),
+                      ),
+                      const Expanded(child: Divider(color: Tokens.borderSubtle)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
 
                   if (_isSignUp) ...[
                     TextFormField(
