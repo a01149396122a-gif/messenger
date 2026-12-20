@@ -62,13 +62,14 @@ class B2AvatarUploader implements AvatarUploader {
       throw const AvatarRejected('مش قادر أرفع الصورة: مفيش حساب.');
     }
     final path = avatarPathFor(uid);
-    final signed = await _client.functions.invoke(
+    final signed = await _invoke(
       'media-upload-url',
-      body: <String, dynamic>{
+      <String, dynamic>{
         'path': path,
         'content_type': contentType,
         'size': jpeg.length,
       },
+      jpeg.length,
     );
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
@@ -103,14 +104,14 @@ class B2AvatarUploader implements AvatarUploader {
 
     // الحجم الحقيقي هو اللي بيتأكد هنا: 200 معناها «الحجم مقبول»،
     // و413 معناها إن الأوبجكت اتشال خلاص.
-    final verified = await _client.functions.invoke(
+    final verified = await _invoke(
       'media-verify',
-      body: <String, dynamic>{'path': path},
+      <String, dynamic>{'path': path},
+      jpeg.length,
     );
     final verifyData = verified.data;
-    final ok = verified.status == 200 &&
-        verifyData is Map &&
-        verifyData['ok'] == true;
+    final ok =
+        verified.status == 200 && verifyData is Map && verifyData['ok'] == true;
     if (!ok) {
       throw AvatarRejected(_messageFor(verifyData, verified.status));
     }
@@ -130,7 +131,22 @@ class B2AvatarUploader implements AvatarUploader {
     }
   }
 
-  String _messageFor(Object? data, int status) {
+  /// النداء بيرمي `FunctionException` على أي رد غير 2xx، فبنحوّلها هنا
+  /// لرسالة مفهومة بدل ما الشاشة تقول «الرفع فشل» من غير سبب.
+  Future<FunctionResponse> _invoke(
+    String function,
+    Map<String, dynamic> body,
+    int size,
+  ) async {
+    try {
+      return await _client.functions.invoke(function, body: body);
+    } on FunctionException catch (error) {
+      final details = error.details;
+      throw AvatarRejected(_messageFor(details, error.status, size: size));
+    }
+  }
+
+  String _messageFor(Object? data, int status, {int size = 0}) {
     final code = data is Map ? '${data['error'] ?? ''}' : '';
     switch (code) {
       case 'file_too_large':
@@ -149,7 +165,17 @@ class B2AvatarUploader implements AvatarUploader {
       case 'not_found':
         return 'الرفع مكمّلش للآخر. جرّب تاني.';
     }
-    if (status == 413) return 'الصورة كبيرة أوي. جرّب صورة تانية أصغر.';
+    if (status == 413) {
+      final verified = data is Map ? data['size'] : null;
+      final kb = verified is int && verified > 0
+          ? ' (${(verified / 1024).round()} ك.ب)'
+          : '';
+      return 'الصورة كبيرة أوي$kb. جرّب صورة تانية أصغر.';
+    }
+    if (status == 404) return 'الرفع مكمّلش للآخر. جرّب تاني.';
+    if (status == 401 || status == 403) {
+      return 'مش مسموح ترفع الصورة دي على الحساب ده.';
+    }
     return 'الرفع فشل ($status). جرّب تاني.';
   }
 }
@@ -227,7 +253,8 @@ class AvatarService {
   /// بيرفع الصورة النهائية ويرجّع مسارها.
   Future<String> upload({required String uid, required Uint8List jpeg}) async {
     if (jpeg.length > maxBytes) {
-      throw const AvatarRejected('الصورة كبيرة أوي — لازم تكون أقل من ٢٠٠ ك.ب.');
+      throw const AvatarRejected(
+          'الصورة كبيرة أوي — لازم تكون أقل من ٢٠٠ ك.ب.');
     }
     return uploader.upload(uid: uid, jpeg: jpeg);
   }
@@ -242,5 +269,6 @@ class AvatarService {
   }
 
   /// بيانات الـ base64 للاختبارات فقط (مش مستخدمة في التطبيق).
-  static String debugDescribe(Uint8List bytes) => base64Encode(bytes).length.toString();
+  static String debugDescribe(Uint8List bytes) =>
+      base64Encode(bytes).length.toString();
 }
