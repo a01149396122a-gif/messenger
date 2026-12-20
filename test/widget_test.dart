@@ -43,9 +43,8 @@ void main() {
     expect(dark.brightness, Brightness.dark);
     expect(light.brightness, Brightness.light);
 
-    // مفيش عائلة خط مخصصة: التطبيق بياخد خط النظام زي واتساب.
-    expect(AppTheme.fontFamily, isNull);
-    // الثيم بيسيب العيلة للخط الافتراضي (Roboto/خط النظام)، مش خط مخصص.
+    // مفيش عائلة خط مخصصة: التطبيق بياخد خط النظام زي واتساب، والاختبار
+    // الحارس في test/no_custom_fonts_test.dart بيمنع رجوعها.
     expect(
       light.textTheme.titleMedium?.fontFamily,
       isNot('IBMPlexSansArabic'),
