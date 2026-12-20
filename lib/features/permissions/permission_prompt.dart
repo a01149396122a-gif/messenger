@@ -20,14 +20,15 @@ const Map<AppPermission, PermissionCopy> permissionCopy =
     <AppPermission, PermissionCopy>{
   AppPermission.notifications: PermissionCopy(
     title: 'الإشعارات',
-    reason: 'عشان تعرف إن فيه رسالة جديدة والتطبيق مقفول أو في الخلفية. '
+    reason: 'عشان تعرف إن فيه رسالة جديدة والتطبيق في الخلفية أو مش مفتوح. '
         'من غيرها الرسايل بتوصل بس لما تفتح التطبيق.',
     blockedHint: 'الإشعارات مقفولة من إعدادات النظام، '
         'فمش هنقدر نسألك تاني من جوه التطبيق.',
   ),
   AppPermission.microphone: PermissionCopy(
     title: 'الميكروفون',
-    reason: 'عشان تسجل رسالة صوتية. التسجيل بيبدأ بس لما تدوس على زرار التسجيل.',
+    reason:
+        'عشان تسجل رسالة صوتية. التسجيل بيبدأ بس لما تدوس على زرار التسجيل.',
     blockedHint: 'إذن الميكروفون مقفول من إعدادات النظام، '
         'فالتسجيل مش هيشتغل غير لما تفتحه من هناك.',
   ),

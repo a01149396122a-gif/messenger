@@ -189,9 +189,8 @@ Gradient statusBackgroundGradient(Color color) {
       .withLightness((hsl.lightness + 0.08).clamp(0.0, 1.0))
       .withSaturation((hsl.saturation - 0.05).clamp(0.0, 1.0))
       .toColor();
-  final edge = hsl
-      .withLightness((hsl.lightness - 0.18).clamp(0.0, 1.0))
-      .toColor();
+  final edge =
+      hsl.withLightness((hsl.lightness - 0.18).clamp(0.0, 1.0)).toColor();
   return RadialGradient(
     center: Alignment.center,
     radius: 0.9,
@@ -206,18 +205,23 @@ Gradient statusBackgroundGradient(Color color) {
 /// يفضل مقروء من غير ما يتقطع.
 TextStyle statusTextStyleFor(int length) {
   if (length <= 20) {
-    return const TextStyle(fontSize: 36, height: 1.35, fontWeight: FontWeight.w700);
+    return const TextStyle(
+        fontSize: 36, height: 1.35, fontWeight: FontWeight.w700);
   }
   if (length <= 60) {
-    return const TextStyle(fontSize: 28, height: 1.40, fontWeight: FontWeight.w600);
+    return const TextStyle(
+        fontSize: 28, height: 1.40, fontWeight: FontWeight.w600);
   }
   if (length <= 160) {
-    return const TextStyle(fontSize: 22, height: 1.45, fontWeight: FontWeight.w500);
+    return const TextStyle(
+        fontSize: 22, height: 1.45, fontWeight: FontWeight.w500);
   }
   if (length <= 350) {
-    return const TextStyle(fontSize: 18, height: 1.50, fontWeight: FontWeight.w500);
+    return const TextStyle(
+        fontSize: 18, height: 1.50, fontWeight: FontWeight.w500);
   }
-  return const TextStyle(fontSize: 15, height: 1.55, fontWeight: FontWeight.w400);
+  return const TextStyle(
+      fontSize: 15, height: 1.55, fontWeight: FontWeight.w400);
 }
 
 /// «قبل 15 د · متبقي 23 س» — العمر والمتبقي في سطر واحد.
@@ -248,4 +252,14 @@ String statusClockLabel(DateTime time) {
   final minute = time.minute.toString().padLeft(2, '0');
   final suffix = hour24 < 12 ? 'ص' : 'م';
   return '$hour12:$minute $suffix';
+}
+
+/// نص عدد المشاهدين بالعربي الصح: «مشاهد واحد»، «مشاهدان»، «٤ مشاهدين»، «١٥ مشاهد».
+String statusViewersLabel(int? count) {
+  if (count == null) return 'المشاهدون';
+  if (count <= 0) return 'لا مشاهدات بعد';
+  if (count == 1) return 'مشاهد واحد';
+  if (count == 2) return 'مشاهدان';
+  if (count <= 10) return '$count مشاهدين';
+  return '$count مشاهد';
 }

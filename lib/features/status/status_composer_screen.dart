@@ -69,7 +69,11 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
-    final mime = file.mimeType ?? (video ? 'video/mp4' : 'image/jpeg');
+    final mime = mediaMimeFor(
+      name: file.name,
+      declared: file.mimeType,
+      video: video,
+    );
     return StatusMediaBytes(
       bytes: bytes,
       name: file.name,

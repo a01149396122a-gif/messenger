@@ -33,7 +33,8 @@ create table if not exists public.statuses (
   text_content     text,
   caption          text,
   -- لون الخلفية للحالة النصية كقيمة ARGB (0xAARRGGBB) — نفس شكل Color.value في فلاتر.
-  background_color integer,
+  -- bigint مش integer: العميل بيبعت 0xFFRRGGBB وده أكبر من حد int4 (22003).
+  background_color bigint,
   media_path       text,
   media_width      integer,
   media_height     integer,

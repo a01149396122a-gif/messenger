@@ -4,7 +4,8 @@ import 'package:messenger/data/status_repository.dart';
 
 /// بديل الشبكة في الاختبارات: نفس العقد، بدون Supabase.
 class FakeStatusRepository implements StatusRepository {
-  FakeStatusRepository({StatusFeed? feed}) : _feed = feed ?? const StatusFeed.empty();
+  FakeStatusRepository({StatusFeed? feed})
+      : _feed = feed ?? const StatusFeed.empty();
 
   StatusFeed _feed;
 
@@ -18,7 +19,8 @@ class FakeStatusRepository implements StatusRepository {
   Object? publishError;
 
   /// مشاهدي كل حالة: status id → قائمة المشاهدين.
-  Map<String, List<StatusViewer>> viewersByStatus = <String, List<StatusViewer>>{};
+  Map<String, List<StatusViewer>> viewersByStatus =
+      <String, List<StatusViewer>>{};
 
   /// عدد مرات تحميل الشريط — الاختبارات بتتأكد بيه إن الشريط بيعيد القراءة.
   int loadCalls = 0;
@@ -66,6 +68,9 @@ class FakeStatusRepository implements StatusRepository {
     publishedImages.add(<String, Object?>{
       'name': media.name,
       'caption': caption,
+      'mime': media.mime,
+      'isVideo': media.isVideo,
+      'kind': media.isVideo ? 'video' : 'image',
     });
     return StatusItem(
       id: 'img-${publishedImages.length}',
@@ -128,8 +133,7 @@ class FakeStatusRepository implements StatusRepository {
   Future<String> saveStatus(StatusItem item) async => 'تم الحفظ في /tmp/status';
 
   @override
-  Future<Set<String>> mutedAuthorIds() async =>
-      Set<String>.from(mutedAuthors);
+  Future<Set<String>> mutedAuthorIds() async => Set<String>.from(mutedAuthors);
 
   @override
   Future<bool> isAuthorMuted(String authorId) async =>

@@ -76,9 +76,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       for (final group in widget.groups)
         if (group.items.isNotEmpty) group,
     ];
-    _groupIndex = _groups.isEmpty
-        ? 0
-        : widget.initialGroup.clamp(0, _groups.length - 1);
+    _groupIndex =
+        _groups.isEmpty ? 0 : widget.initialGroup.clamp(0, _groups.length - 1);
     _progress = AnimationController(vsync: this)
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) _next();
@@ -426,7 +425,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                           children: <Widget>[
                             const SizedBox(height: 8),
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
                               child: _ProgressBars(
                                 count: _group.items.length,
                                 index: _itemIndex,
@@ -435,7 +435,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                             ),
                             const SizedBox(height: 8),
                             _Header(
-                              avatarImage: widget.avatarImages?[_group.author.id],
+                              avatarImage:
+                                  widget.avatarImages?[_group.author.id],
                               group: _group,
                               item: item,
                               now: _now,
@@ -864,11 +865,7 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
   @override
   Widget build(BuildContext context) {
     final count = _count;
-    final label = count == null
-        ? 'المشاهدون'
-        : count == 0
-            ? 'لا مشاهدات بعد'
-            : '$count مشاهدين';
+    final label = statusViewersLabel(count);
     return Center(
       child: GestureDetector(
         onTap: widget.onTap,
@@ -938,8 +935,10 @@ class _ReplyBar extends StatelessWidget {
     final t = tokens;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final fill = isDark ? const Color(0xFF1D2823) : Colors.white;
-    final textColor = isDark ? const Color(0xFFF0F5F2) : const Color(0xFF121815);
-    final hintColor = isDark ? const Color(0xFFA8B5AE) : const Color(0xFF525D57);
+    final textColor =
+        isDark ? const Color(0xFFF0F5F2) : const Color(0xFF121815);
+    final hintColor =
+        isDark ? const Color(0xFFA8B5AE) : const Color(0xFF525D57);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
@@ -952,7 +951,14 @@ class _ReplyBar extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  for (final emoji in <String>['❤️', '😂', '😮', '😢', '🔥', '👍'])
+                  for (final emoji in <String>[
+                    '❤️',
+                    '😂',
+                    '😮',
+                    '😢',
+                    '🔥',
+                    '👍'
+                  ])
                     GestureDetector(
                       onTap: () => onSend(emoji),
                       child: SizedBox(
@@ -974,12 +980,16 @@ class _ReplyBar extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 44, maxHeight: 96),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  constraints:
+                      const BoxConstraints(minHeight: 44, maxHeight: 96),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color: fill,
                     borderRadius: BorderRadius.circular(22),
-                    border: isDark ? Border.all(color: const Color(0xFF6E7D76)) : null,
+                    border: isDark
+                        ? Border.all(color: const Color(0xFF6E7D76))
+                        : null,
                   ),
                   child: TextField(
                     controller: controller,

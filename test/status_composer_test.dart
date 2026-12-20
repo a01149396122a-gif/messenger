@@ -122,8 +122,8 @@ void main() {
     final repository = FakeStatusRepository();
     final media = StatusMediaBytes(
       bytes: Uint8List.fromList(<int>[0, 1, 2, 3]),
-      name: 'مقطع.mp4',
-      mime: 'video/mp4',
+      name: 'مقطع.webm',
+      mime: 'video/webm',
       isVideo: true,
     );
 
@@ -143,7 +143,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(repository.publishedImages, hasLength(1));
-    expect(repository.publishedImages.single['name'], 'مقطع.mp4');
+    expect(repository.publishedImages.single['name'], 'مقطع.webm');
+    expect(repository.publishedImages.single['mime'], 'video/webm');
+    expect(repository.publishedImages.single['kind'], 'video');
   });
 
   testWidgets('عرض 320: الثمانية ألوان كلهم جوه الشاشة من غير قص',

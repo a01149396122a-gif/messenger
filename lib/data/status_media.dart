@@ -23,6 +23,45 @@ class StatusMediaBytes {
   int get size => bytes.length;
 }
 
+/// نوع الملف اللي بنعلنه للسيرفر (`content_type` في media-upload-url والـPUT).
+///
+/// `XFile.mimeType` بيرجع null على أندرويد كتير، ووقتها الاعتماد على امتداد
+/// الاسم أهم من نوع افتراضي ثابت: ملف webm لو اتعِلن mp4 بيتقبل كـsigning
+/// بس القراءة بترجع نوع غلط. الامتداد هو الحقيقة، والنوع الافتراضي آخر حل.
+String mediaMimeFor({
+  required String name,
+  String? declared,
+  required bool video,
+}) {
+  final given = declared?.trim().toLowerCase();
+  if (given != null && given.isNotEmpty) return given;
+
+  final dot = name.lastIndexOf('.');
+  final ext = dot >= 0 && dot < name.length - 1
+      ? name.substring(dot + 1).toLowerCase()
+      : '';
+
+  const videoMimes = <String, String>{
+    'mp4': 'video/mp4',
+    'm4v': 'video/mp4',
+    'mov': 'video/quicktime',
+    'webm': 'video/webm',
+    'mkv': 'video/x-matroska',
+    '3gp': 'video/3gpp',
+  };
+  const imageMimes = <String, String>{
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'webp': 'image/webp',
+    'gif': 'image/gif',
+    'heic': 'image/heic',
+  };
+
+  final table = video ? videoMimes : imageMimes;
+  return table[ext] ?? (video ? 'video/mp4' : 'image/jpeg');
+}
+
 /// ميديا الحالات على B2.
 ///
 /// المسار `status/<uid>/<file>` هو هوية الملف — اللينك الموقّع بيموت بعد
