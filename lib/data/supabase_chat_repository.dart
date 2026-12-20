@@ -8,6 +8,7 @@ import 'models/app_user.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_sync_state.dart';
+import 'sync_limits.dart';
 import 'models/message.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -22,7 +23,7 @@ class SupabaseChatRepository implements ChatRepository {
 
   final SupabaseClient _db;
 
-  static const int _maxBuffered = 200;
+  static const int _maxBuffered = kMaxHeldMessages;
 
   /// إشارات ردود الفعل، بتيجي من قناة المحادثة نفسها (نفس بث الرسايل).
   ///

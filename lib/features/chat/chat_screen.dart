@@ -21,6 +21,7 @@ import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
+import '../../data/sync_limits.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
@@ -224,7 +225,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _atBottom = true;
 
   /// أقصى عدد رسائل بنحتفظ بيها في الذاكرة للشات المفتوح.
-  static const int _maxHeld = 300;
+  static const int _maxHeld = kMaxHeldMessages;
 
   @override
   void initState() {
