@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:messenger/data/chat_repository.dart';
 import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/data/models/avatar_update.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
@@ -503,6 +504,30 @@ class FakeRepository implements ChatRepository {
     calls.add('lastSeenOf:$uid');
     return lastSeen[uid];
   }
+
+  /// صور البروفايل في الريبو الوهمي: uid → مسار.
+  final Map<String, String?> avatars = <String, String?>{};
+
+  /// التغييرات اللحظية اللي الاختبار بيبعتّها.
+  final StreamController<AvatarUpdate> avatarUpdates =
+      StreamController<AvatarUpdate>.broadcast();
+
+  void emitAvatar(AvatarUpdate update) => avatarUpdates.add(update);
+
+  @override
+  Future<String?> publicAvatarPath(String uid) async {
+    calls.add('publicAvatarPath:$uid');
+    return avatars[uid];
+  }
+
+  @override
+  Future<void> updateAvatarPath(String? path) async {
+    calls.add('updateAvatarPath:$path');
+    avatars[me.id] = path;
+  }
+
+  @override
+  Stream<AvatarUpdate> watchAvatarUpdates() => avatarUpdates.stream;
 
   @override
   Future<void> updateDisplayName(String uid, String displayName) async {

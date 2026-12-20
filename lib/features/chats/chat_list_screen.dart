@@ -20,7 +20,7 @@ import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
-import '../chat/chat_photo_avatar.dart';
+import '../common/user_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
 import '../settings/chat_text_scale.dart';
@@ -1013,31 +1013,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         horizontal: t.spacing.lg,
         vertical: t.spacing.md,
       ),
-      leading: chat.isGroup && (chat.photoUrl ?? '').isNotEmpty
-          ? ChatPhotoAvatar(
-              path: chat.photoUrl,
-              radius: 26,
-              fallback: Icon(Icons.groups, color: scheme.primary, size: 24),
-            )
-          : CircleAvatar(
-              radius: 26,
-              backgroundColor:
-                  chat.isGroup ? t.surfaceSubtle : scheme.primaryContainer,
-              child: chat.isGroup
-                  ? Icon(Icons.groups, color: scheme.primary, size: 24)
-                  : title == deletedAccountLabel
-                      ? Icon(
-                          Icons.person_off_outlined,
-                          color: t.textSecondary,
-                          size: 22,
-                        )
-                      : Text(
-                          title.isEmpty ? '?' : title.substring(0, 1),
-                          style: texts.titleLarge?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
-            ),
+      // صورة حقيقية للطرف التاني أو للجروب، والافتراضي زي واتساب:
+      // أيقونة شخص على سطح الثيم (والجروب: حرفين بلون الاسم).
+      leading: UserAvatar(
+        uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
+        chatId: chat.isGroup ? chat.id : null,
+        isGroup: chat.isGroup,
+        name: title,
+        path: chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
+        radius: 26,
+      ),
       title: Row(
         children: [
           Expanded(

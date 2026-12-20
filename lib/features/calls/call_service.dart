@@ -21,6 +21,7 @@ class CallUiState {
     this.chatId,
     this.peerId,
     this.peerName = '',
+    this.peerAvatar,
     this.muted = false,
     this.speakerOn = false,
     this.duration = Duration.zero,
@@ -33,6 +34,10 @@ class CallUiState {
   final String? chatId;
   final String? peerId;
   final String peerName;
+
+  /// مسار صورة الطرف التاني (`avatar/<uid>/<file>`) لو معروف وقت البدء.
+  /// لو null، الشاشة بتجيبه من AvatarStore بالـ uid.
+  final String? peerAvatar;
   final bool muted;
   final bool speakerOn;
   final Duration duration;
@@ -55,6 +60,7 @@ class CallUiState {
     String? chatId,
     String? peerId,
     String? peerName,
+    String? peerAvatar,
     bool? muted,
     bool? speakerOn,
     Duration? duration,
@@ -67,6 +73,7 @@ class CallUiState {
       chatId: chatId ?? this.chatId,
       peerId: peerId ?? this.peerId,
       peerName: peerName ?? this.peerName,
+      peerAvatar: peerAvatar ?? this.peerAvatar,
       muted: muted ?? this.muted,
       speakerOn: speakerOn ?? this.speakerOn,
       duration: duration ?? this.duration,
@@ -177,6 +184,7 @@ class CallService {
     required String chatId,
     required String calleeId,
     required String peerName,
+    String? peerAvatar,
   }) async {
     if (_state.isBusy) return;
     final me = _myUid;
@@ -195,6 +203,7 @@ class CallService {
       chatId: chatId,
       peerId: calleeId,
       peerName: peerName,
+      peerAvatar: peerAvatar,
       note: 'بيرن…',
     ));
 

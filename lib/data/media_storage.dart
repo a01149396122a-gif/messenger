@@ -349,7 +349,9 @@ class FallbackMediaStorage implements MediaStorage {
   // التطبيق القديم كان بيحفظ <chatId>/<uid>/<name> من غير بادئة.
   // الدالة الجديدة بترفض الشكل ده قبل ما ترجع URL، فاقراه من الباكت القديم.
   bool _isLegacyChatPath(String path) =>
-      !path.startsWith('status/') && path.split('/').length == 3;
+      !path.startsWith('status/') &&
+      !path.startsWith('avatar/') &&
+      path.split('/').length == 3;
 
   @override
   Future<String> upload({

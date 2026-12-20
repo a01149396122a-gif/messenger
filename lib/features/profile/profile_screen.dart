@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../data/auth_service.dart';
+import '../../data/avatar_service.dart';
+import '../../data/avatar_store.dart';
+import '../../data/permission_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../data/models/app_user.dart';
@@ -15,8 +21,11 @@ import '../../data/contacts_consent.dart';
 import '../../data/theme_mode_service.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
+import '../common/user_avatar.dart';
+import '../permissions/permission_prompt.dart';
 import '../permissions/permissions_screen.dart';
 import '../settings/settings_screen.dart';
+import 'avatar_crop_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -36,7 +45,12 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
+
+  /// مسار صورة البروفايل (`avatar/<uid>/<file>`) أو null = مفيش صورة.
+  late String? _avatarPath = widget.me.avatarUrl;
+
   bool _busy = false;
+  bool _avatarBusy = false;
 
   /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
   int _cacheBytes = 0;
@@ -103,6 +117,147 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('اتفعّل — تقدر تبدأ محادثات دلوقتي')),
     );
+  }
+
+  /// قايمة صورة البروفايل: من المعرض، من الكاميرا، أو حذف الصورة.
+  Future<void> _avatarOptions() async {
+    if (_avatarBusy) return;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('من المعرض'),
+              onTap: () => Navigator.of(sheetContext).pop('gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('من الكاميرا'),
+              onTap: () => Navigator.of(sheetContext).pop('camera'),
+            ),
+            if ((_avatarPath ?? '').isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.delete_outline, color: context.colors.error),
+                title: Text(
+                  'حذف الصورة',
+                  style: TextStyle(color: context.colors.error),
+                ),
+                onTap: () => Navigator.of(sheetContext).pop('remove'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('إلغاء'),
+              onTap: () => Navigator.of(sheetContext).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'gallery') {
+      await _pickAvatar(ImageSource.gallery);
+    } else if (action == 'camera') {
+      await _pickAvatar(ImageSource.camera);
+    } else if (action == 'remove') {
+      await _removeAvatar();
+    }
+  }
+
+  /// اختيار → قص مربع → ضغط → رفع على B2 → حفظ المسار في profiles.
+  Future<void> _pickAvatar(ImageSource source) async {
+    if (source == ImageSource.gallery) {
+      final permission = await askForPermission(context, AppPermission.photos);
+      if (!mounted) return;
+      if (permission == PermissionOutcome.denied ||
+          permission == PermissionOutcome.blocked) {
+        _toast('محتاج إذن الصور عشان تختار صورة');
+        return;
+      }
+    }
+    File? picked;
+    try {
+      picked = await AvatarService.instance.pick(source: source);
+    } catch (_) {
+      if (mounted) _toast('مش قادر أفتح الكاميرا/المعرض');
+      return;
+    }
+    if (picked == null || !mounted) return;
+
+    setState(() => _avatarBusy = true);
+    try {
+      final raw = await picked.readAsBytes();
+      if (!mounted) return;
+      final cropped = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute<Uint8List>(
+          builder: (_) => AvatarCropScreen(bytes: raw),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+      final jpeg = await AvatarService.instance.compress(cropped);
+      final path = await AvatarService.instance.upload(
+        uid: widget.me.id,
+        jpeg: jpeg,
+      );
+      final previous = _avatarPath;
+      await widget.repository.updateAvatarPath(path);
+      AvatarStore.instance.setUser(widget.me.id, path);
+      if (!mounted) return;
+      setState(() => _avatarPath = path);
+      if (previous != null && previous.isNotEmpty && previous != path) {
+        unawaited(AvatarService.instance.delete(previous));
+      }
+      _toast('صورتك اتغيرت');
+    } on AvatarRejected catch (e) {
+      if (mounted) _toast(e.message);
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  /// حذف الصورة: الصف بيتفضّى، والصورة بتتشال من التخزين.
+  Future<void> _removeAvatar() async {
+    final current = _avatarPath;
+    if ((current ?? '').isEmpty) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تحذف صورة البروفايل؟'),
+        content: const Text('هترجع للصورة الافتراضية عند كل الناس.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('احذف'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _avatarBusy = true);
+    try {
+      await widget.repository.updateAvatarPath(null);
+      AvatarStore.instance.setUser(widget.me.id, null);
+      if (mounted) setState(() => _avatarPath = null);
+      unawaited(AvatarService.instance.delete(current!));
+      _toast('الصورة اتشالت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _editName() async {
@@ -462,17 +617,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
             vertical: context.tokens.spacing.xl,
           ),
           children: [
-            // أفاتار 104dp (نصف قطر 52) زي مواصفات شاشة البروفايل.
+            // أفاتار 104dp (نصف قطر 52) زي مواصفات شاشة البروفايل،
+            // وعليه زرار كاميرا صغير: بيفتح المعرض/الكاميرا/الحذف.
             Center(
-              child: CircleAvatar(
-                radius: 52,
-                backgroundColor: context.colors.primaryContainer,
-                child: Text(
-                  _displayName.isEmpty ? '?' : _displayName.substring(0, 1),
-                  style: context.texts.headlineSmall?.copyWith(
-                    color: context.colors.onPrimaryContainer,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  UserAvatar(
+                    uid: widget.me.id,
+                    name: _displayName,
+                    path: _avatarPath,
+                    radius: 52,
+                    onTap: _avatarBusy ? null : _avatarOptions,
                   ),
-                ),
+                  PositionedDirectional(
+                    bottom: -2,
+                    end: -2,
+                    child: GestureDetector(
+                      onTap: _avatarBusy ? null : _avatarOptions,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: context.colors.primary,
+                          border: Border.all(
+                            color: Theme.of(context).scaffoldBackgroundColor,
+                            width: 3,
+                          ),
+                        ),
+                        child: _avatarBusy
+                            ? Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: context.colors.onPrimary,
+                                ),
+                              )
+                            : Icon(
+                                Icons.photo_camera,
+                                size: 17,
+                                color: context.colors.onPrimary,
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             SizedBox(height: context.tokens.spacing.md),

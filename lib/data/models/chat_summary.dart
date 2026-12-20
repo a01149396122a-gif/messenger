@@ -35,6 +35,7 @@ class ChatMemberInfo {
     required this.role,
     required this.username,
     required this.displayName,
+    this.avatarUrl,
     this.lastReadSeq = 0,
   });
 
@@ -43,14 +44,23 @@ class ChatMemberInfo {
   final String username;
   final String displayName;
 
+  /// مسار صورة البروفايل (`avatar/<uid>/<file>`) أو null.
+  final String? avatarUrl;
+
   /// آخر رسالة العضو ده قرأها — منها بنعرف علامة "تمت القراءة".
   final int lastReadSeq;
+
+  static String? _nonEmpty(Object? value) {
+    if (value is! String || value.isEmpty) return null;
+    return value;
+  }
 
   factory ChatMemberInfo.fromMap(Map<String, dynamic> map) => ChatMemberInfo(
         userId: map['user_id'] as String,
         role: roleFromString(map['role'] as String?),
         username: (map['username'] as String?) ?? '',
         displayName: (map['display_name'] as String?) ?? '',
+        avatarUrl: _nonEmpty(map['avatar_url']),
         lastReadSeq: (map['last_read_seq'] as num?)?.toInt() ?? 0,
       );
 }
@@ -106,6 +116,25 @@ class ChatSummary {
       if (m.userId == uid) return m;
     }
     return null;
+  }
+
+  /// صاحب المحادثة في الفردية (الطرف التاني)، أو null لو مش موجود.
+  String? otherUid(String myUid) {
+    if (type == ChatType.group) return null;
+    for (final m in members) {
+      if (m.userId != myUid) return m.userId;
+    }
+    return null;
+  }
+
+  /// صورة العضو (مسار تخزين) أو null.
+  String? avatarOf(String uid) => memberById(uid)?.avatarUrl;
+
+  /// صورة الطرف التاني في محادثة فردية.
+  String? otherAvatar(String myUid) {
+    final uid = otherUid(myUid);
+    if (uid == null) return null;
+    return avatarOf(uid);
   }
 
   /// اسم العضو، ولو مش موجود نرجّع uid.
