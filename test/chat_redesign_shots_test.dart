@@ -161,7 +161,7 @@ void main() {
         ? null
         : <String, ImageProvider<Object>>{
             '': MemoryImage(bytes),
-            'avatars/sara.png': MemoryImage(bytes),
+            'avatars/sara.jpg': MemoryImage(bytes),
           };
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -181,7 +181,7 @@ void main() {
     );
   }
 
-  const sara = 'test/assets/avatars/sara.png';
+  const sara = 'test/assets/avatars/sara.jpg';
 
   testWidgets('لقطة نهاري', skip: !_fontsReady, (tester) async {
     await shoot(tester, 'light',

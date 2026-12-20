@@ -10,7 +10,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
 import '../calls/call_button.dart';
-import '../calls/call_button.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/draft_store.dart';
@@ -706,8 +705,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           content: item.permanentError ??
               (item.tooLarge
                   ? (videoTooLarge
-                      ? 'الفيديو أكبر من الحد (٥٠ ميجا) — مش هينفع يتبعت.'
-                      : 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.')
+                      ? 'الفيديو أكبر من الحد (50 ميجا) — مش هينفع يتبعت.'
+                      : 'الملف أكبر من الحد (10 ميجا) — مش هينفع يتبعت.')
                   : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.'),
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
@@ -2634,7 +2633,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
               title: const Text('فيديو من المعرض'),
-              subtitle: const Text('أقصى ٥٠ ميجا'),
+              subtitle: const Text('أقصى 50 ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(_pickAndSendVideo(camera: false));
@@ -2643,7 +2642,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
               title: const Text('تصوير فيديو'),
-              subtitle: const Text('أقصى ٥٠ ميجا'),
+              subtitle: const Text('أقصى 50 ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(_pickAndSendVideo(camera: true));
@@ -2678,7 +2677,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     // إذن الصور بيتطلب لحظة الإرسال، ومش بيظهر أصلاً على أندرويد 13+
     // لأن منتقي الصور بتاع النظام مش محتاج إذن.
-    if (image) {
+    if (image && !kIsWeb) {
       final permission = await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
       if (permission == PermissionOutcome.denied ||
@@ -2695,6 +2694,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } on UnsupportedMediaType {
       _toast('النوع ده مش مدعوم. المسموح: صور، PDF، Word، Excel، نص، وصوت.');
       return;
+    } on MediaTooLarge {
+      _toast(
+        image
+            ? 'الصورة أكبر من 10 ميجا — مش هينفع تتبعت. اختار صورة أصغر.'
+            : 'الملف أكبر من 10 ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
+      );
+      return;
     } catch (_) {
       _toast('مش قادر أفتح الملفات');
       return;
@@ -2705,7 +2711,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
   ///
-  /// حد الـ٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
+  /// حد الـ50 ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
   /// الملف). الفيديو اللي أكبر من كده مش بيتحول لرسالة فاشلة: بيتبعت
   /// كمرفق عادي، بيتعلّم `playable: false`، فبيتعرض كملف من غير مشغل.
   Future<void> _pickAndSendVideo({required bool camera}) async {
@@ -2716,7 +2722,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_sendingMedia) return;
 
     // التصوير بيمشي على كاميرا النظام. المعرض محتاج إذن الصور زي الصور.
-    if (!camera) {
+    if (!camera && !kIsWeb) {
       final permission = await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
       if (permission == PermissionOutcome.denied ||
@@ -2732,16 +2738,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } on UnsupportedMediaType {
       _toast('صيغة الفيديو دي مش مدعومة. المسموح: mp4 وmov.');
       return;
+    } on MediaTooLarge {
+      _toast('الفيديو أكبر من 50 ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
+      return;
     } catch (_) {
       _toast('مش قادر أفتح الفيديو');
       return;
     }
     if (media == null || !mounted) return;
 
-    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
+    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١50 ميجا، فرفضه لأنه أكبر من الحد
     // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
     // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
-    final original = media.file;
+    final original = media.localFile;
+    // على الويب مفيش ملف على القرص: مفيش ضغط ولا مصغرة، بنرفع البايتات
+    // زي ما هي وبنسيب السيرفر يرفض لو أكبر من الحد.
+    if (media.localFile == null) {
+      await _sendVideo(media);
+      return;
+    }
     File? compressed;
     if (media.size > VideoMedia.maxBytes) {
       final result = await _compressVideo(media);
@@ -2825,8 +2840,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
-    // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
-    final thumb = await VideoService.instance.thumbnailFor(original ?? media.file);
+    // المصغرة اختيارية: من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على
+    // المرفوع بس. لو مفيش ملف محلي (ويب) أو فشلت، الفيديو بيتبعت عادي.
+    File? thumb;
+    final thumbSource = original ?? media.localFile;
+    if (thumbSource != null) {
+      try {
+        thumb = await VideoService.instance.thumbnailFor(thumbSource);
+      } catch (_) {
+        thumb = null;
+      }
+    }
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -2858,14 +2882,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
-      if (MediaService.isTooLargeError(e)) {
-        _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
+      if (MediaService.isPermanentUploadError(e)) {
+        _toast(uploadFailureText(e, media: media));
         return;
       }
       if (_isOfflineError(e)) {
+        // الطابور بيحفظ ملف على الجهاز — مفيش ده على الويب.
+        if (media.localFile == null) {
+          _toast('النت قطع والملف مش محفوظ — جرّب ترفعه تاني.');
+          return;
+        }
         await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
       } else {
-        _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
+        _toast(uploadFailureText(e, media: media));
       }
     } finally {
       // المؤقتات (المصغرة وناتج الضغط) خلص دورها في كل الحالات: الطابور
@@ -3096,8 +3125,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
-        // التنظيف بيمسح ملف محلي — على الويب مفيش ملف على القرص.
-        if (!kIsWeb) await _discardTempAfterSend(media.file);
+        await _discardTempAfterSend(media.localFile);
       }
     } catch (e) {
       if (!mounted) return;
@@ -3106,12 +3134,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast(uploadFailureText(e, media: media));
         return;
       }
-        return;
-      }
       if (_isOfflineError(e)) {
-        if (kIsWeb) {
-          // مفيش ملف محلي نحطه في الطابور على الويب: نطلب منه يرفع تاني.
-          _toast('النت قطع والملف مش محفوظ — جرّب ترفعه تاني.');
+        if (media.localFile == null) {
+          _toast('النت قطع والملف مش محفوظ — جرّب تختار الملف تاني.');
           return;
         }
         await _queueMedia(
@@ -3126,7 +3151,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           extra: _replyMetadata(replyTo),
         );
       } else {
-        _toast(mediaFailureMessage(e));
+        _toast(uploadFailureText(e, media: media));
       }
     } finally {
       if (mounted) setState(() => _sendingMedia = false);
@@ -4277,7 +4302,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             fallback: Icon(
               widget.chat.isGroup ? Icons.groups : Icons.person,
               size: 22,
-              color: c.topBarIcon,
             ),
           ),
           if (online)
@@ -4623,8 +4647,8 @@ String uploadFailureText(Object error, {PickedMedia? media}) {
     final isVideo = media?.isVideo ?? false;
     final limit = MediaService.limitFor(mime: media?.mime, isVideo: isVideo);
     return limit == MediaService.maxVideoBytes
-        ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
-        : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.';
+        ? 'الفيديو أكبر من 50 ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
+        : 'الملف أكبر من 10 ميجا — مش هينفع يتبعت. اختار ملف أصغر.';
   }
   final raw = mediaErrorRaw(error).toLowerCase();
   if (raw.contains('invite_required')) return 'حسابك لسه مش مفعّل.';

@@ -965,7 +965,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               name: title,
               fallback: Icon(
                 chat.isGroup ? Icons.groups : Icons.person,
-                color: scheme.primary,
                 size: 24,
               ),
             ),

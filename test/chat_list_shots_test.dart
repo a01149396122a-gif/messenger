@@ -46,9 +46,9 @@ Future<void> _loadFonts() async {
   await _load('Noto Sans Arabic', <String>['/tmp/fonts/NotoSansArabic.ttf']);
 }
 
-const String _sara = 'test/assets/avatars/sara.png';
-const String _abdullah = 'test/assets/avatars/abdullah.png';
-const String _group = 'test/assets/avatars/group.png';
+const String _sara = 'test/assets/avatars/sara.jpg';
+const String _abdullah = 'test/assets/avatars/abdullah.jpg';
+const String _group = 'test/assets/avatars/group.jpg';
 
 ChatSummary _chat({
   required String id,

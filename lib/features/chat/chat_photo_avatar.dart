@@ -34,40 +34,6 @@ class ChatPhotoAvatar extends StatefulWidget {
   final double radius;
   final Widget fallback;
 
-  /// لون ثابت من الاسم: نفس الاسم بيطلع نفس اللون دايمًا.
-  static Color colorFor(String name) {
-    const palette = <Color>[
-      Color(0xFF0F6B50),
-      Color(0xFF1D4E9E),
-      Color(0xFF8A2861),
-      Color(0xFF9A4A0B),
-      Color(0xFF5B3FA8),
-      Color(0xFF0E6E7A),
-    ];
-    final seed = name.trim().isEmpty ? '?' : name.trim();
-    // FNV-1a على الاسم كله: أسماء بتبدأ بنفس الحرف بتطلع ألوان مختلفة.
-    var hash = 0x811c9dc5;
-    for (final unit in seed.codeUnits) {
-      hash ^= unit;
-      hash = (hash * 0x01000193) & 0x7fffffff;
-    }
-    return palette[hash % palette.length];
-  }
-
-  /// أول حرفين من الاسم (أول حرف من كل كلمة) — «سارة» ← «سا».
-  static String initialsFor(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
-    if (parts.isEmpty) return '?';
-    String head(String value) =>
-        value.isEmpty ? '?' : String.fromCharCodes(value.runes.take(1));
-    if (parts.length == 1) {
-      return parts.first.runes.length > 1
-          ? String.fromCharCodes(parts.first.runes.take(2))
-          : head(parts.first);
-    }
-    return '${head(parts.first)}${head(parts.elementAt(1))}';
-  }
-
   @override
   State<ChatPhotoAvatar> createState() => _ChatPhotoAvatarState();
 }
@@ -119,30 +85,16 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     }
     final file = widget.imageFile ?? _file;
     if (file == null) {
-      // مفيش صورة: أول حرفين على لون ثابت من الاسم.
-      if (widget.name.trim().isNotEmpty) {
-        return CircleAvatar(
-          radius: widget.radius,
-          backgroundColor: ChatPhotoAvatar.colorFor(widget.name),
-          child: Text(
-            ChatPhotoAvatar.initialsFor(widget.name),
-            textDirection: TextDirection.rtl,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: widget.radius * 0.72,
-              fontWeight: FontWeight.w600,
-              height: 1.1,
-            ),
-          ),
-        );
-      }
-      // حتى من غير اسم: دايرة بلون ثابت وأيقونة بيضا، مش الدايرة البيضا
-      // الافتراضية اللي كانت بتطلع في الوضع الغامق.
+      // زي واتساب: دايرة من سطح الثيم وأيقونة شخص بسيطة — مش حرف ولا صورة.
+      final tokens = context.tokens;
       return CircleAvatar(
         radius: widget.radius,
-        backgroundColor: ChatPhotoAvatar.colorFor(''),
+        backgroundColor: tokens.surfaceSubtle,
         child: IconTheme(
-          data: IconThemeData(color: Colors.white, size: widget.radius * 0.9),
+          data: IconThemeData(
+            color: tokens.textSecondary,
+            size: widget.radius * 1.1,
+          ),
           child: widget.fallback,
         ),
       );
