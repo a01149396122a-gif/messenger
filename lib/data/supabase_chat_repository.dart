@@ -736,7 +736,11 @@ class SupabaseChatRepository implements ChatRepository {
     String? replyTo,
   }) async {
     final content = text.trim();
-    if (content.isEmpty) return null;
+    // الملصق والفويس والوسائط محتواها في المسار/الميتاداتا مش في النص.
+    // الفاضي مسموح ليهم؛ غير كده الإرسال بيرجع null من غير أي خطأ
+    // والمستخدم فاكر إنه بعت (ده اللي كان بيحصل مع الملصقات).
+    const mediaTypes = <String>{'sticker', 'voice', 'image', 'file', 'video'};
+    if (content.isEmpty && !mediaTypes.contains(type)) return null;
 
     // نفس الـ id في كل محاولة: لو النت قطع بعد ما السيرفر خزّن الرسالة،
     // إعادة المحاولة بترجع 23505 على الفهرس الفريد، وساعتها بنعتبرها
