@@ -138,6 +138,35 @@ void main() {
     });
   });
 
+  group('جودة المكالمة', () {
+    test('تصنيف الجودة من RTT وفقد الباكت', () {
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.05, lossPercent: 0),
+        CallQuality.good,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.3, lossPercent: 0),
+        CallQuality.fair,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.05, lossPercent: 5),
+        CallQuality.fair,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.7, lossPercent: 0),
+        CallQuality.poor,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.05, lossPercent: 12),
+        CallQuality.poor,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0, lossPercent: 0),
+        CallQuality.unknown,
+      );
+    });
+  });
+
   group('حالة الواجهة', () {
     test('شاشة المكالمة بتفتح في المراحل اللي فيها مكالمة بس', () {
       const idle = CallUiState(phase: CallPhase.idle);

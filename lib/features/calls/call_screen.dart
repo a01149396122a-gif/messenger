@@ -225,6 +225,25 @@ class CallView extends StatelessWidget {
                       color: Tokens.textSecondary,
                     ),
             ),
+            if (isActive && state.quality != CallQuality.unknown) ...<Widget>[
+              const SizedBox(height: 8),
+              _QualityBadge(quality: state.quality),
+            ],
+            if (state.turnUnavailable &&
+                (state.phase == CallPhase.outgoing ||
+                    state.phase == CallPhase.connecting)) ...<Widget>[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  'المكالمة ممكن تفشل على شبكات مقفولة',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Tokens.warning,
+                      ),
+                ),
+              ),
+            ],
             const Spacer(flex: 3),
             _Buttons(
               state: state,
@@ -438,6 +457,40 @@ class _CircleButton extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Tokens.textSecondary,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+/// مؤشر جودة المكالمة: نقطة لونها بيقول الحال، والنص جنبها.
+class _QualityBadge extends StatelessWidget {
+  const _QualityBadge({required this.quality});
+
+  final CallQuality quality;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, label) = switch (quality) {
+      CallQuality.good => (Tokens.success, 'جودة كويسة'),
+      CallQuality.fair => (Tokens.warning, 'جودة متوسطة'),
+      CallQuality.poor => (Tokens.accentCrimson, 'جودة ضعيفة'),
+      CallQuality.unknown => (Tokens.textSecondary, ''),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: Tokens.textSecondary,
               ),
         ),
