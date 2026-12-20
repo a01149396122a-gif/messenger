@@ -83,6 +83,10 @@ abstract class ChatRepository {
   Future<void> addMember({required String chatId, required String uid});
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.
   Future<int> markRead({required String chatId, required int seq});
+
+  /// أعلى رقم قرأه الطرف التاني (أو أقل رقم في الجروب).
+  /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
+  Future<int> fetchReadCeiling(String chatId);
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
 }

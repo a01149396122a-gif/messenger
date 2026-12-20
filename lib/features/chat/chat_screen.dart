@@ -64,6 +64,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   bool _sendingMedia = false;
 
+  /// أعلى رقم قرأه الطرف التاني — علامة القراءة (✓✓ سماوي) بتتحدد بيه.
+  int _readCeiling = 0;
+  Timer? _tickTimer;
+
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
   bool _atBottom = true;
 
@@ -78,6 +82,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
     NotificationService.instance.setActiveChat(widget.chat.id);
     _boot();
+    // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
+    // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
+    _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(_refreshReadCeiling());
+    });
   }
 
   @override
@@ -86,6 +95,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
     _readTimer?.cancel();
+    _tickTimer?.cancel();
     _sub?.cancel();
     _scroll.dispose();
     _input.dispose();
@@ -116,6 +126,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _boot() async {
+    unawaited(_refreshReadCeiling());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     final cached = await _store.load(widget.chat.id);
     if (!mounted) return;
@@ -234,6 +245,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   int _lastReadSent = 0;
 
+  Future<void> _refreshReadCeiling() async {
+    try {
+      final value = await widget.repository.fetchReadCeiling(widget.chat.id);
+      if (mounted && value != _readCeiling) {
+        setState(() => _readCeiling = value);
+      }
+    } catch (_) {
+      // نت أو صلاحيات — نحاول في الدورة الجاية
+    }
+  }
+
   Future<void> _stopListening() async {
     _stopCatchUp();
     final current = _sub;
@@ -326,6 +348,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // إظهار فوري قبل ما الـ realtime يرجع
       if (sent != null) {
         setState(() => _bySeq[sent.seq] = sent);
+        unawaited(_refreshReadCeiling());
         if (_scroll.hasClients) _scroll.jumpTo(0);
       }
     } catch (e) {
@@ -913,6 +936,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _clock(message.createdAt),
                     style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
                   ),
+                  if (mine)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        message.seq <= _readCeiling
+                            ? Icons.done_all_rounded
+                            : Icons.done_rounded,
+                        size: 14,
+                        color: message.seq <= _readCeiling
+                            ? Tokens.tickRead
+                            : Tokens.tickSent,
+                      ),
+                    ),
                 ],
               ),
             ],

@@ -135,6 +135,31 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<int> fetchReadCeiling(String chatId) async {
+    final row = await _db
+        .from('chat_list')
+        .select('type, members, group_min_read_seq')
+        .eq('id', chatId)
+        .maybeSingle();
+    if (row == null) return 0;
+    if ((row['type'] as String?) == 'group') {
+      return (row['group_min_read_seq'] as num?)?.toInt() ?? 0;
+    }
+    final me = _db.auth.currentUser?.id;
+    var ceiling = 0;
+    final members = row['members'];
+    if (members is List) {
+      for (final m in members) {
+        if (m is! Map) continue;
+        if (me != null && m['user_id'] == me) continue;
+        final v = (m['last_read_seq'] as num?)?.toInt() ?? 0;
+        if (v > ceiling) ceiling = v;
+      }
+    }
+    return ceiling;
+  }
+
+  @override
   Future<String> createDirectChat(String otherUid) async {
     final result = await _db.rpc('create_direct_chat', params: {'p_other': otherUid});
     return result as String;
