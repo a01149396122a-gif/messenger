@@ -74,6 +74,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final TypingService _typing = TypingService();
   final Map<String, DateTime> _typers = <String, DateTime>{};
   StreamSubscription<TypingEvent>? _typingSub;
+  StreamSubscription<int>? _receiptSub;
   Timer? _typingSweep;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -112,6 +113,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => _typers[event.userId] = event.at);
     });
+    _receiptSub = _typing.receipts.listen((seq) {
+      // في الجروب الإشارة دي بتيجي من عضو واحد، والقاعدة إن العلامة
+      // بتتحول بس لما أقل رقم بين الباقيين يعدّي الرسالة — فبنسيبها
+      // للسؤال الدوري اللي بيحسب الأقل.
+      if (widget.chat.isGroup) return;
+      if (!mounted || seq <= _readCeiling) return;
+      setState(() => _readCeiling = seq);
+    });
     _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) {
       if (_typers.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
@@ -139,6 +148,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_typingSub?.cancel());
+    unawaited(_receiptSub?.cancel());
     unawaited(_typing.dispose());
     _sub?.cancel();
     _scroll.dispose();

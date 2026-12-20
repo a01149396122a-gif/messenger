@@ -21,6 +21,7 @@ class TypingService {
   final SupabaseClient _db;
   RealtimeChannel? _channel;
   StreamController<TypingEvent>? _controller;
+  StreamController<int>? _receipts;
   String? _chatId;
 
   /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
@@ -29,6 +30,8 @@ class TypingService {
     _chatId = chatId;
     final controller = StreamController<TypingEvent>.broadcast();
     _controller = controller;
+    final receipts = StreamController<int>.broadcast();
+    _receipts = receipts;
 
     final me = _db.auth.currentUser?.id;
     final channel = _db.channel(
@@ -46,11 +49,24 @@ class TypingService {
         name: (map['name'] as String?) ?? '',
         at: DateTime.now(),
       ));
+    }).onBroadcast(event: 'read_receipt', callback: (payload) {
+      // الداتابيز بتبعت {user_id, chat_id, last_read_seq} لما حد يقرأ.
+      final inner = payload['payload'];
+      final map = inner is Map ? Map<String, dynamic>.from(inner) : payload;
+      final uid = map['user_id'] as String?;
+      if (uid == null || uid == me) return;
+      final seq = (map['last_read_seq'] as num?)?.toInt() ?? 0;
+      if (seq <= 0 || receipts.isClosed) return;
+      receipts.add(seq);
     }).subscribe();
 
     _channel = channel;
     return controller.stream;
   }
+
+  /// إشارات القراءة الجاية من الداتابيز (رقم آخر رسالة قرأها الطرف التاني).
+  /// ده أسرع من السؤال الدوري: العلامة بتتحول سماوي في نفس اللحظة.
+  Stream<int> get receipts => _receipts?.stream ?? const Stream<int>.empty();
 
   /// بنبعت "بيكتب". أي فشل بيتجاهل بهدوء — المؤشر مش مستاهل رسالة خطأ.
   Future<void> send() async {
@@ -74,6 +90,11 @@ class TypingService {
     _controller = null;
     if (controller != null && !controller.isClosed) {
       await controller.close();
+    }
+    final receipts = _receipts;
+    _receipts = null;
+    if (receipts != null && !receipts.isClosed) {
+      await receipts.close();
     }
     final channel = _channel;
     _channel = null;
