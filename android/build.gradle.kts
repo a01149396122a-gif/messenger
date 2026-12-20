@@ -15,6 +15,10 @@ subprojects {
         } catch (_: Throwable) {
             // لو الشكل مختلف في نسخة AGP دي، البناء هيكمل زي ما هو
         }
+        // لينت الـ AGP بينهار في موديولات الإضافات (باج جوه اللينت نفسه:
+        // NoSuchMethodError جوه CommentDetector). اللينت مش جزء من بوابة
+        // الجودة عندنا، فبنعطّله للموديولات بدل ما البناء يفشل.
+        tasks.matching { it.name.startsWith("lint") }.configureEach { enabled = false }
     }
 }
 
