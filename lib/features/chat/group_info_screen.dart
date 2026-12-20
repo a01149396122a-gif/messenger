@@ -4,6 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
 
@@ -230,7 +231,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             ),
           ),
           const SizedBox(height: Tokens.s12),
-          Center(child: Text(title, style: Tokens.screenTitle)),
+          Center(
+            child: Text(
+              title,
+              style: context.texts.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: context.colors.onSurface,
+              ),
+            ),
+          ),
           const SizedBox(height: Tokens.s4),
           Center(
             child: Text(
@@ -240,7 +249,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       (m) => m.userId != widget.me.id,
                       orElse: () => _members.first,
                     ).username}',
-              style: Tokens.caption,
+              style: context.texts.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: Tokens.s16),
@@ -256,8 +267,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               Tokens.s20,
               Tokens.s8,
             ),
-            child: Text('الأعضاء (${_members.length})',
-                style: Tokens.bodyStrong),
+            child: Text(
+              'الأعضاء (${_members.length})',
+              style: context.texts.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: context.colors.onSurface,
+              ),
+            ),
           ),
           for (final m in _members) _memberTile(m),
           const SizedBox(height: Tokens.s24),
@@ -304,14 +320,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         path: m.avatarUrl,
         radius: 20,
       ),
-      title: Text(_nameOf(m), style: Tokens.bodyStrong),
+      title: Text(
+        _nameOf(m),
+        style: context.texts.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: context.colors.onSurface,
+        ),
+      ),
       subtitle: Text(
         '@${m.username} · ${roleToArabic(m.role)}${isMe ? ' · انت' : ''}',
         style: Tokens.caption,
       ),
       trailing: canManage
           ? PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: Tokens.textSecondary),
+              icon: Icon(Icons.more_vert, color: context.colors.onSurfaceVariant),
               onSelected: (value) => _memberAction(value, m),
               itemBuilder: (_) => <PopupMenuEntry<String>>[
                 if (m.role != ChatRole.admin)
