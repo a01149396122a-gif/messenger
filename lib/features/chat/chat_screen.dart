@@ -168,7 +168,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _tickTimer;
 
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
-  final TypingService _typing = TypingService();
+  late final TypingService _typing =
+      TypingService(repository: widget.repository, myUserId: widget.me.id);
   final Map<String, DateTime> _typers = <String, DateTime>{};
   StreamSubscription<TypingEvent>? _typingSub;
   StreamSubscription<int>? _receiptSub;

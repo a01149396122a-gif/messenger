@@ -37,6 +37,53 @@ class SupabaseChatRepository implements ChatRepository {
   final Map<String, RealtimeSubscribeStatus> _channelStatus =
       <String, RealtimeSubscribeStatus>{};
 
+  /// القناة المفتوحة لكل محادثة — واحدة بس، بيتشارك فيها الرسايل
+  /// و«بيكتب» والقراءة.
+  final Map<String, RealtimeChannel> _chatChannels =
+      <String, RealtimeChannel>{};
+
+  /// إشارات «بيكتب» و«قرأ» بتتوزع من نفس القناة، فمحتاجين controller
+  /// لكل محادثة بدل مستمعين على القناة نفسها.
+  final Map<String, StreamController<Map<String, dynamic>>> _typingSignals =
+      <String, StreamController<Map<String, dynamic>>>{};
+  final Map<String, StreamController<Map<String, dynamic>>> _receiptSignals =
+      <String, StreamController<Map<String, dynamic>>>{};
+
+  StreamController<Map<String, dynamic>> _typingController(String chatId) =>
+      _typingSignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
+  StreamController<Map<String, dynamic>> _receiptController(String chatId) =>
+      _receiptSignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
+  @override
+  Stream<Map<String, dynamic>> typingSignals(String chatId) =>
+      _typingController(chatId).stream;
+
+  @override
+  Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
+      _receiptController(chatId).stream;
+
+  @override
+  Future<void> sendTypingSignal(String chatId) async {
+    final channel = _chatChannels[chatId];
+    final me = _db.auth.currentUser;
+    if (channel == null || me == null) return;
+    try {
+      await channel.sendBroadcastMessage(
+        event: 'typing',
+        payload: <String, dynamic>{'user_id': me.id},
+      );
+    } catch (_) {
+      // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — المؤشر مش حرج
+    }
+  }
+
   @override
   bool isChatChannelSubscribed(String chatId) =>
       _channelStatus[chatId] == RealtimeSubscribeStatus.subscribed;
@@ -485,6 +532,15 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'message_changed', callback: onSignal)
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
+            // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
+            .onBroadcast(event: 'typing', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _typingController(chatId).add(signal);
+        })
+            .onBroadcast(event: 'read_receipt', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _receiptController(chatId).add(signal);
+        })
             .subscribe((status, error) {
           _channelStatus[chatId] = status;
           if (status == RealtimeSubscribeStatus.subscribed) {
@@ -508,12 +564,14 @@ class SupabaseChatRepository implements ChatRepository {
           }
         });
         channel = realtime;
+        _chatChannels[chatId] = realtime;
       },
       onCancel: () async {
         signalDebounce?.cancel();
         final current = channel;
         channel = null;
         _channelStatus.remove(chatId);
+        _chatChannels.remove(chatId);
         if (current != null) await _db.removeChannel(current);
       },
     );

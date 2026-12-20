@@ -174,6 +174,22 @@ void main() {
     expect(find.text('آخر ظهور قبل 5 دقايق'), findsNWidgets(2));
   });
 
+  testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    // نفس القناة اللي الرسايل جاية عليها: مفيش اشتراك تاني للكتابة.
+    repo.typingController.add(<String, dynamic>{'user_id': 'friend'});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('سارة بيكتب...'), findsOneWidget);
+  });
+
   testWidgets('المجموعة مش بتسأل عن آخر ظهور', (tester) async {
     final repo = FakeRepository(chats: [groupChat()], messages: {'group-1': <ChatMessage>[]});
     await tester.pumpWidget(chatApp(repo, groupChat()));

@@ -72,6 +72,25 @@ class FakeRepository implements ChatRepository {
   /// الاختبار بيتحكم فيها لو حب يمتحن مسار التعافي.
   bool channelSubscribed = true;
 
+  /// إشارات «بيكتب» و«قرأ» اللي الاختبار بيبعت بيها أحداث.
+  final StreamController<Map<String, dynamic>> typingController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> receiptController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<Map<String, dynamic>> typingSignals(String chatId) =>
+      typingController.stream;
+
+  @override
+  Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
+      receiptController.stream;
+
+  @override
+  Future<void> sendTypingSignal(String chatId) async {
+    calls.add('sendTypingSignal:$chatId');
+  }
+
   @override
   bool isChatChannelSubscribed(String chatId) => channelSubscribed;
 

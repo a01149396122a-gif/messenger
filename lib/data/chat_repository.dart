@@ -139,6 +139,16 @@ abstract class ChatRepository {
   /// آخر [limit] رسالة، وبعدها التحديثات الحية للمحادثة دي بس.
   /// [afterSeq] = آخر seq معروف عند الشاشة (من الكاش). لو أكبر من صفر،
   /// بنجيب اللي بعده بدل "آخر 30" — عشان ما تبقاش فيه فجوة.
+  /// إشارات «بيكتب» الجاية على قناة المحادثة (نفس اشتراك الرسايل).
+  Stream<Map<String, dynamic>> typingSignals(String chatId);
+
+  /// إشارات القراءة الجاية على قناة المحادثة: {user_id, chat_id, last_read_seq}.
+  Stream<Map<String, dynamic>> readReceiptSignals(String chatId);
+
+  /// بيبعت «بيكتب» على قناة المحادثة. مفيش صفوف في الداتابيز — الحدث
+  /// مؤقت وخلاص. بيسكت بهدوء لو القناة مش مفتوحة أو مفيش صلاحية.
+  Future<void> sendTypingSignal(String chatId);
+
   /// هل قناة المحادثة subscribed دلوقتي؟
   ///
   /// الشاشة بتستخدمها عشان تعرف تعمل poll للتعافي ولا لأ: السوكيت الشغال
