@@ -65,6 +65,9 @@ Widget _host(CallUiState state) {
       onHangUp: () {},
       onMute: () {},
       onSpeaker: () {},
+      onRetry: () {},
+      onOpenSettings: () {},
+      onClose: () {},
     ),
   );
 }
@@ -163,13 +166,29 @@ void main() {
       phase: CallPhase.ended,
       peerName: 'سارة',
       note: 'مرفوضة',
+      canRetry: true,
     );
     await pumpState(tester, state);
     await tester.pumpWidget(RepaintBoundary(key: key, child: _host(state)));
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('مرفوضة'), findsOneWidget);
+    // مكالمة فائتة/مرفوضة: طريق سريع للرد تاني + إغلاق.
+    expect(find.text('جرّب تاني'), findsOneWidget);
+    expect(find.text('إغلاق'), findsOneWidget);
     await _shoot(tester, key, 'ended');
+  });
+
+  testWidgets('انتهت عادي: إغلاق بس من غير إعادة محاولة', (tester) async {
+    const state = CallUiState(
+      phase: CallPhase.ended,
+      peerName: 'سارة',
+      note: 'انتهت المكالمة',
+      duration: Duration(seconds: 65),
+    );
+    await pumpState(tester, state);
+    expect(find.text('إغلاق'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsNothing);
   });
 
   testWidgets('فشل الاتصال: رسالة وزرار رسالة صوتية', (tester) async {
@@ -185,6 +204,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('ابعت رسالة صوتية بدلًا من كده'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsOneWidget);
+    expect(find.text('افتح الإعدادات'), findsOneWidget);
+    expect(find.text('إغلاق'), findsOneWidget);
     await _shoot(tester, key, 'failed');
   });
 

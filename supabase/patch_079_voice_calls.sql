@@ -345,6 +345,74 @@ create trigger call_sessions_push_webhook
   after insert on public.call_sessions
   for each row execute function public.tg_push_on_call();
 
+-- ------------------------------------------------------------
+-- 8) أثر المكالمة جوه المحادثة (رسالة نظام).
+--
+--    RLS بتمنع العميل يكتب type='system' (messages_insert_writer)، فالكتابة
+--    هنا من السيرفر بس: تريجر على تغيّر حالة المكالمة.
+--    العقد مع شاشة المحادثة: صف في messages بـ type='system' و sender_id =
+--    المتصل، ونص جاهز للعرض زي أي رسالة. seq بيتحسب بالتريجر الموجود.
+-- ------------------------------------------------------------
+create or replace function public.tg_call_log_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_text text;
+  v_secs int;
+begin
+  -- بنسجّل بس لو الحالة اتغيّرت فعلًا
+  if new.status = old.status then
+    return new;
+  end if;
+
+  if new.status = 'missed' then
+    v_text := '📞 مكالمة صوتية فائتة';
+  elsif new.status = 'declined' then
+    v_text := '📞 مكالمة صوتية مرفوضة';
+  elsif new.status = 'failed' then
+    v_text := '📞 مكالمة صوتية ما اتوصلتش';
+  elsif new.status = 'ended' and old.status = 'accepted' then
+    v_secs := greatest(0, coalesce(
+      extract(epoch from (coalesce(new.ended_at, now()) - coalesce(new.answered_at, new.started_at)))::int,
+      0
+    ));
+    v_text := '📞 مكالمة صوتية · ' || lpad((v_secs / 60)::text, 2, '0')
+              || ':' || lpad((v_secs % 60)::text, 2, '0');
+  else
+    -- ringing/acccepted/... مفيش رسالة
+    return new;
+  end if;
+
+  -- لو المحادثة اتشالت أو المتصل مش عضو خلاص، منكتبش حاجة
+  if not exists (
+    select 1 from public.chat_members m
+     where m.chat_id = new.chat_id and m.user_id = new.caller_id
+  ) then
+    return new;
+  end if;
+
+  begin
+    insert into public.messages (chat_id, sender_id, seq, content, type)
+    values (new.chat_id, new.caller_id, 0, v_text, 'system');
+  exception when others then
+    -- الرسالة تحسين مش شرط لنجاح تغيير حالة المكالمة
+    raise warning 'call log message failed for call %: %', new.id, sqlerrm;
+  end;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.tg_call_log_message() from public, anon, authenticated;
+
+drop trigger if exists call_sessions_log_message on public.call_sessions;
+create trigger call_sessions_log_message
+  after update of status on public.call_sessions
+  for each row execute function public.tg_call_log_message();
+
 commit;
 
 -- ------------------------------------------------------------

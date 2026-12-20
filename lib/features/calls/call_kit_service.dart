@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
@@ -26,6 +27,9 @@ class CallKitService {
   StreamSubscription<CallEvent?>? _sub;
 
   Future<void> init() async {
+    // CallKit أندرويد/iOS بس. على الويب مفيش بلجن أصلاً، ونده عليه بيرمي
+    // MissingPluginException في اللوج من غير أي فايدة.
+    if (kIsWeb) return;
     if (_ready) return;
     try {
       _sub = FlutterCallkitIncoming.onEvent.listen(
@@ -51,7 +55,7 @@ class CallKitService {
     required String callerId,
     required String callerName,
   }) async {
-    if (callId.isEmpty) return;
+    if (kIsWeb || callId.isEmpty) return;
     try {
       await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
         id: callId,
@@ -95,6 +99,7 @@ class CallKitService {
   /// مش بنطلبها لوحدنا وقت الإقلاع (مش عايزين نرمي المستخدم في الإعدادات
   /// من غير سبب) — بتتنادى من إعدادات التطبيق أو أول مرة يفتح مكالمة.
   Future<bool> ensureFullScreenPermission() async {
+    if (kIsWeb) return false;
     try {
       if (await FlutterCallkitIncoming.canUseFullScreenIntent()) return true;
       return await FlutterCallkitIncoming.requestFullIntentPermission();
@@ -105,7 +110,7 @@ class CallKitService {
 
   /// إخفاء شاشة/إشعار المكالمة لما تخلص أو تتلغي.
   Future<void> endCall(String callId) async {
-    if (callId.isEmpty) return;
+    if (kIsWeb || callId.isEmpty) return;
     try {
       await FlutterCallkitIncoming.endCall(callId);
     } catch (_) {}

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../firebase_options.dart';
 import '../features/calls/call_kit_service.dart';
+import '../features/calls/call_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notified_log.dart';
@@ -97,6 +98,14 @@ class PushService {
   /// فبنمرّره لخدمة الإشعارات وهي اللي تقرر تعرض ولا لأ (بعد claim
   /// مشترك مع مسار الريل تايم، عشان ما نعملش إشعارين لرسالة واحدة).
   void _handleForeground(RemoteMessage message) {
+    // مكالمة واردة والتطبيق في المقدمة: بنعرضها جوه التطبيق (الريلتايم
+    // ممكن يكون واقع، والإشعار بيسدّ المكان).
+    if (message.data['type'] == 'incoming_call') {
+      unawaited(CallService.instance.showIncomingById(
+        '${message.data['call_id'] ?? ''}',
+      ));
+      return;
+    }
     final payload = PushPayload.fromData(message.data);
     final chatId = payload.conversationId;
     if (chatId == null || chatId.isEmpty) return;

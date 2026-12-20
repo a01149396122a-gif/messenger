@@ -46,4 +46,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/stickers/fluent/
+    - assets/sounds/
 

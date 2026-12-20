@@ -72,6 +72,126 @@ void main() {
     });
   });
 
+  group('ice servers', () {
+    test('urls كنص أو كمصفوفة الاتنين بيتحولوا لنفس الشكل', () {
+      final parsed = CallService.normalizeIceServers(<dynamic>[
+        <String, dynamic>{'urls': 'stun:stun.example.com:19302'},
+        <String, dynamic>{
+          'urls': <String>['turn:a.example.com:80', 'turn:a.example.com:443'],
+          'username': 'u',
+          'credential': 'c',
+        },
+      ]);
+      expect(parsed, hasLength(2));
+      expect(parsed[0]['urls'], 'stun:stun.example.com:19302');
+      expect(parsed[0].containsKey('username'), isFalse);
+      expect(parsed[1]['urls'], hasLength(2));
+      expect(parsed[1]['username'], 'u');
+      expect(parsed[1]['credential'], 'c');
+    });
+
+    test('الشكل الحيّ من ice-servers (stun + turn + turns/tcp) بيتطبع صح', () {
+      final parsed = CallService.normalizeIceServers(<dynamic>[
+        <String, dynamic>{'urls': 'stun:stun.l.google.com:19302'},
+        <String, dynamic>{
+          'urls': <String>[
+            'turn:turn.example.com:80',
+            'turn:turn.example.com:80?transport=tcp',
+            'turn:turn.example.com:443',
+            'turns:turn.example.com:443?transport=tcp',
+          ],
+          'username': 'user-1',
+          'credential': 'secret-1',
+        },
+      ]);
+      expect(parsed, hasLength(2));
+      final turn = parsed[1];
+      final urls = (turn['urls'] as List).cast<String>();
+      expect(urls, contains('turn:turn.example.com:80?transport=tcp'));
+      expect(urls, contains('turns:turn.example.com:443?transport=tcp'));
+      expect(turn['username'], 'user-1');
+      expect(turn['credential'], 'secret-1');
+    });
+
+    test('رد فاضي أو غلط بيرجع ليستة فاضية بدل كراش', () {
+      expect(CallService.normalizeIceServers(null), isEmpty);
+      expect(CallService.normalizeIceServers('x'), isEmpty);
+      expect(CallService.normalizeIceServers(<dynamic>[]), isEmpty);
+      expect(
+        CallService.normalizeIceServers(<dynamic>[
+          <String, dynamic>{'urls': ''},
+          <String, dynamic>{'urls': <String>[]},
+          'نص مش map',
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('القائمة الاحتياطية فيها STUN على الأقل', () {
+      expect(CallService.iceServers, isNotEmpty);
+      final urls = CallService.iceServers
+          .expand((server) => server['urls'] is String
+              ? <String>[server['urls'] as String]
+              : (server['urls'] as List).cast<String>())
+          .toList();
+      expect(urls.any((url) => url.startsWith('stun:')), isTrue);
+    });
+  });
+
+  group('رسالة فشل البدء', () {
+    test('مهلة الميكروفون ليها رسالة واضحة', () {
+      final message = CallService.startErrorMessage(StateError('mic_timeout'));
+      expect(message, contains('الميكروفون'));
+    });
+
+    test('إذن مرفوض وإذن مقفول الرسالة بتقول السبب', () {
+      expect(
+        CallService.startErrorMessage(Exception('NotAllowedError')),
+        contains('مش سامح'),
+      );
+      expect(
+        CallService.startErrorMessage(Exception('devices not found')),
+        contains('مفيش ميكروفون'),
+      );
+    });
+
+    test('خطأ مش معروف بيرجّع رسالة عامة مش نص تقني', () {
+      expect(
+        CallService.startErrorMessage(Exception('boom')),
+        'مش قادر أبدأ المكالمة — جرّب تاني',
+      );
+    });
+  });
+
+  group('جودة المكالمة', () {
+    test('تصنيف الجودة من RTT وفقد الباكت', () {
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.05, lossPercent: 0),
+        CallQuality.good,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.3, lossPercent: 0),
+        CallQuality.fair,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.05, lossPercent: 5),
+        CallQuality.fair,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.7, lossPercent: 0),
+        CallQuality.poor,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0.05, lossPercent: 12),
+        CallQuality.poor,
+      );
+      expect(
+        CallService.qualityFrom(rttSeconds: 0, lossPercent: 0),
+        CallQuality.unknown,
+      );
+    });
+  });
+
   group('حالة الواجهة', () {
     test('شاشة المكالمة بتفتح في المراحل اللي فيها مكالمة بس', () {
       const idle = CallUiState(phase: CallPhase.idle);
@@ -106,3 +226,4 @@ void main() {
     });
   });
 }
+

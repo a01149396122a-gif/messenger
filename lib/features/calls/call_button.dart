@@ -65,7 +65,15 @@ class VoiceCall {
       ));
       return;
     }
-    final outcome = await askForPermission(context, AppPermission.microphone);
+    // إذن الميكروفون على المنصات اللي مفيهاش قناة الأذونات (الويب) بيرمي
+    // MissingPluginException — قبل كده كان بيوقف بدء المكالمة في صمت.
+    // على الويب المتصفح نفسه هو اللي بيطلب الإذن وقت getUserMedia.
+    PermissionOutcome? outcome;
+    try {
+      outcome = await askForPermission(context, AppPermission.microphone);
+    } catch (_) {
+      outcome = null;
+    }
     if (outcome == PermissionOutcome.denied ||
         outcome == PermissionOutcome.blocked) {
       messenger?.showSnackBar(const SnackBar(

@@ -13,6 +13,7 @@ import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
 import '../calls/call_button.dart';
+import '../calls/call_history_screen.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/draft_store.dart';
@@ -4432,6 +4433,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// سجل المكالمات (فيه الفائتة كمان) للمحادثة دي.
+  void _openCallHistory() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CallHistoryScreen(
+        chatId: widget.chat.id,
+        peerId: _otherUid,
+        peerName: widget.chat.titleFor(widget.me.id),
+      ),
+    ));
+  }
+
   /// مكالمة صوتية مع الطرف التاني في المحادثة.
   void _startVoiceCall() {
     final uid = _otherUid;
@@ -4619,9 +4631,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
-      // مكالمة صوتية — للمحادثات الفردية بس
+      // مكالمة صوتية وسجلها — للمحادثات الفردية بس
       if (!widget.chat.isGroup)
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
+      if (!widget.chat.isGroup)
+        _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
       _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
       const SizedBox(width: 16),
       _moreButton(c),

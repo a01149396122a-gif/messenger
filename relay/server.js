@@ -184,12 +184,16 @@ app.post('/push', async (req, res) => {
   try {
     const { data: message, error: messageError } = await supabase
       .from('messages')
-      .select('id, chat_id, sender_id, seq, deleted_at')
+      .select('id, chat_id, sender_id, seq, deleted_at, type')
       .eq('id', messageId)
       .maybeSingle();
     if (messageError) throw messageError;
     if (!message || message.deleted_at) {
       return res.json({ skipped: 'not found' });
+    }
+    // رسالة نظام (زي "مكالمة فائتة") مالهاش إشعار: مفيش حد بعت حاجة
+    if (message.type === 'system') {
+      return res.json({ skipped: 'system message' });
     }
 
     const { data: members, error: membersError } = await supabase

@@ -1,6 +1,6 @@
 /// نماذج المكالمة الصوتية.
 ///
-/// الجداول في `supabase/patch_037_voice_calls.sql`:
+/// الجداول في `supabase/patch_079_voice_calls.sql`:
 ///   call_sessions — صف لكل مكالمة، من الرنين لآخر حالة.
 ///   call_signals  — offer / answer / ice / bye.
 ///
@@ -41,6 +41,7 @@ class CallSession {
     this.endedAt,
     this.endReason,
     this.usedRelay,
+    this.durationSeconds,
   });
 
   final String id;
@@ -58,6 +59,9 @@ class CallSession {
 
   /// الاتصال عدّى على سيرفر TURN (relay) مش مباشر.
   final bool? usedRelay;
+
+  /// مدة المكالمة بالثواني زي ما اتسجلت بعد ما خلصت.
+  final int? durationSeconds;
 
   /// العرض فات وقته خلاص.
   bool get isExpired {
@@ -89,6 +93,7 @@ class CallSession {
       endedAt: _time(map['ended_at']),
       endReason: map['end_reason'] as String?,
       usedRelay: map['used_relay'] as bool?,
+      durationSeconds: (map['duration_seconds'] as num?)?.toInt(),
     );
   }
 
