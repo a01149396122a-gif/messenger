@@ -135,6 +135,33 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
   }
 }
 
+/// شارة «قريبًا»: بتقول الحقيقة بدل صف شكله شغال ومش شغال.
+class FeatureStatusBadge extends StatelessWidget {
+  const FeatureStatusBadge({super.key, this.label = 'قريبًا'});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = settingsDark(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1E3A34) : const Color(0xFFE6F4F1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: dark ? const Color(0xFF6EE7B7) : const Color(0xFF006653),
+        ),
+      ),
+    );
+  }
+}
+
 /// بيفتح تلاشي بسيط تحت القايمة لما يبقى فيه محتوى مستخبي تحت،
 /// عشان الكارت المقطوع ما يبانش كأنه آخر حاجة.
 class SettingsScrollFade extends StatefulWidget {

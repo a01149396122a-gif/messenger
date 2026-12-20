@@ -245,7 +245,9 @@ void main() {
         (repo) =>
             SettingsScreen(repository: repo, auth: AuthService(), me: _me),
         afterPump: (tester) async {
-      await tester.ensureVisible(find.text('اللغة'));
+      await tester.dragUntilVisible(find.text('اللغة'),
+          find.byType(ListView).first, const Offset(0, -220));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
       expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsOneWidget);

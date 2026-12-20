@@ -242,6 +242,25 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                             ?.copyWith(fontSize: 12, height: 1.45),
                       ),
                     ),
+                    const SettingsSectionLabel('قريبًا'),
+                    SettingsCard(
+                      children: <Widget>[
+                        SettingsTile(
+                          icon: Icons.groups_outlined,
+                          title: 'المجموعات',
+                          subtitle: 'مين يقدر يضيفك لمجموعة',
+                          showChevron: false,
+                          trailing: const FeatureStatusBadge(),
+                        ),
+                        SettingsTile(
+                          icon: Icons.timer_outlined,
+                          title: 'الرسايل المؤقتة',
+                          subtitle: 'المدة الافتراضية قبل ما الرسالة تتشال',
+                          showChevron: false,
+                          trailing: const FeatureStatusBadge(),
+                        ),
+                      ],
+                    ),
                   ],
                 )),
       ),

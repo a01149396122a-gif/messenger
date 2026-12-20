@@ -7,6 +7,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
+import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
@@ -31,12 +32,16 @@ class SettingsScreen extends StatefulWidget {
     required this.auth,
     required this.me,
     this.onSignOut,
+    this.permissionService,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
   final Future<void> Function()? onSignOut;
+
+  /// للاختبار: خدمة أذونات بديلة بدل نسخة التطبيق.
+  final PermissionService? permissionService;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -48,6 +53,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _about;
   String? _version;
   bool _signingOut = false;
+  PermissionState? _notifications;
+  bool _openingSettings = false;
   final ScrollController _scroll = ScrollController();
 
   @override
@@ -61,6 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     unawaited(_load());
     unawaited(_loadVersion());
+    unawaited(_loadNotificationPermission());
   }
 
   Future<void> _load() async {
@@ -74,6 +82,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
     } catch (_) {
       // Keep the last known profile if network is unavailable.
+    }
+  }
+
+  /// لو الإذن مقفول، الشاشة بتقول للمستخدم يفعّله منين.
+  Future<void> _loadNotificationPermission() async {
+    final state =
+        await (widget.permissionService ?? PermissionService.instance)
+            .status(AppPermission.notifications);
+    if (mounted) setState(() => _notifications = state);
+  }
+
+  Future<void> _openNotificationSettings() async {
+    if (_openingSettings) return;
+    setState(() => _openingSettings = true);
+    try {
+      await (widget.permissionService ?? PermissionService.instance)
+          .openSettings(notifications: true);
+    } catch (_) {
+      // المنصة مش مدعومة: مفيش حاجة نعملها.
+    } finally {
+      if (mounted) {
+        setState(() => _openingSettings = false);
+        unawaited(_loadNotificationPermission());
+      }
     }
   }
 
@@ -122,6 +154,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           _buildHeader(context),
+          if (_notifications == PermissionState.denied ||
+              _notifications == PermissionState.permanentlyDenied)
+            _NotificationWarning(
+              onOpenSettings: _openingSettings ? null : _openNotificationSettings,
+            ),
           const SettingsSectionLabel('التطبيق'),
           SettingsCard(children: [
             SettingsTile(
@@ -164,6 +201,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'الخلفية وحجم الخط',
                 onTap: () =>
                     _open(ChatsSettingsScreen(repository: widget.repository))),
+          ]),
+          const SettingsSectionLabel('الأمان'),
+          SettingsCard(children: [
+            SettingsTile(
+                compact: true,
+                icon: Icons.devices_outlined,
+                title: 'الأجهزة المرتبطة',
+                subtitle: 'الأجهزة اللي داخلة على حسابك',
+                showChevron: false,
+                trailing: const FeatureStatusBadge()),
+            SettingsTile(
+                compact: true,
+                icon: Icons.verified_user_outlined,
+                title: 'التحقق بخطوتين',
+                subtitle: 'طبقة حماية زيادة على الدخول',
+                showChevron: false,
+                trailing: const FeatureStatusBadge()),
           ]),
           const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
           SettingsCard(children: [
@@ -294,6 +348,58 @@ class _Avatar extends StatelessWidget {
           style: context.texts.headlineSmall?.copyWith(
             color: context.colors.onPrimaryContainer,
           )),
+    );
+  }
+}
+
+/// تنبيه الإشعارات: بيظهر بس لما الإذن مقفول فعلًا، وفيه طريق للإعدادات.
+class _NotificationWarning extends StatelessWidget {
+  const _NotificationWarning({required this.onOpenSettings});
+
+  final VoidCallback? onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        context.tokens.spacing.lg,
+        context.tokens.spacing.lg,
+        context.tokens.spacing.lg,
+        0,
+      ),
+      child: Container(
+        padding: EdgeInsets.all(context.tokens.spacing.md),
+        decoration: BoxDecoration(
+          color: context.tokens.surfaceElevated,
+          borderRadius: BorderRadius.circular(context.tokens.radii.lg),
+          border: Border.all(color: context.colors.error.withValues(alpha: .5)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.notifications_off_outlined,
+                size: 22, color: context.colors.error),
+            SizedBox(width: context.tokens.spacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('الإشعارات مقفولة', style: context.texts.titleSmall),
+                  SizedBox(height: 2),
+                  Text(
+                    'مش هتوصلك نغمة ولا معاينة رسالة لحد ما تفعّلها من إعدادات الجهاز.',
+                    style: context.texts.bodySmall,
+                  ),
+                  TextButton(
+                    onPressed: onOpenSettings,
+                    child: const Text('افتح إعدادات الإشعارات'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

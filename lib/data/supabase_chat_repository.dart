@@ -154,11 +154,11 @@ class SupabaseChatRepository implements ChatRepository {
   Future<bool> isUsernameFree(String username) async {
     final name = username.trim().toLowerCase();
     if (name.isEmpty) return false;
-    final row = await _db
-        .from('profiles_public')
-        .select('id')
-        .eq('username', name)
-        .maybeSingle();
+    final me = _db.auth.currentUser?.id;
+    var query = _db.from('profiles_public').select('id').eq('username', name);
+    // اسمك الحالي مش «محجوز» عليك: بنستثني صفك من الفحص.
+    if (me != null) query = query.neq('id', me);
+    final row = await query.maybeSingle();
     return row == null;
   }
 
