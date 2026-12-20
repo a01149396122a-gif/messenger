@@ -163,14 +163,14 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Row(
+                  const Row(
                     children: [
-                      const Expanded(child: Divider(color: Tokens.borderSubtle)),
+                      Expanded(child: Divider(color: Tokens.borderSubtle)),
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Tokens.s10),
-                        child: Text('أو بالإيميل', style: Tokens.caption),
+                        padding: EdgeInsets.symmetric(horizontal: Tokens.s10),
+                        child: const Text('أو بالإيميل', style: Tokens.caption),
                       ),
-                      const Expanded(child: Divider(color: Tokens.borderSubtle)),
+                      Expanded(child: Divider(color: Tokens.borderSubtle)),
                     ],
                   ),
                   const SizedBox(height: 18),

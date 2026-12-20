@@ -80,24 +80,24 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               borderRadius: BorderRadius.circular(Tokens.rCard),
               border: Border.all(color: Tokens.accentCrimson.withValues(alpha: 0.4)),
             ),
-            child: Column(
+            child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const Icon(Icons.warning_amber_rounded,
+                    Icon(Icons.warning_amber_rounded,
                         color: Tokens.accentCrimson, size: 20),
-                    const SizedBox(width: Tokens.s8),
-                    Text('ده مش بيترجع', style: Tokens.bodyStrong),
+                    SizedBox(width: Tokens.s8),
+                    const Text('ده مش بيترجع', style: Tokens.bodyStrong),
                   ],
                 ),
-                const SizedBox(height: Tokens.s12),
-                const Text(
+                SizedBox(height: Tokens.s12),
+                Text(
                   'لما تحذف حسابك:',
                   style: Tokens.bodyStrong,
                 ),
-                const SizedBox(height: Tokens.s8),
-                const Text(
+                SizedBox(height: Tokens.s8),
+                Text(
                   '• مش هتقدر تدخل تاني بنفس الإيميل أو اسم المستخدم.\n'
                   '• رسايلك ومحادثاتك هتتشال من حسابك، والمحادثات اللي انت طرفها هتتأثر.\n'
                   '• صورتك واسمك هيتشالوا من قوايم أصحابك.\n'
@@ -105,8 +105,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                   '• الكاش والمسودات والرسايل المستنية على الجهاز ده هتتمسح.',
                   style: Tokens.caption,
                 ),
-                const SizedBox(height: Tokens.s8),
-                const Text(
+                SizedBox(height: Tokens.s8),
+                Text(
                   'لو انت عايز تاخد فترة راحة بس، سيب التطبيق من غير حذف — الحساب مش بيتقفل لوحده.',
                   style: Tokens.caption,
                 ),
@@ -114,7 +114,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             ),
           ),
           const SizedBox(height: Tokens.s24),
-          Text(
+          const Text(
             'عشان تأكد، اكتب: ${DeleteAccountScreen.confirmWord}',
             style: Tokens.body,
           ),

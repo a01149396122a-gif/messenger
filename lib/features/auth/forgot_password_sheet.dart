@@ -108,7 +108,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text('نسيت كلمة السر', style: Tokens.screenTitle),
+            const Text('نسيت كلمة السر', style: Tokens.screenTitle),
             const SizedBox(height: Tokens.s8),
             if (_done) ...<Widget>[
               const Text(
@@ -121,7 +121,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 child: const Text('تمام'),
               ),
             ] else if (!_codeSent) ...<Widget>[
-              Text(
+              const Text(
                 'هنبعت كود 6 أرقام على إيميلك، وتكتبه هنا مع الباسورد الجديد.',
                 style: Tokens.caption,
               ),

@@ -87,7 +87,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('خلفية المحادثة', style: Tokens.screenTitle),
+            const Text('خلفية المحادثة', style: Tokens.screenTitle),
             const SizedBox(height: Tokens.s12),
             SizedBox(
               height: 92,
@@ -123,7 +123,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
             const SizedBox(height: Tokens.s12),
             Row(
               children: <Widget>[
-                Text('التعتيم', style: Tokens.label),
+                const Text('التعتيم', style: Tokens.label),
                 Expanded(
                   child: Slider(
                     value: _value.dim.clamp(0.0, 0.85),
@@ -159,7 +159,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
               ],
             ),
             const SizedBox(height: Tokens.s4),
-            Text(
+            const Text(
               'الصورة بتفضل على جهازك ومش بتترفع. الاختيار بيتزامن مع حسابك.',
               style: Tokens.caption,
             ),
