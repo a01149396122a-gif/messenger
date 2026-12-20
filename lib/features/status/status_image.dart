@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
 
@@ -71,6 +72,92 @@ class _StatusImageState extends State<StatusImage> {
               const Center(child: Icon(Icons.broken_image_outlined)),
         );
       },
+    );
+  }
+}
+
+/// فيديو حالة من B2: بيجيب لينك القراءة ثم يشغّله، وبيوقف لما يتقفل.
+class StatusVideo extends StatefulWidget {
+  const StatusVideo({
+    super.key,
+    required this.path,
+    this.media,
+    this.onReady,
+  });
+
+  final String path;
+  final StatusMedia? media;
+
+  /// بيتنادى لما الفيديو يبقى جاهز (العارض بيستخدمه لضبط مدة العرض).
+  final VoidCallback? onReady;
+
+  @override
+  State<StatusVideo> createState() => _StatusVideoState();
+}
+
+class _StatusVideoState extends State<StatusVideo> {
+  late final StatusMedia _media = widget.media ?? StatusMedia();
+  VideoPlayerController? _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final url = await _media.readUrl(widget.path);
+    if (!mounted) return;
+    if (url == null) {
+      setState(() => _failed = true);
+      return;
+    }
+    final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.play();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _controller = controller);
+      widget.onReady?.call();
+    } catch (_) {
+      await controller.dispose();
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return const Center(
+        child: Icon(Icons.videocam_off_outlined, color: Colors.white70),
+      );
+    }
+    final controller = _controller;
+    if (controller == null) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: controller.value.aspectRatio,
+        child: VideoPlayer(controller),
+      ),
     );
   }
 }

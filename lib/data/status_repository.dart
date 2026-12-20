@@ -1,5 +1,5 @@
 import 'models/status.dart';
-import 'media_service.dart';
+import 'status_media.dart';
 
 /// بيانات الشريط كاملة: الحالات الظاهرة، أصحابها، واللي أنا شفته.
 ///
@@ -38,9 +38,9 @@ abstract class StatusRepository {
     required int backgroundColor,
   });
 
-  /// نشر صورة (بترفع الأول على نفس مسار الميديا) مع تعليق اختياري.
-  Future<StatusItem> publishImage({
-    required PickedMedia media,
+  /// نشر صورة أو فيديو (بيرفع الأول على B2) مع تعليق اختياري.
+  Future<StatusItem> publishMedia({
+    required StatusMediaBytes media,
     String? caption,
   });
 

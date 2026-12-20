@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../../data/media_service.dart';
+import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
 import 'status_tokens.dart';
 
@@ -11,14 +12,14 @@ class StatusComposerScreen extends StatefulWidget {
   const StatusComposerScreen({
     super.key,
     required this.repository,
-    this.pickImage,
+    this.pickMedia,
     this.maxTextLength = 700,
   });
 
   final StatusRepository repository;
 
-  /// للاختبارات: بديل عن معرض الصور الحقيقي.
-  final Future<PickedMedia?> Function()? pickImage;
+  /// للاختبارات: بديل عن معرض الصور/الفيديو الحقيقي.
+  final Future<StatusMediaBytes?> Function({bool video})? pickMedia;
 
   final int maxTextLength;
 
@@ -31,12 +32,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   final TextEditingController _caption = TextEditingController();
 
   int _colorIndex = 0;
-  PickedMedia? _picked;
+  StatusMediaBytes? _picked;
   bool _publishing = false;
   bool _previewing = false;
   String? _error;
 
   bool get _isImage => _picked != null;
+  bool get _isVideo => _picked?.isVideo ?? false;
 
   @override
   void dispose() {
@@ -51,24 +53,44 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     return _text.text.trim().isNotEmpty;
   }
 
-  Future<void> _pick() async {
-    final picker = widget.pickImage ?? MediaService.instance.pickImage;
+  /// اختيار صورة أو فيديو.
+  ///
+  /// البايتات بتتقرأ من `XFile` — شغالة على الويب والموبايل بنفس الكود،
+  /// من غير `dart:io` (اللي بيرمي على الويب).
+  Future<StatusMediaBytes?> _defaultPicker({bool video = false}) async {
+    final picker = ImagePicker();
+    final file = video
+        ? await picker.pickVideo(source: ImageSource.gallery)
+        : await picker.pickImage(
+            source: ImageSource.gallery,
+            maxWidth: 1280,
+            maxHeight: 1280,
+            imageQuality: 80,
+          );
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
+    final mime = file.mimeType ??
+        (video ? 'video/mp4' : 'image/jpeg');
+    return StatusMediaBytes(
+      bytes: bytes,
+      name: file.name,
+      mime: mime,
+      isVideo: video,
+    );
+  }
+
+  Future<void> _pick({bool video = false}) async {
+    final picker = widget.pickMedia ?? _defaultPicker;
     try {
-      final media = await picker();
+      final media = await picker(video: video);
       if (media == null || !mounted) return;
       setState(() {
         _picked = media;
         _error = null;
       });
-    } on UnsupportedMediaType catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'نوع الملف مش مدعوم: ${e.name}');
-    } on MediaTooLarge {
-      if (!mounted) return;
-      setState(() => _error = 'الصورة أكبر من الحد المسموح');
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'مش قادر أفتح الصورة، جرّب تاني');
+      setState(() => _error = 'مش قادر أفتح الملف، جرّب تاني');
     }
   }
 
@@ -82,7 +104,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     });
     try {
       if (_isImage) {
-        await widget.repository.publishImage(
+        await widget.repository.publishMedia(
           media: _picked!,
           caption: _caption.text,
         );
@@ -139,7 +161,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               _BottomBar(
                 selected: _colorIndex,
                 onSelect: (index) => setState(() => _colorIndex = index),
-                onPickImage: _pick,
+                onPickImage: () => _pick(),
+                onPickVideo: () => _pick(video: true),
                 tokens: t,
               ),
           ],
@@ -209,9 +232,37 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           child: ColoredBox(
             color: t.viewerCanvas,
             child: Center(
-              child: InteractiveViewer(
-                child: Image(image: FileImage(media!.file), fit: BoxFit.contain),
-              ),
+              child: media!.isVideo
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.videocam_outlined,
+                          size: 56,
+                          color: Colors.white70,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    )
+                  : InteractiveViewer(
+                      child: Image.memory(
+                        media.bytes,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stack) => const Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.white54,
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ),
         ),
@@ -220,8 +271,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           child: Row(
             children: <Widget>[
               IconButton(
-                tooltip: 'استبدال الصورة',
-                onPressed: _pick,
+                tooltip: 'استبدال الملف',
+                onPressed: () => _pick(video: _isVideo),
                 icon: const Icon(Icons.sync_rounded, color: Colors.white),
               ),
               IconButton(
@@ -425,12 +476,14 @@ class _BottomBar extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onPickImage,
+    required this.onPickVideo,
     required this.tokens,
   });
 
   final int selected;
   final ValueChanged<int> onSelect;
   final VoidCallback onPickImage;
+  final VoidCallback onPickVideo;
   final StatusTokens tokens;
 
   @override
@@ -446,6 +499,14 @@ class _BottomBar extends StatelessWidget {
             onPressed: onPickImage,
             icon: const Icon(
               Icons.add_photo_alternate_outlined,
+              color: Colors.white,
+            ),
+          ),
+          IconButton(
+            tooltip: 'إضافة فيديو',
+            onPressed: onPickVideo,
+            icon: const Icon(
+              Icons.videocam_outlined,
               color: Colors.white,
             ),
           ),

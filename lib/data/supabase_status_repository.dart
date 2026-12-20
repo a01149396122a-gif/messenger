@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-import 'media_service.dart';
 import 'status_media.dart';
 import 'models/status.dart';
 import 'status_mute_store.dart';
@@ -119,8 +118,8 @@ class SupabaseStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<StatusItem> publishImage({
-    required PickedMedia media,
+  Future<StatusItem> publishMedia({
+    required StatusMediaBytes media,
     String? caption,
   }) async {
     // ميديا الحالات على B2: رفع عبر media-upload-url + PUT + media-verify،
@@ -132,10 +131,8 @@ class SupabaseStatusRepository implements StatusRepository {
           .from('statuses')
           .insert(<String, dynamic>{
             'user_id': _me,
-            'kind': 'image',
+            'kind': media.isVideo ? 'video' : 'image',
             'media_path': path,
-            'media_width': media.width,
-            'media_height': media.height,
             'caption': (caption ?? '').trim().isEmpty ? null : caption!.trim(),
           })
           .select()

@@ -1,8 +1,27 @@
-import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'media_service.dart';
+/// صورة/فيديو حالة جاهز للرفع — بايتات في الذاكرة.
+///
+/// مش بنستخدم `PickedMedia` بتاع الميديا لأنه مبني على `File` من dart:io،
+/// وده مش موجود على الويب. البايتات شغالة في كل المنصات.
+class StatusMediaBytes {
+  const StatusMediaBytes({
+    required this.bytes,
+    required this.name,
+    required this.mime,
+    this.isVideo = false,
+  });
+
+  final Uint8List bytes;
+  final String name;
+  final String mime;
+  final bool isVideo;
+
+  int get size => bytes.length;
+}
 
 /// ميديا الحالات على B2.
 ///
@@ -27,10 +46,10 @@ class StatusMedia {
     return '$folder/$uid/${stamp}_$safe';
   }
 
-  /// بيرفع الصورة ويرجّع المسار. أي فشل بيرمي استثناء برسالة مفهومة.
+  /// بيرفع الملف ويرجّع المسار. أي فشل بيرمي استثناء برسالة مفهومة.
   Future<String> upload({
     required String uid,
-    required PickedMedia media,
+    required StatusMediaBytes media,
   }) async {
     final path = pathFor(uid: uid, name: media.name);
 
@@ -48,19 +67,14 @@ class StatusMedia {
     }
 
     // PUT على لينك B2 مباشرة — بدون توكن، اللينك نفسه هو التصريح.
-    final client = HttpClient();
-    try {
-      final request = await client.putUrl(Uri.parse(data['url'] as String));
-      request.headers.contentType = ContentType.parse(media.mime);
-      request.headers.contentLength = media.size;
-      await request.addStream(media.file.openRead());
-      final response = await request.close();
-      await response.drain<void>();
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError('upload failed (${response.statusCode})');
-      }
-    } finally {
-      client.close();
+    // package:http شغال على الويب والموبايل بنفس الكود.
+    final response = await http.put(
+      Uri.parse(data['url'] as String),
+      headers: <String, String>{'Content-Type': media.mime},
+      body: media.bytes,
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('upload failed (${response.statusCode})');
     }
 
     // التحقق من الحجم: 200 = مقبول، 413 = الأوبجكت اتشال.

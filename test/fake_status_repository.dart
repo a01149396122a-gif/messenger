@@ -1,5 +1,5 @@
-import 'package:messenger/data/media_service.dart';
 import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_media.dart';
 import 'package:messenger/data/status_repository.dart';
 
 /// بديل الشبكة في الاختبارات: نفس العقد، بدون Supabase.
@@ -13,6 +13,7 @@ class FakeStatusRepository implements StatusRepository {
   final List<Map<String, Object?>> publishedText = <Map<String, Object?>>[];
   final List<Map<String, Object?>> publishedImages = <Map<String, Object?>>[];
   int cleanupCalls = 0;
+  Object? deleteError;
   Object? loadError;
   Object? publishError;
 
@@ -56,8 +57,8 @@ class FakeStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<StatusItem> publishImage({
-    required PickedMedia media,
+  Future<StatusItem> publishMedia({
+    required StatusMediaBytes media,
     String? caption,
   }) async {
     final error = publishError;
@@ -69,7 +70,7 @@ class FakeStatusRepository implements StatusRepository {
     return StatusItem(
       id: 'img-${publishedImages.length}',
       userId: 'me',
-      kind: 'image',
+      kind: media.isVideo ? 'video' : 'image',
       mediaPath: 'status/me/${media.name}',
       caption: caption,
       createdAt: DateTime.now(),
@@ -88,6 +89,8 @@ class FakeStatusRepository implements StatusRepository {
 
   @override
   Future<void> deleteStatus(StatusItem item) async {
+    final error = deleteError;
+    if (error != null) throw error;
     deleted.add(item.id);
   }
 

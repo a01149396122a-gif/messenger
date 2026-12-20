@@ -64,6 +64,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   final FocusNode _replyFocus = FocusNode();
   bool _sendingReply = false;
   bool _replyExpanded = false;
+  bool _authorMuted = false;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -82,6 +83,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) _next();
       });
+    _loadMuteState();
     _replyFocus.addListener(() {
       if (mounted) setState(() => _paused = _replyFocus.hasFocus || _paused);
       if (_replyFocus.hasFocus) _progress.stop();
@@ -106,6 +108,12 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     } else if (state == AppLifecycleState.resumed && !_paused) {
       _progress.forward();
     }
+  }
+
+  Future<void> _loadMuteState() async {
+    if (_groups.isEmpty) return;
+    final muted = await widget.repository.isAuthorMuted(_group.author.id);
+    if (mounted) setState(() => _authorMuted = muted);
   }
 
   StatusGroup get _group => _groups[_groupIndex];
@@ -194,6 +202,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   void _close() {
     if (!mounted) return;
+    // الكيبورد وحقل الرد لازم يتقفلوا قبل الخروج، وإلا الفوكس يفضل شايل
+    // شجرة الواجهة بعد ما الشاشة تقفل.
+    _replyFocus.unfocus();
+    _reply.clear();
+    FocusScope.of(context).unfocus();
     Navigator.of(context).maybePop();
   }
 
@@ -226,7 +239,16 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (confirmed != true) return;
     try {
       await widget.repository.deleteStatus(_item);
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 3),
+          content: Text('الحذف مافيش، جرّب تاني'),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -269,6 +291,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         ),
       ),
     );
+    if (mounted) setState(() => _authorMuted = !muted);
     if (!muted) _nextPerson();
   }
 
@@ -423,7 +446,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                               onNewStatus: _isMine ? () => _close() : null,
                               onMute: _isMine ? null : _toggleMute,
                               onReport: _isMine ? null : _report,
-                              muted: false,
+                              muted: _authorMuted,
                             ),
                           ],
                         ),
@@ -470,6 +493,13 @@ class _StatusCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
+
+    if (item.isVideo && (item.mediaPath ?? '').isNotEmpty) {
+      return ColoredBox(
+        color: t.viewerCanvas,
+        child: StatusVideo(path: item.mediaPath!),
+      );
+    }
 
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
       return ColoredBox(

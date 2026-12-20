@@ -61,7 +61,8 @@ void main() {
     expect(find.text('باسم'), findsOneWidget);
     expect(find.text('كريم'), findsOneWidget);
     expect(repository.loadCalls, greaterThanOrEqualTo(1));
-    expect(repository.cleanupCalls, greaterThanOrEqualTo(1));
+    // التنظيف على السيرفر (pg_cron) — العميل مابينضفش.
+    expect(repository.cleanupCalls, 0);
   });
 
   testWidgets('الحلقة مليانة للي عنده غير مقروء، ورفيعة للمتشاف', (tester) async {

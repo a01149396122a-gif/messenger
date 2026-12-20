@@ -195,4 +195,47 @@ void main() {
     // حالتي مش بتتسجل مشاهدة.
     expect(repository.viewed, isEmpty);
   });
+
+  testWidgets('فشل الحذف بيظهر رسالة ومش بينتقل لحالة تانية', (tester) async {
+    final repository = FakeStatusRepository()..deleteError = StateError('boom');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusViewerScreen(
+          groups: <StatusGroup>[
+            StatusGroup(
+              author: fakeAuthor('me', 'أنا'),
+              items: <StatusItem>[
+                fakeTextStatus(id: 'm1', userId: 'me', text: 'حالتي أنا', createdAt: now),
+                fakeTextStatus(id: 'm2', userId: 'me', text: 'التانية', createdAt: now),
+              ],
+              seenIds: const <String>{},
+            ),
+          ],
+          initialGroup: 0,
+          repository: repository,
+          meId: 'me',
+          now: () => now,
+          textDuration: const Duration(seconds: 5),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('حذف الحالة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('حذف'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('الحذف مافيش، جرّب تاني'), findsOneWidget);
+    // لسه على نفس الحالة
+    expect(find.text('حالتي أنا'), findsOneWidget);
+    expect(repository.deleted, isEmpty);
+  });
 }

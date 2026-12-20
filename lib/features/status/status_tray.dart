@@ -48,7 +48,6 @@ class StatusTrayState extends State<StatusTray> {
   Set<String> _muted = <String>{};
   bool _loading = true;
   String? _error;
-  Timer? _cleanupTimer;
 
   late final StatusMuteStore _muteStore = widget.muteStore ?? StatusMuteStore();
 
@@ -57,11 +56,9 @@ class StatusTrayState extends State<StatusTray> {
   @override
   void initState() {
     super.initState();
+    // التنظيف مسؤولية السيرفر (pg_cron كل ساعة) — العميل بيعرض الشغال بس
+    // وبيفلتر المنتهي بنفسه لو السيرفر اتأخر لحظة.
     unawaited(_load());
-    unawaited(_cleanup());
-    _cleanupTimer = Timer.periodic(const Duration(hours: 1), (_) {
-      unawaited(_cleanup());
-    });
   }
 
   @override
@@ -70,18 +67,6 @@ class StatusTrayState extends State<StatusTray> {
     if (oldWidget.refreshTick != widget.refreshTick) {
       unawaited(_load(silent: true));
     }
-  }
-
-  @override
-  void dispose() {
-    _cleanupTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _cleanup() async {
-    try {
-      await widget.repository.cleanupExpired();
-    } catch (_) {}
   }
 
   Future<void> _load({bool silent = false}) async {
