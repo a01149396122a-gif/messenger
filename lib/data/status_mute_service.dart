@@ -29,12 +29,12 @@ class StatusMuteService {
     try {
       final rows = await _db
           .from('muted_statuses')
-          .select('muted_user_id')
+          .select('author_id')
           .eq('user_id', _me);
       final server = <String>{
         for (final row in rows as List)
-          if (row is Map && row['muted_user_id'] is String)
-            row['muted_user_id'] as String,
+          if (row is Map && row['author_id'] is String)
+            row['author_id'] as String,
       };
       await _cache.replaceAll(server);
       return server;
@@ -50,8 +50,12 @@ class StatusMuteService {
     try {
       if (muted) {
         await _db.from('muted_statuses').upsert(
-          <String, dynamic>{'user_id': _me, 'muted_user_id': authorId},
-          onConflict: 'user_id,muted_user_id',
+          <String, dynamic>{
+            'user_id': _me,
+            'author_id': authorId,
+            'muted_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          onConflict: 'user_id,author_id',
           ignoreDuplicates: true,
         );
       } else {
@@ -59,7 +63,7 @@ class StatusMuteService {
             .from('muted_statuses')
             .delete()
             .eq('user_id', _me)
-            .eq('muted_user_id', authorId);
+            .eq('author_id', authorId);
       }
     } catch (_) {
       // الكاش المحلي اتحدّث بالفعل؛ المزامنة هتحصل مع أول قراءة ناجحة.

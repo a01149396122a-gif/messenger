@@ -79,21 +79,19 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     );
   }
 
-  /// حد الفيديو 16 ميجا (نفس حد الداتابيز)، وحد الصورة 10 ميجا.
-  static const int maxVideoBytes = 16 * 1024 * 1024;
-  static const int maxImageBytes = 10 * 1024 * 1024;
+  /// الحد الموحّد للميديا في التطبيق: ٥٠ ميجا (قرار صاحب المشروع).
+  static const int maxMediaBytes = 50 * 1024 * 1024;
 
   Future<void> _pick({bool video = false}) async {
     final picker = widget.pickMedia ?? _defaultPicker;
     try {
       final media = await picker(video: video);
       if (media == null || !mounted) return;
-      final limit = video ? maxVideoBytes : maxImageBytes;
-      if (media.size > limit) {
+      if (media.size > maxMediaBytes) {
         setState(() {
           _error = video
-              ? 'الفيديو أكبر من 16 ميجا'
-              : 'الصورة أكبر من 10 ميجا';
+              ? 'الفيديو أكبر من 50 ميجا'
+              : 'الصورة أكبر من 50 ميجا';
         });
         return;
       }
