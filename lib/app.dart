@@ -14,6 +14,7 @@ import 'data/outbox.dart';
 import 'data/presence_service.dart';
 import 'data/theme_mode_service.dart';
 import 'data/supabase_chat_repository.dart';
+import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/calls/call_navigator.dart';
@@ -67,6 +68,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   User? _user;
   Future<AppUser?>? _profileFuture;
+  Future<bool?>? _inviteFuture;
+  String? _invitePromptHandledFor;
   StreamSubscription<AuthState>? _sub;
 
   @override
@@ -78,7 +81,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _sub = _auth.authStateChanges.listen((state) {
       if (!mounted) return;
       setState(() {
-        _user = state.session?.user;
+        final nextUser = state.session?.user;
+        if (_user?.id != nextUser?.id) {
+          _invitePromptHandledFor = null;
+          _inviteFuture = null;
+        }
+        _user = nextUser;
         _profileFuture = null;
       });
       _loadProfile();
@@ -88,6 +96,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
+    if (user != null) _inviteFuture ??= _auth.inviteActivated();
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
     //
@@ -173,10 +182,31 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             onCreated: () => setState(_loadProfile),
           );
         }
-        return ChatListScreen(
-          repository: _repository,
-          auth: _auth,
-          me: profile,
+        return FutureBuilder<bool?>(
+          future: _inviteFuture,
+          builder: (context, invite) {
+            if (_invitePromptHandledFor != user.id) {
+              if (invite.connectionState != ConnectionState.done) {
+                return const _LoadingScreen();
+              }
+              if (invite.data == false) {
+                return Scaffold(
+                  body: SafeArea(
+                    child: InviteCodePrompt(
+                      repository: _repository,
+                      subtitle: 'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
+                      onDone: (_) => setState(() => _invitePromptHandledFor = user.id),
+                    ),
+                  ),
+                );
+              }
+            }
+            return ChatListScreen(
+              repository: _repository,
+              auth: _auth,
+              me: profile,
+            );
+          },
         );
       },
     );

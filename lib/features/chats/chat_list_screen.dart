@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../auth/invite_code_dialog.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
@@ -343,6 +344,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (chat == null) return; // اتشالت أو مش عضو فيها
     if (!mounted) return;
     await _open(chat);
+  }
+
+  /// تفعيل كود دعوة من القايمة الفاضية (التطبيق invite-only).
+  Future<void> _enterInviteCode() async {
+    final ok = await showInviteCodeDialog(context, widget.repository);
+    if (!mounted || !ok) return;
+    await _load(silent: true);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('اتفعّل — تقدر تبدأ محادثات دلوقتي')),
+    );
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -1167,6 +1179,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   textAlign: TextAlign.center,
                   style: texts.bodyMedium?.copyWith(color: t.textSecondary),
                 ),
+              ),
+              SizedBox(height: t.spacing.md),
+              // التطبيق للأصحاب بس: اللي معندوش كود بيقف هنا، فلازم يلاقي
+              // مكان يفعّله من غير ما يلف في الإعدادات.
+              TextButton.icon(
+                onPressed: _enterInviteCode,
+                icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                label: const Text('عندك كود دعوة؟ فعّله'),
               ),
             ],
           ),

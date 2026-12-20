@@ -63,20 +63,24 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     try {
       // البوابة الأول: من غير دعوة، claim_username هيرفض.
       final code = _invite.text.trim().toUpperCase();
-      if (code.isNotEmpty) {
-        await widget.repository.redeemInvite(code);
+      if (code.isNotEmpty && !await widget.repository.redeemInvite(code)) {
+        if (mounted) {
+          setState(() => _error = 'الكود ما اتفعّلش. اتأكد منه وجرّب تاني.');
+        }
+        return;
       }
+      if (!mounted) return;
       final name = _username.text.trim().toLowerCase();
       final free = await widget.repository.isUsernameFree(name);
       if (!free) {
-        setState(() => _error = 'الاسم ده محجوز، جرّب غيره.');
+        if (mounted) setState(() => _error = 'الاسم ده محجوز، جرّب غيره.');
         return;
       }
       await widget.repository.claimUsername(
         username: name,
         displayName: _displayName.text.trim(),
       );
-      widget.onCreated();
+      if (mounted) widget.onCreated();
     } catch (e) {
       if (mounted) setState(() => _error = AuthService.arabicError(e));
     } finally {
@@ -135,7 +139,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   decoration: const InputDecoration(
                     labelText: 'كود الدعوة',
                     hintText: 'ABCD2345',
-                    helperText: 'لو حد بعتلك كود، اكتبه هنا. لو حسابك مفتوح بالفعل سيبه فاضي.',
+                    helperText: 'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
                   ),
                 ),
                 const SizedBox(height: 14),

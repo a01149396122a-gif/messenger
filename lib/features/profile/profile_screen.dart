@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../auth/invite_code_dialog.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import 'blocked_users_screen.dart';
@@ -93,6 +94,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }));
     unawaited(_loadCacheSize());
+  }
+
+  Future<void> _enterInviteCode() async {
+    final ok = await showInviteCodeDialog(context, widget.repository);
+    if (!mounted || !ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('اتفعّل — تقدر تبدأ محادثات دلوقتي')),
+    );
   }
 
   Future<void> _editName() async {
@@ -480,6 +489,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                  ),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
+                  // في التسجيل يلاقيه من غير ما يتوه.
+                  ListTile(
+                    leading: const Icon(Icons.confirmation_number_outlined),
+                    title: const Text('كود الدعوة'),
+                    subtitle: const Text('عندك كود؟ فعّله من هنا'),
+                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    onTap: _busy ? null : _enterInviteCode,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
