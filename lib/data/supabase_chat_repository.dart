@@ -64,17 +64,31 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.rpc('clear_my_phone_hash');
   }
 
+  /// السيرفر بياخد 500 بصمة في الطلب الواحد، ودفتر تليفونات عادي
+  /// بيعدّي الرقم ده بسهولة. فبنقسّم هنا (400 عشان نبقى تحت السقف
+  /// بهامش) وبنجمع النتايج. من غير التقسيم ده، صاحب ليك ممكن يغيب
+  /// من القايمة في السكوت وحد ما ياخد باله.
+  static const int _contactBatch = 400;
+
   @override
   Future<List<ContactMatch>> matchContacts(List<String> hashes) async {
     if (hashes.isEmpty) return const <ContactMatch>[];
-    final rows = await _db.rpc('match_contacts', params: {'p_hashes': hashes});
+
+    final seen = <String>{};
     final out = <ContactMatch>[];
-    if (rows is List) {
+
+    for (var start = 0; start < hashes.length; start += _contactBatch) {
+      final end = (start + _contactBatch < hashes.length)
+          ? start + _contactBatch
+          : hashes.length;
+      final batch = hashes.sublist(start, end);
+      final rows = await _db.rpc('match_contacts', params: {'p_hashes': batch});
+      if (rows is! List) continue;
       for (final row in rows) {
         if (row is! Map) continue;
         final map = Map<String, dynamic>.from(row);
         final id = map['user_id'] as String?;
-        if (id == null) continue;
+        if (id == null || !seen.add(id)) continue;
         out.add(ContactMatch(
           userId: id,
           username: (map['username'] as String?) ?? '',
