@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/theme/attachment_colors.dart';
 import 'chat_colors.dart';
 
 /// Immutable spacing scale adhering strictly to the 4/8/12/16/20/24/32/40 grid.
@@ -588,6 +589,7 @@ abstract final class AppTheme {
         // ألوان شاشة المحادثة بتتسجّل مع الثيم نفسه، فأي شاشة شات بتاخد
         // الباليت الصح من غير شرط على وضع الإضاءة.
         isDark ? AppChatColors.dark : AppChatColors.light,
+        isDark ? AttachmentColors.dark : AttachmentColors.light,
       ],
       appBarTheme: AppBarTheme(
         backgroundColor: tokens.surface,

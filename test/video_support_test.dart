@@ -62,9 +62,10 @@ void main() {
   });
 
   group('حد الحجم', () {
-    test('الفيديو ٥٠ ميجا والباقي ١٠', () {
+    test('السقف ٥٠ ميجا للفيديو ولكل المسارات', () {
       expect(VideoMedia.maxBytes, 50 * 1024 * 1024);
-      expect(MediaService.maxUploadBytes, 10 * 1024 * 1024);
+      // السقف اتوحّد على 50 ميجا (الباك اند أكّده: 45 نجح و55 اترفض).
+      expect(MediaService.maxUploadBytes, 50 * 1024 * 1024);
       expect(MediaService.limitFor(mime: 'video/mp4'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'video/quicktime'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.maxUploadBytes);

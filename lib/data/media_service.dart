@@ -18,7 +18,15 @@ import 'video_media.dart';
 /// بتوصل للمستخدم بالعربي بدل خطأ شبكة غامض.
 class UnsupportedMediaType implements Exception {
   const UnsupportedMediaType(this.name);
+
   final String name;
+
+  /// الامتداد اللي اتقال عليه «مش مدعوم» (لعرضه في ديالوج الخطأ).
+  String get extension {
+    final dot = name.lastIndexOf('.');
+    if (dot < 0 || dot == name.length - 1) return name;
+    return name.substring(dot + 1);
+  }
 }
 
 /// الملف أكبر من حد الباكت.
@@ -27,9 +35,15 @@ class UnsupportedMediaType implements Exception {
 /// patch_022، وأي حاجة أكبر بترجع 413 بعد ما البايتات تتحوّل على الشبكة
 /// كلها. الفحص هنا بيحصل قبل أول بايت، والرسالة بتوصل للمستخدم مفهومة.
 class MediaTooLarge implements Exception {
-  const MediaTooLarge(this.size);
+  const MediaTooLarge(this.size, {this.name = ''});
 
   final int size;
+
+  /// اسم الملف لو معروف (لعرضه في ديالوج «الملف كبير»).
+  final String name;
+
+  /// الاسم اللي بيتعرض لو المنتقي معرفش الاسم.
+  int get bytes => size;
 }
 
 /// مرفق جاهز للرفع: الملف على الجهاز + بياناته.
@@ -93,8 +107,9 @@ class MediaService {
 
   static const String bucket = 'chat-media';
 
-  /// نفس حد الباكت بالحرف (patch_022). لو اتغيّر هناك، يتغيّر هنا.
-  static const int maxUploadBytes = 10 * 1024 * 1024;
+  /// حد الباكت: ٥٠ ميجا (اتأكد من الباك اند: رفع 45 ميجا نجح و55 اترفض
+  /// 413). نفس [AttachmentLimits.maxBytes] بالحرف.
+  static const int maxUploadBytes = 50 * 1024 * 1024;
 
   /// حد الفيديو: ٥٠ ميجا.
   ///
@@ -141,7 +156,9 @@ class MediaService {
         throw UnsupportedMediaType(picked.name);
       }
       final size = await picked.length();
-      if (size > maxUploadBytes) throw MediaTooLarge(size);
+      if (size > maxUploadBytes) {
+        throw MediaTooLarge(size, name: picked.name);
+      }
       return PickedMedia.fromBytes(
         bytes: await picked.readAsBytes(),
         name: picked.name,
@@ -254,13 +271,15 @@ class MediaService {
       if (mime == null) throw UnsupportedMediaType(picked.name);
       final isVideo = VideoMedia.mimeFor(picked.name) != null;
       final maxBytes = limitFor(mime: mime, isVideo: isVideo);
-      if (picked.size > maxBytes) throw MediaTooLarge(picked.size);
+      if (picked.size > maxBytes) {
+        throw MediaTooLarge(picked.size, name: picked.name);
+      }
       final stream = picked.readStream;
       if (stream == null) return null;
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in stream) {
         if (bytes.length + chunk.length > maxBytes) {
-          throw MediaTooLarge(bytes.length + chunk.length);
+          throw MediaTooLarge(bytes.length + chunk.length, name: picked.name);
         }
         bytes.add(chunk);
       }
@@ -342,7 +361,9 @@ class MediaService {
       final mime = VideoMedia.mimeFor(picked.name);
       if (mime == null) throw UnsupportedMediaType(picked.name);
       final size = await picked.length();
-      if (size > maxVideoBytes) throw MediaTooLarge(size);
+      if (size > maxVideoBytes) {
+        throw MediaTooLarge(size, name: picked.name);
+      }
       return PickedMedia.fromBytes(
         bytes: await picked.readAsBytes(),
         name: picked.name,

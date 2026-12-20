@@ -99,6 +99,11 @@ class SupabaseMediaStorage implements MediaStorage {
     final path =
         '$chatId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
     final storage = _client.storage.from(bucket);
+    // الباك اند بيرفض النوع العام (application/octet-stream) بـ415،
+    // فلازم النوع الحقيقي مع كل رفع.
+    if (media.mime.isEmpty || media.mime == 'application/octet-stream') {
+      throw UnsupportedMediaType(media.name);
+    }
     final options = FileOptions(contentType: media.mime, upsert: false);
     final bytes = media.bytes;
     if (bytes != null) {

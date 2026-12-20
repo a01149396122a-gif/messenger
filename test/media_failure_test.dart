@@ -14,11 +14,11 @@ PickedMedia _media({bool video = false}) => PickedMedia.fromBytes(
     );
 
 void main() {
-  test('413 = رسالة الحجم، والفيديو ليه حد مختلف', () {
+  test('413 = رسالة الحجم، والسقف واحد (50 ميجا) للكل', () {
     final video = uploadFailureText(const MediaTooLarge(1), media: _media(video: true));
     final file = uploadFailureText(const MediaTooLarge(1), media: _media());
     expect(video, contains('50 ميجا'));
-    expect(file, contains('10 ميجا'));
+    expect(file, contains('50 ميجا'));
   });
 
   test('415 = النوع مش مدعوم (نص الخدمة)', () {

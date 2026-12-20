@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/attachments/attachment_size_formatter.dart';
+import 'attachments/widgets/attachment_error_dialog.dart';
 import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
 import '../calls/call_button.dart';
@@ -2692,14 +2694,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       media = image
           ? await MediaService.instance.pickImage(camera: camera)
           : await MediaService.instance.pickFile();
-    } on UnsupportedMediaType {
-      _toast('النوع ده مش مدعوم. المسموح: صور، PDF، Word، Excel، نص، وصوت.');
+    } on UnsupportedMediaType catch (e) {
+      await _showAttachmentError(
+        kind: AttachmentErrorKind.unsupported,
+        fileName: e.name,
+        extension: e.extension,
+        retry: () => _pickAndSend(image: image, camera: camera),
+      );
       return;
-    } on MediaTooLarge {
-      _toast(
-        image
-            ? 'الصورة أكبر من 10 ميجا — مش هينفع تتبعت. اختار صورة أصغر.'
-            : 'الملف أكبر من 10 ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
+    } on MediaTooLarge catch (e) {
+      await _showAttachmentError(
+        kind: AttachmentErrorKind.oversize,
+        fileName: e.name,
+        fileSize: AttachmentSizeFormatter.format(e.size),
+        retry: () => _pickAndSend(image: image, camera: camera),
       );
       return;
     } catch (_) {
@@ -2708,6 +2716,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (media == null) return;
     await _sendMedia(media);
+  }
+
+  /// ديالوج الخطأ (فوق الحد / نوع مش مدعوم)، و«اختار ملف تاني» بيفتح نفس
+  /// الـ Picker بعد 150ms (انتهاء حركة إغلاق الديالوج).
+  Future<void> _showAttachmentError({
+    required AttachmentErrorKind kind,
+    required String fileName,
+    String? fileSize,
+    String? extension,
+    required VoidCallback retry,
+  }) async {
+    final action = await showAttachmentErrorDialog(
+      context,
+      kind: kind,
+      fileName: fileName,
+      fileSize: fileSize,
+      extension: extension,
+    );
+    if (!mounted) return;
+    if (action != AttachmentErrorAction.pickAnother) return;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (!mounted) return;
+    retry();
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
@@ -4639,11 +4670,11 @@ String uploadFailureText(Object error, {PickedMedia? media}) {
     return MediaService.permanentUploadMessage(error);
   }
   if (MediaService.isTooLargeError(error)) {
+    // السقف بقى واحد (50 ميجا) لكل المسارات: صور، ملفات، فيديو.
     final isVideo = media?.isVideo ?? false;
-    final limit = MediaService.limitFor(mime: media?.mime, isVideo: isVideo);
-    return limit == MediaService.maxVideoBytes
+    return isVideo
         ? 'الفيديو أكبر من 50 ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
-        : 'الملف أكبر من 10 ميجا — مش هينفع يتبعت. اختار ملف أصغر.';
+        : 'الملف أكبر من 50 ميجا — مش هينفع يتبعت. اختار ملف أصغر.';
   }
   final raw = mediaErrorRaw(error).toLowerCase();
   if (raw.contains('invite_required')) return 'حسابك لسه مش مفعّل.';
