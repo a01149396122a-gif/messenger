@@ -1,4 +1,4 @@
--- patch_034_link_previews.sql
+-- patch_035_link_previews.sql
 --
 -- كاش معاينات اللينكات بتاعة Edge Function: link-preview.
 --
