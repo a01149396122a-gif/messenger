@@ -17,7 +17,14 @@ void main() {
 
     for (final entity in dir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final source = entity.readAsStringSync();
+      // الكود بس: سطر تعليق بيشرح «مفيش fontFamily» مش مخالفة.
+      final source = entity
+          .readAsLinesSync()
+          .where((line) {
+            final t = line.trimLeft();
+            return !t.startsWith('//') && !t.startsWith('///');
+          })
+          .join('\n');
       for (final needle in <String>[
         'fontFamily',
         'fontFamilyFallback',
