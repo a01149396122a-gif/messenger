@@ -69,8 +69,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
-    final mime = file.mimeType ??
-        (video ? 'video/mp4' : 'image/jpeg');
+    final mime = file.mimeType ?? (video ? 'video/mp4' : 'image/jpeg');
     return StatusMediaBytes(
       bytes: bytes,
       name: file.name,
@@ -89,9 +88,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       if (media == null || !mounted) return;
       if (media.size > maxMediaBytes) {
         setState(() {
-          _error = video
-              ? 'الفيديو أكبر من 50 ميجا'
-              : 'الصورة أكبر من 50 ميجا';
+          _error = video ? 'الفيديو أكبر من 50 ميجا' : 'الصورة أكبر من 50 ميجا';
         });
         return;
       }
@@ -156,13 +153,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               tokens: t,
             ),
             Expanded(
-              child: _isImage
-                  ? _buildImageMode(t)
-                  : _buildTextMode(t, background),
+              child:
+                  _isImage ? _buildImageMode(t) : _buildTextMode(t, background),
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
                   _error!,
                   style: TextStyle(fontSize: 12, color: t.dangerAccent),
@@ -189,10 +186,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       children: <Widget>[
         Positioned.fill(
           child: DecoratedBox(
-            decoration: BoxDecoration(gradient: statusBackgroundGradient(background)),
+            decoration:
+                BoxDecoration(gradient: statusBackgroundGradient(background)),
             child: Center(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
                 child: TextField(
                   controller: _text,
                   autofocus: true,
@@ -371,15 +370,18 @@ class _Header extends StatelessWidget {
               icon: const Icon(Icons.close_rounded, color: Colors.white),
             ),
             const SizedBox(width: 4),
-            const Text(
-              'حالة جديدة',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
+            const Expanded(
+              child: Text(
+                'حالة جديدة',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const Spacer(),
             IconButton(
               tooltip: 'معاينة',
               onPressed: onPreview,
@@ -389,15 +391,15 @@ class _Header extends StatelessWidget {
                 color: const Color(0xFFE5ECE8),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
+              padding: const EdgeInsetsDirectional.only(end: 4),
               child: SizedBox(
                 height: 48,
                 child: Center(
                   child: Container(
                     height: 40,
-                    constraints: const BoxConstraints(minWidth: 76),
+                    constraints: const BoxConstraints(minWidth: 64),
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
                       borderRadius: BorderRadius.circular(20),
@@ -499,52 +501,86 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 60,
-      color: const Color(0xFF111815),
-      padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            tooltip: 'إضافة صورة',
-            onPressed: onPickImage,
-            icon: const Icon(
-              Icons.add_photo_alternate_outlined,
-              color: Colors.white,
-            ),
-          ),
-          IconButton(
-            tooltip: 'إضافة فيديو',
-            onPressed: onPickVideo,
-            icon: const Icon(
-              Icons.videocam_outlined,
-              color: Colors.white,
-            ),
-          ),
-          Container(
-            width: 1,
-            height: 24,
-            margin: const EdgeInsetsDirectional.only(start: 4, end: 8),
-            color: const Color(0xFF3D4F47),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  for (var i = 0; i < statusBackgroundColors.length; i++)
-                    _ColorSwatch(
-                      index: i,
-                      value: statusBackgroundColors[i],
-                      selected: i == selected,
-                      onTap: () => onSelect(i),
-                    ),
-                ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // على الشاشات الضيقة (320) بنصغّر الأزرار والدايرات عشان الثمانية
+        // ألوان تبان كلها من غير ما تتقص، ولو لسه مفيش مساحة بيفضل السكرول.
+        final compact = constraints.maxWidth < 360;
+        final buttonSize = compact ? 40.0 : 48.0;
+        final iconSize = compact ? 20.0 : 24.0;
+        final edge = compact ? 4.0 : 12.0;
+        final dividerSpace = compact ? 9.0 : 13.0;
+        final available =
+            constraints.maxWidth - edge - (buttonSize * 2) - dividerSpace;
+        final slot = (available / statusBackgroundColors.length)
+            .clamp(20.0, 34.0)
+            .toDouble();
+        final circle = (slot - 6).clamp(16.0, 28.0).toDouble();
+        return Container(
+          height: 60,
+          color: const Color(0xFF111815),
+          padding: EdgeInsetsDirectional.only(start: 4, end: edge),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: buttonSize,
+                height: buttonSize,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'إضافة صورة',
+                  onPressed: onPickImage,
+                  iconSize: iconSize,
+                  icon: const Icon(
+                    Icons.add_photo_alternate_outlined,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-            ),
+              SizedBox(
+                width: buttonSize,
+                height: buttonSize,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'إضافة فيديو',
+                  onPressed: onPickVideo,
+                  iconSize: iconSize,
+                  icon: const Icon(
+                    Icons.videocam_outlined,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 24,
+                margin: EdgeInsetsDirectional.only(
+                  start: compact ? 2 : 4,
+                  end: compact ? 6 : 8,
+                ),
+                color: const Color(0xFF3D4F47),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      for (var i = 0; i < statusBackgroundColors.length; i++)
+                        _ColorSwatch(
+                          index: i,
+                          value: statusBackgroundColors[i],
+                          selected: i == selected,
+                          onTap: () => onSelect(i),
+                          slot: slot,
+                          circle: circle,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -555,12 +591,16 @@ class _ColorSwatch extends StatelessWidget {
     required this.value,
     required this.selected,
     required this.onTap,
+    this.slot = 34,
+    this.circle = 28,
   });
 
   final int index;
   final int value;
   final bool selected;
   final VoidCallback onTap;
+  final double slot;
+  final double circle;
 
   @override
   Widget build(BuildContext context) {
@@ -570,12 +610,12 @@ class _ColorSwatch extends StatelessWidget {
       key: ValueKey<String>('status-color-$index'),
       onTap: onTap,
       child: SizedBox(
-        width: 34,
+        width: slot,
         height: 48,
         child: Center(
           child: Container(
-            width: 28,
-            height: 28,
+            width: circle,
+            height: circle,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
