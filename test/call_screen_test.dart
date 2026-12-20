@@ -76,6 +76,8 @@ Widget _host(CallUiState state) {
       onHangUp: () {},
       onMute: () {},
       onSpeaker: () {},
+      onRetry: () {},
+      onOpenSettings: () {},
     ),
   );
 }
@@ -196,6 +198,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('ابعت رسالة صوتية بدلًا من كده'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsOneWidget);
+    expect(find.text('افتح الإعدادات'), findsOneWidget);
     await _shoot(tester, key, 'failed');
   });
 
