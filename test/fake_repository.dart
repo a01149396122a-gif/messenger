@@ -63,7 +63,6 @@ class FakeRepository implements ChatRepository {
 
   final Map<String, Map<String, dynamic>?> wallpapers = <String, Map<String, dynamic>?>{};
 
-  @override
   /// أعلام المحادثات في الاختبار (كتم/تثبيت/أرشفة).
   final Map<String, ChatFlags> flags = <String, ChatFlags>{};
 
