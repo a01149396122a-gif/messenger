@@ -9,6 +9,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/push_service.dart';
 import '../../theme/app_theme.dart';
+import '../../data/outbox.dart';
 import '../../theme/design_tokens.dart';
 import '../chat/chat_screen.dart';
 import '../profile/profile_screen.dart';
@@ -105,6 +106,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// بيفرّغ طابور الرسايل المستنية لكل المحادثات — بيتنادى مع فتح
+  /// القائمة، يعني أول ما التطبيق يفتح والنت رجع.
+  Future<void> _flushOutbox() async {
+    final pending = await Outbox.instance.all();
+    if (pending.isEmpty) return;
+    for (final item in pending) {
+      try {
+        await widget.repository.sendMessage(
+          chatId: item.chatId,
+          senderId: widget.me.id,
+          text: item.text,
+          clientMsgId: item.clientMsgId,
+          type: item.type,
+          metadata: item.metadata,
+          replyTo: item.replyTo,
+        );
+        await Outbox.instance.remove(item.clientMsgId);
+      } catch (_) {
+        break;
+      }
+    }
+    if (mounted) _load(silent: true);
+  }
+
   Future<void> _load({bool silent = false}) async {
     if (!silent && mounted) setState(() => _loading = true);
     try {
@@ -130,6 +155,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         if (bt == null) return -1;
         return bt.compareTo(at);
       });
+      unawaited(_flushOutbox());
       setState(() {
         _chats = chats;
         _flags = flags;

@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/media_service.dart';
 import '../../data/typing_service.dart';
+import '../../data/outbox.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
@@ -91,6 +93,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// كتم/تثبيت المحادثة دي.
   ChatFlags _flags = const ChatFlags();
+
+  /// رسايل المحادثة دي المستنية النت.
+  int _outboxCount = 0;
   String? _playingVoiceUrl;
 
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
@@ -108,6 +113,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     NotificationService.instance.setActiveChat(widget.chat.id);
     _boot();
     unawaited(_loadFlags());
+    unawaited(_flushOutbox());
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -166,6 +172,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listen();
+      unawaited(_flushOutbox());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       unawaited(_flushRead());
       _stopListening();
@@ -324,6 +331,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         .toList();
   }
 
+  /// بيحاول يبعت أي رسالة مستنية في المحادثة دي.
+  ///
+  /// بنقف عند أول فشل بدل ما نلف على الباقي: لو النت لسه قاطع، كل
+  /// محاولة هتاخد وقت من غير فايدة.
+  Future<void> _flushOutbox() async {
+    final pending = await Outbox.instance.forChat(widget.chat.id);
+    if (!mounted) return;
+    setState(() => _outboxCount = pending.length);
+    for (final item in pending) {
+      try {
+        final sent = await widget.repository.sendMessage(
+          chatId: item.chatId,
+          senderId: widget.me.id,
+          text: item.text,
+          clientMsgId: item.clientMsgId,
+          type: item.type,
+          metadata: item.metadata,
+          replyTo: item.replyTo,
+        );
+        await Outbox.instance.remove(item.clientMsgId);
+        if (!mounted) return;
+        if (sent != null) {
+          setState(() => _bySeq[sent.seq] = sent);
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _outboxCount = (await Outbox.instance.forChat(widget.chat.id)).length);
+  }
+
   Future<void> _loadFlags() async {
     try {
       final flags = await widget.repository.loadChatFlags();
@@ -466,6 +505,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (_scroll.hasClients) _scroll.jumpTo(0);
       }
     } catch (e) {
+      // خطأ من الداتابيز (صلاحيات، محادثة اتشالت) مش هيتحل بالاستنيا —
+      // بنسيبه للمستخدم يشوفه. أما النت فبيدخل الطابور ويتبعت لوحده.
+      if (e is! PostgrestException) {
+        await Outbox.instance.enqueue(OutboxItem(
+          clientMsgId: clientId,
+          chatId: widget.chat.id,
+          text: text,
+          createdAt: DateTime.now(),
+          replyTo: _replyingTo?.id,
+        ));
+        if (mounted) {
+          _pendingClientId = null;
+          _pendingText = null;
+          _input.clear();
+          setState(() {
+            _replyingTo = null;
+            _outboxCount = _outboxCount + 1;
+          });
+          _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
+        }
+        return;
+      }
       // نحتفظ بالـ id عشان إعادة المحاولة تبقى نفس الرسالة
       _pendingClientId = clientId;
       _pendingText = text;
@@ -1448,6 +1509,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _outboxBar() {
+    if (_outboxCount <= 0) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(
+        right: Tokens.s20,
+        left: Tokens.s20,
+        bottom: Tokens.s4,
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off, size: 14, color: Tokens.warning),
+          const SizedBox(width: Tokens.s6),
+          Expanded(
+            child: Text(
+              _outboxCount == 1
+                  ? 'رسالة مستنية النت'
+                  : '$_outboxCount رسايل مستنية النت',
+              style: Tokens.caption.copyWith(color: Tokens.warning),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _typingBar() {
     final names = _typingNames;
     if (names.isEmpty) return const SizedBox.shrink();
@@ -1682,6 +1769,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
           ),
           if (_replyingTo != null) _replyBar(),
+          _outboxBar(),
           _typingBar(),
           _composer(),
         ],
