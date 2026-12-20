@@ -55,7 +55,9 @@ class AuthService {
     );
     final account = await google.signIn();
     if (account == null) return null; // المستخدم قفل النافذة بنفسه
-    final idToken = account.authentication.idToken;
+    // في google_sign_in 6.x الحقل ده Future — لازم await
+    final auth = await account.authentication;
+    final idToken = auth.idToken;
     if (idToken == null || idToken.isEmpty) {
       throw const GoogleNoToken();
     }
