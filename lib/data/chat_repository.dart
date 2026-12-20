@@ -53,6 +53,19 @@ class MessageSearchHit {
       );
 }
 
+/// معاينة رسالة واحدة للإشعار: من غير ما نجيب المحادثة كلها.
+class MessagePreview {
+  const MessagePreview({
+    required this.chatId,
+    required this.senderName,
+    required this.preview,
+  });
+
+  final String chatId;
+  final String senderName;
+  final String preview;
+}
+
 /// بيترمي على الشاشة لما المستخدم يتشال من محادثة وهو فاتحها.
 class ChatAccessRevoked implements Exception {
   const ChatAccessRevoked();
@@ -227,7 +240,20 @@ abstract class ChatRepository {
   });
 
   /// بحث في كل المحادثات اللي أنا عضو فيها.
-  Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30});
+  Future<List<MessageSearchHit>> searchAllMessages(
+    String query, {
+    int limit = 30,
+    String? type,
+    String? senderId,
+    DateTime? from,
+    DateTime? to,
+  });
+
+  /// حذف مجموعة رسايل عندي أنا بس — نداء واحد بدل لفة نداءات.
+  Future<int> deleteMyMessages(List<String> messageIds);
+
+  /// معاينة رسالة واحدة (اسم المرسل + 140 حرف) — للإشعار في الخلفية.
+  Future<MessagePreview?> messagePreview(String messageId);
 
   /// الرسايل المثبتة في محادثة (الأحدث تثبيتًا الأول).
   Future<List<ChatMessage>> pinnedMessages(String chatId);

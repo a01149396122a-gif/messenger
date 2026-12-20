@@ -690,13 +690,26 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30}) async {
+  Future<List<MessageSearchHit>> searchAllMessages(
+    String query, {
+    int limit = 30,
+    String? type,
+    String? senderId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
     final trimmed = query.trim();
     if (trimmed.length < 2) return <MessageSearchHit>[];
     // الدالة الحية: تطبيع عربي + tsvector + trigram + حد 60 نداء في الدقيقة.
+    // لازم نداء بالاسم: النسخة القديمة ببارامترين اتشالت، والنداء بالترتيب
+    // بيروح لدالة تانية أو يفشل.
     final rows = await _db.rpc('search_messages', params: {
       'p_query': trimmed,
       'p_limit': limit,
+      'p_type': type,
+      'p_sender': senderId,
+      'p_from': from?.toUtc().toIso8601String(),
+      'p_to': to?.toUtc().toIso8601String(),
     });
     if (rows is! List) return <MessageSearchHit>[];
     return <MessageSearchHit>[
@@ -744,6 +757,29 @@ class SupabaseChatRepository implements ChatRepository {
         .delete()
         .eq('chat_id', chatId)
         .eq('message_id', messageId);
+  }
+
+  @override
+  Future<int> deleteMyMessages(List<String> messageIds) async {
+    if (messageIds.isEmpty) return 0;
+    final result = await _db.rpc('delete_my_messages', params: {
+      'p_message_ids': messageIds,
+    });
+    return (result as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<MessagePreview?> messagePreview(String messageId) async {
+    final row = await _db.rpc('message_preview', params: {
+      'p_message_id': messageId,
+    });
+    if (row is! Map) return null;
+    final map = Map<String, dynamic>.from(row);
+    return MessagePreview(
+      chatId: (map['chat_id'] as String?) ?? '',
+      senderName: (map['sender_name'] as String?) ?? '',
+      preview: (map['preview'] as String?) ?? '',
+    );
   }
 
   @override

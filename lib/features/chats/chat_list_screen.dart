@@ -55,6 +55,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Timer? _searchDebounce;
   String _hitsQuery = '';
 
+  /// فلاتر البحث: النوع والمدى الزمني. السيرفر بياخدها كبارامترات.
+  String? _hitsType;
+  int _hitsDays = 0;
+
   /// بحث في قايمة المحادثات — بالاسم أو بآخر رسالة.
   bool _searching = false;
   final TextEditingController _searchQuery = TextEditingController();
@@ -237,7 +241,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _hitsQuery = query;
     });
     try {
-      final hits = await widget.repository.searchAllMessages(query);
+      final hits = await widget.repository.searchAllMessages(
+        query,
+        type: _hitsType,
+        from: _hitsDays == 0
+            ? null
+            : DateTime.now().subtract(Duration(days: _hitsDays)),
+      );
       if (!mounted || _hitsQuery != query) return;
       setState(() {
         _hits = hits;
@@ -740,6 +750,49 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         child: Text(
           'رسايل فيها "${_hitsQuery}"',
           style: Tokens.label,
+        ),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+        child: Row(
+          children: <Widget>[
+            for (final entry in <String?, String>{
+              null: 'الكل',
+              'text': 'نص',
+              'image': 'صور',
+              'file': 'ملفات',
+              'voice': 'صوت',
+            }.entries)
+              Padding(
+                padding: const EdgeInsets.only(left: Tokens.s8),
+                child: ChoiceChip(
+                  label: Text(entry.value, style: Tokens.caption),
+                  selected: _hitsType == entry.key,
+                  onSelected: (_) {
+                    setState(() => _hitsType = entry.key);
+                    unawaited(_runSearch(_hitsQuery));
+                  },
+                ),
+              ),
+            for (final entry in <int, String>{
+              0: 'أي وقت',
+              1: 'اليوم',
+              7: 'أسبوع',
+              30: 'شهر',
+            }.entries)
+              Padding(
+                padding: const EdgeInsets.only(left: Tokens.s8),
+                child: ChoiceChip(
+                  label: Text(entry.value, style: Tokens.caption),
+                  selected: _hitsDays == entry.key,
+                  onSelected: (_) {
+                    setState(() => _hitsDays = entry.key);
+                    unawaited(_runSearch(_hitsQuery));
+                  },
+                ),
+              ),
+          ],
         ),
       ),
     ];

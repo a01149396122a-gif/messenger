@@ -293,7 +293,14 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
-  Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30}) async {
+  Future<List<MessageSearchHit>> searchAllMessages(
+    String query, {
+    int limit = 30,
+    String? type,
+    String? senderId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
     calls.add('searchAllMessages:$query');
     final q = query.trim().toLowerCase();
     if (q.length < 2) return <MessageSearchHit>[];
@@ -337,6 +344,34 @@ class FakeRepository implements ChatRepository {
   Future<void> unpinMessage({required String chatId, required String messageId}) async {
     calls.add('unpinMessage:$messageId');
     pinned[chatId]?.remove(messageId);
+  }
+
+  @override
+  Future<int> deleteMyMessages(List<String> messageIds) async {
+    calls.add('deleteMyMessages:${messageIds.length}');
+    var removed = 0;
+    for (final entry in _messages.entries) {
+      final before = entry.value.length;
+      entry.value.removeWhere((m) => messageIds.contains(m.id));
+      removed += before - entry.value.length;
+    }
+    return removed;
+  }
+
+  @override
+  Future<MessagePreview?> messagePreview(String messageId) async {
+    for (final entry in _messages.entries) {
+      for (final m in entry.value) {
+        if (m.id == messageId) {
+          return MessagePreview(
+            chatId: m.chatId,
+            senderName: 'مرسل',
+            preview: m.content,
+          );
+        }
+      }
+    }
+    return null;
   }
 
   @override
