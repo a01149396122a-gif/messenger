@@ -19,6 +19,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
 
 /// شاشة محادثة واحدة.
@@ -103,6 +104,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// اسم المجموعة بعد التعديل — عشان العنوان يتغير من غير ما نرجع للقائمة.
   String? _titleOverride;
+
+  /// مسار صورة المجموعة بعد التعديل، أو null لو مفيش.
+  String? _photoOverride;
+  bool _photoChanged = false;
 
   /// رسايل المحادثة دي المستنية النت.
   int _outboxCount = 0;
@@ -500,6 +505,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// صورة المجموعة: بتترفع على نفس الباكت ونفس المسار
+  /// chat-media/<chat_id>/<uid>/<file> اللي الصور بتترفع عليه،
+  /// والمسار بس هو اللي بيتحفظ على المحادثة.
+  Future<void> _changeGroupPhoto() async {
+    final picked = await MediaService.instance.pickImage();
+    if (picked == null || !mounted) return;
+    try {
+      final path = await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: picked,
+      );
+      await widget.repository.setChatPhoto(chatId: widget.chat.id, path: path);
+      if (!mounted) return;
+      setState(() {
+        _photoOverride = path;
+        _photoChanged = true;
+      });
+      _toast('اتغيرت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _chatMenu(String action) async {
     try {
       switch (action) {
@@ -522,6 +551,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           return;
         case 'leave':
           await _leaveGroup();
+          return;
+        case 'photo':
+          await _changeGroupPhoto();
           return;
       }
       await _loadFlags();
@@ -1934,6 +1966,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: const Icon(Icons.arrow_downward_rounded, size: 20),
             ),
       appBar: AppBar(
+        leading: widget.chat.isGroup
+            ? Padding(
+                padding: const EdgeInsets.all(8),
+                child: ChatPhotoAvatar(
+                  path: _photoChanged ? _photoOverride : widget.chat.photoUrl,
+                  radius: 18,
+                  fallback: const Icon(Icons.groups, color: Tokens.accentCyan, size: 20),
+                ),
+              )
+            : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1982,6 +2024,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 const PopupMenuItem<String>(
                   value: 'rename',
                   child: Text('اسم المجموعة'),
+                ),
+              if (widget.chat.isGroup && widget.chat.isAdmin)
+                const PopupMenuItem<String>(
+                  value: 'photo',
+                  child: Text('صورة المجموعة'),
                 ),
               if (widget.chat.isGroup && widget.chat.myRole != ChatRole.owner)
                 const PopupMenuItem<String>(

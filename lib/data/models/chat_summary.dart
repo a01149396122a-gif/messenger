@@ -69,6 +69,7 @@ class ChatSummary {
     this.lastSenderId,
     this.myLastReadSeq = 0,
     this.unreadCount = 0,
+    this.photoUrl,
   });
 
   final String id;
@@ -86,6 +87,9 @@ class ChatSummary {
 
   /// عدد غير المقروء — جاي محسوب من السيرفر (seq المحادثة ناقص آخر قراءة).
   final int unreadCount;
+
+  /// مسار صورة المجموعة جوه الباكت (مش لينك) — بيتحوّل للينك موقّع عند العرض.
+  final String? photoUrl;
 
   bool get isGroup => type == ChatType.group;
 
@@ -143,6 +147,7 @@ class ChatSummary {
       lastMessageAt: lastAt is String ? DateTime.tryParse(lastAt)?.toLocal() : null,
       myLastReadSeq: (map['my_last_read_seq'] as num?)?.toInt() ?? 0,
       unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,
+      photoUrl: map['photo_url'] as String?,
       lastSenderId: map['last_sender_id'] as String?,
     );
   }

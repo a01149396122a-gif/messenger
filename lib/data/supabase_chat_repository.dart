@@ -678,6 +678,12 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatPhoto({required String chatId, String? path}) async {
+    // RLS بتسمح للأدمن والمالك بس بتعديل صف المحادثة.
+    await _db.from('chats').update({'photo_url': path}).eq('id', chatId);
+  }
+
+  @override
   Future<void> leaveChat(String chatId) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw StateError('not signed in');

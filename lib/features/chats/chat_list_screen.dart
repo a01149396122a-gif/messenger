@@ -13,6 +13,7 @@ import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/outbox.dart';
 import '../../theme/design_tokens.dart';
+import '../chat/chat_photo_avatar.dart';
 import '../chat/chat_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -560,7 +561,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         horizontal: Tokens.s16,
         vertical: Tokens.s4,
       ),
-      leading: CircleAvatar(
+      leading: chat.isGroup && (chat.photoUrl ?? '').isNotEmpty
+          ? ChatPhotoAvatar(
+              path: chat.photoUrl,
+              radius: 26,
+              fallback: const Icon(Icons.groups, color: Tokens.accentCyan, size: 24),
+            )
+          : CircleAvatar(
         radius: 26,
         backgroundColor: chat.isGroup ? Tokens.surface3 : Tokens.accentCyanSoft,
         child: chat.isGroup

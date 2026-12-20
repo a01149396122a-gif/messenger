@@ -115,6 +115,9 @@ abstract class ChatRepository {
   /// خروج من المجموعة بنفسي.
   Future<void> leaveChat(String chatId);
 
+  /// صورة المجموعة: بتحفظ مسار الصورة على المحادثة (أدمن/مالك بس).
+  Future<void> setChatPhoto({required String chatId, String? path});
+
   /// بحث في نص رسايل محادثة واحدة.
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
