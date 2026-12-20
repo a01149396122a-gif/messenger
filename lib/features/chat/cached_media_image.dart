@@ -46,6 +46,20 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// على الويب مفيش قرص: بنجيب لينك موقّع ونعرض بـ Image.network.
   Future<String?>? _urlFuture;
 
+  /// عدد مرات إعادة المحاولة بلينك جديد بعد فشل التحميل. اللينك الموقّع
+  /// صلاحيته 900 ثانية، فلينك اتخزن في الصفحة بيموت والصورة تبقى مكسورة.
+  int _retries = 0;
+
+  /// فشل تحميل الصورة: بنطلب لينك جديد ونعيد المحاولة (مرتين بالكتير)
+  /// بدل ما نعرض أيقونة مكسورة.
+  void _retryWithFreshUrl() {
+    if (_retries >= 2 || !mounted) return;
+    _retries++;
+    setState(() {
+      _urlFuture = MediaService.instance.signedUrl(widget.path);
+    });
+  }
+
   void _load() {
     if (kIsWeb) {
       _urlFuture = MediaService.instance.signedUrl(widget.path);
@@ -104,7 +118,13 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
           width: widget.width,
           height: widget.height,
           fit: widget.fit,
-          errorBuilder: (context, error, stack) => _broken(),
+          // فشل تحميل (لينك مات/403): لينك جديد ومحاولة تانية.
+          errorBuilder: (context, error, stack) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _retryWithFreshUrl();
+            });
+            return _placeholder();
+          },
         );
         if (widget.onTap == null) return image;
         return GestureDetector(onTap: widget.onTap, child: image);
