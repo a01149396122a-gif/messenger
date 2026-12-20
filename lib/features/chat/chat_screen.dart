@@ -2257,35 +2257,104 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void _showAttachSheet() {
+    final t = context.tokens;
+    final texts = context.texts;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            t.spacing.xl,
+            t.spacing.md,
+            t.spacing.xl,
+            t.spacing.xxl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // مقبض السحب: 36×4 بلون borderStrong.
+              Container(
+                width: 36,
+                height: 4,
+                margin: EdgeInsets.only(bottom: t.spacing.lg),
+                decoration: BoxDecoration(
+                  color: t.borderStrong,
+                  borderRadius: BorderRadius.circular(t.radii.pill),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _attachOption(
+                    label: 'صورة',
+                    icon: Icons.image_outlined,
+                    color: const Color(0xFF6366F1),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _pickAndSend(image: true);
+                    },
+                  ),
+                  _attachOption(
+                    label: 'ملف',
+                    icon: Icons.attach_file,
+                    color: const Color(0xFF2563EB),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _pickAndSend(image: false);
+                    },
+                  ),
+                  _attachOption(
+                    label: 'ملصق',
+                    icon: Icons.emoji_emotions_outlined,
+                    color: const Color(0xFFD97706),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_openStickerPicker());
+                    },
+                  ),
+                ],
+              ),
+              SizedBox(height: t.spacing.sm),
+              Text(
+                'اختار اللي عايز تبعته',
+                style: texts.labelMedium,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// خيار واحد في شيت المرفقات: دايرة 56 + أيقونة + تسمية.
+  Widget _attachOption({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final t = context.tokens;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(t.radii.lg),
+      child: Padding(
+        padding: EdgeInsets.all(t.spacing.sm),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: const Text('صورة من المعرض'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: true);
-              },
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              child: Icon(icon, size: 24, color: Colors.white),
             ),
-            ListTile(
-              leading: const Icon(Icons.attach_file),
-              title: const Text('ملف'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: false);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.emoji_emotions_outlined),
-              title: const Text('ملصق'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_openStickerPicker());
-              },
+            SizedBox(height: t.spacing.sm),
+            Text(
+              label,
+              style: context.texts.labelMedium?.copyWith(
+                color: t.textPrimary,
+              ),
             ),
           ],
         ),
