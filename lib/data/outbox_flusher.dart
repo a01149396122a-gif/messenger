@@ -63,8 +63,9 @@ class OutboxFlusher {
           if (localPath != null) {
             final file = File(localPath);
             if (!await file.exists()) {
-              // الملف مش موجود (اتمسح من النظام): مفيش فايدة من المحاولة
-              await Outbox.instance.remove(item.clientMsgId);
+              // الملف مش موجود: بنعلّمه بدل ما نشيله. الشات هيقول للمستخدم
+              // إن الملف ضاع ويشيله هو بنفسه.
+              await Outbox.instance.markLostFile(item.clientMsgId);
               continue;
             }
             final name = (metadata?['name'] as String?) ?? 'ملف';

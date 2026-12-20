@@ -504,10 +504,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// بتحوّل عناصر الطابور اللي ملفها ضاع لرسايل فاشلة ظاهرة.
+  ///
+  /// العنصر بيفضل في الطابور لحد ما المستخدم يشيله بنفسه، لأن السقوط
+  /// الصامت معناه إنه فاكر إن الصورة اتبعتت وهي ضاعت.
+  Future<void> _showLostFiles() async {
+    final pending = await Outbox.instance.forChat(widget.chat.id);
+    if (!mounted) return;
+    final lost = pending.where((e) => e.lostFile).toList();
+    if (lost.isEmpty) return;
+    setState(() {
+      for (final item in lost) {
+        final id = 'lost-${item.clientMsgId}';
+        if (_outgoing.any((m) => m.id == id)) continue;
+        _outgoing.add(ChatMessage(
+          id: id,
+          chatId: widget.chat.id,
+          seq: _localSeq(),
+          senderId: widget.me.id,
+          content: 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
+          createdAt: item.createdAt,
+          clientMsgId: item.clientMsgId,
+          localStatus: MessageStatus.failed,
+        ));
+      }
+    });
+  }
+
   Future<void> _flushOutboxInner() async {
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
     setState(() => _outboxCount = pending.length);
+    await _showLostFiles();
     if (pending.isEmpty) return;
 
     await OutboxFlusher.flush(
@@ -1146,6 +1174,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _retryOutgoing(ChatMessage message) async {
     final clientId = message.clientMsgId;
     if (clientId == null) return;
+    if (message.id.startsWith('lost-')) {
+      // مفيش ملف نبعته: الدوس معناه "شيلها من قدامي".
+      unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
+      setState(() => _outgoing.removeWhere((m) => m.id == message.id));
+      return;
+    }
     setState(() => _markOutgoing(clientId, MessageStatus.sending));
     // الطابور على القرص ممكن يكون مش متاح — ده مش سبب يمنع إعادة
     // المحاولة، فبنشيله في الخلفية من غير ما نستناه.
@@ -2765,8 +2799,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final messages = _visible();
-    // الرسايل المؤقتة فوق الكل: المستخدم بيشوف رسالته في نفس اللحظة
-    final reversed = <ChatMessage>[..._outgoing, ...messages.reversed];
+    // الرسايل المؤقتة فوق الكل ومثبتة مكانها: ترتيبها بوقتها المحلي،
+    // مش بالـ seq المزيف. من غير كده رسالة مستنية كانت بتقفز فوق رسالة
+    // وصلت في نفس اللحظة، والمستخدم يشوف ترتيب مش حقيقي.
+    final pending = List<ChatMessage>.from(_outgoing)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final reversed = <ChatMessage>[...pending, ...messages.reversed];
     final title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
 
     return Scaffold(

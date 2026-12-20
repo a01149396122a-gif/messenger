@@ -34,15 +34,8 @@ class NotificationService with WidgetsBindingObserver {
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
-  final Map<String, RealtimeChannel> _channels = <String, RealtimeChannel>{};
-
   /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
   RealtimeChannel? _userChannel;
-
-  /// أقصى عدد قنوات محادثة. Supabase بتسمح بـ100 قناة للاتصال، وبعدها
-  /// الاشتراكات بتسكت من غير أي خطأ — فبنقف عند حد أقل بكتير بدل ما
-  /// نوصل للسقف الصامت. الباقي بيوصله إشعار FCM زي العادي.
-  static const int maxChatChannels = 40;
 
   /// بيتنادى لما المستخدم يدوس على إشعار محلي — بنوصّله لنفس مسار
   /// الدوس على إشعار FCM (يفتح المحادثة).
@@ -137,7 +130,7 @@ class NotificationService with WidgetsBindingObserver {
       _observing = true;
     }
 
-    final sameUser = _uid == uid && _channels.isNotEmpty;
+    final sameUser = _uid == uid && _userChannel != null;
     _uid = uid;
 
     await init();
@@ -190,27 +183,9 @@ class NotificationService with WidgetsBindingObserver {
       ..clear()
       ..addEntries(chats.map((chat) => MapEntry(chat.id, chat)));
 
-    final live = _chats.keys.toSet();
-    for (final id in _channels.keys.toList()) {
-      if (live.contains(id)) continue;
-      final channel = _channels.remove(id);
-      if (channel != null) unawaited(_removeChannel(channel));
-    }
-
-    // الأحدث أولًا: قنوات محدودة العدد بدل قناة لكل محادثة
-    final ordered = List<ChatSummary>.from(chats)
-      ..sort((a, b) {
-        final at = a.lastMessageAt;
-        final bt = b.lastMessageAt;
-        if (at == null && bt == null) return 0;
-        if (at == null) return 1;
-        if (bt == null) return -1;
-        return bt.compareTo(at);
-      });
-    for (final chat in ordered.take(maxChatChannels)) {
-      if (_channels.containsKey(chat.id)) continue;
-      _subscribe(chat.id);
-    }
+    // مفيش قناة لكل محادثة خلاص: السيرفر بقى بيبعت على `user:<uid>`،
+    // فقناة واحدة لكل مستخدم كفاية. ده كان أهم سبب لسقف الـ100 قناة
+    // الصامت في Supabase.
     _ensureUserChannel();
   }
 
@@ -241,14 +216,9 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   Future<void> _unsubscribeAll() async {
-    final channels = _channels.values.toList();
-    _channels.clear();
     final userChannel = _userChannel;
     _userChannel = null;
-    if (userChannel != null) channels.add(userChannel);
-    for (final channel in channels) {
-      await _removeChannel(channel);
-    }
+    if (userChannel != null) await _removeChannel(userChannel);
   }
 
   Future<void> _removeChannel(RealtimeChannel channel) async {
@@ -256,22 +226,6 @@ class NotificationService with WidgetsBindingObserver {
       await Supabase.instance.client.removeChannel(channel);
     } catch (_) {
       // القناة اتقفلت خلاص
-    }
-  }
-
-  void _subscribe(String chatId) {
-    try {
-      final channel = Supabase.instance.client.channel(
-        'chat:$chatId',
-        opts: const RealtimeChannelConfig(private: true),
-      );
-      channel.onBroadcast(
-        event: 'message_changed',
-        callback: (payload) => unawaited(_onSignal(chatId, payload)),
-      ).subscribe();
-      _channels[chatId] = channel;
-    } catch (_) {
-      // محادثة واحدة فشلت مش مشكلة — الباقي شغال
     }
   }
 

@@ -22,6 +22,7 @@ class OutboxItem {
     this.localPath,
     this.attempts = 0,
     this.nextAttemptAt,
+    this.lostFile = false,
   });
 
   /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
@@ -49,6 +50,12 @@ class OutboxItem {
   /// مش بنحاول قبل الوقت ده (باك أوف).
   final DateTime? nextAttemptAt;
 
+  /// الملف اللي كان في الطابور مش موجود على الجهاز.
+  ///
+  /// العنصر بيفضل في الطابور لحد ما المستخدم يشيله — السقوط الصامت معناه
+  /// إن المستخدم فاكر إن الصورة اتبعتت وهي ضاعت.
+  final bool lostFile;
+
   OutboxItem withAttempt({required int attempts, required DateTime nextAttemptAt}) =>
       OutboxItem(
         clientMsgId: clientMsgId,
@@ -63,6 +70,7 @@ class OutboxItem {
         localPath: localPath,
         attempts: attempts,
         nextAttemptAt: nextAttemptAt,
+        lostFile: lostFile,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -79,6 +87,7 @@ class OutboxItem {
         if (attempts > 0) 'attempts': attempts,
         if (nextAttemptAt != null)
           'next_attempt_at': nextAttemptAt!.toIso8601String(),
+        if (lostFile) 'lost_file': true,
       };
 
   static OutboxItem? fromJson(Map<String, dynamic> map) {
@@ -102,6 +111,7 @@ class OutboxItem {
       nextAttemptAt: map['next_attempt_at'] is String
           ? DateTime.tryParse(map['next_attempt_at'] as String)
           : null,
+      lostFile: map['lost_file'] == true,
     );
   }
 }
@@ -233,6 +243,30 @@ class Outbox {
         _items[index] = _items[index].withAttempt(
           attempts: attempts,
           nextAttemptAt: nextAttemptAt,
+        );
+        await _flushToDisk();
+      });
+
+  /// بيعلم العنصر إن ملفه ضاع — من غير ما يتشال.
+  Future<void> markLostFile(String clientMsgId) => _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return;
+        final item = _items[index];
+        _items[index] = OutboxItem(
+          clientMsgId: item.clientMsgId,
+          chatId: item.chatId,
+          text: item.text,
+          createdAt: item.createdAt,
+          type: item.type,
+          replyTo: item.replyTo,
+          metadata: item.metadata,
+          kind: item.kind,
+          messageId: item.messageId,
+          localPath: item.localPath,
+          attempts: item.attempts,
+          nextAttemptAt: item.nextAttemptAt,
+          lostFile: true,
         );
         await _flushToDisk();
       });
