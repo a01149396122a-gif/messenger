@@ -1,6 +1,6 @@
 name: supabase-keep-alive
 
-# يبعت طلب خفيف لقاعدة سوبابيز كل يوم عشان المشروع المجاني ميتقفلش بعد أسبوع خمول.
+# يبعت طلبين حقيقيين لقاعدة سوبابيز كل يوم عشان المشروع المجاني ميتقفلش بعد أسبوع خمول.
 # مفيش أسرار في الملف: الرابط والمفتاح العام بيتقروا من Repository secrets.
 on:
   schedule:
@@ -15,7 +15,7 @@ jobs:
     name: ping supabase
     runs-on: ubuntu-latest
     steps:
-      - name: REST + auth health
+      - name: auth health + one real query
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -25,12 +25,16 @@ jobs:
             echo "SUPABASE_URL / SUPABASE_ANON_KEY secrets are missing"
             exit 1
           fi
-          health=$(curl -sS -o /dev/null -w '%{http_code}' "$SUPABASE_URL/auth/v1/health")
+          health=$(curl -sS -o /dev/null -w '%{http_code}' \
+            "$SUPABASE_URL/auth/v1/health" -H "apikey: $SUPABASE_ANON_KEY")
           echo "auth health: $health"
-          rest=$(curl -sS -o /dev/null -w '%{http_code}' "$SUPABASE_URL/rest/v1/" -H "apikey: $SUPABASE_ANON_KEY")
-          echo "rest: $rest"
-          if [ "$health" != "200" ] || [ "$rest" != "200" ]; then
-            echo "keep-alive failed (auth=$health rest=$rest)"
+          db=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            "$SUPABASE_URL/rest/v1/rpc/username_available" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
+            -d '{"p_username":"keepalive_probe"}')
+          echo "db query: $db"
+          if [ "$health" != "200" ] || [ "$db" != "200" ]; then
+            echo "keep-alive failed (auth=$health db=$db)"
             exit 1
           fi
           echo "ok"
