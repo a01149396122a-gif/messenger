@@ -1,0 +1,123 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'chat_repository.dart';
+import 'media_service.dart';
+import 'outbox.dart';
+
+/// تفريغ طابور الإرسال — نص وصور وصوت وملفات.
+///
+/// قبل كده كان النص بس هو اللي بيتحفظ، والصورة اللي تفشل في نص الرفع كانت
+/// بتضيع. دلوقتي الملف بيتنقل لمكان دائم أول ما يدخل الطابور، والتفريغ
+/// بيرفعه ويبعته.
+///
+/// التراجع أسي (10 ثواني، 20، 40… لحد 10 دقايق) بدل جدول ثابت: الشبكة
+/// اللي رجعت بتشتغل بسرعة، والشبكة اللي واقعة مش محتاجة محاولة كل ثانية.
+class OutboxFlusher {
+  OutboxFlusher._();
+
+  static bool _running = false;
+
+  static Duration backoffFor(int attempts) {
+    final seconds = 10 * pow(2, min(attempts, 6)).toInt();
+    return Duration(seconds: min(seconds, 600));
+  }
+
+  /// [chatId] فاضي = كل المحادثات.
+  static Future<void> flush({
+    required ChatRepository repository,
+    required String uid,
+    String? chatId,
+  }) async {
+    if (_running) return;
+    _running = true;
+    try {
+      final items = chatId == null
+          ? await Outbox.instance.all()
+          : await Outbox.instance.forChat(chatId);
+      final now = DateTime.now();
+      for (final item in items) {
+        final next = item.nextAttemptAt;
+        if (next != null && next.isAfter(now)) continue;
+        try {
+          if (item.kind == 'edit') {
+            final id = item.messageId;
+            if (id == null) {
+              await Outbox.instance.remove(item.clientMsgId);
+              continue;
+            }
+            await repository.editMessage(
+              chatId: item.chatId,
+              messageId: id,
+              text: item.text,
+            );
+            await Outbox.instance.remove(item.clientMsgId);
+            continue;
+          }
+
+          var metadata = item.metadata;
+          final localPath = item.localPath;
+          if (localPath != null) {
+            final file = File(localPath);
+            if (!await file.exists()) {
+              // الملف مش موجود (اتمسح من النظام): مفيش فايدة من المحاولة
+              await Outbox.instance.remove(item.clientMsgId);
+              continue;
+            }
+            final name = (metadata?['name'] as String?) ?? 'ملف';
+            final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
+            final uploaded = await MediaService.instance.upload(
+              chatId: item.chatId,
+              uid: uid,
+              media: PickedMedia(
+                file: file,
+                name: name,
+                mime: mime,
+                size: (metadata?['size'] as num?)?.toInt() ?? await file.length(),
+                isImage: item.type == 'image',
+              ),
+            );
+            metadata = <String, dynamic>{...?metadata, 'path': uploaded};
+          }
+
+          await repository.sendMessage(
+            chatId: item.chatId,
+            senderId: uid,
+            text: item.text,
+            clientMsgId: item.clientMsgId,
+            type: item.type,
+            metadata: metadata,
+            replyTo: item.replyTo,
+          );
+          await Outbox.instance.remove(item.clientMsgId);
+          if (localPath != null) {
+            try {
+              await File(localPath).delete();
+            } catch (_) {
+              // اتبعت خلاص؛ فشل المسح مش مهم
+            }
+          }
+        } catch (e) {
+          final attempts = item.attempts + 1;
+          // خطأ داتابيز مش هيتحل بالاستنيا (رسالة اترفضت نهائي) — بنأجّله
+          // كتير بدل ما نلف عليه كل دقيقة.
+          final delay = e is PostgrestException
+              ? const Duration(hours: 1)
+              : backoffFor(attempts);
+          await Outbox.instance.postpone(
+            item.clientMsgId,
+            attempts: attempts,
+            nextAttemptAt: DateTime.now().add(delay),
+          );
+          // وقفة عند أول فشل: لو النت قاطع، الباقي هيفشل برضه
+          break;
+        }
+      }
+    } finally {
+      _running = false;
+    }
+  }
+}

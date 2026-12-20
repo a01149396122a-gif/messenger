@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,6 +17,7 @@ import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
+import '../../data/outbox_flusher.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
@@ -494,53 +496,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
     setState(() => _outboxCount = pending.length);
-    for (final item in pending) {
-      try {
-        if (item.kind == 'edit') {
-          final id = item.messageId;
-          if (id == null) {
-            await Outbox.instance.remove(item.clientMsgId);
-            continue;
-          }
-          await widget.repository.editMessage(
-            chatId: item.chatId,
-            messageId: id,
-            text: item.text,
-          );
-          await Outbox.instance.remove(item.clientMsgId);
-          continue;
-        }
-        final sent = await widget.repository.sendMessage(
-          chatId: item.chatId,
-          senderId: widget.me.id,
-          text: item.text,
-          clientMsgId: item.clientMsgId,
-          type: item.type,
-          metadata: item.metadata,
-          replyTo: item.replyTo,
-        );
-        await Outbox.instance.remove(item.clientMsgId);
-        if (!mounted) return;
+    if (pending.isEmpty) return;
+
+    await OutboxFlusher.flush(
+      repository: widget.repository,
+      uid: widget.me.id,
+      chatId: widget.chat.id,
+    );
+    // اللي اتبعت بقى رسالة عادية: بنجيب أحدث نسخة من السيرفر.
+    try {
+      final refreshed = await widget.repository.loadNewer(
+        chatId: widget.chat.id,
+        afterSeq: _latestSeq,
+        limit: 50,
+      );
+      if (mounted && refreshed.isNotEmpty) {
         setState(() {
-          _outgoing.removeWhere((m) => m.clientMsgId == item.clientMsgId);
-          if (sent != null) _bySeq[sent.seq] = sent;
+          for (final m in refreshed) {
+            _bySeq[m.seq] = m;
+          }
         });
-      } on PostgrestException catch (e) {
-        // التعديل على رسالة اتحذفت في الوقت ده مش هينجح أبدًا —
-        // بنشيله من الطابور ونقول السبب بدل ما يفضل يلف للأبد.
-        if (item.kind == 'edit') {
-          await Outbox.instance.remove(item.clientMsgId);
-          if (mounted) _toast(AuthService.arabicError(e));
-          continue;
-        }
-        break;
-      } catch (_) {
-        break;
       }
+    } catch (_) {
+      // مش حرج: الإشارة الحية هتجيبها
     }
     final remaining = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
-    setState(() => _outboxCount = remaining.length);
+    final acked = _bySeq.values.map((m) => m.clientMsgId).whereType<String>().toSet();
+    setState(() {
+      _outboxCount = remaining.length;
+      // اللي اتبعت فعلاً ووصل السيرفر: نشيل نسخته المؤقتة
+      _outgoing.removeWhere((m) => acked.contains(m.clientMsgId));
+    });
   }
 
   /// بحث في رسايل المحادثة. النتيجة اللي تدوس عليها بتفتح مكانها في الشات،
@@ -1998,6 +1985,56 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendMedia(media);
   }
 
+  /// بتحط ملف في الطابور بمكان دائم، عشان ما يضيعش لو التطبيق اتقفل.
+  Future<void> _queueMedia({
+    required File file,
+    required String name,
+    required String mime,
+    required int size,
+    required bool isImage,
+    required String text,
+    required String type,
+    String? replyTo,
+    Map<String, dynamic>? extra,
+  }) async {
+    final clientId = newClientMessageId();
+    String? stashed;
+    try {
+      final dir = Directory(
+        '${(await getApplicationSupportDirectory()).path}/outbox_media/${widget.me.id}',
+      );
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final safe = name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
+      final target = File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}_$safe');
+      await file.copy(target.path);
+      stashed = target.path;
+    } catch (_) {
+      if (mounted) _toast('مش قادر أحفظ الملف — جرّب تاني');
+      return;
+    }
+    await Outbox.instance.enqueue(OutboxItem(
+      clientMsgId: clientId,
+      chatId: widget.chat.id,
+      text: text,
+      createdAt: DateTime.now(),
+      type: type,
+      replyTo: replyTo,
+      metadata: <String, dynamic>{
+        'name': name,
+        'mime': mime,
+        'size': size,
+        ...?extra,
+      },
+      localPath: stashed,
+    ));
+    if (!mounted) return;
+    setState(() {
+      _outboxCount = _outboxCount + 1;
+      _replyingTo = null;
+    });
+    _toast('مفيش نت — الملف هيتبعت لوحده لما يرجع');
+  }
+
   Future<void> _sendMedia(PickedMedia media) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
@@ -2024,8 +2061,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _replyingTo = null;
         });
       }
-    } catch (_) {
-      if (mounted) _toast('مش قادر أرفع الملف — جرّب تاني');
+    } catch (e) {
+      if (!mounted) return;
+      if (_isOfflineError(e)) {
+        await _queueMedia(
+          file: media.file,
+          name: media.name,
+          mime: media.mime,
+          size: media.size,
+          isImage: media.isImage,
+          text: media.isImage ? 'صورة' : media.name,
+          type: media.isImage ? 'image' : 'file',
+          replyTo: replyTo,
+        );
+      } else {
+        _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
+      }
     } finally {
       if (mounted) setState(() => _sendingMedia = false);
     }
@@ -2356,9 +2407,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthService.arabicError(e))),
-      );
+      if (_isOfflineError(e)) {
+        await _queueMedia(
+          file: clip.file,
+          name: clip.name,
+          mime: 'audio/mp4',
+          size: clip.size,
+          isImage: false,
+          text: '',
+          type: 'voice',
+          replyTo: _replyingTo?.id,
+          extra: <String, dynamic>{'duration': clip.duration.inSeconds},
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sendingVoice = false);
     }

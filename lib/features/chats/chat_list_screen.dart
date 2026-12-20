@@ -14,6 +14,7 @@ import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
 import '../../data/outbox.dart';
+import '../../data/outbox_flusher.dart';
 import '../../theme/design_tokens.dart';
 import '../chat/chat_photo_avatar.dart';
 import 'starred_screen.dart';
@@ -55,6 +56,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   bool _busy = false;
   StreamSubscription<String>? _pushOpenSub;
   Timer? _refreshTimer;
+  int _flushTick = 0;
 
   @override
   void initState() {
@@ -153,7 +155,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 20),
-      (_) => _load(silent: true),
+      (_) {
+        _load(silent: true);
+        // كل تالت دورة (دقيقة) بنحاول نفرّغ الطابور كمان: الرسالة المستنية
+        // ما ينفعش تستنى المستخدم يفتح الشات بالظبط.
+        _flushTick++;
+        if (_flushTick % 3 == 0) unawaited(_flushOutbox());
+      },
     );
   }
 
@@ -176,27 +184,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
-  /// بيفرّغ طابور الرسايل المستنية لكل المحادثات — بيتنادى مع فتح
-  /// القائمة، يعني أول ما التطبيق يفتح والنت رجع.
+  /// بيفرّغ طابور الرسايل المستنية لكل المحادثات.
+  ///
+  /// بيتنادى مع فتح القايمة (أول ما التطبيق يفتح والنت رجع) وكل دقيقة
+  /// وهو شغال. قبل كده النص كان بيتبعت بس لو فتحت الشات، والصورة كانت
+  /// بتضيع خالص.
   Future<void> _flushOutbox() async {
     final pending = await Outbox.instance.all();
     if (pending.isEmpty) return;
-    for (final item in pending) {
-      try {
-        await widget.repository.sendMessage(
-          chatId: item.chatId,
-          senderId: widget.me.id,
-          text: item.text,
-          clientMsgId: item.clientMsgId,
-          type: item.type,
-          metadata: item.metadata,
-          replyTo: item.replyTo,
-        );
-        await Outbox.instance.remove(item.clientMsgId);
-      } catch (_) {
-        break;
-      }
-    }
+    await OutboxFlusher.flush(repository: widget.repository, uid: widget.me.id);
     if (mounted) _load(silent: true);
   }
 

@@ -19,6 +19,9 @@ class OutboxItem {
     this.metadata,
     this.kind = 'send',
     this.messageId,
+    this.localPath,
+    this.attempts = 0,
+    this.nextAttemptAt,
   });
 
   /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
@@ -34,6 +37,34 @@ class OutboxItem {
   /// للـ edit بس: الرسالة اللي بنعدّلها.
   final String? messageId;
 
+  /// مسار الملف على الجهاز (صور/فويس/ملفات مستنية النت).
+  ///
+  /// من غيره: صورة تفشل في نص الرفع كانت بتضيع خالص، لأن الملف المؤقت
+  /// بيتشال لما التطبيق يتقفل.
+  final String? localPath;
+
+  /// عدد المحاولات — بيه بنحسب التراجع الأسي.
+  final int attempts;
+
+  /// مش بنحاول قبل الوقت ده (باك أوف).
+  final DateTime? nextAttemptAt;
+
+  OutboxItem withAttempt({required int attempts, required DateTime nextAttemptAt}) =>
+      OutboxItem(
+        clientMsgId: clientMsgId,
+        chatId: chatId,
+        text: text,
+        createdAt: createdAt,
+        type: type,
+        replyTo: replyTo,
+        metadata: metadata,
+        kind: kind,
+        messageId: messageId,
+        localPath: localPath,
+        attempts: attempts,
+        nextAttemptAt: nextAttemptAt,
+      );
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'client_msg_id': clientMsgId,
         'chat_id': chatId,
@@ -44,6 +75,10 @@ class OutboxItem {
         if (replyTo != null) 'reply_to': replyTo,
         if (messageId != null) 'message_id': messageId,
         if (metadata != null) 'metadata': metadata,
+        if (localPath != null) 'local_path': localPath,
+        if (attempts > 0) 'attempts': attempts,
+        if (nextAttemptAt != null)
+          'next_attempt_at': nextAttemptAt!.toIso8601String(),
       };
 
   static OutboxItem? fromJson(Map<String, dynamic> map) {
@@ -61,6 +96,11 @@ class OutboxItem {
       messageId: map['message_id'] as String?,
       metadata: map['metadata'] is Map
           ? Map<String, dynamic>.from(map['metadata'] as Map)
+          : null,
+      localPath: map['local_path'] as String?,
+      attempts: (map['attempts'] as num?)?.toInt() ?? 0,
+      nextAttemptAt: map['next_attempt_at'] is String
+          ? DateTime.tryParse(map['next_attempt_at'] as String)
           : null,
     );
   }
@@ -178,6 +218,23 @@ class Outbox {
         final before = _items.length;
         _items.removeWhere((e) => e.clientMsgId == clientMsgId);
         if (_items.length != before) await _flushToDisk();
+      });
+
+  /// بيأجّل محاولة عنصر بعد فشل، مع تراجع أسي.
+  Future<void> postpone(
+    String clientMsgId, {
+    required int attempts,
+    required DateTime nextAttemptAt,
+  }) =>
+      _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return;
+        _items[index] = _items[index].withAttempt(
+          attempts: attempts,
+          nextAttemptAt: nextAttemptAt,
+        );
+        await _flushToDisk();
       });
 
   Future<List<OutboxItem>> all() async {

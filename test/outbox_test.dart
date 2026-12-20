@@ -1,0 +1,48 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:messenger/data/outbox.dart';
+import 'package:messenger/data/outbox_flusher.dart';
+
+void main() {
+  test('عنصر الطابور بيرجع زي ما هو بعد التخزين، ومعاه الملف والتراجع', () {
+    final item = OutboxItem(
+      clientMsgId: 'c1',
+      chatId: 'chat-1',
+      text: 'صورة',
+      createdAt: DateTime.parse('2026-12-20T10:00:00Z'),
+      type: 'image',
+      metadata: <String, dynamic>{'name': 'a.jpg', 'mime': 'image/jpeg', 'size': 12},
+      localPath: '/tmp/x/a.jpg',
+      attempts: 3,
+      nextAttemptAt: DateTime.parse('2026-12-20T10:05:00Z'),
+    );
+    final back = OutboxItem.fromJson(item.toJson())!;
+    expect(back.clientMsgId, 'c1');
+    expect(back.type, 'image');
+    expect(back.localPath, '/tmp/x/a.jpg');
+    expect(back.attempts, 3);
+    expect(back.nextAttemptAt, isNotNull);
+    expect(back.metadata?['name'], 'a.jpg');
+  });
+
+  test('التراجع الأسي بيكبر ومبيقفش عند حد', () {
+    expect(OutboxFlusher.backoffFor(0), const Duration(seconds: 10));
+    expect(OutboxFlusher.backoffFor(1), const Duration(seconds: 20));
+    expect(OutboxFlusher.backoffFor(2), const Duration(seconds: 40));
+    expect(OutboxFlusher.backoffFor(20), const Duration(seconds: 600));
+  });
+
+  test('محاولة فاشلة بتتسجل بالوقت الجديد', () {
+    final item = OutboxItem(
+      clientMsgId: 'c1',
+      chatId: 'chat-1',
+      text: 'hi',
+      createdAt: DateTime.now(),
+    );
+    final next = DateTime.now().add(const Duration(seconds: 40));
+    final updated = item.withAttempt(attempts: 2, nextAttemptAt: next);
+    expect(updated.attempts, 2);
+    expect(updated.nextAttemptAt, next);
+    expect(updated.clientMsgId, 'c1');
+  });
+}
