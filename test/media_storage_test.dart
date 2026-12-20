@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_service.dart';
 import 'package:messenger/data/media_storage.dart';
+import 'package:messenger/data/media_uploader.dart';
 
 /// تخزين وهمي: بيرجّع اللي اتحددله ويسجّل النداءات.
 class _FakeStorage implements MediaStorage {
@@ -20,6 +21,7 @@ class _FakeStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(int sent, int total)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
     calls.add('upload');
     return '$name/$chatId/$uid/${media.name}';

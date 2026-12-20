@@ -62,6 +62,7 @@ abstract class MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(int sent, int total)? onProgress,
+    UploadCancelToken? cancel,
   });
 
   /// لينك قراءة صالح 15 دقيقة، أو null لو مش قادر.
@@ -95,6 +96,7 @@ class SupabaseMediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(int sent, int total)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
     final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
     final path =
@@ -181,6 +183,7 @@ class B2MediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(int sent, int total)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
     final path = pathFor(chatId: chatId, uid: uid, name: media.name);
     final signed = await _uploadFunction(
@@ -214,6 +217,7 @@ class B2MediaStorage implements MediaStorage {
       bytes: bytes,
       file: bytes == null ? media.file : null,
       onProgress: onProgress,
+      cancel: cancel,
     );
     if (!receipt.ok) {
       _throwPutError(receipt.status, receipt.body, media.size);
@@ -363,12 +367,14 @@ class FallbackMediaStorage implements MediaStorage {
     required String uid,
     required PickedMedia media,
     void Function(int sent, int total)? onProgress,
+    UploadCancelToken? cancel,
   }) =>
       _primary.upload(
         chatId: chatId,
         uid: uid,
         media: media,
         onProgress: onProgress,
+        cancel: cancel,
       );
 
   @override

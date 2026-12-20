@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_storage.dart';
+import 'media_uploader.dart';
 import 'video_media.dart';
 
 /// نوع ملف مش مسموح في باكت chat-media.
@@ -404,6 +405,7 @@ class MediaService {
     required String uid,
     required PickedMedia media,
     void Function(int sent, int total)? onProgress,
+    UploadCancelToken? cancel,
   }) async {
     if (media.size > limitFor(mime: media.mime, isVideo: media.isVideo)) {
       throw MediaTooLarge(media.size);
@@ -415,6 +417,7 @@ class MediaService {
       uid: uid,
       media: media,
       onProgress: onProgress,
+      cancel: cancel,
     );
   }
 

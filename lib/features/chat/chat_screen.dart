@@ -22,9 +22,11 @@ import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
+import '../../data/media_uploader.dart';
 import '../../data/media_storage.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
+import '../../data/upload_session_store.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
@@ -210,6 +212,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   _PendingUpload? _pendingUpload;
   DateTime _lastUploadPaint = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// علم إلغاء الرفع الجاري: زر الإلغاء في الفقاعة بيقلبه، والرفع بيقف
+  /// عند أول قطعة تالية.
+  UploadCancelToken? _uploadCancel;
+
+  /// جلسة الرفع المحفوظة على الجهاز (لو التطبيق اتقفل في نص رفع).
+  final UploadSessionStore _uploadSessions = UploadSessionStore();
+
   /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 4 ثواني،
   /// عشان ما نغرقش القناة بإشارة مع كل حرف.
   static const Duration _typingThrottle = Duration(seconds: 3);
@@ -293,6 +302,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     });
     unawaited(_flushOutbox());
+    unawaited(_resumePendingUpload());
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
@@ -3042,6 +3052,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
       if (MediaService.isPermanentUploadError(e)) {
+        // فشل دائم: نفس الملف هيفشل بنفس الشكل، فمفيش معنى نكمّل جلسة
+        // محفوظة هتفضل ترجع تفشل مع كل فتح للمحادثة.
+        await _uploadSessions.clear(widget.chat.id);
         _toast(uploadFailureText(e, media: media));
         return;
       }
@@ -3256,6 +3269,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendSticker(picked, packId);
   }
 
+  /// لو فيه رفع ما خلصش (التطبيق اتقفل في النص أو النت قطع)، بنكمّله لما
+  /// المستخدم يرجع للمحادثة. الملف نفسه لسه على الجهاز، فالرفع بيبدأ من
+  /// الأول من غير ما نطلب منه يختار الملف تاني.
+  Future<void> _resumePendingUpload() async {
+    if (!widget.chat.canWrite) {
+      await _uploadSessions.clear(widget.chat.id);
+      return;
+    }
+    final session = await _uploadSessions.pending(widget.chat.id);
+    if (session == null || !mounted) return;
+    final file = File(session.path);
+    await _sendMedia(
+      PickedMedia(
+        file: file,
+        name: session.name,
+        mime: session.mime,
+        size: session.size,
+        isImage: session.isImage,
+      ),
+      caption: session.caption,
+    );
+  }
+
   Future<void> _sendMedia(PickedMedia media, {String caption = ''}) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
@@ -3263,16 +3299,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // كل 150ms أو مع كل 1% — أيهما أسبق — عشان الملف الكبير ما يعملش
     // مئات setState في الثانية.
     _lastUploadPaint = DateTime.fromMillisecondsSinceEpoch(0);
+    final cancel = UploadCancelToken();
+    _uploadCancel = cancel;
     setState(() {
       _sendingMedia = true;
       _pendingUpload =
           _PendingUpload(name: media.name, total: media.size, sent: 0);
     });
+    // الجلسة بتتحفظ قبل أول بايت: لو التطبيق اتقفل في النص، الملف وبياناته
+    // لسه معروفين وللمستخدم يقدر يكمّل من غير ما يختار الملف تاني.
+    final localFile = media.localFile;
+    if (localFile != null) {
+      unawaited(_uploadSessions.save(UploadSession(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        path: localFile.path,
+        name: media.name,
+        mime: media.mime,
+        size: media.size,
+        isImage: media.isImage,
+        caption: caption,
+        savedAt: DateTime.now(),
+      )));
+    }
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        cancel: cancel,
         onProgress: (sent, total) {
           if (!mounted) return;
           final current = _pendingUpload;
@@ -3312,8 +3367,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         });
         await _discardTempAfterSend(media.localFile);
       }
+      unawaited(_uploadSessions.clear(widget.chat.id));
     } catch (e) {
       if (!mounted) return;
+      if (e is UploadCancelled) {
+        // إلغاء المستخدم: مفيش رسالة خطأ ومفيش طابور. الجلسة بتتشال كمان
+        // عشان ما يترجعش يكمّل حاجة لغاها.
+        await _uploadSessions.clear(widget.chat.id);
+        return;
+      }
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
       if (MediaService.isPermanentUploadError(e)) {
         _toast(uploadFailureText(e, media: media));
@@ -3324,6 +3386,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _toast('النت قطع والملف مش محفوظ — جرّب تختار الملف تاني.');
           return;
         }
+        // الطابور بقى ماسك الملف، فجلسة الاستكمال بتتشال عشان ما يتعملش
+        // رفع تاني لنفس الملف مع كل فتح للمحادثة.
+        await _uploadSessions.clear(widget.chat.id);
         await _queueMedia(
           file: media.file,
           name: media.name,
@@ -3345,6 +3410,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _pendingUpload = null;
         });
       }
+      _uploadCancel = null;
     }
   }
 
@@ -4866,6 +4932,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             uploadedBytes: pending.sent,
                             totalBytes: pending.total,
                             timeLabel: AppTime.clock(DateTime.now()),
+                            onCancel: () {
+                              _uploadCancel?.cancel();
+                              setState(() {
+                                _pendingUpload = null;
+                                _sendingMedia = false;
+                              });
+                            },
                           ),
                         );
                       }
