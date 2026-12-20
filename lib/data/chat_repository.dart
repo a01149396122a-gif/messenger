@@ -18,6 +18,12 @@ abstract class ChatRepository {
   Future<bool> isUsernameFree(String username);
   /// تثبيت اسم المستخدم لأول مرة (الصف نفسه بيتعمل تلقائي عند التسجيل).
   Future<void> claimUsername({required String username, required String displayName});
+
+  /// بيستخدم كود دعوة للحساب الحالي. بيرجع true لو الحساب بقى مسموح.
+  Future<bool> redeemInvite(String code);
+
+  /// بيعمل كود دعوة جديد ويرجّع الكود.
+  Future<String> createInvite({int maxUses = 1, int expiresInDays = 14});
   Future<void> updateDisplayName(String uid, String displayName);
   Future<void> saveDeviceToken({required String userId, required String token});
 

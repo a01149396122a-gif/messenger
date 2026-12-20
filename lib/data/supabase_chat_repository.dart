@@ -48,6 +48,21 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<bool> redeemInvite(String code) async {
+    final result = await _db.rpc('redeem_invite', params: {'p_code': code.trim().toUpperCase()});
+    return result == true;
+  }
+
+  @override
+  Future<String> createInvite({int maxUses = 1, int expiresInDays = 14}) async {
+    final result = await _db.rpc('create_invite', params: {
+      'p_max_uses': maxUses,
+      'p_expires_in_days': expiresInDays,
+    });
+    return (result as String?) ?? '';
+  }
+
+  @override
   Future<void> claimUsername({
     required String username,
     required String displayName,

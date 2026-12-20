@@ -108,6 +108,13 @@ class AuthService {
     if (error is PostgrestException) {
       if (error.code == '23505') return 'الاسم ده محجوز، جرّب غيره.';
       if (error.code == '42501') return 'مش مسموح لك تعمل العملية دي.';
+      if (error.message.contains('invite_required')) {
+        return 'الحساب ده محتاج كود دعوة. اطلب كود من صاحبك واكتبه.';
+      }
+      if (error.message.contains('الكود مش موجود')) return 'الكود ده مش صح، اتأكد منه.';
+      if (error.message.contains('الكود ده ملغي')) return 'الكود ده ملغي.';
+      if (error.message.contains('انتهت مدته')) return 'الكود ده انتهت مدته، اطلب كود جديد.';
+      if (error.message.contains('استُخدم بالكامل')) return 'الكود ده اتستخدم قبل كده بالكامل.';
       if (error.message.contains('rate limit')) {
         return 'بتبعت بسرعة أكتر من المسموح، استنى دقيقة وجرب.';
       }

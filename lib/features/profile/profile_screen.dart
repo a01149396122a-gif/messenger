@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -59,6 +60,67 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() => _displayName = result);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الاسم اتغير')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthService.arabicError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// بيعمل كود دعوة ويعرضه مع زرار نسخ.
+  Future<void> _createInvite() async {
+    setState(() => _busy = true);
+    try {
+      final code = await widget.repository.createInvite();
+      if (!mounted) return;
+      if (code.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مش قادر أعمل كود دلوقتي، جرب تاني.')),
+        );
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('كود الدعوة'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                code,
+                textDirection: TextDirection.ltr,
+                style: Tokens.screenTitle.copyWith(letterSpacing: 4),
+              ),
+              const SizedBox(height: Tokens.s12),
+              Text(
+                'ابعت الكود ده لصاحبك. صالح 14 يوم ومرة واحدة.',
+                textAlign: TextAlign.center,
+                style: Tokens.caption,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: code));
+                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('الكود اتنسخ')),
+                );
+              },
+              child: const Text('انسخ'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('تمام'),
+            ),
+          ],
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -138,6 +200,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                  ),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  ListTile(
+                    leading: const Icon(Icons.card_giftcard_outlined, color: Tokens.accentCyan),
+                    title: const Text('اعمل كود دعوة'),
+                    subtitle: const Text('كود يدخل بيه صاحبك'),
+                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    onTap: _busy ? null : _createInvite,
                   ),
                 ],
               ),

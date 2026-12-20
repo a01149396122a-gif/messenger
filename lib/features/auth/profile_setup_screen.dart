@@ -27,6 +27,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _displayName = TextEditingController();
+  final _invite = TextEditingController();
 
   bool _busy = false;
   String? _error;
@@ -47,6 +48,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   void dispose() {
     _username.dispose();
     _displayName.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
@@ -59,6 +61,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     });
 
     try {
+      // البوابة الأول: من غير دعوة، claim_username هيرفض.
+      final code = _invite.text.trim().toUpperCase();
+      if (code.isNotEmpty) {
+        await widget.repository.redeemInvite(code);
+      }
       final name = _username.text.trim().toLowerCase();
       final free = await widget.repository.isUsernameFree(name);
       if (!free) {
@@ -115,6 +122,21 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     }
                     return null;
                   },
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _invite,
+                  textDirection: TextDirection.ltr,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'كود الدعوة',
+                    hintText: 'ABCD2345',
+                    helperText: 'لو حد بعتلك كود، اكتبه هنا. لو حسابك مفتوح بالفعل سيبه فاضي.',
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
