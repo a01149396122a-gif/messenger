@@ -99,6 +99,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// كتم/تثبيت المحادثة دي.
   ChatFlags _flags = const ChatFlags();
 
+  /// اسم المجموعة بعد التعديل — عشان العنوان يتغير من غير ما نرجع للقائمة.
+  String? _titleOverride;
+
   /// رسايل المحادثة دي المستنية النت.
   int _outboxCount = 0;
   String? _playingVoiceUrl;
@@ -402,6 +405,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// تغيير اسم المجموعة — للأدمن والمالك بس (القاعدة في الداتابيز).
+  Future<void> _renameGroup() async {
+    final current = _titleOverride ?? widget.chat.titleFor(widget.me.id);
+    final controller = TextEditingController(text: current);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('اسم المجموعة'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'الاسم'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty || name == current) return;
+
+    try {
+      await widget.repository.renameChat(chatId: widget.chat.id, title: name);
+      if (!mounted) return;
+      setState(() => _titleOverride = name);
+      _toast('اتغير');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _chatMenu(String action) async {
     try {
       switch (action) {
@@ -419,6 +460,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           await widget.repository.setChatMute(widget.chat.id, null);
         case 'pin':
           await widget.repository.setChatPin(widget.chat.id, !_flags.pinned);
+        case 'rename':
+          await _renameGroup();
+          return;
       }
       await _loadFlags();
       if (mounted) _toast('تم');
@@ -1725,7 +1769,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final messages = _visible();
     final reversed = messages.reversed.toList();
-    final title = widget.chat.titleFor(widget.me.id);
+    final title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
 
     return Scaffold(
       floatingActionButton: _atBottom
@@ -1784,6 +1828,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 value: 'pin',
                 child: Text(_flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
               ),
+              if (widget.chat.isGroup && widget.chat.isAdmin)
+                const PopupMenuItem<String>(
+                  value: 'rename',
+                  child: Text('اسم المجموعة'),
+                ),
             ],
           ),
         ],
