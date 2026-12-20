@@ -316,6 +316,29 @@ class FakeRepository implements ChatRepository {
     return out.take(limit).toList();
   }
 
+  final Map<String, List<String>> pinned = <String, List<String>>{};
+
+  @override
+  Future<List<ChatMessage>> pinnedMessages(String chatId) async {
+    final ids = pinned[chatId] ?? <String>[];
+    return <ChatMessage>[
+      for (final id in ids)
+        ...?_messages[chatId]?.where((m) => m.id == id),
+    ];
+  }
+
+  @override
+  Future<void> pinMessage({required String chatId, required String messageId}) async {
+    calls.add('pinMessage:$messageId');
+    (pinned[chatId] ??= <String>[]).insert(0, messageId);
+  }
+
+  @override
+  Future<void> unpinMessage({required String chatId, required String messageId}) async {
+    calls.add('unpinMessage:$messageId');
+    pinned[chatId]?.remove(messageId);
+  }
+
   @override
   Future<void> setMemberRole({
     required String chatId,

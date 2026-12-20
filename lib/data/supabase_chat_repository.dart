@@ -706,6 +706,47 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> pinnedMessages(String chatId) async {
+    final rows = await _db.rpc('my_pinned_messages', params: {'p_chat': chatId});
+    if (rows is! List) return <ChatMessage>[];
+    final out = <ChatMessage>[];
+    for (final row in rows) {
+      if (row is! Map) continue;
+      final map = Map<String, dynamic>.from(row);
+      out.add(ChatMessage(
+        id: (map['message_id'] ?? '') as String,
+        chatId: (map['chat_id'] ?? chatId) as String,
+        seq: (map['seq'] as num?)?.toInt() ?? 0,
+        senderId: (map['sender_id'] as String?) ?? '',
+        content: (map['content'] as String?) ?? '',
+        type: (map['type'] as String?) ?? 'text',
+        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
+            DateTime.now(),
+      ));
+    }
+    return out;
+  }
+
+  @override
+  Future<void> pinMessage({required String chatId, required String messageId}) async {
+    final me = _db.auth.currentUser?.id;
+    await _db.from('pinned_messages').insert(<String, dynamic>{
+      'chat_id': chatId,
+      'message_id': messageId,
+      'pinned_by': me,
+    });
+  }
+
+  @override
+  Future<void> unpinMessage({required String chatId, required String messageId}) async {
+    await _db
+        .from('pinned_messages')
+        .delete()
+        .eq('chat_id', chatId)
+        .eq('message_id', messageId);
+  }
+
+  @override
   Future<void> setMemberRole({
     required String chatId,
     required String uid,

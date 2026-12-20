@@ -120,6 +120,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// اللي أنا حاظرهم — بنستخدمه عشان ما نعرضش "بيكتب" من حد حاظره.
   final Set<String> _blockedIds = <String>{};
 
+  /// الرسايل المثبتة في المحادثة (الأحدث تثبيتًا الأول).
+  List<ChatMessage> _pinned = <ChatMessage>[];
+
   /// الرسايل الطويلة اللي المستخدم فتحها بـ"اقرأ المزيد".
   final Set<String> _expandedMessages = <String>{};
 
@@ -208,6 +211,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     unawaited(_restoreDraft());
     unawaited(_loadBlocked());
+    unawaited(_loadPinned());
     _boot();
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
@@ -901,6 +905,90 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _loadPinned() async {
+    try {
+      final pinned = await widget.repository.pinnedMessages(widget.chat.id);
+      if (!mounted) return;
+      setState(() => _pinned = pinned);
+    } catch (_) {
+      // patch_033 لسه ما اتطبقش: الشات شغال من غير مثبت
+    }
+  }
+
+  /// مين يقدر يثبت: أي عضو في الفردية، وأدمن/مالك في المجموعة.
+  bool get _canPin => !widget.chat.isGroup || widget.chat.isAdmin;
+
+  Future<void> _togglePin(ChatMessage message) async {
+    final already = _pinned.any((m) => m.id == message.id);
+    try {
+      if (already) {
+        await widget.repository.unpinMessage(
+          chatId: widget.chat.id,
+          messageId: message.id,
+        );
+      } else {
+        await widget.repository.pinMessage(
+          chatId: widget.chat.id,
+          messageId: message.id,
+        );
+      }
+      await _loadPinned();
+      if (mounted) _toast(already ? 'اتشال التثبيت' : 'اتثبتت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// شريط المثبت فوق الرسايل: العدد وأحدث رسالة، والدوس بيروح لها.
+  Widget _pinnedBar() {
+    if (_pinned.isEmpty) return const SizedBox.shrink();
+    final newest = _pinned.first;
+    final label = newest.isImage
+        ? 'صورة'
+        : newest.isFile
+            ? (newest.attachmentName ?? 'ملف')
+            : newest.isVoice
+                ? 'رسالة صوتية'
+                : newest.content;
+    return Material(
+      color: Tokens.surface2,
+      child: InkWell(
+        onTap: () => _jumpToSeq(seq: newest.seq, messageId: newest.id),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Tokens.s16,
+            vertical: Tokens.s8,
+          ),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: Tokens.borderSubtle),
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.push_pin_outlined, size: 16, color: Tokens.accentCyan),
+              const SizedBox(width: Tokens.s8),
+              Expanded(
+                child: Text(
+                  label.isEmpty ? 'رسالة مثبتة' : label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tokens.caption.copyWith(color: Tokens.textUnreadPreview),
+                ),
+              ),
+              if (_pinned.length > 1)
+                Text(
+                  '${_pinned.length} مثبتة',
+                  style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadBlocked() async {
     try {
       final ids = await widget.repository.myBlockedIds();
@@ -1401,6 +1489,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 setState(() => _replyingTo = message);
               },
             ),
+            if (!message.isDeleted && _canPin)
+              ListTile(
+                leading: Icon(
+                  _pinned.any((m) => m.id == message.id)
+                      ? Icons.push_pin
+                      : Icons.push_pin_outlined,
+                ),
+                title: Text(
+                  _pinned.any((m) => m.id == message.id)
+                      ? 'شيل التثبيت'
+                      : 'ثبّت الرسالة',
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_togglePin(message));
+                },
+              ),
             if (!message.isDeleted && message.content.trim().isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.copy_all_outlined),
@@ -2931,6 +3036,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 style: const TextStyle(fontSize: 12, color: Color(0xFF8B0000)),
               ),
             ),
+          _pinnedBar(),
           Expanded(
             child: reversed.isEmpty
                 ? Stack(

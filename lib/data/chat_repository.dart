@@ -229,6 +229,13 @@ abstract class ChatRepository {
   /// بحث في كل المحادثات اللي أنا عضو فيها.
   Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30});
 
+  /// الرسايل المثبتة في محادثة (الأحدث تثبيتًا الأول).
+  Future<List<ChatMessage>> pinnedMessages(String chatId);
+
+  /// تثبيت رسالة / إلغاء تثبيتها.
+  Future<void> pinMessage({required String chatId, required String messageId});
+  Future<void> unpinMessage({required String chatId, required String messageId});
+
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
 }
