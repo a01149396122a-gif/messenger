@@ -6,16 +6,19 @@ import '../config/oauth.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
 class AuthService {
-  AuthService({SupabaseClient? client}) : _client = client ?? Supabase.instance.client;
+  AuthService({SupabaseClient? client}) : _client = client;
 
-  final SupabaseClient _client;
+  /// بيتجاب عند أول استخدام مش عند الإنشاء، عشان بناء الشاشات في اختبار
+  /// أو قبل تهيئة Supabase ما يقعش.
+  SupabaseClient? _client;
+  SupabaseClient get _clientOrThrow => _client ??= Supabase.instance.client;
 
-  Stream<AuthState> get authStateChanges => _client.auth.onAuthStateChange;
+  Stream<AuthState> get authStateChanges => _clientOrThrow.auth.onAuthStateChange;
 
-  User? get currentUser => _client.auth.currentUser;
+  User? get currentUser => _clientOrThrow.auth.currentUser;
 
   Future<AuthResponse> signIn(String email, String password) =>
-      _client.auth.signInWithPassword(email: email.trim(), password: password);
+      _clientOrThrow.auth.signInWithPassword(email: email.trim(), password: password);
 
   Future<AuthResponse> signUp(
     String email,
@@ -23,7 +26,7 @@ class AuthService {
     String displayName,
     String username,
   ) =>
-      _client.auth.signUp(
+      _clientOrThrow.auth.signUp(
         email: email.trim(),
         password: password,
         data: {
@@ -38,7 +41,7 @@ class AuthService {
     } catch (_) {
       // مش مسجل بجوجل أصلاً — مش مشكلة
     }
-    await _client.auth.signOut();
+    await _clientOrThrow.auth.signOut();
   }
 
   /// الدخول بجوجل: بنجيب idToken من جوجل وبنسلّمه لـ Supabase.
@@ -61,7 +64,7 @@ class AuthService {
     if (idToken == null || idToken.isEmpty) {
       throw const GoogleNoToken();
     }
-    return _client.auth.signInWithIdToken(
+    return _clientOrThrow.auth.signInWithIdToken(
       provider: OAuthProvider.google,
       idToken: idToken,
     );

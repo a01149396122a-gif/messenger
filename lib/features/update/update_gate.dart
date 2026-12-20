@@ -15,9 +15,18 @@ import '../../theme/design_tokens.dart';
 /// النسخة دي مش مسموحة خلاص. غير كده بنعرض تنبيه يتقفل عادي، لأن
 /// قفل تطبيق شغال أسوأ من نسخة قديمة.
 class UpdateGate extends StatefulWidget {
-  const UpdateGate({super.key, required this.child});
+  const UpdateGate({
+    super.key,
+    required this.child,
+    this.configLoader,
+    this.buildLoader,
+  });
 
   final Widget child;
+
+  /// للتجربة: بنحقن قارئ الإعدادات ورقم النسخة بدل ما نروح للسيرفر.
+  final Future<AppConfig?> Function()? configLoader;
+  final Future<int> Function()? buildLoader;
 
   @override
   State<UpdateGate> createState() => _UpdateGateState();
@@ -37,20 +46,29 @@ class _UpdateGateState extends State<UpdateGate> {
     if (_checked) return;
     _checked = true;
 
-    final service = AppConfigService();
-    final config = await service.load();
-    if (config == null || !mounted) return;
+    try {
+      // بنعمل الخدمة بس لما نحتاجها فعلًا — إنشاؤها بيلمس Supabase،
+      // ولو الحقن موجود مش محتاجينها خالص.
+      final config = widget.configLoader != null
+          ? await widget.configLoader!()
+          : await AppConfigService().load();
+      if (config == null || !mounted) return;
 
-    final installed = await service.installedBuild();
-    if (!mounted) return;
+      final installed = widget.buildLoader != null
+          ? await widget.buildLoader!()
+          : await AppConfigService().installedBuild();
+      if (!mounted) return;
 
     if (config.blocks(installed)) {
       await _showUpdateDialog(config, blocking: true);
       return;
     }
-    if (config.outdated(installed) && !_promptShown) {
-      _promptShown = true;
-      await _showUpdateDialog(config, blocking: false);
+      if (config.outdated(installed) && !_promptShown) {
+        _promptShown = true;
+        await _showUpdateDialog(config, blocking: false);
+      }
+    } catch (_) {
+      // مفيش معلومات النسخة (بلجن مش متاح أو نت واقف) — منمنعش التطبيق
     }
   }
 

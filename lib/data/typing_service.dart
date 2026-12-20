@@ -16,9 +16,12 @@ class TypingEvent {
 /// البث بيتبعت على نفس الـ topic اللي الرسايل بتيجي عليه ('chat:<id>')
 /// بحدث اسمه typing. الصلاحية في الداتابيز بتسمح بالحدث ده بس للأعضاء.
 class TypingService {
-  TypingService({SupabaseClient? client}) : _db = client ?? Supabase.instance.client;
+  TypingService({SupabaseClient? client}) : _client = client;
 
-  final SupabaseClient _db;
+  /// العميل بيتجاب عند أول استخدام مش عند الإنشاء — عشان الشاشة تقدر
+  /// تتفتح في اختبار أو قبل تهيئة Supabase من غير ما تقع.
+  SupabaseClient? _client;
+  SupabaseClient get _db => _client ??= Supabase.instance.client;
   RealtimeChannel? _channel;
   StreamController<TypingEvent>? _controller;
   StreamController<int>? _receipts;
@@ -27,6 +30,13 @@ class TypingService {
   /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
   Stream<TypingEvent> watch(String chatId) {
     unawaited(dispose());
+    try {
+      _db; // لو Supabase مش متهيأ، بنرجع stream فاضي بدل ما نقع
+    } catch (_) {
+      final empty = StreamController<TypingEvent>.broadcast();
+      _controller = empty;
+      return empty.stream;
+    }
     _chatId = chatId;
     final controller = StreamController<TypingEvent>.broadcast();
     _controller = controller;
