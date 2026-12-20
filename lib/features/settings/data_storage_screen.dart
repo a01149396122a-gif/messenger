@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/app_settings.dart';
@@ -165,33 +166,46 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                 builder: (context, bytes, _) => SettingsTile(
                   icon: Icons.swap_vert,
                   title: 'استهلاك الشبكة',
-                  subtitle: 'ميديا نزلت على الجهاز ده',
-                  value: AppSettings.formatBytes(bytes),
+                  subtitle: kIsWeb
+                      ? 'المتصفح هو اللي بينزّل الميديا على الويب'
+                      : 'ميديا نزلت على الجهاز ده',
+                  // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
+                  // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
+                  value: kIsWeb
+                      ? 'بيتحسب على الموبايل'
+                      : AppSettings.formatBytes(bytes),
                   showChevron: false,
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(AppSettings.formatBytes(bytes)),
-                    TextButton(
-                      onPressed: bytes == 0
-                          ? null
-                          : () => AppSettings.instance.resetNetworkBytes(),
-                      child: const Text('تصفير'),
-                    )
-                  ]),
+                  trailing: kIsWeb
+                      ? null
+                      : Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text(AppSettings.formatBytes(bytes)),
+                          TextButton(
+                            onPressed: bytes == 0
+                                ? null
+                                : () => AppSettings.instance
+                                    .resetNetworkBytes(),
+                            child: const Text('تصفير'),
+                          )
+                        ]),
                 ),
               ),
               SettingsTile(
                 icon: Icons.sd_storage_outlined,
                 title: 'حجم الكاش',
-                subtitle: 'صور وفويس محفوظة على الجهاز',
-                value: AppSettings.formatBytes(_cacheBytes),
+                subtitle: kIsWeb
+                    ? 'المتصفح بيدير كاش الصور والفيديو بنفسه'
+                    : 'صور وفويس محفوظة على الجهاز',
+                value: kIsWeb ? 'يديره المتصفح' : AppSettings.formatBytes(_cacheBytes),
                 showChevron: false,
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(AppSettings.formatBytes(_cacheBytes)),
-                  TextButton(
-                    onPressed: _busy ? null : _clearCache,
-                    child: const Text('امسح'),
-                  )
-                ]),
+                trailing: kIsWeb
+                    ? null
+                    : Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(AppSettings.formatBytes(_cacheBytes)),
+                        TextButton(
+                          onPressed: _busy ? null : _clearCache,
+                          child: const Text('امسح'),
+                        )
+                      ]),
               ),
             ],
           ),

@@ -8,7 +8,7 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
-import '../permissions/permissions_screen.dart';
+import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
@@ -171,8 +171,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 compact: true,
                 icon: Icons.help_outline,
                 title: 'المساعدة',
-                subtitle: 'الأذونات وإعدادات الجهاز',
-                onTap: () => _open(const PermissionsScreen())),
+                subtitle: 'أسئلة شائعة والأذونات',
+                onTap: () => _open(const HelpScreen())),
             SettingsTile(
                 compact: true,
                 icon: Icons.language,
