@@ -4270,6 +4270,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ChatPhotoAvatar(
             path: path,
             radius: 20,
+            name: widget.chat.isGroup
+                ? widget.chat.titleFor(widget.me.id)
+                : widget.chat.nameOf(_otherUid ?? ''),
             fallback: Icon(
               widget.chat.isGroup ? Icons.groups : Icons.person,
               size: 22,

@@ -938,30 +938,27 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         horizontal: t.spacing.lg,
         vertical: t.spacing.md,
       ),
-      leading: chat.isGroup && (chat.photoUrl ?? '').isNotEmpty
-          ? ChatPhotoAvatar(
+      // نفس الأفاتار في كل مكان: صورة لو موجودة، وإلا أول حرفين بلون
+      // ثابت من الاسم (الجروبات اللي بلا صورة بتاخد لون اسمها برضه).
+      leading: title == deletedAccountLabel
+          ? CircleAvatar(
+              radius: 26,
+              backgroundColor: t.surfaceSubtle,
+              child: Icon(
+                Icons.person_off_outlined,
+                color: t.textSecondary,
+                size: 22,
+              ),
+            )
+          : ChatPhotoAvatar(
               path: chat.photoUrl,
               radius: 26,
-              fallback: Icon(Icons.groups, color: scheme.primary, size: 24),
-            )
-          : CircleAvatar(
-              radius: 26,
-              backgroundColor:
-                  chat.isGroup ? t.surfaceSubtle : scheme.primaryContainer,
-              child: chat.isGroup
-                  ? Icon(Icons.groups, color: scheme.primary, size: 24)
-                  : title == deletedAccountLabel
-                      ? Icon(
-                          Icons.person_off_outlined,
-                          color: t.textSecondary,
-                          size: 22,
-                        )
-                      : Text(
-                          title.isEmpty ? '?' : title.substring(0, 1),
-                          style: texts.titleLarge?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
+              name: title,
+              fallback: Icon(
+                chat.isGroup ? Icons.groups : Icons.person,
+                color: scheme.primary,
+                size: 24,
+              ),
             ),
       title: Row(
         children: [
