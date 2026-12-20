@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
@@ -57,11 +58,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
+    // المحادثة المفتوحة مش بنبعت إشعارات عنها
+    NotificationService.instance.setActiveChat(widget.chat.id);
     _boot();
   }
 
   @override
   void dispose() {
+    NotificationService.instance.setActiveChat(null);
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
     _readTimer?.cancel();

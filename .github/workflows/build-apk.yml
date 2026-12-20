@@ -50,6 +50,14 @@ jobs:
           EOF
           fi
 
+      - name: Ensure Android SDK 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
+          fi
+          ls "$SDK/platforms" || true
+
       - name: Dependencies
         run: flutter pub get
 

@@ -1,0 +1,99 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
+/// خدمة أمامية (foreground service) بتخلي التطبيق عايش في الخلفية.
+///
+/// ليه؟ قناة الـ realtime بتقفل لما أندرويد يقتل العملية. الخدمة دي بتخلي
+/// العملية عايشة، ومعاها إشعار ثابت منخفض الأهمية بيقوله إن التطبيق شغال.
+///
+/// المهمة نفسها فاضية: الشغل الحقيقي (الاستماع للرسايل) في الـ isolate
+/// الرئيسي، والخدمة بس بتحمي العملية من القتل.
+@pragma('vm:entry-point')
+void keepAliveStartCallback() {
+  FlutterForegroundTask.setTaskHandler(KeepAliveTaskHandler());
+}
+
+class KeepAliveTaskHandler extends TaskHandler {
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {}
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {}
+}
+
+class KeepAliveService {
+  KeepAliveService._();
+
+  static const int _serviceId = 4211;
+  static bool _initialized = false;
+  static bool _busy = false;
+
+  static void init() {
+    if (_initialized) return;
+    FlutterForegroundTask.init(
+      androidNotificationOptions: AndroidNotificationOptions(
+        channelId: 'messenger_background',
+        channelName: 'الرسائل في الخلفية',
+        channelDescription:
+            'إشعار ثابت بيبان وقت ما التطبيق شغال في الخلفية عشان الرسايل توصل.',
+        channelImportance: NotificationChannelImportance.LOW,
+        priority: NotificationPriority.LOW,
+        onlyAlertOnce: true,
+        enableVibration: false,
+        playSound: false,
+        showBadge: false,
+      ),
+      iosNotificationOptions: const IOSNotificationOptions(
+        showNotification: false,
+        playSound: false,
+      ),
+      foregroundTaskOptions: ForegroundTaskOptions(
+        eventAction: ForegroundTaskEventAction.nothing(),
+        autoRunOnBoot: false,
+        autoRunOnMyPackageReplaced: false,
+        allowWakeLock: true,
+        allowWifiLock: true,
+      ),
+    );
+    _initialized = true;
+  }
+
+  /// بيشغّل الخدمة. بيرجع true لو شغالة بعد النداء.
+  static Future<bool> start() async {
+    if (!Platform.isAndroid) return false;
+    if (_busy) return false;
+    _busy = true;
+    try {
+      init();
+      if (await FlutterForegroundTask.isRunningService) return true;
+      final result = await FlutterForegroundTask.startService(
+        serviceId: _serviceId,
+        notificationTitle: 'رسايل شغال',
+        notificationText: 'بيستقبل الرسايل الجديدة في الخلفية',
+        notificationInitialRoute: '/',
+        callback: keepAliveStartCallback,
+      );
+      return result is ServiceRequestSuccess;
+    } catch (_) {
+      return false;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  static Future<void> stop() async {
+    if (!Platform.isAndroid) return;
+    try {
+      if (await FlutterForegroundTask.isRunningService) {
+        await FlutterForegroundTask.stopService();
+      }
+    } catch (_) {
+      // مفيش خدمة شغالة — تمام
+    }
+  }
+}

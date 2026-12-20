@@ -6,6 +6,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
+import '../../data/notification_service.dart';
 import '../../data/push_service.dart';
 import '../../theme/app_theme.dart';
 import '../chat/chat_screen.dart';
@@ -44,6 +45,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
     _startPresence();
+    // مرة واحدة بس: شرح قصير واستثناء البطارية (ولو رفض بنكمل عادي)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(NotificationService.instance.maybeAskBatteryExemption(context));
+      }
+    });
   }
 
   @override

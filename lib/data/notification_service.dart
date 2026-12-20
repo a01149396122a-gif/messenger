@@ -1,0 +1,299 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'chat_repository.dart';
+import 'keep_alive_service.dart';
+import 'models/chat_summary.dart';
+import 'models/message.dart';
+
+/// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
+///
+/// الفكرة:
+/// 1) بنشترك في قناة الـ realtime بتاعة كل محادثة المستخدم عضو فيها.
+/// 2) لما إشارة رسالة جديدة توصل، بنقرأ الرسالة نفسها (RLS بتتحقق).
+/// 3) لو مش رسالة أنا كاتبها، ومش المحادثة المفتوحة على الشاشة، بنطلع
+///    إشعار محلي فيه اسم المرسل وأول الرسالة.
+/// 4) خدمة أمامية بتخلي التطبيق عايش في الخلفية عشان القنوات ما تقفلش.
+class NotificationService with WidgetsBindingObserver {
+  NotificationService._();
+
+  static final NotificationService instance = NotificationService._();
+
+  static const String _channelId = 'messages_channel';
+  static const String _channelName = 'الرسائل';
+  static const String _channelDescription = 'إشعارات الرسايل الجديدة';
+  static const String _batteryAskedKey = 'notif_battery_prompted_v1';
+  static const int _previewLimit = 90;
+  static const int _maxNotified = 400;
+
+  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
+  final Map<String, RealtimeChannel> _channels = <String, RealtimeChannel>{};
+  final Set<String> _notified = <String>{};
+
+  bool _pluginReady = false;
+  bool _observing = false;
+  String? _uid;
+  String? _activeChatId;
+  ChatRepository? _repository;
+  int _nextId = 2000;
+
+  /// المحادثة المفتوحة على الشاشة دلوقتي — مش بنبعت إشعار عنها.
+  void setActiveChat(String? chatId) {
+    _activeChatId = chatId;
+  }
+
+  Future<void> init() async {
+    if (_pluginReady) return;
+    try {
+      const settings = InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      );
+      await _plugin.initialize(settings: settings);
+      final android =
+          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) {
+        await android.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _channelId,
+            _channelName,
+            description: _channelDescription,
+            importance: Importance.high,
+          ),
+        );
+        // أندرويد 13+: الإذن لازم يتطلب من المستخدم مرة واحدة
+        await android.requestNotificationsPermission();
+      }
+      _pluginReady = true;
+    } catch (_) {
+      // من غير إشعارات التطبيق بيكمل شغله عادي
+    }
+  }
+
+  /// بيتنادى بعد ما المستخدم يسجّل دخوله ويبقى عنده بروفايل.
+  Future<void> start({required String uid, required ChatRepository repository}) async {
+    _repository = repository;
+    if (!_observing) {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+    }
+
+    final sameUser = _uid == uid && _channels.isNotEmpty;
+    _uid = uid;
+
+    await init();
+    if (!sameUser) {
+      await _unsubscribeAll();
+    }
+    await _refreshChats();
+  }
+
+  Future<void> stop() async {
+    _uid = null;
+    _repository = null;
+    _activeChatId = null;
+    _chats.clear();
+    _notified.clear();
+    await _unsubscribeAll();
+    await KeepAliveService.stop();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (_uid != null) {
+        unawaited(KeepAliveService.start());
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(KeepAliveService.stop());
+      if (_uid != null) {
+        unawaited(_refreshChats());
+      }
+    }
+  }
+
+  // ================= الاشتراك في المحادثات =================
+
+  Future<void> _refreshChats() async {
+    final repository = _repository;
+    final uid = _uid;
+    if (repository == null || uid == null) return;
+
+    List<ChatSummary> chats;
+    try {
+      chats = await repository.loadChats();
+    } catch (_) {
+      return;
+    }
+
+    _chats
+      ..clear()
+      ..addEntries(chats.map((chat) => MapEntry(chat.id, chat)));
+
+    final live = _chats.keys.toSet();
+    for (final id in _channels.keys.toList()) {
+      if (live.contains(id)) continue;
+      final channel = _channels.remove(id);
+      if (channel != null) unawaited(_removeChannel(channel));
+    }
+
+    for (final chat in chats) {
+      if (_channels.containsKey(chat.id)) continue;
+      _subscribe(chat.id);
+    }
+  }
+
+  Future<void> _unsubscribeAll() async {
+    final channels = _channels.values.toList();
+    _channels.clear();
+    for (final channel in channels) {
+      await _removeChannel(channel);
+    }
+  }
+
+  Future<void> _removeChannel(RealtimeChannel channel) async {
+    try {
+      await Supabase.instance.client.removeChannel(channel);
+    } catch (_) {
+      // القناة اتقفلت خلاص
+    }
+  }
+
+  void _subscribe(String chatId) {
+    try {
+      final channel = Supabase.instance.client.channel(
+        'chat:$chatId',
+        opts: const RealtimeChannelConfig(private: true),
+      );
+      channel.onBroadcast(
+        event: 'message_changed',
+        callback: (payload) => unawaited(_onSignal(chatId, payload)),
+      ).subscribe();
+      _channels[chatId] = channel;
+    } catch (_) {
+      // محادثة واحدة فشلت مش مشكلة — الباقي شغال
+    }
+  }
+
+  // ================= إشعار الرسالة =================
+
+  Future<void> _onSignal(String chatId, Map<String, dynamic> payload) async {
+    if (chatId == _activeChatId) return;
+
+    final inner = payload['payload'];
+    final data = inner is Map ? Map<String, dynamic>.from(inner) : payload;
+    final seq = (data['seq'] as num?)?.toInt();
+    if (seq == null || seq <= 0) return;
+
+    final uid = _uid;
+    if (uid == null) return;
+
+    ChatMessage message;
+    try {
+      final row = await Supabase.instance.client
+          .from('messages')
+          .select()
+          .eq('chat_id', chatId)
+          .eq('seq', seq)
+          .maybeSingle();
+      if (row == null) return;
+      message = ChatMessage.fromMap(row);
+    } catch (_) {
+      return;
+    }
+
+    if (message.senderId == uid) return;
+    if (message.isDeleted) return;
+    if (_notified.contains(message.id)) return;
+    // رسالة قديمة (تعويض بعد إعادة اتصال) مش بتستاهل تنبيه
+    if (DateTime.now().difference(message.createdAt).inMinutes > 10) return;
+
+    if (_notified.length > _maxNotified) _notified.clear();
+    _notified.add(message.id);
+
+    final chat = _chats[chatId];
+    final sender = chat?.nameOf(message.senderId) ?? 'رسالة جديدة';
+    final title = (chat != null && chat.isGroup) ? '${chat.titleFor(uid)} · $sender' : sender;
+
+    await _show(title: title, body: _preview(message.content));
+  }
+
+  String _preview(String text) {
+    final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isEmpty) return 'رسالة جديدة';
+    if (flat.length <= _previewLimit) return flat;
+    return '${flat.substring(0, _previewLimit)}…';
+  }
+
+  Future<void> _show({required String title, required String body}) async {
+    if (!_pluginReady) return;
+    try {
+      await _plugin.show(
+        id: _nextId++,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelId,
+            _channelName,
+            channelDescription: _channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            styleInformation: BigTextStyleInformation(''),
+          ),
+        ),
+      );
+    } catch (_) {
+      // الإشعار مش حرج
+    }
+  }
+
+  // ================= استثناء البطارية =================
+
+  /// بيسأل مرة واحدة بس: هل يسمح للنظام إنه يوقف التطبيق في الخلفية؟
+  /// لو رفض، بنكمل عادي — بس الإشعارات ممكن تتأخر.
+  Future<void> maybeAskBatteryExemption(BuildContext context) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_batteryAskedKey) == true) return;
+      if (!Platform.isAndroid) return;
+      if (await FlutterForegroundTask.isIgnoringBatteryOptimizations) return;
+      if (!context.mounted) return;
+      await prefs.setBool(_batteryAskedKey, true);
+      if (!context.mounted) return;
+
+      final allow = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('عشان الرسايل توصلك'),
+          content: const Text(
+            'أندرويد بيوقف التطبيقات في الخلفية، وساعتها الرسايل بتتأخر. '
+            'لو سمحت له يستثني التطبيق من توفير البطارية، الإشعارات هتوصل في وقتها.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('مش دلوقتي'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('سماح'),
+            ),
+          ],
+        ),
+      );
+
+      if (allow == true) {
+        await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+      }
+    } catch (_) {
+      // أي فشل هنا مش مهم — التطبيق شغال
+    }
+  }
+}

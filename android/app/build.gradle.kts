@@ -15,10 +15,13 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.abdullah.messenger"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 بيطلب compileSdk 37 على الأقل
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications بيعتمد على desugaring
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -69,6 +72,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 flutter {

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/auth_service.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
+import 'data/notification_service.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
@@ -65,6 +66,13 @@ class _AuthGateState extends State<AuthGate> {
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
+
+    // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
+    if (user == null) {
+      unawaited(NotificationService.instance.stop());
+    } else {
+      unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+    }
   }
 
   @override

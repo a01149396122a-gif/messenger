@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/notification_service.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
 
@@ -19,6 +20,9 @@ Future<void> main() async {
     // (نفس المفتاح القديم اللي اسمه anon key).
     publishableKey: SupabaseConfig.supabaseAnonKey,
   );
+
+  // إشعارات الرسايل: القناة والإذن (أندرويد 13+) قبل ما الواجهة تبدأ.
+  await NotificationService.instance.init();
 
   runApp(const MessengerApp());
 }
