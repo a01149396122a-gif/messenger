@@ -1,0 +1,102 @@
+import 'models/message.dart';
+
+/// حالة مزامنة محادثة واحدة.
+///
+/// الفكرة: المخزن (seq → رسالة) ومؤشرين مختلفين تمامًا:
+///
+/// - [cursor]: "آخر رسالة عندنا **بشكل متصل**". بيتقدّم بس على seq متتالية
+///   موجودة فعلًا في المخزن، عشان فجوة (إشارة وصلت لـ 5000 واحنا على 100)
+///   ما تتحوّلش لضياع دائم لـ 101..4999.
+/// - [revCursor]: أعلى revision شفناه. ده مؤشر التغييرات: التعديل والحذف
+///   بيزوّدوا revision من غير ما seq يتغيّر، فالسحب بيه بيجيب الجديد
+///   والمتعدّل والمحذوف في نفس الاستعلام.
+///
+/// الكلاس ده منطق صافي (مفيش Supabase ولا ودجت) عشان يتختبر لوحده —
+/// قبل كده كان الكود ده جوه closure في الريبو ومحدش كان بيقدر يختبره.
+class MessageSyncState {
+  MessageSyncState({int afterSeq = 0, this.capacity = 200})
+      : _cursor = afterSeq < 0 ? 0 : afterSeq;
+
+  /// أقصى عدد رسائل بنحتفظ بيهم في الذاكرة للمحادثة المفتوحة.
+  final int capacity;
+
+  final Map<int, ChatMessage> _buffer = <int, ChatMessage>{};
+  int _cursor;
+  int _revCursor = 0;
+
+  /// آخر seq متصل عندنا.
+  int get cursor => _cursor;
+
+  /// أعلى revision شفناه.
+  int get revCursor => _revCursor;
+
+  bool get isEmpty => _buffer.isEmpty;
+  int get length => _buffer.length;
+
+  /// أعلى seq في المخزن — مش المؤشر. الفرق بينهم هو اللي بيمنع الفجوات.
+  int get maxSeq =>
+      _buffer.isEmpty ? 0 : _buffer.keys.reduce((a, b) => a > b ? a : b);
+
+  /// الرسائل مرتبة بالـ seq (الترتيب اللي الشاشة بترسمه).
+  List<ChatMessage> get ordered {
+    final list = _buffer.values.toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    return list;
+  }
+
+  ChatMessage? at(int seq) => _buffer[seq];
+
+  /// بيحط/يستبدل رسالة **من غير** ما يحرّك مؤشر الاتصال.
+  /// بيتستخدم في إعادة قراءة آخر الرسايل (تعديل أو حذف حصل واحنا بعيد).
+  void upsert(ChatMessage message) => _put(message);
+
+  /// الصفحة الأولى (آخر [limit] رسالة). متصلة ببعضها، فالمؤشر يروح لآخرها.
+  void seedInitial(List<ChatMessage> rows) {
+    for (final message in rows) {
+      _put(message);
+    }
+    _cursor = maxSeq;
+  }
+
+  /// صفحة تغييرات (كل اللي revision بتاعه أكبر من [revCursor]).
+  ///
+  /// بتحرّك المؤشر لو وصلت رسالة أبعد من المعروف، لأن السحب ده أصلاً
+  /// معناه "كل اللي فاتني" — مش إشارة فردية ممكن تكون سبقت غيرها.
+  void applyChanges(List<ChatMessage> rows) {
+    for (final message in rows) {
+      _put(message);
+      if (message.seq > _cursor) _cursor = message.seq;
+    }
+  }
+
+  /// رسالة واحدة اتجابت بالسؤال عنها (سدّ فجوة). المؤشر بيتقدّم
+  /// لو الفجوة بقت متصلة، وإلا بيفضل مكانه لحد ما اللي قبلها يوصل.
+  void applySingle(ChatMessage message) {
+    _put(message);
+    advanceCursor();
+  }
+
+  /// بيقدّم المؤشر خطوة خطوة على الرسائل المتصلة اللي عندنا.
+  void advanceCursor() {
+    while (_buffer.containsKey(_cursor + 1)) {
+      _cursor++;
+    }
+  }
+
+  /// بيسيب أحدث [capacity] رسالة وبيرمي الأقدم.
+  void trim() {
+    if (_buffer.length <= capacity) return;
+    final keys = _buffer.keys.toList()..sort();
+    final drop = keys.length - capacity;
+    for (var i = 0; i < drop; i++) {
+      _buffer.remove(keys[i]);
+    }
+  }
+
+  void _put(ChatMessage message) {
+    _buffer[message.seq] = message;
+    if (message.revision > _revCursor) {
+      _revCursor = message.revision;
+    }
+  }
+}

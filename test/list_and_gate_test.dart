@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_config_service.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/features/update/update_gate.dart';

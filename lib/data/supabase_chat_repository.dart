@@ -6,6 +6,7 @@ import 'chat_repository.dart';
 import 'models/app_user.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
+import 'message_sync_state.dart';
 import 'models/message.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -252,44 +253,19 @@ class SupabaseChatRepository implements ChatRepository {
   }) {
     late final StreamController<List<ChatMessage>> controller;
     RealtimeChannel? channel;
-    final buffer = <int, ChatMessage>{};
+
+    // المخزن والمؤشرين بقوا في كلاس لوحده (message_sync_state.dart) عشان
+    // منطق الفجوات والمزامنة يبقى قابل للاختبار من غير سيرفر ولا سوكيت.
+    final state = MessageSyncState(afterSeq: afterSeq, capacity: _maxBuffered);
+
     var catching = false;
     var rerun = false;
-
-    // مؤشر "آخر رسالة عندنا بشكل متصل" — مش أعلى رقم في المخزن.
-    //
-    // الفرق مهم: لو إشارة وصلت لرسالة بعيدة (5000) واحنا لسه على 100،
-    // fetchSeq بتخزن 5000 في المخزن. لو استخدمنا "أعلى رقم" كمؤشر،
-    // هنقفز من 100 لـ 5000 ونسيب 101..4999 ضايعة للأبد.
-    var cursor = afterSeq;
-
-    // مؤشر المزامنة: أعلى revision شفناه في المحادثة دي.
-    var revCursor = 0;
     Timer? signalDebounce;
 
-    int maxSeq() => buffer.isEmpty ? 0 : buffer.keys.reduce((a, b) => a > b ? a : b);
-
-    /// بيمشي المؤشر خطوة خطوة على الرسايل المتصلة اللي عندنا.
-    void advanceCursor() {
-      while (buffer.containsKey(cursor + 1)) {
-        cursor++;
-      }
-    }
-
-    void trim() {
-      if (buffer.length <= _maxBuffered) return;
-      final keys = buffer.keys.toList()..sort();
-      final drop = keys.length - _maxBuffered;
-      for (var i = 0; i < drop; i++) {
-        buffer.remove(keys[i]);
-      }
-    }
-
     void push() {
-      trim();
+      state.trim();
       if (controller.isClosed) return;
-      final list = buffer.values.toList()..sort((x, y) => x.seq.compareTo(y.seq));
-      controller.add(list);
+      controller.add(state.ordered);
     }
 
     /// يجيب اللي فات: أول مرة (آخر [limit] أو اللي بعد [afterSeq])، وبعد كل
@@ -303,20 +279,14 @@ class SupabaseChatRepository implements ChatRepository {
       }
       catching = true;
       try {
-        if (buffer.isEmpty && afterSeq <= 0) {
+        if (state.isEmpty && afterSeq <= 0) {
           final rows = await _db
               .from('messages')
               .select()
               .eq('chat_id', chatId)
               .order('seq', ascending: false)
               .limit(limit);
-          for (final row in rows) {
-            final m = ChatMessage.fromMap(row);
-            buffer[m.seq] = m;
-            if (m.revision > revCursor) revCursor = m.revision;
-          }
-          // آخر [limit] رسالة متصلة ببعضها، فالمؤشر يروح لآخرها.
-          cursor = maxSeq();
+          state.seedInitial(rows.map(ChatMessage.fromMap).toList());
         } else {
           // كل اللي revision بتاعه أكبر من مؤشرنا: الجديد والمتعدّل
           // والمحذوف في نفس الاستعلام.
@@ -325,16 +295,11 @@ class SupabaseChatRepository implements ChatRepository {
                 .from('messages')
                 .select()
                 .eq('chat_id', chatId)
-                .gt('revision', revCursor)
+                .gt('revision', state.revCursor)
                 .order('revision', ascending: true)
                 .limit(200);
             if (rows.isEmpty) break;
-            for (final row in rows) {
-              final m = ChatMessage.fromMap(row);
-              buffer[m.seq] = m;
-              if (m.revision > revCursor) revCursor = m.revision;
-              if (m.seq > cursor) cursor = m.seq;
-            }
+            state.applyChanges(rows.map(ChatMessage.fromMap).toList());
             if (rows.length < 200) break;
           }
         }
@@ -374,9 +339,9 @@ class SupabaseChatRepository implements ChatRepository {
         var changed = false;
         for (final row in rows) {
           final m = ChatMessage.fromMap(row);
-          final old = buffer[m.seq];
+          final old = state.at(m.seq);
           if (old == null || old.content != m.content || old.isDeleted != m.isDeleted) {
-            buffer[m.seq] = m;
+            state.upsert(m);
             changed = true;
           }
         }
@@ -395,9 +360,7 @@ class SupabaseChatRepository implements ChatRepository {
             .eq('seq', seq)
             .maybeSingle();
         if (row == null) return;
-        final m = ChatMessage.fromMap(row);
-        buffer[m.seq] = m;
-        advanceCursor();
+        state.applySingle(ChatMessage.fromMap(row));
         push();
       } on PostgrestException catch (e, st) {
         // 42501 هنا مش "الرسالة مش موجودة" — معناها الصلاحيات رفضت،

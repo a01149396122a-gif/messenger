@@ -11,6 +11,7 @@ import 'chat_repository.dart';
 import 'keep_alive_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
+import 'notified_log.dart';
 
 /// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
 ///
@@ -30,12 +31,10 @@ class NotificationService with WidgetsBindingObserver {
   static const String _channelDescription = 'إشعارات الرسايل الجديدة';
   static const String _batteryAskedKey = 'notif_battery_prompted_v1';
   static const int _previewLimit = 90;
-  static const int _maxNotified = 400;
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
   final Map<String, RealtimeChannel> _channels = <String, RealtimeChannel>{};
-  final Set<String> _notified = <String>{};
 
   bool _pluginReady = false;
   bool _observing = false;
@@ -106,7 +105,7 @@ class NotificationService with WidgetsBindingObserver {
     _repository = null;
     _activeChatId = null;
     _chats.clear();
-    _notified.clear();
+    unawaited(NotifiedLog.instance.clear());
     await _unsubscribeAll();
     await KeepAliveService.stop();
   }
@@ -218,18 +217,20 @@ class NotificationService with WidgetsBindingObserver {
 
     if (message.senderId == uid) return;
     if (message.isDeleted) return;
-    if (_notified.contains(message.id)) return;
     // رسالة قديمة (تعويض بعد إعادة اتصال) مش بتستاهل تنبيه
     if (DateTime.now().difference(message.createdAt).inMinutes > 10) return;
 
-    if (_notified.length > _maxNotified) _notified.clear();
-    _notified.add(message.id);
+    // مفتاح مشترك مع مسار FCM: اللي بياخده الأول هو اللي بيعرض.
+    final key = NotifiedLog.keyFor(chatId: chatId, seq: seq);
+    if (!await NotifiedLog.instance.claim(key)) return;
 
     final chat = _chats[chatId];
     final sender = chat?.nameOf(message.senderId) ?? 'رسالة جديدة';
     final title = (chat != null && chat.isGroup) ? '${chat.titleFor(uid)} · $sender' : sender;
 
-    await _show(title: title, body: _preview(message.content));
+    final shown = await _show(title: title, body: _preview(message.content));
+    // لو العرض نفسه فشل، بنرجّع المفتاح عشان مسار تاني يقدر يعرض.
+    if (!shown) await NotifiedLog.instance.release(key);
   }
 
   String _preview(String text) {
@@ -239,8 +240,8 @@ class NotificationService with WidgetsBindingObserver {
     return '${flat.substring(0, _previewLimit)}…';
   }
 
-  Future<void> _show({required String title, required String body}) async {
-    if (!_pluginReady) return;
+  Future<bool> _show({required String title, required String body}) async {
+    if (!_pluginReady) return false;
     try {
       await _plugin.show(
         id: _nextId++,
@@ -257,9 +258,37 @@ class NotificationService with WidgetsBindingObserver {
           ),
         ),
       );
+      return true;
     } catch (_) {
       // الإشعار مش حرج
+      return false;
     }
+  }
+
+  /// إشعار جاي من FCM والتطبيق شغال (مش مقفول).
+  ///
+  /// النظام مش بيعرض إشعار FCM والتطبيق في المقدمة، فبنعرضه إحنا — بس بعد
+  /// نفس الـ claim المشترك مع مسار الريل تايم. بنستنى ثانية صغيرة الأول
+  /// عشان مسار الريل تايم (اللي معاه اسم المرسل والنص) يكسب لو شغال؛
+  /// ولو السوكيت واقع، إحنا اللي بنعرض. النتيجة في الحالتين: إشعار واحد.
+  Future<void> onPushWhileAlive({
+    required String chatId,
+    required int seq,
+  }) async {
+    if (chatId == _activeChatId) return;
+    if (_mutedChats.contains(chatId)) return;
+    final uid = _uid;
+    if (uid == null) return;
+
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (chatId == _activeChatId) return;
+
+    final key = NotifiedLog.keyFor(chatId: chatId, seq: seq);
+    if (!await NotifiedLog.instance.claim(key)) return;
+
+    final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
+    final shown = await _show(title: title, body: 'رسالة جديدة');
+    if (!shown) await NotifiedLog.instance.release(key);
   }
 
   // ================= استثناء البطارية =================

@@ -5,6 +5,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../firebase_options.dart';
 import 'chat_repository.dart';
+import 'notification_service.dart';
+import 'notified_log.dart';
 
 /// تسجيل توكن الإشعارات.
 ///
@@ -27,8 +29,29 @@ class PushService {
   void _handleOpen(RemoteMessage message) {
     final id = message.data['chat_id'];
     if (id is String && id.isNotEmpty && !_opens.isClosed) {
+      // الدوس على الإشعار معناه إن المستخدم شاف الرسالة دي — بنحجز
+      // المفتاح عشان ما يظهرش إشعار تاني ليها من المسار التاني.
+      final seq = int.tryParse('${message.data['seq']}');
+      if (seq != null) {
+        unawaited(NotifiedLog.instance.claim(
+          NotifiedLog.keyFor(chatId: id, seq: seq),
+        ));
+      }
       _opens.add(id);
     }
+  }
+
+  /// إشعار وصل والتطبيق شغال. النظام مش بيعرضه بنفسه في الحالة دي،
+  /// فبنمرّره لخدمة الإشعارات وهي اللي تقرر تعرض ولا لأ (بعد claim
+  /// مشترك مع مسار الريل تايم، عشان ما نعملش إشعارين لرسالة واحدة).
+  void _handleForeground(RemoteMessage message) {
+    final chatId = message.data['chat_id'];
+    final seq = int.tryParse('${message.data['seq']}');
+    if (chatId is! String || chatId.isEmpty || seq == null) return;
+    unawaited(NotificationService.instance.onPushWhileAlive(
+      chatId: chatId,
+      seq: seq,
+    ));
   }
 
   Future<void> start(String userId, ChatRepository repository) async {
@@ -59,6 +82,10 @@ class PushService {
 
       // الدوس على الإشعار والتطبيق في الخلفية
       FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen);
+
+      // إشعار وصل والتطبيق في المقدمة: النظام بيسكت، فإحنا بنعرض
+      // (أو بنسكت لو الريل تايم سبق وعرض).
+      FirebaseMessaging.onMessage.listen(_handleForeground);
 
       // والتطبيق مقفول خالص: الرسالة بتوصل هنا مرة واحدة عند الفتح
       final initial = await messaging.getInitialMessage();

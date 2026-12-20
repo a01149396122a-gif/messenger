@@ -7,6 +7,7 @@ import 'data/auth_service.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/notification_service.dart';
+import 'data/presence_service.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
@@ -71,16 +72,23 @@ class _AuthGateState extends State<AuthGate> {
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
+    //
+    // نبضة الحضور كمان: مالك واحد بس (PresenceService) بيقول للسيرفر
+    // "أنا هنا" كل 20 ثانية، في المقدمة وفي الخلفية، عشان السيرفر ما يبعتش
+    // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
       unawaited(NotificationService.instance.stop());
+      PresenceService.instance.stop();
     } else {
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      PresenceService.instance.start(() => _repository.touchLastSeen());
     }
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    PresenceService.instance.stop();
     super.dispose();
   }
 

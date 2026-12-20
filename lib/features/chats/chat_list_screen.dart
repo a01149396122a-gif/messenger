@@ -46,7 +46,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   bool _busy = false;
   StreamSubscription<String>? _pushOpenSub;
   Timer? _refreshTimer;
-  Timer? _presenceTimer;
 
   @override
   void initState() {
@@ -59,7 +58,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
     // أو مقفول خالص (getInitialMessage بترجّعها مرة واحدة عند الفتح).
     _pushOpenSub = PushService.instance.chatOpens.listen(_openFromPush);
-    _startPresence();
     // مرة واحدة بس: شرح قصير واستثناء البطارية (ولو رفض بنكمل عادي)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -72,7 +70,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
-    _presenceTimer?.cancel();
     unawaited(_pushOpenSub?.cancel());
     super.dispose();
   }
@@ -92,30 +89,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _refreshTimer = null;
   }
 
-  // بنقول للسيرفر إننا هنا كل دقيقة، عشان ما يبعتش إشعار لحد قاعد قدام الشاشة.
-  void _startPresence() {
-    _presenceTimer?.cancel();
-    unawaited(widget.repository.touchLastSeen());
-    _presenceTimer = Timer.periodic(
-      const Duration(seconds: 60),
-      (_) => unawaited(widget.repository.touchLastSeen()),
-    );
-  }
-
-  void _stopPresence() {
-    _presenceTimer?.cancel();
-    _presenceTimer = null;
-  }
+  // نبضة الحضور بقت في PresenceService: مالك واحد، كل 20 ثانية، من أول
+  // تسجيل دخول لآخر خروج. الشاشة دي ما بقتش تبعت touch_last_seen خالص.
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _load(silent: true);
       _startTimer();
-      _startPresence();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
       _stopTimer();
-      _stopPresence();
     }
   }
 
