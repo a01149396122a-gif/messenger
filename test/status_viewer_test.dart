@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_repository.dart';
+import 'package:messenger/features/status/status_viewer_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+import 'fake_status_repository.dart';
+
+void main() {
+  final now = DateTime(2026, 12, 20, 18);
+
+  List<StatusGroup> groups() => <StatusGroup>[
+        StatusGroup(
+          author: fakeAuthor('b', 'باسم'),
+          items: <StatusItem>[
+            fakeTextStatus(id: 'b1', userId: 'b', text: 'الأولى', createdAt: now.subtract(const Duration(hours: 2))),
+            fakeTextStatus(id: 'b2', userId: 'b', text: 'التانية', createdAt: now.subtract(const Duration(hours: 1))),
+          ],
+          seenIds: <String>{},
+        ),
+        StatusGroup(
+          author: fakeAuthor('c', 'كريم'),
+          items: <StatusItem>[
+            fakeTextStatus(id: 'c1', userId: 'c', text: 'حالة كريم', createdAt: now),
+          ],
+          seenIds: <String>{},
+        ),
+      ];
+
+  Future<void> openViewer(
+    WidgetTester tester,
+    FakeStatusRepository repository, {
+    int initialGroup = 0,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => StatusViewerScreen(
+                        groups: groups(),
+                        initialGroup: initialGroup,
+                        repository: repository,
+                        meId: 'me',
+                        now: () => now,
+                        textDuration: const Duration(seconds: 5),
+                        imageDuration: const Duration(seconds: 5),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('افتح'));
+    // ننتظر انتقال الصفحة يخلص قبل أي لمس جوه العارض.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  testWidgets('بيعرض الحالة ويسجّل المشاهدة مرة واحدة', (tester) async {
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository);
+
+    expect(find.text('الأولى'), findsOneWidget);
+    expect(find.text('باسم'), findsOneWidget);
+    expect(repository.viewed, <String>['b1']);
+
+    // نفس الحالة تفضل معروضة فترة: مفيش تسجيل تاني.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(repository.viewed, <String>['b1']);
+  });
+
+  testWidgets('الانتقال التلقائي بيعدّي للحالة اللي بعدها وبعدها للي بعدها',
+      (tester) async {
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(find.text('التانية'), findsOneWidget);
+    expect(repository.viewed, <String>['b1', 'b2']);
+
+    // آخر حالة عند باسم → أول حالة عند كريم
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(find.text('حالة كريم'), findsOneWidget);
+    expect(find.text('كريم'), findsOneWidget);
+    expect(repository.viewed, <String>['b1', 'b2', 'c1']);
+  });
+
+  testWidgets('الضغط على الشمال يودّي للتالية، وعلى اليمين يرجع', (tester) async {
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository);
+
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    // RTL: الشمال = التالي
+    await tester.tapAt(Offset(size.width * 0.15, size.height * 0.6));
+    await tester.pump();
+    expect(find.text('التانية'), findsOneWidget);
+
+    // اليمين = السابقة
+    await tester.tapAt(Offset(size.width * 0.85, size.height * 0.6));
+    await tester.pump();
+    expect(find.text('الأولى'), findsOneWidget);
+  });
+
+  testWidgets('السحب لتحت بيقفل العارض', (tester) async {
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository);
+
+    await tester.drag(find.byType(StatusViewerScreen), const Offset(0, 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(StatusViewerScreen), findsNothing);
+    expect(find.text('افتح'), findsOneWidget);
+  });
+
+  testWidgets('زرار المشاهدين لصاحب الحالة بس', (tester) async {
+    final repository = FakeStatusRepository();
+
+    await openViewer(tester, repository);
+    // حالة باسم (مش حالتي): مفيش زرار مشاهدين ولا حذف.
+    expect(find.byTooltip('المشاهدون'), findsNothing);
+    expect(find.byTooltip('حذف الحالة'), findsNothing);
+  });
+
+  testWidgets('خلاص آخر حالة في آخر مجموعة بيقفل العارض', (tester) async {
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository, initialGroup: 1);
+
+    expect(find.text('حالة كريم'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(StatusViewerScreen), findsNothing);
+  });
+
+  testWidgets('حالتي: زرار المشاهدين والحذف ظاهرين', (tester) async {
+    final repository = FakeStatusRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusViewerScreen(
+          groups: <StatusGroup>[
+            StatusGroup(
+              author: fakeAuthor('me', 'أنا'),
+              items: <StatusItem>[
+                fakeTextStatus(
+                  id: 'm1',
+                  userId: 'me',
+                  text: 'حالتي أنا',
+                  createdAt: now,
+                ),
+              ],
+              seenIds: const <String>{},
+            ),
+          ],
+          initialGroup: 0,
+          repository: repository,
+          meId: 'me',
+          now: () => now,
+          textDuration: const Duration(seconds: 5),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byTooltip('المشاهدون'), findsOneWidget);
+    expect(find.byTooltip('حذف الحالة'), findsOneWidget);
+    // حالتي مش بتتسجل مشاهدة.
+    expect(repository.viewed, isEmpty);
+  });
+}

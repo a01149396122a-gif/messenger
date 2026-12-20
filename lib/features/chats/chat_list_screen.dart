@@ -9,6 +9,8 @@ import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
 import '../../data/push_service.dart';
+import '../../data/status_repository.dart';
+import '../../data/supabase_status_repository.dart';
 import '../permissions/permission_prompt.dart';
 import '../permissions/xiaomi_guide_screen.dart';
 import '../../theme/app_theme.dart';
@@ -21,6 +23,7 @@ import '../../data/outbox_flusher.dart';
 import '../chat/chat_photo_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
+import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -29,11 +32,15 @@ class ChatListScreen extends StatefulWidget {
     required this.repository,
     required this.auth,
     required this.me,
+    this.statusRepository,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
+
+  /// مصدر الحالات. الاختبارات بتمرر واحد مزيف؛ التطبيق بيستخدم Supabase.
+  final StatusRepository? statusRepository;
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -80,6 +87,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// بنحمّل صفحة واحدة بس في المرة، حتى لو الفوتر اتبني كذا مرة.
   bool _loadingMore = false;
+
+  /// مصدر بيانات شريط الحالات.
+  late final StatusRepository _statuses =
+      widget.statusRepository ?? SupabaseStatusRepository();
+
+  /// بيتغيّر مع كل سحب للتحديث عشان الشريط يعيد قراءة الحالات.
+  int _statusTick = 0;
 
   @override
   void initState() {
@@ -1186,27 +1200,41 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // فوتر "بيحمّل" بيظهر بس لما يكون فيه صفحة جاية، وبيشغّل التحميل
     // أول ما يتعرض (يعني المستخدم وصل لآخر اللي عنده).
     final footer = (_hasMoreChats && !_searching) ? 1 : 0;
-    final count = visible.length + hits.length + footer;
+    // شريط الحالات بيقعد فوق القايمة. بيختفي وقت البحث عشان النتائج
+    // تبدأ من أول الشاشة.
+    final trayCount = _searching ? 0 : 1;
+    final count = trayCount + visible.length + hits.length + footer;
 
     return RefreshIndicator(
-      onRefresh: () => _load(silent: true),
+      onRefresh: () async {
+        if (mounted) setState(() => _statusTick++);
+        await _load(silent: true);
+      },
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         itemCount: count,
         itemBuilder: (_, index) {
-          if (index < visible.length) {
+          if (trayCount == 1 && index == 0) {
+            return StatusTray(
+              repository: _statuses,
+              me: widget.me,
+              refreshTick: _statusTick,
+            );
+          }
+          final listIndex = index - trayCount;
+          if (listIndex < visible.length) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                _buildTile(visible[index]),
+                _buildTile(visible[listIndex]),
                 // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).
-                if (index != visible.length - 1)
+                if (listIndex != visible.length - 1)
                   const Divider(indent: 80, endIndent: 16),
               ],
             );
           }
-          final hitIndex = index - visible.length;
+          final hitIndex = listIndex - visible.length;
           if (hitIndex < hits.length) return hits[hitIndex];
           if (footer == 1) {
             // بناء الفوتر = المستخدم وصل لآخره. بنطلب الصفحة الجاية.

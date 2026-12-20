@@ -1,0 +1,59 @@
+import 'models/status.dart';
+import 'media_service.dart';
+
+/// بيانات الشريط كاملة: الحالات الظاهرة، أصحابها، واللي أنا شفته.
+///
+/// الشاشة بتاخد الكائن ده زي ما هو وتجمّعه بـ [buildStatusGroups] — الطبقة دي
+/// مبتعرفش حاجة عن الشكل النهائي، والاختبارات بتضرب الاتنين لوحدهم.
+class StatusFeed {
+  const StatusFeed({
+    required this.items,
+    required this.authors,
+    required this.mySeenIds,
+  });
+
+  const StatusFeed.empty()
+      : items = const <StatusItem>[],
+        authors = const <String, StatusAuthor>{},
+        mySeenIds = const <String>{};
+
+  final List<StatusItem> items;
+  final Map<String, StatusAuthor> authors;
+  final Set<String> mySeenIds;
+
+  bool get isEmpty => items.isEmpty;
+}
+
+/// كل الوصول لبيانات الحالات بيعدّي من هنا.
+///
+/// نفس قاعدة باقي التطبيق: الشاشات مبتعرفش Supabase خالص، وده اللي خلّى
+/// الاختبارات تشتغل من غير شبكة (شوف FakeStatusRepository في test/).
+abstract class StatusRepository {
+  /// الحالات اللي لسه شغالة والمسموح لي أشوفها + حالاتي، مع أصحابها واللي شفته.
+  Future<StatusFeed> loadFeed();
+
+  /// نشر حالة نصية. [backgroundColor] قيمة ARGB.
+  Future<StatusItem> publishText({
+    required String text,
+    required int backgroundColor,
+  });
+
+  /// نشر صورة (بترفع الأول على نفس مسار الميديا) مع تعليق اختياري.
+  Future<StatusItem> publishImage({
+    required PickedMedia media,
+    String? caption,
+  });
+
+  /// تسجيل مشاهدة — مرة واحدة لكل حالة (المفتاح الأساسي بيمنع التكرار).
+  /// بيسكت بهدوء لو الحالة انتهت أو اتشالت قبل ما نوصل.
+  Future<void> markViewed(String statusId);
+
+  /// اللي شافوا حالة معيّنة — لصاحب الحالة بس (السياسة في الداتابيز بتمنع غيره).
+  Future<List<StatusViewer>> viewers(String statusId);
+
+  /// حذف حالة وملفها.
+  Future<void> deleteStatus(StatusItem item);
+
+  /// مسح المنتهي وملفاته. بيرجع عدد اللي اتمسح.
+  Future<int> cleanupExpired();
+}

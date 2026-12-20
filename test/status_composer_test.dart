@@ -1,0 +1,114 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/media_service.dart';
+import 'package:messenger/features/status/status_composer_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+import 'fake_status_repository.dart';
+
+void main() {
+  Future<void> pumpComposer(
+    WidgetTester tester,
+    FakeStatusRepository repository, {
+    Future<PickedMedia?> Function()? pickImage,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusComposerScreen(
+          repository: repository,
+          pickImage: pickImage,
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('زرار النشر مقفول والنص فاضي', (tester) async {
+    final repository = FakeStatusRepository();
+    await pumpComposer(tester, repository);
+
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('نشر حالة نصية بيبعت النص واللون', (tester) async {
+    final repository = FakeStatusRepository();
+    await pumpComposer(tester, repository);
+
+    await tester.enterText(find.byType(TextField), '  أول حالة  ');
+    await tester.pump();
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedText, hasLength(1));
+    expect(repository.publishedText.single['text'], '  أول حالة  ');
+    expect(repository.publishedText.single['backgroundColor'], isA<int>());
+  });
+
+  testWidgets('اختيار لون تاني بيتغيّر معاه اللون المبعوت', (tester) async {
+    final repository = FakeStatusRepository();
+    await pumpComposer(tester, repository);
+
+    await tester.enterText(find.byType(TextField), 'حالة');
+    await tester.pump();
+    // تالت لون في الشريط (index 2)
+    await tester.tap(find.byKey(const ValueKey<String>('status-color-2')));
+    await tester.pump();
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedText.single['backgroundColor'], 0xFF1D272C);
+  });
+
+  testWidgets('صورة مع تعليق بتتنشر من غير نص', (tester) async {
+    final repository = FakeStatusRepository();
+    final file = File('${Directory.systemTemp.path}/status_test.png')
+      ..writeAsBytesSync(<int>[0, 1, 2, 3]);
+    final media = PickedMedia(
+      file: file,
+      name: 'صورة.png',
+      mime: 'image/png',
+      size: 4,
+      isImage: true,
+    );
+
+    await pumpComposer(tester, repository, pickImage: () async => media);
+    await tester.tap(find.byTooltip('صورة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('صورة جاهزة للنشر'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'تعليق الصورة');
+    await tester.pump();
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedImages, hasLength(1));
+    expect(repository.publishedImages.single['caption'], 'تعليق الصورة');
+    expect(repository.publishedImages.single['name'], 'صورة.png');
+  });
+
+  testWidgets('فشل النشر بيظهر رسالة والزرار يشتغل تاني', (tester) async {
+    final repository = FakeStatusRepository()..publishError = StateError('boom');
+    await pumpComposer(tester, repository);
+
+    await tester.enterText(find.byType(TextField), 'حالة');
+    await tester.pump();
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('النشر فشل، جرّب تاني'), findsOneWidget);
+  });
+}
