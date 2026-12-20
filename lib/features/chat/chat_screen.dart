@@ -1123,6 +1123,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         case 'block':
           await _toggleBlock();
           return;
+        case 'archive':
+          await widget.repository.setChatArchived(widget.chat.id, true);
+          if (!mounted) return;
+          _toast('اتأرشف');
+          Navigator.of(context).maybePop();
+          return;
         case 'clear':
           await _clearChat();
           return;
@@ -2593,6 +2599,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ],
             ),
+          ),
+          // زر تحميل صريح جنب اسم الملف (بدل ما الدوس على الفقاعة يكون
+          // هو الطريقة الوحيدة).
+          IconButton(
+            tooltip: 'تحميل',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            icon: Icon(
+              Icons.download_rounded,
+              size: 20,
+              color: message.senderId == widget.me.id
+                  ? AppChatColors.of(context).outgoingTime
+                  : AppChatColors.of(context).incomingTime,
+            ),
+            onPressed: () async {
+              final url = await _urlFor(message);
+              if (url == null) {
+                _toast('مش قادر أجهّز الملف للتحميل — جرّب تاني.');
+                return;
+              }
+              await _openUrl(url);
+            },
           ),
         ],
       ),
@@ -4512,6 +4541,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             value: 'leave',
             child: Text('اخرج من المجموعة'),
           ),
+        const PopupMenuItem<String>(
+          value: 'archive',
+          child: Text('أرشفة المحادثة'),
+        ),
         const PopupMenuItem<String>(
           value: 'clear',
           child: Text('امسح المحادثة عندي'),

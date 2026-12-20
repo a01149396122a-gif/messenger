@@ -833,6 +833,15 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatArchived(String chatId, bool archived) async {
+    // الدالة بترجع timestamptz (وقت الأرشفة أو null) — بنستخدمها بس للتأكيد.
+    await _db.rpc('set_chat_archived', params: {
+      'p_chat': chatId,
+      'p_archived': archived,
+    });
+  }
+
+  @override
   Future<void> setChatMute(String chatId, DateTime? until) async {
     await _db.rpc('set_chat_mute', params: {
       'p_chat': chatId,

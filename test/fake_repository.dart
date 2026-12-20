@@ -64,9 +64,13 @@ class FakeRepository implements ChatRepository {
   final Map<String, Map<String, dynamic>?> wallpapers = <String, Map<String, dynamic>?>{};
 
   @override
+  /// أعلام المحادثات في الاختبار (كتم/تثبيت/أرشفة).
+  final Map<String, ChatFlags> flags = <String, ChatFlags>{};
+
+  @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
     calls.add('loadChatFlags');
-    return <String, ChatFlags>{};
+    return Map<String, ChatFlags>.from(flags);
   }
 
   /// الاختبار بيتحكم فيها لو حب يمتحن مسار التعافي.
@@ -551,6 +555,11 @@ class FakeRepository implements ChatRepository {
 
   @override
   Future<void> unregisterDeviceToken({required String token}) async {}
+
+  @override
+  Future<void> setChatArchived(String chatId, bool archived) async {
+    calls.add('setChatArchived:$chatId:$archived');
+  }
 
   /// الـ ids اللي المستخدم خبّاها لنفسه (message_hides).
   final Set<String> hidden = <String>{};

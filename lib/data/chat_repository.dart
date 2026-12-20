@@ -222,6 +222,9 @@ abstract class ChatRepository {
   });
   Future<void> deleteMessage({required String chatId, required String messageId});
 
+  /// أرشفة/فك أرشفة محادثة للمستخدم الحالي (chat_members.archived_at).
+  Future<void> setChatArchived(String chatId, bool archived);
+
   /// الرسايل اللي المستخدم خبّاها لنفسه (message_hides) في المحادثة دي.
   Future<Set<String>> hiddenMessageIds(String chatId);
 

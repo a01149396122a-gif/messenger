@@ -44,6 +44,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   List<ChatSummary>? _chats;
   Map<String, ChatFlags> _flags = <String, ChatFlags>{};
 
+  /// «المؤرشفة» مقفولة افتراضيًا وبتتفتح بالضغط على صفها.
+  bool _showArchived = false;
+
   /// مسودات مكتوبة ومش مبعوتة — بتتعرض في مكان آخر رسالة.
   Map<String, String> _drafts = <String, String>{};
   final DraftStore _draftStore = DraftStore();
@@ -1040,6 +1043,39 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// صف «المؤرشفة»: فوق القايمة، بيقول العدد وبيفتح/يقفل المؤرشفة.
+  Widget _archivedRow(int count) {
+    final t = context.tokens;
+    final texts = context.texts;
+    return ListTile(
+      onTap: () => setState(() => _showArchived = !_showArchived),
+      contentPadding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 16,
+        vertical: 4,
+      ),
+      leading: Icon(Icons.archive_outlined, color: t.textSecondary),
+      title: Text(
+        'المؤرشفة',
+        style: texts.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            AppTime.digits('$count'),
+            style: texts.labelMedium?.copyWith(color: t.textSecondary),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            _showArchived ? Icons.expand_less : Icons.expand_more,
+            size: 20,
+            color: t.textSecondary,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -1219,7 +1255,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       );
     }
 
-    final visible = _filtered(chats);
+    final all = _filtered(chats);
+    // المؤرشفة مش بتختلط بالقايمة: بتتجمع تحت صف «المؤرشفة» فوق.
+    final archived = all.where((c) => _flags[c.id]?.archived ?? false).toList();
+    final visible = all.where((c) => !(_flags[c.id]?.archived ?? false)).toList();
     final showHits = _searching && _hitsQuery.isNotEmpty;
     if (visible.isEmpty && _searching && !showHits) {
       return Center(
@@ -1228,10 +1267,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
 
     final hits = showHits ? _buildHitSection() : const <Widget>[];
+    // صف «المؤرشفة» فوق القايمة (بس لو فيه محادثات مؤرشفة)، وبيتفتح/يتقفل.
+    final archivedRow = (!_searching && archived.isNotEmpty) ? 1 : 0;
+    final archivedItems = _showArchived ? archived.length : 0;
     // فوتر "بيحمّل" بيظهر بس لما يكون فيه صفحة جاية، وبيشغّل التحميل
     // أول ما يتعرض (يعني المستخدم وصل لآخر اللي عنده).
     final footer = (_hasMoreChats && !_searching) ? 1 : 0;
-    final count = visible.length + hits.length + footer;
+    final count =
+        archivedRow + archivedItems + visible.length + hits.length + footer;
 
     return RefreshIndicator(
       onRefresh: () => _load(silent: true),
@@ -1240,18 +1283,36 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         padding: EdgeInsets.zero,
         itemCount: count,
         itemBuilder: (_, index) {
-          if (index < visible.length) {
+          // 1) صف «المؤرشفة» فوق كل حاجة.
+          if (archivedRow == 1 && index == 0) {
+            return _archivedRow(archived.length);
+          }
+          // 2) المحادثات المؤرشفة (لو الصف مفتوح).
+          final archivedStart = archivedRow;
+          if (index >= archivedStart && index < archivedStart + archivedItems) {
+            final chat = archived[index - archivedStart];
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                _buildTile(visible[index]),
+                _buildTile(chat),
+                const Divider(indent: 76, endIndent: 16, thickness: 0.5),
+              ],
+            );
+          }
+          // 3) القايمة العادية.
+          final chatIndex = index - archivedStart - archivedItems;
+          if (chatIndex < visible.length) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _buildTile(visible[chatIndex]),
                 // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).
-                if (index != visible.length - 1)
+                if (chatIndex != visible.length - 1)
                   const Divider(indent: 76, endIndent: 16, thickness: 0.5),
               ],
             );
           }
-          final hitIndex = index - visible.length;
+          final hitIndex = index - archivedStart - archivedItems - visible.length;
           if (hitIndex < hits.length) return hits[hitIndex];
           if (footer == 1) {
             // بناء الفوتر = المستخدم وصل لآخره. بنطلب الصفحة الجاية.
