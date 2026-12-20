@@ -17,6 +17,7 @@ import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:messenger/features/profile/blocked_users_screen.dart';
 import 'package:messenger/features/profile/delete_account_screen.dart';
@@ -65,7 +66,7 @@ const AppUser _me = AppUser(
 );
 
 FakeRepository _repository() {
-  final repo = FakeRepository(me: _me);
+  final repo = FakeRepository(me: _me)..blocked.add('friend');
   repo.abouts['me'] = 'بنبني حاجات صغيرة، وبصلّح حاجات أكبر.';
   repo.privacy = const PrivacySettings(
     lastSeen: PrivacyScope.contacts,
@@ -121,6 +122,12 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    PackageInfo.setMockInitialValues(
+        appName: 'رسايل',
+        packageName: 'com.abdullah.messenger',
+        version: '0.3.41',
+        buildNumber: '61',
+        buildSignature: '');
     AppSettings.instance.notificationSound.value = true;
     AppSettings.instance.notificationVibrate.value = true;
     AppSettings.instance.notificationPreview.value = true;
@@ -166,6 +173,7 @@ void main() {
         repository: repo,
         auth: AuthService(),
         me: _me,
+        onSignOut: () async {},
       ),
     );
   });
@@ -240,12 +248,34 @@ void main() {
   });
 
   testWidgets('المحظورون', skip: _skipGolden != null, (tester) async {
-    await shootBoth(tester, 'blocked',
-        (repo) => BlockedUsersScreen(repository: repo..blocked.add('me')));
+    await shootBoth(
+        tester, 'blocked', (repo) => BlockedUsersScreen(repository: repo));
   });
 
   testWidgets('حذف حسابي', skip: _skipGolden != null, (tester) async {
     await shootBoth(
         tester, 'delete', (_) => DeleteAccountScreen(auth: AuthService()));
+  });
+
+  testWidgets('اللغة', skip: _skipGolden != null, (tester) async {
+    await shootBoth(
+      tester,
+      'language',
+      (repo) => SettingsScreen(repository: repo, auth: AuthService(), me: _me),
+      afterPump: (tester) async {
+        await tester.ensureVisible(find.text('اللغة'));
+        await tester.tap(find.text('اللغة'));
+        await tester.pumpAndSettle();
+        expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets('الخصوصية وعلامات القراءة شغالة', skip: _skipGolden != null,
+      (tester) async {
+    await shootBoth(tester, 'privacy_receipts_on', (repo) {
+      repo.privacy = repo.privacy.copyWith(readReceipts: true);
+      return PrivacySettingsScreen(repository: repo);
+    });
   });
 }

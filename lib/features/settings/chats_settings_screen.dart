@@ -56,7 +56,7 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المحادثات')),
+      appBar: const SettingsAppBar('المحادثات'),
       body: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[

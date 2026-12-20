@@ -604,6 +604,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   repository: widget.repository,
                   auth: widget.auth,
                   me: widget.me,
+                  onSignOut: _signOut,
                 ),
               ),
             ),

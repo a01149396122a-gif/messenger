@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
-import '../profile/delete_account_screen.dart';
+import '../permissions/permissions_screen.dart';
 import 'account_settings_screen.dart';
 import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
@@ -29,11 +30,13 @@ class SettingsScreen extends StatefulWidget {
     required this.repository,
     required this.auth,
     required this.me,
+    this.onSignOut,
   });
 
   final ChatRepository repository;
   final AuthService auth;
   final AppUser me;
+  final Future<void> Function()? onSignOut;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -42,11 +45,14 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late String _displayName = widget.me.displayName;
   String? _about;
+  String? _version;
+  bool _signingOut = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadVersion());
   }
 
   Future<void> _load() async {
@@ -62,6 +68,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted && info.version.isNotEmpty)
+        setState(() => _version = info.version);
+    } catch (_) {
+      // Do not display a guessed version when platform metadata is absent.
+    }
+  }
+
+  Future<void> _signOut() async {
+    final signOut = widget.onSignOut;
+    if (signOut == null || _signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await signOut();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الخروج مكملش. جرّب تاني.')),
+        );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => screen),
@@ -72,81 +104,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الإعدادات')),
+      appBar: const SettingsAppBar('الإعدادات'),
       body: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           _buildHeader(context),
-
-          const SettingsSectionLabel('الإعدادات'),
+          const SettingsSectionLabel('التطبيق'),
           SettingsCard(children: [
             SettingsTile(
+                compact: true,
                 icon: Icons.person_outline,
                 title: 'الحساب',
                 subtitle: 'الاسم والنبذة',
                 onTap: _openAccount),
             SettingsTile(
+                compact: true,
                 icon: Icons.lock_outline,
                 title: 'الخصوصية',
                 subtitle: 'الظهور وعلامات القراءة والمحظورون',
                 onTap: () => _open(
                     PrivacySettingsScreen(repository: widget.repository))),
             SettingsTile(
+                compact: true,
                 icon: Icons.notifications_none,
                 title: 'الإشعارات',
                 subtitle: 'النغمة والاهتزاز والمعاينة',
                 onTap: () => _open(const NotificationsSettingsScreen())),
             SettingsTile(
+                compact: true,
                 icon: Icons.data_usage,
                 title: 'البيانات والتخزين',
                 subtitle: 'التحميل التلقائي واستهلاك الشبكة والكاش',
                 onTap: () =>
                     _open(DataStorageScreen(repository: widget.repository))),
             SettingsTile(
+                compact: true,
                 icon: Icons.brightness_6_outlined,
                 title: 'المظهر',
                 subtitle: ThemeModeService.label(
                     ThemeModeService.instance.mode.value),
                 onTap: () => _open(const AppearanceScreen())),
             SettingsTile(
+                compact: true,
                 icon: Icons.chat_bubble_outline,
                 title: 'المحادثات',
                 subtitle: 'الخلفية وحجم الخط',
                 onTap: () =>
                     _open(ChatsSettingsScreen(repository: widget.repository))),
           ]),
-
-          const SizedBox(height: 8),
-          // حذف الحساب — مقصود إنه بعيد عن باقي الإعدادات ومكتوب بالأحمر.
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.tokens.spacing.lg,
-              vertical: context.tokens.spacing.sm,
-            ),
-            child: OutlinedButton.icon(
-              onPressed: () => _open(DeleteAccountScreen(auth: widget.auth)),
-              icon: const Icon(Icons.delete_outline, size: 20),
-              label: const Text('حذف حسابي'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: context.colors.error,
-                side: BorderSide(
-                    color: context.colors.error.withValues(alpha: 0.6)),
-                textStyle: context.texts.labelLarge,
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.tokens.spacing.lg,
-              vertical: context.tokens.spacing.xs,
-            ),
-            child: Text(
-              'هتشوف تفاصيل الحذف قبل ما تأكده.',
-              textAlign: TextAlign.center,
-              style: context.texts.bodySmall,
-            ),
-          ),
+          const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
+          SettingsCard(children: [
+            SettingsTile(
+                compact: true,
+                icon: Icons.help_outline,
+                title: 'المساعدة',
+                subtitle: 'الأذونات وإعدادات الجهاز',
+                onTap: () => _open(const PermissionsScreen())),
+            SettingsTile(
+                compact: true,
+                icon: Icons.language,
+                title: 'اللغة',
+                value: 'العربية',
+                onTap: () => _open(const _LanguageScreen())),
+            SettingsTile(
+                compact: true,
+                icon: Icons.info_outline,
+                title: 'إصدار التطبيق',
+                value: _version ?? 'غير متاح',
+                showChevron: false),
+            SettingsTile(
+                compact: true,
+                icon: Icons.logout,
+                title: 'تسجيل الخروج',
+                onTap:
+                    _signingOut || widget.onSignOut == null ? null : _signOut),
+          ]),
         ],
       ),
     );
@@ -205,6 +237,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         me: widget.me,
         initialName: _displayName,
       ));
+}
+
+class _LanguageScreen extends StatelessWidget {
+  const _LanguageScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: const SettingsAppBar('اللغة'),
+        body: ListView(children: const [
+          SettingsSectionLabel('لغة التطبيق'),
+          SettingsCard(children: [
+            SettingsTile(
+                icon: Icons.check,
+                title: 'العربية',
+                subtitle: 'اللغة الوحيدة المتاحة حاليًا',
+                showChevron: false)
+          ]),
+        ]),
+      );
 }
 
 /// أفاتار: الصورة لو موجودة، وإلا أول حرف من الاسم.

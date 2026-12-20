@@ -4,6 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
+import '../profile/delete_account_screen.dart';
 import 'settings_widgets.dart';
 
 /// Edit the account name and bio. Profile photos have a separate feature.
@@ -144,8 +145,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final about = _about;
+    final danger = settingsDark(context)
+        ? const Color(0xFFF15C6D)
+        : const Color(0xFFC62828);
     return Scaffold(
-      appBar: AppBar(title: const Text('الحساب')),
+      appBar: const SettingsAppBar('الحساب'),
       body: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
@@ -184,6 +188,26 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               'تقدر تحدد مين يشوف نبذتك من شاشة الخصوصية.',
               textAlign: TextAlign.center,
               style: context.texts.bodySmall,
+            ),
+          ),
+          SizedBox(height: context.tokens.spacing.xl),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.delete_outline, size: 20),
+              label: const Text('حذف حسابي'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                foregroundColor: danger,
+                side: BorderSide(color: danger),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => DeleteAccountScreen(auth: widget.auth),
+                      )),
             ),
           ),
         ],

@@ -345,6 +345,9 @@ class FakeRepository implements ChatRepository {
   Future<List<String>> myBlockedIds() async => blocked.toList();
 
   @override
+  Future<int> myBlockedCount() async => blocked.length;
+
+  @override
   Future<void> leaveChat(String chatId) async {
     calls.add('leaveChat:$chatId');
     left.add(chatId);

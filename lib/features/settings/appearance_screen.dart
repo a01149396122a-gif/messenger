@@ -11,7 +11,7 @@ class AppearanceScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المظهر')),
+      appBar: const SettingsAppBar('المظهر'),
       body: ValueListenableBuilder<ThemeMode>(
         valueListenable: ThemeModeService.instance.mode,
         builder: (context, mode, _) => ListView(

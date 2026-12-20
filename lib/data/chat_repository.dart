@@ -290,6 +290,9 @@ abstract class ChatRepository {
   /// اللي أنا حاظرهم (ids).
   Future<List<String>> myBlockedIds();
 
+  /// Exact number for privacy settings; throws if the server cannot confirm it.
+  Future<int> myBlockedCount();
+
   /// خروج من المجموعة بنفسي.
   Future<void> leaveChat(String chatId);
 

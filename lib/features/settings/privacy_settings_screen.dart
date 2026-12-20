@@ -29,11 +29,29 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   bool _saving = false;
+  int? _blockedCount;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadBlockedCount());
+  }
+
+  Future<void> _loadBlockedCount() async {
+    try {
+      final count = await widget.repository.myBlockedCount();
+      if (mounted) setState(() => _blockedCount = count);
+    } catch (_) {
+      if (mounted) setState(() => _blockedCount = null);
+    }
+  }
+
+  Future<void> _openBlockedUsers() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BlockedUsersScreen(repository: widget.repository),
+    ));
+    if (mounted) await _loadBlockedCount();
   }
 
   Future<void> _load() async {
@@ -102,7 +120,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الخصوصية')),
+      appBar: const SettingsAppBar('الخصوصية'),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadFailed
@@ -119,6 +137,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                         SettingsTile(
                           icon: Icons.schedule,
                           title: 'آخر ظهور',
+                          privacyValue: true,
                           value: privacyScopeLabel(_privacy.lastSeen),
                           onTap: () => _pick(
                             field: 'last_seen',
@@ -132,6 +151,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                         SettingsTile(
                           icon: Icons.account_circle_outlined,
                           title: 'الصورة الشخصية',
+                          privacyValue: true,
                           value: privacyScopeLabel(_privacy.profilePhoto),
                           onTap: () => _pick(
                             field: 'profile_photo',
@@ -145,6 +165,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                         SettingsTile(
                           icon: Icons.info_outline,
                           title: 'النبذة',
+                          privacyValue: true,
                           value: privacyScopeLabel(_privacy.about),
                           onTap: () => _pick(
                             field: 'about',
@@ -155,13 +176,15 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           ),
                         ),
                         SettingsTile(
-                          icon: Icons.circle_outlined,
+                          icon: Icons.trip_origin,
                           title: 'الحالة',
+                          privacyValue: true,
                           value: privacyScopeLabel(_privacy.status),
                           onTap: () => _pick(
                             field: 'status',
                             title: 'مين يشوف حالتك؟',
-                            subtitle: 'من الناس اللي بينك وبينهم شات، مين يشوف الحالة؟',
+                            subtitle:
+                                'من الناس اللي بينك وبينهم شات، مين يشوف الحالة؟',
                             current: _privacy.status,
                             apply: (scope) => _privacy.copyWith(status: scope),
                           ),
@@ -178,6 +201,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                               ? 'لما تقرا رسالة، الطرف التاني بيعرف'
                               : 'القراءات الجديدة مش بتتبعت لحد',
                           value: _privacy.readReceipts,
+                          receiptStyle: true,
                           onChanged: _saving
                               ? null
                               : (value) => _save(
@@ -198,12 +222,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           icon: Icons.block_outlined,
                           title: 'المحظورون',
                           subtitle: 'مش بيقدروا يبعتوا لك',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => BlockedUsersScreen(
-                                  repository: widget.repository),
-                            ),
-                          ),
+                          value: _blockedCount?.toString(),
+                          privacyValue: true,
+                          onTap: _openBlockedUsers,
                         ),
                       ],
                     ),
@@ -215,8 +236,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                         0,
                       ),
                       child: Text(
-                        'فتح شات مع حد مش بيضيفه تلقائيًا لقائمة الخصوصية.',
-                        style: context.texts.bodySmall,
+                        'اختيار «أصحابي» بيشمل الناس اللي ضفتهم بنفسك، حتى لو فيه شات مع ناس تانية.',
+                        style: context.texts.bodySmall
+                            ?.copyWith(fontSize: 12, height: 1.45),
                       ),
                     ),
                   ],
