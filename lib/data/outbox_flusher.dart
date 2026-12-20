@@ -8,6 +8,7 @@ import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'media_service.dart';
 import 'outbox.dart';
+import 'send_rate_limit.dart';
 
 /// تفريغ طابور الإرسال — نص وصور وصوت وملفات.
 ///
@@ -188,6 +189,18 @@ class OutboxFlusher {
                 // اتمسح خلاص
               }
             }
+            continue;
+          }
+          // حد سرعة الإرسال: مش فشل ومش رفض — بنأجّلها للمدة اللي
+          // السيرفر طلبها ونسيبها في الطابور، من غير ما نزوّد عدّاد
+          // الرفض (وإلا كانت هتتقفل كفشل دائم بعد 3 محاولات).
+          final rateLimit = SendRateLimit.from(e);
+          if (rateLimit != null) {
+            await Outbox.instance.postpone(
+              item.clientMsgId,
+              attempts: item.attempts,
+              nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+            );
             continue;
           }
           final attempts = item.attempts + 1;

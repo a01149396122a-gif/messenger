@@ -23,6 +23,7 @@ import '../../data/media_storage.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
+import '../../data/send_rate_limit.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
@@ -1607,6 +1608,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
         return;
       }
+      // حد سرعة الإرسال: الرسالة مش فاشلة، بتستنى في الطابور وتتعاد
+      // لوحدها بعد المدة اللي السيرفر حددها.
+      final rateLimit = SendRateLimit.from(e);
+      if (rateLimit != null) {
+        final queued = await Outbox.instance.enqueue(OutboxItem(
+          clientMsgId: clientId,
+          chatId: widget.chat.id,
+          text: text,
+          createdAt: optimistic.createdAt,
+          replyTo: replyTo,
+        ));
+        if (!mounted) return;
+        if (queued) {
+          await Outbox.instance.postpone(
+            clientId,
+            attempts: 0,
+            nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+          );
+          if (!mounted) return;
+          setState(() => _outboxCount = _outboxCount + 1);
+          _toast(rateLimit.message);
+          return;
+        }
+      }
       // خطأ حقيقي (صلاحيات، محادثة اتشالت): الرسالة بتفضل ظاهرة بزر
       // إعادة محاولة بدل ما تختفي.
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
@@ -1646,6 +1671,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     } catch (e) {
       if (!mounted) return;
+      final rateLimit = SendRateLimit.from(e);
+      if (rateLimit != null) {
+        // بترجع للطابور بتأجيل، مش "فشلت".
+        await Outbox.instance.enqueue(OutboxItem(
+          clientMsgId: clientId,
+          chatId: widget.chat.id,
+          text: message.content,
+          createdAt: message.createdAt,
+          type: message.type,
+          replyTo: message.replyTo,
+          metadata: message.metadata,
+        ));
+        if (!mounted) return;
+        await Outbox.instance.postpone(
+          clientId,
+          attempts: 0,
+          nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+        );
+        if (!mounted) return;
+        setState(() {
+          _markOutgoing(clientId, MessageStatus.sending);
+          _outboxCount = _outboxCount + 1;
+        });
+        _toast(rateLimit.message);
+        return;
+      }
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
       _toast(AuthService.arabicError(e));
     }
