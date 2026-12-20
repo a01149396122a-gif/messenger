@@ -146,8 +146,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Widget build(BuildContext context) {
     final about = _about;
     final danger = settingsDark(context)
-        ? Color(0xFFF15C6D)
-        : Color(0xFFC62828);
+        ? context.colors.danger
+        : context.colors.danger;
     return Scaffold(
       appBar: SettingsAppBar('الحساب'),
       body: ListView(

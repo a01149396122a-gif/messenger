@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/status.dart';
 import '../chat/cached_media_image.dart';
 import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// شكل حلقة الحالة.
 enum StatusRingStyle {
@@ -117,7 +118,7 @@ class _AvatarContent extends StatelessWidget {
       child: Text(
         initial,
         style: TextStyle(
-          color: Colors.white,
+          color: context.colors.onMedia,
           fontSize: letterSize,
           fontWeight: FontWeight.w600,
           height: 1.0,

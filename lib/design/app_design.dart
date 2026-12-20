@@ -163,6 +163,15 @@ const List<Color> appAvatarPalette = <Color>[
   Color(0xFF7A4A2E),
 ];
 
+/// خلفيات الحالة النصية اللي المستخدم بيختار منها في المحرّر.
+const List<Color> appStatusBackgrounds = <Color>[
+  Color(0xFFFF7B7B),
+  Color(0xFFFFD166),
+  Color(0xFF7BD1A6),
+  Color(0xFF8AB6FF),
+  Color(0xFFC9A7FF),
+];
+
 /// جودة الصور الافتراضية.
 const AppImageSettings appImageSettings = AppImageSettings(
   messageImageWidth: 1080,

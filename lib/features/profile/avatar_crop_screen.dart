@@ -155,10 +155,10 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: context.colors.mediaCanvas,
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: context.colors.mediaCanvas,
+        foregroundColor: context.colors.onMedia,
         title: Text('صورة البروفايل'),
         actions: <Widget>[
           TextButton(
@@ -166,7 +166,9 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
             child: Text(
               'تم',
               style: TextStyle(
-                color: _busy ? Colors.white54 : Colors.white,
+                color: _busy
+              ? context.colors.onMedia.withValues(alpha: 0.54)
+              : context.colors.onMedia,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -233,7 +235,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
         child: Text(
           'كبّر أو اسحب لحد ما الصورة تبان جوه المربع',
           textAlign: TextAlign.center,
-          style: TextStyle(color: context.colors.textDisabled, fontSize: 13),
+          style: TextStyle(color: context.colors.textDisabled, fontSize: context.typography.subtitle.fontSize),
         ),
       ),
     );

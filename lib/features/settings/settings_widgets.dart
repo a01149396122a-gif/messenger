@@ -51,7 +51,7 @@ class SettingsSectionLabel extends StatelessWidget {
         text,
         style: context.texts.labelMedium?.copyWith(
           color: context.colors.textDisabled,
-          fontSize: 13,
+          fontSize: context.typography.subtitle.fontSize,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -68,9 +68,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
-    final border = settingsDark(context)
-        ? const Color(0xFF232D36)
-        : const Color(0xFFE3E7EA);
+    final border = context.colors.border;
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
@@ -157,11 +155,9 @@ class SettingsTile extends StatelessWidget {
                 Text(
                   value!,
                   style: context.texts.bodySmall?.copyWith(
-                    fontSize: privacyValue ? 14 : null,
+                    fontSize: privacyValue ? context.typography.button.fontSize : null,
                     color: privacyValue
-                        ? (settingsDark(context)
-                            ? const Color(0xFF9EAAB1)
-                            : const Color(0xFF54656F))
+                        ? context.colors.textSecondary
                         : context.colors.textDisabled,
                   ),
                 ),
@@ -199,10 +195,10 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white;
-      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white;
-      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069);
-      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB);
+      final thumbOn = context.colors.onPrimary;
+      final thumbOff = context.colors.card;
+      final trackOn = context.colors.primary;
+      final trackOff = context.colors.border;
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),

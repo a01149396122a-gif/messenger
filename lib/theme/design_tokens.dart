@@ -49,6 +49,14 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onMedia,
     required this.mediaScrim,
     required this.scrim,
+    required this.mediaScrimSoft,
+    required this.mediaScrimStrong,
+    required this.onMediaSoft,
+    required this.onMediaBorder,
+    required this.onMediaDim,
+    required this.dangerOnMedia,
+    required this.mediaCanvas,
+
 
   });
 
@@ -100,6 +108,27 @@ class AppColors extends ThemeExtension<AppColors> {
   /// ستارة الحوارات والـ bottom sheets.
   final Color scrim;
 
+  /// ستارة خفيفة (0x33) فوق الصور والفيديو.
+  final Color mediaScrimSoft;
+
+  /// ستارة قوية (0xA6) للعارض ملء الشاشة.
+  final Color mediaScrimStrong;
+
+  /// خلفية شفافة بيضاء خفيفة فوق الميديا (أزرار وأقراص).
+  final Color onMediaSoft;
+
+  /// حدود فوق الميديا.
+  final Color onMediaBorder;
+
+  /// نص/تلميح باهت فوق الميديا.
+  final Color onMediaDim;
+
+  /// نص خطر فوق الميديا (حذف/إبلاغ).
+  final Color dangerOnMedia;
+
+  /// خلفية محرّر الحالة (غامقة دايمًا).
+  final Color mediaCanvas;
+
   /// Canonical key-value snapshot used by automated parity & contrast tests.
   Map<String, Color> toMap() => <String, Color>{
         'surface': surface,
@@ -143,6 +172,14 @@ class AppColors extends ThemeExtension<AppColors> {
         'onMedia': onMedia,
         'mediaScrim': mediaScrim,
         'scrim': scrim,
+        'mediaScrimSoft': mediaScrimSoft,
+        'mediaScrimStrong': mediaScrimStrong,
+        'onMediaSoft': onMediaSoft,
+        'onMediaBorder': onMediaBorder,
+        'onMediaDim': onMediaDim,
+        'dangerOnMedia': dangerOnMedia,
+        'mediaCanvas': mediaCanvas,
+
 
       };
 
@@ -189,6 +226,14 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onMedia,
     Color? mediaScrim,
     Color? scrim,
+    Color? mediaScrimSoft,
+    Color? mediaScrimStrong,
+    Color? onMediaSoft,
+    Color? onMediaBorder,
+    Color? onMediaDim,
+    Color? dangerOnMedia,
+    Color? mediaCanvas,
+
 
   }) {
     return AppColors(
@@ -234,6 +279,14 @@ class AppColors extends ThemeExtension<AppColors> {
       onMedia: onMedia ?? this.onMedia,
       mediaScrim: mediaScrim ?? this.mediaScrim,
       scrim: scrim ?? this.scrim,
+      mediaScrimSoft: mediaScrimSoft ?? this.mediaScrimSoft,
+      mediaScrimStrong: mediaScrimStrong ?? this.mediaScrimStrong,
+      onMediaSoft: onMediaSoft ?? this.onMediaSoft,
+      onMediaBorder: onMediaBorder ?? this.onMediaBorder,
+      onMediaDim: onMediaDim ?? this.onMediaDim,
+      dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
+      mediaCanvas: mediaCanvas ?? this.mediaCanvas,
+
 
     );
   }
@@ -297,6 +350,14 @@ class AppColors extends ThemeExtension<AppColors> {
       onMedia: Color.lerp(onMedia, other.onMedia, t)!,
       mediaScrim: Color.lerp(mediaScrim, other.mediaScrim, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
+      mediaScrimSoft: Color.lerp(mediaScrimSoft, other.mediaScrimSoft, t)!,
+      mediaScrimStrong: Color.lerp(mediaScrimStrong, other.mediaScrimStrong, t)!,
+      onMediaSoft: Color.lerp(onMediaSoft, other.onMediaSoft, t)!,
+      onMediaBorder: Color.lerp(onMediaBorder, other.onMediaBorder, t)!,
+      onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
+      dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
+      mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
+
     );
   }
 }
@@ -316,6 +377,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
     required this.meta,
     required this.badge,
     required this.button,
+    required this.dialogTitle,
+    required this.listTitle,
+    required this.caption,
+    required this.overline,
   });
 
   final TextStyle displayTitle;
@@ -329,6 +394,18 @@ class AppTypography extends ThemeExtension<AppTypography> {
   final TextStyle meta;
   final TextStyle badge;
   final TextStyle button;
+
+  /// عنوان حوار تأكيد (18sp).
+  final TextStyle dialogTitle;
+
+  /// عنوان صف في قايمة (16sp).
+  final TextStyle listTitle;
+
+  /// نص صغير جدًا: شارات وتلميحات (12sp).
+  final TextStyle caption;
+
+  /// أصغر نص في التطبيق: أرقام صغيرة على الأيقونات (9sp).
+  final TextStyle overline;
 
   factory AppTypography.standard() {
     return AppTypography(
@@ -387,6 +464,26 @@ class AppTypography extends ThemeExtension<AppTypography> {
         fontWeight: FontWeight.w600,
         height: 1.25,
       ),
+      dialogTitle: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
+      ),
+      listTitle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        height: 1.4,
+      ),
+      caption: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        height: 1.35,
+      ),
+      overline: TextStyle(
+        fontSize: 9,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+      ),
     );
   }
 
@@ -402,6 +499,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
         'meta': meta,
         'badge': badge,
         'button': button,
+        'dialogTitle': dialogTitle,
+        'listTitle': listTitle,
+        'caption': caption,
+        'overline': overline,
       };
 
   @override
@@ -417,6 +518,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
     TextStyle? meta,
     TextStyle? badge,
     TextStyle? button,
+    TextStyle? dialogTitle,
+    TextStyle? listTitle,
+    TextStyle? caption,
+    TextStyle? overline,
   }) {
     return AppTypography(
       displayTitle: displayTitle ?? this.displayTitle,
@@ -430,6 +535,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
       meta: meta ?? this.meta,
       badge: badge ?? this.badge,
       button: button ?? this.button,
+      dialogTitle: dialogTitle ?? this.dialogTitle,
+      listTitle: listTitle ?? this.listTitle,
+      caption: caption ?? this.caption,
+      overline: overline ?? this.overline,
     );
   }
 
@@ -450,6 +559,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
       meta: TextStyle.lerp(meta, other.meta, t)!,
       badge: TextStyle.lerp(badge, other.badge, t)!,
       button: TextStyle.lerp(button, other.button, t)!,
+      dialogTitle: TextStyle.lerp(dialogTitle, other.dialogTitle, t)!,
+      listTitle: TextStyle.lerp(listTitle, other.listTitle, t)!,
+      caption: TextStyle.lerp(caption, other.caption, t)!,
+      overline: TextStyle.lerp(overline, other.overline, t)!,
     );
   }
 }
@@ -874,6 +987,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.standardCurve,
     required this.emphasizedCurve,
     required this.decelerateCurve,
+    required this.storyText,
+    required this.storyImage,
   });
 
   final Duration fast;
@@ -884,6 +999,12 @@ class AppMotion extends ThemeExtension<AppMotion> {
   final Curve emphasizedCurve;
   final Curve decelerateCurve;
 
+  /// مدة عرض الحالة النصية قبل ما تتقدم لوحدها.
+  final Duration storyText;
+
+  /// مدة عرض حالة الصورة/الفيديو.
+  final Duration storyImage;
+
   static const AppMotion base = AppMotion(
     fast: Duration(milliseconds: 120),
     normal: Duration(milliseconds: 200),
@@ -892,6 +1013,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
     standardCurve: Curves.easeInOutCubic,
     emphasizedCurve: Curves.easeOutCubic,
     decelerateCurve: Curves.fastOutSlowIn,
+    storyText: Duration(seconds: 5),
+    storyImage: Duration(seconds: 7),
   );
 
   /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
@@ -903,6 +1026,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
     standardCurve: Curves.linear,
     emphasizedCurve: Curves.linear,
     decelerateCurve: Curves.linear,
+    storyText: Duration.zero,
+    storyImage: Duration.zero,
   );
 
   Map<String, Object> toMap() => <String, Object>{
@@ -913,6 +1038,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'standardCurve': standardCurve,
         'emphasizedCurve': emphasizedCurve,
         'decelerateCurve': decelerateCurve,
+        'storyText': storyText,
+        'storyImage': storyImage,
       };
 
   static Duration _lerpDuration(Duration a, Duration b, double t) {
@@ -930,6 +1057,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? standardCurve,
     Curve? emphasizedCurve,
     Curve? decelerateCurve,
+    Duration? storyText,
+    Duration? storyImage,
   }) {
     return AppMotion(
       fast: fast ?? this.fast,
@@ -939,6 +1068,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
       standardCurve: standardCurve ?? this.standardCurve,
       emphasizedCurve: emphasizedCurve ?? this.emphasizedCurve,
       decelerateCurve: decelerateCurve ?? this.decelerateCurve,
+      storyText: storyText ?? this.storyText,
+      storyImage: storyImage ?? this.storyImage,
     );
   }
 
@@ -955,6 +1086,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
       standardCurve: t < 0.5 ? standardCurve : other.standardCurve,
       emphasizedCurve: t < 0.5 ? emphasizedCurve : other.emphasizedCurve,
       decelerateCurve: t < 0.5 ? decelerateCurve : other.decelerateCurve,
+      storyText: t < 0.5 ? storyText : other.storyText,
+      storyImage: t < 0.5 ? storyImage : other.storyImage,
     );
   }
 }

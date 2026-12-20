@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// تأكيد حذف حالة واحدة.
 ///
@@ -10,7 +11,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
   final t = statusTokensOf(context);
   return showDialog<bool>(
     context: context,
-    barrierColor: const Color(0x99000000),
+    barrierColor: context.colors.mediaScrimStrong,
     builder: (context) {
       return Dialog(
         backgroundColor: t.surfaceDialog,
@@ -42,7 +43,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                   'حذف الحالة؟',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: context.typography.dialogTitle.fontSize,
                     fontWeight: FontWeight.w700,
                     color: t.textPrimary,
                   ),
@@ -53,7 +54,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                   'ولا يمكن التراجع عن ذلك.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: context.typography.button.fontSize,
                     height: 1.5,
                     color: t.textSecondary,
                   ),
@@ -73,10 +74,10 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                               borderRadius: BorderRadius.circular(24),
                             ),
                           ),
-                          child: const Text(
+                          child: Text(
                             'إلغاء',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: context.typography.body.fontSize,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -96,10 +97,10 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                               borderRadius: BorderRadius.circular(24),
                             ),
                           ),
-                          child: const Text(
+                          child: Text(
                             'حذف',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: context.typography.body.fontSize,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

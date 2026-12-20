@@ -62,6 +62,14 @@ class AppTheme {
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x66000000),
     scrim: Color(0x66000000),
+    mediaScrimSoft: Color(0x33000000),
+    mediaScrimStrong: Color(0xA6000000),
+    onMediaSoft: Color(0x29FFFFFF),
+    onMediaBorder: Color(0x4DFFFFFF),
+    onMediaDim: Color(0xB3FFFFFF),
+    dangerOnMedia: Color(0xFFFFB3B3),
+    mediaCanvas: Color(0xFF111815),
+
   );
 
   static const AppColors emeraldDark = AppColors(
@@ -106,6 +114,14 @@ class AppTheme {
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x8C000000),
     scrim: Color(0x8C000000),
+    mediaScrimSoft: Color(0x33000000),
+    mediaScrimStrong: Color(0xB3000000),
+    onMediaSoft: Color(0x29FFFFFF),
+    onMediaBorder: Color(0x4DFFFFFF),
+    onMediaDim: Color(0xB3FFFFFF),
+    dangerOnMedia: Color(0xFFFFB3B3),
+    mediaCanvas: Color(0xFF111815),
+
   );
 
   static const AppColors oceanLight = AppColors(
@@ -150,6 +166,13 @@ class AppTheme {
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x66000000),
     scrim: Color(0x66000000),
+    mediaScrimSoft: Color(0x33000000),
+    mediaScrimStrong: Color(0xA6000000),
+    onMediaSoft: Color(0x29FFFFFF),
+    onMediaBorder: Color(0x4DFFFFFF),
+    onMediaDim: Color(0xB3FFFFFF),
+    dangerOnMedia: Color(0xFFFFB3B3),
+    mediaCanvas: Color(0xFF111815),
   );
 
   static const AppColors oceanDark = AppColors(
@@ -194,6 +217,13 @@ class AppTheme {
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x8C000000),
     scrim: Color(0x8C000000),
+    mediaScrimSoft: Color(0x33000000),
+    mediaScrimStrong: Color(0xB3000000),
+    onMediaSoft: Color(0x29FFFFFF),
+    onMediaBorder: Color(0x4DFFFFFF),
+    onMediaDim: Color(0xB3FFFFFF),
+    dangerOnMedia: Color(0xFFFFB3B3),
+    mediaCanvas: Color(0xFF111815),
   );
 
   static AppColors colorsFor({

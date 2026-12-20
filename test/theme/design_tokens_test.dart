@@ -81,7 +81,15 @@ void main() {
         );
 
         // الستائر (scrim/mediaScrim) شفافة بطبيعتها، والباقي لازم يكون معتم.
-        const translucent = <String>{'scrim', 'mediaScrim'};
+        const translucent = <String>{
+          'scrim',
+          'mediaScrim',
+          'mediaScrimSoft',
+          'mediaScrimStrong',
+          'onMediaSoft',
+          'onMediaBorder',
+          'onMediaDim',
+        };
         for (final entry in lightColors.toMap().entries) {
           if (translucent.contains(entry.key)) continue;
           expect(entry.value.a, equals(1.0), reason: 'Light ${entry.key} must be opaque');

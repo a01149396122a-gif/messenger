@@ -11,6 +11,7 @@ import 'status_image.dart';
 import 'status_ring.dart';
 import 'status_tokens.dart';
 import 'status_viewer_screen.dart';
+import '../../theme/app_theme.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -92,7 +93,7 @@ class StatusTrayState extends State<StatusTray> {
       // بيتعرض عادي من غير انتظار.
       var muted = <String>{};
       try {
-        muted = await _muteStore.load().timeout(const Duration(milliseconds: 500));
+        muted = await _muteStore.load().timeout(const Duration(milliseconds: 500)); // design-lint: ok (timeout تخزين)
       } catch (_) {}
       if (!mounted) return;
       setState(() {
@@ -173,7 +174,7 @@ class StatusTrayState extends State<StatusTray> {
     final nowMuted = muted.contains(group.author.id);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 4),
+        duration: const Duration(seconds: 4), // design-lint: ok (مدة عرض حلقة الحالة)
         content: Text(
           nowMuted
               ? 'تم كتم حالات ${group.author.displayName}'
@@ -414,7 +415,7 @@ class _MineTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: context.typography.caption.fontSize,
               height: 1.33,
               fontWeight: active ? FontWeight.w600 : FontWeight.w400,
               color: active ? t.textPrimary : t.textSecondary,
@@ -503,10 +504,10 @@ class _ThumbText extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 9,
+            style: TextStyle(
+              fontSize: context.typography.overline.fontSize,
               height: 1.2,
-              color: Colors.white,
+              color: context.colors.onMedia,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -611,7 +612,7 @@ class _PersonTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: context.typography.caption.fontSize,
               height: 1.33,
               fontWeight:
                   style == StatusRingStyle.unseen ? FontWeight.w600 : FontWeight.w400,

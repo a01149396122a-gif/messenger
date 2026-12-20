@@ -303,9 +303,9 @@ class _UserAvatarState extends State<UserAvatar> {
                 height: widget.radius * 0.5,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: widget.onlineColor ?? const Color(0xFF25D366),
+                  color: widget.onlineColor ?? context.colors.success,
                   border: Border.all(
-                    color: widget.onlineBorderColor ?? Colors.black,
+                    color: widget.onlineBorderColor ?? context.colors.surface,
                     width: 2,
                   ),
                 ),

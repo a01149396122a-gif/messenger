@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../design/app_design.dart';
+
 import '../../data/media_service.dart';
 import '../../data/status_repository.dart';
 import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -109,7 +112,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     final background = Color(statusBackgroundColors[_colorIndex]);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111815),
+      backgroundColor: context.colors.mediaCanvas,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: Column(
@@ -132,7 +135,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
                   _error!,
-                  style: TextStyle(fontSize: 12, color: t.dangerAccent),
+                  style: context.typography.caption.copyWith(color: t.dangerAccent),
                 ),
               ),
             if (!_previewing && !_isImage)
@@ -167,8 +170,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.rtl,
                   textCapitalization: TextCapitalization.sentences,
-                  cursorColor: Colors.white,
-                  style: style.copyWith(color: Colors.white),
+                  cursorColor: context.colors.onMedia,
+                  style: style.copyWith(color: context.colors.onMedia),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -181,7 +184,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     contentPadding: EdgeInsets.zero,
                     counterText: '',
                     hintText: 'اكتب حالتك هنا...',
-                    hintStyle: style.copyWith(color: const Color(0xB3FFFFFF)),
+                    hintStyle: style.copyWith(color: context.colors.onMediaDim),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -222,12 +225,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               IconButton(
                 tooltip: 'استبدال الصورة',
                 onPressed: _pick,
-                icon: const Icon(Icons.sync_rounded, color: Colors.white),
+                icon: Icon(Icons.sync_rounded, color: context.colors.onMedia),
               ),
               IconButton(
                 tooltip: 'شيل الصورة',
                 onPressed: _removeImage,
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
+                icon: Icon(Icons.close_rounded, color: context.colors.onMedia),
               ),
               Expanded(
                 child: TextField(
@@ -235,14 +238,14 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   maxLength: 140,
                   minLines: 1,
                   maxLines: 3,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: context.typography.button.copyWith(color: context.colors.onMedia),
                   decoration: InputDecoration(
                     counterText: '',
                     isDense: true,
                     hintText: 'تعليق (اختياري)',
-                    hintStyle: const TextStyle(color: Color(0xB3FFFFFF)),
+                    hintStyle: TextStyle(color: context.colors.onMediaDim),
                     filled: true,
-                    fillColor: const Color(0x33FFFFFF),
+                    fillColor: context.colors.onMediaSoft,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
                       borderSide: BorderSide.none,
@@ -306,14 +309,14 @@ class _Header extends StatelessWidget {
             IconButton(
               tooltip: 'إغلاق',
               onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              icon: Icon(Icons.close_rounded, color: context.colors.onMedia),
             ),
             const SizedBox(width: 4),
-            const Text(
+            Text(
               'حالة جديدة',
               style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
+                color: context.colors.onMedia,
+                fontSize: context.typography.listTitle.fontSize,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -324,7 +327,7 @@ class _Header extends StatelessWidget {
               icon: Icon(
                 previewing ? Icons.edit_outlined : Icons.visibility_outlined,
                 size: 22,
-                color: const Color(0xFFE5ECE8),
+                color: context.colors.onMediaDim,
               ),
             ),
             const SizedBox(width: 8),
@@ -359,10 +362,10 @@ class _Header extends StatelessWidget {
                                 color: t.onBrandPrimary,
                               ),
                             )
-                          : const Text(
+                          : Text(
                               'نشر',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: context.typography.button.fontSize,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -390,14 +393,14 @@ class _CounterCapsule extends StatelessWidget {
     final Color background;
     final Color textColor;
     if (length >= max) {
-      background = const Color(0xFFFF7B7B);
-      textColor = const Color(0xFF1A0707);
+      background = appStatusBackgrounds[0];
+      textColor = context.colors.shadowColor;
     } else if (length >= warnFrom) {
-      background = const Color(0xFFFFD166);
-      textColor = const Color(0xFF1A1200);
+      background = appStatusBackgrounds[1];
+      textColor = context.colors.shadowColor;
     } else {
-      background = const Color(0x80000000);
-      textColor = Colors.white;
+      background = context.colors.mediaScrimStrong;
+      textColor = context.colors.onMedia;
     }
     return Container(
       height: 26,
@@ -410,7 +413,7 @@ class _CounterCapsule extends StatelessWidget {
       child: Text(
         '$length/$max',
         style: TextStyle(
-          fontSize: 12,
+          fontSize: context.typography.caption.fontSize,
           fontWeight: FontWeight.w600,
           color: textColor,
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
@@ -437,23 +440,23 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 60,
-      color: const Color(0xFF111815),
+      color: context.colors.mediaCanvas,
       padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
       child: Row(
         children: <Widget>[
           IconButton(
             tooltip: 'إضافة صورة',
             onPressed: onPickImage,
-            icon: const Icon(
+            icon: Icon(
               Icons.add_photo_alternate_outlined,
-              color: Colors.white,
+              color: context.colors.onMedia,
             ),
           ),
           Container(
             width: 1,
             height: 24,
             margin: const EdgeInsetsDirectional.only(start: 4, end: 8),
-            color: const Color(0xFF3D4F47),
+            color: context.colors.mediaScrim,
           ),
           Expanded(
             child: SingleChildScrollView(
@@ -510,16 +513,16 @@ class _ColorSwatch extends StatelessWidget {
               border: selected
                   ? null
                   : needsBorder
-                      ? Border.all(color: const Color(0xFF6E7D76))
+                      ? Border.all(color: context.colors.onMediaBorder)
                       : null,
               boxShadow: selected
-                  ? const <BoxShadow>[
-                      BoxShadow(color: Colors.white, spreadRadius: 2),
+                  ? <BoxShadow>[
+                      BoxShadow(color: context.colors.onMedia, spreadRadius: 2),
                     ]
                   : null,
             ),
             child: selected
-                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                ? Icon(Icons.check_rounded, size: 16, color: context.colors.onMedia)
                 : null,
           ),
         ),

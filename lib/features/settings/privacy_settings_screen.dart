@@ -238,7 +238,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                       child: Text(
                         'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.',
                         style: context.texts.bodySmall
-                            ?.copyWith(fontSize: 12, height: 1.45),
+                            ?.copyWith(fontSize: context.typography.caption.fontSize, height: 1.45),
                       ),
                     ),
                   ],
