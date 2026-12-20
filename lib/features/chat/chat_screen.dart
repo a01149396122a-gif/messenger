@@ -2519,6 +2519,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendMedia(media);
   }
 
+  /// بيمسح الملف المؤقت بعد ما الرسالة تتبعت فعلاً.
+  ///
+  /// الملفات اللي بنعملها بنفسنا في مجلد الكاش: `cmp_*` (ناتج ضغط
+  /// الصورة) و`voice_*` (التسجيل). قبل كده كانت بتفضل بعد الإرسال
+  /// وبتتراكم لحد ما النظام ينضف الكاش لوحده.
+  ///
+  /// بنمسح بعد النجاح بس: لو الرسالة دخلت الطابور، الملف لسه محتاجينه.
+  Future<void> _discardTempAfterSend(File? file) async {
+    if (file == null) return;
+    final name = file.uri.pathSegments.isEmpty
+        ? file.path.split('/').last
+        : file.uri.pathSegments.last;
+    if (!name.startsWith('cmp_') && !name.startsWith('voice_')) return;
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // مش حرج: الكاش بيتنضف لوحده
+    }
+  }
+
   /// بتحط ملف في الطابور بمكان دائم، عشان ما يضيعش لو التطبيق اتقفل.
   Future<void> _queueMedia({
     required File file,
@@ -2648,6 +2668,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
+        await _discardTempAfterSend(media.file);
       }
     } catch (e) {
       if (!mounted) return;
@@ -3123,6 +3144,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _replyingTo = null;
         });
         unawaited(_refreshReadCeiling());
+        await _discardTempAfterSend(clip.file);
       }
     } catch (e) {
       if (!mounted) return;
