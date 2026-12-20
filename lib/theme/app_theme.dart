@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
 import '../design/app_design.dart';
+import '../features/status/status_tokens.dart';
 import 'chat_colors.dart';
 
 export 'design_tokens.dart';
@@ -276,6 +277,7 @@ class AppTheme {
       ),
       extensions: <ThemeExtension<dynamic>>[
         AppChatColors.from(colors, brightness: brightness),
+        StatusTokens.from(colors, brightness: brightness),
         colors,
         typography,
         spacing,

@@ -72,7 +72,7 @@ void main() {
       final legacy = _FakeStorage(url: 'https://sb/x', name: 'supabase');
       final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
 
-      final media = await storage.readUrl('c1/u1/a.webp');
+      final media = await storage.readUrl('chat/c1/u1/a.webp');
 
       expect(media?.url, 'https://b2/x');
       expect(primary.calls, <String>['readUrl']);
@@ -84,7 +84,7 @@ void main() {
       final legacy = _FakeStorage(url: 'https://sb/x', name: 'supabase');
       final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
 
-      final media = await storage.readUrl('c1/u1/old.webp');
+      final media = await storage.readUrl('chat/c1/u1/old.webp');
 
       expect(media?.url, 'https://sb/x');
       expect(media?.provider, 'supabase');
@@ -97,12 +97,23 @@ void main() {
       final legacy = _FakeStorage(bytes: <int>[1, 2, 3], name: 'supabase');
       final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
 
-      final bytes = await storage.download('c1/u1/old.webp');
+      final bytes = await storage.download('chat/c1/u1/old.webp');
 
       expect(bytes, <int>[1, 2, 3]);
       expect(primary.calls, <String>['download']);
       expect(legacy.calls, <String>['download']);
     });
+  });
+
+  test('legacy unprefixed chat objects bypass the B2 signer', () async {
+    final primary = _FakeStorage(name: 'b2');
+    final legacy =
+        _FakeStorage(url: 'https://sb/legacy', bytes: [1], name: 'supabase');
+    final storage = FallbackMediaStorage(primary: primary, legacy: legacy);
+    expect((await storage.readUrl('c1/u1/old.webp'))?.provider, 'supabase');
+    expect(await storage.download('c1/u1/old.webp'), [1]);
+    expect(primary.calls, isEmpty);
+    expect(legacy.calls, ['readUrl', 'download']);
   });
 
   group('تصنيف أخطاء الرفع', () {

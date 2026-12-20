@@ -14,12 +14,16 @@ class CallButton extends StatelessWidget {
     required this.chatId,
     required this.peerId,
     required this.peerName,
+    this.peerAvatar,
     this.isGroup = false,
   });
 
   final String chatId;
   final String peerId;
   final String peerName;
+
+  /// مسار صورة الطرف التاني (اختياري) — بتظهر في شاشة المكالمة.
+  final String? peerAvatar;
   final bool isGroup;
 
   @override
@@ -32,6 +36,7 @@ class CallButton extends StatelessWidget {
         chatId: chatId,
         peerId: peerId,
         peerName: peerName,
+        peerAvatar: peerAvatar,
         isGroup: isGroup,
       ),
     );
@@ -50,6 +55,7 @@ class VoiceCall {
     required String chatId,
     required String peerId,
     required String peerName,
+    String? peerAvatar,
     bool isGroup = false,
   }) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -71,6 +77,7 @@ class VoiceCall {
       chatId: chatId,
       calleeId: peerId,
       peerName: peerName,
+      peerAvatar: peerAvatar,
     );
   }
 }

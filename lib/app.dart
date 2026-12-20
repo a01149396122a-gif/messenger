@@ -4,16 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/auth_service.dart';
+import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
 import 'data/media_cache.dart';
+import 'data/media_download_preferences.dart';
 import 'data/notification_service.dart';
 import 'data/push_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
 import 'data/theme_mode_service.dart';
+import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
+import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/calls/call_navigator.dart';
@@ -68,6 +72,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   User? _user;
   Future<AppUser?>? _profileFuture;
+  Future<bool?>? _inviteFuture;
+  String? _invitePromptHandledFor;
   StreamSubscription<AuthState>? _sub;
 
   @override
@@ -79,7 +85,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _sub = _auth.authStateChanges.listen((state) {
       if (!mounted) return;
       setState(() {
-        _user = state.session?.user;
+        final nextUser = state.session?.user;
+        if (_user?.id != nextUser?.id) {
+          _invitePromptHandledFor = null;
+          _inviteFuture = null;
+        }
+        _user = nextUser;
         _profileFuture = null;
       });
       _loadProfile();
@@ -89,6 +100,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
+    MediaDownloadPreferences.instance.useUser(user?.id);
+    if (user != null) {
+      _inviteFuture ??= _auth.inviteActivated();
+      unawaited(_loadDownloadSettings());
+    }
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
     //
@@ -96,9 +112,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // "أنا هنا" كل 20 ثانية، في المقدمة وفي الخلفية، عشان السيرفر ما يبعتش
     // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
+      unawaited(UserRealtime.instance.useUser(null));
       unawaited(NotificationService.instance.stop());
       // مكالمات: بطلنا نسمع قناة المستخدم مع الخروج
       unawaited(CallService.instance.stopListening());
+      // صور البروفايل: بنبطّل الاشتراك ونفضّي اللي معانا
+      AvatarStore.instance.stop();
       // (٢) إلغاء توكن الإشعارات هنا كمان: الخروج ممكن يحصل من غير شاشة
       // البروفايل (انتهاء جلسة، حذف حساب)، وكان الجهاز يفضل يستقبل
       // إشعارات حساب خرج منه.
@@ -121,6 +140,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
       unawaited(CallService.instance.listenForIncoming());
+      AvatarStore.instance.start(_repository);
+      unawaited(UserRealtime.instance.useUser(user.id));
+    }
+  }
+
+  Future<void> _loadDownloadSettings() async {
+    try {
+      await _repository.loadPrivacySettings();
+    } catch (_) {
+      // Manual downloads must remain available without server preferences.
     }
   }
 
@@ -174,10 +203,31 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             onCreated: () => setState(_loadProfile),
           );
         }
-        return ChatListScreen(
-          repository: _repository,
-          auth: _auth,
-          me: profile,
+        return FutureBuilder<bool?>(
+          future: _inviteFuture,
+          builder: (context, invite) {
+            if (_invitePromptHandledFor != user.id) {
+              if (invite.connectionState != ConnectionState.done) {
+                return const _LoadingScreen();
+              }
+              if (invite.data == false) {
+                return Scaffold(
+                  body: SafeArea(
+                    child: InviteCodePrompt(
+                      repository: _repository,
+                      subtitle: 'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
+                      onDone: (_) => setState(() => _invitePromptHandledFor = user.id),
+                    ),
+                  ),
+                );
+              }
+            }
+            return ChatListScreen(
+              repository: _repository,
+              auth: _auth,
+              me: profile,
+            );
+          },
         );
       },
     );

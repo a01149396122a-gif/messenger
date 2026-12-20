@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
@@ -31,7 +32,8 @@ class MediaStorageFull implements Exception {
   const MediaStorageFull();
 
   /// الرسالة اللي بتوصل للمستخدم.
-  static const String message = 'مساحة التخزين خلصت — الملف مش هينفع يترفع دلوقتي';
+  static const String message =
+      'مساحة التخزين خلصت — الملف مش هينفع يترفع دلوقتي';
 }
 
 /// رفض من دالة الرفع برسالة جاهزة للمستخدم (حجم ناقص، نوع مش مسموح،
@@ -96,11 +98,14 @@ class SupabaseMediaStorage implements MediaStorage {
     final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
     final path =
         '$chatId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
-    await _client.storage.from(bucket).upload(
-          path,
-          media.file,
-          fileOptions: FileOptions(contentType: media.mime, upsert: false),
-        );
+    final storage = _client.storage.from(bucket);
+    final options = FileOptions(contentType: media.mime, upsert: false);
+    final bytes = media.bytes;
+    if (bytes != null) {
+      await storage.uploadBinary(path, bytes, fileOptions: options);
+    } else {
+      await storage.upload(path, media.file, fileOptions: options);
+    }
     return path;
   }
 
@@ -169,34 +174,18 @@ class B2MediaStorage implements MediaStorage {
     required PickedMedia media,
   }) async {
     final path = pathFor(chatId: chatId, uid: uid, name: media.name);
-    final signed = await _client.functions.invoke(
+    final signed = await _uploadFunction(
       'media-upload-url',
-      body: <String, dynamic>{
+      <String, dynamic>{
         'path': path,
         'content_type': media.mime,
-        // الحجم جزء إلزامي: الدالة بترفض الطلب من غيره (missing_size)،
-        // وبتستخدمه عشان ترفض الملف الكبير قبل ما البايتات تتحول.
         'size': media.size,
       },
+      size: media.size,
     );
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
-      final code = data is Map ? '${data['error'] ?? ''}' : '';
-      switch (code) {
-        case 'missing_size':
-          throw const MediaUploadRejected(
-            'مش قادر أرفع الملف: حجمه مش معروف. جرّب تختاره تاني.',
-          );
-        case 'file_too_large':
-          throw const MediaUploadRejected(
-            'الملف أكبر من الحد المسموح — مش هينفع يتبعت. اختار ملف أصغر.',
-          );
-        case 'unsupported_type':
-          throw const MediaUploadRejected(
-            'النوع ده مش مسموح في الشات. جرّب صورة أو ملف تاني.',
-          );
-      }
-      throw StateError('media-upload-url failed (${signed.status})');
+      throw StateError('media-upload-url returned an invalid response');
     }
     final url = Uri.parse(data['url'] as String);
     final headers = <String, String>{
@@ -206,40 +195,103 @@ class B2MediaStorage implements MediaStorage {
           entry.key.toString(): entry.value.toString(),
     };
 
-    final client = HttpClient();
-    try {
-      final request = await client.putUrl(url);
-      headers.forEach(request.headers.set);
-      request.headers.contentLength = media.size;
-      await request.addStream(media.file.openRead());
-      final response = await request.close();
+    final bytes = media.bytes;
+    if (bytes != null) {
+      // المتصفح بيحدد Content-Length بنفسه. ممنوع نفرضه يدويًا.
+      headers.removeWhere((name, _) => name.toLowerCase() == 'content-length');
+      final response = await http.put(url, headers: headers, body: bytes);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final status = response.statusCode;
-        // B2 بيقول «مساحة الحساب خلصت» بـ 403 وجسم فيه
-        // storage_cap_exceeded. ده مش خطأ شبكة: إعادة المحاولة نفسها
-        // هتفشل، والمستخدم محتاج يعرف السبب.
-        String body = '';
-        try {
-          body = await response
-              .transform(const Utf8Decoder(allowMalformed: true))
-              .join();
-        } catch (_) {
-          // جسم مش مقروء: بنكمّل بالحالة بس
-        }
-        final lower = body.toLowerCase();
-        if (status == 403 &&
-            (lower.contains('storage_cap_exceeded') ||
-                lower.contains('storage cap') ||
-                lower.contains('cap exceeded'))) {
-          throw const MediaStorageFull();
-        }
-        throw StateError('B2 upload failed ($status)');
+        _throwPutError(response.statusCode, response.body, media.size);
       }
-      await response.drain<void>();
-    } finally {
-      client.close();
+    } else {
+      final client = HttpClient();
+      try {
+        final request = await client.putUrl(url);
+        headers.forEach(request.headers.set);
+        request.headers.contentLength = media.size;
+        await request.addStream(media.file.openRead());
+        final response = await request.close();
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          if (response.statusCode == 413) {
+            await response.drain<void>();
+            throw MediaTooLarge(media.size);
+          }
+          String body = '';
+          try {
+            body = await response
+                .transform(const Utf8Decoder(allowMalformed: true))
+                .join();
+          } catch (_) {
+            // جسم مش مقروء: بنكمّل بالحالة بس.
+          }
+          _throwPutError(response.statusCode, body, media.size);
+        }
+        await response.drain<void>();
+      } finally {
+        client.close();
+      }
+    }
+    // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
+    // غير بعد ما السيرفر يتأكد من حجم الأوبجكت نفسه في B2.
+    final verified = await _uploadFunction(
+      'media-verify',
+      <String, dynamic>{'path': path},
+      size: media.size,
+    );
+    final result = verified.data;
+    if (verified.status != 200 || result is! Map || result['ok'] != true) {
+      throw StateError('media-verify did not confirm the upload');
     }
     return path;
+  }
+
+  Never _throwPutError(int status, String body, int size) {
+    if (status == 413) throw MediaTooLarge(size);
+    final lower = body.toLowerCase();
+    if (status == 403 &&
+        (lower.contains('storage_cap_exceeded') ||
+            lower.contains('storage cap') ||
+            lower.contains('cap exceeded'))) {
+      throw const MediaStorageFull();
+    }
+    throw StateError('B2 upload failed ($status)');
+  }
+
+  Future<FunctionResponse> _uploadFunction(
+    String function,
+    Map<String, dynamic> body, {
+    required int size,
+  }) async {
+    try {
+      return await _client.functions.invoke(function, body: body);
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final code = details is Map ? details['error'] : null;
+      if (error.status == 413) {
+        final verifiedSize = details is Map ? details['size'] : null;
+        throw MediaTooLarge(verifiedSize is int ? verifiedSize : size);
+      }
+      if (error.status == 400 && code == 'missing_size') {
+        throw const MediaUploadRejected(
+          'مش قادر أرفع الملف: حجمه مش معروف. جرّب تختاره تاني.',
+        );
+      }
+      if (error.status == 415 && code == 'unsupported_type') {
+        throw const MediaUploadRejected(
+          'النوع ده مش مسموح في الشات. جرّب صورة أو ملف تاني.',
+        );
+      }
+      if (error.status == 403) {
+        if (code == 'invite_required') {
+          throw const MediaUploadRejected(
+              'فعّل حسابك بكود دعوة عشان تقدر تبعت ملفات.');
+        }
+        if (code == 'storage_cap_exceeded') throw const MediaStorageFull();
+        throw const MediaUploadRejected(
+            'مش مسموح لك ترفع ملفات في المحادثة دي.');
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -296,7 +348,6 @@ class B2MediaStorage implements MediaStorage {
   }
 }
 
-
 /// المزوّد الشغال: الكتابة على B2، والقراءة من B2 وبعدين سوبابيز.
 ///
 /// السبب في القراءة المزدوجة: كل الميديا اللي اترفعت قبل التحويل مسارها
@@ -310,6 +361,13 @@ class FallbackMediaStorage implements MediaStorage {
   final MediaStorage _primary;
   final MediaStorage _legacy;
 
+  // التطبيق القديم كان بيحفظ <chatId>/<uid>/<name> من غير بادئة.
+  // الدالة الجديدة بترفض الشكل ده قبل ما ترجع URL، فاقراه من الباكت القديم.
+  bool _isLegacyChatPath(String path) =>
+      !path.startsWith('status/') &&
+      !path.startsWith('avatar/') &&
+      path.split('/').length == 3;
+
   @override
   Future<String> upload({
     required String chatId,
@@ -320,6 +378,7 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
+    if (_isLegacyChatPath(path)) return _legacy.readUrl(path);
     final primary = await _primary.readUrl(path);
     if (primary != null) return primary;
     return _legacy.readUrl(path);
@@ -327,6 +386,7 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<List<int>?> download(String path) async {
+    if (_isLegacyChatPath(path)) return _legacy.download(path);
     final primary = await _primary.download(path);
     if (primary != null) return primary;
     return _legacy.download(path);
@@ -334,6 +394,10 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<void> delete(String path) async {
+    if (_isLegacyChatPath(path)) {
+      await _legacy.delete(path);
+      return;
+    }
     try {
       await _primary.delete(path);
     } catch (_) {

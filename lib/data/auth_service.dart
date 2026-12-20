@@ -17,6 +17,16 @@ class AuthService {
 
   User? get currentUser => _clientOrThrow.auth.currentUser;
 
+  /// الحالة دي لتوجيه واجهة الدعوة بس. صلاحية المحادثات من السيرفر.
+  Future<bool?> inviteActivated() async {
+    try {
+      final result = await _clientOrThrow.rpc('is_allowed');
+      return result is bool ? result : null;
+    } on Exception {
+      return null;
+    }
+  }
+
   Future<AuthResponse> signIn(String email, String password) =>
       _clientOrThrow.auth.signInWithPassword(email: email.trim(), password: password);
 

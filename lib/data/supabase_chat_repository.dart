@@ -4,12 +4,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
 import 'chat_repository.dart';
+import 'media_download_preferences.dart';
 import 'models/app_user.dart';
+import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
+import 'models/privacy_settings.dart';
+import 'models/profile_card.dart';
 
 /// التنفيذ الحقيقي على Supabase.
 ///
@@ -118,7 +122,15 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<AppUser?> getProfile(String uid) async {
-    final row = await _db.from('profiles').select().eq('id', uid).maybeSingle();
+    // الأعمدة الحساسة (last_seen_at / avatar_url / about) صلاحية قراءتها
+    // مسحوبة من `profiles` في patch_060، فبنقرا الأعمدة العامة بس.
+    // اللي محتاج بيانات حساسة بيسأل `profile_card` (وهي اللي بتحجب).
+    final own = uid == _db.auth.currentUser?.id;
+    final row = await _db
+        .from(own ? 'profiles' : 'profiles_public')
+        .select(own ? 'id, username, display_name, onboarded' : 'id, username, display_name')
+        .eq('id', uid)
+        .maybeSingle();
     if (row == null) return null;
     return AppUser.fromMap(row);
   }
@@ -253,6 +265,101 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
   }
 
+  @override
+  Future<String?> publicAvatarPath(String uid) async {
+    // نتحقق من صلاحية عرض الصورة قبل قراءتها أو فتح نسخة محلية منها.
+    // لو باتش الخصوصية مش موجود، ما نعرضش بيانات مستخدم تاني.
+    if (uid != _db.auth.currentUser?.id) {
+      final card = await profileCard(uid);
+      if (card?.canSeePhoto != true) return null;
+    }
+    final row = await _db
+        .from('profiles_public')
+        .select('avatar_url')
+        .eq('id', uid)
+        .maybeSingle();
+    if (row == null) return null;
+    final path = row['avatar_url'];
+    return path is String && path.isNotEmpty ? path : null;
+  }
+
+  @override
+  Future<void> updateAvatarPath(String? path) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('not signed in');
+    // RLS: صفّي أنا بس، والصلاحية على العمود ده بس (avatar_url).
+    await _db.from('profiles').update({'avatar_url': path}).eq('id', me);
+  }
+
+  /// قناة واحدة للصور: تغييرات `profiles` (صور البروفايل) و`chats`
+  /// (صور الجروبات). RLS هي اللي بتحدد أي صفوف توصل: البروفايلات
+  /// مسموحة لكل مستخدم مفعّل، والمحادثات لأعضائها بس.
+  @override
+  Stream<AvatarUpdate> watchAvatarUpdates() {
+    RealtimeChannel? channel;
+    late final StreamController<AvatarUpdate> controller;
+    void handle(Map<String, dynamic> row, {required bool chat}) {
+      final id = row[chat ? 'id' : 'id'];
+      if (id is! String || id.isEmpty || controller.isClosed) return;
+      final raw = row[chat ? 'photo_url' : 'avatar_url'];
+      final path = raw is String && raw.isNotEmpty ? raw : null;
+      controller.add(chat ? AvatarUpdate.chat(id, path) : AvatarUpdate.user(id, path));
+    }
+
+    controller = StreamController<AvatarUpdate>.broadcast(
+      onListen: () {
+        channel = _db.channel('avatars')
+          ..onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'profiles',
+            callback: (payload) {
+              final row = payload.newRecord.isNotEmpty
+                  ? payload.newRecord
+                  : payload.oldRecord;
+              final id = row['id'];
+              if (id is String && id.isNotEmpty) {
+                unawaited(() async {
+                  try {
+                    final path = await publicAvatarPath(id);
+                    if (!controller.isClosed && controller.hasListener) {
+                      controller.add(AvatarUpdate.user(id, path));
+                    }
+                  } catch (_) {
+                    // فشل الشبكة مش معناه إن صاحب الصورة مسحها.
+                  }
+                }());
+              }
+            },
+          )
+          ..onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'chats',
+            callback: (payload) {
+              final row = payload.newRecord.isNotEmpty
+                  ? payload.newRecord
+                  : payload.oldRecord;
+              handle(row, chat: true);
+            },
+          )
+          ..subscribe();
+      },
+      onCancel: () async {
+        final current = channel;
+        channel = null;
+        if (current != null) {
+          try {
+            await _db.removeChannel(current);
+          } catch (_) {
+            // القناة اتقفلت خلاص
+          }
+        }
+      },
+    );
+    return controller.stream;
+  }
+
   // ================= المحادثات =================
 
   @override
@@ -305,14 +412,82 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<DateTime?> lastSeenOf(String uid) async {
     if (uid.isEmpty) return null;
-    final row = await _db
+    // من البطاقة المقفولة، مش من الجدول: صاحب الحساب ممكن يكون قافل آخر
+    // ظهوره، وساعتها البطاقة بترجع null بدل ما نعرضها.
+    final card = await profileCard(uid);
+    return card?.lastSeenAt;
+  }
+
+  // ================= الخصوصية والإعدادات =================
+
+  @override
+  Future<PrivacySettings> loadPrivacySettings() async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
+    final settings = PrivacySettings.fromMap(row);
+    MediaDownloadPreferences.instance.apply(me, settings);
+    return settings;
+
+  }
+
+  @override
+  Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only}) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final values = settings.toMap();
+    if (only != null) values.removeWhere((key, _) => !only.contains(key));
+    final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
+    MediaDownloadPreferences.instance.apply(me, PrivacySettings.fromMap(row));
+  }
+
+  @override
+  Future<void> setMyAbout(String? about) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    final text = (about ?? '').trim();
+    await _db
         .from('profiles')
-        .select('last_seen_at')
-        .eq('id', uid)
-        .maybeSingle();
-    final raw = row?['last_seen_at'];
-    if (raw is! String) return null;
-    return DateTime.tryParse(raw)?.toLocal();
+        .update(<String, dynamic>{'about': text.isEmpty ? null : text})
+        .eq('id', me);
+  }
+
+  @override
+  Future<ProfileCard?> profileCard(String uid) async {
+    if (uid.isEmpty) return null;
+    try {
+      final rows = await _db.rpc('readable_profile_card', params: {'p_user': uid});
+      if (rows is List && rows.isNotEmpty) {
+        return ProfileCard.fromMap(Map<String, dynamic>.from(rows.first as Map));
+      }
+      return null;
+    } on PostgrestException catch (error) {
+      // 42883 / PGRST202 = الدالة لسه مش موجودة (الترحيل ما اتطبّقش).
+      if (error.code == 'PGRST202' ||
+          error.code == '42883' ||
+          error.message.contains('profile_card')) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<AppUser>> loadPrivacyContacts() async {
+    final rows = await _db.rpc('list_privacy_contacts');
+    return (rows as List).map((row) => AppUser.fromMap(Map<String, dynamic>.from(row as Map))).toList();
+  }
+
+  @override
+  Future<void> addPrivacyContact(String username) async {
+    await _db.rpc('add_privacy_contact', params: {'p_username': username.trim().toLowerCase()});
+  }
+
+  @override
+  Future<void> removePrivacyContact(String uid) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    await _db.from('privacy_contacts').delete().eq('owner_id', me).eq('contact_id', uid);
   }
 
   @override
@@ -1159,6 +1334,13 @@ class SupabaseChatRepository implements ChatRepository {
         .delete()
         .eq('blocker_id', me)
         .eq('blocked_id', uid);
+  }
+
+  @override
+  Future<int> myBlockedCount() async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
   }
 
   @override

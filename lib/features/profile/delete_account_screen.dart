@@ -97,19 +97,28 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                   style: context.texts.titleMedium,
                 ),
                 SizedBox(height: context.spacing.sm),
-                Text(
-                  '• مش هتقدر تدخل تاني بنفس الإيميل أو اسم المستخدم.\n'
-                  '• رسايلك ومحادثاتك هتتشال من حسابك، والمحادثات اللي انت طرفها هتتأثر.\n'
-                  '• صورتك واسمك هيتشالوا من قوايم أصحابك.\n'
-                  '• الملفات اللي رفعتها هتتشال من التخزين.\n'
-                  '• الكاش والمسودات والرسايل المستنية على الجهاز ده هتتمسح.',
-                  style: context.texts.bodySmall,
-                ),
-                SizedBox(height: context.spacing.sm),
-                Text(
-                  'لو انت عايز تاخد فترة راحة بس، سيب التطبيق من غير حذف — الحساب مش بيتقفل لوحده.',
-                  style: context.texts.bodySmall,
-                ),
+                for (final consequence in const <String>[
+                  'مش هتقدر تدخل تاني بنفس الإيميل أو اسم المستخدم.',
+                  'الرسايل اللي بعتها هتفضل عند اللي استلموها، وهتظهر باسم «حساب محذوف».',
+                  'صورتك واسمك هيتشالوا من قوائم أصحابك.',
+                  'الملفات اللي رفعتها في المحادثات ممكن تفضل متاحة للمشاركين فيها.',
+                  'الكاش والمسودات والرسايل المستنية على الجهاز هتتمسح.',
+                  'لو حبيت ترجع بعد فترة، لازم تعمل حساب جديد من الأول.',
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Icon(Icons.circle, size: 5, color: context.colors.textSecondary),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(child: Text(consequence, style: context.texts.bodySmall)),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),

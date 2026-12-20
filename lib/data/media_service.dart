@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -34,7 +36,7 @@ class MediaTooLarge implements Exception {
 /// مرفق جاهز للرفع: الملف على الجهاز + بياناته.
 class PickedMedia {
   const PickedMedia({
-    required this.file,
+    required File file,
     required this.name,
     required this.mime,
     required this.size,
@@ -42,9 +44,25 @@ class PickedMedia {
     this.isVideo = false,
     this.width,
     this.height,
-  });
+  })  : localFile = file,
+        bytes = null;
 
-  final File file;
+  PickedMedia.fromBytes({
+    required Uint8List bytes,
+    required this.name,
+    required this.mime,
+    this.isImage = false,
+    this.isVideo = false,
+    this.width,
+    this.height,
+  })  : bytes = bytes,
+        size = bytes.lengthInBytes,
+        localFile = null;
+
+  final File? localFile;
+  final Uint8List? bytes;
+  File get file =>
+      localFile ?? (throw StateError('Browser media has no local file'));
   final String name;
   final String mime;
   final int size;
@@ -87,7 +105,9 @@ class MediaService {
 
   /// الحد المناسب لنوع الملف.
   static int limitFor({String? mime, bool isVideo = false}) =>
-      (isVideo || VideoMedia.isVideoMime(mime)) ? maxVideoBytes : maxUploadBytes;
+      (isVideo || VideoMedia.isVideoMime(mime))
+          ? maxVideoBytes
+          : maxUploadBytes;
 
   /// هل الخطأ معناه «الملف أكبر من الحد»؟
   ///
@@ -114,6 +134,20 @@ class MediaService {
   Future<PickedMedia?> pickImage() async {
     final picked = await _picker.pickImage(source: ImageSource.gallery);
     if (picked == null) return null;
+    if (kIsWeb) {
+      final mime = _mimeOf(picked.name);
+      if (mime == null || !mime.startsWith('image/')) {
+        throw UnsupportedMediaType(picked.name);
+      }
+      final size = await picked.length();
+      if (size > maxUploadBytes) throw MediaTooLarge(size);
+      return PickedMedia.fromBytes(
+        bytes: await picked.readAsBytes(),
+        name: picked.name,
+        mime: mime,
+        isImage: true,
+      );
+    }
 
     final original = File(picked.path);
     final stamp = DateTime.now().millisecondsSinceEpoch;
@@ -185,22 +219,58 @@ class MediaService {
   /// الامتدادات المسموحة — نفس قائمة الباكت في patch_022 بالظبط.
   /// لو أضفت نوع هناك، زوده هنا، وإلا الرفع هيفشل بـ 415.
   static const List<String> allowedExtensions = <String>[
-    'jpg', 'jpeg', 'png', 'webp',
-    'pdf', 'txt', 'doc', 'docx', 'xlsx',
-    'mp3', 'm4a', 'aac', 'ogg',
-    'mp4', 'mov', 'm4v',
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'pdf',
+    'txt',
+    'doc',
+    'docx',
+    'xlsx',
+    'mp3',
+    'm4a',
+    'aac',
+    'ogg',
+    'mp4',
+    'mov',
+    'm4v',
   ];
 
   Future<PickedMedia?> pickFile() async {
     // بنفلتر من الواجهة نفسها كمان، مش بس في الرفع.
     final result = await FilePicker.platform.pickFiles(
       withData: false,
+      withReadStream: kIsWeb,
       type: FileType.custom,
       allowedExtensions: allowedExtensions,
     );
     final files = result?.files;
     if (files == null || files.isEmpty) return null;
     final picked = files.first;
+    if (kIsWeb) {
+      final mime = _mimeOf(picked.name);
+      if (mime == null) throw UnsupportedMediaType(picked.name);
+      final isVideo = VideoMedia.mimeFor(picked.name) != null;
+      final maxBytes = limitFor(mime: mime, isVideo: isVideo);
+      if (picked.size > maxBytes) throw MediaTooLarge(picked.size);
+      final stream = picked.readStream;
+      if (stream == null) return null;
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in stream) {
+        if (bytes.length + chunk.length > maxBytes) {
+          throw MediaTooLarge(bytes.length + chunk.length);
+        }
+        bytes.add(chunk);
+      }
+      return PickedMedia.fromBytes(
+        bytes: bytes.takeBytes(),
+        name: picked.name,
+        mime: mime,
+        isImage: mime.startsWith('image/'),
+        isVideo: isVideo,
+      );
+    }
     final path = picked.path;
     if (path == null) return null;
 
@@ -267,6 +337,18 @@ class MediaService {
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
     if (picked == null) return null;
+    if (kIsWeb) {
+      final mime = VideoMedia.mimeFor(picked.name);
+      if (mime == null) throw UnsupportedMediaType(picked.name);
+      final size = await picked.length();
+      if (size > maxVideoBytes) throw MediaTooLarge(size);
+      return PickedMedia.fromBytes(
+        bytes: await picked.readAsBytes(),
+        name: picked.name,
+        mime: mime,
+        isVideo: true,
+      );
+    }
 
     final file = File(picked.path);
     final name = _videoName(picked.path);
@@ -313,8 +395,13 @@ class MediaService {
   }
 
   /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.
-  Future<String?> signedUrl(String path) async {
+  Future<String?> signedUrl(String path, {String? bucketId}) async {
     try {
+      if (bucketId != null && bucketId != bucket) {
+        return await Supabase.instance.client.storage
+            .from(bucketId)
+            .createSignedUrl(path, 900);
+      }
       final media = await activeMediaStorage.readUrl(path);
       return media?.url;
     } catch (_) {

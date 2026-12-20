@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_config_service.dart';
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/features/update/update_gate.dart';
@@ -36,6 +39,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(ListTile, 'الشلة'), findsOneWidget);
+  });
+
+  testWidgets('a message signal refreshes one row, reconnect refreshes the list', (tester) async {
+    final changes = StreamController<Map<String, dynamic>>.broadcast();
+    final reconnects = StreamController<String>.broadcast();
+    final rows = [groupChat()];
+    final repo = FakeRepository(chats: rows);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      messageChanges: changes.stream,
+      reconnections: reconnects.stream,
+    )));
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    await tester.pump(const Duration(seconds: 21));
+    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
+    final before = rows.single;
+    rows[0] = ChatSummary(
+      id: before.id,
+      type: before.type,
+      title: before.title,
+      members: before.members,
+      myRole: before.myRole,
+      seq: 3,
+      lastMessageAt: DateTime.now(),
+      lastMessageText: 'رسالة وصلت دلوقتي',
+    );
+    changes.add({'chat_id': before.id, 'seq': 3});
+    changes.add({'chat_id': before.id, 'seq': 3});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((call) => call == 'loadChat:${before.id}'), hasLength(1));
+    expect(find.textContaining('رسالة وصلت دلوقتي'), findsOneWidget);
+    reconnects.add(repo.me.id);
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+    await changes.close();
+    await reconnects.close();
   });
 
   testWidgets('البحث في القايمة بكلمة مش موجودة بيقول مفيش', (tester) async {

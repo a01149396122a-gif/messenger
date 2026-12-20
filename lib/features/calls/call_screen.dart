@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
+import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
 
@@ -144,7 +145,7 @@ class CallView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _Avatar(name: name),
+                  _Avatar(state: state, name: name),
                   const SizedBox(height: 22),
                   Text(
                     name,
@@ -190,7 +191,7 @@ class CallView extends StatelessWidget {
         child: Column(
           children: [
             const Spacer(flex: 2),
-            _Avatar(name: name),
+            _Avatar(state: state, name: name),
             const SizedBox(height: 22),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -271,34 +272,24 @@ String formatCallDuration(Duration duration) {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.name});
+  const _Avatar({required this.state, required this.name});
 
+  final CallUiState state;
   final String name;
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = name.trim();
-    final letter = trimmed.isEmpty ? '؟' : trimmed.characters.first;
-    return Container(
-      width: 108,
-      height: 108,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: context.colors.card,
-        border: Border.all(color: context.colors.primary.withValues(alpha: 0.45), width: 2),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        letter,
-        style: Theme.of(context).textTheme.displaySmall?.copyWith(
-              color: context.colors.onMedia,
-              fontWeight: FontWeight.w700,
-            ),
-      ),
+    // صورة الطرف التاني زي واتساب: نفس صورته من البروفايل، ولو مفيش
+    // صورة تبقى أيقونة الشخص الافتراضية.
+    return UserAvatar(
+      uid: state.peerId,
+      name: name,
+      path: state.peerAvatar,
+      radius: 54,
+      borderColor: context.colors.primary.withValues(alpha: 0.45),
     );
   }
 }
-
 class _Buttons extends StatelessWidget {
   const _Buttons({
     required this.state,

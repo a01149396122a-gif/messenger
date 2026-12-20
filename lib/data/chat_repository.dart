@@ -1,9 +1,12 @@
 import 'dart:math';
 
 import 'models/app_user.dart';
+import 'models/avatar_update.dart';
 import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
+import 'models/privacy_settings.dart';
+import 'models/profile_card.dart';
 
 /// ملخص ردود الفعل على رسالة واحدة.
 class ReactionSummary {
@@ -110,6 +113,20 @@ abstract class ChatRepository {
   /// بيعمل كود دعوة جديد ويرجّع الكود.
   Future<String> createInvite({int maxUses = 1, int expiresInDays = 14});
   Future<void> updateDisplayName(String uid, String displayName);
+
+  /// مسار صورة البروفايل من `profiles_public` (أو null لو مفيش صورة).
+  ///
+  /// المسار هو مسار التخزين (`avatar/<uid>/<file>`)، مش لينك: اللينك
+  /// بيتجاب من [MediaCache] وقت العرض وبيموت بعد ١٥ دقيقة.
+  Future<String?> publicAvatarPath(String uid);
+
+  /// بيحفظ صورة بروفايلي (أو بيشيلها بـ null). بيرجع بعد ما الصف يتحدّث.
+  Future<void> updateAvatarPath(String? path);
+
+  /// تغييرات صور البروفايلات وصور الجروبات (realtime).
+  ///
+  /// بيتنادى مرة واحدة عند بدء التطبيق؛ اللي بيستهلكه [AvatarStore].
+  Stream<AvatarUpdate> watchAvatarUpdates();
   Future<void> saveDeviceToken({required String userId, required String token});
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.
@@ -121,6 +138,25 @@ abstract class ChatRepository {
   /// آخر ظهور لمستخدم تاني (profiles.last_seen_at) — منه بنقول
   /// "متصل الآن" أو "آخر ظهور ...". null = مفيش معلومة.
   Future<DateTime?> lastSeenOf(String uid);
+
+  // ---------- الخصوصية والإعدادات ----------
+  /// إعدادات الخصوصية بتاعتي (صف `privacy_settings`).
+  Future<PrivacySettings> loadPrivacySettings();
+
+  /// حفظ إعدادات الخصوصية. الفرض الحقيقي على السيرفر (RLS + can_see)،
+  /// فالحفظ هنا مش بيغيّر حاجة في الواجهة بس.
+  Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only});
+
+  /// النبذة (139 حرف كحد أقصى). null أو فاضي = مسحها.
+  Future<void> setMyAbout(String? about);
+
+  /// بطاقة بروفايل مستخدم تاني: آخر ظهوره/صورته/نبذته متقفولين حسب إعداده.
+  /// null = الحساب مش موجود أو مش مسموح لك تشوفه.
+  Future<ProfileCard?> profileCard(String uid);
+
+  Future<List<AppUser>> loadPrivacyContacts();
+  Future<void> addPrivacyContact(String username);
+  Future<void> removePrivacyContact(String uid);
 
   // ---------- المحادثات ----------
   /// صفحة من قايمة المحادثات. [offset] بيتقدّم مع التمرير، عشان مفيش
@@ -253,6 +289,9 @@ abstract class ChatRepository {
 
   /// اللي أنا حاظرهم (ids).
   Future<List<String>> myBlockedIds();
+
+  /// Exact number for privacy settings; throws if the server cannot confirm it.
+  Future<int> myBlockedCount();
 
   /// خروج من المجموعة بنفسي.
   Future<void> leaveChat(String chatId);
