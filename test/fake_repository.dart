@@ -69,6 +69,12 @@ class FakeRepository implements ChatRepository {
     return <String, ChatFlags>{};
   }
 
+  /// الاختبار بيتحكم فيها لو حب يمتحن مسار التعافي.
+  bool channelSubscribed = true;
+
+  @override
+  bool isChatChannelSubscribed(String chatId) => channelSubscribed;
+
   @override
   Stream<List<ChatMessage>> watchMessages(
     String chatId, {

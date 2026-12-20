@@ -134,7 +134,7 @@ void main() {
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
-    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
+    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
 
     icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));

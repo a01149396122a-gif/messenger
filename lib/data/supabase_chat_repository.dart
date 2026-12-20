@@ -32,6 +32,15 @@ class SupabaseChatRepository implements ChatRepository {
   final StreamController<_ReactionSignal> _reactionSignals =
       StreamController<_ReactionSignal>.broadcast();
 
+  /// حالة قناة كل محادثة مفتوحة. بيتحط في callback الاشتراك، وبيتشال
+  /// لما القناة تتقفل.
+  final Map<String, RealtimeSubscribeStatus> _channelStatus =
+      <String, RealtimeSubscribeStatus>{};
+
+  @override
+  bool isChatChannelSubscribed(String chatId) =>
+      _channelStatus[chatId] == RealtimeSubscribeStatus.subscribed;
+
   // ================= بروفايل =================
 
   @override
@@ -477,6 +486,7 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
             .subscribe((status, error) {
+          _channelStatus[chatId] = status;
           if (status == RealtimeSubscribeStatus.subscribed) {
             // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
             // وقبلها: هل أنا لسه عضو؟ حدث الطرد بيضيع لو الجهاز كان مقفول.
@@ -503,6 +513,7 @@ class SupabaseChatRepository implements ChatRepository {
         signalDebounce?.cancel();
         final current = channel;
         channel = null;
+        _channelStatus.remove(chatId);
         if (current != null) await _db.removeChannel(current);
       },
     );

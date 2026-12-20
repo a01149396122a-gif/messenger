@@ -139,6 +139,12 @@ abstract class ChatRepository {
   /// آخر [limit] رسالة، وبعدها التحديثات الحية للمحادثة دي بس.
   /// [afterSeq] = آخر seq معروف عند الشاشة (من الكاش). لو أكبر من صفر،
   /// بنجيب اللي بعده بدل "آخر 30" — عشان ما تبقاش فيه فجوة.
+  /// هل قناة المحادثة subscribed دلوقتي؟
+  ///
+  /// الشاشة بتستخدمها عشان تعرف تعمل poll للتعافي ولا لأ: السوكيت الشغال
+  /// هو المصدر الأساسي، والسؤال الدوري بيتقفل لما يبقى شغال.
+  bool isChatChannelSubscribed(String chatId);
+
   Stream<List<ChatMessage>> watchMessages(
     String chatId, {
     int limit = 30,

@@ -261,7 +261,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_flushOutbox());
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
-    _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+    // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
+    // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
+    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       unawaited(_refreshReadCeiling());
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
@@ -511,12 +513,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   // شبكة الأمان: لو قناة الـ realtime ماتت (نت فصل ورجع، السيرفر قطع الاتصال)
-  // مفيش إشارة بتيجي، فبنسأل الداتابيز كل 30 ثانية لو فيه جديد.
+  // مفيش إشارة بتيجي، فبنسأل الداتابيز لو فيه جديد — **بس** والقناة مش
+  // subscribed. القناة الشغالة بتبعت كل جديد فورًا، والسؤال الدوري معاها
+  // كان بيضيف استعلام فاضي كل 30 ثانية لكل شات مفتوح.
   void _startCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = Timer.periodic(
       const Duration(seconds: 30),
-      (_) => unawaited(_catchUp()),
+      (_) {
+        if (widget.repository.isChatChannelSubscribed(widget.chat.id)) return;
+        unawaited(_catchUp());
+      },
     );
   }
 
