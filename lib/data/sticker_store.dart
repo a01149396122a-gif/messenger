@@ -29,15 +29,28 @@ class StickerPack {
 /// الملصق نفسه ملف webp في مجلد الباكت على التخزين، والمسار هو الهوية —
 /// مش اللينك الموقّع.
 class StickerStore {
-  StickerStore({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  StickerStore({SupabaseClient? client}) : _client = client;
 
-  final SupabaseClient _client;
+  /// مش بنلمس Supabase.instance في الباني: الاختبارات بتبني الشاشة من غير
+  /// تهيئة، واللمس هنا كان بيوقعها قبل أي شاشة.
+  final SupabaseClient? _client;
+
+  SupabaseClient? get _db {
+    final injected = _client;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// الباكتات المثبتة للمستخدم الحالي، وكل واحد معاه ملصقاته.
   Future<List<StickerPack>> installedPacks() async {
+    final db = _db;
+    if (db == null) return <StickerPack>[];
     try {
-      final rows = await _client
+      final rows = await db
           .from('user_sticker_packs')
           .select('pack_id, sticker_packs(id, name, tray_path)');
       final packs = <StickerPack>[];
@@ -53,7 +66,7 @@ class StickerStore {
       }
       if (packs.isEmpty) return packs;
       final ids = packs.map((p) => p.id).toList();
-      final stickerRows = await _client
+      final stickerRows = await db
           .from('stickers')
           .select('id, pack_id, path, emojis, position')
           .inFilter('pack_id', ids)

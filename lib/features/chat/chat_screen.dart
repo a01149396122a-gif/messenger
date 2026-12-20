@@ -19,6 +19,7 @@ import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
+import '../../data/sticker_store.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
@@ -30,6 +31,7 @@ import '../../theme/design_tokens.dart';
 import 'cached_media_image.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
+import 'sticker_picker_sheet.dart';
 import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
 
@@ -122,6 +124,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// الرسايل المثبتة في المحادثة (الأحدث تثبيتًا الأول).
   List<ChatMessage> _pinned = <ChatMessage>[];
+
+  final StickerStore _stickers = StickerStore();
 
   /// وضع التحديد: ids الرسايل المختارة. الضغط المطول بيدخل عليه،
   /// والدوس بيضيف/يشيل، والشريط العلوي بيبقى العدد والأفعال.
@@ -2270,6 +2274,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 _pickAndSend(image: false);
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.emoji_emotions_outlined),
+              title: const Text('ملصق'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_openStickerPicker());
+              },
+            ),
           ],
         ),
       ),
@@ -2345,6 +2357,57 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _replyingTo = null;
     });
     _toast('مفيش نت — الملف هيتبعت لوحده لما يرجع');
+  }
+
+  /// بيبعت ملصق: رسالة نوعها sticker، والمسار والباكت في الـ metadata.
+  Future<void> _sendSticker(StickerItem sticker, String packId) async {
+    final clientId = newClientMessageId();
+    final optimistic = ChatMessage(
+      id: 'local-$clientId',
+      chatId: widget.chat.id,
+      seq: _localSeq(),
+      senderId: widget.me.id,
+      content: '',
+      type: 'sticker',
+      createdAt: DateTime.now(),
+      metadata: <String, dynamic>{'path': sticker.path, 'pack_id': packId},
+      clientMsgId: clientId,
+      localStatus: MessageStatus.sending,
+    );
+    setState(() => _outgoing.insert(0, optimistic));
+    try {
+      final sent = await widget.repository.sendMessage(
+        chatId: widget.chat.id,
+        senderId: widget.me.id,
+        text: '',
+        clientMsgId: clientId,
+        type: 'sticker',
+        metadata: <String, dynamic>{'path': sticker.path, 'pack_id': packId},
+        replyTo: _replyingTo?.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _outgoing.removeWhere((m) => m.clientMsgId == clientId);
+        if (sent != null) _bySeq[sent.seq] = sent;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _markOutgoing(clientId, MessageStatus.failed));
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  Future<void> _openStickerPicker() async {
+    final picked = await showModalBottomSheet<StickerItem>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => StickerPickerSheet(store: _stickers),
+    );
+    if (picked == null || !mounted) return;
+    // الباكت بنجيبه من المسار: stickers/<uid>/<pack>/<file>
+    final parts = picked.path.split('/');
+    final packId = parts.length > 2 ? parts[1] : '';
+    await _sendSticker(picked, packId);
   }
 
   Future<void> _sendMedia(PickedMedia media) async {
