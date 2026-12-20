@@ -392,7 +392,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _openMessageMenu(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
-    if (!mine && !widget.chat.isAdmin) return;
 
     showModalBottomSheet<void>(
       context: context,
@@ -400,6 +399,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.reply_outlined),
+              title: const Text('رد على الرسالة'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                setState(() => _replyingTo = message);
+              },
+            ),
             if (mine)
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
@@ -409,9 +416,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   _editMessage(message);
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-              title: const Text('حذف'),
+            if (mine || widget.chat.isAdmin)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                title: const Text('حذف'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _deleteMessage(message);
