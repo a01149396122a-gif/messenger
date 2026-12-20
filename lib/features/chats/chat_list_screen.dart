@@ -26,7 +26,6 @@ import '../../data/outbox_flusher.dart';
 import '../common/user_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
-import '../settings/chat_text_scale.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 
@@ -353,12 +352,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatTextScale(child: ChatScreen(
+        // التكبير بقى على مستوى التطبيق كله (AppTextScale في app.dart).
+        builder: (_) => ChatScreen(
           repository: widget.repository,
           me: widget.me,
           chat: chat!,
           initialMessageId: hit.messageId,
-        )),
+        ),
       ),
     );
     if (mounted) _load(silent: true);
@@ -520,11 +520,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Future<void> _open(ChatSummary chat) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatTextScale(child: ChatScreen(
+        builder: (_) => ChatScreen(
           repository: widget.repository,
           me: widget.me,
           chat: chat,
-        )),
+        ),
       ),
     );
     if (mounted) {
