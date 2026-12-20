@@ -717,6 +717,72 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// تحويل رسالة نصية لمحادثة تانية.
+  ///
+  /// النص بس هو اللي بيتحول. الصور والصوت مش بتتحول لأن الملف متخزن
+  /// في مسار تابع للمحادثة الأصلية، ونقل ملكية ملف لمحادثة تانية قرار
+  /// تاني مش حابب أعمله من غير ما نتكلم فيه.
+  Future<void> _forwardMessage(ChatMessage message) async {
+    List<ChatSummary> chats;
+    try {
+      chats = await widget.repository.loadChats();
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+      return;
+    }
+    chats = chats.where((c) => c.id != widget.chat.id).toList();
+    if (!mounted) return;
+    if (chats.isEmpty) {
+      _toast('مفيش محادثة تانية تحوّلها');
+      return;
+    }
+
+    final target = await showDialog<ChatSummary>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حوّلها لمين؟'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: chats.length,
+            itemBuilder: (_, index) {
+              final chat = chats[index];
+              return ListTile(
+                title: Text(chat.titleFor(widget.me.id), style: Tokens.body),
+                subtitle: Text(
+                  chat.lastMessageText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tokens.caption,
+                ),
+                onTap: () => Navigator.of(dialogContext).pop(chat),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+        ],
+      ),
+    );
+    if (target == null) return;
+
+    try {
+      await widget.repository.sendMessage(
+        chatId: target.id,
+        senderId: widget.me.id,
+        text: message.content,
+      );
+      if (mounted) _toast('اتحوّلت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -773,6 +839,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   Navigator.of(sheetContext).pop();
                   await Clipboard.setData(ClipboardData(text: message.content));
                   _toast('اتنسخ');
+                },
+              ),
+            if (!message.isDeleted && message.content.trim().isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.forward_outlined),
+                title: const Text('حوّلها لمحادثة تانية'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _forwardMessage(message);
                 },
               ),
             if (mine)
