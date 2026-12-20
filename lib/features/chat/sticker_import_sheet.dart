@@ -177,7 +177,10 @@ String? _currentUid() {
 /// الاسم المقترح: اسم المجلد اللي الملفات جاية منه.
 String _suggestedName(List<StickerCandidate> picked) {
   try {
-    final parent = picked.first.file.parent.path;
+    // على الويب مفيش مسار ملف، فبنقترح اسم عام.
+    final first = picked.first.file;
+    if (first == null) return 'ملصقاتي';
+    final parent = first.parent.path;
     final parts =
         parent.split('/').where((segment) => segment.trim().isNotEmpty);
     if (parts.isEmpty) return 'ملصقاتي';

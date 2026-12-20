@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/sticker_import.dart';
+import 'package:messenger/data/sticker_import_service.dart';
 import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 
@@ -240,4 +242,64 @@ void _sheetTests() {
     expect(find.textContaining('مفيش ملصقات'), findsOneWidget);
   });
 
+
+  group('الاستيراد من بايتات (مسار الويب)', () {
+    test('مرشح بالبايتات: بصمة سليمة بتعدّي', () async {
+      final bytes = _lossy(120, 120);
+      final check = await StickerImportService.checkCandidate(
+        StickerCandidate(name: 'a.webp', bytes: bytes, size: bytes.length),
+      );
+      expect(check, isNotNull);
+      expect(check!.passed, isTrue);
+      expect(check.width, 120);
+    });
+
+    test('مرشح بالبايتات: مش WebP بيترفض بالبصمة', () async {
+      final png = Uint8List(64)
+        ..setRange(0, 8, <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      final check = await StickerImportService.checkCandidate(
+        StickerCandidate(name: 'a.png', bytes: png, size: png.length),
+      );
+      expect(check!.reason, StickerRejectReason.notWebp);
+    });
+
+    test('مرشح بالبايتات: أكبر من 512 كيلوبايت بيترفض', () async {
+      final big = Uint8List(stickerMaxBytes + 10);
+      big.setRange(0, 4, 'RIFF'.codeUnits);
+      big.setRange(8, 12, 'WEBP'.codeUnits);
+      big.setRange(12, 16, 'VP8 '.codeUnits);
+      big[23] = 0x9D;
+      big[24] = 0x01;
+      big[25] = 0x2A;
+      big[26] = 100;
+      big[28] = 100;
+      final check = await StickerImportService.checkCandidate(
+        StickerCandidate(name: 'big.webp', bytes: big, size: big.length),
+      );
+      expect(check!.reason, StickerRejectReason.tooLarge);
+    });
+
+    test('مرشح بملف على القرص: نفس القواعد', () async {
+      final dir = await Directory.systemTemp.createTemp('sticker_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/cat.webp');
+      await file.writeAsBytes(_lossy(64, 64));
+      final check = await StickerImportService.checkCandidate(
+        StickerCandidate(
+          name: 'cat.webp',
+          file: file,
+          size: await file.length(),
+        ),
+      );
+      expect(check!.passed, isTrue);
+      expect(check.width, 64);
+    });
+
+    test('مرشح من غير بايتات ولا ملف = مش مقروء', () async {
+      final check = await StickerImportService.checkCandidate(
+        const StickerCandidate(name: 'x.webp', size: 10),
+      );
+      expect(check, isNull);
+    });
+  });
 }

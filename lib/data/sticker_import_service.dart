@@ -6,18 +6,30 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'sticker_import.dart';
 
-/// ملف مرشّح للاستيراد من الموبايل.
+/// ملف مرشّح للاستيراد.
+///
+/// على الموبايل/الديسكتوب بنقرا من مسار الملف ([file])، وعلى الويب مفيش
+/// مسارات أصلاً: منتقي المتصفح بيرجّع البايتات ([bytes]) بس. الحقلين
+/// واحد منهم بس بيكون موجود، والخدمة بتتعامل مع الاتنين بنفس القواعد.
 class StickerCandidate {
   const StickerCandidate({
     required this.name,
-    required this.file,
     required this.size,
+    this.file,
+    this.bytes,
   });
 
   /// الاسم زي ما هو على الجهاز (ممكن يكون عربي أو فيه مسافات).
   final String name;
-  final File file;
   final int size;
+
+  /// ملف على القرص — null على الويب.
+  final File? file;
+
+  /// بايتات الملف — بتتملا على الويب بس.
+  final Uint8List? bytes;
+
+  bool get hasBytes => bytes != null && bytes!.isNotEmpty;
 }
 
 /// حالة الاستيراد اللي شريط التقدم بيقرا منها.
@@ -133,6 +145,8 @@ class StickerImportService {
   }
 
   Future<List<StickerCandidate>?> _pickFolder() async {
+    // منتقي المجلدات مش موجود في المتصفح، ومحاولته بترمي استثناء.
+    if (kIsWeb) return null;
     try {
       final path = await FilePicker.platform.getDirectoryPath();
       if (path == null || path.isEmpty) return null;
@@ -165,15 +179,27 @@ class StickerImportService {
     try {
       // FileType.any مقصود: التحقق من النوع بيحصل بالبصمة (RIFF/WEBP)
       // مش بالامتداد، فمفيش سبب نخفي ملفات المستخدم بسبب اسمها.
+      // on web withData بيجيب البايتات مع الاختيار، لأن المتصفح مش بيسمح
+      // للتطبيق يفتح مسار الملف بنفسه.
       final result = await FilePicker.platform.pickFiles(
         allowMultiple: true,
-        withData: false,
+        withData: kIsWeb,
         type: FileType.any,
       );
       final files = result?.files;
       if (files == null || files.isEmpty) return null;
       final out = <StickerCandidate>[];
       for (final picked in files) {
+        final bytes = picked.bytes;
+        if (kIsWeb) {
+          if (bytes == null || bytes.isEmpty) continue;
+          out.add(StickerCandidate(
+            name: picked.name,
+            bytes: bytes,
+            size: bytes.length,
+          ));
+          continue;
+        }
         final path = picked.path;
         if (path == null || path.isEmpty) continue;
         out.add(StickerCandidate(
@@ -224,26 +250,13 @@ class StickerImportService {
     // ١) التحقق قبل أي رفع.
     final valid = <_ValidSticker>[];
     for (final candidate in candidates) {
-      final head = await _readHead(candidate.file);
-      if (head == null) {
+      final check = await checkCandidate(candidate);
+      if (check == null) {
         reject(StickerRejectReason.unreadable);
         continue;
       }
-      final info = parseWebpHeader(head.bytes);
-      if (info == null) {
-        reject(head.bytes.isEmpty
-            ? StickerRejectReason.empty
-            : StickerRejectReason.notWebp);
-        continue;
-      }
-      // الحجم من الملف نفسه مش من اللي المنتقي قاله: هو اللي هيروح
-      // للسيرفر، وهو اللي الباكت بيرفضه لو عدّى 512 ك.ب.
-      if (head.length > stickerMaxBytes) {
-        reject(StickerRejectReason.tooLarge);
-        continue;
-      }
-      if (info.width > stickerMaxSide || info.height > stickerMaxSide) {
-        reject(StickerRejectReason.tooBig);
+      if (!check.passed) {
+        reject(check.reason!);
         continue;
       }
       valid.add(_ValidSticker(candidate: candidate));
@@ -299,14 +312,23 @@ class StickerImportService {
         current: item.candidate.name,
       );
       try {
-        await db.storage.from(bucket).upload(
-              path,
-              item.candidate.file,
-              fileOptions: const FileOptions(
-                contentType: 'image/webp',
-                upsert: false,
-              ),
-            );
+        const options = FileOptions(
+          contentType: 'image/webp',
+          upsert: false,
+        );
+        final bytes = item.candidate.bytes;
+        if (bytes != null) {
+          // الويب: بنرفع البايتات اللي المنتقي رجّعها زي ما هي.
+          await db.storage
+              .from(bucket)
+              .uploadBinary(path, bytes, fileOptions: options);
+        } else {
+          await db.storage.from(bucket).upload(
+                path,
+                item.candidate.file!,
+                fileOptions: options,
+              );
+        }
         uploadedPaths.add(path);
         rows.add(<String, dynamic>{
           'pack_id': packId,
@@ -396,7 +418,31 @@ class StickerImportService {
 
   /// أول 30 بايت بس — كل اللي هيدر WebP محتاجه، وأي ملف كبير مش
   /// هيتقرا في الذاكرة كلها. ومعاهم الطول الحقيقي من الملف.
-  Future<_FileHead?> _readHead(File file) async {
+  /// تحقق من مرشح واحد قبل الرفع — بايتات (ويب) أو ملف (موبايل).
+  ///
+  /// بيرجع null لو الملف مش مقروء أصلاً؛ غير كده نتيجة التحقق النقي
+  /// اللي في `sticker_import.dart` (بصمة، حجم، أبعاد).
+  static Future<StickerValidation?> checkCandidate(
+    StickerCandidate candidate,
+  ) async {
+    final head = await _readHead(candidate);
+    if (head == null) return null;
+    return validateSticker(bytes: head.bytes, size: head.length);
+  }
+
+  static Future<_FileHead?> _readHead(StickerCandidate candidate) async {
+    // الويب: البايتات موجودة في الذاكرة أصلاً، مفيش ملف نفتحه.
+    final raw = candidate.bytes;
+    if (raw != null) {
+      if (raw.isEmpty) return _FileHead(length: 0, bytes: Uint8List(0));
+      final take = raw.length < 30 ? raw.length : 30;
+      return _FileHead(
+        length: raw.length,
+        bytes: Uint8List.sublistView(raw, 0, take),
+      );
+    }
+    final file = candidate.file;
+    if (file == null) return null;
     RandomAccessFile? handle;
     try {
       handle = await file.open();
