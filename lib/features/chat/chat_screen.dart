@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/attachments/attachment_size_formatter.dart';
+import 'attachments/screens/attachment_preview_screen.dart';
 import 'attachments/widgets/attachment_error_dialog.dart';
 import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
@@ -2715,7 +2716,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (media == null) return;
-    await _sendMedia(media);
+    // معاينة قبل الإرسال: المستخدم يشوف الملف وحجمه (وبانر الباقة لو
+    // كبير على الموبايل) ويكتب تعليق. قفل المعاينة = مفيش إرسال.
+    final caption = await _previewBeforeSend(media);
+    if (caption == null) return;
+    await _sendMedia(media, caption: caption);
+  }
+
+  /// بيفتح شاشة المعاينة ويرجّع التعليق (فاضي = من غير تعليق)، أو null لو
+  /// المستخدم قفلها.
+  Future<String?> _previewBeforeSend(PickedMedia media) {
+    return Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => AttachmentPreviewScreen(
+          name: media.name,
+          bytes: media.size,
+          mime: media.mime,
+          imageBytes: media.isImage ? media.bytes : null,
+        ),
+      ),
+    );
   }
 
   /// ديالوج الخطأ (فوق الحد / نوع مش مدعوم)، و«اختار ملف تاني» بيفتح نفس
@@ -3129,7 +3149,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendSticker(picked, packId);
   }
 
-  Future<void> _sendMedia(PickedMedia media) async {
+  Future<void> _sendMedia(PickedMedia media, {String caption = ''}) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
@@ -3142,7 +3162,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
         senderId: widget.me.id,
-        text: media.isImage ? 'صورة' : media.name,
+        text: caption.trim().isNotEmpty
+            ? caption.trim()
+            : (media.isImage ? 'صورة' : media.name),
         clientMsgId: newClientMessageId(),
         type: media.isImage ? 'image' : 'file',
         metadata: <String, dynamic>{
