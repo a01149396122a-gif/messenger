@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
 class SearchMessagesSheet extends StatefulWidget {
@@ -79,34 +79,58 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final t = context.tokens;
+    final texts = context.texts;
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: SizedBox(
         height: media.size.height * 0.7,
         child: Column(
           children: [
+            // حقل بحث pill بارتفاع 40 زي شاشة البحث في مواصفات التصميم.
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Tokens.s16,
-                Tokens.s12,
-                Tokens.s16,
-                Tokens.s4,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                t.spacing.lg,
+                t.spacing.md,
+                t.spacing.lg,
+                t.spacing.sm,
               ),
               child: TextField(
                 controller: _query,
                 autofocus: true,
                 onChanged: _onChanged,
-                decoration: const InputDecoration(
+                style: texts.bodyLarge,
+                decoration: InputDecoration(
                   hintText: 'دوّر في الرسايل',
-                  prefixIcon: Icon(Icons.search),
+                  hintStyle: texts.bodyLarge?.copyWith(color: t.textMuted),
+                  prefixIcon: Icon(Icons.search, color: t.textSecondary),
+                  filled: true,
+                  fillColor: t.surfaceSubtle,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: t.spacing.md,
+                    vertical: t.spacing.md,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(t.radii.pill),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(t.radii.pill),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(t.radii.pill),
+                    borderSide: BorderSide(color: context.colors.primary),
+                  ),
                 ),
               ),
             ),
             if (_busy) const LinearProgressIndicator(minHeight: 2),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.all(Tokens.s16),
-                child: Text(_error!, style: Tokens.caption),
+                padding: EdgeInsets.all(t.spacing.lg),
+                child: Text(_error!, style: texts.bodySmall),
               ),
             Expanded(
               child: _results.isEmpty
@@ -115,7 +139,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                         _query.text.trim().isEmpty
                             ? 'اكتب كلمة وانا أدوّر'
                             : 'مفيش رسايل فيها الكلمة دي',
-                        style: Tokens.caption,
+                        style: texts.bodyMedium,
                       ),
                     )
                   : ListView.builder(
@@ -130,11 +154,14 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                             m.content,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Tokens.body,
+                            style: texts.bodyLarge,
                           ),
                           subtitle: Text(
                             '${local.day}/${local.month} · $clock',
-                            style: Tokens.caption,
+                            style: texts.labelSmall?.copyWith(
+                              color: t.textSecondary,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
                           onTap: () => Navigator.of(context).pop(m),
                         );
