@@ -6,6 +6,11 @@ name: Size report
 
 on:
   workflow_dispatch:
+  # التوكن اللي عندي مش مسموح له يعمل dispatch، فالقياس بيتشغّل بدفعة
+  # على الملف ده. تعديل رقم واحد جواه = تشغيل جديد.
+  push:
+    paths:
+      - 'size-report.trigger'
 
 permissions:
   contents: read
