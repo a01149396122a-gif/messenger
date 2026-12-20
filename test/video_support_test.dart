@@ -8,8 +8,6 @@ import 'package:messenger/data/video_media.dart';
 import 'package:messenger/data/video_service.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
 
-import 'package:video_compress/video_compress.dart';
-
 /// الرسالة اللي بنعدّل عليها في الاختبارات.
 ChatMessage message({
   String type = 'file',
@@ -179,64 +177,93 @@ void main() {
   });
 
   group('ضغط الفيديو', () {
-    test('المرحلة الأولى 720p والتانية 480p', () {
-      expect(VideoService.firstQuality, VideoQuality.Res1280x720Quality);
-      expect(VideoService.fallbackQuality, VideoQuality.Res640x480Quality);
+    const max = VideoMedia.maxBytes;
+
+    test('البِت ريت بيتحسب من المدة والحجم المستهدف', () {
+      // دقيقة واحدة في ٥٠ ميجا = حوالي ٦.٣ ميجابت/ث (ناقص الصوت)
+      final minute = VideoService.bitrateFor(
+        duration: const Duration(minutes: 1),
+        maxBytes: max,
+        hasAudio: true,
+      )!;
+      expect(minute, greaterThan(6000000));
+      expect(minute, lessThan(6600000));
+
+      // ١٠ دقايق بنفس الحجم = بِت ريت أقل بكتير
+      final ten = VideoService.bitrateFor(
+        duration: const Duration(minutes: 10),
+        maxBytes: max,
+        hasAudio: true,
+      )!;
+      expect(ten, lessThan(minute));
+      expect(ten, greaterThan(400000));
     });
 
-    test('الحجم المضغوط اللي تحت الحد مبيحتاجش مرحلة تانية', () {
-      const max = VideoMedia.maxBytes;
-      expect(49 * 1024 * 1024 <= max, isTrue);
-      expect(51 * 1024 * 1024 <= max, isFalse);
+    test('الحجم المتوقع فعلاً تحت الحد', () {
+      for (final minutes in <int>[1, 3, 10]) {
+        final duration = Duration(minutes: minutes);
+        final bitrate = VideoService.bitrateFor(
+          duration: duration,
+          maxBytes: max,
+          hasAudio: true,
+        )!;
+        final bytes = (bitrate / 8 * duration.inSeconds) +
+            (VideoService.audioBitrate / 8 * duration.inSeconds);
+        expect(
+          bytes <= max,
+          isTrue,
+          reason: 'فيديو $minutes دقيقة لازم يدخل تحت الحد',
+        );
+      }
     });
 
-    test('المدة اللي تنفع بعد الضغط بتتحسب من النسبة', () {
-      // فيديو دقيقتين، ضغطه طلع ١٠٠ ميجا والحد ٥٠ → نص المدة
-      expect(
-        VideoMedia.allowedDuration(
-          original: const Duration(minutes: 2),
-          compressedBytes: 100 * 1024 * 1024,
-          maxBytes: 50 * 1024 * 1024,
-        ),
-        const Duration(minutes: 1),
+    test('فيديو طويل جدًا بياخد أقل بِت ريت مسموح', () {
+      final hour = VideoService.bitrateFor(
+        duration: const Duration(hours: 1),
+        maxBytes: max,
+        hasAudio: true,
       );
-      // ٥ دقايق ونفس الحد → ٢.٥ دقيقة → ٢
-      expect(
-        VideoMedia.allowedDuration(
-          original: const Duration(minutes: 5),
-          compressedBytes: 100 * 1024 * 1024,
-          maxBytes: 50 * 1024 * 1024,
-        ),
-        const Duration(minutes: 2),
-      );
+      expect(hour, VideoService.minVideoBitrate);
     });
 
-    test('من غير طول أو بحجم صفر مفيش تقدير', () {
+    test('من غير صوت البِت ريت بيكبر بمقدار الصوت', () {
+      const duration = Duration(minutes: 2);
+      final withAudio = VideoService.bitrateFor(
+        duration: duration,
+        maxBytes: max,
+        hasAudio: true,
+      )!;
+      final silent = VideoService.bitrateFor(
+        duration: duration,
+        maxBytes: max,
+        hasAudio: false,
+      )!;
+      expect(silent - withAudio, VideoService.audioBitrate);
+    });
+
+    test('مدة صفر أو حجم صفر مفيش خطة', () {
       expect(
-        VideoMedia.allowedDuration(
-          original: null,
-          compressedBytes: 100,
-          maxBytes: 50,
+        VideoService.bitrateFor(
+          duration: Duration.zero,
+          maxBytes: max,
+          hasAudio: true,
         ),
         isNull,
       );
       expect(
-        VideoMedia.allowedDuration(
-          original: const Duration(minutes: 2),
-          compressedBytes: 0,
-          maxBytes: 50,
+        VideoService.bitrateFor(
+          duration: const Duration(minutes: 1),
+          maxBytes: 0,
+          hasAudio: true,
         ),
         isNull,
       );
-      // أقل من دقيقة مش رقم مفيد نقوله
-      expect(
-        VideoMedia.allowedDuration(
-          original: const Duration(seconds: 20),
-          compressedBytes: 100 * 1024 * 1024,
-          maxBytes: 50 * 1024 * 1024,
-        ),
-        isNull,
-      );
+    });
+
+    test('بِت ريت قليل بينزل الدقة لـ480p', () {
+      expect(VideoService.shortSideFor(300000), VideoService.fallbackShortSide);
+      expect(VideoService.shortSideFor(600000), VideoService.firstShortSide);
+      expect(VideoService.shortSideFor(9000000), 720);
     });
   });
 
