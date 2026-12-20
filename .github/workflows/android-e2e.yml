@@ -32,7 +32,7 @@ jobs:
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
           import json
           cfg = json.load(open('e2e/run.json'))
-          for k in ('mode', 'ref', 'email', 'peer_email', 'invite', 'video_email', 'video_user'):
+          for k in ('mode', 'ref', 'email', 'peer_email', 'invite', 'video_email', 'video_user', 'boot_variants'):
               v = str(cfg.get(k, ''))
               print(f"E2E_{k.upper()}<<__E2E__\n{v}\n__E2E__")
           PYEOF
@@ -105,6 +105,7 @@ jobs:
         run: flutter pub get
 
       - name: Build x86_64 APK
+        if: env.E2E_MODE != "boot"
         env:
           MESSENGER_INCLUDE_X86: 'true'
         run: |
@@ -131,6 +132,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
           ls -l /dev/kvm || true
 
       - name: Install emulator + system image
@@ -152,10 +154,10 @@ jobs:
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           adb start-server
           nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim \
-            -gpu swiftshader -no-snapshot -no-metrics -memory 2048 \
+            -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 2048 \
             -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
           echo "emulator pid $!"
-          adb wait-for-device
+          timeout 180 adb wait-for-device || { echo NO_DEVICE; tail -40 /tmp/emulator.log; exit 1; }
           for i in $(seq 1 150); do
             b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi
@@ -168,6 +170,7 @@ jobs:
           tail -5 /tmp/emulator.log || true
 
       - name: Run E2E on emulator
+        if: env.E2E_MODE != "boot"
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
         run: |
@@ -176,6 +179,22 @@ jobs:
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           python3 /tmp/android_e2e.py
 
+      - name: Boot measurement (variants x launches)
+        if: env.E2E_MODE == 'boot'
+        env:
+          BOOT_LAUNCHES: '10'
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          for v in ${E2E_BOOT_VARIANTS:-baseline}; do
+            echo "=== variant $v"
+            python3 tools/e2e/set_defer.py "$v"
+            flutter build apk --release --target-platform android-x64
+            adb install -r build/app/outputs/flutter-apk/app-release.apk
+            adb shell dumpsys package com.abdullah.messenger | grep versionName | head -2
+            python3 /tmp/boot_measure.py "$v" || true
+          done
+          ls -la boot-artifacts || true
+
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -183,6 +202,7 @@ jobs:
           name: e2e-artifacts
           path: |
             e2e-artifacts/
+            boot-artifacts/
             /tmp/emulator.log
           retention-days: 14
           if-no-files-found: warn
