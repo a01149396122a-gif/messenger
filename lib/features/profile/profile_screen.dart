@@ -441,7 +441,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.badge_outlined),
                     title: const Text('الاسم الظاهر'),
-                    subtitle: Text(_displayName),
+                    subtitle: Text(
+                      _displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
@@ -449,7 +453,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
-                    subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                    subtitle: Text(
+                      widget.me.username,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      // ثلاث نقط بدل القص عند «webtest1@» على 320/412.
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(

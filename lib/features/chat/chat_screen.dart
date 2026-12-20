@@ -174,7 +174,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// اللينك الموقّع بيموت بعد ساعة. لو خزّناه بالمفتاح الغلط، الصورة
   /// بتفضل "مكسورة" لحد ما الشات يتقفل ويتفتح. فبنخزّن وقت الانتهاء
   /// مع اللينك، وبنجدده قبل ما يموت.
-  final Map<String, _SignedMedia> _signedUrls = <String, _SignedMedia>{};
 
   bool _sendingMedia = false;
 
@@ -2243,22 +2242,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return null;
   }
 
+  /// لينك قراءة **جديد** كل مرة: صلاحيته 15 دقيقة بس، وأي لينك متخزّن
+  /// بيرجع 403 بعدها (والمتصفح بيقولها Failed to fetch). فمفيش كاش هنا.
   Future<String?> _urlFor(ChatMessage message) async {
     final path = message.attachmentPath;
     if (path == null) return null;
-
-    final cached = _signedUrls[message.id];
-    final now = DateTime.now();
-    if (cached != null && cached.url != null && cached.expiresAt.isAfter(now)) {
-      return cached.url;
-    }
-
-    final url = await MediaService.instance.signedUrl(path);
-    _signedUrls[message.id] = _SignedMedia(
-      url: url,
-      expiresAt: now.add(const Duration(minutes: 55)),
-    );
-    return url;
+    return MediaService.instance.signedUrl(path);
   }
 
   Future<void> _openUrl(String url) async {
@@ -3483,6 +3472,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// سطر رسالة نظام: شيب هادي في النص، النص جاهز للعرض زي ما هو.
+  Widget _systemLine(ChatMessage message) {
+    final c = AppChatColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 24),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: c.dateChipBg,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            message.content,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.35,
+              color: c.dateChipText,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// الفقاعة: مفيش حدود خالص — الفصل بيحصل باللون والظل الخفيف، والزاوية
   /// اللي عليها «الذيل» (4) هي العليا من ناحية المرسل، والباقي 16.
   Widget _bubble(
@@ -3493,6 +3508,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
+    // رسايل النظام («مكالمة صوتية فائتة» وأمثالها): سطر في نص المحادثة،
+    // مفيش فقاعة ولا اسم مرسل ولا علامات ولا قائمة (رد/تفاعل/تحويل).
+    if (message.type == 'system') return _systemLine(message);
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     final highlighted = _highlightedMessageId == message.id;
     final isMedia = message.isImage ||
@@ -4491,6 +4509,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _headerAvatar(c, online: online),
       const SizedBox(width: 10),
       Expanded(
+        // مساحة محفوظة للاسم: مهما ضاق العرض الاسم بيفضل ظاهر بسطر
+        // واحد مع «…» بدل ما يختفي خالص.
         child: GestureDetector(
           // في الفردي: دوس على الاسم يفتح بروفايل الطرف التاني.
           onTap: widget.chat.isGroup ? null : _openContactProfile,
@@ -4532,7 +4552,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // (مكالمات الفيديو لسه مش في التطبيق، فمفيش أيقونة ليها.)
       if (!widget.chat.isGroup)
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
-      _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
+      // على العروض الضيقة (320 مع تكبير خط) زر البحث بياخد مساحة الاسم
+      // كله، فبيتشال ويبقى البحث من قائمة المحادثة.
+      if (MediaQuery.sizeOf(context).width >= 360)
+        _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
       _moreButton(c),
     ];
   }
@@ -4821,12 +4844,7 @@ class _EditMessageDialogState extends State<_EditMessageDialog> {
 
 
 /// لينك موقّع لمرفق + الوقت اللي بعده يبقى مش صالح.
-class _SignedMedia {
-  const _SignedMedia({required this.url, required this.expiresAt});
 
-  final String? url;
-  final DateTime expiresAt;
-}
 
 
 /// صورة مرفق بمفتاح ثابت هو id الرسالة.
