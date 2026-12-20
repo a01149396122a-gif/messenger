@@ -9,6 +9,7 @@ import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
 import 'data/media_cache.dart';
 import 'data/notification_service.dart';
+import 'data/push_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
 import 'data/supabase_chat_repository.dart';
@@ -50,7 +51,7 @@ class AuthGate extends StatefulWidget {
   State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   final AuthService _auth = AuthService();
   final ChatRepository _repository = SupabaseChatRepository();
 
@@ -61,6 +62,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _user = _auth.currentUser;
     _loadProfile();
     _sub = _auth.authStateChanges.listen((state) {
@@ -84,6 +86,10 @@ class _AuthGateState extends State<AuthGate> {
     // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
       unawaited(NotificationService.instance.stop());
+      // (٢) إلغاء توكن الإشعارات هنا كمان: الخروج ممكن يحصل من غير شاشة
+      // البروفايل (انتهاء جلسة، حذف حساب)، وكان الجهاز يفضل يستقبل
+      // إشعارات حساب خرج منه.
+      unawaited(PushService.instance.unregister(_repository));
       PresenceService.instance.stop();
       // الخروج بيمسح كاش الرسايل وطابور الإرسال: من غير كده حساب تاني
       // على نفس الجهاز بيشوف كاش الأول، وممكن يبعت رسايله المستنية.
@@ -106,7 +112,23 @@ class _AuthGateState extends State<AuthGate> {
   void dispose() {
     _sub?.cancel();
     PresenceService.instance.stop();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// (١) الحضور بيتوقف في الخلفية: «أنا هنا» والتطبيق مقفول كانت بتمنع
+  /// السيرفر من إرسال إشعار للمستخدم — يعني إشعارات ضايعة وهو مش شايف
+  /// حاجة. وفي الرجوع للمقدمة بنشغّلها تاني وبنعيد تسجيل التوكن لو فشل.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_user == null) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      PresenceService.instance.stop();
+    } else if (state == AppLifecycleState.resumed) {
+      PresenceService.instance.start(() => _repository.touchLastSeen());
+      unawaited(PushService.instance.retryIfNeeded());
+    }
   }
 
   @override

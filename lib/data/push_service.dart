@@ -21,6 +21,13 @@ class PushService {
   static final PushService instance = PushService._();
 
   bool _started = false;
+
+  /// مستمعات لازم تتلغي مع unregister، وإلا كل دخول بيضيف مستمع جديد.
+  final List<StreamSubscription<dynamic>> _subs = <StreamSubscription<dynamic>>[];
+
+  /// آخر مستخدم اتسجل — عشان إعادة المحاولة عند الرجوع للمقدمة.
+  String? _userId;
+  ChatRepository? _repository;
   String? _token;
 
   /// المحادثات اللي المستخدم داس على إشعارها — الشاشة بتفتحها.
@@ -91,30 +98,35 @@ class PushService {
       // الوحيد للأذونات، وهو اللي بيشرح للمستخدم الأول ويطلب في لحظته.
       // طلب التوكن مش محتاج إذن، فالتسجيل بيكمل عادي.
 
+      _userId = userId;
+      _repository = repository;
       final token = await messaging.getToken();
+      var saved = false;
       if (token != null && token.isNotEmpty) {
         _token = token;
-        await _save(userId, token, repository);
+        saved = await _save(userId, token, repository);
       }
 
       // التوكن بيتغير لوحده أحيانًا — لازم نحدّثه
-      messaging.onTokenRefresh.listen((fresh) {
+      _subs.add(messaging.onTokenRefresh.listen((fresh) {
         _token = fresh;
-        _save(userId, fresh, repository);
-      });
+        unawaited(_save(userId, fresh, repository));
+      }));
 
       // الدوس على الإشعار والتطبيق في الخلفية
-      FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen);
+      _subs.add(FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen));
 
       // إشعار وصل والتطبيق في المقدمة: النظام بيسكت، فإحنا بنعرض
       // (أو بنسكت لو الريل تايم سبق وعرض).
-      FirebaseMessaging.onMessage.listen(_handleForeground);
+      _subs.add(FirebaseMessaging.onMessage.listen(_handleForeground));
 
       // والتطبيق مقفول خالص: الرسالة بتوصل هنا مرة واحدة عند الفتح
       final initial = await messaging.getInitialMessage();
       if (initial != null) _handleOpen(initial);
 
-      _started = true;
+      // لو التوكن ما اتسجلش، مش بنعتبر الخدمة شغالة: المحاولة الجاية
+      // (رجوع للمقدمة أو refresh) بتعيد التسجيل بدل ما تسكت.
+      _started = saved || token == null || token.isEmpty;
     } catch (_) {
       // مفيش بيانات Firebase أو حصل خطأ — نكمّل عادي
     }
@@ -122,6 +134,15 @@ class PushService {
 
   /// وقت تسجيل الخروج: بنشيل التوكن من الداتابيز عشان الجهاز ما يفضلش
   /// بيستقبل إشعارات حساب خرج منه.
+  /// بيتنادى لما التطبيق يرجع للمقدمة: لو التسجيل فشل قبل كده بنعيده.
+  Future<void> retryIfNeeded() async {
+    if (_started) return;
+    final uid = _userId;
+    final repo = _repository;
+    if (uid == null || repo == null) return;
+    await start(uid, repo);
+  }
+
   Future<void> unregister(ChatRepository repository) async {
     final token = _token;
     if (token == null || token.isEmpty) return;
@@ -132,13 +153,22 @@ class PushService {
     }
     _token = null;
     _started = false;
+    _userId = null;
+    _repository = null;
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _subs.clear();
   }
 
-  Future<void> _save(String userId, String token, ChatRepository repository) async {
+  Future<bool> _save(String userId, String token, ChatRepository repository) async {
     try {
       await repository.saveDeviceToken(userId: userId, token: token);
+      return true;
     } catch (_) {
-      // لو الجدول أو RLS رفضوا، مش مشكلة حرجة
+      // لو الجدول أو RLS رفضوا، مش مشكلة حرجة — بس بنرجع false
+      // عشان الخدمة تعيد المحاولة بدل ما تفترض إنها نجحت.
+      return false;
     }
   }
 }
