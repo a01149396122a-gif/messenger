@@ -2857,6 +2857,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final playing = _playingVoiceUrl != null &&
         path != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
+    final total = message.voiceSeconds > 0
+        ? Duration(seconds: message.voiceSeconds)
+        : (VoiceService.instance.duration ?? Duration.zero);
+
     return InkWell(
       onTap: () => _toggleVoice(message),
       borderRadius: BorderRadius.circular(Tokens.rPill),
@@ -2879,17 +2883,82 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(width: Tokens.s10),
-            Icon(Icons.graphic_eq_rounded, size: 18, color: Tokens.textSecondary),
+            if (playing)
+              StreamBuilder<Duration>(
+                stream: VoiceService.instance.positionStream,
+                builder: (context, snapshot) {
+                  final position = snapshot.data ?? Duration.zero;
+                  final max = total.inMilliseconds.toDouble();
+                  final value = max <= 0
+                      ? 0.0
+                      : position.inMilliseconds.clamp(0, max.toInt()).toDouble();
+                  return SizedBox(
+                    width: 96,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2,
+                        thumbShape:
+                            const RoundSliderThumbShape(enabledThumbRadius: 5),
+                        overlayShape: SliderComponentShape.noOverlay,
+                      ),
+                      child: Slider(
+                        value: value,
+                        max: max <= 0 ? 1 : max,
+                        activeColor: Tokens.accentCyan,
+                        inactiveColor: Tokens.borderSubtle,
+                        onChanged: (v) => VoiceService.instance
+                            .seekTo(Duration(milliseconds: v.round())),
+                      ),
+                    ),
+                  );
+                },
+              )
+            else
+              const Icon(
+                Icons.graphic_eq_rounded,
+                size: 18,
+                color: Tokens.textSecondary,
+              ),
             const SizedBox(width: Tokens.s6),
             Text(
-              _durationLabel(message.voiceSeconds),
+              playing
+                  ? _durationLabel(VoiceService.instance.position.inSeconds)
+                  : _durationLabel(message.voiceSeconds),
               style: Tokens.caption.copyWith(color: Tokens.textUnreadPreview),
             ),
+            if (playing) ...<Widget>[
+              const SizedBox(width: Tokens.s8),
+              GestureDetector(
+                onTap: () async {
+                  final current = VoiceService.instance.speed;
+                  final index = VoiceService.speeds.indexOf(current);
+                  final next = VoiceService
+                      .speeds[(index + 1) % VoiceService.speeds.length];
+                  await VoiceService.instance.setSpeed(next);
+                  if (mounted) setState(() {});
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Tokens.s6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Tokens.surface3,
+                    borderRadius: BorderRadius.circular(Tokens.rPill),
+                  ),
+                  child: Text(
+                    '${VoiceService.instance.speed == 1.0 ? "1" : VoiceService.instance.speed.toStringAsFixed(1)}x',
+                    style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+
 
   Widget _recordingBar() {
     return Container(

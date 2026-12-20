@@ -43,6 +43,33 @@ class VoiceService {
 
   Stream<PlayerState> get playerState => _player.playerStateStream;
 
+  /// موضع التشغيل الحالي — لشريط التقدم على الفقاعة.
+  Stream<Duration> get positionStream => _player.positionStream;
+
+  Duration get position => _player.position;
+  Duration? get duration => _player.duration;
+
+  /// سرعات التشغيل المتاحة. الترتيب مقصود: كل دوسة تزود، وبعد 2x ترجع 1x.
+  static const List<double> speeds = <double>[1.0, 1.5, 2.0];
+
+  double get speed => _player.speed;
+
+  Future<void> setSpeed(double value) async {
+    try {
+      await _player.setSpeed(value);
+    } catch (_) {
+      // مش حرج
+    }
+  }
+
+  Future<void> seekTo(Duration position) async {
+    try {
+      await _player.seek(position);
+    } catch (_) {
+      // مش حرج
+    }
+  }
+
   /// بيسأل على إذن الميكروفون ولو اتوافق عليه بيبدأ التسجيل.
   /// بيرجع false لو المستخدم رفض أو التسجيل مش متاح.
   Future<bool> start() async {
