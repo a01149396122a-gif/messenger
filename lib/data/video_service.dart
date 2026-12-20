@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
-import 'package:video_compress/video_compress.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
+import 'package:video_compress_next/video_compress_next.dart';
 
 /// نتيجة ضغط فيديو.
 class CompressedVideo {
@@ -28,9 +28,13 @@ class CompressedVideo {
 /// تجهيز الفيديو على الجهاز: الضغط والصورة المصغرة.
 ///
 /// **الضغط:** فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر
-/// من الحد معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p،
-/// وبعدين 480p لو لسه أكبر) باستخدام أدوات النظام عبر video_compress —
-/// مفيش ffmpeg ولا حجم زيادة في الـAPK.
+/// من الحد معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز بإنكودر
+/// الجهاز نفسه (Media3 على أندرويد وAVFoundation على iOS) — مفيش ffmpeg
+/// ولا حجم زيادة في الـAPK.
+///
+/// الضغط مش تخمين جودة: بنحسب البِت ريت من مدة الفيديو والحجم المستهدف،
+/// فالفيديو بيدخل تحت الحد من أول مرة في الغالب. ولو الإنكودر عدّى شوية،
+/// فيه مرحلة تانية بـ٦٠٪ من البِت ريت و480p.
 ///
 /// **المصغرة:** بتتولد من الفيديو **الأصلي** مش المضغوط، عشان تبقى أوضح.
 class VideoService {
@@ -44,13 +48,15 @@ class VideoService {
   /// جودة JPEG — المصغرة بتتبعت كملف تاني، فحجمها مهم.
   static const int thumbnailQuality = 70;
 
-  /// جودة المرحلة الأولى والثانية.
-  ///
-  /// 720p الأول: مقاس معقول للمشاهدة على الموبايل وحجمه عادة ربع الأصل.
-  /// لو لسه أكبر من الحد، بنعيد من الأصل بـ480p — مش من ناتج 720p، عشان
-  /// ما نضاعفش فقدان الجودة.
-  static const VideoQuality firstQuality = VideoQuality.Res1280x720Quality;
-  static const VideoQuality fallbackQuality = VideoQuality.Res640x480Quality;
+  /// أول مرحلة: 720p. لو الإنكودر عدّى الحد، التانية 480p.
+  static const int firstShortSide = 720;
+  static const int fallbackShortSide = 480;
+
+  /// أقل من كده الصورة بتتفكك مهما كان المقاس.
+  static const int minVideoBitrate = 200000;
+
+  /// الصوت بيتعاد ترميزه AAC بنفس المعدل في المرحلتين.
+  static const int audioBitrate = 96000;
 
   Directory? _dir;
 
@@ -68,21 +74,14 @@ class VideoService {
   Future<File?> thumbnailFor(File video) async {
     try {
       final dir = await _thumbDir();
-      final path = await VideoThumbnail.thumbnailFile(
-        video: video.path,
-        thumbnailPath: dir.path,
-        imageFormat: ImageFormat.JPEG,
-        maxWidth: thumbnailWidth,
+      final file = await VideoCompressor.getThumbnailFile(
+        video.path,
         quality: thumbnailQuality,
-        timeMs: 0,
+        maxSide: thumbnailWidth,
+        outputPath:
+            '${dir.path}/thumb_${DateTime.now().millisecondsSinceEpoch}.jpg',
       );
-      if (path == null || path.isEmpty) return null;
-      final file = File(path);
-      if (!await file.exists()) return null;
-      if (await file.length() == 0) {
-        await file.delete();
-        return null;
-      }
+      if (!await file.exists() || await file.length() == 0) return null;
       return file;
     } catch (_) {
       // مش حرج: الفيديو بيتبعت من غير مصغرة.
@@ -93,10 +92,9 @@ class VideoService {
   /// بيرجع طول الفيديو، أو null لو مش قادر.
   Future<Duration?> durationOf(File video) async {
     try {
-      final info = await VideoCompress.getMediaInfo(video.path);
-      final ms = info.duration;
-      if (ms == null || ms <= 0) return null;
-      return Duration(milliseconds: ms.round());
+      final info = await VideoCompressor.getMediaInfo(video.path);
+      if (info.duration.inMilliseconds <= 0) return null;
+      return info.duration;
     } catch (_) {
       return null;
     }
@@ -113,28 +111,43 @@ class VideoService {
     required void Function(double progress) onProgress,
   }) async {
     final originalSize = await video.length();
-    final duration = await durationOf(video);
 
-    final first = await _compress(
-      video.path,
-      firstQuality,
-      (p) => onProgress(p * 0.6),
+    VideoInfo info;
+    try {
+      info = await VideoCompressor.getMediaInfo(video.path);
+    } catch (_) {
+      return null;
+    }
+
+    final bitrate = bitrateFor(
+      duration: info.duration,
+      maxBytes: maxBytes,
+      hasAudio: info.hasAudio,
     );
-    if (first == null) return null;
+    if (bitrate == null) return null;
 
-    var best = first;
-    var bestSize = await first.length();
-    if (bestSize > maxBytes) {
+    var best = await _compress(
+      video.path,
+      videoBitrate: bitrate,
+      maxShortSide: shortSideFor(bitrate),
+      onProgress: (p) => onProgress(p * 0.6),
+    );
+    if (best == null) return null;
+
+    var size = await best.length();
+    if (size > maxBytes) {
+      // الإنكودر عدّى الهدف: مرحلة تانية أهدى وبدقة أقل.
       final second = await _compress(
         video.path,
-        fallbackQuality,
-        (p) => onProgress(0.6 + p * 0.35),
+        videoBitrate: (bitrate * 0.6).round(),
+        maxShortSide: fallbackShortSide,
+        onProgress: (p) => onProgress(0.6 + p * 0.35),
       );
       if (second != null) {
         final secondSize = await second.length();
-        if (secondSize > 0 && secondSize < bestSize) {
+        if (secondSize > 0 && secondSize < size) {
           best = second;
-          bestSize = secondSize;
+          size = secondSize;
         }
       }
     }
@@ -142,39 +155,66 @@ class VideoService {
 
     return CompressedVideo(
       file: best,
-      size: bestSize,
+      size: size,
       originalSize: originalSize,
-      fits: bestSize <= maxBytes,
-      duration: duration,
+      fits: size <= maxBytes,
+      duration: info.duration,
     );
   }
 
-  /// ضغطة واحدة بجودة معيّنة. بترجع الملف لو نجح، أو null.
+  /// البِت ريت اللي يخلي الفيديو في الحجم المستهدف.
+  ///
+  /// الحساب مباشر: بايت في الثانية = البِت ريت ÷ ٨، فالبِت ريت الكلي =
+  /// الحجم المستهدف × ٨ ÷ المدة، ونشيل منه الصوت. بنستهدف ٩٢٪ من الحد
+  /// عشان فرق الإنكودر ما يعديش الحد.
+  static int? bitrateFor({
+    required Duration duration,
+    required int maxBytes,
+    required bool hasAudio,
+    double fill = 0.92,
+  }) {
+    final seconds = duration.inMilliseconds / 1000;
+    if (seconds <= 0 || maxBytes <= 0) return null;
+    final total = (maxBytes * fill * 8) / seconds;
+    final audio = hasAudio ? audioBitrate : 0;
+    final video = (total - audio).round();
+    return video < minVideoBitrate ? minVideoBitrate : video;
+  }
+
+  /// دقة العرض المناسبة للبِت ريت: بِت ريت قليل مع 720p بيطلع مربعات،
+  /// فبننزل لـ480p بدل ما نحط نفس البِت ريت على مقاس أكبر.
+  static int shortSideFor(int videoBitrate) =>
+      videoBitrate < 350000 ? fallbackShortSide : firstShortSide;
+
+  /// ضغطة واحدة. بترجع الملف لو نجح، أو null.
   Future<File?> _compress(
-    String path,
-    VideoQuality quality,
-    void Function(double progress) onProgress,
-  ) async {
-    Subscription? subscription;
+    String path, {
+    required int videoBitrate,
+    required int maxShortSide,
+    required void Function(double progress) onProgress,
+  }) async {
+    StreamSubscription<double>? progressSub;
     try {
-      subscription = VideoCompress.compressProgress$.subscribe((value) {
+      final task = VideoCompressor.compress(
+        path,
+        options: CompressOptions(
+          maxShortSide: maxShortSide,
+          videoBitrate: videoBitrate,
+          maxFrameRate: 30,
+          includeAudio: true,
+        ),
+      );
+      progressSub = task.progress.listen((value) {
         if (value.isFinite) onProgress(value.clamp(0.0, 1.0));
       });
-      final info = await VideoCompress.compressVideo(
-        path,
-        quality: quality,
-        deleteOrigin: false,
-        includeAudio: true,
-        frameRate: 30,
-      );
-      final file = info?.file;
-      if (file == null) return null;
+      final info = await task.result;
+      final file = File(info.path);
       if (!await file.exists() || await file.length() == 0) return null;
       return file;
     } catch (_) {
       return null;
     } finally {
-      subscription?.unsubscribe();
+      await progressSub?.cancel();
     }
   }
 

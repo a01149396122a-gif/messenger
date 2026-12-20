@@ -30,8 +30,7 @@ dependencies:
   crypto: any
   flutter_contacts: ^1.1.9
   video_player: any
-  video_thumbnail: any
-  video_compress: any
+  video_compress_next: any
 
 dev_dependencies:
   flutter_test:
