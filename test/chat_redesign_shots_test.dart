@@ -16,36 +16,43 @@ import 'fake_repository.dart';
 /// مقاس 390×844، والصور بتتحفظ في test/shots.
 ///
 /// بيتشغل بـ: flutter test test/chat_redesign_shots_test.dart --update-goldens
-Future<void> _loadAppFonts() async {
-  const weights = <String>[
-    'assets/fonts/IBMPlexSansArabic-400.ttf',
-    'assets/fonts/IBMPlexSansArabic-500.ttf',
-    'assets/fonts/IBMPlexSansArabic-600.ttf',
-    'assets/fonts/IBMPlexSansArabic-700.ttf',
-  ];
-  // أيقونات Material لازم تتحمّل في الاختبار وإلا بتظهر مربعات فاضية.
-  //
-  // المسار بيتحسب من مكان flutter نفسه، مش من مسار مثبّت في جهاز واحد:
-  // FLUTTER_ROOT لو موجود، وإلا من resolvedExecutable (…/flutter/bin/cache/dart-sdk/bin/dart).
-  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
-      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
-  final iconFile = File(
-    '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-  );
-  if (iconFile.existsSync()) {
-    final iconLoader = FontLoader('MaterialIcons');
-    iconLoader.addFont(Future<ByteData>.value(
-      ByteData.view(iconFile.readAsBytesSync().buffer),
-    ));
-    await iconLoader.load();
-  }
+/// خطوط اللقطة: النظام ماعندهوش خط عربي في بيئة الاختبار، فبنحمّل Roboto
+/// (من كاش Flutter) وخط عربي لو موجود محليًا. لو مش موجودين الاختبار
+/// بيتخطّى بدل ما يرسم مربعات.
+String get _sdkFonts =>
+    '${Platform.environment['HOME']}/sdk/flutter/bin/cache/artifacts/material_fonts';
 
-  final loader = FontLoader('IBMPlexSansArabic');
-  for (final path in weights) {
-    final bytes = File(path).readAsBytesSync();
-    loader.addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+bool get _fontsReady =>
+    File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
+    File('/tmp/fonts/NotoSansArabic.ttf').existsSync();
+
+Future<void> _loadAppFonts() async {
+  final iconLoader = FontLoader('MaterialIcons');
+  iconLoader.addFont(Future<ByteData>.value(
+    ByteData.view(
+      File('$_sdkFonts/MaterialIcons-Regular.otf').readAsBytesSync().buffer,
+    ),
+  ));
+  await iconLoader.load();
+
+  final roboto = FontLoader('Roboto');
+  for (final name in <String>['Regular', 'Medium', 'Bold']) {
+    final file = File('$_sdkFonts/Roboto-$name.ttf');
+    if (!file.existsSync()) continue;
+    roboto.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
   }
-  await loader.load();
+  await roboto.load();
+
+  final noto = FontLoader('Noto Sans Arabic');
+  final notoFile = File('/tmp/fonts/NotoSansArabic.ttf');
+  if (notoFile.existsSync()) {
+    noto.addFont(
+      Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),
+    );
+    await noto.load();
+  }
 }
 
 /// نفس محادثة الموك-أب: ست رسايل، واحدة منها رد مقتبس.
@@ -89,7 +96,11 @@ FakeRepository _mockConversation() {
 }
 
 Widget _app({required bool dark, required AppChatColors palette}) {
-  final theme = (dark ? AppTheme.dark() : AppTheme.light()).copyWith(
+  final base = dark ? AppTheme.dark() : AppTheme.light();
+  // التطبيق نفسه بياخد خط النظام (fontFamily = null). في بيئة الاختبار
+  // مفيش خط نظام عربي، فبنرسم بخط عربي محمّل عشان اللقطة تبان زي الجهاز.
+  final theme = base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
     extensions: <ThemeExtension<dynamic>>[
       dark ? AppTokens.dark : AppTokens.light,
       palette,
@@ -135,11 +146,11 @@ void main() {
     );
   }
 
-  testWidgets('لقطة نهاري', (tester) async {
+  testWidgets('لقطة نهاري', skip: !_fontsReady, (tester) async {
     await shoot(tester, 'light', dark: false, palette: AppChatColors.light);
   });
 
-  testWidgets('لقطة ليلي', (tester) async {
+  testWidgets('لقطة ليلي', skip: !_fontsReady, (tester) async {
     await shoot(tester, 'dark', dark: true, palette: AppChatColors.dark);
   });
 }

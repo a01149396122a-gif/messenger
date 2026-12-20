@@ -391,9 +391,10 @@ extension AppTokensContext on BuildContext {
 
 /// Unified theme factory for the Arabic-first RTL messaging application.
 abstract final class AppTheme {
-  /// اسم عائلة الخط لازم يطابق اللي في pubspec.yaml بالظبط، وإلا فلاتر
-  /// بترجع للخط الافتراضي من غير أي تحذير.
-  static const String fontFamily = 'IBMPlexSansArabic';
+  /// بنسيب العيلة فاضية عن قصد: التطبيق بياخد خط النظام زي واتساب
+  /// (Roboto + خط النظام العربي)، فمفيش ملفات خط في الـAPK ولا مقاسات
+  /// مختلفة بين الأجهزة.
+  static const String? fontFamily = null;
 
   static const ColorScheme lightColorScheme = ColorScheme(
     brightness: Brightness.light,
@@ -585,7 +586,6 @@ abstract final class AppTheme {
       brightness: scheme.brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: tokens.bg,
-      fontFamily: fontFamily,
       textTheme: textTheme,
       splashFactory: InkRipple.splashFactory,
       extensions: <ThemeExtension<dynamic>>[
