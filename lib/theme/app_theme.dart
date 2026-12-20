@@ -222,7 +222,7 @@ class AppTheme {
     final sizes = design?.sizes ?? AppSizes.base;
     final motion = design?.effectiveMotion ?? AppMotion.base;
 
-    final colorScheme = schemeFor(preset: preset, brightness: brightness);
+    final colorScheme = _scheme(colors, brightness);
 
     final textTheme = TextTheme(
       headlineSmall: typography.displayTitle.copyWith(color: colors.textPrimary),
@@ -294,8 +294,10 @@ class AppTheme {
   static ColorScheme schemeFor({
     required ThemePreset preset,
     required Brightness brightness,
-  }) {
-    final c = colorsFor(preset: preset, brightness: brightness);
+  }) =>
+      _scheme(colorsFor(preset: preset, brightness: brightness), brightness);
+
+  static ColorScheme _scheme(AppColors c, Brightness brightness) {
     return ColorScheme(
       brightness: brightness,
       primary: c.primary,
