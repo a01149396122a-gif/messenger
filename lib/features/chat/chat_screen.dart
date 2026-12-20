@@ -3096,28 +3096,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
-        await _discardTempAfterSend(media.file);
+        // التنظيف بيمسح ملف محلي — على الويب مفيش ملف على القرص.
+        if (!kIsWeb) await _discardTempAfterSend(media.file);
       }
     } catch (e) {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
       if (MediaService.isPermanentUploadError(e)) {
-        if (e is MediaStorageFull) {
-          _toast(MediaService.permanentUploadMessage(e));
-        } else {
-          final limit = MediaService.limitFor(
-            mime: media.mime,
-            isVideo: media.isVideo,
-          );
-          _toast(
-            limit == MediaService.maxVideoBytes
-                ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
-                : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
-          );
-        }
+        _toast(uploadFailureText(e, media: media));
+        return;
+      }
         return;
       }
       if (_isOfflineError(e)) {
+        if (kIsWeb) {
+          // مفيش ملف محلي نحطه في الطابور على الويب: نطلب منه يرفع تاني.
+          _toast('النت قطع والملف مش محفوظ — جرّب ترفعه تاني.');
+          return;
+        }
         await _queueMedia(
           file: media.file,
           name: media.name,
@@ -3130,7 +3126,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           extra: _replyMetadata(replyTo),
         );
       } else {
-        _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
+        _toast(mediaFailureMessage(e));
       }
     } finally {
       if (mounted) setState(() => _sendingMedia = false);
@@ -4260,7 +4256,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _headerAvatar(AppChatColors c, {required bool online}) {
-    final path = _photoChanged ? _photoOverride : widget.chat.photoUrl;
+    // صورة المجموعة من الشات، وصورة الفردي من بروفايل الطرف التاني.
+    final path = _photoChanged
+        ? _photoOverride
+        : (widget.chat.isGroup
+            ? widget.chat.photoUrl
+            : widget.chat.avatarUrlOf(_otherUid ?? ''));
     return SizedBox(
       width: 40,
       height: 40,
@@ -4606,6 +4607,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+
+/// نص الرفض اللي المستخدم بيشوفه لخطأ رفع الملف.
+///
+/// النصوص الجاهزة بتيجي من [MediaService.permanentUploadMessage]، وبنزيد
+/// عليها الحالات اللي طبقة التخزين مابتفصّلهاش (الحساب مش مفعّل، والملف
+/// اللي مالمسش السيرفر)، وبيفرّق بين حد الفيديو وحد الصور/الملفات.
+String uploadFailureText(Object error, {PickedMedia? media}) {
+  if (error is MediaStorageFull || error is MediaUploadRejected) {
+    return MediaService.permanentUploadMessage(error);
+  }
+  if (MediaService.isTooLargeError(error)) {
+    final isVideo = media?.isVideo ?? false;
+    final limit = MediaService.limitFor(mime: media?.mime, isVideo: isVideo);
+    return limit == MediaService.maxVideoBytes
+        ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
+        : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.';
+  }
+  final raw = mediaErrorRaw(error).toLowerCase();
+  if (raw.contains('invite_required')) return 'حسابك لسه مش مفعّل.';
+  if (raw.contains('not_found') || raw.contains('404')) {
+    return 'الملف مش وصل للسيرفر، جرّب تاني.';
+  }
+  return 'الرفع فشل، جرّب تاني.';
+}
+
+/// نص الخطأ الخام من أي طبقة (ستوريج أو دالة حافة أو غيرها).
+String mediaErrorRaw(Object error) {
+  if (error is StorageException) {
+    return '${error.statusCode ?? ''} ${error.message}';
+  }
+  if (error is FunctionException) {
+    return '${error.status} ${error.details ?? ''}';
+  }
+  return error.toString();
 }
 
 /// حوار تعديل الرسالة. بيملك الـ controller وبيتخلص منه مع نفسه،

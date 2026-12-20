@@ -951,7 +951,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
             )
           : ChatPhotoAvatar(
-              path: chat.photoUrl,
+              // الفردي: صورة الطرف التاني من بروفايله، والمجموعة: صورتها.
+              path: chat.isGroup
+                  ? chat.photoUrl
+                  : chat.avatarUrlOf(
+                      chat.members
+                              .firstWhere(
+                                (m) => m.userId != widget.me.id,
+                                orElse: () => chat.members.first,
+                              )
+                              .userId),
               radius: 26,
               name: title,
               fallback: Icon(

@@ -36,12 +36,17 @@ class ChatMemberInfo {
     required this.username,
     required this.displayName,
     this.lastReadSeq = 0,
+    this.avatarUrl,
   });
 
   final String userId;
   final ChatRole role;
   final String username;
   final String displayName;
+
+  /// صورة البروفايل من `profiles_public.avatar_url` (بترجع في members
+  /// جوه chat_list). فاضية لو المستخدم لسه ماحطّش صورة.
+  final String? avatarUrl;
 
   /// آخر رسالة العضو ده قرأها — منها بنعرف علامة "تمت القراءة".
   final int lastReadSeq;
@@ -52,6 +57,9 @@ class ChatMemberInfo {
         username: (map['username'] as String?) ?? '',
         displayName: (map['display_name'] as String?) ?? '',
         lastReadSeq: (map['last_read_seq'] as num?)?.toInt() ?? 0,
+        avatarUrl: (map['avatar_url'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : (map['avatar_url'] as String).trim(),
       );
 }
 
@@ -111,6 +119,17 @@ class ChatSummary {
   /// اسم العضو، ولو مش موجود نرجّع uid.
   /// اسم عضو. الحساب المحذوف مالوش بروفايل أصلاً (sender_id بقى null)،
   /// فبدل ما نعرض uuid أو نقع، بنقول "حساب محذوف".
+  /// صورة العضو (للأفاتار في الهيدر والقايمة).
+  String? avatarUrlOf(String uid) {
+    for (final m in members) {
+      if (m.userId == uid) {
+        final url = m.avatarUrl?.trim();
+        return (url == null || url.isEmpty) ? null : url;
+      }
+    }
+    return null;
+  }
+
   String nameOf(String uid) {
     if (uid.isEmpty) return deletedAccountLabel;
     final m = memberById(uid);

@@ -77,6 +77,8 @@ ChatSummary _chat({
           role: ChatRole.member,
           username: friendName,
           displayName: friendName,
+          // الصورة بقت من بروفايل العضو (profiles_public.avatar_url).
+          avatarUrl: group ? null : photo,
         ),
       ],
       lastMessageText: preview,
