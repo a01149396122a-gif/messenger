@@ -71,6 +71,26 @@ class MediaService {
   /// نفس حد الباكت بالحرف (patch_022). لو اتغيّر هناك، يتغيّر هنا.
   static const int maxUploadBytes = 10 * 1024 * 1024;
 
+  /// هل الخطأ معناه «الملف أكبر من الحد»؟
+  ///
+  /// ده **فشل دائم**: إعادة المحاولة بنفس الملف هتفشل بنفس الشكل كل مرة،
+  /// وبتاكل بطارية وداتا على الفاضي. عكس [isTransient]-style أخطاء
+  /// الشبكة، ده بيطلع من الطابور ويتعلّم، مش بيتأجل.
+  static bool isTooLargeError(Object error) {
+    if (error is MediaTooLarge) return true;
+    if (error is StorageException) {
+      if (error.statusCode == '413') return true;
+      final message = error.message.toLowerCase();
+      if (message.contains('payload too large') ||
+          message.contains('entity too large') ||
+          message.contains('maximum allowed size') ||
+          message.contains('exceeded the maximum')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   final ImagePicker _picker = ImagePicker();
 
   Future<PickedMedia?> pickImage() async {

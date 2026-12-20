@@ -40,6 +40,8 @@ class OutboxFlusher {
           : await Outbox.instance.forChat(chatId);
       final now = DateTime.now();
       for (final item in items) {
+        // فشل دائم معروف: مش بنحاول تاني ولا بنأجّل.
+        if (item.tooLarge) continue;
         final next = item.nextAttemptAt;
         if (next != null && next.isAfter(now)) continue;
         try {
@@ -70,6 +72,19 @@ class OutboxFlusher {
             }
             final name = (metadata?['name'] as String?) ?? 'ملف';
             final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
+            // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
+            // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
+            final size =
+                (metadata?['size'] as num?)?.toInt() ?? await file.length();
+            if (size > MediaService.maxUploadBytes) {
+              await Outbox.instance.markTooLarge(item.clientMsgId);
+              try {
+                await file.delete();
+              } catch (_) {
+                // اتمسح خلاص
+              }
+              continue;
+            }
             final uploaded = await MediaService.instance.upload(
               chatId: item.chatId,
               uid: uid,
@@ -102,6 +117,20 @@ class OutboxFlusher {
             }
           }
         } catch (e) {
+          // «الملف كبير» فشل دائم: بيتعلّم وبيكمّل، مش بيتأجل ومش بيوقف
+          // باقي الطابور (المشكلة في الملف ده مش في الشبكة).
+          if (MediaService.isTooLargeError(e)) {
+            await Outbox.instance.markTooLarge(item.clientMsgId);
+            final stashed = item.localPath;
+            if (stashed != null) {
+              try {
+                await File(stashed).delete();
+              } catch (_) {
+                // اتمسح خلاص
+              }
+            }
+            continue;
+          }
           final attempts = item.attempts + 1;
           // خطأ داتابيز مش هيتحل بالاستنيا (رسالة اترفضت نهائي) — بنأجّله
           // كتير بدل ما نلف عليه كل دقيقة.

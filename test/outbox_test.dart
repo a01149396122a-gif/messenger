@@ -1,5 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'dart:io';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:messenger/data/media_service.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/data/outbox_flusher.dart';
 
@@ -44,5 +49,50 @@ void main() {
     expect(updated.attempts, 2);
     expect(updated.nextAttemptAt, next);
     expect(updated.clientMsgId, 'c1');
+  });
+
+  test('فشل «الملف كبير» بيتخزن ويعود من غير ما يفضل يتعاد', () {
+    final item = OutboxItem(
+      clientMsgId: 'c9',
+      chatId: 'chat-1',
+      text: '',
+      createdAt: DateTime.now(),
+      type: 'voice',
+      localPath: '/tmp/x/v.m4a',
+      tooLarge: true,
+    );
+    final back = OutboxItem.fromJson(item.toJson())!;
+    expect(back.tooLarge, isTrue);
+    expect(back.lostFile, isFalse);
+    // محاولة لاحقة بتحافظ على العلامة
+    final later = back.withAttempt(
+      attempts: 4,
+      nextAttemptAt: DateTime.now(),
+    );
+    expect(later.tooLarge, isTrue);
+  });
+
+  test('413 و«الملف كبير» بيتعرفوا كفشل دائم', () {
+    expect(MediaService.isTooLargeError(const MediaTooLarge(11 * 1024 * 1024)),
+        isTrue);
+    expect(
+      MediaService.isTooLargeError(
+        const StorageException('Payload too large', statusCode: '413'),
+      ),
+      isTrue,
+    );
+    expect(
+      MediaService.isTooLargeError(
+        const StorageException('The object exceeded the maximum allowed size'),
+      ),
+      isTrue,
+    );
+    expect(
+      MediaService.isTooLargeError(const StorageException('Unauthorized',
+          statusCode: '403')),
+      isFalse,
+    );
+    expect(MediaService.isTooLargeError(const SocketException('offline')),
+        isFalse);
   });
 }

@@ -23,6 +23,7 @@ class OutboxItem {
     this.attempts = 0,
     this.nextAttemptAt,
     this.lostFile = false,
+    this.tooLarge = false,
   });
 
   /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
@@ -50,6 +51,12 @@ class OutboxItem {
   /// مش بنحاول قبل الوقت ده (باك أوف).
   final DateTime? nextAttemptAt;
 
+  /// الملف أكبر من حد الباكت.
+  ///
+  /// فشل دائم: إعادة المحاولة بنفس الملف هتفشل بنفس الشكل كل مرة، فالعنصر
+  /// بيفضل في الطابور للعرض بس ومش بيتحاول تاني.
+  final bool tooLarge;
+
   /// الملف اللي كان في الطابور مش موجود على الجهاز.
   ///
   /// العنصر بيفضل في الطابور لحد ما المستخدم يشيله — السقوط الصامت معناه
@@ -71,6 +78,7 @@ class OutboxItem {
         attempts: attempts,
         nextAttemptAt: nextAttemptAt,
         lostFile: lostFile,
+        tooLarge: tooLarge,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -88,6 +96,7 @@ class OutboxItem {
         if (nextAttemptAt != null)
           'next_attempt_at': nextAttemptAt!.toIso8601String(),
         if (lostFile) 'lost_file': true,
+        if (tooLarge) 'too_large': true,
       };
 
   static OutboxItem? fromJson(Map<String, dynamic> map) {
@@ -112,6 +121,7 @@ class OutboxItem {
           ? DateTime.tryParse(map['next_attempt_at'] as String)
           : null,
       lostFile: map['lost_file'] == true,
+      tooLarge: map['too_large'] == true,
     );
   }
 }
@@ -267,6 +277,35 @@ class Outbox {
           attempts: item.attempts,
           nextAttemptAt: item.nextAttemptAt,
           lostFile: true,
+          tooLarge: item.tooLarge,
+        );
+        await _flushToDisk();
+      });
+
+  /// بيعلم العنصر إن ملفه أكبر من الحد — فشل دائم، مش هيتبعت أبداً.
+  ///
+  /// من غير كده العنصر بيفضل يرجع بباك أوف كل شوية ويستهلك بطارية وداتا
+  /// على محاولة معروفة النتيجة.
+  Future<void> markTooLarge(String clientMsgId) => _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return;
+        final item = _items[index];
+        _items[index] = OutboxItem(
+          clientMsgId: item.clientMsgId,
+          chatId: item.chatId,
+          text: item.text,
+          createdAt: item.createdAt,
+          type: item.type,
+          replyTo: item.replyTo,
+          metadata: item.metadata,
+          kind: item.kind,
+          messageId: item.messageId,
+          localPath: item.localPath,
+          attempts: item.attempts,
+          nextAttemptAt: item.nextAttemptAt,
+          lostFile: item.lostFile,
+          tooLarge: true,
         );
         await _flushToDisk();
       });

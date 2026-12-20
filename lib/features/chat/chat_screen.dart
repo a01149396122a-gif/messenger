@@ -592,7 +592,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _showLostFiles() async {
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
-    final lost = pending.where((e) => e.lostFile).toList();
+    // حالتين بيوقفوا الطابور للأبد: الملف ضاع من الجهاز، أو الملف أكبر من
+    // الحد المسموح. الاتنين لازم يبانوا للمستخدم برسالة، مش يسيبوه فاكر
+    // إن الرسالة اتبعتت.
+    final lost = pending
+        .where((e) => e.lostFile || e.tooLarge)
+        .toList();
     if (lost.isEmpty) return;
     setState(() {
       for (final item in lost) {
@@ -603,7 +608,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           chatId: widget.chat.id,
           seq: _localSeq(),
           senderId: widget.me.id,
-          content: 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
+          content: item.tooLarge
+              ? 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.'
+              : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
           localStatus: MessageStatus.failed,
@@ -1503,10 +1510,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (e is SocketException || e is TimeoutException || e is HttpException) {
       return true;
     }
-    // 413 من التخزين مش "الملف كبير" بالضرورة: حد الباكت بيتطبّق بعد
-    // الرفع، وأحياناً بيرجع لملف عدّى الحد المحلي بميلّي. بنعامله كفشل
-    // مؤقت فيدخل الطابور بدل ما الرسالة تضيع.
-    if (e is StorageException && e.statusCode == '413') return true;
     if (e is PostgrestException) {
       const transient = <String>{
         '08000', '08003', '08006', // اتصال
@@ -2672,7 +2675,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
-      if (e is MediaTooLarge) {
+      // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
+      if (MediaService.isTooLargeError(e)) {
         _toast('الملف أكبر من ١٠ ميجا — مش هينفع يتبعت');
         return;
       }
@@ -3148,7 +3152,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
-      if (e is MediaTooLarge) {
+      if (MediaService.isTooLargeError(e)) {
         _toast('التسجيل أكبر من ١٠ ميجا — مش هينفع يتبعت');
         return;
       }
