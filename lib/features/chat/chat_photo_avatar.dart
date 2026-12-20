@@ -29,6 +29,40 @@ class ChatPhotoAvatar extends StatefulWidget {
   final double radius;
   final Widget fallback;
 
+  /// لون ثابت من الاسم: نفس الاسم بيطلع نفس اللون دايمًا.
+  static Color colorFor(String name) {
+    const palette = <Color>[
+      Color(0xFF0F6B50),
+      Color(0xFF1D4E9E),
+      Color(0xFF8A2861),
+      Color(0xFF9A4A0B),
+      Color(0xFF5B3FA8),
+      Color(0xFF0E6E7A),
+    ];
+    final seed = name.trim().isEmpty ? '?' : name.trim();
+    // FNV-1a على الاسم كله: أسماء بتبدأ بنفس الحرف بتطلع ألوان مختلفة.
+    var hash = 0x811c9dc5;
+    for (final unit in seed.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    return palette[hash % palette.length];
+  }
+
+  /// أول حرفين من الاسم (أول حرف من كل كلمة) — «سارة» ← «سا».
+  static String initialsFor(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    if (parts.isEmpty) return '?';
+    String head(String value) =>
+        value.isEmpty ? '?' : String.fromCharCodes(value.runes.take(1));
+    if (parts.length == 1) {
+      return parts.first.runes.length > 1
+          ? String.fromCharCodes(parts.first.runes.take(2))
+          : head(parts.first);
+    }
+    return '${head(parts.first)}${head(parts.elementAt(1))}';
+  }
+
   @override
   State<ChatPhotoAvatar> createState() => _ChatPhotoAvatarState();
 }
@@ -68,35 +102,6 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     });
   }
 
-  /// لون ثابت من الاسم: نفس الاسم بيطلع نفس اللون دايمًا.
-  static Color colorFor(String name) {
-    const palette = <Color>[
-      Color(0xFF0F6B50),
-      Color(0xFF1D4E9E),
-      Color(0xFF8A2861),
-      Color(0xFF9A4A0B),
-      Color(0xFF5B3FA8),
-      Color(0xFF0E6E7A),
-    ];
-    final seed = name.trim().isEmpty ? '?' : name.trim();
-    final sum = seed.codeUnits.fold<int>(0, (a, b) => a + b);
-    return palette[sum % palette.length];
-  }
-
-  /// أول حرفين من الاسم (أول حرف من كل كلمة) — «سارة» ← «سا».
-  static String initialsFor(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
-    if (parts.isEmpty) return '?';
-    String head(String value) =>
-        value.isEmpty ? '?' : String.fromCharCodes(value.runes.take(1));
-    if (parts.length == 1) {
-      return parts.first.runes.length > 1
-          ? String.fromCharCodes(parts.first.runes.take(2))
-          : head(parts.first);
-    }
-    return '${head(parts.first)}${head(parts.elementAt(1))}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final file = widget.imageFile ?? _file;
@@ -105,9 +110,9 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
       if (widget.name.trim().isNotEmpty) {
         return CircleAvatar(
           radius: widget.radius,
-          backgroundColor: colorFor(widget.name),
+          backgroundColor: ChatPhotoAvatar.colorFor(widget.name),
           child: Text(
-            initialsFor(widget.name),
+            ChatPhotoAvatar.initialsFor(widget.name),
             textDirection: TextDirection.rtl,
             style: TextStyle(
               color: Colors.white,
@@ -118,7 +123,16 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
           ),
         );
       }
-      return CircleAvatar(radius: widget.radius, child: widget.fallback);
+      // حتى من غير اسم: دايرة بلون ثابت وأيقونة بيضا، مش الدايرة البيضا
+      // الافتراضية اللي كانت بتطلع في الوضع الغامق.
+      return CircleAvatar(
+        radius: widget.radius,
+        backgroundColor: ChatPhotoAvatar.colorFor(''),
+        child: IconTheme(
+          data: IconThemeData(color: Colors.white, size: widget.radius * 0.9),
+          child: widget.fallback,
+        ),
+      );
     }
     return CircleAvatar(
       radius: widget.radius,
