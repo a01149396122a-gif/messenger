@@ -36,6 +36,14 @@ class NotificationService with WidgetsBindingObserver {
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
   final Map<String, RealtimeChannel> _channels = <String, RealtimeChannel>{};
 
+  /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
+  RealtimeChannel? _userChannel;
+
+  /// أقصى عدد قنوات محادثة. Supabase بتسمح بـ100 قناة للاتصال، وبعدها
+  /// الاشتراكات بتسكت من غير أي خطأ — فبنقف عند حد أقل بكتير بدل ما
+  /// نوصل للسقف الصامت. الباقي بيوصله إشعار FCM زي العادي.
+  static const int maxChatChannels = 40;
+
   /// بيتنادى لما المستخدم يدوس على إشعار محلي — بنوصّله لنفس مسار
   /// الدوس على إشعار FCM (يفتح المحادثة).
   void Function(String chatId)? onOpenChat;
@@ -189,15 +197,55 @@ class NotificationService with WidgetsBindingObserver {
       if (channel != null) unawaited(_removeChannel(channel));
     }
 
-    for (final chat in chats) {
+    // الأحدث أولًا: قنوات محدودة العدد بدل قناة لكل محادثة
+    final ordered = List<ChatSummary>.from(chats)
+      ..sort((a, b) {
+        final at = a.lastMessageAt;
+        final bt = b.lastMessageAt;
+        if (at == null && bt == null) return 0;
+        if (at == null) return 1;
+        if (bt == null) return -1;
+        return bt.compareTo(at);
+      });
+    for (final chat in ordered.take(maxChatChannels)) {
       if (_channels.containsKey(chat.id)) continue;
       _subscribe(chat.id);
+    }
+    _ensureUserChannel();
+  }
+
+  /// قناة واحدة لكل المستخدم. السيرفر لسه بيبعت على قنوات المحادثات،
+  /// فالقناة دي مش بديل عنها دلوقتي — بس لما يبدأ يبعت على `user:<uid>`
+  /// (الخطوة التانية) الإشعارات هتشتغل من غير ما نلمس العميل تاني.
+  void _ensureUserChannel() {
+    final uid = _uid;
+    if (uid == null || _userChannel != null) return;
+    try {
+      final channel = Supabase.instance.client.channel(
+        'user:$uid',
+        opts: const RealtimeChannelConfig(private: true),
+      );
+      channel.onBroadcast(
+        event: 'message_changed',
+        callback: (payload) {
+          final chatId = payload['chat_id'];
+          if (chatId is String && chatId.isNotEmpty) {
+            unawaited(_onSignal(chatId, payload));
+          }
+        },
+      ).subscribe();
+      _userChannel = channel;
+    } catch (_) {
+      // القناة دي تحسين، مش شرط للشغل
     }
   }
 
   Future<void> _unsubscribeAll() async {
     final channels = _channels.values.toList();
     _channels.clear();
+    final userChannel = _userChannel;
+    _userChannel = null;
+    if (userChannel != null) channels.add(userChannel);
     for (final channel in channels) {
       await _removeChannel(channel);
     }
