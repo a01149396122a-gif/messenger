@@ -12,9 +12,19 @@ import 'sticker_import_sheet.dart';
 /// بدل شاشة فاضية من غير تفسير — وزرار الاستيراد بيفضل ظاهر عشان
 /// المستخدم يقدر يبدأ من هنا.
 class StickerPickerSheet extends StatefulWidget {
-  const StickerPickerSheet({super.key, required this.store, this.importService});
+  const StickerPickerSheet({
+    super.key,
+    required this.store,
+    this.importService,
+    this.debugPacks,
+  });
 
   final StickerStore store;
+
+  /// باكتات جاهزة للاختبارات واللقطات: بتحل محل القراءة من السيرفر،
+  /// عشان نقدر نشوف الشيت بمحتوى حقيقي من غير شبكة.
+  @visibleForTesting
+  final List<StickerPack>? debugPacks;
 
   /// اختياري: الاختبارات بتعدّي واحد وهمي، والشاشة بتعمل واحد بنفسها.
   final StickerImportService? importService;
@@ -35,7 +45,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Future<void> _load() async {
-    final packs = await widget.store.installedPacks();
+    final packs = widget.debugPacks ?? await widget.store.installedPacks();
     if (!mounted) return;
     setState(() {
       _packs = packs;
@@ -84,102 +94,93 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = _packs;
-    // الارتفاع على قد المحتوى: سقف 340 بس الشيت بيصغر لو فيه ملصقات أقل،
-    // فمفيش المساحة الفاضية الكبيرة اللي كانت بتاخد نص الشاشة.
-    final rows = packs == null || packs.isEmpty
-        ? 2
-        : ((packs[_tab < packs.length ? _tab : 0].stickers.length + 4) ~/ 5);
-    final wanted = 96 + rows * 80.0;
-    final height = wanted.clamp(180.0, 340.0);
+    // الارتفاع على قد المحتوى: الشيت كان بارتفاع ثابت 340 فكان بياخد نص
+    // الشاشة ومساحة فاضية كبيرة. دلوقتي عمود بحجم المحتوى جوه سقف 340،
+    // فباكت فيه 4 ملصقات بياخد أربع صفوف بس، واللي أكبر من السقف بيتزحلق.
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: height,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 340),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             _header(),
-            Expanded(
-              child: packs == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : packs.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(context.tokens.spacing.xxl),
-                            child: Text(
-                              'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك من الموبايل.',
-                              textAlign: TextAlign.center,
-                              style: context.texts.labelSmall!,
-                            ),
-                          ),
-                        )
-                      : Column(
-                          children: <Widget>[
-                            if (packs.length > 1)
-                              SizedBox(
-                                height: 44,
-                                child: ListView.builder(
-                                  scrollDirection: Axis.horizontal,
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: context.tokens.spacing.md,
-                                  ),
-                                  itemCount: packs.length,
-                                  itemBuilder: (context, index) => Padding(
-                                    padding: EdgeInsets.all(context.tokens.spacing.xs),
-                                    child: ChoiceChip(
-                                      label: Text(
-                                        packs[index].name,
-                                        style: context.texts.labelSmall!,
-                                      ),
-                                      selected: _tab == index,
-                                      onSelected: (_) =>
-                                          setState(() => _tab = index),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            Expanded(
-                              child: GridView.builder(
-                                padding: EdgeInsets.all(context.tokens.spacing.md),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 4,
-                                  mainAxisSpacing: context.tokens.spacing.sm,
-                                  crossAxisSpacing: context.tokens.spacing.sm,
-                                ),
-                                itemCount: packs[_tab].stickers.length,
-                                itemBuilder: (context, index) {
-                                  final sticker =
-                                      packs[_tab].stickers[index];
-                                  return InkWell(
-                                    onTap: () =>
-                                        Navigator.of(context).pop(sticker),
-                                    child: RepaintBoundary(
-                                      child: sticker.path.startsWith('assets/')
-                                          ? Image.asset(
-                                              sticker.path,
-                                              width: 72,
-                                              height: 72,
-                                              fit: BoxFit.contain,
-                                            )
-                                          : CachedMediaImage(
-                                        path: sticker.path,
-                                        bucket: StickerImportService.bucket,
-                                        width: 72,
-                                        height: 72,
-                                        fit: BoxFit.contain,
-                                        errorWidget: Icon(
-                                          Icons.emoji_emotions_outlined,
-                                          color: context.tokens.textSecondary,
-                                        ),
-                                            ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
+            if (packs == null)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(),
+              )
+            else if (packs.isEmpty)
+              Padding(
+                padding: EdgeInsets.all(context.tokens.spacing.xxl),
+                child: Text(
+                  'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك من الموبايل.',
+                  textAlign: TextAlign.center,
+                  style: context.texts.labelSmall!,
+                ),
+              )
+            else ...<Widget>[
+              if (packs.length > 1)
+                SizedBox(
+                  height: 44,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.tokens.spacing.md,
+                    ),
+                    itemCount: packs.length,
+                    itemBuilder: (context, index) => Padding(
+                      padding: EdgeInsets.all(context.tokens.spacing.xs),
+                      child: ChoiceChip(
+                        label: Text(
+                          packs[index].name,
+                          style: context.texts.labelSmall!,
                         ),
-            ),
+                        selected: _tab == index,
+                        onSelected: (_) => setState(() => _tab = index),
+                      ),
+                    ),
+                  ),
+                ),
+              Flexible(
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.all(context.tokens.spacing.md),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4,
+                    mainAxisSpacing: context.tokens.spacing.sm,
+                    crossAxisSpacing: context.tokens.spacing.sm,
+                  ),
+                  itemCount: packs[_tab].stickers.length,
+                  itemBuilder: (context, index) {
+                    final sticker = packs[_tab].stickers[index];
+                    return InkWell(
+                      onTap: () => Navigator.of(context).pop(sticker),
+                      child: RepaintBoundary(
+                        child: sticker.path.startsWith('assets/')
+                            ? Image.asset(
+                                sticker.path,
+                                width: 72,
+                                height: 72,
+                                fit: BoxFit.contain,
+                              )
+                            : CachedMediaImage(
+                                path: sticker.path,
+                                bucket: StickerImportService.bucket,
+                                width: 72,
+                                height: 72,
+                                fit: BoxFit.contain,
+                                errorWidget: Icon(
+                                  Icons.emoji_emotions_outlined,
+                                  color: context.tokens.textSecondary,
+                                ),
+                              ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ),

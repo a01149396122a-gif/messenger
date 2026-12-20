@@ -1,10 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
+import 'media_uploader.dart';
 
 /// لينك قراءة مؤقت لمرفق.
 ///
@@ -62,6 +61,7 @@ abstract class MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(int sent, int total)? onProgress,
   });
 
   /// لينك قراءة صالح 15 دقيقة، أو null لو مش قادر.
@@ -94,6 +94,7 @@ class SupabaseMediaStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(int sent, int total)? onProgress,
   }) async {
     final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
     final path =
@@ -111,6 +112,8 @@ class SupabaseMediaStorage implements MediaStorage {
     } else {
       await storage.upload(path, media.file, fileOptions: options);
     }
+    // الـSDK مش بيدي نسبة رفع؛ بنقول «خلص» عشان الشريط يقفل.
+    onProgress?.call(media.size, media.size);
     return path;
   }
 
@@ -177,6 +180,7 @@ class B2MediaStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(int sent, int total)? onProgress,
   }) async {
     final path = pathFor(chatId: chatId, uid: uid, name: media.name);
     final signed = await _uploadFunction(
@@ -201,43 +205,30 @@ class B2MediaStorage implements MediaStorage {
     };
 
     final bytes = media.bytes;
-    if (bytes != null) {
-      // المتصفح بيحدد Content-Length بنفسه. ممنوع نفرضه يدويًا.
-      headers.removeWhere((name, _) => name.toLowerCase() == 'content-length');
-      final response = await http.put(url, headers: headers, body: bytes);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        _throwPutError(response.statusCode, response.body, media.size);
-      }
-    } else {
-      final client = HttpClient();
-      try {
-        final request = await client.putUrl(url);
-        headers.forEach(request.headers.set);
-        request.headers.contentLength = media.size;
-        await request.addStream(media.file.openRead());
-        final response = await request.close();
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          if (response.statusCode == 413) {
-            await response.drain<void>();
-            throw MediaTooLarge(media.size);
-          }
-          String body = '';
-          try {
-            body = await response
-                .transform(const Utf8Decoder(allowMalformed: true))
-                .join();
-          } catch (_) {
-            // جسم مش مقروء: بنكمّل بالحالة بس.
-          }
-          _throwPutError(response.statusCode, body, media.size);
-        }
-        await response.drain<void>();
-      } finally {
-        client.close();
-      }
+    // المتصفح بيحدد Content-Length بنفسه. ممنوع نفرضه يدويًا.
+    headers.removeWhere((name, _) => name.toLowerCase() == 'content-length');
+    final receipt = await const MediaUploader().put(
+      url: url,
+      headers: headers,
+      size: media.size,
+      bytes: bytes,
+      file: bytes == null ? media.file : null,
+      onProgress: onProgress,
+    );
+    if (!receipt.ok) {
+      _throwPutError(receipt.status, receipt.body, media.size);
     }
-    // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
-    // غير بعد ما السيرفر يتأكد من حجم الأوبجكت نفسه في B2.
+    // رحلة التحقق بتتشال لما رد الـPUT نفسه يكون رد B2 الأصلي: فيه
+    // fileId و contentLength، يعني السيرفر قال إنه استلم نفس الحجم.
+    // كده الرفع بقى رحلتين (لينك + PUT) بدل تلاتة.
+    final confirmed = receipt.confirmedSize;
+    if (confirmed != null) {
+      if (confirmed != media.size) {
+        throw StateError('B2 stored $confirmed bytes, expected ${media.size}');
+      }
+      return path;
+    }
+    // جسم الرد مش فيه تأكيد (S3-compatible أو وسيط): بنرجع للتحقق القديم.
     final verified = await _uploadFunction(
       'media-verify',
       <String, dynamic>{'path': path},
@@ -371,8 +362,14 @@ class FallbackMediaStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(int sent, int total)? onProgress,
   }) =>
-      _primary.upload(chatId: chatId, uid: uid, media: media);
+      _primary.upload(
+        chatId: chatId,
+        uid: uid,
+        media: media,
+        onProgress: onProgress,
+      );
 
   @override
   Future<MediaUrl?> readUrl(String path) async {

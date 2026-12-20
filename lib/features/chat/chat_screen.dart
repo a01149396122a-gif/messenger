@@ -12,6 +12,7 @@ import '../../core/attachments/attachment_limits.dart';
 import '../../core/attachments/attachment_size_formatter.dart';
 import 'attachments/screens/attachment_preview_screen.dart';
 import 'attachments/widgets/attachment_error_dialog.dart';
+import 'attachments/widgets/upload_progress_bubble.dart';
 import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
 import '../calls/call_button.dart';
@@ -203,6 +204,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// في الجروب: لما عضو يقرأ بنسأل السيرفر عن أقل رقم على طول، بدل ما
   /// نستنى الدورة الجاية (20 ثانية).
   Timer? _receiptRefresh;
+
+  /// الملف اللي بيترفع دلوقتي. الفقاعة بتظهر فورًا عند تأكيد الإرسال
+  /// والنسبة بتتحرك مع الرفع الحقيقي، بدل ما الشاشة تقف من غير أي إشارة.
+  _PendingUpload? _pendingUpload;
+  DateTime _lastUploadPaint = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 4 ثواني،
   /// عشان ما نغرقش القناة بإشارة مع كل حرف.
@@ -3253,12 +3259,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _sendMedia(PickedMedia media, {String caption = ''}) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
-    setState(() => _sendingMedia = true);
+    // الفقاعة بتظهر فورًا والنسبة بتيجي من الرفع نفسه، والرسم بيتحدّث
+    // كل 150ms أو مع كل 1% — أيهما أسبق — عشان الملف الكبير ما يعملش
+    // مئات setState في الثانية.
+    _lastUploadPaint = DateTime.fromMillisecondsSinceEpoch(0);
+    setState(() {
+      _sendingMedia = true;
+      _pendingUpload =
+          _PendingUpload(name: media.name, total: media.size, sent: 0);
+    });
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: (sent, total) {
+          if (!mounted) return;
+          final current = _pendingUpload;
+          if (current == null || current.total != total) return;
+          final now = DateTime.now();
+          final percentJump =
+              (sent * 100 ~/ total) != (current.sent * 100 ~/ total);
+          final timeDue =
+              now.difference(_lastUploadPaint) > const Duration(milliseconds: 150);
+          if (!percentJump && !timeDue) return;
+          _lastUploadPaint = now;
+          setState(() {
+            _pendingUpload =
+                _PendingUpload(name: current.name, total: total, sent: sent);
+          });
+        },
       );
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
@@ -3309,7 +3339,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast(uploadFailureText(e, media: media));
       }
     } finally {
-      if (mounted) setState(() => _sendingMedia = false);
+      if (mounted) {
+        setState(() {
+          _sendingMedia = false;
+          _pendingUpload = null;
+        });
+      }
     }
   }
 
@@ -4785,7 +4820,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           _pinnedBar(),
           Expanded(
-            child: reversed.isEmpty
+            child: reversed.isEmpty && _pendingUpload == null
                 ? Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
@@ -4817,17 +4852,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
                     // الكتابة، والمساحة الزايدة بتبقى فوق مش تحت.
                     padding: const EdgeInsets.only(top: 10, bottom: 6),
-                    itemCount: reversed.length,
+                    itemCount:
+                        reversed.length + (_pendingUpload == null ? 0 : 1),
                     itemBuilder: (_, index) {
-                      final message = reversed[index];
+                      final pending = _pendingUpload;
+                      if (pending != null && index == 0) {
+                        // القايمة معكوسة: الفهرس صفر هو آخر حاجة تحت، يعني
+                        // مكان الفقاعة الجديدة بالظبط.
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: UploadProgressBubble(
+                            name: pending.name,
+                            uploadedBytes: pending.sent,
+                            totalBytes: pending.total,
+                            timeLabel: AppTime.clock(DateTime.now()),
+                          ),
+                        );
+                      }
+                      final msgIndex = pending == null ? index : index - 1;
+                      final message = reversed[msgIndex];
                       // الفاصل بيتحط مرة واحدة: أول رسالة غير مقروءة
                       // (القايمة معكوسة، فده أول واحدة بتتقابل).
                       final showUnreadDivider = !unreadDividerShown &&
                           _firstUnreadSeq != null &&
                           message.seq < _firstUnreadSeq!;
                       if (showUnreadDivider) unreadDividerShown = true;
-                      final older =
-                          index + 1 < reversed.length ? reversed[index + 1] : null;
+                      final older = msgIndex + 1 < reversed.length
+                          ? reversed[msgIndex + 1]
+                          : null;
                       final showDay = older == null ||
                           !_sameDay(older.createdAt, message.createdAt);
                       final sameSender =
@@ -4980,4 +5032,17 @@ class _MessageImage extends ImageProvider<_MessageImage> {
 
   @override
   int get hashCode => messageId.hashCode;
+}
+
+/// حالة رفع واحد جاري: الاسم والحجم اللي اتبعت من الإجمالي.
+class _PendingUpload {
+  const _PendingUpload({
+    required this.name,
+    required this.total,
+    required this.sent,
+  });
+
+  final String name;
+  final int total;
+  final int sent;
 }
