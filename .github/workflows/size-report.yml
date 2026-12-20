@@ -47,20 +47,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: v0-baseline
-            label: 'المنشور حاليًا: بدون R8 وبدون obfuscate (arm+arm64)'
-            r8: 'false'
-            x86: 'false'
-            legacy: 'false'
-            obf: 'false'
-            target: 'android-arm,android-arm64'
-          - id: v1-obf
-            label: 'obfuscate + split-debug-info فقط (arm+arm64)'
-            r8: 'false'
-            x86: 'false'
-            legacy: 'false'
-            obf: 'true'
-            target: 'android-arm,android-arm64'
           - id: v2-r8
             label: 'obfuscate + R8 full + shrinkResources (arm+arm64)'
             r8: 'true'
@@ -69,7 +55,7 @@ jobs:
             obf: 'true'
             target: 'android-arm,android-arm64'
           - id: v3-r8-x86
-            label: 'نفس v2 + x86_64 (زي طلب صاحب المشروع حرفيًا)'
+            label: 'نفس v2 + x86_64 (للمحاكي بس)'
             r8: 'true'
             x86: 'true'
             legacy: 'false'

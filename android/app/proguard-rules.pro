@@ -46,6 +46,12 @@
 -keep class com.abdullah.messenger.MainActivity { *; }
 
 # مكتبات بتشتكي من كلاسات اختيارية مش موجودة، والتحذير مش خطأ
+# R8 بيقف عند أي كلاس ناقص. Flutter's embedding بيشاور على Play Core
+# (deferred components) اللي إحنا مش بنستخدمه، فالكلاسات دي مش موجودة
+# أصلًا في المشروع.
+-dontwarn com.google.android.play.core.**
+-dontwarn io.flutter.embedding.engine.deferredcomponents.**
+
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
