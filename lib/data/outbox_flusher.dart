@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'chat_repository.dart';
+import 'crash_reporting.dart';
 import 'media_service.dart';
 import 'outbox.dart';
 
@@ -101,7 +102,10 @@ class OutboxFlusher {
               // اتبعت خلاص؛ فشل المسح مش مهم
             }
           }
-        } catch (e) {
+        } catch (e, st) {
+          // تقرير غير قاتل: الفشل مش بيقفل التطبيق بس محتاجين نشوفه
+          // (رفع اترفض، دالة وقعت، صلاحية مش موجودة...).
+          CrashReporting.record(e, st, reason: 'outbox:${item.type}');
           final attempts = item.attempts + 1;
           // خطأ داتابيز مش هيتحل بالاستنيا (رسالة اترفضت نهائي) — بنأجّله
           // كتير بدل ما نلف عليه كل دقيقة.

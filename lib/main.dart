@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
@@ -28,13 +29,8 @@ Future<void> main() async {
     return;
   }
 
-  await Supabase.initialize(
-    url: SupabaseConfig.supabaseUrl,
-    // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey
-    // (نفس المفتاح القديم اللي اسمه anon key).
-    publishableKey: SupabaseConfig.supabaseAnonKey,
-  );
-
+  // فايربيز: الإشعارات + تسجيل الأخطاء. بيتعمل قبل Supabase عشان أي خطأ
+  // في الإقلاع (Supabase نفسه مثلًا) يتبعت لـ Crashlytics.
   // معالج إشعارات الخلفية لازم يتسجل قبل runApp.
   if (FirebaseConfig.isConfigured) {
     try {
@@ -42,10 +38,20 @@ Future<void> main() async {
         await Firebase.initializeApp(options: FirebaseConfig.options);
       }
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+      // بعد initializeApp: التقاط أخطاء الواجهة والـ zone الرئيسي.
+      await CrashReporting.init();
     } catch (_) {
-      // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة
+      // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة ولا تقارير أخطاء
     }
   }
+
+  await Supabase.initialize(
+    url: SupabaseConfig.supabaseUrl,
+    // في النسخ الجديدة من supabase_flutter الاسم بقى publishableKey
+    // (نفس المفتاح القديم اللي اسمه anon key).
+    publishableKey: SupabaseConfig.supabaseAnonKey,
+  );
+
 
   // إشعارات الرسايل: القناة بس. إذن الإشعارات (أندرويد 13+) بيتطلب
   // بعد تسجيل الدخول ومعاه شرح بالعربي — مش على شاشة فاضية.
