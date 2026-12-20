@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/chat_photo_avatar.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
@@ -71,7 +72,8 @@ Future<void> _loadAppFonts() async {
 
 /// نفس محادثة الموك-أب: ست رسايل، واحدة منها رد مقتبس.
 FakeRepository _mockConversation() {
-  final base = DateTime(2026, 12, 20, 10, 24);
+  final now = DateTime.now();
+  final base = DateTime(now.year, now.month, now.day, 10, 24);
   ChatMessage msg(
     String id,
     int seq,
@@ -143,16 +145,35 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  tearDown(() {
+    ChatPhotoAvatar.debugImages = null;
+  });
+
   Future<void> shoot(
     WidgetTester tester,
     String name, {
     required bool dark,
     required AppChatColors palette,
+    String? avatar,
   }) async {
+    final bytes = avatar == null ? null : File(avatar).readAsBytesSync();
+    ChatPhotoAvatar.debugImages = bytes == null
+        ? null
+        : <String, ImageProvider<Object>>{
+            '': MemoryImage(bytes),
+            'avatars/sara.png': MemoryImage(bytes),
+          };
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_app(dark: dark, palette: palette));
+    final images = ChatPhotoAvatar.debugImages?.values.toList() ?? const [];
+    for (final image in images) {
+      // الصور بتتحل بشكل غير متزامن، فلازم نسخّنها قبل اللقطة.
+      await tester.runAsync(
+        () => precacheImage(image, tester.element(find.byType(ChatScreen))),
+      );
+    }
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -160,11 +181,21 @@ void main() {
     );
   }
 
+  const sara = 'test/assets/avatars/sara.png';
+
   testWidgets('لقطة نهاري', skip: !_fontsReady, (tester) async {
-    await shoot(tester, 'light', dark: false, palette: AppChatColors.light);
+    await shoot(tester, 'light',
+        dark: false, palette: AppChatColors.light, avatar: sara);
   });
 
   testWidgets('لقطة ليلي', skip: !_fontsReady, (tester) async {
-    await shoot(tester, 'dark', dark: true, palette: AppChatColors.dark);
+    await shoot(tester, 'dark',
+        dark: true, palette: AppChatColors.dark, avatar: sara);
+  });
+
+  testWidgets('لقطة ليلي بدون صورة (أول حرفين)', skip: !_fontsReady,
+      (tester) async {
+    await shoot(tester, 'dark_no_photo',
+        dark: true, palette: AppChatColors.dark);
   });
 }

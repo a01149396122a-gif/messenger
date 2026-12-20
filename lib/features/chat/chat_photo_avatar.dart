@@ -24,6 +24,11 @@ class ChatPhotoAvatar extends StatefulWidget {
   /// صورة محلية جاهزة (بتستخدمها الاختبارات واللقطات بدل الشبكة).
   final File? imageFile;
 
+  /// بديل عام للاختبارات واللقطات فقط: صورة محلية تتستخدم لكل الأفاتار
+  /// بدل الشبكة. مش بيتحدد في التطبيق أبدًا.
+  @visibleForTesting
+  static Map<String, ImageProvider>? debugImages;
+
   /// مسار الصورة جوه الباكت، أو null.
   final String? path;
   final double radius;
@@ -104,6 +109,14 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
 
   @override
   Widget build(BuildContext context) {
+    final override = ChatPhotoAvatar.debugImages?[widget.path ?? ''];
+    if (override != null) {
+      return CircleAvatar(
+        radius: widget.radius,
+        backgroundColor: context.tokens.surfaceSubtle,
+        backgroundImage: override,
+      );
+    }
     final file = widget.imageFile ?? _file;
     if (file == null) {
       // مفيش صورة: أول حرفين على لون ثابت من الاسم.
