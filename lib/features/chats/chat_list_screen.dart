@@ -12,6 +12,7 @@ import '../../data/push_service.dart';
 import '../permissions/permission_prompt.dart';
 import '../permissions/xiaomi_guide_screen.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
@@ -1044,7 +1045,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final scheme = context.colors;
 
     if (_loading && chats == null) {
-      return const Center(child: CircularProgressIndicator());
+      // هيكل تحميل بدل حلقة: الشاشة بتبان بتترتب، ولما البيانات توصل
+      // مفيش قفزة في المقاسات.
+      return const ChatListSkeleton();
     }
     if (_error != null && chats == null) {
       return Center(
