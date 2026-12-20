@@ -30,6 +30,8 @@ class AccountSettingsScreen extends StatefulWidget {
 
 class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   late String _name = widget.initialName;
+  late String _username = widget.me.username;
+  bool _loadingAbout = false;
   String? _about;
   bool _busy = false;
   bool _loaded = false;
@@ -41,30 +43,47 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   }
 
   Future<void> _load() async {
+    if (_loadingAbout) return;
+    setState(() => _loadingAbout = true);
     try {
       final card = await widget.repository.profileCard(widget.me.id);
       if (!mounted) return;
       setState(() {
         _about = card?.about;
         _name = card?.displayName ?? _name;
-        _loaded = card != null;
+        _username = card?.username ?? _username;
+        // البطاقة بترجع null لو الدالة مش منشورة — بنفرّق بين
+        // «مفيش صلاحية» و«مفيش بيانات» عشان الصف يقول الحقيقة.
+        _loaded = card?.canSeeAbout == true;
       });
     } catch (_) {
-      if (mounted) _toast('النبذة محمّلتش. جرّب تاني.');
+      if (mounted) setState(() => _loaded = false);
+    } finally {
+      if (mounted) setState(() => _loadingAbout = false);
     }
   }
 
   Future<void> _editName() async {
     final controller = TextEditingController(text: _name);
+    final form = GlobalKey<FormState>();
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('الاسم'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 40,
-          decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
+        content: SizedBox(
+          width: 300,
+          height: 110,
+          child: Form(
+          key: form,
+          child: ArabicCountedField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 40,
+            labelText: 'الاسم الظاهر',
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
+          ),
+          ),
         ),
         actions: <Widget>[
           TextButton(
@@ -72,8 +91,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () {
+              if (form.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(controller.text.trim());
+              }
+            },
             child: const Text('حفظ'),
           ),
         ],
@@ -94,20 +116,22 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   }
 
   Future<void> _editAbout() async {
-    final controller = TextEditingController(text: _about ?? '');
+    var draft = _about ?? '';
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('النبذة'),
-        content: TextField(
-          controller: controller,
+        content: SizedBox(
+          width: 300,
+          height: 190,
+          child: ArabicCountedField(
+          initialValue: draft,
           autofocus: true,
           maxLength: AccountSettingsScreen.aboutMaxLength,
           maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'اكتب حاجة عنك',
-            counterText: '',
-          ),
+          hintText: 'اكتب حاجة عنك',
+          onChanged: (value) => draft = value,
+        ),
         ),
         actions: <Widget>[
           TextButton(
@@ -116,7 +140,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
           TextButton(
             onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
+                Navigator.of(dialogContext).pop(draft.trim()),
             child: const Text('حفظ'),
           ),
         ],
@@ -150,13 +174,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         : const Color(0xFFC62828);
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
-      body: ListView(
+      body: DesktopSettingsBody(child: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           SizedBox(height: context.tokens.spacing.xl),
           Center(
             child: Text(
-              '@${widget.me.username}',
+              '@$_username',
               textDirection: TextDirection.ltr,
               style: context.texts.bodySmall,
             ),
@@ -173,10 +197,16 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               SettingsTile(
                 icon: Icons.info_outline,
                 title: 'النبذة',
-                subtitle: (about == null || about.isEmpty)
-                    ? 'اكتب حاجة عنك (${AccountSettingsScreen.aboutMaxLength} حرف كحد أقصى)'
-                    : about,
-                onTap: _busy ? null : (_loaded ? _editAbout : _load),
+                subtitle: _loadingAbout
+                    ? 'بنحمّل النبذة…'
+                    : !_loaded
+                        ? 'النبذة محمّلتش. اضغط وحاول تاني.'
+                        : (about == null || about.isEmpty)
+                            ? 'اكتب حاجة عنك (${AccountSettingsScreen.aboutMaxLength} حرف كحد أقصى)'
+                            : about,
+                onTap: _busy || _loadingAbout
+                    ? null
+                    : (_loaded ? _editAbout : _load),
               ),
             ],
           ),
@@ -211,7 +241,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

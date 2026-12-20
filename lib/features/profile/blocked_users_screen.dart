@@ -4,6 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
+import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
 
 /// قايمة المحظورين: تشوفهم وتفك الحظر من هنا.
@@ -22,6 +23,7 @@ class BlockedUsersScreen extends StatefulWidget {
 class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   List<AppUser>? _users;
   bool _busy = false;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -30,18 +32,17 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _failed = false);
     try {
-      final ids = await widget.repository.myBlockedIds();
-      final users = <AppUser>[];
-      for (final id in ids) {
-        final user = await widget.repository.getProfile(id);
-        if (user != null) users.add(user);
-      }
+      // دالة واحدة بترجّع المحظورين ببياناتهم بدل طلب لكل واحد.
+      final users = await widget.repository.blockedUsers();
       if (!mounted) return;
       setState(() => _users = users);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _users = <AppUser>[]);
+      // فشل الجلب مش معناه إن القائمة فاضية — بنقول الحقيقة ونسيب
+      // إعادة محاولة بدل شاشة «مفيش حد محظور».
+      setState(() => _failed = true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AuthService.arabicError(e))),
       );
@@ -74,8 +75,17 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   Widget build(BuildContext context) {
     final users = _users;
     return Scaffold(
-      appBar: AppBar(title: const Text('المحظورون')),
-      body: users == null
+      appBar: const SettingsAppBar('المحظورون'),
+      body: DesktopSettingsBody(
+        child: _failed
+            ? AppEmptyState(
+                icon: Icons.cloud_off_rounded,
+                title: 'القائمة محمّلتش',
+                description: 'اتأكد من الاتصال وجرّب تاني.',
+                actionLabel: 'جرّب تاني',
+                onAction: _load,
+              )
+            : users == null
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
               ? AppEmptyState(
@@ -110,7 +120,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                       ),
                     );
                   },
-                ),
+                )),
     );
   }
 }

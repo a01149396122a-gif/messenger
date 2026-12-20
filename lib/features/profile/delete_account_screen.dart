@@ -6,6 +6,7 @@ import '../../data/local_message_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/outbox.dart';
 import '../../theme/app_theme.dart';
+import '../settings/settings_widgets.dart';
 
 /// حذف الحساب — مقصود إنه صعب.
 ///
@@ -69,8 +70,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('حذف الحساب')),
-      body: ListView(
+      appBar: const SettingsAppBar('حذف الحساب'),
+      body: DesktopSettingsBody(child: ListView(
         padding: EdgeInsets.all(context.tokens.spacing.xl),
         children: <Widget>[
           Container(
@@ -162,7 +163,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 : const Text('احذف الحساب نهائيًا'),
           ),
         ],
-      ),
+      )),
     );
   }
 }

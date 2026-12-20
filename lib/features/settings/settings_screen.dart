@@ -44,6 +44,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late String _displayName = widget.me.displayName;
+  late String _username = widget.me.username;
   String? _about;
   String? _version;
   bool _signingOut = false;
@@ -61,6 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (card == null || !mounted) return;
       setState(() {
         _displayName = card.displayName;
+        _username = card.username;
         _about = card.about;
       });
     } catch (_) {
@@ -105,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('الإعدادات'),
-      body: ListView(
+      body: DesktopSettingsBody(child: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           _buildHeader(context),
@@ -180,7 +182,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _signingOut || widget.onSignOut == null ? null : _signOut),
           ]),
         ],
-      ),
+      )),
     );
   }
 
@@ -214,17 +216,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   SizedBox(height: context.tokens.spacing.xs),
                   Text(
-                    (about == null || about.isEmpty)
-                        ? '@${widget.me.username}'
-                        : about,
+                    '@$_username',
+                    textDirection: TextDirection.ltr,
                     style: context.texts.bodySmall,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (about != null && about.isNotEmpty)
+                    Text(
+                      about,
+                      style: context.texts.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_left, size: 20, color: context.tokens.textMuted),
+            Icon(Icons.chevron_right, size: 20, color: context.tokens.textMuted),
           ],
         ),
       ),

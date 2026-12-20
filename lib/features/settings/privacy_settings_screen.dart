@@ -121,7 +121,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('الخصوصية'),
-      body: _loading
+      body: DesktopSettingsBody(child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadFailed
               ? Center(
@@ -156,7 +156,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           onTap: () => _pick(
                             field: 'profile_photo',
                             title: 'مين يشوف صورتك؟',
-                            subtitle: 'الحجب بيحصل على السيرفر، مش في الواجهة.',
+                            subtitle: 'الصورة بتظهر للي تختارهم بس.',
                             current: _privacy.profilePhoto,
                             apply: (scope) =>
                                 _privacy.copyWith(profilePhoto: scope),
@@ -242,7 +242,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                       ),
                     ),
                   ],
-                ),
+                )),
     );
   }
 }

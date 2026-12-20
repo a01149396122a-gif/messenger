@@ -111,6 +111,14 @@ abstract class ChatRepository {
 
   /// بيعمل كود دعوة جديد ويرجّع الكود.
   Future<String> createInvite({int maxUses = 1, int expiresInDays = 14});
+  /// فحص توفّر الاسم قبل التغيير. `null` معناه الفحص نفسه فشل،
+  /// وساعتها قيد التفرد على السيرفر هو الحكم.
+  Future<bool?> usernameAvailable(String username);
+
+  /// تغيير اسم المستخدم بقواعد السيرفر (تفرّد + مرة كل ٣٠ يوم)، وبترجّع
+  /// الاسم اللي السيرفر أكّده.
+  Future<String> renameUsername(String username);
+
   Future<void> updateDisplayName(String uid, String displayName);
   Future<void> saveDeviceToken({required String userId, required String token});
 
@@ -274,6 +282,9 @@ abstract class ChatRepository {
 
   /// اللي أنا حاظرهم (ids).
   Future<List<String>> myBlockedIds();
+
+  /// نفس القائمة ببياناتها من دالة واحدة على السيرفر بدل طلب لكل واحد.
+  Future<List<AppUser>> blockedUsers();
 
   /// Exact number for privacy settings; throws if the server cannot confirm it.
   Future<int> myBlockedCount();

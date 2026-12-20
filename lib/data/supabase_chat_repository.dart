@@ -260,6 +260,31 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  @override
+  Future<bool?> usernameAvailable(String username) async {
+    try {
+      final result = await _db.rpc(
+        'username_available',
+        params: {'p_username': username.trim().toLowerCase()},
+      );
+      return result == true;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String> renameUsername(String username) async {
+    final result = await _db.rpc(
+      'rename_username',
+      params: {'p_username': username.trim().toLowerCase()},
+    );
+    if (result is! String || result.isEmpty) {
+      throw StateError('تغيير الاسم ماتأكدش من السيرفر');
+    }
+    return result;
+  }
+
   Future<void> updateDisplayName(String uid, String displayName) async {
     await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
   }
@@ -353,7 +378,9 @@ class SupabaseChatRepository implements ChatRepository {
     await _db
         .from('profiles')
         .update(<String, dynamic>{'about': text.isEmpty ? null : text})
-        .eq('id', me);
+        .eq('id', me)
+        .select('id')
+        .single();
   }
 
   @override
@@ -1245,6 +1272,20 @@ class SupabaseChatRepository implements ChatRepository {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
     return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
+  }
+
+  @override
+  Future<List<AppUser>> blockedUsers() async {
+    final rows = await _db.rpc('list_blocked_users');
+    return <AppUser>[
+      for (final row in rows as List)
+        AppUser(
+          id: (row as Map)['user_id'] as String? ?? '',
+          username: row['username'] as String? ?? '',
+          displayName: (row['display_name'] as String?) ?? '',
+          onboarded: true,
+        ),
+    ];
   }
 
   @override

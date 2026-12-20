@@ -5,8 +5,16 @@ import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/chat_wallpaper_store.dart';
 import 'package:messenger/data/media_download_preferences.dart';
 import 'package:messenger/data/models/chat_wallpaper.dart';
+import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/data/models/profile_card.dart';
+import 'package:messenger/features/profile/blocked_users_screen.dart';
+import 'package:messenger/features/auth/sign_in_screen.dart';
+import 'package:messenger/features/profile/profile_screen.dart';
+import 'package:messenger/features/settings/account_settings_screen.dart';
 import 'package:messenger/features/settings/chat_text_scale.dart';
+import 'package:messenger/features/settings/settings_widgets.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:messenger/features/profile/delete_account_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
@@ -86,7 +94,7 @@ void main() {
                 find.widgetWithText(FilledButton, 'احذف الحساب نهائيًا'))
             .onPressed,
         isNull);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
@@ -108,7 +116,7 @@ void main() {
     await tester.tap(find.text('إلغاء الحظر'));
     await tester.pumpAndSettle();
     expect(repo.blocked, isEmpty);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
     expect(find.text('0'), findsOneWidget);
   });
@@ -157,10 +165,188 @@ void main() {
     ));
     expect(measured, closeTo(17.25, .001));
   });
+  testWidgets('bio loads, persists edits and clears, and keeps the confirmed bio on failure',
+      (tester) async {
+    final repo = _AboutRepository()..abouts['me'] = 'نبذة محفوظة';
+    await tester.pumpWidget(app(AccountSettingsScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      initialName: repo.me.displayName,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('نبذة محفوظة'), findsOneWidget);
+    expect(repo.calls, contains('profileCard:me'));
+
+    Future<void> save(String text) async {
+      await tester.tap(find.text('النبذة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).last, text);
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+    }
+
+    await save('  نبذة جديدة  ');
+    expect(repo.abouts['me'], 'نبذة جديدة');
+    expect(find.text('نبذة جديدة'), findsOneWidget);
+
+    repo.failWrite = true;
+    await save('مرفوضة');
+    expect(repo.abouts['me'], 'نبذة جديدة');
+    expect(find.text('نبذة جديدة'), findsOneWidget);
+
+    repo.failWrite = false;
+    await save('');
+    expect(repo.abouts['me'], isNull);
+    expect(find.textContaining('اكتب حاجة عنك'), findsOneWidget);
+  });
+
+  testWidgets('bio row says it failed instead of pretending to be empty',
+      (tester) async {
+    final repo = _NoCardRepository();
+    await tester.pumpWidget(app(AccountSettingsScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      initialName: repo.me.displayName,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('النبذة محمّلتش. اضغط وحاول تاني.'), findsOneWidget);
+    await tester.tap(find.text('النبذة'));
+    await tester.pumpAndSettle();
+    expect(find.text('النبذة'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+  });
+
+  testWidgets('username row renames through the server contract',
+      (tester) async {
+    final repo = FakeRepository();
+    await tester.pumpWidget(app(ProfileScreen(
+        repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('اسم المستخدم'));
+    await tester.pumpAndSettle();
+    expect(find.text('تقدر تغيّر اسم المستخدم مرة كل ٣٠ يوم.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).last, 'Bad Name');
+    await tester.tap(find.text('تغيير'));
+    await tester.pumpAndSettle();
+    expect(find.text('من ٣ لـ ٢٠ حرف: إنجليزي صغير أو أرقام أو _.'),
+        findsOneWidget);
+    expect(repo.calls.any((c) => c.startsWith('renameUsername')), isFalse);
+
+    await tester.enterText(find.byType(TextFormField).last, 'abdullah_2');
+    await tester.tap(find.text('تغيير'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('usernameAvailable:abdullah_2'));
+    expect(repo.calls, contains('renameUsername:abdullah_2'));
+    expect(find.text('@abdullah_2'), findsOneWidget);
+  });
+
+  testWidgets('reserved username stops before the rename call',
+      (tester) async {
+    final repo = FakeRepository()..takenUsernames.add('taken_name');
+    await tester.pumpWidget(app(ProfileScreen(
+        repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اسم المستخدم'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'taken_name');
+    await tester.tap(find.text('تغيير'));
+    await tester.pumpAndSettle();
+    expect(find.text('الاسم ده محجوز. جرّب اسم تاني.'), findsOneWidget);
+    expect(repo.calls.any((c) => c.startsWith('renameUsername')), isFalse);
+  });
+
+  testWidgets('server rate-limit message reaches the user unchanged',
+      (tester) async {
+    final repo = _RateLimitedRepository();
+    await tester.pumpWidget(app(ProfileScreen(
+        repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اسم المستخدم'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'new_name');
+    await tester.tap(find.text('تغيير'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('التغيير الجاي متاح في 2027-01-14 21:10 UTC'),
+        findsOneWidget);
+  });
+
+  testWidgets('blocked list failure is not shown as an empty list',
+      (tester) async {
+    final repo = _BlockedOfflineRepository();
+    await tester.pumpWidget(app(BlockedUsersScreen(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('القائمة محمّلتش'), findsOneWidget);
+    expect(find.text('مفيش حد محظور'), findsNothing);
+    await tester.tap(find.text('جرّب تاني'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((c) => c == 'blockedUsers').length, 2);
+  });
+
+  testWidgets('password can be revealed on the sign-in screen',
+      (tester) async {
+    await tester.pumpWidget(app(SignInScreen(auth: AuthService())));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField).at(1)).obscureText,
+        isTrue);
+    await tester.tap(find.byTooltip('إظهار الباسورد'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField).at(1)).obscureText,
+        isFalse);
+    expect(find.byTooltip('إخفاء الباسورد'), findsOneWidget);
+  });
+
+  testWidgets('settings keep a readable width on desktop', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = FakeRepository();
+    await tester.pumpWidget(app(SettingsScreen(
+        repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(ListView).first).width,
+        DesktopSettingsBody.maxWidth);
+  });
+
 }
 
 class _OfflineRepository extends FakeRepository {
   @override
   Future<PrivacySettings> loadPrivacySettings() async =>
       throw StateError('offline');
+}
+
+class _AboutRepository extends FakeRepository {
+  bool failWrite = false;
+
+  @override
+  Future<void> setMyAbout(String? about) async {
+    if (failWrite) throw StateError('write was not confirmed');
+    await super.setMyAbout(about);
+  }
+}
+
+class _NoCardRepository extends FakeRepository {
+  @override
+  Future<ProfileCard?> profileCard(String uid) async => null;
+}
+
+class _RateLimitedRepository extends FakeRepository {
+  @override
+  Future<String> renameUsername(String username) async => throw const PostgrestException(
+        message:
+            'تقدر تغيّر اسم المستخدم مرة كل 30 يوم. التغيير الجاي متاح في 2027-01-14 21:10 UTC',
+        code: 'P0001',
+      );
+}
+
+class _BlockedOfflineRepository extends FakeRepository {
+  @override
+  Future<List<AppUser>> blockedUsers() async {
+    calls.add('blockedUsers');
+    throw StateError('offline');
+  }
 }

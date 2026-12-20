@@ -32,6 +32,8 @@ class FakeRepository implements ChatRepository {
   final List<String> calls = <String>[];
 
   final Set<String> starred = <String>{};
+  /// أسماء محجوزة في الاختبارات.
+  final Set<String> takenUsernames = <String>{};
   final Set<String> cleared = <String>{};
   final Set<String> left = <String>{};
   final Map<String, String> renamed = <String, String>{};
@@ -344,6 +346,20 @@ class FakeRepository implements ChatRepository {
   Future<List<String>> myBlockedIds() async => blocked.toList();
 
   @override
+  Future<List<AppUser>> blockedUsers() async {
+    calls.add('blockedUsers');
+    return <AppUser>[
+      for (final id in blocked)
+        AppUser(
+          id: id,
+          username: id == me.id ? me.username : id,
+          displayName: id == me.id ? me.displayName : 'صاحب',
+          onboarded: true,
+        ),
+    ];
+  }
+
+  @override
   Future<int> myBlockedCount() async => blocked.length;
 
   @override
@@ -505,6 +521,18 @@ class FakeRepository implements ChatRepository {
   Future<DateTime?> lastSeenOf(String uid) async {
     calls.add('lastSeenOf:$uid');
     return lastSeen[uid];
+  }
+
+  @override
+  Future<bool?> usernameAvailable(String username) async {
+    calls.add('usernameAvailable:$username');
+    return !takenUsernames.contains(username);
+  }
+
+  @override
+  Future<String> renameUsername(String username) async {
+    calls.add('renameUsername:$username');
+    return username;
   }
 
   @override
