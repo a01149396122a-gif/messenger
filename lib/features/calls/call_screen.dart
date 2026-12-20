@@ -412,10 +412,15 @@ class _Avatar extends StatelessWidget {
 
   final String name;
 
+  /// دايرة سطح الثيم وفيها أيقونة شخص، زي أفاتار واتساب الافتراضي: مفيش
+  /// حرف ولا دايرة بيضا.
+  ///
+  /// لما `UserAvatar` المشترك (lib/features/common/user_avatar.dart) ينزل
+  /// على الفرع مع الدمج، السطر ده بيتحول لـ
+  /// `UserAvatar(name: name, radius: 54, borderColor: Tokens.accentCyanBorder)`
+  /// وبس.
   @override
   Widget build(BuildContext context) {
-    final trimmed = name.trim();
-    final letter = trimmed.isEmpty ? '؟' : trimmed.characters.first;
     return Container(
       width: 108,
       height: 108,
@@ -425,12 +430,10 @@ class _Avatar extends StatelessWidget {
         border: Border.all(color: Tokens.accentCyanBorder, width: 2),
       ),
       alignment: Alignment.center,
-      child: Text(
-        letter,
-        style: Theme.of(context).textTheme.displaySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
+      child: const Icon(
+        Icons.person,
+        size: 54,
+        color: Tokens.textSecondary,
       ),
     );
   }
