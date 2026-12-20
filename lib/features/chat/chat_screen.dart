@@ -9,6 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
+import '../calls/call_button.dart';
+import '../calls/call_button.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/draft_store.dart';
@@ -4219,6 +4221,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// مكالمة صوتية مع الطرف التاني في المحادثة.
+  void _startVoiceCall() {
+    final uid = _otherUid;
+    if (uid == null) return;
+    unawaited(VoiceCall.launch(
+      context,
+      chatId: widget.chat.id,
+      peerId: uid,
+      peerName: widget.chat.titleFor(widget.me.id),
+    ));
+  }
+
   Widget _headerAction(
     AppChatColors c,
     IconData icon,
@@ -4385,6 +4399,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
+      // مكالمة صوتية — للمحادثات الفردية بس
+      if (!widget.chat.isGroup)
+        _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
       _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
       const SizedBox(width: 16),
       _moreButton(c),

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'data/theme_mode_service.dart';
 import 'data/crash_reporting.dart';
+import 'features/calls/call_kit_service.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
@@ -59,6 +60,9 @@ Future<void> main() async {
   await NotificationService.instance.init();
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
+
+  // مكالمات: واجهة المكالمة الواردة (شاشة القفل + الإشعار) وقبول/رفض منها.
+  await CallKitService.instance.init();
 
   // أندرويد 15 بيفرض edge-to-edge؛ بنقولها صريح ونخلي الأشرطة شفافة
   // عشان الشريط السفلي ما يغطّيش مربع الكتابة ولا الأزرار.

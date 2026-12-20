@@ -90,9 +90,87 @@ function seenRecently(id) {
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
+/// إشعار مكالمة واردة.
+///
+/// زي إشعار الرسالة بالظبط: data-only، مفيش نص، والتطبيق هو اللي يقرر
+/// يعرض إيه. الفرق إن ده بيروح للمتصل بيه بس، وبيتعرض كشاشة مكالمة
+/// (flutter_callkit_incoming) مش كإشعار عادي.
+async function handleCallPush(res, callId) {
+  if (seenRecently('call:' + callId)) {
+    return res.json({ skipped: 'duplicate' });
+  }
+
+  try {
+    const { data: call, error: callError } = await supabase
+      .from('call_sessions')
+      .select('id, chat_id, caller_id, callee_id, status, started_at')
+      .eq('id', callId)
+      .maybeSingle();
+    if (callError) throw callError;
+    // مكالمة اتلغت أو انتهت قبل ما نوصلها: مفيش إشعار
+    if (!call || call.status !== 'ringing') {
+      return res.json({ skipped: 'not ringing' });
+    }
+
+    const { data: callerProfile } = await supabase
+      .from('profiles')
+      .select('display_name, username')
+      .eq('id', call.caller_id)
+      .maybeSingle();
+    const callerName =
+      (callerProfile && (callerProfile.display_name || callerProfile.username)) || '';
+
+    const { data: tokens } = await supabase
+      .from('device_tokens')
+      .select('token')
+      .eq('user_id', call.callee_id);
+    const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
+    if (tokenList.length === 0) return res.json({ sent: 0 });
+
+    const result = await admin.messaging().sendEachForMulticast({
+      tokens: tokenList.slice(0, 500),
+      data: {
+        type: 'incoming_call',
+        call_id: call.id,
+        chat_id: call.chat_id,
+        caller_id: call.caller_id,
+        caller_name: callerName,
+      },
+      android: {
+        priority: 'high',
+      },
+    });
+
+    const dead = [];
+    result.responses.forEach((response, index) => {
+      const code = (response.error && response.error.code) || '';
+      if (
+        code.indexOf('registration-token-not-registered') !== -1 ||
+        code.indexOf('invalid-argument') !== -1
+      ) {
+        dead.push(tokenList[index]);
+      }
+    });
+    if (dead.length > 0) {
+      await supabase.from('device_tokens').delete().in('token', dead);
+    }
+
+    return res.json({ sent: result.successCount, failed: result.failureCount });
+  } catch (error) {
+    console.error('call push failed:', error);
+    return res.status(500).json({ error: 'internal' });
+  }
+}
+
 app.post('/push', async (req, res) => {
   if (!secretMatches(req.headers['x-webhook-secret'])) {
     return res.status(401).json({ error: 'unauthorized' });
+  }
+
+  // مكالمة واردة: التريجر بيبعت call_id بدل message_id.
+  const callId = (req.body && req.body.call_id) || '';
+  if (typeof callId === 'string' && callId.length >= 10) {
+    return handleCallPush(res, callId);
   }
 
   const messageId = (req.body && (req.body.message_id || (req.body.record && req.body.record.id))) || '';

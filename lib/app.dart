@@ -16,6 +16,8 @@ import 'data/theme_mode_service.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
+import 'features/calls/call_navigator.dart';
+import 'features/calls/call_service.dart';
 import 'features/chats/chat_list_screen.dart';
 import 'features/update/update_gate.dart';
 import 'theme/app_theme.dart';
@@ -31,6 +33,8 @@ class MessengerApp extends StatelessWidget {
       builder: (context, mode, _) => MaterialApp(
       title: 'رسايل',
       debugShowCheckedModeBanner: false,
+      // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
+      navigatorKey: callNavigatorKey,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: mode,
@@ -39,7 +43,9 @@ class MessengerApp extends StatelessWidget {
         textDirection: TextDirection.rtl,
         // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
         // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
-        child: UpdateGate(child: child ?? const SizedBox.shrink()),
+        child: CallScreenHost(
+          child: UpdateGate(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       home: const AuthGate(),
       ),
@@ -90,6 +96,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
       unawaited(NotificationService.instance.stop());
+      // مكالمات: بطلنا نسمع قناة المستخدم مع الخروج
+      unawaited(CallService.instance.stopListening());
       // (٢) إلغاء توكن الإشعارات هنا كمان: الخروج ممكن يحصل من غير شاشة
       // البروفايل (انتهاء جلسة، حذف حساب)، وكان الجهاز يفضل يستقبل
       // إشعارات حساب خرج منه.
@@ -109,6 +117,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
       PresenceService.instance.start(() => _repository.touchLastSeen());
+      // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
+      // لو التطبيق مفتوح على شاشة تانية.
+      unawaited(CallService.instance.listenForIncoming());
     }
   }
 
