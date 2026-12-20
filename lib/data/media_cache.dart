@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'local_message_store.dart';
+import 'sticker_import.dart';
 
 /// كاش الميديا على القرص: صور، صور مجموعات، فويس، وملفات.
 ///
@@ -86,6 +87,17 @@ class MediaCache {
         await file.delete();
         return null;
       }
+      // ملف WebP تالف (نص تنزيل، صفحة خطأ اتخزنت، ترميز مكسور) مش بيتعرض
+      // ولا بيفضل في الكاش للأبد: بنمسحه عشان المحاولة الجاية تنزّله تاني.
+      if (path.toLowerCase().endsWith('.webp') &&
+          !await _isValidWebpFile(file)) {
+        try {
+          await file.delete();
+        } catch (_) {
+          // اتمسح في نفس اللحظة
+        }
+        return null;
+      }
       await file.setLastModified(DateTime.now());
       return file;
     } catch (_) {
@@ -134,10 +146,33 @@ class MediaCache {
     return null;
   }
 
+  /// أول ٣٠ بايت بس من الملف على القرص: هيدر WebP كفاية للحكم.
+  Future<bool> _isValidWebpFile(File file) async {
+    RandomAccessFile? handle;
+    try {
+      handle = await file.open();
+      if (await handle.length() < 30) return false;
+      return parseWebpHeader(await handle.read(30)) != null;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        await handle?.close();
+      } catch (_) {
+        // مقفول خلاص
+      }
+    }
+  }
+
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
       final bytes =
           await Supabase.instance.client.storage.from(bucketId).download(path);
+      // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
+      if (path.toLowerCase().endsWith('.webp') &&
+          parseWebpHeader(bytes) == null) {
+        return null;
+      }
       final file = await _fileFor(path);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
