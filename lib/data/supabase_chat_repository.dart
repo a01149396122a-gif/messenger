@@ -1241,6 +1241,13 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<int> myBlockedCount() async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw const AuthException('مفيش جلسة صالحة');
+    return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
+  }
+
+  @override
   Future<List<String>> myBlockedIds() async {
     try {
       final rows = await _db.from('blocked_users').select('blocked_id');

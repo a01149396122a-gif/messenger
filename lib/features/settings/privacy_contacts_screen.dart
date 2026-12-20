@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
+import 'settings_widgets.dart';
 
 class PrivacyContactsScreen extends StatefulWidget {
   const PrivacyContactsScreen({super.key, required this.repository});
@@ -66,7 +67,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('جهات الاتصال')),
+        appBar: const SettingsAppBar('جهات الاتصال'),
         body: FutureBuilder<List<AppUser>>(
           future: _contacts,
           builder: (context, snapshot) {

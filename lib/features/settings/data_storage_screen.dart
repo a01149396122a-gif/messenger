@@ -115,7 +115,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('البيانات والتخزين')),
+      appBar: const SettingsAppBar('البيانات والتخزين'),
       body: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[

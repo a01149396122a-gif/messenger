@@ -7,6 +7,7 @@ import 'package:messenger/data/media_download_preferences.dart';
 import 'package:messenger/data/models/chat_wallpaper.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
 import 'package:messenger/features/settings/chat_text_scale.dart';
+import 'package:messenger/features/profile/delete_account_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -17,12 +18,15 @@ import 'fake_repository.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Widget app(Widget screen) => MaterialApp(theme: AppTheme.dark(), home: screen);
+  Widget app(Widget screen) =>
+      MaterialApp(theme: AppTheme.dark(), home: screen);
 
-  testWidgets('privacy route saves one field, preserves the others', (tester) async {
+  testWidgets('privacy route saves one field, preserves the others',
+      (tester) async {
     final repo = FakeRepository();
     repo.privacy = repo.privacy.copyWith(about: PrivacyScope.contacts);
-    await tester.pumpWidget(app(SettingsScreen(repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpWidget(app(
+        SettingsScreen(repository: repo, auth: AuthService(), me: repo.me)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('الخصوصية'));
     await tester.pumpAndSettle();
@@ -38,7 +42,8 @@ void main() {
     expect(repo.privacy.readReceipts, isFalse);
   });
 
-  testWidgets('failed privacy fetch does not allow writes from defaults', (tester) async {
+  testWidgets('failed privacy fetch does not allow writes from defaults',
+      (tester) async {
     final repo = _OfflineRepository();
     await tester.pumpWidget(app(PrivacySettingsScreen(repository: repo)));
     await tester.pumpAndSettle();
@@ -47,11 +52,70 @@ void main() {
     expect(repo.calls, isNot(contains('savePrivacySettings')));
   });
 
-  test('network preference distinguishes Wi-Fi, cellular, roaming and unknown', () async {
+  testWidgets('back returns from privacy and delete is only under account',
+      (tester) async {
+    final repo = FakeRepository();
+    var calledSignOut = false;
+    await tester.pumpWidget(app(SettingsScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      onSignOut: () async {
+        calledSignOut = true;
+      },
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('حذف حسابي'), findsNothing);
+    await tester.tap(find.text('الخصوصية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('رجوع'));
+    await tester.pumpAndSettle();
+    expect(find.text('التطبيق'), findsOneWidget);
+    await tester.tap(find.text('الحساب'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف حسابي'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteAccountScreen), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'احذف الحساب نهائيًا'))
+            .onPressed,
+        isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('رجوع'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('تسجيل الخروج'), 160);
+    await tester.ensureVisible(find.text('تسجيل الخروج'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الخروج'));
+    expect(calledSignOut, isTrue);
+  });
+
+  testWidgets('blocked count follows an unblock when returning',
+      (tester) async {
+    final repo = FakeRepository()..blocked.add('me');
+    await tester.pumpWidget(app(PrivacySettingsScreen(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('المحظورون'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إلغاء الحظر'));
+    await tester.pumpAndSettle();
+    expect(repo.blocked, isEmpty);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('0'), findsOneWidget);
+  });
+
+  test('network preference distinguishes Wi-Fi, cellular, roaming and unknown',
+      () async {
     for (final raw in ['wifi', 'mobile', 'roaming', null]) {
       final settings = MediaDownloadPreferences(network: () async => raw);
       settings.useUser('a');
-      settings.apply('a', const PrivacySettings(mediaAutoDownload: {MediaNetwork.wifi}));
+      settings.apply(
+          'a', const PrivacySettings(mediaAutoDownload: {MediaNetwork.wifi}));
       expect(await settings.permitsPrefetch(), raw == 'wifi');
       settings.apply('a', const PrivacySettings(mediaAutoDownload: {}));
       expect(await settings.permitsPrefetch(), isFalse);
@@ -63,7 +127,8 @@ void main() {
 
   test('default wallpaper keeps existing personal chat background', () async {
     final store = ChatWallpaperStore();
-    const personal = ChatWallpaper(kind: WallpaperKind.solid, colorA: '#222222');
+    const personal =
+        ChatWallpaper(kind: WallpaperKind.solid, colorA: '#222222');
     const choice = ChatWallpaper(kind: WallpaperKind.solid, colorA: '#123326');
     await store.set('existing', personal);
     await store.setDefault(choice);
@@ -73,7 +138,8 @@ void main() {
     expect((await store.get('new')).isInherit, isTrue);
   });
 
-  testWidgets('chat font setting preserves accessibility scaling', (tester) async {
+  testWidgets('chat font setting preserves accessibility scaling',
+      (tester) async {
     final scale = AppSettings.instance.textScale;
     addTearDown(() => scale.value = 1);
     scale.value = 1.15;
@@ -91,5 +157,6 @@ void main() {
 
 class _OfflineRepository extends FakeRepository {
   @override
-  Future<PrivacySettings> loadPrivacySettings() async => throw StateError('offline');
+  Future<PrivacySettings> loadPrivacySettings() async =>
+      throw StateError('offline');
 }

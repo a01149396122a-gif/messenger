@@ -2,6 +2,36 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 
+bool settingsDark(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark;
+
+class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const SettingsAppBar(this.title, {super.key});
+  final String title;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) => AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 48,
+        titleSpacing: 4,
+        leading: Center(
+          child: SizedBox.square(
+            dimension: 48,
+            child: IconButton(
+              tooltip: 'رجوع',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_forward,
+                  textDirection: TextDirection.ltr),
+            ),
+          ),
+        ),
+        title: Text(title),
+      );
+}
+
 /// عنوان قسم في الإعدادات (زي واتساب): نص صغير فوق الكارت.
 class SettingsSectionLabel extends StatelessWidget {
   const SettingsSectionLabel(this.text, {super.key});
@@ -21,6 +51,8 @@ class SettingsSectionLabel extends StatelessWidget {
         text,
         style: context.texts.labelMedium?.copyWith(
           color: context.tokens.textMuted,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -36,14 +68,18 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
+    final border = settingsDark(context)
+        ? const Color(0xFF232D36)
+        : const Color(0xFFE3E7EA);
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
           Divider(
             height: 1,
             indent: 56,
-            endIndent: context.tokens.spacing.lg,
-            color: context.tokens.border,
+            endIndent: 16,
+            thickness: 0.5,
+            color: border,
           ),
         );
       }
@@ -54,6 +90,10 @@ class SettingsCard extends StatelessWidget {
           horizontal: context.tokens.spacing.lg),
       child: Card(
         margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: border)),
+        clipBehavior: Clip.antiAlias,
         child: Column(children: rows),
       ),
     );
@@ -68,11 +108,13 @@ class SettingsTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.value,
+    this.privacyValue = false,
     this.trailing,
     this.onTap,
     this.iconColor,
     this.titleColor,
     this.showChevron = true,
+    this.compact = false,
   });
 
   final IconData icon;
@@ -81,17 +123,20 @@ class SettingsTile extends StatelessWidget {
 
   /// القيمة اللي بتتعرض قبل السهم (زي "الكل" أو "١٢ م.ب").
   final String? value;
+  final bool privacyValue;
   final Widget? trailing;
   final VoidCallback? onTap;
   final Color? iconColor;
   final Color? titleColor;
   final bool showChevron;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final color = iconColor ?? context.tokens.textSecondary;
     return ListTile(
       onTap: onTap,
+      visualDensity: compact ? const VisualDensity(vertical: -2) : null,
       contentPadding: EdgeInsetsDirectional.only(
         start: context.tokens.spacing.lg,
         end: context.tokens.spacing.md,
@@ -112,7 +157,12 @@ class SettingsTile extends StatelessWidget {
                 Text(
                   value!,
                   style: context.texts.bodySmall?.copyWith(
-                    color: context.tokens.textMuted,
+                    fontSize: privacyValue ? 14 : null,
+                    color: privacyValue
+                        ? (settingsDark(context)
+                            ? const Color(0xFF9EAAB1)
+                            : const Color(0xFF54656F))
+                        : context.tokens.textMuted,
                   ),
                 ),
               if (showChevron) ...<Widget>[
@@ -135,6 +185,7 @@ class SettingsSwitchTile extends StatelessWidget {
     this.subtitle,
     required this.value,
     required this.onChanged,
+    this.receiptStyle = false,
   });
 
   final IconData icon;
@@ -142,9 +193,39 @@ class SettingsSwitchTile extends StatelessWidget {
   final String? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final bool receiptStyle;
 
   @override
   Widget build(BuildContext context) {
+    if (receiptStyle) {
+      final dark = settingsDark(context);
+      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white;
+      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white;
+      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069);
+      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB);
+      return MergeSemantics(
+          child: ListTile(
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+        leading: Icon(icon, size: 22, color: context.tokens.textSecondary),
+        title: Text(title, style: context.texts.bodyLarge),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle!, style: context.texts.bodySmall),
+        trailing: Transform.scale(
+            scale: .85,
+            transformHitTests: false,
+            child: Switch(
+              value: value,
+              onChanged: onChanged,
+              thumbColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? thumbOn : thumbOff),
+              trackColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? trackOn : trackOff),
+              trackOutlineWidth: const WidgetStatePropertyAll(0.0),
+            )),
+      ));
+    }
     return SwitchListTile.adaptive(
       contentPadding: EdgeInsetsDirectional.only(
         start: context.tokens.spacing.lg,
