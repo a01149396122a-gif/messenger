@@ -35,7 +35,7 @@ alter table public.messages
 
 -- 5) التريجر: أي تعديل على المحتوى أو الحذف أو المرفق بيزوّد الرقم.
 --    التريجرات القديمة (immutable / guard) مش بتلمس العمود ده، فمفيش تعارض.
-create or replace function public.tg_message_bump_revision()
+create or replace function public.tg_message_revision()
 returns trigger
 language plpgsql
 security definer
@@ -57,15 +57,15 @@ begin
 end;
 $$;
 
-revoke execute on function public.tg_message_bump_revision() from public, anon, authenticated;
+revoke execute on function public.tg_message_revision() from public, anon, authenticated;
 
-drop trigger if exists messages_bump_revision on public.messages;
-create trigger messages_bump_revision
+drop trigger if exists messages_revision on public.messages;
+create trigger messages_revision
   before insert or update on public.messages
-  for each row execute function public.tg_message_bump_revision();
+  for each row execute function public.tg_message_revision();
 
 -- 6) فهرس للمزامنة: كل محادثة بترتيب الـ revision
-create index if not exists messages_revision_idx
+create index if not exists messages_chat_revision_idx
   on public.messages (chat_id, revision);
 
 commit;
@@ -76,6 +76,8 @@ commit;
 --   بتسمح لأعضاء المحادثة بس — يعني اللي اتشال من المحادثة مش هيشوف
 --   إن رسالته اتعدلت، وده مقصود.
 -- - مفيش حذف حقيقي في أي مكان: الحذف بيتم بـ deleted_at + تفريغ المحتوى.
--- - ملاحظة للـ Supabase agent: التريجر بيشتغل بعد تريجرات الحماية الموجودة
---   (الاسم مختلف، والـ before triggers بتشتغل بترتيب الاسم أبجديًا)، ومش
---   بيغيّر أي عمود بتلمسه الحماية.
+-- - ترتيب التريجرات: BEFORE triggers بتشتغل بترتيب الاسم أبجديًا، و
+--   "messages_revision" بييجي بعد messages_guard_* وقبل messages_set_seq،
+--   وده الترتيب المطلوب: الحماية ترفض الأول، وبعدها الـ revision يتحدّد،
+--   وبعدها messages_set_seq يظبط seq.
+-- - الأسماء هنا مطابقة للمطبّق فعليًا على قاعدة البيانات الحيّة.
