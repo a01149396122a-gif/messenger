@@ -140,7 +140,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                           'خطوتين بيمنعوا النظام إنه يقتل التطبيق في الخلفية',
                           style: Tokens.caption,
                         ),
-                        trailing: const Icon(Icons.chevron_left, size: 20),
+                        trailing: const Icon(Icons.chevron_right, size: 20),
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => XiaomiGuideScreen(service: _service),
@@ -167,7 +167,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       subtitle: Text(permissionStateLabel(state), style: Tokens.caption),
       trailing: granted
           ? const Icon(Icons.check_circle, color: Tokens.success, size: 20)
-          : const Icon(Icons.chevron_left, size: 20),
+          : const Icon(Icons.chevron_right, size: 20),
       onTap: granted ? null : () => _open(permission),
     );
   }

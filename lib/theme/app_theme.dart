@@ -218,7 +218,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     borderStrong: Color(0xFFC5CCC4),
     textPrimary: Color(0xFF111618),
     textSecondary: Color(0xFF566166),
-    textMuted: Color(0xFF7A858A),
+    textMuted: Color(0xFF666F73),
     primaryPressed: Color(0xFF0B5E3F),
     chatBackground: Color(0xFFEAE6DF),
     chatDateChipBg: Color(0xFFDDE2DE),
@@ -243,17 +243,17 @@ class AppTokens extends ThemeExtension<AppTokens> {
   static const AppTokens dark = AppTokens(
     bg: Color(0xFF0B1012),
     surface: Color(0xFF12191C),
-    surfaceElevated: Color(0xFF1C252A),
+    surfaceElevated: Color(0xFF303C43),
     surfaceSubtle: Color(0xFF222D33),
-    border: Color(0xFF26333A),
+    border: Color(0xFF3A4A53),
     borderStrong: Color(0xFF384952),
     textPrimary: Color(0xFFE9EEF0),
     textSecondary: Color(0xFF9AA6AC),
-    textMuted: Color(0xFF68757C),
+    textMuted: Color(0xFF88939A),
     primaryPressed: Color(0xFF1E9B67),
     chatBackground: Color(0xFF0D1418),
     chatDateChipBg: Color(0xFF182227),
-    bubbleOutgoing: Color(0xFF134232),
+    bubbleOutgoing: Color(0xFF164634),
     bubbleOutgoingMeta: Color(0xFF8FC2AE),
     bubbleIncoming: Color(0xFF1D272C),
     bubbleIncomingMeta: Color(0xFF9AA6AC),
@@ -762,20 +762,27 @@ abstract final class AppTheme {
         filled: true,
         fillColor: tokens.surfaceSubtle,
         isDense: true,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: spacing.lg,
-          vertical: spacing.md,
+        // حشوة علوية أكبر من السفلية عشان الـ label العائم يقعد جوه الحقل
+        // بدل ما يتقصّ على حرفه (كان بيبان نصه برّه الحقل عند الكتابة).
+        contentPadding: EdgeInsets.only(
+          top: spacing.xl,
+          bottom: spacing.md,
+          left: spacing.lg,
+          right: spacing.lg,
         ),
+        floatingLabelBehavior: FloatingLabelBehavior.auto,
         hintStyle: textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
         labelStyle: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
         errorStyle: textTheme.bodySmall?.copyWith(color: scheme.error),
+        // حد شعري خفيف في الحالة العادية: الـ label العائم بيقعد على الحد،
+        // فلو الحد مش موجود الـ label بيبان عايم في نص الصفحة.
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: tokens.border, width: 0.75),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: tokens.border, width: 0.75),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),

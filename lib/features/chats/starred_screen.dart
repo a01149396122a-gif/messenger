@@ -4,6 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_empty_state.dart';
 
 /// الرسايل المحفوظة: كل اللي حافظه في أي محادثة، الأحدث الأول.
 class StarredScreen extends StatefulWidget {
@@ -63,16 +64,14 @@ class _StarredScreenState extends State<StarredScreen> {
       body: items == null
           ? const Center(child: CircularProgressIndicator())
           : items.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(context.tokens.spacing.xxl),
-                    child: Text(
-                      _error ??
-                          'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
-                      textAlign: TextAlign.center,
-                      style: context.texts.bodySmall,
-                    ),
-                  ),
+              ? AppEmptyState(
+                  icon: Icons.bookmark_border_rounded,
+                  title: 'محفوظاتك فاضية',
+                  description: _error ??
+                      'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
+                  isError: _error != null,
+                  actionLabel: _error == null ? 'ارجع للمحادثات' : 'جرّب تاني',
+                  onAction: _error == null ? () => Navigator.of(context).maybePop() : _load,
                 )
               : ListView.separated(
                   itemCount: items.length,

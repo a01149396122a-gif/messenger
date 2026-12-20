@@ -122,13 +122,27 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           TextField(
             controller: _confirm,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(hintText: DeleteAccountScreen.confirmWord),
+            decoration: const InputDecoration(
+              labelText: 'كلمة التأكيد',
+              hintText: DeleteAccountScreen.confirmWord,
+            ),
           ),
           if (_error != null) ...<Widget>[
             SizedBox(height: context.tokens.spacing.md),
             Text(
               _error!,
               style: context.texts.bodySmall?.copyWith(color: context.colors.error),
+            ),
+          ],
+          // الزرار رمادي وهو مقفول، فبنقول للمستخدم إيه اللي ناقص بالظبط
+          // بدل ما يفتكره بايظ.
+          if (!_canDelete) ...[
+            SizedBox(height: context.tokens.spacing.sm),
+            Text(
+              'الزرار بيتفعّل لما تكتب الكلمة اللي فوق بالظبط.',
+              style: context.texts.bodySmall?.copyWith(
+                color: context.tokens.textSecondary,
+              ),
             ),
           ],
           SizedBox(height: context.tokens.spacing.xl),

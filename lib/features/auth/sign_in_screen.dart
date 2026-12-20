@@ -129,7 +129,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     textAlign: TextAlign.center,
                     style: context.texts.titleLarge,
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
                     'شات بينك وبين أصحابك',
                     textAlign: TextAlign.center,
@@ -162,7 +162,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 20),
                   Row(
                     children: [
                       Expanded(child: Divider(color: context.tokens.border)),
@@ -173,7 +173,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       Expanded(child: Divider(color: context.tokens.border)),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 20),
 
                   if (_isSignUp) ...[
                     TextFormField(
@@ -239,7 +239,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
 
                   if (_error != null) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     Text(
                       _error!,
                       style: context.texts.labelMedium?.copyWith(
@@ -250,7 +250,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
                   if (_info != null) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     Text(
                       _info!,
                       style: context.texts.labelMedium?.copyWith(
@@ -261,7 +261,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 24),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
@@ -302,7 +302,7 @@ class _SignInScreenState extends State<SignInScreen> {
                               style: context.texts.bodySmall,
                             ),
                           ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: _busy
                         ? null

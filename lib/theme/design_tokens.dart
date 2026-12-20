@@ -19,18 +19,18 @@ class Tokens {
   /// خلفية الشاشة — أسود خالص عشان بيكسلات OLED تنطفي.
   static const Color canvas = Color(0xFF0B1012);
   static const Color surface1 = Color(0xFF12191C);
-  static const Color surface2 = Color(0xFF1C252A);
+  static const Color surface2 = Color(0xFF303C43);
   static const Color surface3 = Color(0xFF222D33);
   static const Color pinnedRow = Color(0xFF0D1418);
   static const Color coreButton = Color(0xFF12191C);
 
-  static const Color borderSubtle = Color(0xFF26333A);
+  static const Color borderSubtle = Color(0xFF5A666D);
   static const Color borderCyanDim = Color(0xFF384952);
 
   static const Color accentCyan = Color(0xFF25B87B);
   static const Color accentCyanSoft = Color(0x2425B87B);
-  static const Color accentCyanSurface = Color(0xFF123326);
-  static const Color accentCyanBorder = Color(0x5225B87B);
+  static const Color accentCyanSurface = Color(0xFF164634);
+  static const Color accentCyanBorder = Color(0x733ED29A);
 
   static const Color accentCrimson = Color(0xFFF06464);
   static const Color accentCrimsonSoft = Color(0x24F06464);
@@ -39,7 +39,7 @@ class Tokens {
   static const Color textPrimary = Color(0xFFE9EEF0);
   static const Color textUnreadPreview = Color(0xFFDDE5E9);
   static const Color textSecondary = Color(0xFF9AA6AC);
-  static const Color textMuted = Color(0xFF68757C);
+  static const Color textMuted = Color(0xFF88939A);
   static const Color textMutedReadable = Color(0xFF7C8A90);
 
   static const Color tickSent = Color(0xFF93C4B0);
