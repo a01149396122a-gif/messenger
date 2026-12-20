@@ -179,39 +179,6 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  if (_isSignUp) ...[
-                    TextFormField(
-                      controller: _displayName,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'اسمك', hintText: 'الاسم اللي هيشوفوه'),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return 'اكتب اسمك';
-                        if (v.trim().length > 40) return 'الاسم طويل أوي';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _username,
-                      textInputAction: TextInputAction.next,
-                      textDirection: TextDirection.ltr,
-                      decoration: const InputDecoration(
-                        labelText: 'اسم المستخدم',
-                        hintText: 'abdullah_99',
-                        prefixText: '@',
-                      ),
-                      validator: (v) {
-                        final value = (v ?? '').trim().toLowerCase();
-                        if (value.isEmpty) return 'اختار يوزر';
-                        if (value.length < 3 || value.length > 20) return 'اسم المستخدم من 3 لـ 20 حرف';
-                        if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
-                          return 'حروف إنجليزي صغيرة وأرقام و _ بس';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                  ],
 
                   TextFormField(
                     controller: _email,
@@ -255,6 +222,39 @@ class _SignInScreenState extends State<SignInScreen> {
                     },
                   ),
 
+                  if (_isSignUp) ...[
+                    TextFormField(
+                      controller: _displayName,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'اسمك', hintText: 'الاسم اللي هيشوفوه'),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return 'اكتب اسمك';
+                        if (v.trim().length > 40) return 'الاسم طويل أوي';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _username,
+                      textInputAction: TextInputAction.next,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم المستخدم',
+                        hintText: 'abdullah_99',
+                        prefixText: '@',
+                      ),
+                      validator: (v) {
+                        final value = (v ?? '').trim().toLowerCase();
+                        if (value.isEmpty) return 'اختار يوزر';
+                        if (value.length < 3 || value.length > 20) return 'اسم المستخدم من 3 لـ 20 حرف';
+                        if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
+                          return 'حروف إنجليزي صغيرة وأرقام و _ بس';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 16),
                     Text(
