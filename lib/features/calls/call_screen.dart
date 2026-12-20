@@ -34,7 +34,7 @@ class _CallScreenState extends State<CallScreen> {
     // ممكن الشاشة تتفتح على مكالمة اتقبلت من إشعار النظام: نتأكد من إذن
     // المايك برضه قبل ما الصوت يبدأ.
     if (_state.phase == CallPhase.connecting) {
-      unawaited(_ensureMic());
+      unawaited(_verifyMicForOngoing());
     }
   }
 
@@ -45,12 +45,58 @@ class _CallScreenState extends State<CallScreen> {
     super.dispose();
   }
 
-  Future<void> _ensureMic() async {
-    if (!mounted) return;
+  /// بتتأكد من إذن الميكروفون وبترجّع هل نقدر نكمل ولا لأ.
+  ///
+  /// قبل كده كانت بتبلع النتيجة، فالمستخدم يرفض الميكروفون والمكالمة تتقبل
+  /// والطرف التاني يسمع سكوت. دلوقتي مفيش قبول من غير إذن.
+  /// مكالمة اتقبلت من إشعار النظام: لو الميكروفون مرفوض بنقفل بدل سكوت.
+  Future<void> _verifyMicForOngoing() async {
+    final allowed = await _ensureMic();
+    if (!allowed) await CallService.instance.hangUp();
+  }
+
+  Future<bool> _ensureMic() async {
+    if (!mounted) return false;
     try {
-      await askForPermission(context, AppPermission.microphone);
+      final outcome = await askForPermission(context, AppPermission.microphone);
+      switch (outcome) {
+        case PermissionOutcome.granted:
+          return true;
+        case PermissionOutcome.unsupported:
+          // منصة مفيهاش قناة أذونات (الويب): المتصفح بيطلب الإذن بنفسه
+          // وقت getUserMedia، فبنكمل.
+          return true;
+        case PermissionOutcome.denied:
+          if (mounted) _showMicBlocked(canOpenSettings: false);
+          return false;
+        case PermissionOutcome.blocked:
+          if (mounted) _showMicBlocked(canOpenSettings: true);
+          return false;
+      }
     } catch (_) {
-      // لو الإذن مرفوض المكالمة هتفشل بنفسها وهنقول السبب
+      // قناة الأذونات مش موجودة (الويب) — نكمل والمتصفح يطلب بنفسه
+      return true;
+    }
+  }
+
+  void _showMicBlocked({required bool canOpenSettings}) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(SnackBar(
+      content: const Text('الميكروفون مرفوض — لازم تسمح بيه عشان المكالمة تشتغل'),
+      action: canOpenSettings
+          ? SnackBarAction(
+              label: 'الإعدادات',
+              onPressed: () => unawaited(_openSettings()),
+            )
+          : null,
+    ));
+  }
+
+  Future<void> _openSettings() async {
+    try {
+      await PermissionService.instance.openSettings();
+    } catch (_) {
+      // الويب مفيش إعدادات تطبيق — المستخدم يفتحها من المتصفح
     }
   }
 
@@ -67,7 +113,12 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   Future<void> _accept() async {
-    await _ensureMic();
+    final allowed = await _ensureMic();
+    if (!allowed) {
+      // من غير ميكروفون مفيش مكالمة: بنرفض بدل ما الطرف التاني يسمع سكوت.
+      await CallService.instance.declineIncoming();
+      return;
+    }
     if (!mounted) return;
     await CallService.instance.acceptIncoming();
   }
@@ -97,6 +148,19 @@ class _CallScreenState extends State<CallScreen> {
           CallService.instance.acknowledgeEnded();
           Navigator.of(context).maybePop();
         },
+        onRetry: () {
+          final chatId = _state.chatId;
+          final peerId = _state.peerId;
+          if (chatId == null || peerId == null) return;
+          final peerName = _state.peerName;
+          CallService.instance.acknowledgeEnded();
+          unawaited(CallService.instance.startCall(
+            chatId: chatId,
+            calleeId: peerId,
+            peerName: peerName,
+          ));
+        },
+        onOpenSettings: () => unawaited(_openSettings()),
       ),
     );
   }
@@ -113,6 +177,8 @@ class CallView extends StatelessWidget {
     required this.onMute,
     required this.onSpeaker,
     this.onFallback,
+    this.onRetry,
+    this.onOpenSettings,
   });
 
   final CallUiState state;
@@ -124,6 +190,12 @@ class CallView extends StatelessWidget {
 
   /// لما الاتصال يفشل: زرار "ابعت رسالة صوتية بدلًا من كده".
   final VoidCallback? onFallback;
+
+  /// إعادة المحاولة بعد فشل الاتصال.
+  final VoidCallback? onRetry;
+
+  /// فتح إعدادات النظام (إذن الميكروفون مثلاً).
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -165,8 +237,26 @@ class CallView extends StatelessWidget {
                       color: Tokens.textSecondary,
                     ),
                   ),
+                  const SizedBox(height: 22),
+                  if (onRetry != null)
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('جرّب تاني'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Tokens.accentCyan,
+                        foregroundColor: Colors.black,
+                      ),
+                    ),
+                  if (onOpenSettings != null) ...<Widget>[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: onOpenSettings,
+                      child: const Text('افتح الإعدادات'),
+                    ),
+                  ],
                   if (state.canFallback) ...<Widget>[
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: onFallback ?? onHangUp,
                       icon: const Icon(Icons.mic_none, size: 18),
