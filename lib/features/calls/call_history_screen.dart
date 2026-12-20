@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../theme/design_tokens.dart';
 import 'call_button.dart';
+import 'call_kit_service.dart';
 import 'call_models.dart';
 import 'call_repository.dart';
 import 'call_screen.dart' show formatCallDuration;
@@ -38,6 +39,17 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     _future = _load();
   }
 
+  /// إعدادات النظام اللي المكالمات محتاجاها (أندرويد 14+: شاشة القفل).
+  Future<void> _openCallSettings() async {
+    final ok = await CallKitService.instance.ensureFullScreenPermission();
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(ok
+          ? 'شاشة المكالمة مسموح لها تظهر على قفل الشاشة'
+          : 'لو التليفون أندرويد 14 أو أحدث، فعّل "الإشعارات على الشاشة الكاملة" من إعدادات النظام'),
+    ));
+  }
+
   Future<_HistoryData> _load() async {
     final calls = await _repo.recentCalls();
     final mine = _repo.myUid ?? '';
@@ -52,7 +64,16 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(title: const Text('سجل المكالمات')),
+      appBar: AppBar(
+        title: const Text('سجل المكالمات'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'إعدادات المكالمات',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _openCallSettings,
+          ),
+        ],
+      ),
       body: FutureBuilder<_HistoryData>(
         future: _future,
         builder: (context, snapshot) {

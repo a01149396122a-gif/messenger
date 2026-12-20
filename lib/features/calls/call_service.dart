@@ -367,6 +367,24 @@ class CallService {
     await _finish(status: 'declined', note: 'مرفوضة', reason: 'declined');
   }
 
+  /// عرض مكالمة واردة من إشعار بوش والتطبيق في المقدمة.
+  ///
+  /// الحالة دي بتحصل لما قناة الريلتايم تكون واقعة: الإشعار بيسدّ المكان،
+  /// وبنعرض الشاشة جوه التطبيق بدل شاشة النظام.
+  Future<void> showIncomingById(String callId) async {
+    if (callId.isEmpty || _state.isBusy) return;
+    final me = _myUid;
+    if (me == null) return;
+    try {
+      final call = await _repo.loadCall(callId);
+      if (call == null || call.isClosed || call.isExpired) return;
+      if (call.calleeId != me) return;
+      await handleIncoming(call);
+    } catch (_) {
+      // لو فشلنا نجيبه، الإشعار نفسه مش هيظهر ومش بنكسر حاجة
+    }
+  }
+
   /// قبول من إشعار CallKit (التطبيق كان مقفول أو في الخلفية).
   Future<void> acceptFromCallKit(String callId) async {
     if (callId.isEmpty) return;
