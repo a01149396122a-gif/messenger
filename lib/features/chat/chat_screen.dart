@@ -1531,7 +1531,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return <String, dynamic>{replySnapshotKey: snapshot.toJson()};
   }
 
+  /// الزرار بيفضل في حالة إرسال لحد ما الرسالة تتأكد.
+  ///
+  /// من غير كده أول ما الرسالة تدخل الشاشة (والنص بيتفضى) الزرار بيرجع
+  /// مايك على طول، فضغطة تانية بتبدأ تسجيل صوت بالغلط بدل ما تبعت.
+  bool _sendingText = false;
+
   Future<void> _send() async {
+    if (_sendingText) return;
+    setState(() => _sendingText = true);
+    try {
+      await _sendNow();
+    } finally {
+      if (mounted) setState(() => _sendingText = false);
+    }
+  }
+
+  Future<void> _sendNow() async {
     final text = _input.text.trim();
     if (text.isEmpty) return;
 
@@ -4265,15 +4281,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       valueListenable: _input,
       builder: (context, value, _) {
         final hasText = value.text.trim().isNotEmpty;
+        // أثناء الإرسال الزرار بيفضل «إرسال» معطّل، مش مايك: النص بيتفضى
+        // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
+        // تانية بتسجّل صوت بدل ما تبعت.
+        final sending = _sendingText;
         return SizedBox(
           width: 46,
           height: 46,
           child: Material(
-            color: c.sendBtnBg,
+            color: sending ? c.sendBtnBg.withValues(alpha: 0.6) : c.sendBtnBg,
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: hasText ? _send : (_sendingVoice ? null : _startRecording),
+              onTap: hasText
+                  ? _send
+                  : (sending || _sendingVoice ? null : _startRecording),
               child: Center(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 150),
@@ -4281,7 +4303,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     opacity: anim,
                     child: ScaleTransition(scale: anim, child: child),
                   ),
-                  child: hasText
+                  child: hasText || sending
                       ? Icon(
                           Icons.send_rounded,
                           key: const ValueKey<String>('send'),
