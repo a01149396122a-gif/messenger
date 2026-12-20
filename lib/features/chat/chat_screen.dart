@@ -443,6 +443,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// خروج من المجموعة. المالك الوحيد مش يقدر يخرج — الداتابيز بترفض
+  /// وبنقول السبب من غير ما نحاول.
+  Future<void> _leaveGroup() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تخرج من المجموعة؟'),
+        content: const Text('هتخرج ومش هيوصلك رسايل منها تاني. تقدر ترجع لو حد ضافك.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('اخرج'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+
+    try {
+      await widget.repository.leaveChat(widget.chat.id);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _chatMenu(String action) async {
     try {
       switch (action) {
@@ -462,6 +493,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           await widget.repository.setChatPin(widget.chat.id, !_flags.pinned);
         case 'rename':
           await _renameGroup();
+          return;
+        case 'leave':
+          await _leaveGroup();
           return;
       }
       await _loadFlags();
@@ -1832,6 +1866,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 const PopupMenuItem<String>(
                   value: 'rename',
                   child: Text('اسم المجموعة'),
+                ),
+              if (widget.chat.isGroup && widget.chat.myRole != ChatRole.owner)
+                const PopupMenuItem<String>(
+                  value: 'leave',
+                  child: Text('اخرج من المجموعة'),
                 ),
             ],
           ),

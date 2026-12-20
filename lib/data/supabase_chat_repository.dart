@@ -656,6 +656,15 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> leaveChat(String chatId) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('not signed in');
+    // نفس دالة الإزالة: الداتابيز بتفهم إن المستخدم بيشيل نفسه،
+    // وبترفض لو هو المالك الوحيد.
+    await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': me});
+  }
+
+  @override
   Future<void> removeMember({required String chatId, required String uid}) async {
     await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': uid});
   }

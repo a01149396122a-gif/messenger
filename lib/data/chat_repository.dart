@@ -112,6 +112,9 @@ abstract class ChatRepository {
   /// حالة الكتم والتثبيت لكل محادثاتي في سؤال واحد.
   Future<Map<String, ChatFlags>> loadChatFlags();
 
+  /// خروج من المجموعة بنفسي.
+  Future<void> leaveChat(String chatId);
+
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
 }
