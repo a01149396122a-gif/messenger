@@ -7,6 +7,7 @@ import 'data/auth_service.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
+import 'data/media_cache.dart';
 import 'data/notification_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
@@ -84,10 +85,14 @@ class _AuthGateState extends State<AuthGate> {
       // الخروج بيمسح كاش الرسايل وطابور الإرسال: من غير كده حساب تاني
       // على نفس الجهاز بيشوف كاش الأول، وممكن يبعت رسايله المستنية.
       LocalMessageStore.currentUser = null;
+      // الكاش نفسه مش بيتمسح (بقى لكل مستخدم لوحده)، بس المؤشر بيتصفّر
+      // عشان لو حساب تاني دخل، مجلده هو اللي يتقرأ.
+      MediaCache.instance.resetScope();
       unawaited(Outbox.instance.clearAll());
       unawaited(LocalMessageStore.clearAllUsers());
     } else {
       LocalMessageStore.currentUser = user.id;
+      MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
       PresenceService.instance.start(() => _repository.touchLastSeen());

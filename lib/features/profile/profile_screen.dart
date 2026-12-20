@@ -9,6 +9,7 @@ import '../../data/models/app_user.dart';
 import '../../theme/design_tokens.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -30,6 +31,51 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
   bool _busy = false;
+
+  /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
+  int _cacheBytes = 0;
+
+  String get _cacheLabel {
+    if (_cacheBytes <= 0) return 'فاضي';
+    if (_cacheBytes < 1024 * 1024) return '${(_cacheBytes / 1024).round()} ك.ب';
+    return '${(_cacheBytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+  }
+
+  Future<void> _loadCacheSize() async {
+    final bytes = await MediaCache.instance.sizeBytes();
+    if (mounted) setState(() => _cacheBytes = bytes);
+  }
+
+  /// مسح الكاش بإرادة المستخدم. الصور بتتنزّل تاني أول ما تفتح المحادثة.
+  Future<void> _clearCache() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تمسح كاش الصور والفويس؟'),
+        content: const Text(
+          'الصور والرسايل الصوتية هتتنزّل تاني أول ما تفتحها. '
+          'مفيش رسايل هتتشال.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('امسح'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await MediaCache.instance.clear();
+    await _loadCacheSize();
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('اتمسح')));
+    }
+  }
   late bool _phoneLinked = widget.me.phoneHash != null;
   bool _contactsDiscovery = false;
 
@@ -42,6 +88,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         setState(() => _contactsDiscovery = value);
       }
     }));
+    unawaited(_loadCacheSize());
   }
 
   Future<void> _editName() async {
@@ -397,6 +444,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       if (!mounted) return;
                       setState(() => _contactsDiscovery = value);
                     },
+                  ),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  ListTile(
+                    leading: const Icon(Icons.sd_storage_outlined),
+                    title: const Text('كاش الصور والفويس'),
+                    subtitle: Text(_cacheLabel),
+                    trailing: const Icon(Icons.delete_outline, size: 20),
+                    onTap: _busy ? null : _clearCache,
                   ),
                   const Divider(height: 1, color: Tokens.borderSubtle),
                   ListTile(

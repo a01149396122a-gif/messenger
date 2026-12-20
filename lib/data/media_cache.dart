@@ -1,0 +1,186 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'local_message_store.dart';
+
+/// كاش الميديا على القرص: صور، صور مجموعات، فويس، وملفات.
+///
+/// ليه؟ قبل كده كل صورة كانت بتتنزّل من جديد: لينك موقّع كل مرة، والـ
+/// Image cache بتاع فلاتر في الذاكرة بيضيع لما التطبيق يروح للخلفية.
+/// يعني صورة شوفتها عشر مرات بتتنزّل عشر مرات.
+///
+/// القرارات:
+/// - **المفتاح = مسار التخزين** جوه الباكت، مش اللينك الموقّع. اللينك
+///   بيتغيّر كل ساعة، والمسار ثابت. أي صورة جديدة بتاخد مسار جديد
+///   (فيه client_msg_id)، فمفيش خطر إن صورة قديمة تتخدم مكان جديدة.
+/// - **مجلد لكل مستخدم**: `<appSupport>/media_cache/<uid>/`. نفس المستخدم
+///   لما يرجع يلاقي كل حاجة زي ما هي، وحساب تاني على نفس الموبايل مش
+///   قادر يوصل لملفات الأول من التطبيق.
+/// - **مفيش فهرس JSON**: وقت آخر تعديل للملف هو وقت آخر استخدام، وحجمه
+///   هو حجمه. الفهرس بيفضل صح مهما حصل، ومفيش ملف ممكن يبوظ.
+/// - **الكتابة ذرّية**: ملف مؤقت + rename، عشان صورة نصها نازل ما تتحفظش.
+/// - **سقف حجم + LRU**: 250 ميجا، وبننزل لـ 200 لما نعدّي.
+class MediaCache {
+  MediaCache._();
+
+  static final MediaCache instance = MediaCache._();
+
+  static const String bucket = 'chat-media';
+  static const int maxBytes = 250 * 1024 * 1024;
+  static const int trimToBytes = 200 * 1024 * 1024;
+
+  Directory? _dir;
+  final Map<String, Future<File?>> _inFlight = <String, Future<File?>>{};
+
+  Future<Directory> _ensureDir() async {
+    final existing = _dir;
+    if (existing != null && await existing.exists()) return existing;
+    final base = await getApplicationSupportDirectory();
+    final uid = LocalMessageStore.currentUser ?? 'anon';
+    final dir = Directory('${base.path}/media_cache/$uid');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    _dir = dir;
+    return dir;
+  }
+
+  /// مفتاح الملف على القرص: بصمة المسار جوه الباكت.
+  ///
+  /// المسار بس — من غير uid ومن غير لينك موقّع: نفس الصورة بنفس المسار
+  /// بترجع نفس الملف، والحساب التاني بيقرأ من مجلد تاني أصلاً.
+  static String keyFor(String path) =>
+      sha256.convert(path.codeUnits).toString();
+
+  String _nameFor(String path) => '${keyFor(path)}.bin';
+
+  Future<File> _fileFor(String path) async {
+    final dir = await _ensureDir();
+    return File('${dir.path}/${_nameFor(path)}');
+  }
+
+  /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
+  Future<File?> lookup(String path) async {
+    if (path.isEmpty) return null;
+    try {
+      final file = await _fileFor(path);
+      if (!await file.exists()) return null;
+      final length = await file.length();
+      if (length == 0) {
+        // ملف فاضي = كتابة اتقطعت قبل كده
+        await file.delete();
+        return null;
+      }
+      await file.setLastModified(DateTime.now());
+      return file;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// الملف من الكاش، أو تنزيل مرة واحدة بس.
+  ///
+  /// التنزيلات المتزامنة لنفس المسار بتتجمّع في نفس الـ future: قايمة
+  /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
+  Future<File?> get(String path) async {
+    if (path.isEmpty) return null;
+    final cached = await lookup(path);
+    if (cached != null) return cached;
+
+    final existing = _inFlight[path];
+    if (existing != null) return existing;
+
+    final future = _download(path);
+    _inFlight[path] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlight.remove(path);
+    }
+  }
+
+  Future<File?> _download(String path) async {
+    try {
+      final bytes =
+          await Supabase.instance.client.storage.from(bucket).download(path);
+      final file = await _fileFor(path);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(file.path);
+      unawaited(_evictIfNeeded());
+      return file;
+    } catch (_) {
+      // شبكة أو صلاحيات: مش بنكسر الواجهة، بترجع null والمحاولة الجاية
+      return null;
+    }
+  }
+
+  /// بينزّل الحجم الكلي ويشيل الأقدم استخدامًا لحد ما ينزل تحت [trimToBytes].
+  Future<void> _evictIfNeeded() async {
+    try {
+      final dir = await _ensureDir();
+      final files = <File>[];
+      var total = 0;
+      await for (final entity in dir.list()) {
+        if (entity is! File || !entity.path.endsWith('.bin')) continue;
+        final stat = await entity.stat();
+        total += stat.size;
+        files.add(entity);
+      }
+      if (total <= maxBytes) return;
+      files.sort((a, b) {
+        final am = a.statSync().modified;
+        final bm = b.statSync().modified;
+        return am.compareTo(bm);
+      });
+      for (final file in files) {
+        if (total <= trimToBytes) break;
+        try {
+          final size = await file.length();
+          await file.delete();
+          total -= size;
+        } catch (_) {
+          // ملف اتشال في نفس اللحظة
+        }
+      }
+    } catch (_) {
+      // التنظيف مش حرج
+    }
+  }
+
+  /// الحجم الحالي للكاش بالميجا (للعرض في الإعدادات).
+  Future<int> sizeBytes() async {
+    try {
+      final dir = await _ensureDir();
+      var total = 0;
+      await for (final entity in dir.list()) {
+        if (entity is File) {
+          total += await entity.length();
+        }
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// مسح كاش المستخدم الحالي بس.
+  Future<void> clear() async {
+    try {
+      final dir = await _ensureDir();
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {
+      // مفيش حاجة تتشال
+    }
+    _dir = null;
+    _inFlight.clear();
+  }
+
+  /// بيتنادى عند تغيير المستخدم: المجلد بيتغيّر مع الـ uid الجديد.
+  void resetScope() {
+    _dir = null;
+    _inFlight.clear();
+  }
+}

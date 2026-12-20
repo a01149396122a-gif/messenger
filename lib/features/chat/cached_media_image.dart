@@ -1,0 +1,101 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../data/media_cache.dart';
+
+/// صورة من كاش القرص.
+///
+/// أول مرة بتتنزّل، وبعدها بتفتح من الملف على الجهاز فورًا — حتى لو
+/// التطبيق اتقفل وفتح، وحتى لو مفيش نت.
+class CachedMediaImage extends StatefulWidget {
+  const CachedMediaImage({
+    super.key,
+    required this.path,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.placeholder,
+    this.errorWidget,
+    this.onTap,
+  });
+
+  /// مسار الملف جوه باكت chat-media.
+  final String path;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Widget? placeholder;
+  final Widget? errorWidget;
+  final VoidCallback? onTap;
+
+  @override
+  State<CachedMediaImage> createState() => _CachedMediaImageState();
+}
+
+class _CachedMediaImageState extends State<CachedMediaImage> {
+  Future<File?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = MediaCache.instance.get(widget.path);
+  }
+
+  @override
+  void didUpdateWidget(CachedMediaImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _future = MediaCache.instance.get(widget.path);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<File?>(
+      future: _future,
+      builder: (context, snapshot) {
+        final file = snapshot.data;
+        if (file == null) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return widget.placeholder ??
+                SizedBox(
+                  width: widget.width,
+                  height: widget.height,
+                  child: const Center(
+                    child: SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                );
+          }
+          return widget.errorWidget ??
+              SizedBox(
+                width: widget.width,
+                height: widget.height,
+                child: const Center(child: Icon(Icons.broken_image_outlined)),
+              );
+        }
+        final image = Image.file(
+          file,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          // بنحدد أقصى عرض للفك عشان صورة 1080 ما تاخدش 30 ميجا في الذاكرة
+          cacheWidth: widget.width == null ? null : (widget.width! * 3).round(),
+          errorBuilder: (context, error, stack) =>
+              widget.errorWidget ??
+              SizedBox(
+                width: widget.width,
+                height: widget.height,
+                child: const Center(child: Icon(Icons.broken_image_outlined)),
+              ),
+        );
+        if (widget.onTap == null) return image;
+        return GestureDetector(onTap: widget.onTap, child: image);
+      },
+    );
+  }
+}

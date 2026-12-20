@@ -116,6 +116,23 @@ class VoiceService {
   }
 
   /// بيشغّل رابط صوت. لو نفس الرابط شغال دلوقتي بيوقف.
+  /// تشغيل ملف من الكاش المحلي (مفيش نت ولا لينك موقّع).
+  Future<void> playFile(String path) async {
+    try {
+      if (_player.playing && _playingUrl == path) {
+        await _player.pause();
+        return;
+      }
+      if (_playingUrl != path) {
+        await _player.setFilePath(path);
+      }
+      _playingUrl = path;
+      unawaited(_player.play());
+    } catch (_) {
+      // الملف مش موجود أو تلف — الشاشة بتعرض الحالة الافتراضية
+    }
+  }
+
   Future<void> play(String url) async {
     try {
       if (_player.playing && _playingUrl == url) {

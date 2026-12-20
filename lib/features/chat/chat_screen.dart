@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
@@ -20,6 +21,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import 'cached_media_image.dart';
 import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
 
@@ -1450,55 +1452,62 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _imageBubble(ChatMessage message) {
-    return FutureBuilder<String?>(
-      future: _urlFor(message),
-      builder: (context, snap) {
-        final url = snap.data;
-        if (url == null) {
-          return Container(
-            height: 150,
-            width: 220,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.black12,
-              borderRadius: BorderRadius.circular(10),
+    final path = message.attachmentPath;
+    if (path == null) {
+      return const SizedBox(
+        height: 80,
+        width: 220,
+        child: Center(child: Icon(Icons.broken_image_outlined)),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: CachedMediaImage(
+        path: path,
+        width: 220,
+        fit: BoxFit.cover,
+        onTap: () => unawaited(_showImage(path)),
+        placeholder: const SizedBox(
+          height: 150,
+          width: 220,
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+        errorWidget: const SizedBox(
+          height: 80,
+          width: 220,
+          child: Center(child: Icon(Icons.broken_image_outlined)),
+        ),
+      ),
+    );
+  }
+
+  /// عرض الصورة بالحجم الكامل جوه التطبيق — من الملف المحلي، مش لينك.
+  Future<void> _showImage(String path) async {
+    final file = await MediaCache.instance.get(path);
+    if (!mounted || file == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(8),
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              minScale: 1,
+              maxScale: 4,
+              child: Center(child: Image.file(file)),
             ),
-            child: snap.connectionState == ConnectionState.waiting
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.broken_image_outlined),
-          );
-        }
-        return GestureDetector(
-          onTap: () => _openUrl(url),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image(
-              // الكاش بمفتاح الرسالة مش اللينك: لما اللينك الموقّع
-              // يتجدد، نفس الصورة تفضل من الكاش بدل ما تتنزّل تاني.
-              image: _MessageImage(messageId: message.id, url: url),
-              width: 220,
-              fit: BoxFit.cover,
-              loadingBuilder: (c, child, progress) {
-                if (progress == null) return child;
-                return const SizedBox(
-                  height: 150,
-                  width: 220,
-                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                );
-              },
-              errorBuilder: (c, e, st) => const SizedBox(
-                height: 80,
-                width: 220,
-                child: Center(child: Icon(Icons.broken_image_outlined)),
+            Positioned(
+              top: 4,
+              left: 4,
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: () => Navigator.of(dialogContext).pop(),
               ),
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 
@@ -1922,15 +1931,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// زر التشغيل في فقاعة الرسالة الصوتية.
   Future<void> _toggleVoice(ChatMessage message) async {
-    final url = await _urlFor(message);
-    if (url == null || !mounted) return;
+    final path = message.attachmentPath;
+    if (path == null) return;
+    // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
+    final file = await MediaCache.instance.get(path);
+    if (file == null || !mounted) return;
+    final url = file.path;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
       if (mounted) setState(() => _playingVoiceUrl = null);
       return;
     }
     setState(() => _playingVoiceUrl = url);
-    await VoiceService.instance.play(url);
+    await VoiceService.instance.playFile(url);
     // لما الأغنية تخلص، الزر يرجع لحالته
     await Future<void>.delayed(const Duration(milliseconds: 200));
     if (!mounted) return;

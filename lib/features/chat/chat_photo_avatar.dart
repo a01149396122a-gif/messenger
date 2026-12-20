@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../data/media_service.dart';
+import 'dart:io';
+
+import '../../data/media_cache.dart';
 import '../../theme/design_tokens.dart';
 
 /// صورة مجموعة/محادثة: بتقرا المسار من المحادثة، بتجيب لينك موقّع،
@@ -23,7 +25,7 @@ class ChatPhotoAvatar extends StatefulWidget {
 }
 
 class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
-  String? _url;
+  File? _file;
   String? _forPath;
 
   @override
@@ -42,30 +44,31 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     final path = widget.path;
     if (path == null || path.isEmpty) {
       if (mounted) setState(() {
-        _url = null;
+        _file = null;
         _forPath = null;
       });
       return;
     }
-    if (_forPath == path && _url != null) return;
-    final url = await MediaService.instance.signedUrl(path);
+    if (_forPath == path && _file != null) return;
+    // من الكاش على القرص: الصورة بتتنزّل مرة واحدة في عمر الجهاز.
+    final file = await MediaCache.instance.get(path);
     if (!mounted) return;
     setState(() {
-      _url = url;
+      _file = file;
       _forPath = path;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final url = _url;
-    if (url == null) {
+    final file = _file;
+    if (file == null) {
       return CircleAvatar(radius: widget.radius, child: widget.fallback);
     }
     return CircleAvatar(
       radius: widget.radius,
       backgroundColor: Tokens.surface3,
-      backgroundImage: NetworkImage(url),
+      backgroundImage: FileImage(file),
     );
   }
 }

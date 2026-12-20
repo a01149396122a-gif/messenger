@@ -41,6 +41,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // القايمة بقت أطول (زوّدنا كاش الميديا)، فالزرار محتاج سكرول.
+    await tester.ensureVisible(find.text('اعمل كود دعوة'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('اعمل كود دعوة'));
     await tester.pumpAndSettle();
 
