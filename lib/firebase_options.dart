@@ -8,10 +8,10 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 ///
 /// لو سبتها فاضية، التطبيق شغال عادي والإشعارات بس اللي بتتقفل.
 class FirebaseConfig {
-  static const String projectId = 'PUT_FIREBASE_PROJECT_ID';
-  static const String apiKey = 'PUT_FIREBASE_API_KEY';
-  static const String appId = 'PUT_FIREBASE_APP_ID';
-  static const String messagingSenderId = 'PUT_FIREBASE_SENDER_ID';
+  static const String projectId = 'messenger-a51de';
+  static const String apiKey = 'AIzaSyCGFzo-r9liBxOol_mgXdtS4XagFhF8M34';
+  static const String appId = '1:918866966425:android:d7dfb1f1eaa0c18f590508';
+  static const String messagingSenderId = '918866966425';
 
   static bool get isConfigured =>
       !projectId.startsWith('PUT_') &&
