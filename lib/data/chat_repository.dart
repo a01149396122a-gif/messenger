@@ -147,6 +147,15 @@ abstract class ChatRepository {
     Map<String, dynamic>? wallpaper,
   });
 
+  /// حظر مستخدم: مش هيقدر يبعتلك، والمحادثة الفردية بتختفي من القايمة.
+  Future<void> blockUser(String uid);
+
+  /// فك الحظر.
+  Future<void> unblockUser(String uid);
+
+  /// اللي أنا حاظرهم (ids).
+  Future<List<String>> myBlockedIds();
+
   /// خروج من المجموعة بنفسي.
   Future<void> leaveChat(String chatId);
 

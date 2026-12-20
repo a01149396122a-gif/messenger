@@ -842,6 +842,41 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> blockUser(String uid) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('not signed in');
+    await _db.from('blocked_users').insert(<String, dynamic>{
+      'blocker_id': me,
+      'blocked_id': uid,
+    });
+  }
+
+  @override
+  Future<void> unblockUser(String uid) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('not signed in');
+    await _db
+        .from('blocked_users')
+        .delete()
+        .eq('blocker_id', me)
+        .eq('blocked_id', uid);
+  }
+
+  @override
+  Future<List<String>> myBlockedIds() async {
+    try {
+      final rows = await _db.from('blocked_users').select('blocked_id');
+      return <String>[
+        for (final row in rows as List)
+          if ((row as Map)['blocked_id'] is String)
+            row['blocked_id'] as String,
+      ];
+    } catch (_) {
+      return <String>[];
+    }
+  }
+
+  @override
   Future<void> leaveChat(String chatId) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw StateError('not signed in');

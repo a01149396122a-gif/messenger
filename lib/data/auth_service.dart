@@ -45,6 +45,38 @@ class AuthService {
         },
       );
 
+  /// بيبعت كود إعادة تعيين كلمة السر على الإيميل.
+  ///
+  /// الكود مش لينك: لينك محتاج deep link متسجل في أندرويد، والكود بيشتغل
+  /// من غير أي إعداد زيادة في التطبيق.
+  Future<void> sendPasswordResetCode(String email) =>
+      _clientOrThrow.auth.resetPasswordForEmail(email.trim());
+
+  /// بيتحقق من الكود. النجاح معناه جلسة مؤقتة تسمح بتغيير الباسورد بس.
+  Future<AuthResponse> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  }) =>
+      _clientOrThrow.auth.verifyOTP(
+        email: email.trim(),
+        token: code.trim(),
+        type: OtpType.recovery,
+      );
+
+  /// بعد التحقق: الباسورد الجديد.
+  Future<void> updatePassword(String password) =>
+      _clientOrThrow.auth.updateUser(UserAttributes(password: password));
+
+  /// حذف الحساب نهائيًا.
+  ///
+  /// نداء واحد بس عمدًا: السيرفر هو اللي بيقرر إيه اللي بيتشال (الرسايل،
+  /// العضوية، الملفات). لو النداء فشل، الحساب بيفضل زي ما هو — مفيش
+  /// "نص حذف" من ناحية العميل. لو الـ RPC اسمه اتغير عند التطبيق،
+  /// ده المكان الوحيد اللي بيتعدل.
+  Future<void> deleteAccount() async {
+    await _clientOrThrow.rpc('delete_my_account');
+  }
+
   Future<void> signOut() async {
     try {
       await GoogleSignIn().signOut();

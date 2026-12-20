@@ -7,6 +7,8 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/design_tokens.dart';
+import 'blocked_users_screen.dart';
+import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/media_cache.dart';
@@ -455,6 +457,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const Divider(height: 1, color: Tokens.borderSubtle),
                   ListTile(
+                    leading: const Icon(Icons.block_outlined),
+                    title: const Text('المحظورون'),
+                    subtitle: const Text(
+                      'تشوفهم وتفك الحظر',
+                      style: Tokens.caption,
+                    ),
+                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BlockedUsersScreen(
+                          repository: widget.repository,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  ListTile(
                     leading: const Icon(Icons.card_giftcard_outlined, color: Tokens.accentCyan),
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
@@ -465,6 +484,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 24),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DeleteAccountScreen(auth: widget.auth),
+                ),
+              ),
+              child: Text(
+                'حذف الحساب',
+                style: Tokens.caption.copyWith(color: Tokens.accentCrimson),
+              ),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy ? null : _signOut,
               icon: const Icon(Icons.logout),

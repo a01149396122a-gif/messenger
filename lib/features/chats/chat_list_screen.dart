@@ -44,6 +44,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Map<String, String> _drafts = <String, String>{};
   final DraftStore _draftStore = DraftStore();
 
+  /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
+  Set<String> _blocked = <String>{};
+
   /// بحث في قايمة المحادثات — بالاسم أو بآخر رسالة.
   bool _searching = false;
   final TextEditingController _searchQuery = TextEditingController();
@@ -59,6 +62,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     _load();
     unawaited(_loadDrafts());
+    unawaited(_loadBlocked());
     _startTimer();
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
@@ -204,10 +208,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   /// القايمة بعد الفلترة. البحث محلي لأن القايمة كلها في الذاكرة أصلاً.
+  ///
+  /// المحادثات الفردية اللي حاظر طرفها مش بتظهر — الحظر لازم يبان في
+  /// المكان اللي المستخدم بيتوقع يشوفه، مش بس يمنع الإرسال.
   List<ChatSummary> _filtered(List<ChatSummary> chats) {
+    final visible = chats.where((c) {
+      if (c.isGroup || _blocked.isEmpty) return true;
+      for (final id in c.memberIds) {
+        if (id != widget.me.id && _blocked.contains(id)) return false;
+      }
+      return true;
+    }).toList();
+
     final q = _searchQuery.text.trim().toLowerCase();
-    if (!_searching || q.isEmpty) return chats;
-    return chats.where((c) {
+    if (!_searching || q.isEmpty) return visible;
+    return visible.where((c) {
       final title = c.titleFor(widget.me.id).toLowerCase();
       final last = c.lastMessageText.toLowerCase();
       return title.contains(q) || last.contains(q);
@@ -289,6 +304,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (mounted) {
       _load(silent: true);
       unawaited(_loadDrafts());
+      unawaited(_loadBlocked());
+    }
+  }
+
+  Future<void> _loadBlocked() async {
+    try {
+      final ids = await widget.repository.myBlockedIds();
+      if (!mounted) return;
+      setState(() => _blocked = ids.toSet());
+    } catch (_) {
+      // مش حرج
     }
   }
 

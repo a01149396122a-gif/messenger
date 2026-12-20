@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
 import '../../theme/design_tokens.dart';
+import 'forgot_password_sheet.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth});
@@ -273,7 +274,22 @@ class _SignInScreenState extends State<SignInScreen> {
                           )
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 4),
+                  if (!_isSignUp)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                builder: (_) => ForgotPasswordSheet(
+                                  auth: widget.auth,
+                                  initialEmail: _email.text,
+                                ),
+                              ),
+                      child: const Text('نسيت كلمة السر؟'),
+                    ),
+                  const SizedBox(height: 6),
                   TextButton(
                     onPressed: _busy
                         ? null

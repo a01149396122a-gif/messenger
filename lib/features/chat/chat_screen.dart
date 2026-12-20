@@ -107,6 +107,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// أعلى seq شفناه — للعدّاد بس.
   int _maxSeenSeq = 0;
 
+  /// هل أنا حاظر الطرف التاني في محادثة فردية.
+  bool _otherBlocked = false;
+
+  /// اللي أنا حاظرهم — بنستخدمه عشان ما نعرضش "بيكتب" من حد حاظره.
+  final Set<String> _blockedIds = <String>{};
+
   /// الرسايل الطويلة اللي المستخدم فتحها بـ"اقرأ المزيد".
   final Set<String> _expandedMessages = <String>{};
 
@@ -194,6 +200,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _firstUnreadSeq = widget.chat.myLastReadSeq + 1;
     }
     unawaited(_restoreDraft());
+    unawaited(_loadBlocked());
     _boot();
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
@@ -461,7 +468,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   List<String> get _typingNames {
     final cutoff = DateTime.now().subtract(_typingLifetime);
     return _typers.entries
-        .where((e) => e.value.isAfter(cutoff))
+        .where((e) => e.value.isAfter(cutoff) && !_blockedIds.contains(e.key))
         .map((e) {
           final name = widget.chat.nameOf(e.key);
           return name.isEmpty ? 'حد' : name;
@@ -853,12 +860,91 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         case 'wallpaper':
           await _openWallpaperSheet();
           return;
+        case 'block':
+          await _toggleBlock();
+          return;
         case 'clear':
           await _clearChat();
           return;
       }
       await _loadFlags();
       if (mounted) _toast('تم');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  Future<void> _loadBlocked() async {
+    try {
+      final ids = await widget.repository.myBlockedIds();
+      if (!mounted) return;
+      setState(() {
+        _blockedIds
+          ..clear()
+          ..addAll(ids);
+        final other = _otherMemberId;
+        _otherBlocked = other != null && _blockedIds.contains(other);
+      });
+    } catch (_) {
+      // الجدول مش موجود أو النت واقف: الشات شغال عادي
+    }
+  }
+
+  String? get _otherMemberId {
+    if (widget.chat.isGroup) return null;
+    for (final id in widget.chat.memberIds) {
+      if (id != widget.me.id) return id;
+    }
+    return null;
+  }
+
+  Future<void> _toggleBlock() async {
+    final other = _otherMemberId;
+    if (other == null) return;
+    final blocking = !_otherBlocked;
+    final name = widget.chat.nameOf(other);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(blocking ? 'حظر $name؟' : 'إلغاء حظر $name؟'),
+        content: Text(
+          blocking
+              ? 'مش هيقدر يبعتلك رسايل، والمحادثة دي هتختفي من القايمة. تقدر ترجع في أي وقت من الإعدادات.'
+              : 'هتقدر تتكلموا تاني والمحادثة هترجع للقايمة.',
+          style: Tokens.body,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(blocking ? 'احظر' : 'إلغاء الحظر'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      if (blocking) {
+        await widget.repository.blockUser(other);
+        if (!mounted) return;
+        setState(() {
+          _blockedIds.add(other);
+          _otherBlocked = true;
+        });
+        _toast('اتحظر — المحادثة هتختفي من القايمة');
+        Navigator.of(context).maybePop();
+      } else {
+        await widget.repository.unblockUser(other);
+        if (!mounted) return;
+        setState(() {
+          _blockedIds.remove(other);
+          _otherBlocked = false;
+        });
+        _toast('اتفك الحظر');
+      }
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -2686,6 +2772,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 value: 'wallpaper',
                 child: Text('خلفية المحادثة'),
               ),
+              if (!widget.chat.isGroup)
+                PopupMenuItem<String>(
+                  value: 'block',
+                  child: Text(_otherBlocked ? 'إلغاء الحظر' : 'حظر'),
+                ),
               if (widget.chat.isGroup && widget.chat.isAdmin)
                 const PopupMenuItem<String>(
                   value: 'rename',
