@@ -195,7 +195,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               letterSpacing: 0,
             ),
             decoration: InputDecoration(
+              // الخلفية اللونية هي الخلفية: مفيش إطار ولا تعبئة من الثيم.
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              filled: false,
+              fillColor: Colors.transparent,
+              contentPadding: EdgeInsets.zero,
               counterStyle: TextStyle(
                 fontFamily: AppTheme.fontFamily,
                 color: onColor.withValues(alpha: 0.6),
