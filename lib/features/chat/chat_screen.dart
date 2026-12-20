@@ -107,6 +107,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// مسار صورة المجموعة بعد التعديل، أو null لو مفيش.
   String? _photoOverride;
+
+  /// الرسايل المحفوظة (ids) — بنحمّلها مرة وبنحدّثها محليًا.
+  Set<String> _starred = <String>{};
   bool _photoChanged = false;
 
   /// رسايل المحادثة دي المستنية النت.
@@ -128,6 +131,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     NotificationService.instance.setActiveChat(widget.chat.id);
     _boot();
     unawaited(_loadFlags());
+    unawaited(_loadStarred());
     unawaited(_flushOutbox());
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
@@ -426,6 +430,76 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _loadStarred() async {
+    try {
+      final starred = await widget.repository.myStarredMessages();
+      if (!mounted) return;
+      setState(() => _starred = starred.map((m) => m.id).toSet());
+    } catch (_) {
+      // الترحيل لسه ما اتطبقش — النجمة مش هتظهر، والباقي شغال
+    }
+  }
+
+  Future<void> _toggleStar(ChatMessage message) async {
+    final on = _starred.contains(message.id);
+    try {
+      if (on) {
+        await widget.repository.unstarMessage(message.id);
+      } else {
+        await widget.repository.starMessage(message.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        if (on) {
+          _starred.remove(message.id);
+        } else {
+          _starred.add(message.id);
+        }
+      });
+      _toast(on ? 'اتشالت من المحفوظات' : 'اتحفظت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// مسح المحادثة عندي: بنمسح من عندي بس، وبنعلّم آخر رقم كمقروء عشان
+  /// شارة غير المقروء تختفي (الرقم في السيرفر مش بيتغير بالمسح).
+  Future<void> _clearChat() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تمسح المحادثة؟'),
+        content: const Text('الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('امسح'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+
+    try {
+      final seq = _latestSeq > 0 ? _latestSeq : widget.chat.seq;
+      await widget.repository.clearChat(widget.chat.id);
+      if (seq > 0) {
+        try {
+          await widget.repository.markRead(chatId: widget.chat.id, seq: seq);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(_bySeq.clear);
+      _toast('اتمسحت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _loadFlags() async {
     try {
       final flags = await widget.repository.loadChatFlags();
@@ -554,6 +628,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           return;
         case 'photo':
           await _changeGroupPhoto();
+          return;
+        case 'clear':
+          await _clearChat();
           return;
       }
       await _loadFlags();
@@ -871,6 +948,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   Navigator.of(sheetContext).pop();
                   await Clipboard.setData(ClipboardData(text: message.content));
                   _toast('اتنسخ');
+                },
+              ),
+            if (!message.isDeleted)
+              ListTile(
+                leading: Icon(
+                  _starred.contains(message.id) ? Icons.star : Icons.star_border,
+                ),
+                title: Text(
+                  _starred.contains(message.id) ? 'شيلها من المحفوظات' : 'احفظ الرسالة',
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _toggleStar(message);
                 },
               ),
             if (!message.isDeleted && message.content.trim().isNotEmpty)
@@ -2035,6 +2125,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   value: 'leave',
                   child: Text('اخرج من المجموعة'),
                 ),
+              const PopupMenuItem<String>(
+                value: 'clear',
+                child: Text('امسح المحادثة عندي'),
+              ),
             ],
           ),
         ],

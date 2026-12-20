@@ -678,6 +678,37 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> clearChat(String chatId) async {
+    await _db.rpc('clear_chat', params: {'p_chat': chatId});
+  }
+
+  @override
+  Future<void> starMessage(String messageId) async {
+    await _db.rpc('star_message', params: {'p_message': messageId});
+  }
+
+  @override
+  Future<void> unstarMessage(String messageId) async {
+    await _db.rpc('unstar_message', params: {'p_message': messageId});
+  }
+
+  @override
+  Future<List<ChatMessage>> myStarredMessages() async {
+    final rows = await _db.rpc('my_starred_messages');
+    final out = <ChatMessage>[];
+    if (rows is List) {
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final map = Map<String, dynamic>.from(row);
+        // الدالة بترجّع message_id بدل id
+        map['id'] = map['message_id'];
+        out.add(ChatMessage.fromMap(map));
+      }
+    }
+    return out;
+  }
+
+  @override
   Future<void> setChatPhoto({required String chatId, String? path}) async {
     // RLS بتسمح للأدمن والمالك بس بتعديل صف المحادثة.
     await _db.from('chats').update({'photo_url': path}).eq('id', chatId);

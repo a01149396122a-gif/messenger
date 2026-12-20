@@ -14,6 +14,7 @@ import '../../data/contacts_consent.dart';
 import '../../data/outbox.dart';
 import '../../theme/design_tokens.dart';
 import '../chat/chat_photo_avatar.dart';
+import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -662,6 +663,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             tooltip: _searching ? 'اقفل البحث' : 'دوّر',
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: _toggleSearch,
+          ),
+          IconButton(
+            tooltip: 'المحفوظات',
+            icon: const Icon(Icons.star_border),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => StarredScreen(repository: widget.repository),
+                ),
+              );
+            },
           ),
           IconButton(
             tooltip: 'بروفايلك',

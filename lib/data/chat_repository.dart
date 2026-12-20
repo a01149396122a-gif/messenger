@@ -118,6 +118,16 @@ abstract class ChatRepository {
   /// صورة المجموعة: بتحفظ مسار الصورة على المحادثة (أدمن/مالك بس).
   Future<void> setChatPhoto({required String chatId, String? path});
 
+  /// مسح المحادثة عندي أنا بس (الرسايل بتختفي من عندي، ومحدش تاني بيتأثر).
+  Future<void> clearChat(String chatId);
+
+  /// حفظ رسالة في المحفوظات، أو شيلها منها.
+  Future<void> starMessage(String messageId);
+  Future<void> unstarMessage(String messageId);
+
+  /// الرسايل المحفوظة.
+  Future<List<ChatMessage>> myStarredMessages();
+
   /// بحث في نص رسايل محادثة واحدة.
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
