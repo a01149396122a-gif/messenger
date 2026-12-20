@@ -12,6 +12,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -63,6 +64,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   bool _sendingMedia = false;
 
+  /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
+  bool _atBottom = true;
+
   /// أقصى عدد رسائل بنحتفظ بيها في الذاكرة للشات المفتوح.
   static const int _maxHeld = 300;
 
@@ -102,6 +106,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
+    final atBottom = _scroll.position.pixels <= 40;
+    if (atBottom != _atBottom && mounted) setState(() => _atBottom = atBottom);
     // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
     final position = _scroll.position;
     if (position.pixels >= position.maxScrollExtent - 200) {
@@ -806,6 +812,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _sameDay(DateTime a, DateTime b) {
+    final x = a.toLocal();
+    final y = b.toLocal();
+    return x.year == y.year && x.month == y.month && x.day == y.day;
+  }
+
+  Widget _daySeparator(DateTime at) {
+    final local = at.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final diff = today.difference(day).inDays;
+    final String label;
+    if (diff == 0) {
+      label = 'اليوم';
+    } else if (diff == 1) {
+      label = 'أمس';
+    } else {
+      label = '${local.day}/${local.month}/${local.year}';
+    }
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: Tokens.s8),
+      padding: const EdgeInsets.symmetric(horizontal: Tokens.s12, vertical: Tokens.s4),
+      decoration: BoxDecoration(
+        color: Tokens.surface2,
+        borderRadius: BorderRadius.circular(Tokens.rPill),
+        border: Border.all(color: Tokens.borderSubtle),
+      ),
+      child: Text(label, style: Tokens.caption),
+    );
+  }
+
   Widget _bubble(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
@@ -823,12 +861,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             maxWidth: MediaQuery.of(context).size.width * 0.78,
           ),
           decoration: BoxDecoration(
-            color: mine ? AppTheme.bubbleMine : AppTheme.bubbleOther,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(AppTheme.radius),
-              topRight: const Radius.circular(AppTheme.radius),
-              bottomLeft: Radius.circular(mine ? AppTheme.radius : 4),
-              bottomRight: Radius.circular(mine ? 4 : AppTheme.radius),
+            color: mine ? Tokens.accentCyanSurface : Tokens.surface2,
+            border: Border.all(
+              color: mine ? Tokens.accentCyanBorder : Tokens.borderSubtle,
+              width: 1,
+            ),
+            borderRadius: BorderRadiusDirectional.only(
+              topStart: const Radius.circular(Tokens.rBubble),
+              topEnd: const Radius.circular(Tokens.rBubble),
+              bottomStart: Radius.circular(mine ? Tokens.rBubble : Tokens.rBubbleTail),
+              bottomEnd: Radius.circular(mine ? Tokens.rBubbleTail : Tokens.rBubble),
             ),
           ),
           child: Column(
@@ -917,14 +959,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               color: AppTheme.seed,
             ),
             Expanded(
-              child: TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.newline,
-                decoration: const InputDecoration(
-                  hintText: 'اكتب رسالة...',
-                  fillColor: Colors.white,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Tokens.surface2,
+                  borderRadius: BorderRadius.circular(Tokens.rComposer),
+                  border: Border.all(color: Tokens.borderSubtle),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+                child: TextField(
+                  controller: _input,
+                  minLines: 1,
+                  maxLines: 4,
+                  textInputAction: TextInputAction.newline,
+                  style: Tokens.body,
+                  decoration: InputDecoration(
+                    hintText: 'اكتب رسالة...',
+                    hintStyle: Tokens.body.copyWith(color: Tokens.textSecondary),
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: Tokens.s12),
+                  ),
                 ),
               ),
             ),
@@ -961,6 +1018,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final title = widget.chat.titleFor(widget.me.id);
 
     return Scaffold(
+      floatingActionButton: _atBottom
+          ? null
+          : FloatingActionButton.small(
+              onPressed: () {
+                if (_scroll.hasClients) {
+                  _scroll.animateTo(
+                    0,
+                    duration: Tokens.medium,
+                    curve: Curves.easeOut,
+                  );
+                }
+              },
+              backgroundColor: Tokens.surface3,
+              foregroundColor: Tokens.accentCyan,
+              child: const Icon(Icons.arrow_downward_rounded, size: 20),
+            ),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1010,9 +1083,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 : ListView.builder(
                     controller: _scroll,
                     reverse: true,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(vertical: Tokens.s10),
                     itemCount: reversed.length,
-                    itemBuilder: (_, index) => _bubble(reversed[index]),
+                    itemBuilder: (_, index) {
+                      final message = reversed[index];
+                      final older =
+                          index + 1 < reversed.length ? reversed[index + 1] : null;
+                      final showDay = older == null ||
+                          !_sameDay(older.createdAt, message.createdAt);
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (showDay) _daySeparator(message.createdAt),
+                          _bubble(message),
+                        ],
+                      );
+                    },
                   ),
           ),
           if (_replyingTo != null) _replyBar(),
