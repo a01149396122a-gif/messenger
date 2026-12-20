@@ -122,7 +122,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           TextField(
             controller: _confirm,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(hintText: DeleteAccountScreen.confirmWord),
+            decoration: const InputDecoration(
+              labelText: 'كلمة التأكيد',
+              hintText: DeleteAccountScreen.confirmWord,
+            ),
           ),
           if (_error != null) ...<Widget>[
             SizedBox(height: context.tokens.spacing.md),

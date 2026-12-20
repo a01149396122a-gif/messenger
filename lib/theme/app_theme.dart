@@ -762,20 +762,27 @@ abstract final class AppTheme {
         filled: true,
         fillColor: tokens.surfaceSubtle,
         isDense: true,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: spacing.lg,
-          vertical: spacing.md,
+        // حشوة علوية أكبر من السفلية عشان الـ label العائم يقعد جوه الحقل
+        // بدل ما يتقصّ على حرفه (كان بيبان نصه برّه الحقل عند الكتابة).
+        contentPadding: EdgeInsets.only(
+          top: spacing.xl,
+          bottom: spacing.md,
+          left: spacing.lg,
+          right: spacing.lg,
         ),
+        floatingLabelBehavior: FloatingLabelBehavior.auto,
         hintStyle: textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
         labelStyle: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
         errorStyle: textTheme.bodySmall?.copyWith(color: scheme.error),
+        // حد شعري خفيف في الحالة العادية: الـ label العائم بيقعد على الحد،
+        // فلو الحد مش موجود الـ label بيبان عايم في نص الصفحة.
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: tokens.border, width: 0.75),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: tokens.border, width: 0.75),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
