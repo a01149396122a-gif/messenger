@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// حالة واحدة (ستوري ٢٤ ساعة).
 ///
 /// النوعين اللي التطبيق بينشرهم:
@@ -223,24 +225,28 @@ String statusAgeLabel(DateTime createdAt, DateTime now) {
 ///
 /// نفس الاسم بيدي نفس اللون في كل جهاز وكل مرة، عشان الناس تتعرف من اللون.
 const List<int> statusAvatarPalette = <int>[
-  0xFF1F6F5C,
-  0xFF2E5AAC,
-  0xFF6B3FA0,
-  0xFF9C3B5A,
-  0xFF8A5A1E,
-  0xFF2C6E8F,
-  0xFF4A6B2A,
-  0xFF7A3E2E,
+  0xFF2E5AAC, // أزرق
+  0xFF1F7A5C, // أخضر مزرق
+  0xFF6B3FA0, // بنفسجي
+  0xFF9C3B5A, // عنابي
+  0xFFB4651E, // برتقالي غامق
+  0xFF2C6E8F, // أزرق بحري
+  0xFF4A6B2A, // زيتي
+  0xFF3F4C6B, // رمادي مزرق
 ];
 
 /// لون صورة [seed] (الاسم أو الـ id) كقيمة ARGB.
 int statusAvatarColorValue(String seed) {
   final key = seed.trim().isEmpty ? '?' : seed.trim();
-  // FNV-1a: توزيع أحسن من الضرب البسيط، فناس مختلفين بياخدوا ألوان مختلفة.
+  // FNV-1a على بايتات الاسم كامل (مش أول حرف)، وبعدها خطوة خلط (murmur finalizer)
+  // عشان أسماء قريبة ما تطلعش على نفس اللون.
   var hash = 0x811c9dc5;
-  for (final unit in key.codeUnits) {
-    hash ^= unit;
+  for (final byte in utf8.encode(key)) {
+    hash ^= byte;
     hash = (hash * 0x01000193) & 0x7fffffff;
   }
+  hash ^= hash >> 16;
+  hash = (hash * 0x85ebca6b) & 0x7fffffff;
+  hash ^= hash >> 13;
   return statusAvatarPalette[hash % statusAvatarPalette.length];
 }
