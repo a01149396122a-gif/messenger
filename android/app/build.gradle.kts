@@ -13,6 +13,19 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// ── مفاتيح الحجم ──────────────────────────────────────────────────────────
+// بتتحكم من الـCI بمتغيرات بيئة (أو -P) عشان نقيس كل خطوة على نفس الكوميت.
+// الافتراضي هو الإعداد اللي بيطلع للمستخدم، فالـCI بيقيس البدائل بإطفائه.
+fun sizeFlag(name: String, default: Boolean): Boolean =
+    (System.getenv(name) ?: project.findProperty(name)?.toString())?.toBoolean() ?: default
+
+// R8 كامل + تقليص الموارد. مقفول افتراضيًا لحد ما نثبت إنه مش بيكسر حاجة.
+val enableR8 = sizeFlag("MESSENGER_ENABLE_R8", false)
+// x86_64 بيخص المحاكيات بس؛ الافتراضي إنه برّه النسخة المشحونة.
+val includeX86 = sizeFlag("MESSENGER_INCLUDE_X86", false)
+// ضغط المكتبات الأصلية بيصغّر الملف المحمّل بس بيكبّر المساحة بعد التنصيب.
+val compressNatives = sizeFlag("MESSENGER_COMPRESS_NATIVES", false)
+
 android {
     namespace = "com.abdullah.messenger"
     // flutter_local_notifications 23 بيطلب compileSdk 37 على الأقل
@@ -44,7 +57,11 @@ android {
         // --target-platform بتاع flutter مش بيأثر عليها. من غير السطر ده
         // الـ APK بيشيل x86_64 كمان ويطلع أكبر بحوالي 16 ميجا من غير فايدة.
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += if (includeX86) {
+                listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            } else {
+                listOf("armeabi-v7a", "arm64-v8a")
+            }
         }
     }
 
@@ -53,7 +70,8 @@ android {
     // جوه الـ APK. الاستبعاد الصريح ده هو اللي بيشيلها فعلاً.
     packaging {
         jniLibs {
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            if (!includeX86) excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            useLegacyPackaging = compressNatives
         }
     }
 
@@ -79,8 +97,12 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = enableR8
+            isShrinkResources = enableR8
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

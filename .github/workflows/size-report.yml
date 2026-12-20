@@ -1,0 +1,180 @@
+name: Size report
+
+# بيقيس حجم الـAPK لكل خطوة تصغير على نفس الكوميت بالظبط،
+# عشان الجدول قبل/بعد يكون مقارنة عادلة مش تقديرات.
+# تشغيل يدوي بس: Actions → Size report → Run workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # بوابة الجودة: التحليل والاختبارات لازم يعدّوا قبل أي قياس.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Ensure Android SDK 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
+          fi
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: v0-baseline
+            label: 'المنشور حاليًا: بدون R8 وبدون obfuscate (arm+arm64)'
+            r8: 'false'
+            x86: 'false'
+            legacy: 'false'
+            obf: 'false'
+            target: 'android-arm,android-arm64'
+          - id: v1-obf
+            label: 'obfuscate + split-debug-info فقط (arm+arm64)'
+            r8: 'false'
+            x86: 'false'
+            legacy: 'false'
+            obf: 'true'
+            target: 'android-arm,android-arm64'
+          - id: v2-r8
+            label: 'obfuscate + R8 full + shrinkResources (arm+arm64)'
+            r8: 'true'
+            x86: 'false'
+            legacy: 'false'
+            obf: 'true'
+            target: 'android-arm,android-arm64'
+          - id: v3-r8-x86
+            label: 'نفس v2 + x86_64 (زي طلب صاحب المشروع حرفيًا)'
+            r8: 'true'
+            x86: 'true'
+            legacy: 'false'
+            obf: 'true'
+            target: 'android-arm,android-arm64,android-x64'
+          - id: v4-r8-zipnatives
+            label: 'نفس v2 + ضغط المكتبات الأصلية (ملف أصغر، مساحة أكبر بعد التنصيب)'
+            r8: 'true'
+            x86: 'false'
+            legacy: 'true'
+            obf: 'true'
+            target: 'android-arm,android-arm64'
+    env:
+      MESSENGER_ENABLE_R8: ${{ matrix.r8 }}
+      MESSENGER_INCLUDE_X86: ${{ matrix.x86 }}
+      MESSENGER_COMPRESS_NATIVES: ${{ matrix.legacy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          else
+            echo "No keystore secret - building debug-signed release"
+          fi
+
+      - name: Write key.properties
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$STORE_PASSWORD" ]; then
+            cat > android/key.properties <<EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}
+          keyAlias=${KEY_ALIAS:-upload}
+          storeFile=upload-keystore.jks
+          EOF
+          fi
+
+      - name: Ensure Android SDK 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
+          fi
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build
+        run: |
+          ARGS="--release --target-platform ${{ matrix.target }}"
+          if [ "${{ matrix.obf }}" = "true" ]; then
+            ARGS="$ARGS --obfuscate --split-debug-info=build/symbols"
+          fi
+          echo "flutter build apk $ARGS"
+          flutter build apk $ARGS
+          ls -l build/app/outputs/flutter-apk/
+
+      - name: Measure
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, zipfile, pathlib
+          out = {"id": os.environ["VARIANT_ID"], "label": os.environ["VARIANT_LABEL"], "apks": []}
+          for f in sorted(pathlib.Path("build/app/outputs/flutter-apk").glob("*.apk")):
+              z = zipfile.ZipFile(f)
+              libs = sorted({n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.count("/") == 2})
+              dex = sum(i.file_size for i in z.infolist() if i.filename.startswith("classes") and i.filename.endswith(".dex"))
+              native = sum(i.file_size for i in z.infolist() if i.filename.startswith("lib/") and i.filename.endswith(".so"))
+              assets = sum(i.file_size for i in z.infolist() if i.filename.startswith("assets/"))
+              out["apks"].append({
+                  "file": f.name,
+                  "bytes": f.stat().st_size,
+                  "mb": round(f.stat().st_size / 1048576, 2),
+                  "abis": libs,
+                  "dex_mb": round(dex / 1048576, 2),
+                  "native_mb": round(native / 1048576, 2),
+                  "assets_mb": round(assets / 1048576, 2),
+              })
+          pathlib.Path("size.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+          print(json.dumps(out, ensure_ascii=False, indent=1))
+          PYEOF
+        env:
+          VARIANT_ID: ${{ matrix.id }}
+          VARIANT_LABEL: ${{ matrix.label }}
+
+      - name: Upload APK + measurement
+        uses: actions/upload-artifact@v4
+        with:
+          name: size-${{ matrix.id }}
+          path: |
+            size.json
+            build/app/outputs/flutter-apk/*.apk
+            build/symbols
+          retention-days: 14
+          if-no-files-found: warn
