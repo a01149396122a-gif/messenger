@@ -1,5 +1,236 @@
 package com.abdullah.messenger
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private var pendingResult: MethodChannel.Result? = null
+    private var pendingPermission: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        createNotificationChannel()
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+            .setMethodCallHandler { call, result -> handleCall(call, result) }
+    }
+
+    // قناة الأذونات: الحالة، الطلب، وفتح إعدادات النظام.
+    //
+    // ليه native؟ لأن «مرفوض نهائيًا» في أندرويد معناها
+    // shouldShowRequestPermissionRationale = false، وده مش متاح من
+    // Dart من غير بلجن. وفتح إعدادات التطبيق محتاج Intent كمان.
+    private fun handleCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "status" -> result.success(statusOf(call.argument<String>("permission")))
+            "request" -> requestPermission(call.argument<String>("permission"), result)
+            "openAppSettings" -> {
+                openAppSettings()
+                result.success(true)
+            }
+            "openNotificationSettings" -> {
+                openNotificationSettings()
+                result.success(true)
+            }
+            "openAutostart" -> result.success(openAutostart())
+            "deviceInfo" -> result.success(deviceInfo())
+            else -> result.notImplemented()
+        }
+    }
+
+    // null معناها: الإذن ده مش محتاج طلب على النسخة دي من أندرويد.
+    private fun requiredPermission(name: String?): String? {
+        return when (name) {
+            "microphone" -> Manifest.permission.RECORD_AUDIO
+            // أندرويد 13+ بيستخدم منتقي صور النظام اللي مش محتاج إذن.
+            "photos" ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    null
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
+            "notifications" ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Manifest.permission.POST_NOTIFICATIONS
+                } else {
+                    null
+                }
+            else -> null
+        }
+    }
+
+    private fun statusOf(name: String?): String {
+        val permission = requiredPermission(name) ?: return GRANTED
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            return GRANTED
+        }
+        // لو النظام مش هيعرض حوار تاني، يبقى مقفول نهائيًا (أو لسه ما اتسألناش،
+        // والجانب الـ Dart بيفرّق بين الحالتين بعدد مرات السؤال).
+        return if (shouldShowRequestPermissionRationale(permission)) DENIED else PERMANENTLY_DENIED
+    }
+
+    private fun requestPermission(name: String?, result: MethodChannel.Result) {
+        val permission = requiredPermission(name)
+        if (permission == null) {
+            result.success(GRANTED)
+            return
+        }
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            result.success(GRANTED)
+            return
+        }
+        // طلب واحد في نفس الوقت: الثاني بيفشل بهدوء بدل ما يعلّق.
+        if (pendingResult != null) {
+            result.error("busy", "another permission request is in progress", null)
+            return
+        }
+        pendingResult = result
+        pendingPermission = name
+        requestPermissions(arrayOf(permission), REQUEST_CODE)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CODE) return
+        val result = pendingResult ?: return
+        val name = pendingPermission
+        pendingResult = null
+        pendingPermission = null
+        val granted =
+            grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        result.success(if (granted) GRANTED else statusOf(name))
+    }
+
+    private fun openAppSettings() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName"),
+            )
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            // مفيش حاجة تانية نعملها لو النظام رفض
+        }
+    }
+
+    private fun openNotificationSettings() {
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            } else {
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName"),
+                )
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            openAppSettings()
+        }
+    }
+
+    // شاشة التشغيل التلقائي مش موحّدة في أندرويد: كل شركة ليها شاشتها.
+    // بنجرّب المعروفة، ولو مفيش، بنفتح إعدادات التطبيق.
+    private fun openAutostart(): Boolean {
+        val candidates = listOf(
+            ComponentName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            ),
+            ComponentName(
+                "com.huawei.systemmanager",
+                "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            ),
+            ComponentName(
+                "com.coloros.safecenter",
+                "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            ),
+            ComponentName(
+                "com.oppo.safe",
+                "com.oppo.safe.permission.startup.StartupAppListActivity",
+            ),
+            ComponentName(
+                "com.vivo.permissionmanager",
+                "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            ),
+            ComponentName(
+                "com.samsung.android.lool",
+                "com.samsung.android.sm.ui.battery.BatteryActivity",
+            ),
+        )
+        for (component in candidates) {
+            try {
+                val intent = Intent().apply {
+                    setComponent(component)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // الشاشة دي مش موجودة على الجهاز ده — بنجرّب اللي بعدها
+            }
+        }
+        openAppSettings()
+        return false
+    }
+
+    private fun deviceInfo(): Map<String, Any> {
+        return mapOf(
+            "manufacturer" to (Build.MANUFACTURER ?: ""),
+            "brand" to (Build.BRAND ?: ""),
+            "model" to (Build.MODEL ?: ""),
+            "sdk" to Build.VERSION.SDK_INT,
+        )
+    }
+
+    // قناة الإشعارات لازم تكون موجودة قبل أي إشعار ييجي، وإلا أندرويد
+    // بيرمي الإشعار في قناة عامة من غير صوت ولا بانر.
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "messages_channel",
+                "الرسائل",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "إشعارات الرسايل الجديدة"
+            }
+            getSystemService(NotificationManager::class.java)
+                ?.createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "messenger/permissions"
+        private const val REQUEST_CODE = 4310
+        private const val GRANTED = "granted"
+        private const val DENIED = "denied"
+        private const val PERMANENTLY_DENIED = "permanentlyDenied"
+    }
+}
+package com.abdullah.messenger
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
