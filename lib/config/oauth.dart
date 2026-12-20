@@ -9,16 +9,23 @@
 const String kGoogleWebClientId = String.fromEnvironment(
   'GOOGLE_WEB_CLIENT_ID',
   defaultValue:
-      '918966966425-mc2m6ellvadbh34d97638kv08ui3eaqq.apps.googleusercontent.com',
+      '918866966425-mc2m6ellvadbh34d97638kv08ui3eaqq.apps.googleusercontent.com',
 );
 
 /// الـ Android client متسجل على الباكدج والبصمة دي (من مشروع messenger-a51de):
 ///   package: com.abdullah.messenger
 ///   SHA-1:   0D:B7:CE:53:12:7B:6F:77:94:AD:2D:31:07:D2:2F:D6:6E:03:41:65
-///   client:  918966966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com
+///   client:  918866966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com
 /// مش محتاجينه في الكود — جوجل بتطابقه بنفسها — بس بنسيبه موثّق.
 const String kGoogleAndroidClientId =
-    '918966966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com';
+    '918866966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com';
+
+/// عنوان الرجوع بعد الدخول بجوجل على الويب.
+///
+/// لازم يكون مسجّل في Supabase (Authentication → URL Configuration →
+/// Redirect URLs) وفي Google Cloud (Authorized JavaScript origins).
+const String kGoogleWebRedirectUrl =
+    'https://a01149396122a-gif.github.io/messenger-web/';
 
 /// هل الإعداد خلص؟ طول ما الـ id فاضي، زرار جوجل بيقول للمستخدم إن
 /// الدخول بجوجل لسه مش متظبط بدل ما يبقى زرار ميّت.

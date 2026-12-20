@@ -51,7 +51,7 @@ class _SignInScreenState extends State<SignInScreen> {
         return;
       }
     } catch (e) {
-      if (mounted) setState(() => _error = AuthService.arabicError(e));
+      if (mounted) setState(() => _error = AuthService.googleError(e));
     } finally {
       if (mounted) setState(() => _googleBusy = false);
     }
