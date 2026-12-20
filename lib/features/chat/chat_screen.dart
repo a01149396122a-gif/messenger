@@ -146,6 +146,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _draftTimer;
   String _lastSavedDraft = '';
 
+  /// حفظ الكاش على القرص مجمّع.
+  ///
+  /// قبل كده كل دفعة رسايل كانت بتكتب لحد 300 رسالة في SharedPreferences،
+  /// والبلجن بيعيد كتابة ملف الإعدادات كله كل مرة. في محادثة نشطة ده كان
+  /// كتابة كاملة مع كل رسالة واصلة.
+  Timer? _cacheSaveTimer;
+  static const Duration _cacheSaveDebounce = Duration(seconds: 2);
+
   /// لينكات موقّعة للمرفقات — المفتاح هو id الرسالة مش المسار.
   ///
   /// اللينك الموقّع بيموت بعد ساعة. لو خزّناه بالمفتاح الغلط، الصورة
@@ -298,9 +306,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// الحفظ بيتم بعد ثانيتين من آخر تغيير، أو فورًا لما الشات يتقفل
+  /// أو التطبيق يروح للخلفية.
+  void _scheduleCacheSave() {
+    _cacheSaveTimer?.cancel();
+    _cacheSaveTimer = Timer(_cacheSaveDebounce, () {
+      _cacheSaveTimer = null;
+      unawaited(_store.save(widget.chat.id, _visible()));
+    });
+  }
+
+  Future<void> _flushCacheSave() async {
+    final timer = _cacheSaveTimer;
+    if (timer == null) return;
+    timer.cancel();
+    _cacheSaveTimer = null;
+    await _store.save(widget.chat.id, _visible());
+  }
+
   @override
   void dispose() {
     _draftTimer?.cancel();
+    unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
     final draft = _input.text;
     if (draft.trim() != _lastSavedDraft.trim()) {
@@ -359,6 +386,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_syncAfterResume());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       unawaited(_flushRead());
+      unawaited(_flushCacheSave());
       _stopListening();
     }
   }
@@ -455,7 +483,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _trimHeld();
           _error = null;
         });
-        unawaited(_store.save(widget.chat.id, _visible()));
+        _scheduleCacheSave();
         _loadReactionsSoon();
         // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
         // تاريخ المحادثة من revision = 0 (باندويدث مجاني بيتحرق).
