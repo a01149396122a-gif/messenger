@@ -62,3 +62,27 @@ class PushPayload {
     return null;
   }
 }
+
+/// محادثة الإشعار اللي المفروض تتفتح.
+///
+/// السيرفر المفروض يبعت `conversation_id`، لكن لو نسخة قديمة أو مسار تاني
+/// بعت `message_id` بس، لازم الدوس على الإشعار يفتح المحادثة برضه — فبنسأل
+/// الداتابيز عن الرسالة نفسها (RLS بتتأكد إن المستخدم عضو في المحادثة).
+Future<String?> resolveConversationId({
+  String? conversationId,
+  String? messageId,
+  Future<String?> Function(String messageId)? lookupByMessage,
+}) async {
+  final direct = conversationId?.trim();
+  if (direct != null && direct.isNotEmpty) return direct;
+  final message = messageId?.trim();
+  if (message == null || message.isEmpty) return null;
+  if (lookupByMessage == null) return null;
+  try {
+    final found = await lookupByMessage(message);
+    final trimmed = found?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  } catch (_) {
+    return null;
+  }
+}
