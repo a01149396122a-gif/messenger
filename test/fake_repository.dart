@@ -5,6 +5,8 @@ import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/data/models/privacy_settings.dart';
+import 'package:messenger/data/models/profile_card.dart';
 
 /// ريبو في الذاكرة للاختبارات: بيسجّل كل نداء، وبيرجّع بيانات ثابتة
 /// من غير أي شبكة. الهدف إن الاختبار يشغّل الشاشات الحقيقية، مش نسخة
@@ -505,6 +507,63 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> updateDisplayName(String uid, String displayName) async {
     calls.add('updateDisplayName:$displayName');
+    savedDisplayName = displayName;
+  }
+
+  // ---------- الخصوصية والإعدادات ----------
+
+  /// الإعدادات المحفوظة "على السيرفر" في الاختبار.
+  PrivacySettings privacy = PrivacySettings.defaults;
+
+  /// النبذة والصور: زي profile_photos.
+  final privacyContacts = <AppUser>[];
+  String? savedDisplayName;
+  final Map<String, String?> abouts = <String, String?>{};
+
+  @override
+  Future<PrivacySettings> loadPrivacySettings() async {
+    calls.add('loadPrivacySettings');
+    return privacy;
+  }
+
+  @override
+  Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only}) async {
+    calls.add('savePrivacySettings');
+    final values = settings.toMap();
+    if (only != null) values.removeWhere((key, _) => !only.contains(key));
+    privacy = PrivacySettings.fromMap({...privacy.toMap(), ...values});
+  }
+
+  @override
+  Future<void> setMyAbout(String? about) async {
+    calls.add('setMyAbout:${about ?? ''}');
+    abouts[me.id] = (about == null || about.trim().isEmpty) ? null : about.trim();
+  }
+
+  @override
+  Future<ProfileCard?> profileCard(String uid) async {
+    calls.add('profileCard:$uid');
+    return ProfileCard(
+      id: uid,
+      username: uid == me.id ? me.username : 'friend',
+      displayName: uid == me.id ? (savedDisplayName ?? me.displayName) : 'صاحب',
+      about: abouts[uid],
+    );
+  }
+
+  @override
+  Future<List<AppUser>> loadPrivacyContacts() async => List.of(privacyContacts);
+
+  @override
+  Future<void> addPrivacyContact(String username) async {
+    calls.add('addPrivacyContact:$username');
+    privacyContacts.add(AppUser(id: username, username: username, displayName: 'سارة'));
+  }
+
+  @override
+  Future<void> removePrivacyContact(String uid) async {
+    calls.add('removePrivacyContact:$uid');
+    privacyContacts.removeWhere((contact) => contact.id == uid);
   }
 
   @override

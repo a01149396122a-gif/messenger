@@ -10,6 +10,7 @@ import 'media_storage.dart';
 
 import 'local_message_store.dart';
 import 'sticker_import.dart';
+import 'app_settings.dart';
 
 /// كاش الميديا على القرص: صور، صور مجموعات، فويس، وملفات.
 ///
@@ -187,6 +188,12 @@ class MediaCache {
           continue;
         }
         await tmp.rename(file.path);
+        // عدّاد استهلاك الشبكة اللي بيتعرض في الإعدادات
+        try {
+          unawaited(AppSettings.instance.addNetworkBytes(await file.length()));
+        } catch (_) {
+          // العدّاد مش حرج
+        }
         unawaited(_evictIfNeeded());
         return file;
       } catch (_) {
@@ -259,6 +266,7 @@ class MediaCache {
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(file.path);
+      unawaited(AppSettings.instance.addNetworkBytes(bytes.length));
       unawaited(_evictIfNeeded());
       return file;
     } catch (_) {

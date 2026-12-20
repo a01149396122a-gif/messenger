@@ -1,0 +1,159 @@
+/// إعدادات الخصوصية — نفس أسماء القيم اللي في قاعدة البيانات
+/// (`privacy_settings`)، عشان اللي في الواجهة واللي على السيرفر ما يختلفوش.
+library;
+
+/// مين يشوف الحاجة: الكل / أصحابي / محدش.
+enum PrivacyScope { everyone, contacts, nobody }
+
+/// القيمة اللي بتتخزن في العمود.
+String privacyScopeToDb(PrivacyScope scope) => scope.name;
+
+PrivacyScope privacyScopeFromDb(Object? raw) {
+  switch (raw) {
+    case 'contacts':
+      return PrivacyScope.contacts;
+    case 'nobody':
+      return PrivacyScope.nobody;
+    case 'everyone':
+    default:
+      return PrivacyScope.everyone;
+  }
+}
+
+String privacyScopeLabel(PrivacyScope scope) {
+  switch (scope) {
+    case PrivacyScope.everyone:
+      return 'الكل';
+    case PrivacyScope.contacts:
+      return 'أصحابي';
+    case PrivacyScope.nobody:
+      return 'محدش';
+  }
+}
+
+/// الشبكات اللي التحميل التلقائي للميديا بيشتغل عليها.
+enum MediaNetwork { wifi, mobile, roaming }
+
+String mediaNetworkLabel(MediaNetwork network) {
+  switch (network) {
+    case MediaNetwork.wifi:
+      return 'واي فاي';
+    case MediaNetwork.mobile:
+      return 'بيانات الموبايل';
+    case MediaNetwork.roaming:
+      return 'تجوال';
+  }
+}
+
+MediaNetwork? mediaNetworkFromDb(String raw) {
+  for (final network in MediaNetwork.values) {
+    if (network.name == raw) return network;
+  }
+  return null;
+}
+
+/// صف `privacy_settings` بتاع المستخدم.
+class PrivacySettings {
+  const PrivacySettings({
+    this.lastSeen = PrivacyScope.everyone,
+    this.profilePhoto = PrivacyScope.everyone,
+    this.about = PrivacyScope.everyone,
+    this.status = PrivacyScope.everyone,
+    this.readReceipts = true,
+    this.mediaAutoDownload = const <MediaNetwork>{...MediaNetwork.values},
+  });
+
+  /// Keep the existing download behavior until the user changes it.
+  static const PrivacySettings defaults = PrivacySettings();
+
+  final PrivacyScope lastSeen;
+  final PrivacyScope profilePhoto;
+  final PrivacyScope about;
+  final PrivacyScope status;
+
+  /// false = علامة "تمت القراءة" مش بتتبعت للطرف التاني.
+  final bool readReceipts;
+
+  /// الشبكات اللي الميديا بتتنزّل عليها لوحدها.
+  final Set<MediaNetwork> mediaAutoDownload;
+
+  factory PrivacySettings.fromMap(Map<String, dynamic> map) {
+    final rawNetworks = map['media_auto_download'];
+    final networks = <MediaNetwork>{};
+    if (rawNetworks is List) {
+      for (final item in rawNetworks) {
+        final network = mediaNetworkFromDb('$item');
+        if (network != null) networks.add(network);
+      }
+    }
+    return PrivacySettings(
+      lastSeen: privacyScopeFromDb(map['last_seen']),
+      profilePhoto: privacyScopeFromDb(map['profile_photo']),
+      about: privacyScopeFromDb(map['about']),
+      status: privacyScopeFromDb(map['status']),
+      readReceipts: (map['read_receipts'] as bool?) ?? true,
+      mediaAutoDownload: rawNetworks == null
+          ? const <MediaNetwork>{...MediaNetwork.values}
+          : networks,
+    );
+  }
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+        'last_seen': privacyScopeToDb(lastSeen),
+        'profile_photo': privacyScopeToDb(profilePhoto),
+        'about': privacyScopeToDb(about),
+        'status': privacyScopeToDb(status),
+        'read_receipts': readReceipts,
+        'media_auto_download':
+            mediaAutoDownload.map((network) => network.name).toList()..sort(),
+      };
+
+  PrivacySettings copyWith({
+    PrivacyScope? lastSeen,
+    PrivacyScope? profilePhoto,
+    PrivacyScope? about,
+    PrivacyScope? status,
+    bool? readReceipts,
+    Set<MediaNetwork>? mediaAutoDownload,
+  }) =>
+      PrivacySettings(
+        lastSeen: lastSeen ?? this.lastSeen,
+        profilePhoto: profilePhoto ?? this.profilePhoto,
+        about: about ?? this.about,
+        status: status ?? this.status,
+        readReceipts: readReceipts ?? this.readReceipts,
+        mediaAutoDownload: mediaAutoDownload ?? this.mediaAutoDownload,
+      );
+
+  /// وصف مختصر للتحميل التلقائي: "واي فاي" / "واي فاي وبيانات الموبايل" / "مقفول".
+  String get autoDownloadLabel {
+    if (mediaAutoDownload.isEmpty) return 'مقفول';
+    final ordered = <MediaNetwork>[
+      for (final network in MediaNetwork.values)
+        if (mediaAutoDownload.contains(network)) network,
+    ];
+    return ordered.map(mediaNetworkLabel).join(' و');
+  }
+
+  bool get hasAutoDownload => mediaAutoDownload.isNotEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PrivacySettings &&
+      other.lastSeen == lastSeen &&
+      other.profilePhoto == profilePhoto &&
+      other.about == about &&
+      other.status == status &&
+      other.readReceipts == readReceipts &&
+      other.autoDownloadLabel == autoDownloadLabel;
+
+  @override
+  int get hashCode => Object.hash(
+        lastSeen,
+        profilePhoto,
+        about,
+        status,
+        readReceipts,
+        autoDownloadLabel,
+      );
+}

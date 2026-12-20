@@ -1,0 +1,226 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../data/models/privacy_settings.dart';
+import '../../theme/app_theme.dart';
+import '../profile/blocked_users_screen.dart';
+import 'settings_widgets.dart';
+import 'privacy_contacts_screen.dart';
+
+/// الخصوصية لوحدها: كل بند بيتحفظ على السيرفر لحظة ما تغيّره.
+///
+/// ليه على السيرفر؟ لأن الواجهة لوحدها مش خصوصية: أي حد عنده توكن الحساب
+/// بيقدر يقرا الداتابيز على طول. عشان كده القرار محفوظ في `privacy_settings`
+/// وبيتفرض في `can_see()` / `profile_card()` / سياسات التخزين.
+class PrivacySettingsScreen extends StatefulWidget {
+  const PrivacySettingsScreen({super.key, required this.repository});
+
+  final ChatRepository repository;
+
+  @override
+  State<PrivacySettingsScreen> createState() => _PrivacySettingsScreenState();
+}
+
+class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
+  PrivacySettings _privacy = PrivacySettings.defaults;
+  bool _loading = true;
+  bool _loadFailed = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final settings = await widget.repository.loadPrivacySettings();
+      if (!mounted) return;
+      setState(() {
+        _privacy = settings;
+        _loading = false;
+        _loadFailed = false;
+      });
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+    }
+  }
+
+  Future<void> _save(PrivacySettings next, String field) async {
+    if (!mounted || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.repository.savePrivacySettings(next, only: {field});
+      if (mounted) setState(() => _privacy = next);
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(error))),
+        );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _pick({
+    required String field,
+    required String title,
+    required String subtitle,
+    required PrivacyScope current,
+    required PrivacySettings Function(PrivacyScope) apply,
+  }) {
+    if (_saving) return Future<void>.value();
+    return showScopeSheet(
+      context: context,
+      title: title,
+      subtitle: subtitle,
+      current: current,
+      options: PrivacyScope.values,
+      labelOf: (option) => privacyScopeLabel(option as PrivacyScope),
+      descriptionOf: (option) {
+        switch (option as PrivacyScope) {
+          case PrivacyScope.everyone:
+            return 'أي حد في التطبيق';
+          case PrivacyScope.contacts:
+            return 'الناس اللي ضفتهم لقائمة جهات الاتصال';
+          case PrivacyScope.nobody:
+            return 'انت بس';
+        }
+      },
+      onPicked: (option) => _save(apply(option as PrivacyScope), field),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('الخصوصية')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+              ? Center(
+                  child: OutlinedButton(
+                      onPressed: _load,
+                      child: const Text('الخصوصية محمّلتش. جرّب تاني')))
+              : ListView(
+                  padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+                  children: <Widget>[
+                    const SettingsSectionLabel('مين يشوف إيه'),
+                    SettingsCard(
+                      children: <Widget>[
+                        SettingsTile(
+                          icon: Icons.schedule,
+                          title: 'آخر ظهور',
+                          value: privacyScopeLabel(_privacy.lastSeen),
+                          onTap: () => _pick(
+                            field: 'last_seen',
+                            title: 'مين يشوف آخر ظهورك؟',
+                            subtitle: 'آخر وقت فتحت فيه التطبيق.',
+                            current: _privacy.lastSeen,
+                            apply: (scope) =>
+                                _privacy.copyWith(lastSeen: scope),
+                          ),
+                        ),
+                        SettingsTile(
+                          icon: Icons.account_circle_outlined,
+                          title: 'الصورة الشخصية',
+                          value: privacyScopeLabel(_privacy.profilePhoto),
+                          onTap: () => _pick(
+                            field: 'profile_photo',
+                            title: 'مين يشوف صورتك؟',
+                            subtitle: 'الحجب بيحصل على السيرفر، مش في الواجهة.',
+                            current: _privacy.profilePhoto,
+                            apply: (scope) =>
+                                _privacy.copyWith(profilePhoto: scope),
+                          ),
+                        ),
+                        SettingsTile(
+                          icon: Icons.info_outline,
+                          title: 'النبذة',
+                          value: privacyScopeLabel(_privacy.about),
+                          onTap: () => _pick(
+                            field: 'about',
+                            title: 'مين يشوف نبذتك؟',
+                            subtitle: 'النبذة اللي تحت اسمك.',
+                            current: _privacy.about,
+                            apply: (scope) => _privacy.copyWith(about: scope),
+                          ),
+                        ),
+                        SettingsTile(
+                          icon: Icons.circle_outlined,
+                          title: 'الحالة',
+                          value: privacyScopeLabel(_privacy.status),
+                          onTap: () => _pick(
+                            field: 'status',
+                            title: 'مين يشوف حالتك؟',
+                            subtitle: 'من الناس اللي بينك وبينهم شات، مين يشوف الحالة؟',
+                            current: _privacy.status,
+                            apply: (scope) => _privacy.copyWith(status: scope),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SettingsSectionLabel('الرسايل'),
+                    SettingsCard(
+                      children: <Widget>[
+                        SettingsSwitchTile(
+                          icon: Icons.done_all,
+                          title: 'علامات القراءة',
+                          subtitle: _privacy.readReceipts
+                              ? 'لما تقرا رسالة، الطرف التاني بيعرف'
+                              : 'القراءات الجديدة مش بتتبعت لحد',
+                          value: _privacy.readReceipts,
+                          onChanged: _saving
+                              ? null
+                              : (value) => _save(
+                                  _privacy.copyWith(readReceipts: value),
+                                  'read_receipts'),
+                        ),
+                        SettingsTile(
+                          icon: Icons.person_add_alt_outlined,
+                          title: 'جهات الاتصال',
+                          subtitle: 'الناس اللي انت ضفتهم لقائمة الخصوصية',
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute<void>(
+                            builder: (_) => PrivacyContactsScreen(
+                                repository: widget.repository),
+                          )),
+                        ),
+                        SettingsTile(
+                          icon: Icons.block_outlined,
+                          title: 'المحظورون',
+                          subtitle: 'مش بيقدروا يبعتوا لك',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => BlockedUsersScreen(
+                                  repository: widget.repository),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        context.tokens.spacing.xl,
+                        context.tokens.spacing.lg,
+                        context.tokens.spacing.xl,
+                        0,
+                      ),
+                      child: Text(
+                        'فتح شات مع حد مش بيضيفه تلقائيًا لقائمة الخصوصية.',
+                        style: context.texts.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+}

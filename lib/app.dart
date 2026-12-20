@@ -8,6 +8,7 @@ import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
 import 'data/media_cache.dart';
+import 'data/media_download_preferences.dart';
 import 'data/notification_service.dart';
 import 'data/push_service.dart';
 import 'data/outbox.dart';
@@ -97,7 +98,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
-    if (user != null) _inviteFuture ??= _auth.inviteActivated();
+    MediaDownloadPreferences.instance.useUser(user?.id);
+    if (user != null) {
+      _inviteFuture ??= _auth.inviteActivated();
+      unawaited(_loadDownloadSettings());
+    }
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
     //
@@ -132,6 +137,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // لو التطبيق مفتوح على شاشة تانية.
       unawaited(CallService.instance.listenForIncoming());
       unawaited(UserRealtime.instance.useUser(user.id));
+    }
+  }
+
+  Future<void> _loadDownloadSettings() async {
+    try {
+      await _repository.loadPrivacySettings();
+    } catch (_) {
+      // Manual downloads must remain available without server preferences.
     }
   }
 

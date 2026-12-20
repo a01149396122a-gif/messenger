@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -47,6 +49,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "messenger/app_settings")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "mediaNetwork" -> result.success(mediaNetwork())
                     "needsStoragePermission" -> result.success(needsStoragePermission())
                     "hasStoragePermission" -> result.success(hasStoragePermission())
                     "requestStoragePermission" -> requestStoragePermissionLegacy(result)
@@ -60,6 +63,24 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> handleCall(call, result) }
+    }
+
+    private fun mediaNetwork(): String? {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return null
+        val network = manager.activeNetwork ?: return null
+        val info = manager.getNetworkCapabilities(network) ?: return null
+        return when {
+            info.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            info.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    if (info.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)) "mobile" else "roaming"
+                } else {
+                    @Suppress("DEPRECATION")
+                    if (manager.activeNetworkInfo?.isRoaming == false) "mobile" else "roaming"
+                }
+            }
+            else -> null
+        }
     }
 
     // قناة الأذونات: الحالة، الطلب، وفتح إعدادات النظام.

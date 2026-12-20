@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_download_preferences.dart';
 
 /// صورة من كاش القرص.
 ///
@@ -41,17 +42,31 @@ class CachedMediaImage extends StatefulWidget {
 class _CachedMediaImageState extends State<CachedMediaImage> {
   Future<File?>? _future;
 
+  // Stickers are part of the existing sticker picker, not message attachments.
+  Future<File?> _load({bool manual = false}) async {
+    final path = widget.path;
+    final bucket = widget.bucket;
+    final cache = MediaCache.instance;
+    if (!manual && bucket != MediaCache.stickerBucket) {
+      final cached = await cache.lookup(path, bucketId: bucket);
+      if (cached != null) return cached;
+      if (!await MediaDownloadPreferences.instance.permitsPrefetch()) throw const _DownloadOnTap();
+    }
+    return cache.get(path, bucketId: bucket);
+  }
+
+
   @override
   void initState() {
     super.initState();
-    _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+    _future = _load();
   }
 
   @override
   void didUpdateWidget(CachedMediaImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path || oldWidget.bucket != widget.bucket) {
-      _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+      _future = _load();
     }
   }
 
@@ -60,6 +75,14 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     return FutureBuilder<File?>(
       future: _future,
       builder: (context, snapshot) {
+        if (snapshot.error is _DownloadOnTap) {
+          return SizedBox(width: widget.width, height: widget.height ?? 92,
+            child: Center(child: TextButton.icon(
+              icon: const Icon(Icons.download_outlined), label: const Text('نزّل'),
+              onPressed: () => setState(() => _future = _load(manual: true)),
+            )),
+          );
+        }
         final file = snapshot.data;
         if (file == null) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -104,3 +127,5 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     );
   }
 }
+
+class _DownloadOnTap implements Exception { const _DownloadOnTap(); }
