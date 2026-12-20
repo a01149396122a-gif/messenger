@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/features.dart';
 import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 
@@ -115,24 +116,21 @@ class _SignInScreenState extends State<SignInScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    radius: 38,
-                    backgroundColor: context.colors.primary,
-                    child: Icon(
-                      Icons.chat_bubble_rounded,
+                  Center(
+                    child: AppLogo(
+                      size: 76,
                       color: context.colors.primary,
-                      size: 38,
                     ),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'رسايل',
+                    appBranding.appName,
                     textAlign: TextAlign.center,
                     style: context.texts.titleLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'شات بينك وبين أصحابك',
+                    appBranding.tagline,
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall,
                   ),

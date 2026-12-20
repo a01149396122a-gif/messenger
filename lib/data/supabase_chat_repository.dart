@@ -530,7 +530,7 @@ class SupabaseChatRepository implements ChatRepository {
       // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
       // بدل مطاردة كل seq لوحده.
       signalDebounce?.cancel();
-      signalDebounce = Timer(const Duration(milliseconds: 500), () {
+      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok
         unawaited(catchUp());
       });
     }

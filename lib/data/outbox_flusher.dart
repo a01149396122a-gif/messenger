@@ -24,7 +24,7 @@ class OutboxFlusher {
 
   static Duration backoffFor(int attempts) {
     final seconds = 10 * pow(2, min(attempts, 6)).toInt();
-    return Duration(seconds: min(seconds, 600));
+    return Duration(seconds: min(seconds, 600)); // design-lint: ok
   }
 
   /// المصغرة اللي اتحفظت على الجهاز وقت ما الفيديو دخل الطابور (مفيش نت

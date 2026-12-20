@@ -1,0 +1,215 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
+
+/// ============================================================================
+/// ملف الإعداد الوحيد لكل حاجة بصرية في التطبيق.
+///
+/// المصمم بيمسك الملف ده وبس: اسم التطبيق، اللوجو، الأيقونات، الألوان، الخطوط،
+/// المقاسات، الاستدارات، الظلال، مدة ومنحنى كل حركة، وجودة الصور.
+/// مفيش منطق تطبيق هنا، ومفيش شاشة بتقرا قيمة بصرية من غير الملف ده.
+/// ============================================================================
+
+/// هوية التطبيق: الاسم واللوجو.
+@immutable
+class AppBranding {
+  const AppBranding({
+    required this.appName,
+    required this.tagline,
+    this.logoAsset,
+    required this.logoIcon,
+  });
+
+  /// الاسم اللي بيظهر في شريط المهام وفي عناوين الشاشات.
+  final String appName;
+
+  /// السطر الصغير تحت الاسم في شاشة الدخول.
+  final String tagline;
+
+  /// مسار اللوجو جوه assets (مثال: 'assets/branding/logo.png').
+  /// سيبها null لو لسه مفيش لوجو، وساعتها بيترسم [logoIcon].
+  final String? logoAsset;
+
+  /// الأيقونة البديلة لما مفيش لوجو.
+  final IconData logoIcon;
+}
+
+/// إعدادات الصور: الجودة والمقاسات اللي التطبيق بيبعت بيها الصور.
+@immutable
+class AppImageSettings {
+  const AppImageSettings({
+    required this.thumbnailWidth,
+    required this.compressionQuality,
+    required this.avatarWidth,
+    required this.bubbleMaxWidthFraction,
+  });
+
+  /// أعرض نسخة مصغّرة بتتبعت في الشات.
+  final int thumbnailWidth;
+
+  /// جودة ضغط الصور (1..100).
+  final int compressionQuality;
+
+  /// أعرض صورة الأفاتار.
+  final int avatarWidth;
+
+  /// أقصى عرض للفقاعة كنسبة من عرض الشاشة.
+  final double bubbleMaxWidthFraction;
+}
+
+/// حزمة تصميم كاملة: بريست واحد = كل القيم البصرية.
+@immutable
+class AppDesign {
+  const AppDesign({
+    required this.id,
+    required this.branding,
+    required this.light,
+    required this.dark,
+    required this.typography,
+    required this.spacing,
+    required this.radii,
+    required this.shadows,
+    required this.sizes,
+    required this.motion,
+    required this.images,
+    this.motionEnabled = true,
+  });
+
+  final String id;
+  final AppBranding branding;
+
+  /// لوحة الوضع النهاري.
+  final AppColors light;
+
+  /// لوحة الوضع الغامق.
+  final AppColors dark;
+
+  /// اللوحة المناسبة لوضع الإضاءة.
+  AppColors colorsFor(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
+  final AppTypography typography;
+  final AppSpacing spacing;
+  final AppRadii radii;
+  final AppShadows shadows;
+  final AppSizes sizes;
+  final AppMotion motion;
+  final AppImageSettings images;
+
+  /// لو false كل الحركات بتبقى صفر من مكان واحد.
+  final bool motionEnabled;
+
+  /// الحركة الفعلية: لو الحركة مقفولة بترجع صفر.
+  AppMotion get effectiveMotion =>
+      motionEnabled ? motion : AppMotion.disabled;
+
+  AppDesign copyWith({
+    String? id,
+    AppBranding? branding,
+    AppColors? light,
+    AppColors? dark,
+    AppTypography? typography,
+    AppSpacing? spacing,
+    AppRadii? radii,
+    AppShadows? shadows,
+    AppSizes? sizes,
+    AppMotion? motion,
+    AppImageSettings? images,
+    bool? motionEnabled,
+  }) {
+    return AppDesign(
+      id: id ?? this.id,
+      branding: branding ?? this.branding,
+      light: light ?? this.light,
+      dark: dark ?? this.dark,
+      typography: typography ?? this.typography,
+      spacing: spacing ?? this.spacing,
+      radii: radii ?? this.radii,
+      shadows: shadows ?? this.shadows,
+      sizes: sizes ?? this.sizes,
+      motion: motion ?? this.motion,
+      images: images ?? this.images,
+      motionEnabled: motionEnabled ?? this.motionEnabled,
+    );
+  }
+}
+
+/// الهوية الافتراضية للتطبيق.
+const AppBranding appBranding = AppBranding(
+  appName: 'رسايل',
+  tagline: 'شات بينك وبين أصحابك',
+  logoAsset: null,
+  logoIcon: Icons.chat_bubble_rounded,
+);
+
+/// جودة الصور الافتراضية.
+const AppImageSettings appImageSettings = AppImageSettings(
+  thumbnailWidth: 720,
+  compressionQuality: 72,
+  avatarWidth: 512,
+  bubbleMaxWidthFraction: 0.78,
+);
+
+/// كل البريستات المتاحة. المصمم بيضيف بريست جديد هنا بس.
+final Map<String, AppDesign> appDesigns = <String, AppDesign>{
+  'emerald': AppDesign(
+    id: 'emerald',
+    branding: appBranding,
+    light: AppTheme.emeraldLight,
+    dark: AppTheme.emeraldDark,
+    typography: AppTypography.standard(),
+    spacing: AppSpacing.base,
+    radii: AppRadii.base,
+    shadows: AppShadows.fromColor(AppTheme.emeraldLight.shadowColor, isDark: false),
+    sizes: AppSizes.base,
+    motion: AppMotion.base,
+    images: appImageSettings,
+  ),
+  'ocean': AppDesign(
+    id: 'ocean',
+    branding: appBranding,
+    light: AppTheme.oceanLight,
+    dark: AppTheme.oceanDark,
+    typography: AppTypography.standard(),
+    spacing: AppSpacing.base,
+    radii: AppRadii.base,
+    shadows: AppShadows.fromColor(AppTheme.oceanLight.shadowColor, isDark: false),
+    sizes: AppSizes.base,
+    motion: AppMotion.base,
+    images: appImageSettings,
+  ),
+};
+
+/// التصميم الشغّال دلوقتي. تغييره من هنا بيغيّر التطبيق كله.
+final ValueNotifier<AppDesign> activeDesign =
+    ValueNotifier<AppDesign>(appDesigns['emerald']!);
+
+/// اللوجو: صورة من assets لو موجودة، وإلا الأيقونة.
+class AppLogo extends StatelessWidget {
+  const AppLogo({
+    super.key,
+    this.size = 40,
+    this.color,
+    this.branding = appBranding,
+  });
+
+  final double size;
+  final Color? color;
+  final AppBranding branding;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = branding.logoAsset;
+    if (asset != null && asset.isNotEmpty) {
+      return Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stack) =>
+            Icon(branding.logoIcon, size: size, color: color),
+      );
+    }
+    return Icon(branding.logoIcon, size: size, color: color);
+  }
+}

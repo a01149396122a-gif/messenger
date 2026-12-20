@@ -80,10 +80,14 @@ void main() {
           equals(darkColors!.toMap().keys.toSet()),
         );
 
+        // الستائر (scrim/mediaScrim) شفافة بطبيعتها، والباقي لازم يكون معتم.
+        const translucent = <String>{'scrim', 'mediaScrim'};
         for (final entry in lightColors.toMap().entries) {
+          if (translucent.contains(entry.key)) continue;
           expect(entry.value.a, equals(1.0), reason: 'Light ${entry.key} must be opaque');
         }
         for (final entry in darkColors.toMap().entries) {
+          if (translucent.contains(entry.key)) continue;
           expect(entry.value.a, equals(1.0), reason: 'Dark ${entry.key} must be opaque');
         }
 

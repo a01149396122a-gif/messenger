@@ -150,14 +150,14 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             onPressed: (_canDelete && !_busy) ? _delete : null,
             style: FilledButton.styleFrom(
               backgroundColor: context.colors.danger,
-              foregroundColor: Colors.white,
+              foregroundColor: context.colors.onDanger,
               minimumSize: const Size.fromHeight(48),
             ),
             child: _busy
-                ? const SizedBox(
+                ? SizedBox(
                     height: 20,
                     width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: context.colors.onDanger),
                   )
                 : const Text('احذف الحساب نهائيًا'),
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
+import '../design/app_design.dart';
 import 'chat_colors.dart';
 
 export 'design_tokens.dart';
@@ -57,6 +58,9 @@ class AppTheme {
     skeletonBase: Color(0xFFE1E6E4),
     skeletonHighlight: Color(0xFFF0F3F2),
     shadowColor: Color(0xFF0B141A),
+    onMedia: Color(0xFFFFFFFF),
+    mediaScrim: Color(0x66000000),
+    scrim: Color(0x66000000),
   );
 
   static const AppColors emeraldDark = AppColors(
@@ -98,6 +102,9 @@ class AppTheme {
     skeletonBase: Color(0xFF1E2A32),
     skeletonHighlight: Color(0xFF2A3942),
     shadowColor: Color(0xFF000000),
+    onMedia: Color(0xFFFFFFFF),
+    mediaScrim: Color(0x8C000000),
+    scrim: Color(0x8C000000),
   );
 
   static const AppColors oceanLight = AppColors(
@@ -139,6 +146,9 @@ class AppTheme {
     skeletonBase: Color(0xFFDCE4EE),
     skeletonHighlight: Color(0xFFEDF2F7),
     shadowColor: Color(0xFF0F172A),
+    onMedia: Color(0xFFFFFFFF),
+    mediaScrim: Color(0x66000000),
+    scrim: Color(0x66000000),
   );
 
   static const AppColors oceanDark = AppColors(
@@ -180,6 +190,9 @@ class AppTheme {
     skeletonBase: Color(0xFF1A2740),
     skeletonHighlight: Color(0xFF26354F),
     shadowColor: Color(0xFF000000),
+    onMedia: Color(0xFFFFFFFF),
+    mediaScrim: Color(0x8C000000),
+    scrim: Color(0x8C000000),
   );
 
   static AppColors colorsFor({
@@ -196,15 +209,18 @@ class AppTheme {
   static ThemeData build({
     required ThemePreset preset,
     required Brightness brightness,
+    AppDesign? design,
   }) {
     final isDark = brightness == Brightness.dark;
-    final colors = colorsFor(preset: preset, brightness: brightness);
-    final typography = AppTypography.standard();
-    const spacing = AppSpacing.base;
-    const radii = AppRadii.base;
-    final shadows = AppShadows.fromColor(colors.shadowColor, isDark: isDark);
-    const sizes = AppSizes.base;
-    const motion = AppMotion.base;
+    final colors =
+        design?.colorsFor(brightness) ?? colorsFor(preset: preset, brightness: brightness);
+    final typography = design?.typography ?? AppTypography.standard();
+    final spacing = design?.spacing ?? AppSpacing.base;
+    final radii = design?.radii ?? AppRadii.base;
+    final shadows =
+        design?.shadows ?? AppShadows.fromColor(colors.shadowColor, isDark: isDark);
+    final sizes = design?.sizes ?? AppSizes.base;
+    final motion = design?.effectiveMotion ?? AppMotion.base;
 
     final colorScheme = schemeFor(preset: preset, brightness: brightness);
 
@@ -301,7 +317,15 @@ class AppTheme {
   static ColorScheme get darkColorScheme =>
       schemeFor(preset: activePreset.value, brightness: Brightness.dark);
 
-  static ThemeData light() => build(preset: activePreset.value, brightness: Brightness.light);
-  static ThemeData dark() => build(preset: activePreset.value, brightness: Brightness.dark);
+  static ThemeData light() => build(
+        preset: activePreset.value,
+        brightness: Brightness.light,
+        design: activeDesign.value,
+      );
+  static ThemeData dark() => build(
+        preset: activePreset.value,
+        brightness: Brightness.dark,
+        design: activeDesign.value,
+      );
 }
 

@@ -37,11 +37,12 @@ class ChatWallpaperLayer extends StatelessWidget {
         // الوضع النهاري/الليلي من غير شرط هنا.
         return ColoredBox(color: AppChatColors.of(context).chatBackground);
       case WallpaperKind.solid:
-        return _dimmed(ColoredBox(color: _parse(wallpaper.colorA, context.colors.chatCanvas)));
+        return _dimmed(context, ColoredBox(color: _parse(wallpaper.colorA, context.colors.chatCanvas)));
       case WallpaperKind.gradient:
         final a = _parse(wallpaper.colorA, context.colors.card);
         final b = _parse(wallpaper.colorB, context.colors.chatCanvas);
         return _dimmed(
+          context,
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -56,19 +57,20 @@ class ChatWallpaperLayer extends StatelessWidget {
       case WallpaperKind.doodle:
         final base = _parse(wallpaper.colorA, context.colors.chatCanvas);
         return _dimmed(
+          context,
           CustomPaint(
-            painter: _DoodlePainter(base),
+            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: 0.05)),
             child: const SizedBox.expand(),
           ),
         );
       case WallpaperKind.customLocal:
-        return _dimmed(_CustomImage(sha256: wallpaper.sha256, store: store));
+        return _dimmed(context, _CustomImage(sha256: wallpaper.sha256, store: store));
     }
   }
 
   /// تعتيم فوق الخلفية — الفقاعات غامقة، فمن غير تعتيم الصورة ممكن
   /// تخلّي النص غير مقروء.
-  Widget _dimmed(Widget child) {
+  Widget _dimmed(BuildContext context, Widget child) {
     if (wallpaper.dim <= 0) return child;
     return Stack(
       fit: StackFit.expand,
@@ -76,7 +78,7 @@ class ChatWallpaperLayer extends StatelessWidget {
         child,
         IgnorePointer(
           child: ColoredBox(
-            color: Colors.black.withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
+            color: context.colors.mediaScrim.withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
           ),
         ),
       ],
@@ -89,7 +91,7 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return fallback;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return fallback;
-    return Color(0xFF000000 | value);
+    return Color(0xFF000000 | value); // design-lint: ok
   }
 }
 
@@ -154,14 +156,15 @@ class _CustomImageState extends State<_CustomImage> {
 
 /// نقاط خفيفة على خلفية غامقة — بديل بلا أصل صورة.
 class _DoodlePainter extends CustomPainter {
-  _DoodlePainter(this.base);
+  _DoodlePainter(this.base, this.dotColor);
 
   final Color base;
+  final Color dotColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = base);
-    final dot = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    final dot = Paint()..color = dotColor;
     const step = 34.0;
     for (double y = step / 2; y < size.height; y += step) {
       for (double x = step / 2; x < size.width; x += step) {

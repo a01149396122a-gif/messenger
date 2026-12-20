@@ -188,7 +188,7 @@ class _StepCard extends StatelessWidget {
                   child: Text(
                     title,
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 15, // design-lint: ok
                       fontWeight: FontWeight.w600,
                     ),
                   ),

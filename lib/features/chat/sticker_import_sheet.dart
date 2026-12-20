@@ -89,7 +89,7 @@ class StickerFileAccess {
       // بنكمّل كأن مفيش إذن مطلوب بدل ما الزرار يفضل مقفول للأبد.
       return await _channel
           .invokeMethod<T>(method)
-          .timeout(const Duration(seconds: 3));
+          .timeout(const Duration(seconds: 3)); // design-lint: ok
     } catch (_) {
       return null;
     }

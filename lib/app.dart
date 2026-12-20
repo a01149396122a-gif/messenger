@@ -20,6 +20,7 @@ import 'features/calls/call_navigator.dart';
 import 'features/calls/call_service.dart';
 import 'features/chats/chat_list_screen.dart';
 import 'features/update/update_gate.dart';
+import 'design/app_design.dart';
 import 'theme/app_theme.dart';
 
 class MessengerApp extends StatelessWidget {
@@ -31,7 +32,7 @@ class MessengerApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeModeService.instance.mode,
       builder: (context, mode, _) => MaterialApp(
-      title: 'رسايل',
+      title: appBranding.appName,
       debugShowCheckedModeBanner: false,
       // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
       navigatorKey: callNavigatorKey,
@@ -207,7 +208,7 @@ class _ErrorScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
+              Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.error),
               const SizedBox(height: 12),
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 16),

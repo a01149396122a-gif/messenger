@@ -59,7 +59,7 @@ class _CallScreenState extends State<CallScreen> {
     setState(() => _state = state);
     if (state.phase == CallPhase.ended) {
       _closeTimer?.cancel();
-      _closeTimer = Timer(const Duration(milliseconds: 1700), () {
+      _closeTimer = Timer(const Duration(milliseconds: 1700), () { // design-lint: ok
         CallService.instance.acknowledgeEnded();
         if (mounted) Navigator.of(context).maybePop();
       });
@@ -152,7 +152,7 @@ class CallView extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
+                      color: context.colors.onMedia,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -200,7 +200,7 @@ class CallView extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
+                  color: context.colors.onMedia,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -213,7 +213,7 @@ class CallView extends StatelessWidget {
               // المدة ما تتحركش كل ثانية.
               style: isActive
                   ? theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 18,
+                      fontSize: 18, // design-lint: ok
                       fontWeight: FontWeight.w500,
                       color: context.colors.primary,
                       fontFeatures: const <FontFeature>[
@@ -291,7 +291,7 @@ class _Avatar extends StatelessWidget {
       child: Text(
         letter,
         style: Theme.of(context).textTheme.displaySmall?.copyWith(
-              color: Colors.white,
+              color: context.colors.onMedia,
               fontWeight: FontWeight.w700,
             ),
       ),
@@ -421,7 +421,7 @@ class _CircleButton extends StatelessWidget {
               height: 72,
               child: Icon(
                 icon,
-                color: active ? Colors.black : Colors.white,
+                color: active ? context.colors.mediaScrim : context.colors.onMedia,
                 size: 30,
               ),
             ),

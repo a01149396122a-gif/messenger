@@ -46,6 +46,10 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.skeletonBase,
     required this.skeletonHighlight,
     required this.shadowColor,
+    required this.onMedia,
+    required this.mediaScrim,
+    required this.scrim,
+
   });
 
   final Color surface;
@@ -87,6 +91,15 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color skeletonHighlight;
   final Color shadowColor;
 
+  /// النص والأيقونات فوق صورة/فيديو (أبيض دايمًا).
+  final Color onMedia;
+
+  /// طبقة تغميق فوق صورة أو فيديو عشان النص يبان.
+  final Color mediaScrim;
+
+  /// ستارة الحوارات والـ bottom sheets.
+  final Color scrim;
+
   /// Canonical key-value snapshot used by automated parity & contrast tests.
   Map<String, Color> toMap() => <String, Color>{
         'surface': surface,
@@ -127,6 +140,10 @@ class AppColors extends ThemeExtension<AppColors> {
         'skeletonBase': skeletonBase,
         'skeletonHighlight': skeletonHighlight,
         'shadowColor': shadowColor,
+        'onMedia': onMedia,
+        'mediaScrim': mediaScrim,
+        'scrim': scrim,
+
       };
 
   @override
@@ -169,6 +186,10 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? skeletonBase,
     Color? skeletonHighlight,
     Color? shadowColor,
+    Color? onMedia,
+    Color? mediaScrim,
+    Color? scrim,
+
   }) {
     return AppColors(
       surface: surface ?? this.surface,
@@ -210,6 +231,10 @@ class AppColors extends ThemeExtension<AppColors> {
       skeletonBase: skeletonBase ?? this.skeletonBase,
       skeletonHighlight: skeletonHighlight ?? this.skeletonHighlight,
       shadowColor: shadowColor ?? this.shadowColor,
+      onMedia: onMedia ?? this.onMedia,
+      mediaScrim: mediaScrim ?? this.mediaScrim,
+      scrim: scrim ?? this.scrim,
+
     );
   }
 
@@ -269,6 +294,9 @@ class AppColors extends ThemeExtension<AppColors> {
       skeletonHighlight:
           Color.lerp(skeletonHighlight, other.skeletonHighlight, t)!,
       shadowColor: Color.lerp(shadowColor, other.shadowColor, t)!,
+      onMedia: Color.lerp(onMedia, other.onMedia, t)!,
+      mediaScrim: Color.lerp(mediaScrim, other.mediaScrim, t)!,
+      scrim: Color.lerp(scrim, other.scrim, t)!,
     );
   }
 }
@@ -864,6 +892,17 @@ class AppMotion extends ThemeExtension<AppMotion> {
     standardCurve: Curves.easeInOutCubic,
     emphasizedCurve: Curves.easeOutCubic,
     decelerateCurve: Curves.fastOutSlowIn,
+  );
+
+  /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
+  static const AppMotion disabled = AppMotion(
+    fast: Duration.zero,
+    normal: Duration.zero,
+    slow: Duration.zero,
+    skeleton: Duration.zero,
+    standardCurve: Curves.linear,
+    emphasizedCurve: Curves.linear,
+    decelerateCurve: Curves.linear,
   );
 
   Map<String, Object> toMap() => <String, Object>{

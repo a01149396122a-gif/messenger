@@ -11,6 +11,7 @@ import '../../data/permission_service.dart';
 import '../../data/push_service.dart';
 import '../permissions/permission_prompt.dart';
 import '../permissions/xiaomi_guide_screen.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
@@ -126,7 +127,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         return;
       }
       // استنى شوية عشان الحوار ما يطلعش فوق شاشة بتتفتح لسه.
-      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok
       if (!mounted) return;
       final outcome = await askForPermission(
         context,
@@ -147,7 +148,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       final service = PermissionService.instance;
       if (!await service.supported) return;
       if (!await service.shouldShowXiaomiGuide()) return;
-      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      await Future<void>.delayed(const Duration(milliseconds: 1400)); // design-lint: ok
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const XiaomiGuideScreen()),
@@ -174,7 +175,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void _startTimer() {
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(
-      const Duration(seconds: 20),
+      const Duration(seconds: 20), // design-lint: ok
       (_) {
         _load(silent: true);
         // كل تالت دورة (دقيقة) بنحاول نفرّغ الطابور كمان: الرسالة المستنية
@@ -238,7 +239,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
       return;
     }
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () { // design-lint: ok
       unawaited(_runSearch(query));
     });
   }
@@ -1048,7 +1049,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   contentPadding: EdgeInsets.zero,
                 ),
               )
-            : const Text('رسايل'),
+            : Text(appBranding.appName),
         actions: [
           IconButton(
             tooltip: _searching ? 'اقفل البحث' : 'دوّر',

@@ -45,7 +45,7 @@ class CallRepository {
   Future<void> closeStaleCalls({required String chatId}) async {
     final cutoff = DateTime.now()
         .toUtc()
-        .subtract(const Duration(seconds: 90))
+        .subtract(const Duration(seconds: 90)) // design-lint: ok
         .toIso8601String();
     try {
       await _db
