@@ -15,7 +15,6 @@ import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
-import '../../theme/design_tokens.dart';
 import '../chat/chat_photo_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
@@ -545,12 +544,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   itemCount: matches.length,
                   itemBuilder: (_, index) {
                     final m = matches[index];
+                    final t = context.tokens;
+                    final scheme = context.colors;
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: Tokens.accentCyanSoft,
+                        backgroundColor: scheme.primaryContainer,
                         child: Text(
                           m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
-                          style: const TextStyle(color: Tokens.accentCyan),
+                          style: context.texts.titleMedium
+                              ?.copyWith(color: scheme.onPrimaryContainer),
                         ),
                       ),
                       title: Text(m.displayName.isEmpty ? m.username : m.displayName),
@@ -558,7 +560,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                         m.contactName.isEmpty
                             ? '@${m.username}'
                             : '@${m.username} · ${m.contactName}',
-                        style: Tokens.caption,
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: t.textSecondary),
                       ),
                       onTap: () {
                         Navigator.of(dialogContext).pop();
@@ -686,6 +689,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   void _showNewChatSheet() {
+    final t = context.tokens;
+    final accent = context.colors.primary;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -693,7 +698,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.person_add_alt_1, color: Tokens.accentCyan),
+              leading: Icon(Icons.person_add_alt_1, color: accent),
               title: const Text('محادثة جديدة'),
               subtitle: const Text('باسم المستخدم'),
               onTap: () {
@@ -702,7 +707,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               },
             ),
             ListTile(
-              leading: const Icon(Icons.people_outline, color: Tokens.accentCyan),
+              leading: Icon(Icons.people_outline, color: accent),
               title: const Text('من الأصحاب'),
               subtitle: const Text('اللي عندهم حساب في تليفونك'),
               onTap: () {
@@ -711,7 +716,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               },
             ),
             ListTile(
-              leading: const Icon(Icons.group_add, color: Tokens.accentCyan),
+              leading: Icon(Icons.group_add, color: accent),
               title: const Text('مجموعة جديدة'),
               subtitle: const Text('باسم + أعضاء'),
               onTap: () {
@@ -719,6 +724,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 _startGroup();
               },
             ),
+            SizedBox(height: t.spacing.sm),
           ],
         ),
       ),
@@ -742,19 +748,21 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// قسم نتايج البحث في نص الرسايل.
   List<Widget> _buildHitSection() {
+    final t = context.tokens;
+    final texts = context.texts;
     final items = <Widget>[
       Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Tokens.s16, Tokens.s16, Tokens.s16, Tokens.s8,
+        padding: EdgeInsetsDirectional.fromSTEB(
+          t.spacing.lg, t.spacing.lg, t.spacing.lg, t.spacing.sm,
         ),
         child: Text(
           'رسايل فيها "${_hitsQuery}"',
-          style: Tokens.label,
+          style: texts.labelMedium,
         ),
       ),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+        padding: EdgeInsets.symmetric(horizontal: t.spacing.lg),
         child: Row(
           children: <Widget>[
             for (final entry in <String?, String>{
@@ -765,9 +773,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               'voice': 'صوت',
             }.entries)
               Padding(
-                padding: const EdgeInsets.only(left: Tokens.s8),
+                padding: EdgeInsetsDirectional.only(start: t.spacing.sm),
                 child: ChoiceChip(
-                  label: Text(entry.value, style: Tokens.caption),
+                  label: Text(entry.value, style: texts.labelMedium),
                   selected: _hitsType == entry.key,
                   onSelected: (_) {
                     setState(() => _hitsType = entry.key);
@@ -782,9 +790,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               30: 'شهر',
             }.entries)
               Padding(
-                padding: const EdgeInsets.only(left: Tokens.s8),
+                padding: EdgeInsetsDirectional.only(start: t.spacing.sm),
                 child: ChoiceChip(
-                  label: Text(entry.value, style: Tokens.caption),
+                  label: Text(entry.value, style: texts.labelMedium),
                   selected: _hitsDays == entry.key,
                   onSelected: (_) {
                     setState(() => _hitsDays = entry.key);
@@ -797,36 +805,36 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
     ];
     if (_hitsLoading) {
-      items.add(const Padding(
-        padding: EdgeInsets.all(Tokens.s16),
-        child: Center(child: CircularProgressIndicator()),
+      items.add(Padding(
+        padding: EdgeInsets.all(t.spacing.lg),
+        child: const Center(child: CircularProgressIndicator()),
       ));
       return items;
     }
     if (_hitsUnavailable) {
       items.add(Padding(
-        padding: const EdgeInsets.all(Tokens.s16),
+        padding: EdgeInsets.all(t.spacing.lg),
         child: Text(
           'البحث في الرسايل مش متاح دلوقتي — جرّب تاني بعد شوية.',
-          style: Tokens.caption,
+          style: texts.bodySmall,
         ),
       ));
       return items;
     }
     if (_hits.isEmpty) {
       items.add(Padding(
-        padding: const EdgeInsets.all(Tokens.s16),
-        child: Text('مفيش رسالة فيها الكلمة دي', style: Tokens.caption),
+        padding: EdgeInsets.all(t.spacing.lg),
+        child: Text('مفيش رسالة فيها الكلمة دي', style: texts.bodySmall),
       ));
       return items;
     }
     for (final hit in _hits) {
       items.add(ListTile(
         onTap: () => _openHit(hit),
-        leading: const Icon(Icons.chat_bubble_outline, color: Tokens.textSecondary),
+        leading: Icon(Icons.chat_bubble_outline, color: t.textSecondary),
         title: Text(
           hit.chatTitle.isEmpty ? 'محادثة' : hit.chatTitle,
-          style: Tokens.bodyStrong,
+          style: texts.titleMedium,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -834,11 +842,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           hit.senderName.isEmpty ? hit.snippet : '${hit.senderName}: ${hit.snippet}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: Tokens.caption,
+          style: texts.bodyMedium,
         ),
         trailing: Text(
           _timeLabel(hit.createdAt),
-          style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+          style: texts.labelSmall?.copyWith(
+            color: t.textSecondary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ));
     }
@@ -846,6 +857,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Widget _buildTile(ChatSummary chat) {
+    final t = context.tokens;
+    final texts = context.texts;
+    final scheme = context.colors;
+
     final title = chat.titleFor(widget.me.id);
     final preview = chat.lastMessageText.trim();
     final mine = chat.lastSenderId == widget.me.id;
@@ -857,39 +872,41 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
     final unread = chat.unreadCount;
+    final isMuted = _flags[chat.id]?.muted ?? false;
 
     return ListTile(
       onTap: () => _open(chat),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: Tokens.s16,
-        vertical: Tokens.s4,
+      // صف ثابت 76dp: 52dp أفاتار + حشوة رأسية 12.
+      minVerticalPadding: 0,
+      contentPadding: EdgeInsetsDirectional.symmetric(
+        horizontal: t.spacing.lg,
+        vertical: t.spacing.md,
       ),
       leading: chat.isGroup && (chat.photoUrl ?? '').isNotEmpty
           ? ChatPhotoAvatar(
               path: chat.photoUrl,
               radius: 26,
-              fallback: const Icon(Icons.groups, color: Tokens.accentCyan, size: 24),
+              fallback: Icon(Icons.groups, color: scheme.primary, size: 24),
             )
           : CircleAvatar(
-        radius: 26,
-        backgroundColor: chat.isGroup ? Tokens.surface3 : Tokens.accentCyanSoft,
-        child: chat.isGroup
-            ? const Icon(Icons.groups, color: Tokens.accentCyan, size: 24)
-            : title == deletedAccountLabel
-                ? const Icon(
-                    Icons.person_off_outlined,
-                    color: Tokens.textSecondary,
-                    size: 22,
-                  )
-                : Text(
-                    title.isEmpty ? '?' : title.substring(0, 1),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Tokens.accentCyan,
-                ),
-              ),
-      ),
+              radius: 26,
+              backgroundColor:
+                  chat.isGroup ? t.surfaceSubtle : scheme.primaryContainer,
+              child: chat.isGroup
+                  ? Icon(Icons.groups, color: scheme.primary, size: 24)
+                  : title == deletedAccountLabel
+                      ? Icon(
+                          Icons.person_off_outlined,
+                          color: t.textSecondary,
+                          size: 22,
+                        )
+                      : Text(
+                          title.isEmpty ? '?' : title.substring(0, 1),
+                          style: texts.titleLarge?.copyWith(
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+            ),
       title: Row(
         children: [
           Expanded(
@@ -897,43 +914,47 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Tokens.bodyStrong.copyWith(
-                color: unread > 0 ? Tokens.textPrimary : Tokens.textUnreadPreview,
+              style: texts.titleMedium?.copyWith(
+                color: t.textPrimary,
               ),
             ),
           ),
-          if (_flags[chat.id]?.muted ?? false)
-            const Padding(
-              padding: EdgeInsets.only(right: Tokens.s4),
-              child: Icon(Icons.notifications_off_outlined, size: 15, color: Tokens.textMuted),
+          if (isMuted)
+            Padding(
+              padding: EdgeInsetsDirectional.only(start: t.spacing.xs),
+              child: Icon(
+                Icons.notifications_off_outlined,
+                size: 16,
+                color: t.textMuted,
+              ),
             ),
           if (unread > 0)
             Container(
-              margin: const EdgeInsets.only(right: Tokens.s6),
-              padding: const EdgeInsets.symmetric(
-                horizontal: Tokens.s6,
-                vertical: 1,
-              ),
-              constraints: const BoxConstraints(minWidth: 20),
+              margin: EdgeInsetsDirectional.only(start: t.spacing.sm),
+              padding: EdgeInsets.symmetric(horizontal: t.spacing.sm),
+              constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: Tokens.accentCrimson,
-                borderRadius: BorderRadius.circular(Tokens.rBadge),
+                color: t.unreadBadge,
+                borderRadius: BorderRadius.circular(t.radii.pill),
               ),
               child: Text(
                 unread > 99 ? '99+' : '$unread',
                 textAlign: TextAlign.center,
-                style: Tokens.caption.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 11,
+                style: texts.labelSmall?.copyWith(
+                  color: t.onUnreadBadge,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
-          const SizedBox(width: Tokens.s6),
+          SizedBox(width: t.spacing.sm),
           Text(
             _timeLabel(chat.lastMessageAt),
-            style: Tokens.caption.copyWith(
-              color: unread > 0 ? Tokens.accentCyan : Tokens.textSecondary,
+            style: texts.labelSmall?.copyWith(
+              color: unread > 0 ? scheme.primary : t.textSecondary,
+              fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -942,8 +963,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         subtitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: Tokens.label.copyWith(
-          color: unread > 0 ? Tokens.textUnreadPreview : Tokens.textSecondary,
+        style: texts.bodyMedium?.copyWith(
+          color: unread > 0 ? t.textPrimary : t.textSecondary,
         ),
       ),
     );
@@ -951,6 +972,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final texts = context.texts;
     final chats = _chats;
     return Scaffold(
       appBar: AppBar(
@@ -962,10 +985,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   setState(() {});
                   _scheduleSearch();
                 },
-                style: Tokens.body,
-                decoration: const InputDecoration(
+                style: texts.bodyLarge,
+                decoration: InputDecoration(
                   hintText: 'دوّر على محادثة أو رسالة',
+                  hintStyle: texts.bodyLarge?.copyWith(color: t.textMuted),
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
                 ),
               )
             : const Text('رسايل'),
@@ -1005,29 +1034,46 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _busy ? null : _showNewChatSheet,
-        backgroundColor: AppTheme.seed,
-        child: const Icon(Icons.chat_bubble_outline, color: Colors.white),
+        tooltip: 'محادثة جديدة',
+        child: const Icon(Icons.chat_bubble_outline),
       ),
       body: _buildBody(chats),
     );
   }
 
   Widget _buildBody(List<ChatSummary>? chats) {
+    final t = context.tokens;
+    final texts = context.texts;
+    final scheme = context.colors;
+
     if (_loading && chats == null) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_error != null && chats == null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(t.spacing.xxl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off, size: 48, color: Colors.redAccent),
-              const SizedBox(height: 12),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              ElevatedButton(onPressed: _load, child: const Text('جرّب تاني')),
+              // حالة خطأ: دايرة بلون الخطأ + أيقونة، بدل أيقونة عايمة.
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.cloud_off, size: 36, color: scheme.error),
+              ),
+              SizedBox(height: t.spacing.sm),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium?.copyWith(color: t.textSecondary),
+              ),
+              SizedBox(height: t.spacing.xl),
+              FilledButton(onPressed: _load, child: const Text('جرّب تاني')),
             ],
           ),
         ),
@@ -1036,21 +1082,33 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (chats == null || chats.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: EdgeInsets.all(t.spacing.xxxl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.forum_outlined, size: 64, color: AppTheme.textMuted),
-              SizedBox(height: 16),
-              Text(
-                'مفيش محادثات لسه',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.forum_outlined,
+                  size: 36,
+                  color: scheme.primary,
+                ),
               ),
-              SizedBox(height: 8),
-              Text(
-                'دوس على الزرار تحت وابدأ محادثة باسم صاحبك.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.textMuted, height: 1.6),
+              SizedBox(height: t.spacing.sm),
+              Text('مفيش محادثات لسه', style: texts.titleLarge),
+              SizedBox(height: t.spacing.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: Text(
+                  'دوس على الزرار تحت وابدأ محادثة باسم صاحبك.',
+                  textAlign: TextAlign.center,
+                  style: texts.bodyMedium?.copyWith(color: t.textSecondary),
+                ),
               ),
             ],
           ),
@@ -1062,18 +1120,26 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final showHits = _searching && _hitsQuery.isNotEmpty;
     if (visible.isEmpty && _searching && !showHits) {
       return Center(
-        child: Text('مفيش محادثة بالاسم ده', style: Tokens.caption),
+        child: Text('مفيش محادثة بالاسم ده', style: texts.bodyMedium),
       );
     }
+
+    final rows = <Widget>[];
+    for (var i = 0; i < visible.length; i++) {
+      rows.add(_buildTile(visible[i]));
+      // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12) مش من حرف الشاشة.
+      if (i != visible.length - 1) {
+        rows.add(const Divider(indent: 80, endIndent: 16));
+      }
+    }
+    if (showHits) rows.addAll(_buildHitSection());
 
     return RefreshIndicator(
       onRefresh: () => _load(silent: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        children: <Widget>[
-          for (final chat in visible) _buildTile(chat),
-          if (showHits) ..._buildHitSection(),
-        ],
+        padding: EdgeInsets.zero,
+        children: rows,
       ),
     );
   }
