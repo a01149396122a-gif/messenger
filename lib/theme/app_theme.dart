@@ -374,7 +374,15 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
 /// Convenience BuildContext accessors for tokens, scheme, and text styles.
 extension AppTokensContext on BuildContext {
-  AppTokens get tokens => Theme.of(this).extension<AppTokens>()!;
+  /// بترجع توكنز الثيم، ولو الودجت اترسمت بره ثيم التطبيق (حوار مخصص،
+  /// أو شجرة اختبار) بترجع المجموعة المطابقة للاتجاه الحالي بدل ما تقع.
+  AppTokens get tokens {
+    final theme = Theme.of(this);
+    return theme.extension<AppTokens>() ??
+        (theme.brightness == Brightness.dark
+            ? AppTokens.dark
+            : AppTokens.light);
+  }
   ColorScheme get colors => Theme.of(this).colorScheme;
   TextTheme get texts => Theme.of(this).textTheme;
 }

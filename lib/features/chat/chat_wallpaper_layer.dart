@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// طبقة خلفية المحادثة.
 ///
@@ -32,12 +32,12 @@ class ChatWallpaperLayer extends StatelessWidget {
   Widget _build(BuildContext context) {
     switch (wallpaper.kind) {
       case WallpaperKind.inherit:
-        return const ColoredBox(color: Tokens.canvas);
+        return ColoredBox(color: context.tokens.chatBackground);
       case WallpaperKind.solid:
-        return _dimmed(ColoredBox(color: _parse(wallpaper.colorA, Tokens.canvas)));
+        return _dimmed(ColoredBox(color: _parse(wallpaper.colorA, context.tokens.chatBackground)));
       case WallpaperKind.gradient:
-        final a = _parse(wallpaper.colorA, Tokens.surface1);
-        final b = _parse(wallpaper.colorB, Tokens.canvas);
+        final a = _parse(wallpaper.colorA, context.tokens.surface);
+        final b = _parse(wallpaper.colorB, context.tokens.chatBackground);
         return _dimmed(
           DecoratedBox(
             decoration: BoxDecoration(
@@ -51,7 +51,7 @@ class ChatWallpaperLayer extends StatelessWidget {
           ),
         );
       case WallpaperKind.doodle:
-        final base = _parse(wallpaper.colorA, Tokens.canvas);
+        final base = _parse(wallpaper.colorA, context.tokens.chatBackground);
         return _dimmed(
           CustomPaint(
             painter: _DoodlePainter(base),
@@ -128,7 +128,9 @@ class _CustomImageState extends State<_CustomImage> {
       future: _future,
       builder: (context, snapshot) {
         final file = snapshot.data;
-        if (file == null) return const ColoredBox(color: Tokens.canvas);
+        if (file == null) {
+          return ColoredBox(color: context.tokens.chatBackground);
+        }
         final media = MediaQuery.of(context);
         final width = (media.size.width * media.devicePixelRatio).round();
         return Image.file(
@@ -140,7 +142,7 @@ class _CustomImageState extends State<_CustomImage> {
           // بكسل كانت بتاخد ~48 ميجا في الذاكرة.
           cacheWidth: width,
           errorBuilder: (context, error, stack) =>
-              const ColoredBox(color: Tokens.canvas),
+              ColoredBox(color: context.tokens.chatBackground),
         );
       },
     );
