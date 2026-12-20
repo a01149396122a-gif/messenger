@@ -509,9 +509,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.verified_user_outlined),
                     title: const Text('الأذونات'),
-                    subtitle: const Text(
+                    subtitle: Text(
                       'الإشعارات، الميكروفون، الصور',
-                      style: Tokens.caption,
+                      style: context.texts.bodySmall,
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => Navigator.of(context).push(
@@ -520,7 +520,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
                     leading: const Icon(Icons.block_outlined),
                     title: const Text('المحظورون'),
