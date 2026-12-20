@@ -1,9 +1,9 @@
 name: Android E2E (real emulator)
 
-# اختبار زي تجربة المستخدم: تطبيق حقيقي على محاكي أندرويد حقيقي (KVM)،
-# ضغطات adb حقيقية، لقطة شاشة لكل خطوة + فيديو للسكريبت كله.
-# مجاني: ريبو خاص على خطة GitHub المجانية = 2000 دقيقة/شهر، والتشغيل ≈15 دقيقة.
-# التشغيل: تعديل e2e/run.json ودفعه (أو Run workflow من الواجهة).
+# تطبيق حقيقي على محاكي أندرويد حقيقي (KVM)، ضغطات adb حقيقية،
+# لقطة شاشة لكل خطوة + فيديو للسكريبت كله.
+# التشغيل: تعديل e2e/run.json ودفعه. مفيش concurrency: التشغيل ده
+# ما بيلغيش تشغيلات حد تاني.
 
 on:
   workflow_dispatch:
@@ -14,10 +14,9 @@ on:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-
 
       - name: Free disk space
         run: |
@@ -33,7 +32,7 @@ jobs:
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
           import json
           cfg = json.load(open('e2e/run.json'))
-          for k in ('mode', 'ref', 'email', 'password', 'peer_email', 'invite', 'video_email', 'video_password', 'video_user'):
+          for k in ('mode', 'ref', 'email', 'peer_email', 'invite', 'video_email', 'video_user'):
               v = str(cfg.get(k, ''))
               print(f"E2E_{k.upper()}<<__E2E__\n{v}\n__E2E__")
           PYEOF
@@ -86,6 +85,15 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle*', 'pubspec.lock') }}
+          restore-keys: gradle-
+
       - name: Ensure Android SDK 37
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -96,7 +104,6 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
-      # نسخة x86_64: الـAPK المنشور arm فقط ومش بيتسطّب على المحاكي.
       - name: Build x86_64 APK
         env:
           MESSENGER_INCLUDE_X86: 'true'
@@ -121,33 +128,56 @@ jobs:
 
       - name: Enable KVM
         run: |
-          df -h /
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+
+      - name: Install emulator + system image
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          echo "hw.cpu.ncore=4" >> "$HOME/.android/avd/e2e.avd/config.ini"
+          grep -E "hw.cpu.ncore|hw.ramSize" "$HOME/.android/avd/e2e.avd/config.ini" || true
+
+      - name: Boot emulator
+        run: |
+          set -x
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          adb start-server
+          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader -no-snapshot -no-metrics -memory 2048 \
+            -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          echo "emulator pid $!"
+          adb wait-for-device
+          for i in $(seq 1 150); do
+            b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi
+            sleep 5
+          done
+          adb devices
+          adb shell wm dismiss-keyguard || true
+          adb shell input keyevent 82 || true
+          adb shell wm size
+          tail -5 /tmp/emulator.log || true
 
       - name: Run E2E on emulator
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2048
-          emulator-boot-timeout: 900
-          script: |
-            adb devices
-            adb install -r build/app/outputs/flutter-apk/app-release.apk
-            python3 /tmp/android_e2e.py
+        run: |
+          adb devices
+          adb install -r build/app/outputs/flutter-apk/app-release.apk
+          python3 /tmp/android_e2e.py
 
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-artifacts
-          path: e2e-artifacts/
+          path: |
+            e2e-artifacts/
+            /tmp/emulator.log
           retention-days: 14
           if-no-files-found: warn
