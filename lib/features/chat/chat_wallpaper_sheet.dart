@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 
 /// شيت اختيار خلفية المحادثة.
@@ -47,8 +48,8 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
     try {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 80,
+        maxWidth: activeDesign.value.images.wallpaperMaxWidth.toDouble(),
+        imageQuality: activeDesign.value.images.wallpaperQuality,
       );
       if (picked == null) return;
       final sha = await widget.store.saveCustomImage(File(picked.path));

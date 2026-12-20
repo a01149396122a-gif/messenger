@@ -5,6 +5,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../design/app_design.dart';
 import 'media_storage.dart';
 import 'video_media.dart';
 
@@ -132,9 +133,9 @@ class MediaService {
       final compressed = await FlutterImageCompress.compressAndGetFile(
         original.path,
         target,
-        minWidth: 1080,
-        minHeight: 1080,
-        quality: 65,
+        minWidth: activeDesign.value.images.messageImageWidth,
+        minHeight: activeDesign.value.images.messageImageWidth,
+        quality: activeDesign.value.images.compressionQuality,
         format: CompressFormat.webp,
       );
       if (compressed != null) {

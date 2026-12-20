@@ -34,6 +34,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
@@ -3455,7 +3456,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.78,
+            maxWidth: MediaQuery.of(context).size.width *
+                activeDesign.value.images.bubbleMaxWidthFraction,
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,

@@ -39,14 +39,16 @@ class AppBranding {
 @immutable
 class AppImageSettings {
   const AppImageSettings({
-    required this.thumbnailWidth,
+    required this.messageImageWidth,
     required this.compressionQuality,
     required this.avatarWidth,
     required this.bubbleMaxWidthFraction,
+    required this.wallpaperMaxWidth,
+    required this.wallpaperQuality,
   });
 
-  /// أعرض نسخة مصغّرة بتتبعت في الشات.
-  final int thumbnailWidth;
+  /// أقصى عرض للصورة اللي بتتبعت في الشات.
+  final int messageImageWidth;
 
   /// جودة ضغط الصور (1..100).
   final int compressionQuality;
@@ -56,6 +58,12 @@ class AppImageSettings {
 
   /// أقصى عرض للفقاعة كنسبة من عرض الشاشة.
   final double bubbleMaxWidthFraction;
+
+  /// أقصى عرض لصورة خلفية الشات.
+  final int wallpaperMaxWidth;
+
+  /// جودة صورة خلفية الشات (1..100).
+  final int wallpaperQuality;
 }
 
 /// حزمة تصميم كاملة: بريست واحد = كل القيم البصرية.
@@ -144,10 +152,12 @@ const AppBranding appBranding = AppBranding(
 
 /// جودة الصور الافتراضية.
 const AppImageSettings appImageSettings = AppImageSettings(
-  thumbnailWidth: 720,
-  compressionQuality: 72,
+  messageImageWidth: 1080,
+  compressionQuality: 65,
   avatarWidth: 512,
   bubbleMaxWidthFraction: 0.78,
+  wallpaperMaxWidth: 1600,
+  wallpaperQuality: 80,
 );
 
 /// كل البريستات المتاحة. المصمم بيضيف بريست جديد هنا بس.
