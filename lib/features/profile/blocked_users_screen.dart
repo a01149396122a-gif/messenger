@@ -4,6 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_empty_state.dart';
 
 /// قايمة المحظورين: تشوفهم وتفك الحظر من هنا.
 ///
@@ -77,15 +78,13 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       body: users == null
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(context.tokens.spacing.xxl),
-                    child: Text(
-                      'مفيش حد محظور.\nلو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
-                      textAlign: TextAlign.center,
-                      style: context.texts.bodySmall,
-                    ),
-                  ),
+              ? AppEmptyState(
+                  icon: Icons.block_rounded,
+                  title: 'مفيش حد محظور',
+                  description:
+                      'لو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
+                  actionLabel: 'ارجع للبروفايل',
+                  onAction: () => Navigator.of(context).maybePop(),
                 )
               : ListView.separated(
                   itemCount: users.length,
