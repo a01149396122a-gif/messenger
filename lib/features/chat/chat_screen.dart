@@ -63,8 +63,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
   final Map<String, GlobalKey> _bubbleKeys = <String, GlobalKey>{};
 
-  /// لينكات موقّعة للمرفقات (بتتجدد كل ساعة).
-  final Map<String, String?> _signedUrls = <String, String?>{};
+  /// لينكات موقّعة للمرفقات — المفتاح هو id الرسالة مش المسار.
+  ///
+  /// اللينك الموقّع بيموت بعد ساعة. لو خزّناه بالمفتاح الغلط، الصورة
+  /// بتفضل "مكسورة" لحد ما الشات يتقفل ويتفتح. فبنخزّن وقت الانتهاء
+  /// مع اللينك، وبنجدده قبل ما يموت.
+  final Map<String, _SignedMedia> _signedUrls = <String, _SignedMedia>{};
 
   bool _sendingMedia = false;
 
@@ -875,9 +879,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<String?> _urlFor(ChatMessage message) async {
     final path = message.attachmentPath;
     if (path == null) return null;
-    if (_signedUrls.containsKey(path)) return _signedUrls[path];
+
+    final cached = _signedUrls[message.id];
+    final now = DateTime.now();
+    if (cached != null && cached.url != null && cached.expiresAt.isAfter(now)) {
+      return cached.url;
+    }
+
     final url = await MediaService.instance.signedUrl(path);
-    _signedUrls[path] = url;
+    _signedUrls[message.id] = _SignedMedia(
+      url: url,
+      expiresAt: now.add(const Duration(minutes: 55)),
+    );
     return url;
   }
 
@@ -968,6 +981,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             borderRadius: BorderRadius.circular(10),
             child: Image.network(
               url,
+              // المفتاح هنا بالرسالة: لما اللينك يتجدد، نفس الصورة تفضل
+              // من الكاش بدل ما تتنزّل تاني كل ساعة.
+              cacheKey: ValueKey<String>('media-${message.id}'),
               width: 220,
               fit: BoxFit.cover,
               loadingBuilder: (c, child, progress) {
@@ -1823,4 +1839,13 @@ class _EditMessageDialogState extends State<_EditMessageDialog> {
       ],
     );
   }
+}
+
+
+/// لينك موقّع لمرفق + الوقت اللي بعده يبقى مش صالح.
+class _SignedMedia {
+  const _SignedMedia({required this.url, required this.expiresAt});
+
+  final String? url;
+  final DateTime expiresAt;
 }

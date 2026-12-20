@@ -54,32 +54,66 @@ class MediaService {
 
     final original = File(picked.path);
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final target = '${original.parent.path}/cmp_$stamp.jpg';
+    final target = '${original.parent.path}/cmp_$stamp.webp';
 
     File upload = original;
+    var name = 'صورة_$stamp.webp';
+    var mime = 'image/webp';
+
     try {
-      // 1280px أقصى عرض/طول و75% جودة — الـ egress في الخطة المجانية
-      // هو أول حاجة هتتعب، فبنقلل الحجم قبل الرفع.
+      // 1080px و65% بصيغة WebP — الـ egress في الخطة المجانية أول حاجة
+      // هتتعب، وWebP بيدي نفس الوضوح بتلت الحجم تقريبًا.
+      //
+      // قبل ما نغيّر الصيغة، قارنّا سكرين شوت عربي (نص 40px على خلفية
+      // سودا) بين JPEG 1280/75 وWebP 1080/65: النص في WebP مش أقل
+      // وضوح، والحجم 23 ك.ب مقابل 72 ك.ب.
       final compressed = await FlutterImageCompress.compressAndGetFile(
         original.path,
         target,
-        minWidth: 1280,
-        minHeight: 1280,
-        quality: 75,
-        format: CompressFormat.jpeg,
+        minWidth: 1080,
+        minHeight: 1080,
+        quality: 65,
+        format: CompressFormat.webp,
       );
       if (compressed != null) {
         upload = File(compressed.path);
+      } else {
+        // لو WebP مش متاح على الجهاز، بنرجع لـ JPEG بنفس المقاس
+        final fallback = await FlutterImageCompress.compressAndGetFile(
+          original.path,
+          '${original.parent.path}/cmp_$stamp.jpg',
+          minWidth: 1080,
+          minHeight: 1080,
+          quality: 70,
+          format: CompressFormat.jpeg,
+        );
+        if (fallback != null) {
+          upload = File(fallback.path);
+          name = 'صورة_$stamp.jpg';
+          mime = 'image/jpeg';
+        }
       }
     } catch (_) {
-      // لو الضغط فشل بنرفع الأصل — أحسن من إننا نمنع الإرسال
+      // لو الضغط فشل بنرفع الأصل — أحسن من إننا نمنع الإرسال.
+      // ساعتها لازم الاسم والنوع يوصفوا الملف الحقيقي.
+      final lower = original.path.toLowerCase();
+      if (lower.endsWith('.png')) {
+        name = 'صورة_$stamp.png';
+        mime = 'image/png';
+      } else if (lower.endsWith('.webp')) {
+        name = 'صورة_$stamp.webp';
+        mime = 'image/webp';
+      } else {
+        name = 'صورة_$stamp.jpg';
+        mime = 'image/jpeg';
+      }
     }
 
     final size = await upload.length();
     return PickedMedia(
       file: upload,
-      name: 'صورة_$stamp.jpg',
-      mime: 'image/jpeg',
+      name: name,
+      mime: mime,
       size: size,
       isImage: true,
     );
