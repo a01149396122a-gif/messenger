@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/status.dart';
 import 'package:messenger/data/status_media.dart';
+import 'package:messenger/data/supabase_status_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:messenger/features/status/status_tokens.dart';
 
 import 'fake_status_repository.dart';
@@ -238,6 +240,31 @@ void main() {
       expect(statusViewersLabel(240), '240 مشاهد');
       expect(statusViewersLabel(0), 'لا مشاهدات بعد');
       expect(statusViewersLabel(null), 'المشاهدون');
+    });
+  });
+
+  group('isUndefinedColumnError', () {
+    test('42703 و PGRST204 بس', () {
+      expect(
+        isUndefinedColumnError(
+          const PostgrestException(
+              message: 'column media_type does not exist', code: '42703'),
+        ),
+        isTrue,
+      );
+      expect(
+        isUndefinedColumnError(
+          const PostgrestException(message: 'schema cache', code: 'PGRST204'),
+        ),
+        isTrue,
+      );
+      expect(
+        isUndefinedColumnError(
+          const PostgrestException(message: 'permission denied', code: '42501'),
+        ),
+        isFalse,
+      );
+      expect(isUndefinedColumnError(StateError('boom')), isFalse);
     });
   });
 

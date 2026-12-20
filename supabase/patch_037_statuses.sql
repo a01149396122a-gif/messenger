@@ -37,8 +37,8 @@ create table if not exists public.statuses (
   -- bigint مش integer: العميل بيبعت 0xFFRRGGBB وده أكبر من حد int4 (22003).
   background_color bigint,
   media_path       text,
-  -- نوع الملف كما اتعِلن وقت الرفع (image/jpeg, video/webm …) — مفيد للقراءة
-  -- والتشخيص من غير ما نفتح الملف، ومعاه مدة الفيديو بالملي ثانية.
+  -- نوع الميديا الخشن ('image' أو 'video') — مش mime. ده اللي العميل بيبعته
+  -- وقت النشر، ومعاه مدة الفيديو بالملي ثانية (0..60000).
   media_type       text,
   duration_ms      integer,
   media_width      integer,
@@ -60,11 +60,11 @@ create table if not exists public.statuses (
       and text_content is null
     )
   ),
-  constraint statuses_media_type_len check (
-    media_type is null or char_length(media_type) between 3 and 100
+  constraint statuses_media_type_check check (
+    media_type is null or media_type in ('image', 'video')
   ),
-  constraint statuses_duration_pos check (
-    duration_ms is null or duration_ms > 0
+  constraint statuses_duration_check check (
+    duration_ms is null or duration_ms between 0 and 60000
   ),
   constraint statuses_caption_len check (caption is null or char_length(caption) <= 300),
   -- مدة الحياة ثابتة: ٢٤ ساعة، وبسقف ٢٥ ساعة للسماح بفروق ثواني بين now() بتاع
@@ -106,13 +106,13 @@ alter table public.statuses add constraint statuses_payload check (
   )
 );
 
-alter table public.statuses drop constraint if exists statuses_media_type_len;
-alter table public.statuses add constraint statuses_media_type_len
-  check (media_type is null or char_length(media_type) between 3 and 100);
+alter table public.statuses drop constraint if exists statuses_media_type_check;
+alter table public.statuses add constraint statuses_media_type_check
+  check (media_type is null or media_type in ('image', 'video'));
 
-alter table public.statuses drop constraint if exists statuses_duration_pos;
-alter table public.statuses add constraint statuses_duration_pos
-  check (duration_ms is null or duration_ms > 0);
+alter table public.statuses drop constraint if exists statuses_duration_check;
+alter table public.statuses add constraint statuses_duration_check
+  check (duration_ms is null or duration_ms between 0 and 60000);
 
 create table if not exists public.status_views (
   status_id uuid not null references public.statuses (id) on delete cascade,

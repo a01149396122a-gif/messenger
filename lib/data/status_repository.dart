@@ -42,6 +42,9 @@ abstract class StatusRepository {
   Future<StatusItem> publishMedia({
     required StatusMediaBytes media,
     String? caption,
+
+    /// مدة الفيديو بالملي ثانية لو عرفناها وقت النشر. null مسموح.
+    int? durationMs,
   });
 
   /// تسجيل مشاهدة — مرة واحدة لكل حالة (المفتاح الأساسي بيمنع التكرار).

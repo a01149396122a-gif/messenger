@@ -9,6 +9,17 @@ import 'models/status.dart';
 import 'status_mute_service.dart';
 import 'status_repository.dart';
 
+/// هل الخطأ معناه «العمود مش موجود»؟ 42703 من Postgres، أو PGRST204 من
+/// schema cache بتاع PostgREST. بنستخدمها عشان نشر الحالة يفضل شغال لو
+/// الداتابيز اتأخرت في ترقية الأعمدة الجديدة.
+bool isUndefinedColumnError(Object error) {
+  if (error is PostgrestException) {
+    return error.code == '42703' || error.code == 'PGRST204';
+  }
+  final text = error.toString();
+  return text.contains('42703') || text.contains('PGRST204');
+}
+
 /// التنفيذ الحقيقي على Supabase.
 ///
 /// الصلاحيات مش هنا: كل قرار «مين يشوف حالة مين» في RLS جوه
@@ -121,28 +132,48 @@ class SupabaseStatusRepository implements StatusRepository {
   Future<StatusItem> publishMedia({
     required StatusMediaBytes media,
     String? caption,
+    int? durationMs,
   }) async {
     // ميديا الحالات على B2: رفع عبر media-upload-url + PUT + media-verify،
     // والمسار status/<uid>/<file> هو هوية الملف — مفيش لينك بيتخزن.
     final path = await _statusMedia.upload(uid: _me, media: media);
 
+    final base = <String, dynamic>{
+      'user_id': _me,
+      'kind': media.isVideo ? 'video' : 'image',
+      'media_path': path,
+      'caption': (caption ?? '').trim().isEmpty ? null : caption!.trim(),
+    };
+    // media_type/duration_ms أعمدة جديدة: لو الداتابيز لسه ما اترقتش، الإرسال
+    // بيرجع 42703 والباك اند مش بيعرف العمود. بننزل للنشر من غيرهم بدل ما
+    // النشر كله يفشل.
+    // media_type قيمة منطقية ('image'|'video') مش mime — أي mime بيرجع 23514.
+    // duration_ms مسقوف عند 60 ثانية زي قيد الداتابيز.
+    final full = <String, dynamic>{
+      ...base,
+      'media_type': media.isVideo ? 'video' : 'image',
+      if (durationMs != null) 'duration_ms': durationMs.clamp(0, 60000),
+    };
+
     try {
-      final row = await _db
-          .from('statuses')
-          .insert(<String, dynamic>{
-            'user_id': _me,
-            'kind': media.isVideo ? 'video' : 'image',
-            'media_path': path,
-            'caption': (caption ?? '').trim().isEmpty ? null : caption!.trim(),
-          })
-          .select()
-          .single();
+      Map<String, dynamic> row;
+      try {
+        row = await _insertStatus(full);
+      } catch (error) {
+        if (!isUndefinedColumnError(error)) rethrow;
+        row = await _insertStatus(base);
+      }
       return StatusItem.fromMap(row);
     } catch (error) {
       // الصف مش اتعمل: الملف مالوش لازمة، وبنشيله عشان الباكت ما يتكومش.
       await _statusMedia.delete(path);
       rethrow;
     }
+  }
+
+  Future<Map<String, dynamic>> _insertStatus(Map<String, dynamic> row) async {
+    final inserted = await _db.from('statuses').insert(row).select().single();
+    return Map<String, dynamic>.from(inserted);
   }
 
   @override
