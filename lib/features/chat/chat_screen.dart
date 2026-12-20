@@ -182,9 +182,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _tickTimer;
 
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
-  /// عصر مربع الكتابة: بيتزوّد بعد الإرسال عشان شجرة الوصول تبني حقل جديد
-  /// بالنص الفاضي بدل ما تفضل شايلة النص القديم.
-  int _composerEpoch = 0;
+  /// فوكس ثابت لمربع الكتابة: من غيره كان بيضيع لما شريط الرد يظهر
+  /// (الحقل بيتعاد بناؤه في مكان جديد).
   final FocusNode _composerFocus = FocusNode();
 
   late final TypingService _typing =
@@ -1370,6 +1369,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _restoreDraft() async {
+    // شريط الرد حالة لحظية: مش بيتحفظ ومش بيرجع بعد إعادة التحميل.
+    if (_replyingTo != null && mounted) setState(() => _replyingTo = null);
     final draft = await _drafts.load(widget.chat.id);
     if (!mounted || draft.isEmpty || _input.text.isNotEmpty) return;
     _lastSavedDraft = draft;
@@ -1534,7 +1535,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // تفريغ الحقل + عصر جديد: شجرة الوصول كانت بتفضل شايلة النص القديم
       // بعد الإرسال.
       _input.value = TextEditingValue.empty;
-      _composerEpoch++;
       _replyingTo = null;
     });
     _composerFocus.requestFocus();
@@ -4323,7 +4323,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                     Expanded(
                       child: TextField(
-                        key: ValueKey<String>('composer-$_composerEpoch'),
                         focusNode: _composerFocus,
                         controller: _input,
                         onChanged: (_) {
