@@ -178,6 +178,15 @@ void main() {
       expect(path.split('/').length, 3);
     });
 
+    test('سقف عدد الملصقات في الحزمة ١٢٠', () {
+      expect(packSizeError(0), isNull);
+      expect(packSizeError(stickerMaxPackFiles), isNull);
+      final over = packSizeError(stickerMaxPackFiles + 1);
+      expect(over, isNotNull);
+      expect(over!.contains('$stickerMaxPackFiles'), isTrue);
+      expect(over.contains('121'), isTrue);
+    });
+
     test('اسم الباكت بيتقصّر على 60', () {
       expect(normalizePackName('  ملصقاتي  '), 'ملصقاتي');
       expect(normalizePackName('   '), '');

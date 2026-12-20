@@ -21,4 +21,22 @@ void main() {
     expect(key.contains('/'), isFalse);
     expect(key.length, 64, reason: 'sha256 hex');
   });
+
+  test('الباكت جزء من المفتاح: نفس المسار في باكتين = ملفين', () {
+    const path = 'u/p/cat.webp';
+    expect(
+      MediaCache.keyFor(path, bucketId: 'stickers'),
+      isNot(MediaCache.keyFor(path, bucketId: 'chat-media')),
+    );
+    expect(
+      MediaCache.keyFor(path, bucketId: MediaCache.stickerBucket),
+      isNot(MediaCache.keyFor(path)),
+    );
+  });
+
+  test('من غير باكت المفتاح زي الأول (الكاش القديم ما يتلغيش)', () {
+    const path = 'chat-1/user-2/msg-3.webp';
+    expect(MediaCache.keyFor(path), MediaCache.keyFor(path));
+    expect(MediaCache.keyFor(path).length, 64);
+  });
 }

@@ -16,6 +16,17 @@ class UnsupportedMediaType implements Exception {
   final String name;
 }
 
+/// الملف أكبر من حد الباكت.
+///
+/// الباكت `chat-media` مسجّل عليه `file_size_limit = 10485760` في
+/// patch_022، وأي حاجة أكبر بترجع 413 بعد ما البايتات تتحوّل على الشبكة
+/// كلها. الفحص هنا بيحصل قبل أول بايت، والرسالة بتوصل للمستخدم مفهومة.
+class MediaTooLarge implements Exception {
+  const MediaTooLarge(this.size);
+
+  final int size;
+}
+
 /// مرفق جاهز للرفع: الملف على الجهاز + بياناته.
 class PickedMedia {
   const PickedMedia({
@@ -56,6 +67,29 @@ class MediaService {
   static final MediaService instance = MediaService._();
 
   static const String bucket = 'chat-media';
+
+  /// نفس حد الباكت بالحرف (patch_022). لو اتغيّر هناك، يتغيّر هنا.
+  static const int maxUploadBytes = 10 * 1024 * 1024;
+
+  /// هل الخطأ معناه «الملف أكبر من الحد»؟
+  ///
+  /// ده **فشل دائم**: إعادة المحاولة بنفس الملف هتفشل بنفس الشكل كل مرة،
+  /// وبتاكل بطارية وداتا على الفاضي. عكس [isTransient]-style أخطاء
+  /// الشبكة، ده بيطلع من الطابور ويتعلّم، مش بيتأجل.
+  static bool isTooLargeError(Object error) {
+    if (error is MediaTooLarge) return true;
+    if (error is StorageException) {
+      if (error.statusCode == '413') return true;
+      final message = error.message.toLowerCase();
+      if (message.contains('payload too large') ||
+          message.contains('entity too large') ||
+          message.contains('maximum allowed size') ||
+          message.contains('exceeded the maximum')) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   final ImagePicker _picker = ImagePicker();
 
@@ -203,11 +237,15 @@ class MediaService {
   }
 
   /// بيرفع الملف ويرجع المسار جوه الباكت.
+  ///
+  /// بيفحص الحجم قبل أي رفع: الملف اللي عدّى حد الباكت مش هيتبعت، وبيترمي
+  /// [MediaTooLarge] بدل ما نستنى 413 بعد ما البايتات تروح كلها.
   Future<String> upload({
     required String chatId,
     required String uid,
     required PickedMedia media,
   }) async {
+    if (media.size > maxUploadBytes) throw MediaTooLarge(media.size);
     final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
     final path = '$chatId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
 

@@ -592,7 +592,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _showLostFiles() async {
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
-    final lost = pending.where((e) => e.lostFile).toList();
+    // حالتين بيوقفوا الطابور للأبد: الملف ضاع من الجهاز، أو الملف أكبر من
+    // الحد المسموح. الاتنين لازم يبانوا للمستخدم برسالة، مش يسيبوه فاكر
+    // إن الرسالة اتبعتت.
+    final lost = pending
+        .where((e) => e.lostFile || e.tooLarge)
+        .toList();
     if (lost.isEmpty) return;
     setState(() {
       for (final item in lost) {
@@ -603,7 +608,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           chatId: widget.chat.id,
           seq: _localSeq(),
           senderId: widget.me.id,
-          content: 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
+          content: item.tooLarge
+              ? 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.'
+              : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
           localStatus: MessageStatus.failed,
@@ -2515,6 +2522,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendMedia(media);
   }
 
+  /// بيمسح الملف المؤقت بعد ما الرسالة تتبعت فعلاً.
+  ///
+  /// الملفات اللي بنعملها بنفسنا في مجلد الكاش: `cmp_*` (ناتج ضغط
+  /// الصورة) و`voice_*` (التسجيل). قبل كده كانت بتفضل بعد الإرسال
+  /// وبتتراكم لحد ما النظام ينضف الكاش لوحده.
+  ///
+  /// بنمسح بعد النجاح بس: لو الرسالة دخلت الطابور، الملف لسه محتاجينه.
+  Future<void> _discardTempAfterSend(File? file) async {
+    if (file == null) return;
+    final name = file.uri.pathSegments.isEmpty
+        ? file.path.split('/').last
+        : file.uri.pathSegments.last;
+    if (!name.startsWith('cmp_') && !name.startsWith('voice_')) return;
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // مش حرج: الكاش بيتنضف لوحده
+    }
+  }
+
   /// بتحط ملف في الطابور بمكان دائم، عشان ما يضيعش لو التطبيق اتقفل.
   Future<void> _queueMedia({
     required File file,
@@ -2644,9 +2671,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
+        await _discardTempAfterSend(media.file);
       }
     } catch (e) {
       if (!mounted) return;
+      // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
+      if (MediaService.isTooLargeError(e)) {
+        _toast('الملف أكبر من ١٠ ميجا — مش هينفع يتبعت');
+        return;
+      }
       if (_isOfflineError(e)) {
         await _queueMedia(
           file: media.file,
@@ -3045,8 +3078,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _recSeconds++);
-      // سقف دقيقتين — أطول من كده مش رسالة، وده بيحمي التخزين
-      if (_recSeconds >= 120) unawaited(_finishRecording());
+      // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
+      // والتسجيل بيتوقف لوحده وبيروح للطابور زي أي رسالة.
+      if (_recSeconds >= VoiceService.maxRecording.inSeconds) {
+        _toast('التسجيل طويل — وقفناه عند ١٠ دقايق');
+        unawaited(_finishRecording());
+      }
     });
   }
 
@@ -3111,9 +3148,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _replyingTo = null;
         });
         unawaited(_refreshReadCeiling());
+        await _discardTempAfterSend(clip.file);
       }
     } catch (e) {
       if (!mounted) return;
+      if (MediaService.isTooLargeError(e)) {
+        _toast('التسجيل أكبر من ١٠ ميجا — مش هينفع يتبعت');
+        return;
+      }
       if (_isOfflineError(e)) {
         await _queueMedia(
           file: clip.file,

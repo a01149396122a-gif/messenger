@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'local_message_store.dart';
+import 'sticker_import.dart';
 
 /// كاش الميديا على القرص: صور، صور مجموعات، فويس، وملفات.
 ///
@@ -60,30 +61,46 @@ class MediaCache {
     return dir;
   }
 
-  /// مفتاح الملف على القرص: بصمة المسار جوه الباكت.
+  /// مفتاح الملف على القرص: بصمة (الباكت + المسار).
   ///
-  /// المسار بس — من غير uid ومن غير لينك موقّع: نفس الصورة بنفس المسار
-  /// بترجع نفس الملف، والحساب التاني بيقرأ من مجلد تاني أصلاً.
-  static String keyFor(String path) =>
-      sha256.convert(path.codeUnits).toString();
+  /// الباكت جزء من المفتاح لأن نفس شكل المسار ممكن يتكرر في باكتين
+  /// (`chat-media` و`stickers`)، وساعتها ملف مكان ملف من غير ما حد ياخد
+  /// باله. لو الباكت مش معروف ([bucketId] فاضي) بنرجع للمفتاح القديم
+  /// بالمسار بس، عشان الكاش الموجود على الأجهزة ما يتلغي دفعة واحدة.
+  static String keyFor(String path, {String? bucketId}) {
+    final seed = bucketId == null ? path : '$bucketId|$path';
+    return sha256.convert(seed.codeUnits).toString();
+  }
 
-  String _nameFor(String path) => '${keyFor(path)}.bin';
+  String _nameFor(String path, String? bucketId) =>
+      '${keyFor(path, bucketId: bucketId)}.bin';
 
-  Future<File> _fileFor(String path) async {
+  Future<File> _fileFor(String path, String? bucketId) async {
     final dir = await _ensureDir();
-    return File('${dir.path}/${_nameFor(path)}');
+    return File('${dir.path}/${_nameFor(path, bucketId)}');
   }
 
   /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
-  Future<File?> lookup(String path) async {
+  Future<File?> lookup(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
     try {
-      final file = await _fileFor(path);
+      final file = await _fileFor(path, bucketId);
       if (!await file.exists()) return null;
       final length = await file.length();
       if (length == 0) {
         // ملف فاضي = كتابة اتقطعت قبل كده
         await file.delete();
+        return null;
+      }
+      // ملف WebP تالف (نص تنزيل، صفحة خطأ اتخزنت، ترميز مكسور) مش بيتعرض
+      // ولا بيفضل في الكاش للأبد: بنمسحه عشان المحاولة الجاية تنزّله تاني.
+      if (path.toLowerCase().endsWith('.webp') &&
+          !await _isValidWebpFile(file)) {
+        try {
+          await file.delete();
+        } catch (_) {
+          // اتمسح في نفس اللحظة
+        }
         return null;
       }
       await file.setLastModified(DateTime.now());
@@ -99,18 +116,19 @@ class MediaCache {
   /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
   Future<File?> get(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
-    final cached = await lookup(path);
+    final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
 
-    final existing = _inFlight[path];
+    final key = bucketId == null ? path : '$bucketId|$path';
+    final existing = _inFlight[key];
     if (existing != null) return existing;
 
     final future = _download(path, bucketId);
-    _inFlight[path] = future;
+    _inFlight[key] = future;
     try {
       return await future;
     } finally {
-      _inFlight.remove(path);
+      _inFlight.remove(key);
     }
   }
 
@@ -134,11 +152,34 @@ class MediaCache {
     return null;
   }
 
+  /// أول ٣٠ بايت بس من الملف على القرص: هيدر WebP كفاية للحكم.
+  Future<bool> _isValidWebpFile(File file) async {
+    RandomAccessFile? handle;
+    try {
+      handle = await file.open();
+      if (await handle.length() < 30) return false;
+      return parseWebpHeader(await handle.read(30)) != null;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        await handle?.close();
+      } catch (_) {
+        // مقفول خلاص
+      }
+    }
+  }
+
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
       final bytes =
           await Supabase.instance.client.storage.from(bucketId).download(path);
-      final file = await _fileFor(path);
+      // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
+      if (path.toLowerCase().endsWith('.webp') &&
+          parseWebpHeader(bytes) == null) {
+        return null;
+      }
+      final file = await _fileFor(path, bucketId);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(file.path);
@@ -150,19 +191,52 @@ class MediaCache {
     }
   }
 
+  /// كل ملفات الكاش: التنزيلات (.bin) والكتابات اللي اتقطعت (.tmp).
+  ///
+  /// الحساب والتنظيف لازم يمشوا على نفس المجموعة، وإلا الرقم اللي المستخدم
+  /// شايفه في الإعدادات مش هو اللي بيتظبط، وملفات .tmp بتفضل تتزايد من
+  /// غير ما حد يشوفها.
+  Future<({List<File> bins, List<File> tmps, int total})> _collect() async {
+    final dir = await _ensureDir();
+    final bins = <File>[];
+    final tmps = <File>[];
+    var total = 0;
+    await for (final entity in dir.list()) {
+      if (entity is! File) continue;
+      final path = entity.path;
+      final isTmp = path.endsWith('.tmp');
+      if (!isTmp && !path.endsWith('.bin')) continue;
+      try {
+        total += (await entity.stat()).size;
+      } catch (_) {
+        continue;
+      }
+      (isTmp ? tmps : bins).add(entity);
+    }
+    return (bins: bins, tmps: tmps, total: total);
+  }
+
   /// بينزّل الحجم الكلي ويشيل الأقدم استخدامًا لحد ما ينزل تحت [trimToBytes].
+  ///
+  /// خطوتين: الأول بنشيل الكتابات الناقصة (.tmp) اللي فات عليها وقت كفاية
+  /// إنها مش بتتكتب دلوقتي، وبعدين LRU على التنزيلات الكاملة.
   Future<void> _evictIfNeeded() async {
     try {
-      final dir = await _ensureDir();
-      final files = <File>[];
-      var total = 0;
-      await for (final entity in dir.list()) {
-        if (entity is! File || !entity.path.endsWith('.bin')) continue;
-        final stat = await entity.stat();
-        total += stat.size;
-        files.add(entity);
+      final snapshot = await _collect();
+      var total = snapshot.total;
+      final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
+      for (final tmp in snapshot.tmps) {
+        try {
+          final stat = await tmp.stat();
+          if (stat.modified.isAfter(cutoff)) continue;
+          await tmp.delete();
+          total -= stat.size;
+        } catch (_) {
+          // اتمسح في نفس اللحظة
+        }
       }
       if (total <= maxBytes) return;
+      final files = snapshot.bins;
       files.sort((a, b) {
         final am = a.statSync().modified;
         final bm = b.statSync().modified;
@@ -183,17 +257,12 @@ class MediaCache {
     }
   }
 
-  /// الحجم الحالي للكاش بالميجا (للعرض في الإعدادات).
+  /// الحجم الحالي للكاش بالبايت (للعرض في الإعدادات).
+  ///
+  /// نفس مجموعة التنظيف بالحرف: اللي بيتحسب هو اللي بيتنضف.
   Future<int> sizeBytes() async {
     try {
-      final dir = await _ensureDir();
-      var total = 0;
-      await for (final entity in dir.list()) {
-        if (entity is File) {
-          total += await entity.length();
-        }
-      }
-      return total;
+      return (await _collect()).total;
     } catch (_) {
       return 0;
     }
