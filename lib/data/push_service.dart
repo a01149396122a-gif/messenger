@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
@@ -17,6 +19,17 @@ class PushService {
 
   bool _started = false;
   String? _token;
+
+  /// المحادثات اللي المستخدم داس على إشعارها — الشاشة بتفتحها.
+  final StreamController<String> _opens = StreamController<String>.broadcast();
+  Stream<String> get chatOpens => _opens.stream;
+
+  void _handleOpen(RemoteMessage message) {
+    final id = message.data['chat_id'];
+    if (id is String && id.isNotEmpty && !_opens.isClosed) {
+      _opens.add(id);
+    }
+  }
 
   Future<void> start(String userId, ChatRepository repository) async {
     if (_started) return;
@@ -43,6 +56,13 @@ class PushService {
         _token = fresh;
         _save(userId, fresh, repository);
       });
+
+      // الدوس على الإشعار والتطبيق في الخلفية
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen);
+
+      // والتطبيق مقفول خالص: الرسالة بتوصل هنا مرة واحدة عند الفتح
+      final initial = await messaging.getInitialMessage();
+      if (initial != null) _handleOpen(initial);
 
       _started = true;
     } catch (_) {
@@ -71,4 +91,13 @@ class PushService {
       // لو الجدول أو RLS رفضوا، مش مشكلة حرجة
     }
   }
+}
+
+
+/// معالج الإشعارات والتطبيق في الخلفية — لازم يبقى دالة على المستوى
+/// الأعلى ومتسجل في main قبل runApp، وإلا أندرويد مش هيقدر ينادي عليه.
+@pragma('vm:entry-point')
+Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
+  // مفيش شغل مطلوب هنا: الإشعار نفسه بيتعرض من النظام،
+  // والشات بيتحدّث لما التطبيق يفتح.
 }

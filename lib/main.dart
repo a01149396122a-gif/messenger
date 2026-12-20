@@ -1,8 +1,12 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'data/notification_service.dart';
+import 'data/push_service.dart';
+import 'firebase_options.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
 
@@ -20,6 +24,18 @@ Future<void> main() async {
     // (نفس المفتاح القديم اللي اسمه anon key).
     publishableKey: SupabaseConfig.supabaseAnonKey,
   );
+
+  // معالج إشعارات الخلفية لازم يتسجل قبل runApp.
+  if (FirebaseConfig.isConfigured) {
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: FirebaseConfig.options);
+      }
+      FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+    } catch (_) {
+      // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة
+    }
+  }
 
   // إشعارات الرسايل: القناة والإذن (أندرويد 13+) قبل ما الواجهة تبدأ.
   await NotificationService.instance.init();

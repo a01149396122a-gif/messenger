@@ -44,6 +44,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   String? _error;
   bool _loading = true;
   bool _busy = false;
+  StreamSubscription<String>? _pushOpenSub;
   Timer? _refreshTimer;
   Timer? _presenceTimer;
 
@@ -55,6 +56,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _startTimer();
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
+    // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
+    // أو مقفول خالص (getInitialMessage بترجّعها مرة واحدة عند الفتح).
+    _pushOpenSub = PushService.instance.chatOpens.listen(_openFromPush);
     _startPresence();
     // مرة واحدة بس: شرح قصير واستثناء البطارية (ولو رفض بنكمل عادي)
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -69,6 +73,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     _presenceTimer?.cancel();
+    unawaited(_pushOpenSub?.cancel());
     super.dispose();
   }
 
@@ -154,6 +159,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       final last = c.lastMessageText.toLowerCase();
       return title.contains(q) || last.contains(q);
     }).toList();
+  }
+
+  /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
+  Future<void> _openFromPush(String chatId) async {
+    var chats = _chats;
+    if (chats == null) {
+      try {
+        chats = await widget.repository.loadChats();
+      } catch (_) {
+        return;
+      }
+    }
+    final match = chats.where((c) => c.id == chatId).toList();
+    if (match.isEmpty) return; // اتشالت أو مش عضو فيها
+    if (!mounted) return;
+    await _open(match.first);
   }
 
   Future<void> _load({bool silent = false}) async {
