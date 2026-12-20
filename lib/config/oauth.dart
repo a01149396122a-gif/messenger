@@ -8,8 +8,17 @@
 /// ومش محتاجينه في الكود، بس بنسيبه موثّق هنا عشان يبقى واضح.
 const String kGoogleWebClientId = String.fromEnvironment(
   'GOOGLE_WEB_CLIENT_ID',
-  defaultValue: '',
+  defaultValue:
+      '918966966425-mc2m6ellvadbh34d97638kv08ui3eaqq.apps.googleusercontent.com',
 );
+
+/// الـ Android client متسجل على الباكدج والبصمة دي (من مشروع messenger-a51de):
+///   package: com.abdullah.messenger
+///   SHA-1:   0D:B7:CE:53:12:7B:6F:77:94:AD:2D:31:07:D2:2F:D6:6E:03:41:65
+///   client:  918966966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com
+/// مش محتاجينه في الكود — جوجل بتطابقه بنفسها — بس بنسيبه موثّق.
+const String kGoogleAndroidClientId =
+    '918966966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com';
 
 /// هل الإعداد خلص؟ طول ما الـ id فاضي، زرار جوجل بيقول للمستخدم إن
 /// الدخول بجوجل لسه مش متظبط بدل ما يبقى زرار ميّت.
