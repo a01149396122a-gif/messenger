@@ -36,12 +36,15 @@ class NotificationService with WidgetsBindingObserver {
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
   final Map<String, RealtimeChannel> _channels = <String, RealtimeChannel>{};
 
+  /// بيتنادى لما المستخدم يدوس على إشعار محلي — بنوصّله لنفس مسار
+  /// الدوس على إشعار FCM (يفتح المحادثة).
+  void Function(String chatId)? onOpenChat;
+
   bool _pluginReady = false;
   bool _observing = false;
   String? _uid;
   String? _activeChatId;
   ChatRepository? _repository;
-  int _nextId = 2000;
 
   /// المحادثة المفتوحة على الشاشة دلوقتي — مش بنبعت إشعار عنها.
   void setActiveChat(String? chatId) {
@@ -61,7 +64,15 @@ class NotificationService with WidgetsBindingObserver {
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       );
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: (response) {
+          final chatId = response.payload;
+          if (chatId != null && chatId.isNotEmpty) {
+            onOpenChat?.call(chatId);
+          }
+        },
+      );
       final android =
           _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) {
@@ -73,12 +84,40 @@ class NotificationService with WidgetsBindingObserver {
             importance: Importance.high,
           ),
         );
-        // أندرويد 13+: الإذن لازم يتطلب من المستخدم مرة واحدة
-        await android.requestNotificationsPermission();
       }
       _pluginReady = true;
     } catch (_) {
       // من غير إشعارات التطبيق بيكمل شغله عادي
+    }
+  }
+
+  /// هل البلجن جاهز على الجهاز ده؟ في الاختبارات (من غير منصة) بيكون false،
+  /// فبنستخدمها عشان ما نطلبش إذن ولا نعرض حوارات في بيئة مش حقيقية.
+  bool get available => _pluginReady;
+
+  /// هل الإشعارات مفعّلة من إعدادات النظام؟
+  Future<bool> notificationsEnabled() async {
+    try {
+      await init();
+      final android =
+          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      return await android?.areNotificationsEnabled() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// إذن الإشعارات (أندرويد 13+) — بيتطلب **بعد** تسجيل الدخول ومعاه
+  /// شرح بالعربي، مش قبل أول إطار. الطلب في main() كان بيطلع على شاشة
+  /// فاضية من غير نافذة جاهزة، وبيرجع مرفوض بصمت على بعض الأجهزة.
+  Future<void> requestPermission() async {
+    try {
+      await init();
+      final android =
+          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestNotificationsPermission();
+    } catch (_) {
+      // لو رفض، التطبيق شغال عادي — بس مفيش إشعارات
     }
   }
 
@@ -113,9 +152,10 @@ class NotificationService with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      if (_uid != null) {
-        unawaited(KeepAliveService.start());
-      }
+      // مبنبدأش خدمة أمامية من حالة paused: أندرويد 12+ بيرفض البدء
+      // وهو في الخلفية (ForegroundServiceStartNotAllowedException)،
+      // وأندرويد 14+ بيرفض أي خدمة من غير نوع معلن. الإشعارات في
+      // الخلفية مسؤولية FCM، والخدمة دي بقت للاستخدام اليدوي بس.
     } else if (state == AppLifecycleState.resumed) {
       unawaited(KeepAliveService.stop());
       if (_uid != null) {
@@ -197,6 +237,10 @@ class NotificationService with WidgetsBindingObserver {
     final data = inner is Map ? Map<String, dynamic>.from(inner) : payload;
     final seq = (data['seq'] as num?)?.toInt();
     if (seq == null || seq <= 0) return;
+    // إشارة التعديل والحذف بتيجي على نفس القناة — مش رسالة جديدة،
+    // ومينفعش تطلع إشعار (كان تعديل لرسالة حديثة بيعمل رنّة كاذبة).
+    final event = data['event'];
+    if (event is String && event != 'INSERT') return;
 
     final uid = _uid;
     if (uid == null) return;
@@ -217,8 +261,10 @@ class NotificationService with WidgetsBindingObserver {
 
     if (message.senderId == uid) return;
     if (message.isDeleted) return;
-    // رسالة قديمة (تعويض بعد إعادة اتصال) مش بتستاهل تنبيه
-    if (DateTime.now().difference(message.createdAt).inMinutes > 10) return;
+    // مفيش مقارنة بساعة الجهاز: كانت بتلغي كل الإشعارات لو ساعة الموبايل
+    // متقدمة، وبتسمح بإشعارات قديمة لو متأخرة. الإشارة نفسها live
+    // (حدث INSERT وقت وصولها)، وده كفاية. أي تعويض بعد إعادة اتصال
+    // مش بيرمي حدث INSERT جديد أصلًا.
 
     // مفتاح مشترك مع مسار FCM: اللي بياخده الأول هو اللي بيعرض.
     final key = NotifiedLog.keyFor(chatId: chatId, seq: seq);
@@ -228,7 +274,11 @@ class NotificationService with WidgetsBindingObserver {
     final sender = chat?.nameOf(message.senderId) ?? 'رسالة جديدة';
     final title = (chat != null && chat.isGroup) ? '${chat.titleFor(uid)} · $sender' : sender;
 
-    final shown = await _show(title: title, body: _preview(message.content));
+    final shown = await _show(
+      chatId: chatId,
+      title: title,
+      body: _preview(message.content),
+    );
     // لو العرض نفسه فشل، بنرجّع المفتاح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.release(key);
   }
@@ -240,21 +290,30 @@ class NotificationService with WidgetsBindingObserver {
     return '${flat.substring(0, _previewLimit)}…';
   }
 
-  Future<bool> _show({required String title, required String body}) async {
+  Future<bool> _show({
+    required String chatId,
+    required String title,
+    required String body,
+  }) async {
     if (!_pluginReady) return false;
     try {
       await _plugin.show(
-        id: _nextId++,
+        // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
+        // بدل ما يتكدسوا، وبنفس الـ tag اللي FCM بيبعته (chat_<id>) عشان
+        // المسارين يكتبوا فوق بعض مش جنب بعض.
+        id: 0,
         title: title,
         body: body,
-        notificationDetails: const NotificationDetails(
+        payload: chatId,
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
             _channelName,
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
-            styleInformation: BigTextStyleInformation(''),
+            tag: 'chat_$chatId',
+            styleInformation: const BigTextStyleInformation(''),
           ),
         ),
       );
@@ -287,7 +346,7 @@ class NotificationService with WidgetsBindingObserver {
     if (!await NotifiedLog.instance.claim(key)) return;
 
     final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
-    final shown = await _show(title: title, body: 'رسالة جديدة');
+    final shown = await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
     if (!shown) await NotifiedLog.instance.release(key);
   }
 

@@ -22,10 +22,6 @@ class OutboxItem {
   });
 
   /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
-  ///
-  /// التعديل بيدخل الطابور كمان: لو كتبت تعديل وانت مش واصل، بيتحفظ
-  /// وبيتحاول تاني بدل ما يضيع في السكوت.
-
   final String clientMsgId;
   final String chatId;
   final String text;
@@ -72,9 +68,12 @@ class OutboxItem {
 
 /// طابور الرسايل اللي مستنية النت.
 ///
-/// ملف JSON واحد صغير في مجلد التطبيق. مش بنستخدم قاعدة بيانات محلية
-/// لأن الطابور بيفضل فاضي في الطبيعي، ومفيش استعلام محتاج فهرسة —
-/// والحجم ده كله بيتقرا في الذاكرة في لحظة.
+/// ملف JSON واحد صغير لكل مستخدم (`outbox_<uid>.json`). مش بنستخدم قاعدة
+/// بيانات محلية لأن الطابور بيفضل فاضي في الطبيعي، ومفيش استعلام محتاج
+/// فهرسة — والحجم ده كله بيتقرا في الذاكرة في لحظة.
+///
+/// الكتابة ذرّية: ملف مؤقت + rename، عشان لو العملية اتقتلت في نص الكتابة
+/// ما يبقاش عندنا ملف نصه مقطوع (وده كان بيضيّع رسايل مستنية).
 class Outbox {
   Outbox._();
 
@@ -82,18 +81,31 @@ class Outbox {
 
   List<OutboxItem> _items = <OutboxItem>[];
   bool _loaded = false;
+  String? _uid;
   File? _file;
   Future<void> _writeLock = Future<void>.value();
+  Future<void> _opLock = Future<void>.value();
 
   /// أقصى عدد رسايل مستنية — حماية من طابور بيكبر للأبد لو الجهاز
   /// قعد أسبوع من غير نت.
   static const int _maxItems = 200;
 
+  /// بيتنادى عند تسجيل الدخول/الخروج. تغيير المستخدم بيفرّغ الذاكرة
+  /// عشان حساب تاني ما يبعتش طابور الأول.
+  Future<void> useUser(String? uid) async {
+    if (_uid == uid) return;
+    _uid = uid;
+    _file = null;
+    _loaded = false;
+    _items = <OutboxItem>[];
+    if (uid != null) await load();
+  }
+
   Future<File> _resolveFile() async {
     final existing = _file;
     if (existing != null) return existing;
     final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/outbox.json');
+    final file = File('${dir.path}/outbox_${_uid ?? 'anon'}.json');
     _file = file;
     return file;
   }
@@ -119,39 +131,54 @@ class Outbox {
     }
   }
 
+  /// كتابة ذرّية: بنكتب ملف مؤقت وبعدين بنعمل rename عليه.
   Future<void> _flushToDisk() async {
     final snapshot = List<OutboxItem>.from(_items);
     _writeLock = _writeLock.then((_) async {
       try {
         final file = await _resolveFile();
-        await file.writeAsString(
+        final tmp = File('${file.path}.tmp');
+        await tmp.writeAsString(
           jsonEncode(snapshot.map((e) => e.toJson()).toList()),
           flush: true,
         );
+        await tmp.rename(file.path);
       } catch (_) {
-        // لو الكتابة فشلت، الرسالة لسه في الذاكرة والمحاولة الجاية
-        // هتكتب تاني
+        // لو الكتابة فشلت، الرسالة لسه في الذاكرة والمحاولة الجاية هتكتب تاني
       }
     });
     await _writeLock;
   }
 
-  Future<void> enqueue(OutboxItem item) async {
-    await load();
-    if (_items.any((e) => e.clientMsgId == item.clientMsgId)) return;
-    _items.add(item);
-    if (_items.length > _maxItems) {
-      _items = _items.sublist(_items.length - _maxItems);
-    }
-    await _flushToDisk();
+  /// كل العمليات بتتصفّ: enqueue و remove مش بيتنافسوا على نفس الليستة.
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _opLock = _opLock.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
   }
 
-  Future<void> remove(String clientMsgId) async {
-    await load();
-    final before = _items.length;
-    _items.removeWhere((e) => e.clientMsgId == clientMsgId);
-    if (_items.length != before) await _flushToDisk();
-  }
+  Future<void> enqueue(OutboxItem item) => _serialize(() async {
+        await load();
+        if (_items.any((e) => e.clientMsgId == item.clientMsgId)) return;
+        _items.add(item);
+        if (_items.length > _maxItems) {
+          _items = _items.sublist(_items.length - _maxItems);
+        }
+        await _flushToDisk();
+      });
+
+  Future<void> remove(String clientMsgId) => _serialize(() async {
+        await load();
+        final before = _items.length;
+        _items.removeWhere((e) => e.clientMsgId == clientMsgId);
+        if (_items.length != before) await _flushToDisk();
+      });
 
   Future<List<OutboxItem>> all() async {
     await load();
@@ -166,5 +193,17 @@ class Outbox {
   Future<int> get count async {
     await load();
     return _items.length;
+  }
+
+  /// تسجيل الخروج: الطابور بتاع المستخدم ده بيتشال من الذاكرة والقرص.
+  Future<void> clearAll() async {
+    _items = <OutboxItem>[];
+    try {
+      final file = await _resolveFile();
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // مفيش ملف
+    }
+    _loaded = true;
   }
 }

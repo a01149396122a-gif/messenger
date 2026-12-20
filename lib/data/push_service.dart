@@ -26,6 +26,26 @@ class PushService {
   final StreamController<String> _opens = StreamController<String>.broadcast();
   Stream<String> get chatOpens => _opens.stream;
 
+  /// محادثة اتفتحت من إشعار قبل ما الشاشة تكون مستمعة (cold start).
+  /// الـ stream بيفقد الحدث لو مفيش مستمع، فبنحتفظ بيها هنا لحد ما
+  /// القايمة تفتح وتسأل عليها.
+  String? _pendingChatId;
+
+  /// بتاخد المحادثة المستنية (مرة واحدة) وتفضّيها.
+  String? takePendingChat() {
+    final pending = _pendingChatId;
+    _pendingChatId = null;
+    return pending;
+  }
+
+  /// فتح محادثة من إشعار محلي (flutter_local_notifications) أو من FCM —
+  /// نفس المسار، عشان الدوس على أي إشعار يودّي لنفس المكان.
+  void openChat(String chatId) {
+    if (chatId.isEmpty) return;
+    _pendingChatId = chatId;
+    if (!_opens.isClosed) _opens.add(chatId);
+  }
+
   void _handleOpen(RemoteMessage message) {
     final id = message.data['chat_id'];
     if (id is String && id.isNotEmpty && !_opens.isClosed) {
@@ -37,7 +57,7 @@ class PushService {
           NotifiedLog.keyFor(chatId: id, seq: seq),
         ));
       }
-      _opens.add(id);
+      openChat(id);
     }
   }
 

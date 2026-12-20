@@ -70,6 +70,7 @@ abstract class ChatRepository {
     String chatId, {
     int limit = 30,
     int afterSeq = 0,
+    int afterRevision = 0,
   });
   /// الرسايل الأحدث من seq معيّن — للتعافي بعد انقطاع الشبكة وسدّ أي فجوة.
   /// هل أنا لسه عضو في المحادثة؟ بيتسأل عند كل رجوع للتطبيق، لأن حدث

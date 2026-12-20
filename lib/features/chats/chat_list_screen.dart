@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -58,12 +59,74 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
     // أو مقفول خالص (getInitialMessage بترجّعها مرة واحدة عند الفتح).
     _pushOpenSub = PushService.instance.chatOpens.listen(_openFromPush);
-    // مرة واحدة بس: شرح قصير واستثناء البطارية (ولو رفض بنكمل عادي)
+    // إشعار اتفتح والتطبيق كان مقفول خالص: الحدث بييجي قبل ما الشاشة
+    // تكون مستمعة، فبناخد المحادثة المستنية من PushService.
+    final pending = PushService.instance.takePendingChat();
+    if (pending != null) {
+      unawaited(_openFromPush(pending));
+    }
+    // إذن الإشعارات بعد تسجيل الدخول، مش قبل أول إطار.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(NotificationService.instance.maybeAskBatteryExemption(context));
-      }
+      if (mounted) unawaited(_askNotificationPermission());
     });
+  }
+
+  /// إذن الإشعارات: شرح بالعربي الأول، وبعدين طلب النظام — مرة واحدة،
+  /// وبعدها بنسأل النظام كل مرة (لو المستخدم رفض من إعدادات النظام).
+  Future<void> _askNotificationPermission() async {
+    const askedKey = 'notif_permission_asked_v1';
+    try {
+      // من غير بلجن إشعارات (اختبار أو جهاز غريب) مفيش حاجة تتطلب.
+      if (!NotificationService.instance.available) return;
+      // لو الإذن متفعّل خلاص، مفيش داعي لأي حوار.
+      if (await NotificationService.instance.notificationsEnabled()) {
+        if (mounted) {
+          await NotificationService.instance.maybeAskBatteryExemption(context);
+        }
+        return;
+      }
+      // استنى شوية عشان الحوار ما يطلعش فوق شاشة بتتفتح لسه.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (!mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(askedKey) == true) {
+        await NotificationService.instance.requestPermission();
+        if (mounted) {
+          await NotificationService.instance.maybeAskBatteryExemption(context);
+        }
+        return;
+      }
+      if (!mounted) return;
+      final allow = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('عشان الرسايل توصلك'),
+          content: const Text(
+            'محتاجين إذن الإشعارات عشان نعرفك بالرسالة الجديدة وقت ما التطبيق '
+            'مقفول أو في الخلفية. لو رفضت، التطبيق شغال عادي — بس مش هيوصلك تنبيه.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('مش دلوقتي'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('سماح'),
+            ),
+          ],
+        ),
+      );
+      await prefs.setBool(askedKey, true);
+      if (allow == true) {
+        await NotificationService.instance.requestPermission();
+      }
+      if (mounted) {
+        await NotificationService.instance.maybeAskBatteryExemption(context);
+      }
+    } catch (_) {
+      // أي فشل هنا مش حرج
+    }
   }
 
   @override

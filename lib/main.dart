@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
@@ -37,8 +38,24 @@ Future<void> main() async {
     }
   }
 
-  // إشعارات الرسايل: القناة والإذن (أندرويد 13+) قبل ما الواجهة تبدأ.
+  // إشعارات الرسايل: القناة بس. إذن الإشعارات (أندرويد 13+) بيتطلب
+  // بعد تسجيل الدخول ومعاه شرح بالعربي — مش على شاشة فاضية.
   await NotificationService.instance.init();
+  // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
+  NotificationService.instance.onOpenChat = PushService.instance.openChat;
+
+  // أندرويد 15 بيفرض edge-to-edge؛ بنقولها صريح ونخلي الأشرطة شفافة
+  // عشان الشريط السفلي ما يغطّيش مربع الكتابة ولا الأزرار.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarDividerColor: Colors.transparent,
+    ),
+  );
 
   runApp(const MessengerApp());
 }

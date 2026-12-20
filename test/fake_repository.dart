@@ -53,6 +53,7 @@ class FakeRepository implements ChatRepository {
     String chatId, {
     int limit = 30,
     int afterSeq = 0,
+    int afterRevision = 0,
   }) {
     calls.add('watchMessages');
     final list = _messages[chatId] ?? <ChatMessage>[];

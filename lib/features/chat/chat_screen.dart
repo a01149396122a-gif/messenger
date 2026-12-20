@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -53,7 +54,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _readTimer;
   bool _loadingOlder = false;
   bool _hasMore = true;
-  bool _sending = false;
+  /// رد الرسالة اللي بانتظار محاولة تانية — جزء من مفتاح إعادة الإرسال
+  /// زي النص بالظبط، وإلا رسالة برد مختلف بتاخد نفس الـ id.
+  String? _pendingReplyId;
+
+  /// آخر revision محفوظ للمحادثة — بيتقرأ من الكاش وبيتبعت للمزامنة.
+  int _cachedRevision = 0;
+
+  /// حارس تفريغ الطابور: التفريغ بيتنادى من أكتر من مكان (فتح، رجوع
+  /// للتطبيق، بعد الإرسال) وكان ممكن يشتغل مرتين على نفس العناصر.
+  bool _flushing = false;
   String? _error;
 
   /// آخر محاولة إرسال فشلت: بنحتفظ بالـ id والنص، عشان لو حاول تاني
@@ -228,6 +238,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _boot() async {
     unawaited(_refreshReadCeiling());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
+    _cachedRevision = await _store.loadRevision(widget.chat.id);
     final cached = await _store.load(widget.chat.id);
     if (!mounted) return;
     if (cached.isNotEmpty) {
@@ -251,7 +262,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final cachedMax =
         _bySeq.isEmpty ? 0 : _bySeq.keys.reduce((a, b) => a > b ? a : b);
     _sub = widget.repository
-        .watchMessages(widget.chat.id, afterSeq: cachedMax)
+        .watchMessages(
+          widget.chat.id,
+          afterSeq: cachedMax,
+          afterRevision: _cachedRevision,
+        )
         .listen(
       (incoming) {
         if (!mounted) return;
@@ -263,6 +278,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _error = null;
         });
         unawaited(_store.save(widget.chat.id, _visible()));
+        // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
+        // تاريخ المحادثة من revision = 0 (باندويدث مجاني بيتحرق).
+        var maxRev = _cachedRevision;
+        for (final m in incoming) {
+          if (m.revision > maxRev) maxRev = m.revision;
+        }
+        if (maxRev > _cachedRevision) {
+          _cachedRevision = maxRev;
+          unawaited(_store.saveRevision(widget.chat.id, maxRev));
+        }
         _scheduleRead();
       },
       onError: (Object e) {
@@ -372,6 +397,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// بنقف عند أول فشل بدل ما نلف على الباقي: لو النت لسه قاطع، كل
   /// محاولة هتاخد وقت من غير فايدة.
   Future<void> _flushOutbox() async {
+    if (_flushing) return;
+    _flushing = true;
+    try {
+      await _flushOutboxInner();
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  Future<void> _flushOutboxInner() async {
     final pending = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
     setState(() => _outboxCount = pending.length);
@@ -755,18 +790,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) return;
 
     if (!widget.chat.canWrite) {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
       return;
     }
 
-    final reuseId =
-        (_pendingClientId != null && _pendingText == text) ? _pendingClientId : null;
+    final replyTo = _replyingTo?.id;
+    // نفس الـ id بيتعاد استخدامه بس لو النص **ورد** الرسالة هما هما.
+    final reuseId = (_pendingClientId != null &&
+            _pendingText == text &&
+            _pendingReplyId == replyTo)
+        ? _pendingClientId
+        : null;
     final clientId = reuseId ?? newClientMessageId();
-
-    setState(() => _sending = true);
     try {
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
@@ -792,7 +830,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e) {
       // خطأ من الداتابيز (صلاحيات، محادثة اتشالت) مش هيتحل بالاستنيا —
       // بنسيبه للمستخدم يشوفه. أما النت فبيدخل الطابور ويتبعت لوحده.
-      if (e is! PostgrestException) {
+      if (_isOfflineError(e)) {
         await Outbox.instance.enqueue(OutboxItem(
           clientMsgId: clientId,
           chatId: widget.chat.id,
@@ -815,10 +853,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // نحتفظ بالـ id عشان إعادة المحاولة تبقى نفس الرسالة
       _pendingClientId = clientId;
       _pendingText = text;
+      _pendingReplyId = replyTo;
       _toast(AuthService.arabicError(e));
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// هل الخطأ معناه "مفيش نت" (يستحق الطابور)، ولا خلل حقيقي لازم يظهر؟
+  ///
+  /// قبل كده أي استثناء مش من Postgrest كان بيتحول لـ"مفيش نت" ويدخل
+  /// الطابور — يعني خطأ في الكود (TypeError مثلًا) كان بيتبلع ويتبعت تاني
+  /// للأبد، وساعة ما الداتابيز ترفض مؤقتًا (timeout, deadlock) كان بيفضل
+  /// عالق في الواجهة بدل ما يتحفظ.
+  bool _isOfflineError(Object e) {
+    if (e is SocketException || e is TimeoutException || e is HttpException) {
+      return true;
+    }
+    if (e is PostgrestException) {
+      const transient = <String>{
+        '08000', '08003', '08006', // اتصال
+        '40001', '40P01', // deadlock / serialization
+        '57014', // استعلام اتلغى
+        '53300', '57P01', // الموارد / السيرفر قفل
+      };
+      return transient.contains(e.code);
+    }
+    final text = e.toString().toLowerCase();
+    return text.contains('socketexception') ||
+        text.contains('clientexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('connection closed') ||
+        text.contains('connection refused') ||
+        text.contains('timed out');
   }
 
   Future<void> _editMessage(ChatMessage message) async {
@@ -2109,7 +2174,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               width: 40,
               child: IconButton(
                 tooltip: 'رسالة صوتية',
-                onPressed: _sending || _sendingVoice ? null : _startRecording,
+                onPressed: _sendingVoice ? null : _startRecording,
                 icon: const Icon(Icons.mic_none_rounded, size: 24),
                 color: Tokens.accentCyan,
               ),
@@ -2119,19 +2184,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               height: 48,
               width: 48,
               child: ElevatedButton(
-                onPressed: _sending ? null : _send,
+                onPressed: _send,
                 style: ElevatedButton.styleFrom(
                   padding: EdgeInsets.zero,
                   shape: const CircleBorder(),
                   minimumSize: const Size(48, 48),
                 ),
-                child: _sending
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.send_rounded, size: 22),
+                // مفيش قفل عام على الإرسال: كل رسالة ليها client_msg_id
+                // وحالتها، فإرسال تاني مش لازم يستنى الأول.
+                child: const Icon(Icons.send_rounded, size: 22),
               ),
             ),
           ],

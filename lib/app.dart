@@ -6,7 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/auth_service.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
+import 'data/local_message_store.dart';
 import 'data/notification_service.dart';
+import 'data/outbox.dart';
 import 'data/presence_service.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
@@ -79,7 +81,14 @@ class _AuthGateState extends State<AuthGate> {
     if (user == null) {
       unawaited(NotificationService.instance.stop());
       PresenceService.instance.stop();
+      // الخروج بيمسح كاش الرسايل وطابور الإرسال: من غير كده حساب تاني
+      // على نفس الجهاز بيشوف كاش الأول، وممكن يبعت رسايله المستنية.
+      LocalMessageStore.currentUser = null;
+      unawaited(Outbox.instance.clearAll());
+      unawaited(LocalMessageStore.clearAllUsers());
     } else {
+      LocalMessageStore.currentUser = user.id;
+      unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
       PresenceService.instance.start(() => _repository.touchLastSeen());
     }

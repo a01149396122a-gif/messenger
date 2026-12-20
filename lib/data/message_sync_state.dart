@@ -14,15 +14,16 @@ import 'models/message.dart';
 /// الكلاس ده منطق صافي (مفيش Supabase ولا ودجت) عشان يتختبر لوحده —
 /// قبل كده كان الكود ده جوه closure في الريبو ومحدش كان بيقدر يختبره.
 class MessageSyncState {
-  MessageSyncState({int afterSeq = 0, this.capacity = 200})
-      : _cursor = afterSeq < 0 ? 0 : afterSeq;
+  MessageSyncState({int afterSeq = 0, int afterRevision = 0, this.capacity = 200})
+      : _cursor = afterSeq < 0 ? 0 : afterSeq,
+        _revCursor = afterRevision < 0 ? 0 : afterRevision;
 
   /// أقصى عدد رسائل بنحتفظ بيهم في الذاكرة للمحادثة المفتوحة.
   final int capacity;
 
   final Map<int, ChatMessage> _buffer = <int, ChatMessage>{};
   int _cursor;
-  int _revCursor = 0;
+  int _revCursor;
 
   /// آخر seq متصل عندنا.
   int get cursor => _cursor;
@@ -60,13 +61,15 @@ class MessageSyncState {
 
   /// صفحة تغييرات (كل اللي revision بتاعه أكبر من [revCursor]).
   ///
-  /// بتحرّك المؤشر لو وصلت رسالة أبعد من المعروف، لأن السحب ده أصلاً
-  /// معناه "كل اللي فاتني" — مش إشارة فردية ممكن تكون سبقت غيرها.
+  /// المؤشر **مش** بيتقفز لآخر seq هنا: الصفحة دي ممكن تكون جابت تعديلات
+  /// لرسايل قديمة، أو تكون بدأت من نص المحادثة. المؤشر بيتقدّم بس على
+  /// الرسايل المتصلة (advanceCursor)، وإلا كانت أول صفحة هتعلّم المحادثة
+  /// "مقروءة بالكامل" وتضيّع أي فجوة حقيقية.
   void applyChanges(List<ChatMessage> rows) {
     for (final message in rows) {
       _put(message);
-      if (message.seq > _cursor) _cursor = message.seq;
     }
+    advanceCursor();
   }
 
   /// رسالة واحدة اتجابت بالسؤال عنها (سدّ فجوة). المؤشر بيتقدّم

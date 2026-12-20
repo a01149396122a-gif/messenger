@@ -22,6 +22,7 @@ patch_014_revision_seq_grant.sql    grant على messages_revision_seq (إلزا
 patch_015_reactions.sql             message_reactions + toggle_reaction + النشر للريل تايم
 patch_016_signup_errors.sql         handle_new_user بأخطاء عربية + username_available
 patch_017_realtime_send_guard.sql   عزل realtime.send في تريجرين البث (احتياطي)
+patch_018_realtime_message_trigger.sql ربط البث بالجدول: تريجر إدخال + تريجر تعديل
 ```
 
 `005_file_voice_migration_rollback.sql` مش جزء من الترتيب — ده رجوع للخلف لو احتجناه.

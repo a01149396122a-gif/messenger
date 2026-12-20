@@ -246,17 +246,42 @@ class SupabaseChatRepository implements ChatRepository {
   // ================= الرسائل =================
 
   @override
+  /// هل أنا لسه عضو؟ ده السؤال الوحيد اللي بيحدد "اتشال من المحادثة".
+  /// بنسأله صريح بدل ما نستنتج من كود خطأ، لأن RLS على SELECT بترجّع
+  /// قائمة فاضية مش استثناء.
+  Future<bool> _isMember(String chatId) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return false;
+    try {
+      final row = await _db
+          .from('chat_members')
+          .select('chat_id')
+          .eq('chat_id', chatId)
+          .eq('user_id', me)
+          .maybeSingle();
+      return row != null;
+    } catch (_) {
+      // شبكة أو صلاحيات: مش دليل على طرد، فمنقولش للمستخدم إنه اتشال
+      return true;
+    }
+  }
+
   Stream<List<ChatMessage>> watchMessages(
     String chatId, {
     int limit = 30,
     int afterSeq = 0,
+    int afterRevision = 0,
   }) {
     late final StreamController<List<ChatMessage>> controller;
     RealtimeChannel? channel;
 
     // المخزن والمؤشرين بقوا في كلاس لوحده (message_sync_state.dart) عشان
     // منطق الفجوات والمزامنة يبقى قابل للاختبار من غير سيرفر ولا سوكيت.
-    final state = MessageSyncState(afterSeq: afterSeq, capacity: _maxBuffered);
+    final state = MessageSyncState(
+      afterSeq: afterSeq,
+      afterRevision: afterRevision,
+      capacity: _maxBuffered,
+    );
 
     var catching = false;
     var rerun = false;
@@ -279,7 +304,9 @@ class SupabaseChatRepository implements ChatRepository {
       }
       catching = true;
       try {
-        if (state.isEmpty && afterSeq <= 0) {
+        // أول مرة بجد: مفيش كاش ولا مؤشر مزامنة. أي حالة تانية بتمشي على
+        // revision، عشان الشات المتخزّن ما يعيدش تنزيل تاريخه كله.
+        if (state.isEmpty && afterSeq <= 0 && afterRevision <= 0) {
           final rows = await _db
               .from('messages')
               .select()
@@ -306,10 +333,12 @@ class SupabaseChatRepository implements ChatRepository {
         push();
       } catch (e, st) {
         if (controller.isClosed) return;
-        // 42501 = الصلاحيات رفضت. غالبًا اتشال من المحادثة وهو offline،
-        // ومش هيوصل حدث الطرد. لازم نوقف ونقول للشاشة، مش نفضل نحاول.
-        if (e is PostgrestException && e.code == '42501') {
+        // مفيش استنتاج من كود الخطأ: RLS على SELECT بترجّع قائمة فاضية
+        // مش 42501، و 42501 ممكن تيجي من توكن واقع مش من طرد. بنسأل
+        // العضوية صريح، ولو مش عضو يبقى اتشال فعلًا.
+        if (await _isMember(chatId) == false) {
           controller.addError(const ChatAccessRevoked(), st);
+          unawaited(controller.close());
           return;
         }
         controller.addError(e, st);
@@ -362,13 +391,6 @@ class SupabaseChatRepository implements ChatRepository {
         if (row == null) return;
         state.applySingle(ChatMessage.fromMap(row));
         push();
-      } on PostgrestException catch (e, st) {
-        // 42501 هنا مش "الرسالة مش موجودة" — معناها الصلاحيات رفضت،
-        // يعني غالبًا اتشال من المحادثة. نفس اللي catchUp بيعمله:
-        // نوقف ونقول للشاشة، بدل ما نفضل ساكتين والرسايل تختفي.
-        if (e.code == '42501' && !controller.isClosed) {
-          controller.addError(const ChatAccessRevoked(), st);
-        }
       } catch (_) {
         // نت وقع أو الرسالة اتحذفت — المحاولة الجاية
       }
@@ -410,8 +432,16 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .subscribe((status, error) {
           if (status == RealtimeSubscribeStatus.subscribed) {
-            // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات
-            unawaited(catchUp());
+            // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
+            // وقبلها: هل أنا لسه عضو؟ حدث الطرد بيضيع لو الجهاز كان مقفول.
+            unawaited(() async {
+              if (await _isMember(chatId) == false && !controller.isClosed) {
+                controller.addError(const ChatAccessRevoked());
+                await controller.close();
+                return;
+              }
+              await catchUp();
+            }());
           } else if (status == RealtimeSubscribeStatus.channelError ||
               status == RealtimeSubscribeStatus.timedOut) {
             if (!controller.isClosed) {

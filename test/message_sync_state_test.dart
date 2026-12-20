@@ -110,11 +110,30 @@ void main() {
       expect(state.revCursor, 50);
     });
 
-    test('صفحة التغييرات بتحرّك المؤشر لأنها أصلاً "كل اللي فاتني"', () {
+    test('صفحة التغييرات ما بتقفزش المؤشر (الفجوة تفضل مفتوحة)', () {
+      // صفحة الـ revision ممكن تجيب تعديلات لرسايل قديمة أو تبدأ من نص
+      // المحادثة؛ لو حرّكت المؤشر كانت أول صفحة هتعلّم الشات "متزامن"
+      // وتضيّع أي فجوة حقيقية.
       final state = MessageSyncState();
       state.seedInitial([msg(1), msg(2), msg(3)]);
       state.applyChanges([msg(10, revision: 99)]);
-      expect(state.cursor, 10);
+      expect(state.cursor, 3);
+      expect(state.maxSeq, 10);
+    });
+
+    test('صفحة التغييرات بتقدّم المؤشر على الرسايل المتصلة', () {
+      final state = MessageSyncState();
+      state.seedInitial([msg(1), msg(2)]);
+      state.applyChanges([msg(3, revision: 90), msg(4, revision: 91)]);
+      expect(state.cursor, 4);
+    });
+
+    test('afterRevision بيبدأ منه الـ revCursor بدل الصفر', () {
+      // الشات المتخزّن بيفتح بـ revision محفوظ: مفيش سحب من الأول.
+      final state = MessageSyncState(afterSeq: 100, afterRevision: 500);
+      expect(state.revCursor, 500);
+      state.applyChanges([msg(101, revision: 501)]);
+      expect(state.revCursor, 501);
     });
   });
 
