@@ -49,6 +49,10 @@ class VoiceService {
   Duration get position => _player.position;
   Duration? get duration => _player.duration;
 
+  /// أقصى مدة تسجيل واحدة. 64kbps × 10 دقايق ≈ 4.8 ميجا، يعني تحت حد
+  /// الباكت (10 ميجا) بمساحة، والتسجيل بيتوقف لوحده عند السقف.
+  static const Duration maxRecording = Duration(minutes: 10);
+
   /// سرعات التشغيل المتاحة. الترتيب مقصود: كل دوسة تزود، وبعد 2x ترجع 1x.
   static const List<double> speeds = <double>[1.0, 1.5, 2.0];
 

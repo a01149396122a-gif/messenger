@@ -1503,6 +1503,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (e is SocketException || e is TimeoutException || e is HttpException) {
       return true;
     }
+    // 413 من التخزين مش "الملف كبير" بالضرورة: حد الباكت بيتطبّق بعد
+    // الرفع، وأحياناً بيرجع لملف عدّى الحد المحلي بميلّي. بنعامله كفشل
+    // مؤقت فيدخل الطابور بدل ما الرسالة تضيع.
+    if (e is StorageException && e.statusCode == '413') return true;
     if (e is PostgrestException) {
       const transient = <String>{
         '08000', '08003', '08006', // اتصال
@@ -2647,6 +2651,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
+      if (e is MediaTooLarge) {
+        _toast('الملف أكبر من ١٠ ميجا — مش هينفع يتبعت');
+        return;
+      }
       if (_isOfflineError(e)) {
         await _queueMedia(
           file: media.file,
@@ -3045,8 +3053,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _recSeconds++);
-      // سقف دقيقتين — أطول من كده مش رسالة، وده بيحمي التخزين
-      if (_recSeconds >= 120) unawaited(_finishRecording());
+      // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
+      // والتسجيل بيتوقف لوحده وبيروح للطابور زي أي رسالة.
+      if (_recSeconds >= VoiceService.maxRecording.inSeconds) {
+        _toast('التسجيل طويل — وقفناه عند ١٠ دقايق');
+        unawaited(_finishRecording());
+      }
     });
   }
 
@@ -3114,6 +3126,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
+      if (e is MediaTooLarge) {
+        _toast('التسجيل أكبر من ١٠ ميجا — مش هينفع يتبعت');
+        return;
+      }
       if (_isOfflineError(e)) {
         await _queueMedia(
           file: clip.file,
