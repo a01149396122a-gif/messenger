@@ -173,6 +173,17 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<ChatSummary?> loadChat(String chatId) async {
+    final row = await _db
+        .from('chat_list')
+        .select()
+        .eq('id', chatId)
+        .maybeSingle();
+    if (row == null) return null;
+    return ChatSummary.fromMap(Map<String, dynamic>.from(row));
+  }
+
+  @override
   Future<bool> isMember(String chatId) async {
     try {
       final role = await _db.rpc('chat_role', params: {'p_chat': chatId});

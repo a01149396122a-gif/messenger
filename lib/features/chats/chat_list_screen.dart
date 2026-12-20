@@ -318,18 +318,29 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
   Future<void> _openFromPush(String chatId) async {
-    var chats = _chats;
-    if (chats == null) {
-      try {
-        chats = await widget.repository.loadChats();
-      } catch (_) {
-        return;
+    final chats = _chats;
+    // المحادثة غالبًا موجودة في اللي معانا — بنفتحها على طول.
+    if (chats != null) {
+      for (final chat in chats) {
+        if (chat.id == chatId) {
+          if (!mounted) return;
+          await _open(chat);
+          return;
+        }
       }
     }
-    final match = chats.where((c) => c.id == chatId).toList();
-    if (match.isEmpty) return; // اتشالت أو مش عضو فيها
+    // مش في القايمة: يا إما لسه ما اتحمّلتش، يا إما هي محادثة قديمة
+    // برّه الصفحات المحمّلة. بنسأل عنها بالـ id بدل ما ندوس الإشعار
+    // وميحصلش حاجة.
+    ChatSummary? chat;
+    try {
+      chat = await widget.repository.loadChat(chatId);
+    } catch (_) {
+      return;
+    }
+    if (chat == null) return; // اتشالت أو مش عضو فيها
     if (!mounted) return;
-    await _open(match.first);
+    await _open(chat);
   }
 
   Future<void> _load({bool silent = false}) async {
