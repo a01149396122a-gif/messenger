@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/avatar_store.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -43,6 +44,26 @@ void main() {
     expect(find.text('حذف الصورة'), findsNothing);
   });
 
+  testWidgets('بعد خروج ودخول: الصورة بترجع لوحدها من السيرفر', (tester) async {
+    useLocalAvatarFiles();
+    await preloadAvatarImages(tester);
+    // زي حساب دخل من جديد: me.avatarUrl فاضي، بس الصورة موجودة في
+    // profiles_public. الشاشة لازم تجيبها لوحدها.
+    final repo = FakeRepository();
+    repo.avatars['me'] = avatarWoman2;
+    AvatarStore.instance.stop();
+    AvatarStore.instance.start(repo);
+
+    await tester.pumpWidget(_app(repo));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Image), findsWidgets);
+    expect(
+      repo.calls.where((c) => c.startsWith('publicAvatarPath')),
+      isNotEmpty,
+    );
+  });
+
   testWidgets('مع صورة: بتتعرض، والحذف بيرجّع الافتراضي', (tester) async {
     useLocalAvatarFiles();
     await preloadAvatarImages(tester);
@@ -55,6 +76,8 @@ void main() {
         onboarded: true,
       ),
     );
+    // نفس الصورة موجودة في profiles_public كمان (السيرفر هو المرجع)
+    repo.avatars['me'] = avatarMan1;
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
 

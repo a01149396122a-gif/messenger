@@ -50,6 +50,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _busy = false;
   bool _avatarBusy = false;
 
+  /// لو رفعت صورة في الجلسة دي، مفيش داعي نرجع للسيرفر يمسحها.
+  bool _uploadedThisSession = false;
+
   /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
   int _cacheBytes = 0;
 
@@ -107,6 +110,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }));
     unawaited(_loadCacheSize());
+    unawaited(_loadAvatarFromServer());
+  }
+
+  /// صورة البروفايل بتتجاب من السيرفر عند فتح الشاشة، مش من نسخة
+  /// [widget.me] اللي ممكن تكون قديمة (بعد خروج ودخول، أو أول تحميل
+  /// للبروفايل قبل ما الصورة تتقري). من غير كده الصورة كانت تختفي
+  /// وترجع الأيقونة الافتراضية لحد ما المستخدم يرفعها تاني.
+  Future<void> _loadAvatarFromServer() async {
+    try {
+      final path = await widget.repository.publicAvatarPath(widget.me.id);
+      if (!mounted) return;
+      AvatarStore.instance.setUser(widget.me.id, path);
+      if (path != null && path != _avatarPath) {
+        _uploadedThisSession = true;
+      setState(() => _avatarPath = path);
+      } else if (path == null && _avatarPath != null && !_uploadedThisSession) {
+        // السيرفر شايف مفيش صورة: نصدّقه (مثلاً الصورة اتشالت من جهاز تاني)
+        setState(() => _avatarPath = null);
+      }
+    } catch (_) {
+      // شبكة أو صلاحيات: بنكمل باللي معانا
+    }
   }
 
   /// قايمة صورة البروفايل: من المعرض، من الكاميرا، أو حذف الصورة.

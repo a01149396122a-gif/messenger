@@ -171,6 +171,10 @@ class _UserAvatarState extends State<UserAvatar> {
   File? _file;
   int _loadToken = 0;
 
+  /// محاولة واحدة إضافية مع السيرفر، عشان الصورة ترجع لوحدها بعد دخول
+  /// جديد بدل ما تفضل الأيقونة الافتراضية.
+  bool _refreshed = false;
+
   @override
   void initState() {
     super.initState();
@@ -227,7 +231,13 @@ class _UserAvatarState extends State<UserAvatar> {
         if (!mounted) return;
       }
     }
-    final next = (path == null || path.isEmpty) ? null : path;
+    var next = (path == null || path.isEmpty) ? null : path;
+    final uid = widget.uid;
+    if (next == null && uid != null && !_refreshed) {
+      _refreshed = true;
+      next = await _store.refreshUser(uid);
+      if (!mounted) return;
+    }
     if (next == _path && (_file != null || next == null)) return;
     setState(() {
       _path = next;
@@ -238,6 +248,20 @@ class _UserAvatarState extends State<UserAvatar> {
     final file = await MediaCache.instance.get(next);
     if (!mounted || token != _loadToken) return;
     setState(() => _file = file);
+    // التحميل فشل والمسار جاي من الشاشة: ممكن يكون قديم، فبنسأل السيرفر
+    // مرة واحدة قبل ما نستسلم للأيقونة الافتراضية.
+    if (file == null && uid != null && !_refreshed) {
+      _refreshed = true;
+      final fresh = await _store.refreshUser(uid);
+      if (!mounted || token != _loadToken) return;
+      if (fresh != null && fresh != next) {
+        setState(() => _path = fresh);
+        final retryToken = ++_loadToken;
+        final retry = await MediaCache.instance.get(fresh);
+        if (!mounted || retryToken != _loadToken) return;
+        setState(() => _file = retry);
+      }
+    }
   }
 
   /// الافتراضي: جروب = حرفين بلون الاسم، شخص = أيقونة شخص على سطح الثيم.

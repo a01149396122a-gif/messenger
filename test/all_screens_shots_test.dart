@@ -379,7 +379,7 @@ void main() {
           chat: _directChat(),
         ),
     's_profile': () => ProfileScreen(
-          repository: FakeRepository(me: _me),
+          repository: FakeRepository(me: _me)..avatars['me'] = avatarMan1,
           auth: AuthService(),
           me: _me,
         ),

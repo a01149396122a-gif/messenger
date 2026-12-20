@@ -89,6 +89,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
+    // صورة البروفايل: بنحطها في المتجر أول ما البروفايل يوصل، فأي شاشة
+    // بتفتح بعد الدخول بتلاقي الصورة من غير طلب زيادة.
+    final profileFuture = _profileFuture;
+    if (profileFuture != null) {
+      unawaited(profileFuture.then((profile) {
+        if (profile != null) {
+          AvatarStore.instance.setUser(profile.id, profile.avatarUrl);
+        }
+      }).catchError((Object _) {}));
+    }
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
     //

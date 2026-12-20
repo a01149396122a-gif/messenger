@@ -132,5 +132,15 @@ class AvatarStore {
     }
   }
 
+  /// بيسأل السيرفر من جديد ويتجاهل اللي في الذاكرة.
+  ///
+  /// بيتنادى لما صورة تبان مش موجودة (مثلاً بعد تسجيل دخول جديد) عشان
+  /// الصورة ترجع لوحدها من غير ما المستخدم يرفعها تاني.
+  Future<String?> refreshUser(String uid) async {
+    if (uid.isEmpty) return null;
+    _userPaths.remove(uid);
+    return resolveUser(uid);
+  }
+
   void _bump() => version.value = version.value + 1;
 }

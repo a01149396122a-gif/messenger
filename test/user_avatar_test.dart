@@ -6,6 +6,7 @@ import 'package:messenger/features/common/user_avatar.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 import 'avatar_fixtures.dart';
+import 'fake_repository.dart';
 
 Widget _wrap(Widget child, {bool dark = true}) => MaterialApp(
       theme: dark ? AppTheme.dark() : AppTheme.light(),
@@ -116,6 +117,27 @@ void main() {
       expect(find.byIcon(Icons.person), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });
+  });
+
+  testWidgets('بعد خروج ودخول: الصورة بترجع لوحدها (مش أيقونة رمادية)',
+      (tester) async {
+    useLocalAvatarFiles();
+    await preloadAvatarImages(tester);
+    final repo = FakeRepository();
+    repo.avatars['friend'] = avatarWoman1;
+
+    // خروج: المتجر بيتفضّى
+    AvatarStore.instance.stop();
+    // دخول: متجر جديد على نفس الريبو
+    AvatarStore.instance.start(repo);
+
+    await tester.pumpWidget(_wrap(
+      const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byIcon(Icons.person), findsNothing);
   });
 
   testWidgets('تغيير الصورة من الحساب التاني بيوصل للودجت فورًا',
