@@ -34,6 +34,18 @@ class MediaStorageFull implements Exception {
   static const String message = 'مساحة التخزين خلصت — الملف مش هينفع يترفع دلوقتي';
 }
 
+/// رفض من دالة الرفع برسالة جاهزة للمستخدم (حجم ناقص، نوع مش مسموح،
+/// ملف أكبر من الحد). فشل دائم: إعادة المحاولة بنفس الملف هتفشل بنفس
+/// السبب، فالمستخدم لازم يشوف السبب الحقيقي.
+class MediaUploadRejected implements Exception {
+  const MediaUploadRejected(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'MediaUploadRejected: $message';
+}
+
 /// تخزين المرفقات.
 ///
 /// القاعدة اللي كل حاجة مبنية عليها: **هوية المرفق هي المسار**
@@ -162,10 +174,28 @@ class B2MediaStorage implements MediaStorage {
       body: <String, dynamic>{
         'path': path,
         'content_type': media.mime,
+        // الحجم جزء إلزامي: الدالة بترفض الطلب من غيره (missing_size)،
+        // وبتستخدمه عشان ترفض الملف الكبير قبل ما البايتات تتحول.
+        'size': media.size,
       },
     );
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
+      final code = data is Map ? '${data['error'] ?? ''}' : '';
+      switch (code) {
+        case 'missing_size':
+          throw const MediaUploadRejected(
+            'مش قادر أرفع الملف: حجمه مش معروف. جرّب تختاره تاني.',
+          );
+        case 'file_too_large':
+          throw const MediaUploadRejected(
+            'الملف أكبر من الحد المسموح — مش هينفع يتبعت. اختار ملف أصغر.',
+          );
+        case 'unsupported_type':
+          throw const MediaUploadRejected(
+            'النوع ده مش مسموح في الشات. جرّب صورة أو ملف تاني.',
+          );
+      }
       throw StateError('media-upload-url failed (${signed.status})');
     }
     final url = Uri.parse(data['url'] as String);

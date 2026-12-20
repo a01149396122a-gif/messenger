@@ -44,6 +44,7 @@ class ReplySnapshot {
     if (message.isDeleted) return 'رسالة محذوفة';
     if (message.isSticker) return 'ملصق';
     if (message.isImage) return 'صورة';
+    if (message.isVideo) return 'فيديو';
     if (message.isVoice) return 'رسالة صوتية';
     if (message.isFile) {
       final name = message.attachmentName;

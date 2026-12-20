@@ -1,3 +1,5 @@
+import '../video_media.dart';
+
 /// حالة الرسالة وهي لسه على الجهاز (مش موجودة في الداتابيز).
 ///
 /// الرسالة بتتحط في القايمة فورًا بحالة [sending] قبل ما السيرفر يرد،
@@ -69,6 +71,24 @@ class ChatMessage {
   bool get isImage => type == 'image';
   bool get isFile => type == 'file';
   bool get isVoice => type == 'voice';
+
+  /// فيديو قابل للتشغيل.
+  ///
+  /// نوعه في الداتابيز 'file' — أنواع الرسايل المسموحة مفيهاش 'video' —
+  /// والفرق في الـ mime: أي فيديو مسجّل كـ video/* بيتعرض بمشغل جوه الشات.
+  /// الفيديو اللي أكبر من الحد بيتحول لمرفق عادي، وبيتعلّم بـ
+  /// `playable = false` في الـ metadata.
+  bool get isVideo =>
+      metadata?['playable'] != false &&
+      (type == 'video' ||
+          (type == 'file' && VideoMedia.isVideoMime(attachmentMime)));
+
+  /// مسار الصورة المصغرة للفيديو (ملف منفصل في نفس الباكت).
+  String? get thumbnailPath => metadata?['thumb'] as String?;
+
+  /// طول الفيديو بالثواني، لو كان معروف وقت الإرسال.
+  int get videoSeconds =>
+      ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();
 
   /// ملصق: بيتعرض من غير فقاعة، والحجم ثابت.
   bool get isSticker => type == 'sticker';

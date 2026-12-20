@@ -3,6 +3,8 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chat_colors.dart';
+
 /// Immutable spacing scale adhering strictly to the 4/8/12/16/20/24/32/40 grid.
 @immutable
 class AppSpacing {
@@ -586,7 +588,12 @@ abstract final class AppTheme {
       fontFamily: fontFamily,
       textTheme: textTheme,
       splashFactory: InkRipple.splashFactory,
-      extensions: <ThemeExtension<dynamic>>[tokens],
+      extensions: <ThemeExtension<dynamic>>[
+        tokens,
+        // ألوان شاشة المحادثة بتتسجّل مع الثيم نفسه، فأي شاشة شات بتاخد
+        // الباليت الصح من غير شرط على وضع الإضاءة.
+        isDark ? AppChatColors.dark : AppChatColors.light,
+      ],
       appBarTheme: AppBarTheme(
         backgroundColor: tokens.surface,
         foregroundColor: tokens.textPrimary,

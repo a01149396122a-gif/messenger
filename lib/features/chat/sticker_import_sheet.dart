@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/sticker_import.dart';
 import '../../data/sticker_import_service.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// إذن الوصول للملفات.
 ///
@@ -310,25 +310,25 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
                 value: total == 0 ? null : progress.fraction,
                 minHeight: 6,
               ),
-              const SizedBox(height: Tokens.s12),
+              SizedBox(height: context.tokens.spacing.md),
               Text(
                 total == 0 ? 'بنتحقق من الملفات…' : '$done من $total',
-                style: Tokens.caption,
+                style: context.texts.labelSmall!,
               ),
               if (progress.current.isNotEmpty) ...<Widget>[
-                const SizedBox(height: Tokens.s4),
+                SizedBox(height: context.tokens.spacing.xs),
                 Text(
                   progress.current,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Tokens.caption,
+                  style: context.texts.labelSmall!,
                 ),
               ],
               if (progress.rejected > 0) ...<Widget>[
-                const SizedBox(height: Tokens.s4),
+                SizedBox(height: context.tokens.spacing.xs),
                 Text(
                   'اترفض ${progress.rejected} لحد دلوقتي',
-                  style: Tokens.caption,
+                  style: context.texts.labelSmall!,
                 ),
               ],
             ],

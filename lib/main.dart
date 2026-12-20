@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/theme_mode_service.dart';
 import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
@@ -72,6 +73,7 @@ Future<void> main() async {
     ),
   );
 
+  await ThemeModeService.instance.load();
   runApp(const MessengerApp());
 }
 

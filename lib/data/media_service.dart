@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_storage.dart';
+import 'video_media.dart';
 
 /// نوع ملف مش مسموح في باكت chat-media.
 ///
@@ -37,6 +38,7 @@ class PickedMedia {
     required this.mime,
     required this.size,
     this.isImage = false,
+    this.isVideo = false,
     this.width,
     this.height,
   });
@@ -46,6 +48,9 @@ class PickedMedia {
   final String mime;
   final int size;
   final bool isImage;
+
+  /// فيديو: الحد بتاعه أكبر (٥٠ ميجا) وليه صورة مصغرة ومشغل.
+  final bool isVideo;
   final int? width;
   final int? height;
 
@@ -72,6 +77,16 @@ class MediaService {
 
   /// نفس حد الباكت بالحرف (patch_022). لو اتغيّر هناك، يتغيّر هنا.
   static const int maxUploadBytes = 10 * 1024 * 1024;
+
+  /// حد الفيديو: ٥٠ ميجا.
+  ///
+  /// **لازم يتطابق مع حد الباكت** — لو الباكت لسه على ١٠ ميجا، أي فيديو
+  /// بينهم هيرجع 413 من السيرفر بعد ما البايتات تتحول كلها.
+  static const int maxVideoBytes = VideoMedia.maxBytes;
+
+  /// الحد المناسب لنوع الملف.
+  static int limitFor({String? mime, bool isVideo = false}) =>
+      (isVideo || VideoMedia.isVideoMime(mime)) ? maxVideoBytes : maxUploadBytes;
 
   /// هل الخطأ معناه «الملف أكبر من الحد»؟
   ///
@@ -172,6 +187,7 @@ class MediaService {
     'jpg', 'jpeg', 'png', 'webp',
     'pdf', 'txt', 'doc', 'docx', 'xlsx',
     'mp3', 'm4a', 'aac', 'ogg',
+    'mp4', 'mov', 'm4v',
   ];
 
   Future<PickedMedia?> pickFile() async {
@@ -232,10 +248,46 @@ class MediaService {
       case 'ogg':
         return 'audio/ogg';
       default:
-        // gif / zip / xls / mp4 فيديو / أي حاجة تانية: الباكت بيرفضها،
-        // فبنرفضها هنا برسالة مفهومة بدل 415 من السيرفر.
+        // الفيديو ليه منطق مستقل (حد أكبر + صورة مصغرة + مشغل).
+        final video = VideoMedia.mimeFor(name);
+        if (video != null) return video;
+        // gif / zip / xls / أي حاجة تانية: الباكت بيرفضها، فبنرفضها هنا
+        // برسالة مفهومة بدل 415 من السيرفر.
         return null;
     }
+  }
+
+  /// اختيار فيديو من المعرض أو تصويره بالكاميرا.
+  ///
+  /// التصوير بيمشي على كاميرا النظام، فمفيش إذن كاميرا في التطبيق نفسه
+  /// (ومفيش `CAMERA` في المانيفست) — نفس أسلوب الصور.
+  Future<PickedMedia?> pickVideo({bool camera = false}) async {
+    final picked = await _picker.pickVideo(
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+    );
+    if (picked == null) return null;
+
+    final file = File(picked.path);
+    final name = _videoName(picked.path);
+    final mime = VideoMedia.mimeFor(name);
+    if (mime == null) throw UnsupportedMediaType(name);
+
+    return PickedMedia(
+      file: file,
+      name: name,
+      mime: mime,
+      size: await file.length(),
+      isVideo: true,
+    );
+  }
+
+  /// اسم لطيف للفيديو بدل مسار الكاميرا المؤقت.
+  String _videoName(String path) {
+    final last = path.split('/').last;
+    final dot = last.lastIndexOf('.');
+    final ext = dot >= 0 ? last.substring(dot + 1).toLowerCase() : 'mp4';
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    return 'فيديو_$stamp.$ext';
   }
 
   /// بيرفع الملف ويرجع المسار جوه الباكت.
@@ -247,7 +299,9 @@ class MediaService {
     required String uid,
     required PickedMedia media,
   }) async {
-    if (media.size > maxUploadBytes) throw MediaTooLarge(media.size);
+    if (media.size > limitFor(mime: media.mime, isVideo: media.isVideo)) {
+      throw MediaTooLarge(media.size);
+    }
     // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
     // MediaService، فالتحويل ما بيلمسش ولا شاشة.
     return activeMediaStorage.upload(
@@ -271,10 +325,13 @@ class MediaService {
   /// التخزين خلصت. الاتنين فشل دائم — إعادة المحاولة بتاكل بطارية وداتا
   /// على الفاضي، والمستخدم محتاج رسالة مفهومة بدل «مفيش نت».
   static bool isPermanentUploadError(Object error) =>
-      isTooLargeError(error) || error is MediaStorageFull;
+      isTooLargeError(error) ||
+      error is MediaStorageFull ||
+      error is MediaUploadRejected;
 
   /// الرسالة العربية اللي تتعرض للمستخدم لخطأ رفع دائم.
   static String permanentUploadMessage(Object error) {
+    if (error is MediaUploadRejected) return error.message;
     if (error is MediaStorageFull) return MediaStorageFull.message;
     return 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت';
   }

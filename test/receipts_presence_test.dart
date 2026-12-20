@@ -7,7 +7,7 @@ import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/presence_status.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/theme/design_tokens.dart';
+import 'package:messenger/theme/chat_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
 
     var icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
-    expect(icon.color, Tokens.tickDelivered);
+    expect(icon.color, AppChatColors.dark.statusDelivered);
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
@@ -138,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
 
     icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
-    expect(icon.color, Tokens.tickRead);
+    expect(icon.color, AppChatColors.dark.statusRead);
   });
 
   testWidgets('عنوان المحادثة الفردية بيقول متصل الآن', (tester) async {

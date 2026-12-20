@@ -98,14 +98,13 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<void> sendTypingSignal(String chatId) async {
-    final channel = _chatChannels[chatId];
-    final me = _db.auth.currentUser;
-    if (channel == null || me == null) return;
+    if (_db.auth.currentUser == null) return;
     try {
-      await channel.sendBroadcastMessage(
-        event: 'typing',
-        payload: <String, dynamic>{'user_id': me.id},
-      );
+      // البث من الكلاينت مش بيعدّي على realtime.messages (السياسة بتشترط
+      // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`
+      // (patch_051). السيرفر هو اللي بيبعت الحدث للقناة، والمستقبل شغال
+      // زي ما هو: نفس الحدث `typing` ونفس `user_id`.
+      await _db.rpc('send_typing', params: {'p_chat': chatId});
     } catch (_) {
       // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — المؤشر مش حرج
     }
@@ -128,7 +127,14 @@ class SupabaseChatRepository implements ChatRepository {
   Future<AppUser?> findByUsername(String username) async {
     final name = username.trim().toLowerCase();
     if (name.isEmpty) return null;
-    final row = await _db.from('profiles').select().eq('username', name).maybeSingle();
+    // من `profiles_public`: الأعمدة العامة بس (id, username, display_name,
+    // avatar_url, last_seen_at). القراءة من `profiles` مباشرة بترجع فاضي
+    // مع RLS على باقي الأعمدة، فالبحث كان مش بيلاقي حد.
+    final row = await _db
+        .from('profiles_public')
+        .select()
+        .eq('username', name)
+        .maybeSingle();
     if (row == null) return null;
     return AppUser.fromMap(row);
   }
@@ -137,7 +143,11 @@ class SupabaseChatRepository implements ChatRepository {
   Future<bool> isUsernameFree(String username) async {
     final name = username.trim().toLowerCase();
     if (name.isEmpty) return false;
-    final row = await _db.from('profiles').select('id').eq('username', name).maybeSingle();
+    final row = await _db
+        .from('profiles_public')
+        .select('id')
+        .eq('username', name)
+        .maybeSingle();
     return row == null;
   }
 
@@ -471,6 +481,7 @@ class SupabaseChatRepository implements ChatRepository {
     ///
     /// السبب: التعديل والحذف بيحصلوا على رسايل شفناها خلاص، والـ catchUp
     /// بيجيب اللي بعد آخر seq بس — يعني تعديل حصل وإحنا offline كان بيضيع.
+    // ignore: unused_element
     Future<void> refreshRecent({int count = 50}) async {
       if (controller.isClosed) return;
       try {
@@ -496,6 +507,7 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
+    // ignore: unused_element
     Future<void> fetchSeq(int seq) async {
       try {
         final row = await _db
@@ -726,7 +738,11 @@ class SupabaseChatRepository implements ChatRepository {
     String? replyTo,
   }) async {
     final content = text.trim();
-    if (content.isEmpty) return null;
+    // الملصق والفويس والوسائط محتواها في المسار/الميتاداتا مش في النص.
+    // الفاضي مسموح ليهم؛ غير كده الإرسال بيرجع null من غير أي خطأ
+    // والمستخدم فاكر إنه بعت (ده اللي كان بيحصل مع الملصقات).
+    const mediaTypes = <String>{'sticker', 'voice', 'image', 'file', 'video'};
+    if (content.isEmpty && !mediaTypes.contains(type)) return null;
 
     // نفس الـ id في كل محاولة: لو النت قطع بعد ما السيرفر خزّن الرسالة،
     // إعادة المحاولة بترجع 23505 على الفهرس الفريد، وساعتها بنعتبرها
