@@ -1,41 +1,43 @@
 # قاعدة البيانات — ملفات الترحيل (migrations)
 
-الترتيب اللي بيتبني بيه المشروع من الصفر. شغّل كل ملف مرة واحدة، بالترتيب:
+الترتيب اللي بيتبني بيه المشروع من الصفر، بنفس ترتيب التطبيق على قاعدة الإنتاج:
 
 ```
-00_private_schema.sql          schema private + private.push_config
-schema.sql                     الجداول + RLS + الدوال + view chat_list + تريجر البث
-patch_001_security.sql         rate limit + حراس التعديل + دوال + تريجر الإشعارات
-patch_002_hardening.sql        حظر + أعمدة غير قابلة للتغيير + RLS للريل تايم
-patch_003_features.sql         view chat_list + mark_read + app_config + باكت التخزين
-patch_004_guards.sql           حراس الإدخال (المرسل، seq، العضوية)
-patch_005_attachments.sql      حدود الملفات + نوع file
-patch_006_revision.sql         عمود revision + السيكوينس + التريجر + الفهرس
-patch_007_typing_voice.sql     سياسة بث typing + نوع voice
-patch_008_invites.sql          الدعوات + allowed_users + claim_username
-patch_009_mute_pin.sql         الكتم والتثبيت + my_chat_flags
-patch_010_invite_fixes.sql     تصحيحات الدعوات واسم المستخدم
-patch_011_contacts.sql         بصمة الرقم + match_contacts
-patch_012_contacts_cap_order.sql  ترتيب ثابت قبل القص في match_contacts
-patch_013_clear_and_star.sql   المسح عندي + المحفوظات
-patch_014_revision_seq_grant.sql  grant على messages_revision_seq
-patch_015_reactions.sql        message_reactions + toggle_reaction + النشر للريل تايم
-patch_016_signup_errors.sql    handle_new_user بأخطاء عربية + username_available
+000a_schema.sql                     السكيما الأساسية (الجداول + RLS + الدوال + view + التريجرات)
+000b_private_schema_push_config.sql schema private + private.push_config + pg_net
+patch_001_security.sql              rate limit + حراس التعديل + الدوال + تريجر الإشعارات
+patch_002_hardening.sql             الحظر + أعمدة غير قابلة للتغيير + RLS للريل تايم
+patch_003_features.sql              view chat_list + mark_read + app_config + باكت التخزين
+patch_004_guards.sql                حراس الإدخال (المرسل، seq، العضوية)
+005_file_voice_migration.sql        توسيع أنواع الرسائل + الباكت 10 ميجا
+patch_006_revision.sql              عمود revision + السيكوينس + التريجر + الفهرس
+patch_007_typing_voice.sql          سياسة بث typing + نوع voice
+patch_008_invites.sql               الدعوات + allowed_users + claim_username
+patch_009_mute_pin.sql              الكتم والتثبيت + my_chat_flags
+patch_010_invite_fixes.sql          تصحيحات الدعوات واسم المستخدم
+patch_011_contacts.sql              بصمة الرقم + match_contacts
+patch_012_contacts_cap_order.sql    ترتيب ثابت قبل القص في match_contacts
+patch_013_clear_and_star.sql        المسح عندي + المحفوظات
+patch_014_revision_seq_grant.sql    grant على messages_revision_seq (إلزامي)
+patch_015_reactions.sql             message_reactions + toggle_reaction + النشر للريل تايم
+patch_016_signup_errors.sql         handle_new_user بأخطاء عربية + username_available
 ```
+
+`005_file_voice_migration_rollback.sql` مش جزء من الترتيب — ده رجوع للخلف لو احتجناه.
 
 ## ملاحظة مهمة: الملفات دي بأثر رجعي (retroactive)
 
-الملفات من `patch_006` وطالع **اتطبقت على قاعدة البيانات الحية قبل ما تتضاف للمستودع**.
+كل الملفات من `000a` وطالع **اتطبقت على قاعدة البيانات الحية قبل ما تتضاف للمستودع**.
 النص اللي جوه كل ملف هو النص اللي اتشغّل فعلاً في الإنتاج، مش نسخة منظّمة بعده.
-يعني:
+الترتيب فوق هو ترتيب التطبيق الحقيقي.
 
-- الترتيب فوق هو الترتيب اللي اتطبّق بيه، ومفيش ملف اتشغّل مرتين بشكل متعارض.
-- `patch_006` و `patch_007` كان لهم نسخة أولى في المستودع مكتوبة قبل التطبيق؛
-  النسخة اللي هنا هي اللي اتشغّلت، فحلّت محل القديمة.
+- `000a` و `000b` و `005` وكل `patch_00N` من 006 لـ 016: النص الفعلي اللي اتنفّذ.
 - `patch_014` مش تحسين اختياري: من غيره كل إدخال رسالة بيفشل بـ
   `42501 permission denied for sequence messages_revision_seq`، لأن
   `patch_006` حطّ default على العمود بس ما دّاش صلاحية `usage` للـ sequence.
 - `patch_015` بيعرّف `message_reactions` — العميل بيعتمد عليه من نسخة 0.3.7.
+- المسودات القديمة اللي كانت في المستودع قبل التوثيق اتنقلت لـ `superseded/`
+  ومعاها جدول بيقول كل واحدة محل إيه.
 
 من هنا ورايح: أي تغيير في السكيما يتكتب كملف مرقّم جديد في المستودع **قبل** ما يتشغّل،
 والملف اللي بيتشغّل هو اللي بيتكوميت زي ما هو.

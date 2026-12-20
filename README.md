@@ -18,15 +18,18 @@
 ### ٢) شغّل السكيما
 - من لوحة المشروع: **SQL Editor** → **New query**.
 - الترتيب المهم، واحد ورا التاني:
-  1. `supabase/00_private_schema.sql`
-  2. `supabase/schema.sql`
+  1. `supabase/000a_schema.sql`
+  2. `supabase/000b_private_schema_push_config.sql`
   3. `supabase/patch_001_security.sql`
   4. `supabase/patch_002_hardening.sql`
-  5. باقي الملفات بالترتيب لحد `patch_016_signup_errors.sql`
+  5. `supabase/patch_003_features.sql`
+  6. `supabase/patch_004_guards.sql`
+  7. `supabase/005_file_voice_migration.sql`
+  8. باقي الملفات بالترتيب لحد `supabase/patch_016_signup_errors.sql`
 
-  **الترتيب الكامل في `supabase/README.md`** — وفيه ملاحظة إن ملفات
-  `patch_006` وطالع اتطبقت على القاعدة الحية قبل ما تتضاف للمستودع
-  (بأثر رجعي)، وإن `patch_014` إلزامي: من غيره إرسال أي رسالة بيفشل.
+  **الترتيب الكامل في `supabase/README.md`** — وفيه ملاحظة إن كل الملفات دي
+  بأثر رجعي (اتطبقت على القاعدة الحية قبل ما تتضاف للمستودع)، وإن `patch_014`
+  إلزامي: من غيره إرسال أي رسالة بيفشل.
 - ليه 00 الأول؟ لأن patch_001 فيه دالة بتستخدم `private.push_config`، ولو الـ schema مش موجود الملف بيفشل.
 - ده بيعمل الجداول (`profiles`, `chats`, `chat_members`, `messages`, `device_tokens`,
   `activity_pings`)، وسياسات RLS، ودوال إنشاء المحادثات، والـ view بتاع قائمة
@@ -95,7 +98,7 @@ build، وترتيبها من الأكثر احتمالًا:
 6. **`permission denied for table X`** — السبب صلاحيات (GRANT)، مش RLS.
    RLS بتفلتر الصفوف، لكن لو الجدول نفسه مش متدي له صلاحية للدور اللي بيستخدمه
    (`anon` / `authenticated`)، بترجع الرسالة دي قبل ما RLS تشتغل أصلًا. الحل مش
-   تعديل سياسة، الحل إنك تشغّل بلوك الـ `grant` اللي في آخر `supabase/schema.sql`.
+   تعديل سياسة، الحل إنك تشغّل بلوك الـ `grant` اللي في آخر `supabase/000a_schema.sql`.
    ملحوظة مهمة: Supabase بطّلت تدي صلاحيات تلقائية للجداول الجديدة في `public`
    (التغيير بيسري على المشاريع الجديدة من ٣٠ مايو ٢٠٢٦)، فالبلوك ده مش زيادة —
    من غيره الجداول الجديدة هترفض أي وصول من التطبيق.
@@ -184,7 +187,7 @@ psql "$SUPABASE_DB_URL" -f public-20261220-0317.sql
 ```
 
 لو بترجّع على مشروع جديد تمامًا:
-1. شغّل `supabase/schema.sql` الأول.
+1. شغّل `supabase/000a_schema.sql` الأول.
 2. بعدين `psql "$NEW_DB_URL" -f public-....sql`.
 3. لو ظهر خطأ مفتاح أجنبي على `auth.users`: معناه الحسابات نفسها مش موجودة في
    المشروع الجديد. الحل: اعمل الحسابات تاني (تسجيل جديد)، أو استورد بيانات
