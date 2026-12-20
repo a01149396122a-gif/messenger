@@ -267,7 +267,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.person_add_alt_1),
+              leading: const Icon(Icons.person_add_alt_1, color: Tokens.accentCyan),
               title: const Text('محادثة جديدة'),
               subtitle: const Text('باسم المستخدم'),
               onTap: () {
@@ -276,7 +276,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               },
             ),
             ListTile(
-              leading: const Icon(Icons.group_add),
+              leading: const Icon(Icons.group_add, color: Tokens.accentCyan),
               title: const Text('مجموعة جديدة'),
               subtitle: const Text('باسم + أعضاء'),
               onTap: () {

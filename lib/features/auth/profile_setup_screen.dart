@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../theme/design_tokens.dart';
 
 /// أول مرة يدخل بعد التسجيل: يختار username فريد.
 class ProfileSetupScreen extends StatefulWidget {
@@ -90,7 +91,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
               children: [
                 const Text(
                   'اختار اسم مستخدم، أصحابك هيلاقوك بيه.',
-                  style: TextStyle(fontSize: 16, height: 1.6),
+                  style: Tokens.body,
                 ),
                 const SizedBox(height: 24),
                 TextFormField(
@@ -132,7 +133,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   const SizedBox(height: 14),
                   Text(
                     _error!,
-                    style: const TextStyle(color: Colors.redAccent, height: 1.5),
+                    style: Tokens.label.copyWith(
+                      color: Tokens.accentCrimson,
+                      height: 1.5,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -143,7 +147,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                       ? const SizedBox(
                           height: 22,
                           width: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Tokens.canvas,
+                          ),
                         )
                       : const Text('يلا نبدأ'),
                 ),

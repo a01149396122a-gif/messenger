@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth});
@@ -81,20 +81,24 @@ class _SignInScreenState extends State<SignInScreen> {
                 children: [
                   const CircleAvatar(
                     radius: 38,
-                    backgroundColor: AppTheme.seed,
-                    child: Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 38),
+                    backgroundColor: Tokens.accentCyanSoft,
+                    child: Icon(
+                      Icons.chat_bubble_rounded,
+                      color: Tokens.accentCyan,
+                      size: 38,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   const Text(
                     'رسايل',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                    style: Tokens.screenTitle,
                   ),
                   const SizedBox(height: 6),
                   const Text(
                     'شات بينك وبين أصحابك',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppTheme.textMuted),
+                    style: Tokens.caption,
                   ),
                   const SizedBox(height: 28),
 
@@ -165,7 +169,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 14),
                     Text(
                       _error!,
-                      style: const TextStyle(color: Colors.redAccent, height: 1.5),
+                      style: Tokens.label.copyWith(
+                        color: Tokens.accentCrimson,
+                        height: 1.5,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -173,7 +180,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 14),
                     Text(
                       _info!,
-                      style: const TextStyle(color: AppTheme.seed, height: 1.5),
+                      style: Tokens.label.copyWith(
+                        color: Tokens.accentCyan,
+                        height: 1.5,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -185,7 +195,10 @@ class _SignInScreenState extends State<SignInScreen> {
                         ? const SizedBox(
                             height: 22,
                             width: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Tokens.canvas,
+                            ),
                           )
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
@@ -204,7 +217,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   const Text(
                     'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                    style: Tokens.caption,
                   ),
                 ],
               ),
