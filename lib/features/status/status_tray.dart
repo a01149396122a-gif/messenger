@@ -6,8 +6,8 @@ import '../../data/models/app_user.dart';
 import '../../data/models/status.dart';
 import '../../data/status_mute_store.dart';
 import '../../data/status_repository.dart';
-import '../chat/cached_media_image.dart';
 import 'status_composer_screen.dart';
+import 'status_image.dart';
 import 'status_ring.dart';
 import 'status_tokens.dart';
 import 'status_viewer_screen.dart';
@@ -471,7 +471,7 @@ class _MineRing extends StatelessWidget {
             height: 54,
             child: ClipOval(
               child: item.isImage && (item.mediaPath ?? '').isNotEmpty
-                  ? CachedMediaImage(
+                  ? StatusImage(
                       path: item.mediaPath!,
                       fit: BoxFit.cover,
                       errorWidget: _ThumbText(item: item),

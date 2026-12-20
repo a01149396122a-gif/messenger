@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
-import '../chat/cached_media_image.dart';
 import 'status_delete_dialog.dart';
+import 'status_image.dart';
 import 'status_report_sheet.dart';
 import 'status_ring.dart';
 import 'status_tokens.dart';
@@ -474,7 +474,7 @@ class _StatusCanvas extends StatelessWidget {
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
       return ColoredBox(
         color: t.viewerCanvas,
-        child: CachedMediaImage(
+        child: StatusImage(
           path: item.mediaPath!,
           fit: BoxFit.contain,
           errorWidget: Center(
