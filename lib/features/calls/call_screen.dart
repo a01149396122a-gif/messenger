@@ -131,6 +131,7 @@ class CallView extends StatelessWidget {
     final name = state.peerName.isNotEmpty ? state.peerName : 'مكالمة صوتية';
     final isActive = state.phase == CallPhase.active;
     final note = state.note.isNotEmpty ? state.note : _defaultNote(state.phase);
+    final canToggleSpeaker = CallService.instance.supportsSpeakerToggle;
 
     // شاشة الانتهاء/الفشل بتتوسّط بالكامل: مفيش أزرار تحت، فمفيش سبب
     // نسيبه فوق والمحتوى كله في نص الشاشة.
@@ -227,6 +228,7 @@ class CallView extends StatelessWidget {
             const Spacer(flex: 3),
             _Buttons(
               state: state,
+              showSpeaker: canToggleSpeaker,
               onAccept: onAccept,
               onDecline: onDecline,
               onHangUp: onHangUp,
@@ -302,6 +304,7 @@ class _Avatar extends StatelessWidget {
 class _Buttons extends StatelessWidget {
   const _Buttons({
     required this.state,
+    required this.showSpeaker,
     required this.onAccept,
     required this.onDecline,
     required this.onHangUp,
@@ -310,6 +313,9 @@ class _Buttons extends StatelessWidget {
   });
 
   final CallUiState state;
+
+  /// على الويب مفيش تحكم موثوق في السماعة، فالزرار بيتشال.
+  final bool showSpeaker;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
   final VoidCallback onHangUp;
@@ -368,13 +374,14 @@ class _Buttons extends StatelessWidget {
               active: state.muted,
               onTap: onMute,
             ),
-            _CircleButton(
-              icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
-              label: 'مكبر الصوت',
-              color: Tokens.surface3,
-              active: state.speakerOn,
-              onTap: onSpeaker,
-            ),
+            if (showSpeaker)
+              _CircleButton(
+                icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
+                label: 'مكبر الصوت',
+                color: Tokens.surface3,
+                active: state.speakerOn,
+                onTap: onSpeaker,
+              ),
             _CircleButton(
               icon: Icons.call_end,
               label: 'إنهاء',

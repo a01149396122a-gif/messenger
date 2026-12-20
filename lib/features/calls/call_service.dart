@@ -272,6 +272,9 @@ class CallService {
     if (text.contains('secure') || text.contains('https')) {
       return 'المكالمات محتاجة اتصال آمن (https)';
     }
+    if (text.contains('no_audio_track')) {
+      return 'مفيش ميكروفون شغال — اسمح للميكروفون من إعدادات المتصفح';
+    }
     if (text.contains('missingplugin')) {
       return 'محرك المكالمات مش متاح على المنصة دي';
     }
@@ -419,6 +422,8 @@ class CallService {
   void toggleMute() {
     final stream = _localStream;
     if (stream == null) return;
+    // مفيش تراك صوت فعلي؟ الزرار ما يغيّرش شكله (كان بيكدب على المستخدم).
+    if (stream.getAudioTracks().isEmpty) return;
     final next = !_state.muted;
     for (final track in stream.getAudioTracks()) {
       track.enabled = !next;
@@ -426,12 +431,18 @@ class CallService {
     _setState(_state.copyWith(muted: next));
   }
 
+  /// هل المنصة بتدعم تحويل الصوت للسماعة؟ على الويب مفيش تحكم موثوق،
+  /// فالزرار بيتشال بدل ما يبقى زرار بيكدب.
+  bool get supportsSpeakerToggle => !kIsWeb;
+
   Future<void> toggleSpeaker() async {
+    if (!supportsSpeakerToggle) return;
     final next = !_state.speakerOn;
     try {
       await Helper.setSpeakerphoneOn(next);
     } catch (_) {
-      // مش كل الأجهزة بتدعم التحويل — الزرار يفضل شغال شكله
+      // فشل التحويل: ما نغيّرش حالة الزرار عشان ما نكدبش على المستخدم
+      return;
     }
     _setState(_state.copyWith(speakerOn: next));
   }
@@ -441,7 +452,7 @@ class CallService {
   // ---------------------------------------------------------------
   Future<void> _preparePeer() async {
     if (_pc != null) return;
-    _localStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+    final stream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
       'audio': <String, dynamic>{
         'echoCancellation': true,
         'noiseSuppression': true,
@@ -449,6 +460,15 @@ class CallService {
       },
       'video': false,
     });
+    // المتصفح ممكن يرجع ستريم من غير أي تراك صوت (إذن مرفوض/مفيش جهاز)،
+    // ولو كملنا كده المكالمة هتبقى صامتة من غير ما حد يعرف.
+    if (stream.getAudioTracks().isEmpty) {
+      try {
+        await stream.dispose();
+      } catch (_) {}
+      throw StateError('no_audio_track');
+    }
+    _localStream = stream;
 
     final pc = await createPeerConnection(<String, dynamic>{
       'iceServers': iceServers,
