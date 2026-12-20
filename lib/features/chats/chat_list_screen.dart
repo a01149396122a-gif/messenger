@@ -31,6 +31,7 @@ class ChatListScreen extends StatefulWidget {
 
 class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObserver {
   List<ChatSummary>? _chats;
+  Map<String, ChatFlags> _flags = <String, ChatFlags>{};
   String? _error;
   bool _loading = true;
   bool _busy = false;
@@ -108,9 +109,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!silent && mounted) setState(() => _loading = true);
     try {
       final chats = await widget.repository.loadChats();
+      // الحالة دي إضافية: لو الترحيل لسه ما اتطبقش، القائمة تفضل شغالة
+      Map<String, ChatFlags> flags = <String, ChatFlags>{};
+      try {
+        flags = await widget.repository.loadChatFlags();
+      } catch (_) {}
       if (!mounted) return;
+      NotificationService.instance.setMutedChats(
+        flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
+      );
+      // المثبّت الأول، وبعد كده الأحدث
+      chats.sort((a, b) {
+        final ap = flags[a.id]?.pinned ?? false;
+        final bp = flags[b.id]?.pinned ?? false;
+        if (ap != bp) return ap ? -1 : 1;
+        final at = a.lastMessageAt;
+        final bt = b.lastMessageAt;
+        if (at == null && bt == null) return 0;
+        if (at == null) return 1;
+        if (bt == null) return -1;
+        return bt.compareTo(at);
+      });
       setState(() {
         _chats = chats;
+        _flags = flags;
         _error = null;
         _loading = false;
       });
@@ -347,6 +369,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
             ),
           ),
+          if (_flags[chat.id]?.muted ?? false)
+            const Padding(
+              padding: EdgeInsets.only(right: Tokens.s4),
+              child: Icon(Icons.notifications_off_outlined, size: 15, color: Tokens.textMuted),
+            ),
           if (unread > 0)
             Container(
               margin: const EdgeInsets.only(right: Tokens.s6),

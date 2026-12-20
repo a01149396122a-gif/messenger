@@ -566,6 +566,35 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatMute(String chatId, DateTime? until) async {
+    await _db.rpc('set_chat_mute', params: {
+      'p_chat': chatId,
+      'p_until': until?.toUtc().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<void> setChatPin(String chatId, bool pinned) async {
+    await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
+  }
+
+  @override
+  Future<Map<String, ChatFlags>> loadChatFlags() async {
+    final rows = await _db.rpc('my_chat_flags');
+    final out = <String, ChatFlags>{};
+    if (rows is List) {
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final map = Map<String, dynamic>.from(row);
+        final id = map['chat_id'] as String?;
+        if (id == null) continue;
+        out[id] = ChatFlags.fromMap(map);
+      }
+    }
+    return out;
+  }
+
+  @override
   Future<void> setMemberRole({
     required String chatId,
     required String uid,

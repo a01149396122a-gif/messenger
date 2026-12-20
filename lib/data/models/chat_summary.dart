@@ -147,3 +147,28 @@ class ChatSummary {
     );
   }
 }
+
+
+/// حالة الكتم والتثبيت لمحادثة، من my_chat_flags().
+class ChatFlags {
+  const ChatFlags({this.mutedUntil, this.pinnedAt});
+
+  final DateTime? mutedUntil;
+  final DateTime? pinnedAt;
+
+  bool get muted {
+    final until = mutedUntil;
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  bool get pinned => pinnedAt != null;
+
+  factory ChatFlags.fromMap(Map<String, dynamic> map) => ChatFlags(
+        mutedUntil: map['muted_until'] is String
+            ? DateTime.tryParse(map['muted_until'] as String)?.toLocal()
+            : null,
+        pinnedAt: map['pinned_at'] is String
+            ? DateTime.tryParse(map['pinned_at'] as String)?.toLocal()
+            : null,
+      );
+}

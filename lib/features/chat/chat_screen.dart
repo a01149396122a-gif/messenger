@@ -88,6 +88,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int _recSeconds = 0;
   Timer? _recTimer;
   bool _sendingVoice = false;
+
+  /// كتم/تثبيت المحادثة دي.
+  ChatFlags _flags = const ChatFlags();
   String? _playingVoiceUrl;
 
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
@@ -104,6 +107,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
     NotificationService.instance.setActiveChat(widget.chat.id);
     _boot();
+    unawaited(_loadFlags());
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -318,6 +322,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           return name.isEmpty ? 'حد' : name;
         })
         .toList();
+  }
+
+  Future<void> _loadFlags() async {
+    try {
+      final flags = await widget.repository.loadChatFlags();
+      if (!mounted) return;
+      setState(() => _flags = flags[widget.chat.id] ?? const ChatFlags());
+    } catch (_) {
+      // الترحيل لسه ما اتطبقش — القائمة بتفضل شغالة من غيره
+    }
+  }
+
+  Future<void> _chatMenu(String action) async {
+    try {
+      switch (action) {
+        case 'mute8':
+          await widget.repository.setChatMute(
+            widget.chat.id,
+            DateTime.now().add(const Duration(hours: 8)),
+          );
+        case 'mute7':
+          await widget.repository.setChatMute(
+            widget.chat.id,
+            DateTime.now().add(const Duration(days: 7)),
+          );
+        case 'unmute':
+          await widget.repository.setChatMute(widget.chat.id, null);
+        case 'pin':
+          await widget.repository.setChatPin(widget.chat.id, !_flags.pinned);
+      }
+      await _loadFlags();
+      if (mounted) _toast('تم');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
   }
 
   Future<void> _refreshReadCeiling() async {
@@ -535,74 +574,218 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _memberAction(String action, ChatMemberInfo member) async {
+  Future<void> _memberAction(
+    String action,
+    ChatMemberInfo member, {
+    required List<ChatMemberInfo> members,
+    required VoidCallback refresh,
+  }) async {
+    if (action == 'remove') {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('تشيل ${member.displayName.isEmpty ? member.username : member.displayName}؟'),
+          content: const Text('هيخرج من المجموعة ومش هيشوف الرسايل الجديدة.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('لا'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('شيله'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true) return;
+    }
+
     try {
       if (action == 'remove') {
         await widget.repository.removeMember(chatId: widget.chat.id, uid: member.userId);
+        members.removeWhere((m) => m.userId == member.userId);
       } else {
+        final role = roleFromString(action);
         await widget.repository.setMemberRole(
           chatId: widget.chat.id,
           uid: member.userId,
-          role: roleFromString(action),
+          role: role,
         );
+        final index = members.indexWhere((m) => m.userId == member.userId);
+        if (index >= 0) {
+          members[index] = ChatMemberInfo(
+            userId: member.userId,
+            role: role,
+            username: member.username,
+            displayName: member.displayName,
+            lastReadSeq: member.lastReadSeq,
+          );
+        }
       }
+      refresh();
       _toast('تم');
     } catch (e) {
       _toast(AuthService.arabicError(e));
     }
   }
 
+  Future<void> _addMember(List<ChatMemberInfo> members, VoidCallback refresh) async {
+    final controller = TextEditingController();
+    final username = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('أضف عضو'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim().toLowerCase()),
+            child: const Text('ضيف'),
+          ),
+        ],
+      ),
+    );
+    if (username == null || username.isEmpty) return;
+
+    try {
+      final user = await widget.repository.findByUsername(username);
+      if (user == null) {
+        _toast('مفيش حد بالاسم ده');
+        return;
+      }
+      if (members.any((m) => m.userId == user.id)) {
+        _toast('العضو ده موجود بالفعل');
+        return;
+      }
+      await widget.repository.addMember(chatId: widget.chat.id, uid: user.id);
+      members.add(ChatMemberInfo(
+        userId: user.id,
+        role: ChatRole.member,
+        username: user.username,
+        displayName: user.displayName,
+      ));
+      refresh();
+      _toast('اتضاف');
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
   void _showMembers() {
+    final members = List<ChatMemberInfo>.from(widget.chat.members);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) {
-        final members = widget.chat.members;
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'الأعضاء (${members.length})',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: members.length,
-                  itemBuilder: (_, index) {
-                    final m = members[index];
-                    final canManage = widget.chat.isAdmin && m.userId != widget.me.id;
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: AppTheme.bubbleMine,
-                        child: Text(
-                          m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
-                          style: const TextStyle(color: AppTheme.textMain),
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final refresh = () => setSheetState(() {});
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Tokens.s20,
+                      Tokens.s16,
+                      Tokens.s20,
+                      Tokens.s8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'الأعضاء (${members.length})',
+                            style: Tokens.screenTitle,
+                          ),
                         ),
-                      ),
-                      title: Text(m.displayName.isEmpty ? m.username : m.displayName),
-                      subtitle: Text('@${m.username} · ${roleToArabic(m.role)}'),
-                      trailing: canManage
-                          ? PopupMenuButton<String>(
-                              onSelected: (value) => _memberAction(value, m),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem<String>(value: 'admin', child: Text('خليه أدمن')),
-                                PopupMenuItem<String>(value: 'member', child: Text('خليه عضو')),
-                                PopupMenuItem<String>(value: 'reader', child: Text('خليه قارئ')),
-                                PopupMenuItem<String>(value: 'remove', child: Text('شيله من المجموعة')),
-                              ],
-                            )
-                          : null,
-                    );
-                  },
-                ),
+                        if (widget.chat.isAdmin)
+                          TextButton.icon(
+                            onPressed: () => _addMember(members, refresh),
+                            icon: const Icon(Icons.person_add_alt_1, size: 18),
+                            label: const Text('أضف'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: members.length,
+                      itemBuilder: (_, index) {
+                        final m = members[index];
+                        // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز
+                        // بترفض، فمنعرضهاش من الأصل.
+                        final canManage = widget.chat.isAdmin &&
+                            m.userId != widget.me.id &&
+                            m.role != ChatRole.owner;
+                        final isMe = m.userId == widget.me.id;
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: Tokens.accentCyanSoft,
+                            child: Text(
+                              m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
+                              style: const TextStyle(color: Tokens.accentCyan),
+                            ),
+                          ),
+                          title: Text(
+                            m.displayName.isEmpty ? m.username : m.displayName,
+                            style: Tokens.bodyStrong,
+                          ),
+                          subtitle: Text(
+                            '@${m.username} · ${roleToArabic(m.role)}${isMe ? ' · انت' : ''}',
+                            style: Tokens.caption,
+                          ),
+                          trailing: canManage
+                              ? PopupMenuButton<String>(
+                                  icon: const Icon(Icons.more_vert, color: Tokens.textSecondary),
+                                  onSelected: (value) => _memberAction(
+                                    value,
+                                    m,
+                                    members: members,
+                                    refresh: refresh,
+                                  ),
+                                  itemBuilder: (_) => [
+                                    if (m.role != ChatRole.admin)
+                                      const PopupMenuItem<String>(
+                                        value: 'admin',
+                                        child: Text('خليه أدمن'),
+                                      ),
+                                    if (m.role != ChatRole.member)
+                                      const PopupMenuItem<String>(
+                                        value: 'member',
+                                        child: Text('خليه عضو'),
+                                      ),
+                                    if (m.role != ChatRole.reader)
+                                      const PopupMenuItem<String>(
+                                        value: 'reader',
+                                        child: Text('خليه قارئ (يقرأ بس)'),
+                                      ),
+                                    const PopupMenuItem<String>(
+                                      value: 'remove',
+                                      child: Text('شيله من المجموعة'),
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: Tokens.s8),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -1437,6 +1620,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.group_outlined),
               onPressed: _showMembers,
             ),
+          PopupMenuButton<String>(
+            icon: Icon(
+              _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
+              color: _flags.muted ? Tokens.accentCyan : null,
+            ),
+            onSelected: _chatMenu,
+            itemBuilder: (_) => [
+              if (!_flags.muted) ...[
+                const PopupMenuItem<String>(value: 'mute8', child: Text('اكتم 8 ساعات')),
+                const PopupMenuItem<String>(value: 'mute7', child: Text('اكتم أسبوع')),
+              ] else
+                const PopupMenuItem<String>(value: 'unmute', child: Text('شيل الكتم')),
+              PopupMenuItem<String>(
+                value: 'pin',
+                child: Text(_flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
+              ),
+            ],
+          ),
         ],
       ),
       body: Column(

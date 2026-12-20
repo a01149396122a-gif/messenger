@@ -49,6 +49,13 @@ class NotificationService with WidgetsBindingObserver {
     _activeChatId = chatId;
   }
 
+  /// المحادثات المكتومة — بنسكت عنها تمامًا.
+  Set<String> _mutedChats = <String>{};
+
+  void setMutedChats(Set<String> chatIds) {
+    _mutedChats = chatIds;
+  }
+
   Future<void> init() async {
     if (_pluginReady) return;
     try {
@@ -185,6 +192,7 @@ class NotificationService with WidgetsBindingObserver {
 
   Future<void> _onSignal(String chatId, Map<String, dynamic> payload) async {
     if (chatId == _activeChatId) return;
+    if (_mutedChats.contains(chatId)) return;
 
     final inner = payload['payload'];
     final data = inner is Map ? Map<String, dynamic>.from(inner) : payload;

@@ -93,6 +93,15 @@ abstract class ChatRepository {
   /// أعلى رقم قرأه الطرف التاني (أو أقل رقم في الجروب).
   /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
   Future<int> fetchReadCeiling(String chatId);
+  /// كتم المحادثة لحد تاريخ معين، أو null لإلغاء الكتم.
+  Future<void> setChatMute(String chatId, DateTime? until);
+
+  /// تثبيت المحادثة في أول القائمة أو شيلها.
+  Future<void> setChatPin(String chatId, bool pinned);
+
+  /// حالة الكتم والتثبيت لكل محادثاتي في سؤال واحد.
+  Future<Map<String, ChatFlags>> loadChatFlags();
+
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
 }
