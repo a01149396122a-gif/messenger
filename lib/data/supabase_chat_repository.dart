@@ -425,6 +425,9 @@ class SupabaseChatRepository implements ChatRepository {
     required String senderId,
     required String text,
     String? clientMsgId,
+    String type = 'text',
+    Map<String, dynamic>? metadata,
+    String? replyTo,
   }) async {
     final content = text.trim();
     if (content.isEmpty) return null;
@@ -441,8 +444,10 @@ class SupabaseChatRepository implements ChatRepository {
             'chat_id': chatId,
             'sender_id': senderId,
             'content': content,
-            'type': 'text',
+            'type': type,
             'client_msg_id': clientId,
+            if (metadata != null) 'metadata': metadata,
+            if (replyTo != null) 'reply_to': replyTo,
           })
           .select()
           .single();

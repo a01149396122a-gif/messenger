@@ -13,6 +13,8 @@ class ChatMessage {
     this.type = 'text',
     this.editedAt,
     this.deletedAt,
+    this.replyTo,
+    this.metadata,
   });
 
   final String id;
@@ -24,6 +26,21 @@ class ChatMessage {
   final DateTime createdAt;
   final DateTime? editedAt;
   final DateTime? deletedAt;
+
+  /// الرسالة المردود عليها (uuid) — الحماية في الداتابيز بتتحقق إنها
+  /// في نفس المحادثة.
+  final String? replyTo;
+
+  /// بيانات المرفق: path/name/size/mime/width/height.
+  final Map<String, dynamic>? metadata;
+
+  String? get attachmentPath => metadata?['path'] as String?;
+  String? get attachmentName => metadata?['name'] as String?;
+  String? get attachmentMime => metadata?['mime'] as String?;
+  int get attachmentSize => (metadata?['size'] as num?)?.toInt() ?? 0;
+
+  bool get isImage => type == 'image';
+  bool get isFile => type == 'file';
 
   bool get isDeleted => deletedAt != null;
 
@@ -53,6 +70,10 @@ class ChatMessage {
       createdAt: created is String ? (DateTime.tryParse(created)?.toLocal() ?? DateTime.now()) : DateTime.now(),
       editedAt: edited is String ? DateTime.tryParse(edited)?.toLocal() : null,
       deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
+      replyTo: map['reply_to'] as String?,
+      metadata: map['metadata'] is Map
+          ? Map<String, dynamic>.from(map['metadata'] as Map)
+          : null,
     );
   }
 
@@ -66,5 +87,7 @@ class ChatMessage {
         'created_at': createdAt.toIso8601String(),
         'edited_at': editedAt?.toIso8601String(),
         'deleted_at': deletedAt?.toIso8601String(),
+        'reply_to': replyTo,
+        'metadata': metadata,
       };
 }

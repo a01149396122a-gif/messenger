@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/media_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
 import '../../data/models/app_user.dart';
@@ -49,6 +51,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// يتبعتوا بنفس الـ id والسيرفر ما يخزّنش نسخة تانية.
   String? _pendingClientId;
   String? _pendingText;
+
+  /// الرسالة المردود عليها دلوقتي (لو فيه رد مفتوح).
+  ChatMessage? _replyingTo;
+
+  /// مفاتيح الفقاعات — بنستخدمها عشان نقفز للرسالة الأصلية.
+  final Map<String, GlobalKey> _bubbleKeys = <String, GlobalKey>{};
+
+  /// لينكات موقّعة للمرفقات (بتتجدد كل ساعة).
+  final Map<String, String?> _signedUrls = <String, String?>{};
+
+  bool _sendingMedia = false;
 
   /// أقصى عدد رسائل بنحتفظ بيها في الذاكرة للشات المفتوح.
   static const int _maxHeld = 300;
@@ -295,9 +308,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         senderId: widget.me.id,
         text: text,
         clientMsgId: clientId,
+        replyTo: _replyingTo?.id,
       );
       if (!mounted) return;
       _pendingClientId = null;
+      if (_replyingTo != null) {
+        setState(() => _replyingTo = null);
+      }
       _pendingText = null;
       _input.clear();
       // إظهار فوري قبل ما الـ realtime يرجع
@@ -484,6 +501,303 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
+  String _humanSize(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes بايت';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} ك.ب';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+  }
+
+  ChatMessage? _byId(String id) {
+    for (final m in _bySeq.values) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  Future<String?> _urlFor(ChatMessage message) async {
+    final path = message.attachmentPath;
+    if (path == null) return null;
+    if (_signedUrls.containsKey(path)) return _signedUrls[path];
+    final url = await MediaService.instance.signedUrl(path);
+    _signedUrls[path] = url;
+    return url;
+  }
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        _toast('مش قادر أفتح الملف');
+      }
+    } catch (_) {
+      _toast('مش قادر أفتح الملف');
+    }
+  }
+
+  Widget _replyQuote(ChatMessage message) {
+    final original = _byId(message.replyTo ?? '');
+    String text;
+    if (original == null) {
+      text = 'رسالة مش موجودة';
+    } else if (original.isDeleted) {
+      text = 'رسالة محذوفة';
+    } else if (original.isImage) {
+      text = 'صورة';
+    } else if (original.isFile) {
+      text = original.attachmentName ?? 'ملف';
+    } else {
+      text = original.content;
+    }
+
+    return GestureDetector(
+      onTap: () {
+        final ctx = _bubbleKeys[message.replyTo]?.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 250),
+            alignment: 0.3,
+          );
+        } else {
+          _toast('الرسالة الأصلية مش محمّلة');
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.black12,
+          borderRadius: BorderRadius.circular(6),
+          border: const Border(right: BorderSide(color: AppTheme.seed, width: 3)),
+        ),
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+        ),
+      ),
+    );
+  }
+
+  Widget _imageBubble(ChatMessage message) {
+    return FutureBuilder<String?>(
+      future: _urlFor(message),
+      builder: (context, snap) {
+        final url = snap.data;
+        if (url == null) {
+          return Container(
+            height: 150,
+            width: 220,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.black12,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: snap.connectionState == ConnectionState.waiting
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.broken_image_outlined),
+          );
+        }
+        return GestureDetector(
+          onTap: () => _openUrl(url),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.network(
+              url,
+              width: 220,
+              fit: BoxFit.cover,
+              loadingBuilder: (c, child, progress) {
+                if (progress == null) return child;
+                return const SizedBox(
+                  height: 150,
+                  width: 220,
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                );
+              },
+              errorBuilder: (c, e, st) => const SizedBox(
+                height: 80,
+                width: 220,
+                child: Center(child: Icon(Icons.broken_image_outlined)),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _fileBubble(ChatMessage message) {
+    return InkWell(
+      onTap: () async {
+        final url = await _urlFor(message);
+        if (url != null) await _openUrl(url);
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.insert_drive_file_outlined, size: 26, color: AppTheme.seed),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message.attachmentName ?? 'ملف',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textMain,
+                  ),
+                ),
+                Text(
+                  _humanSize(message.attachmentSize),
+                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _replyBar() {
+    final target = _replyingTo;
+    if (target == null) return const SizedBox.shrink();
+    String text;
+    if (target.isImage) {
+      text = 'صورة';
+    } else if (target.isFile) {
+      text = target.attachmentName ?? 'ملف';
+    } else {
+      text = target.content;
+    }
+    return Container(
+      width: double.infinity,
+      color: AppTheme.canvas,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Row(
+        children: [
+          const Icon(Icons.reply_outlined, size: 18, color: AppTheme.seed),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'رد على ${widget.chat.nameOf(target.senderId)}',
+                  style: const TextStyle(fontSize: 11, color: AppTheme.seed),
+                ),
+                Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => setState(() => _replyingTo = null),
+            icon: const Icon(Icons.close, size: 18),
+            color: AppTheme.textMuted,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAttachSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('صورة من المعرض'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _pickAndSend(image: true);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file),
+              title: const Text('ملف'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _pickAndSend(image: false);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAndSend({required bool image}) async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    PickedMedia? media;
+    try {
+      media = image
+          ? await MediaService.instance.pickImage()
+          : await MediaService.instance.pickFile();
+    } catch (_) {
+      _toast('مش قادر أفتح الملفات');
+      return;
+    }
+    if (media == null) return;
+    await _sendMedia(media);
+  }
+
+  Future<void> _sendMedia(PickedMedia media) async {
+    if (_sendingMedia) return;
+    final replyTo = _replyingTo?.id;
+    setState(() => _sendingMedia = true);
+    try {
+      final path = await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: media,
+      );
+      final sent = await widget.repository.sendMessage(
+        chatId: widget.chat.id,
+        senderId: widget.me.id,
+        text: media.isImage ? 'صورة' : media.name,
+        clientMsgId: newClientMessageId(),
+        type: media.isImage ? 'image' : 'file',
+        metadata: media.toMetadata(path),
+        replyTo: replyTo,
+      );
+      if (!mounted) return;
+      if (sent != null) {
+        setState(() {
+          _bySeq[sent.seq] = sent;
+          _replyingTo = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) _toast('مش قادر أرفع الملف — جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _sendingMedia = false);
+    }
+  }
+
   Widget _bubble(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
@@ -494,6 +808,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: GestureDetector(
         onLongPress: () => _openMessageMenu(message),
         child: Container(
+          key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           constraints: BoxConstraints(
@@ -524,10 +839,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-              Text(
-                message.content,
-                style: const TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain),
-              ),
+              if (message.replyTo != null) _replyQuote(message),
+              if (message.isImage) _imageBubble(message),
+              if (message.isFile) _fileBubble(message),
+              if (!message.isImage && !message.isFile)
+                Text(
+                  message.content,
+                  style: const TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain),
+                ),
               const SizedBox(height: 2),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -578,6 +897,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              onPressed: _sendingMedia ? null : _showAttachSheet,
+              icon: _sendingMedia
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.add_circle_outline, size: 26),
+              color: AppTheme.seed,
+            ),
             Expanded(
               child: TextField(
                 controller: _input,
@@ -677,6 +1007,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     itemBuilder: (_, index) => _bubble(reversed[index]),
                   ),
           ),
+          if (_replyingTo != null) _replyBar(),
           _composer(),
         ],
       ),

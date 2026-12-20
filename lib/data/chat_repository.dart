@@ -68,6 +68,9 @@ abstract class ChatRepository {
     required String senderId,
     required String text,
     String? clientMsgId,
+    String type = 'text',
+    Map<String, dynamic>? metadata,
+    String? replyTo,
   });
   Future<void> editMessage({
     required String chatId,

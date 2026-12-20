@@ -19,6 +19,9 @@ dependencies:
   cupertino_icons: ^1.0.8
   package_info_plus: ^8.1.1
   url_launcher: ^6.3.1
+  image_picker: any
+  file_picker: any
+  flutter_image_compress: any
 
 dev_dependencies:
   flutter_test:
