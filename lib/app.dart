@@ -27,6 +27,7 @@ import 'features/update/update_gate.dart';
 import 'design/app_design.dart';
 import 'design/app_text_scale.dart';
 import 'theme/app_theme.dart';
+import 'theme/arabic_material_localizations.dart';
 
 class MessengerApp extends StatelessWidget {
   const MessengerApp({super.key});
@@ -38,6 +39,11 @@ class MessengerApp extends StatelessWidget {
       valueListenable: ThemeModeService.instance.mode,
       builder: (context, mode, _) => MaterialApp(
       title: appBranding.appName,
+      // زر الرجوع الافتراضي يقول «رجوع» لقارئ الشاشة زي زر المحادثة.
+      localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+        ArabicMaterialLocalizations.delegate,
+        DefaultWidgetsLocalizations.delegate,
+      ],
       debugShowCheckedModeBanner: false,
       // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
       navigatorKey: callNavigatorKey,

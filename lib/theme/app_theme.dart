@@ -314,6 +314,40 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radii.lg),
         ),
       ),
+      // حقول الكتابة: تسمية عائمة بتقعد فوق الحد وفيها خلفية بتقطع الخط،
+      // ومسافات متساوية فوق وتحت عشان التسمية ما تتقصش عند الفوكس.
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: false,
+        // من غير تعبئة: التسمية العائمة بتقعد على الحد نفسه وخلفيتها هي خلفية
+        // الصفحة، فالخط بيبان مقطوع ورا التسمية.
+        filled: false,
+        floatingLabelBehavior: FloatingLabelBehavior.auto,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: spacing.md,
+          vertical: spacing.md,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radii.md),
+          borderSide: BorderSide(color: colors.border, width: sizes.borderWidth),
+          gapPadding: spacing.xs,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radii.md),
+          borderSide: BorderSide(color: colors.border, width: sizes.borderWidth),
+          gapPadding: spacing.xs,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radii.md),
+          borderSide: BorderSide(color: colors.primary, width: sizes.borderWidth * 2),
+          gapPadding: spacing.xs,
+        ),
+        labelStyle: typography.subtitle.copyWith(color: colors.textSecondary),
+        floatingLabelStyle: typography.caption.copyWith(
+          color: colors.primary,
+          backgroundColor: colors.surface,
+        ),
+        hintStyle: typography.subtitle.copyWith(color: colors.textDisabled),
+      ),
       extensions: <ThemeExtension<dynamic>>[
         AppChatColors.from(colors, brightness: brightness),
         StatusTokens.from(colors, brightness: brightness),
