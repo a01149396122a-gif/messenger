@@ -209,6 +209,12 @@ class StickerImportService {
     if (name.isEmpty) {
       return const StickerImportResult(error: 'اسم الباكت فاضي.');
     }
+    // حماية تانية بعد الشاشة: الشاشة بتوقف قبل كده، ولو الكود اتنادى من
+    // مكان تاني الحد لسه بيتطبّق.
+    final tooMany = packSizeError(candidates.length);
+    if (tooMany != null) {
+      return StickerImportResult(error: tooMany);
+    }
 
     final reasons = <StickerRejectReason, int>{};
     void reject(StickerRejectReason reason) {

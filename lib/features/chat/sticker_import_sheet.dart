@@ -115,6 +115,25 @@ Future<bool> startStickerImport(
     return false;
   }
 
+  final tooMany = packSizeError(picked.length);
+  if (tooMany != null) {
+    if (!context.mounted) return false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('الحزمة كبيرة'),
+        content: Text(tooMany),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
+    );
+    return false;
+  }
+
   final uid = _currentUid();
   if (uid == null) {
     _toast(context, 'لازم تكون مسجل دخول');
