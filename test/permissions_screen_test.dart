@@ -42,6 +42,37 @@ class _StubGateway implements PermissionGateway {
   Future<void> requestIgnoreBatteryOptimizations() async {}
 }
 
+/// بوابة زي الويب: كل نداء بيرمي، فالحالة بترجع null (مش معروفة).
+class _UnsupportedGateway implements PermissionGateway {
+  const _UnsupportedGateway();
+
+  @override
+  Future<PermissionState> status(AppPermission permission) async =>
+      throw UnsupportedError('no platform channel');
+
+  @override
+  Future<PermissionState> request(AppPermission permission) async =>
+      throw UnsupportedError('no platform channel');
+
+  @override
+  Future<void> openAppSettings() async {}
+
+  @override
+  Future<void> openNotificationSettings() async {}
+
+  @override
+  Future<bool> openAutostartSettings() async => false;
+
+  @override
+  Future<DeviceVendor> deviceVendor() async => DeviceVendor.unknown;
+
+  @override
+  Future<bool> isIgnoringBatteryOptimizations() async => false;
+
+  @override
+  Future<void> requestIgnoreBatteryOptimizations() async {}
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -110,5 +141,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('إعدادات شاومي'), findsNothing);
+  });
+
+  testWidgets('حالة مش معروفة: السطر بيشرح إزاي يفعّل الإذن مش بيقفل',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PermissionsScreen(
+          service: PermissionService(gateway: const _UnsupportedGateway()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('مش متاح على الجهاز ده'), findsNothing);
+    expect(find.text('بيتطلب وقت الاستخدام'), findsWidgets);
+
+    await tester.tap(find.text('الإشعارات'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('تمام'), findsOneWidget);
+  });
+
+  testWidgets('إذن مفتوح: الضغط بيشرح إزاي يتقفل من إعدادات النظام',
+      (tester) async {
+    final gateway = _StubGateway(<AppPermission, PermissionState>{
+      AppPermission.notifications: PermissionState.granted,
+      AppPermission.microphone: PermissionState.granted,
+      AppPermission.photos: PermissionState.granted,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PermissionsScreen(service: PermissionService(gateway: gateway)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('الإشعارات'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('افتح الإعدادات'), findsOneWidget);
   });
 }

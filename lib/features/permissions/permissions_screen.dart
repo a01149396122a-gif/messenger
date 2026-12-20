@@ -70,10 +70,13 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   }
 
   Future<void> _open(AppPermission permission) async {
-    if (_states[permission] == PermissionState.granted) return;
+    if (_states[permission] == PermissionState.granted) {
+      await explainGrantedPermission(context, permission);
+      return;
+    }
     // نفس مسار الشرح والطلب بتاع باقي الشاشات: حوار قصير، طلب النظام،
     // ولو بقى مقفول نهائيًا بيطلع زرار «افتح الإعدادات».
-    final outcome = await askForPermission(context, permission);
+    final outcome = await askForPermission(context, permission, service: _service);
     if (!mounted) return;
     if (outcome == PermissionOutcome.granted) await _load();
   }
@@ -168,7 +171,9 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       trailing: granted
           ? Icon(Icons.check_circle, color: context.colors.success, size: 20)
           : const Icon(Icons.chevron_right, size: 20),
-      onTap: granted ? null : () => _open(permission),
+      // كل صف بيعمل حاجة: المفتوح بيشرح إزاي يتقفل، والمقفول بيطلبه أو
+      // بيشرح خطوات فتحه من إعدادات النظام/المتصفح.
+      onTap: () => _open(permission),
     );
   }
 }

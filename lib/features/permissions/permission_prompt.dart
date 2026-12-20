@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/permission_service.dart';
@@ -44,13 +45,21 @@ const Map<AppPermission, PermissionCopy> permissionCopy =
 /// فيها فعلًا، وبتوجّه للإعدادات لو بقى مقفول نهائيًا.
 Future<PermissionOutcome> askForPermission(
   BuildContext context,
-  AppPermission permission,
-) async {
-  final service = PermissionService.instance;
+  AppPermission permission, {
+  PermissionService? service,
+}) async {
+  service ??= PermissionService.instance;
   final copy = permissionCopy[permission]!;
 
   final current = await service.status(permission);
-  if (current == null) return PermissionOutcome.unsupported;
+  if (current == null) {
+    // المنصة مش بتقولنا الحالة (مثلًا على الويب): بنشرح للمستخدم إزاي
+    // الإذن بيتطلب وإزاي يفتحه، بدل ما السطر يبقى ميّت.
+    if (context.mounted) {
+      await _showUnknownDialog(context, permission, copy);
+    }
+    return PermissionOutcome.unsupported;
+  }
   if (current == PermissionState.granted) return PermissionOutcome.granted;
   if (!context.mounted) return PermissionOutcome.denied;
 
@@ -87,6 +96,83 @@ Future<PermissionOutcome> askForPermission(
     await _showBlockedDialog(context, permission, copy);
   }
   return outcome;
+}
+
+Future<void> _showUnknownDialog(
+  BuildContext context,
+  AppPermission permission,
+  PermissionCopy copy,
+) async {
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(copy.title),
+      content: Text(
+        '${copy.reason}\n\n'
+        '${permissionUnknownHint(permission)}',
+        style: context.typography.body,
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('تمام'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// شرح إزاي المستخدم يفعّل الإذن بنفسه لما المنصة مش بتدينا الحالة.
+String permissionUnknownHint(AppPermission permission) {
+  if (kIsWeb) {
+    switch (permission) {
+      case AppPermission.notifications:
+        return 'الإشعارات بتتظبط من إعدادات الموقع في المتصفح '
+            '(أيقونة القفل جنب العنوان ← الإشعارات ← سماح).';
+      case AppPermission.microphone:
+        return 'الميكروفون بيتطلب أول ما تدوس تسجيل، ولو رفضته افتح '
+            'أيقونة القفل جنب العنوان ← الميكروفون ← سماح.';
+      case AppPermission.photos:
+        return 'الصور بتتفتح من جهازك وقت الإرسال، ولو المتصفح سألك عن '
+            'الوصول للملفات اختار سماح.';
+    }
+  }
+  return 'الإذن بيتطلب أول ما تحتاجه، ولو قافله افتح إعدادات التطبيق من '
+      'إعدادات النظام وفعّله.';
+}
+
+/// حوار لما الإذن مفتوح أصلًا: بيشرح إزاي المستخدم يقفله لو حب.
+Future<void> explainGrantedPermission(
+  BuildContext context,
+  AppPermission permission,
+) async {
+  final copy = permissionCopy[permission]!;
+  final open = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(copy.title),
+      content: Text(
+        'الإذن ده مفتوح دلوقتي وشغال.\n\n'
+        'لو عايز تقفله، ده بيتعمل من إعدادات النظام مش من جوه التطبيق.',
+        style: context.typography.body,
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('تمام'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('افتح الإعدادات'),
+        ),
+      ],
+    ),
+  );
+  if (open == true) {
+    await PermissionService.instance.openSettings(
+      notifications: permission == AppPermission.notifications,
+    );
+  }
 }
 
 Future<void> _showBlockedDialog(
@@ -128,6 +214,8 @@ String permissionStateLabel(PermissionState? state) {
     case PermissionState.permanentlyDenied:
       return 'مقفول نهائيًا — من إعدادات النظام';
     case null:
-      return 'مش متاح على الجهاز ده';
+      // الحالة مش معروفة (منصة مش بتفهم الأذونات، أو المتصفح بيتصرف لوحده):
+      // مانقولش «مش متاح» — الإذن بيتطلب وقت الاستخدام فعلًا.
+      return 'بيتطلب وقت الاستخدام';
   }
 }
