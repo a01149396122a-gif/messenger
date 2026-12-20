@@ -10,6 +10,7 @@ import '../../data/notification_service.dart';
 import '../../data/push_service.dart';
 import '../../theme/app_theme.dart';
 import '../../data/contact_match_service.dart';
+import '../../data/contacts_consent.dart';
 import '../../data/outbox.dart';
 import '../../theme/design_tokens.dart';
 import '../chat/chat_screen.dart';
@@ -239,7 +240,52 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// "من الأصحاب": بيقرا دفتر التليفونات، يبعت بصمات الأرقام، ويعرض
   /// اللي عندهم حساب. مفيش رقم بيطلع من الموبايل.
+  /// شرح صريح لما بيطلع من الجهاز. مفيش وعد بالخصوصية هنا، لأن
+  /// بصمة رقم موبايل سهلة المطابقة بالرقم بالتجربة.
+  Future<bool> _askContactsConsent() async {
+    if (await ContactsConsent.isEnabled()) return true;
+    if (!mounted) return false;
+
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تلاقي أصحابك من التليفونات؟'),
+        content: const Text(
+          'بنقرا أرقام التليفونات على جهازك، وبنحوّل كل رقم لبصمة (كود مشفّر) على الموبايل نفسه، والبصمات بس هي اللي بتطلع.
+
+'
+          'البصمة مش الرقم، بس أي حد عنده البصمة يقدر يطابقها بالرقم بالتجربة. يعني اعتبرها معلومة عن الرقم، مش سر.
+
+'
+          'مش بنبعت الأسماء ولا أي حاجة تانية. الغرض حاجة واحدة: نلاقي أصحابك اللي عندهم حساب في التطبيق. تقدر تقفلها في أي وقت من البروفايل.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا شكراً'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('موافق'),
+          ),
+        ],
+      ),
+    );
+
+    if (agreed == true) {
+      await ContactsConsent.enable();
+      return true;
+    }
+    await ContactsConsent.disable();
+    return false;
+  }
+
   Future<void> _startFromContacts() async {
+    final allowed = await _askContactsConsent();
+    if (!allowed) {
+      if (mounted) _toast('مقفولة. تقدر تفتحها من البروفايل لو حبيت.');
+      return;
+    }
     setState(() => _busy = true);
     List<ContactMatch> matches = const <ContactMatch>[];
     Map<String, String> names = <String, String>{};

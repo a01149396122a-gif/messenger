@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/design_tokens.dart';
 import '../../data/contact_match_service.dart';
+import '../../data/contacts_consent.dart';
 import '../../data/push_service.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -28,6 +31,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
   bool _busy = false;
   late bool _phoneLinked = widget.me.phoneHash != null;
+  bool _contactsDiscovery = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // الحالة بتتقرا من التخزين المحلي — الافتراضي مقفول
+    unawaited(ContactsConsent.isEnabled().then((value) {
+      if (mounted && value != _contactsDiscovery) {
+        setState(() => _contactsDiscovery = value);
+      }
+    }));
+  }
 
   Future<void> _editName() async {
     final controller = TextEditingController(text: _displayName);
@@ -136,6 +151,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// ربط رقم الموبايل: الرقم بيتحوّل لبصمة على الجهاز، والبصمة بس
   /// اللي بتطلع منه.
+  /// نفس الشرح اللي في شاشة المحادثات، من غير أي وعد بالخصوصية.
+  Future<bool> _confirmContactsDiscovery() async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تفتح لقاء الأصحاب؟'),
+        content: const Text(
+          'هنقرا أرقام التليفونات على جهازك ونحوّل كل رقم لبصمة (كود مشفّر) على الموبايل، والبصمات بس هي اللي بتطلع.\n\n'
+          'البصمة مش الرقم، بس أي حد عنده البصمة يقدر يطابقها بالرقم بالتجربة. يعني دي معلومة عن الرقم، مش سر.\n\n'
+          'مش بنبعت الأسماء ولا أي حاجة تانية.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('موافق'),
+          ),
+        ],
+      ),
+    );
+    return agreed == true;
+  }
+
   Future<void> _linkPhone() async {
     final linked = widget.me.phoneHash != null;
     if (linked) {
@@ -197,7 +238,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: Tokens.s12),
             Text(
-              'الرقم نفسه مش بيطلع من الموبايل. بنبعت بصمة مشفّرة بس، عشان أصحابك يلاقوك.',
+              'بنحوّل الرقم لبصمة (كود مشفّر) على الموبايل قبل ما يطلع، والبصمة بس هي اللي بتتبعت. '
+              'البصمة مش الرقم، بس ممكن تتطابق مع الرقم بالتجربة — يعني اعتبرها معلومة عن الرقم مش سر.',
               style: Tokens.caption,
             ),
           ],
@@ -331,6 +373,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       size: 20,
                     ),
                     onTap: _busy ? null : _linkPhone,
+                  ),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.people_outline, color: Tokens.accentCyan),
+                    title: const Text('لقاء الأصحاب من التليفونات'),
+                    subtitle: Text(
+                      _contactsDiscovery
+                          ? 'مفتوحة — بصمات أرقام بس، والغرض لقاء الأصحاب'
+                          : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
+                      style: Tokens.caption,
+                    ),
+                    value: _contactsDiscovery,
+                    activeColor: Tokens.accentCyan,
+                    onChanged: (value) async {
+                      if (value) {
+                        final ok = await _confirmContactsDiscovery();
+                        if (!ok) return;
+                        await ContactsConsent.enable();
+                      } else {
+                        await ContactsConsent.disable();
+                      }
+                      if (!mounted) return;
+                      setState(() => _contactsDiscovery = value);
+                    },
                   ),
                   const Divider(height: 1, color: Tokens.borderSubtle),
                   ListTile(
