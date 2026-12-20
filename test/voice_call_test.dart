@@ -90,6 +90,29 @@ void main() {
       expect(parsed[1]['credential'], 'c');
     });
 
+    test('الشكل الحيّ من ice-servers (stun + turn + turns/tcp) بيتطبع صح', () {
+      final parsed = CallService.normalizeIceServers(<dynamic>[
+        <String, dynamic>{'urls': 'stun:stun.l.google.com:19302'},
+        <String, dynamic>{
+          'urls': <String>[
+            'turn:turn.example.com:80',
+            'turn:turn.example.com:80?transport=tcp',
+            'turn:turn.example.com:443',
+            'turns:turn.example.com:443?transport=tcp',
+          ],
+          'username': 'user-1',
+          'credential': 'secret-1',
+        },
+      ]);
+      expect(parsed, hasLength(2));
+      final turn = parsed[1];
+      final urls = (turn['urls'] as List).cast<String>();
+      expect(urls, contains('turn:turn.example.com:80?transport=tcp'));
+      expect(urls, contains('turns:turn.example.com:443?transport=tcp'));
+      expect(turn['username'], 'user-1');
+      expect(turn['credential'], 'secret-1');
+    });
+
     test('رد فاضي أو غلط بيرجع ليستة فاضية بدل كراش', () {
       expect(CallService.normalizeIceServers(null), isEmpty);
       expect(CallService.normalizeIceServers('x'), isEmpty);
