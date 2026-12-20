@@ -229,9 +229,16 @@ class CallService {
       callback: (payload) {
         final map = _asMap(payload);
         if (map == null) return;
-        if ((map['callee_id'] as String?) != me) return;
-        if ((map['status'] as String?) != 'ringing') return;
         final callId = map['call_id'] as String?;
+        final status = callStatusFrom(map['status'] as String?);
+        // مكالمة شغالة عندي وحالتها اتغيرت عند الطرف التاني: المسار ده
+        // احتياطي لـchat:<id> لو القناة دي وقعت أو اتأخرت.
+        if (callId != null && callId == _call?.id && status != CallStatus.ringing) {
+          _enqueue(() => _onRemoteStatus(status));
+          return;
+        }
+        if ((map['callee_id'] as String?) != me) return;
+        if (status != CallStatus.ringing) return;
         if (callId == null) return;
         unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
       },
@@ -501,11 +508,14 @@ class CallService {
         return;
       }
       _startConnectTimer();
-    } catch (_) {
+    } catch (error) {
+      // سبب حقيقي للمستخدم (ميكروفون مرفوض/مش موجود/مش بيرد) بدل «الاتصال
+      // فشل» المبهمة، ومعاه أزرار الإعدادات والرسالة الصوتية.
       await _finish(
         status: 'failed',
-        note: 'الاتصال فشل',
+        note: startErrorMessage(error),
         reason: 'accept_failed',
+        canFallback: true,
       );
     }
   }
@@ -568,6 +578,14 @@ class CallService {
 
   /// إنهاء من أي طرف (أو إلغاء قبل الرد).
   Future<void> hangUp() async {
+    if (_ending) {
+      // إنهاء سابق لسه بيكتب في الشبكة: الشاشة بتتقفل فورًا بدل ما الزرار
+      // يبان كأنه مش شغال.
+      if (_state.phase != CallPhase.ended) {
+        _setState(_state.copyWith(phase: CallPhase.ended, note: 'انتهت المكالمة'));
+      }
+      return;
+    }
     final phase = _state.phase;
     final status = switch (phase) {
       CallPhase.outgoing => 'ended',
@@ -1088,6 +1106,8 @@ class CallService {
   Future<void> _onRemoteStatus(CallStatus status) async {
     final call = _call;
     if (call == null) return;
+    // المكالمة اتقفلت عندنا خلاص: مفيش حالة جديدة تغيّر الشاشة.
+    if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) return;
     switch (status) {
       case CallStatus.accepted:
         // المتصل: الطرف التاني رد، بنستنى الـ answer والاتصال
@@ -1237,6 +1257,13 @@ class CallService {
     _ending = true;
     final call = _call;
     final wasConnected = _state.phase == CallPhase.active;
+    final duration = _state.duration;
+    final peerId = _state.peerId;
+    final peerName = _state.peerName;
+    final retryable = canFallback ||
+        status == 'declined' ||
+        status == 'missed' ||
+        status == 'failed';
 
     _pollTimer?.cancel();
     _pollTimer = null;
@@ -1247,53 +1274,62 @@ class CallService {
     _usageTimer?.cancel();
     _usageTimer = null;
 
-    if (call != null && !call.isClosed) {
-      try {
-        if (wasConnected || status == 'ended') {
-          await _repo.sendSignal(callId: call.id, kind: 'bye');
-        }
-        await _repo.updateStatus(
-          callId: call.id,
-          status: status,
-          reason: reason,
-        );
-      } catch (_) {
-        // لو النت وقع: الحالة هتتقفل في المحاولة الجاية من الطرف التاني
-      }
-    }
-
-    // إحصاءات الاتصال: عدّى على relay ولا مباشر، وكام ثانية.
-    if (call != null && _state.duration.inSeconds > 0) {
-      await _repo.saveStats(
-        callId: call.id,
-        usedRelay: _relayInPlay,
-        seconds: _state.duration.inSeconds,
-        transport: _relayInPlay ? 'relay' : 'direct',
-      );
-    }
-
-    await CallKitService.instance.endCall(call?.id ?? '');
-
-    await _releasePeer();
-    await _closeChatChannel();
-
+    // الشاشة الأول، والشبكة بعدها: لو الكتابة علّقت (شبكة واقعة) الشاشة
+    // كانت تفضل على «بيرن…» وزرار الإلغاء مايعملش حاجة.
     _setState(CallUiState(
       phase: CallPhase.ended,
       callId: call?.id,
       chatId: call?.chatId,
-      peerId: _state.peerId,
-      peerName: _state.peerName,
+      peerId: peerId,
+      peerName: peerName,
       note: note,
-      duration: _state.duration,
+      duration: duration,
       canFallback: canFallback,
-      // مرفوضة/فائتة/فشل: فيه حاجة يعملها المستخدم، فالشاشة بتفضل مفتوحة
-      // وزرار «جرّب تاني» ظاهر.
-      canRetry: canFallback ||
-          status == 'declined' ||
-          status == 'missed' ||
-          status == 'failed',
+      canRetry: retryable,
     ));
-    _ending = false;
+
+    try {
+      if (call != null && !call.isClosed) {
+        try {
+          // bye لكل نهاية يعرفها الطرف التاني فورًا. ماعدا الرفض: ده
+          // بيتقال بالحالة عشان المتصل يشوف «مرفوضة» مش «انتهت».
+          if (wasConnected || status != 'declined') {
+            await _repo
+                .sendSignal(callId: call.id, kind: 'bye')
+                .timeout(const Duration(seconds: 4));
+          }
+          await _repo
+              .updateStatus(callId: call.id, status: status, reason: reason)
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {
+          // لو النت وقع: الحالة هتتقفل في المحاولة الجاية من الطرف التاني
+        }
+      }
+
+      // إحصاءات الاتصال: عدّى على relay ولا مباشر، وكام ثانية.
+      if (call != null && duration.inSeconds > 0) {
+        try {
+          await _repo
+              .saveStats(
+                callId: call.id,
+                usedRelay: _relayInPlay,
+                seconds: duration.inSeconds,
+                transport: _relayInPlay ? 'relay' : 'direct',
+              )
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {}
+      }
+
+      try {
+        await CallKitService.instance
+            .endCall(call?.id ?? '')
+            .timeout(const Duration(seconds: 4));
+      } catch (_) {}
+    } finally {
+      await _releasePeer();
+      await _closeChatChannel();
+      _ending = false;
+    }
   }
 
   Future<void> _releasePeer() async {
