@@ -11,10 +11,6 @@ on:
     paths:
       - 'e2e/run.json'
 
-concurrency:
-  group: android-e2e
-  cancel-in-progress: false
-
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -29,8 +25,6 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/share/swift /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/sources
           docker rmi $(docker images -q) 2>/dev/null || true
-          sudo swapoff -a 2>/dev/null || true
-          sudo rm -f /mnt/swapfile 2>/dev/null || true
           sudo apt-get clean
           df -h /
 
@@ -52,6 +46,24 @@ jobs:
             git checkout -q FETCH_HEAD
             echo "checked out $E2E_REF"
           fi
+
+      - name: Write secrets file
+        env:
+          SEC_E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          SEC_E2E_VIDEO_PASSWORD: ${{ secrets.E2E_VIDEO_PASSWORD }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os
+          cfg = {}
+          for k in ("E2E_PASSWORD", "E2E_VIDEO_PASSWORD"):
+              v = os.environ.get("SEC_" + k, "")
+              if v:
+                  cfg[k] = v
+          with open("/tmp/e2e-secrets.json", "w") as f:
+              json.dump(cfg, f)
+          os.chmod("/tmp/e2e-secrets.json", 0o600)
+          print("secrets file keys:", sorted(cfg))
+          PYEOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -106,6 +118,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run E2E on emulator
+        env:
+          E2E_SECRETS_FILE: /tmp/e2e-secrets.json
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -113,7 +127,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2048
+          emulator-boot-timeout: 900
           script: |
             adb devices
             adb install -r build/app/outputs/flutter-apk/app-release.apk
