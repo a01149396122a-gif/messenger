@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
 import 'chat_repository.dart';
+import 'crash_reporting.dart';
 import 'media_download_preferences.dart';
 import 'models/app_user.dart';
 import 'models/avatar_update.dart';
@@ -100,17 +102,26 @@ class SupabaseChatRepository implements ChatRepository {
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
       _receiptController(chatId).stream;
 
-  @override
+  /// بيتبعت مرة واحدة في الجلسة، عشان إشارة «بيكتب» بتتنادى كل 3 ثواني
+  /// والفشل المتكرر بيملأ اللوج من غير فايدة.
+  bool _typingFailureLogged = false;
+
   Future<void> sendTypingSignal(String chatId) async {
     if (_db.auth.currentUser == null) return;
     try {
       // البث من الكلاينت مش بيعدّي على realtime.messages (السياسة بتشترط
-      // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`
-      // (patch_051). السيرفر هو اللي بيبعت الحدث للقناة، والمستقبل شغال
-      // زي ما هو: نفس الحدث `typing` ونفس `user_id`.
+      // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`.
+      // اسم الباراميتر **p_chat** بالحرف: أي اسم تاني بيرجع PGRST202
+      // والنداء بيعدّي كأنه نجح، والمؤشر ما بيظهرش.
       await _db.rpc('send_typing', params: {'p_chat': chatId});
-    } catch (_) {
-      // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — المؤشر مش حرج
+    } catch (error, stack) {
+      // مش بنبلعها بصمت: المؤشر مش حرج، بس الفشل لازم يبان مرة واحدة
+      // على الأقل (schema cache قديم، صلاحية، أو اسم باراميتر غلط).
+      if (!_typingFailureLogged) {
+        _typingFailureLogged = true;
+        CrashReporting.record(error, stack, reason: 'send_typing');
+        debugPrint('send_typing failed: $error');
+      }
     }
   }
 
