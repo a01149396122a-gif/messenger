@@ -293,6 +293,16 @@ class _UserAvatarState extends State<UserAvatar> {
                       width: widget.radius * 2,
                       height: widget.radius * 2,
                       fit: BoxFit.cover,
+                      // الأفاتار بيتعرض في 40-80dp: فك الترميز بمقاسه
+                      // المعروض بدل مقاس الصورة الأصلي.
+                      cacheWidth: (widget.radius *
+                              2 *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                      cacheHeight: (widget.radius *
+                              2 *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
                       errorBuilder: (_, __, ___) => initials,
                     )
                   : Image.file(

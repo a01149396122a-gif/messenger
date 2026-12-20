@@ -128,6 +128,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
+                // من غير cacheWidth الصورة بتتفك بأبعادها الأصلية على الويب
+                // (صورة 4000px عشان تتعرض في 200px) = ذاكرة وGPU على الفاضي.
+                cacheWidth: _decodeWidth(context),
+                cacheHeight: _decodeHeight(context),
                 errorBuilder: broken)
             : Image.file(source as File,
                 width: widget.width,
@@ -141,6 +145,20 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       },
     );
   }
+
+  /// بُعد فك الترميز = المقاس المعروض × كثافة الشاشة، وبس.
+  int? _decodeWidth(BuildContext context) {
+    final width = widget.width;
+    if (width == null || !width.isFinite) return null;
+    return (width * MediaQuery.devicePixelRatioOf(context)).round();
+  }
+
+  int? _decodeHeight(BuildContext context) {
+    final height = widget.height;
+    if (height == null || !height.isFinite) return null;
+    return (height * MediaQuery.devicePixelRatioOf(context)).round();
+  }
+
 }
 
 class _DownloadOnTap implements Exception {
