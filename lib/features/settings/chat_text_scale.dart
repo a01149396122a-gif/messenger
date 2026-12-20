@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_settings.dart';
 
+/// متبقّي للتوافق: التكبير بقى على مستوى التطبيق كله في [AppTextScale]
+/// (design/app_text_scale.dart)، فالشات مش محتاج يلف نفسه لوحده.
 class ChatTextScale extends StatelessWidget {
   const ChatTextScale({super.key, required this.child});
   final Widget child;
@@ -11,6 +13,8 @@ class ChatTextScale extends StatelessWidget {
         valueListenable: AppSettings.instance.textScale,
         child: child,
         builder: (context, factor, child) {
+          // التطبيق كله بيتكبّر من AppTextScale؛ لو الشات اتلف برضه
+          // منعملش تكبير تاني.
           if (factor == 1) return child!;
           final device = MediaQuery.of(context);
           return MediaQuery(
