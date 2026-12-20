@@ -1,0 +1,36 @@
+name: supabase-keep-alive
+
+# يبعت طلب خفيف لقاعدة سوبابيز كل يوم عشان المشروع المجاني ميتقفلش بعد أسبوع خمول.
+# مفيش أسرار في الملف: الرابط والمفتاح العام بيتقروا من Repository secrets.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: ping supabase
+    runs-on: ubuntu-latest
+    steps:
+      - name: REST + auth health
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "SUPABASE_URL / SUPABASE_ANON_KEY secrets are missing"
+            exit 1
+          fi
+          health=$(curl -sS -o /dev/null -w '%{http_code}' "$SUPABASE_URL/auth/v1/health")
+          echo "auth health: $health"
+          rest=$(curl -sS -o /dev/null -w '%{http_code}' "$SUPABASE_URL/rest/v1/" -H "apikey: $SUPABASE_ANON_KEY")
+          echo "rest: $rest"
+          if [ "$health" != "200" ] || [ "$rest" != "200" ]; then
+            echo "keep-alive failed (auth=$health rest=$rest)"
+            exit 1
+          fi
+          echo "ok"
