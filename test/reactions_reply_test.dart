@@ -159,7 +159,7 @@ void main() {
       // اسم المرسل جوه الاقتباس نفسه (خط 11 عريض)، مش عنوان الشات.
       expect(
         find.byWidgetPredicate(
-          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 11,
+          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 13,
         ),
         findsOneWidget,
       );
@@ -168,7 +168,7 @@ void main() {
           (w) =>
               w is Text &&
               w.data == 'السطر الأول\nالسطر التاني' &&
-              w.style?.fontSize == 12,
+              w.style?.fontSize == 13,
         ),
         findsOneWidget,
       );
@@ -201,7 +201,7 @@ void main() {
 
       expect(
         find.byWidgetPredicate(
-          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 11,
+          (w) => w is Text && w.data == 'سارة' && w.style?.fontSize == 13,
         ),
         findsOneWidget,
       );

@@ -33,6 +33,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'رسالة جديدة');
     await tester.pump();
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
@@ -109,6 +110,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'كلمة');
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
@@ -148,6 +150,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'شلة تانية');
+    await tester.pump();
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
 

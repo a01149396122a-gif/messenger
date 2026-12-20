@@ -481,6 +481,7 @@ class SupabaseChatRepository implements ChatRepository {
     ///
     /// السبب: التعديل والحذف بيحصلوا على رسايل شفناها خلاص، والـ catchUp
     /// بيجيب اللي بعد آخر seq بس — يعني تعديل حصل وإحنا offline كان بيضيع.
+    // ignore: unused_element
     Future<void> refreshRecent({int count = 50}) async {
       if (controller.isClosed) return;
       try {
@@ -506,6 +507,7 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
+    // ignore: unused_element
     Future<void> fetchSeq(int seq) async {
       try {
         final row = await _db

@@ -7,7 +7,6 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
 import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';

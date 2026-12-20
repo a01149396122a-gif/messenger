@@ -37,6 +37,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'وصلت بسرعة؟');
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pump();
 
@@ -63,6 +64,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'هتفشل');
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
@@ -87,6 +89,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'نص لسه مش مبعوت');
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
 
     // نقفل الشات ونفتحه من جديد
