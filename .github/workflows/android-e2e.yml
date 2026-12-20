@@ -49,6 +49,8 @@ jobs:
       - name: Save driver and switch ref
         run: |
           cp tools/e2e/android_e2e.py /tmp/android_e2e.py
+          cp tools/e2e/set_defer.py /tmp/set_defer.py || true
+          cp tools/e2e/boot_measure.py /tmp/boot_measure.py || true
           if [ -n "$E2E_REF" ] && [ "$E2E_REF" != "main" ]; then
             git fetch --depth=1 origin "$E2E_REF"
             git checkout -q FETCH_HEAD
@@ -187,7 +189,7 @@ jobs:
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           for v in ${E2E_BOOT_VARIANTS:-baseline}; do
             echo "=== variant $v"
-            python3 tools/e2e/set_defer.py "$v"
+            python3 /tmp/set_defer.py "$v"
             flutter build apk --release --target-platform android-x64
             adb install -r build/app/outputs/flutter-apk/app-release.apk
             adb shell dumpsys package com.abdullah.messenger | grep versionName | head -2
