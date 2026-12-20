@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
 import 'data/crash_reporting.dart';
+import 'features/calls/call_kit_service.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
@@ -60,6 +62,9 @@ Future<void> main() async {
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
 
+  // مكالمات: واجهة المكالمة الواردة (شاشة القفل + الإشعار) وقبول/رفض منها.
+  await CallKitService.instance.init();
+
   // أندرويد 15 بيفرض edge-to-edge؛ بنقولها صريح ونخلي الأشرطة شفافة
   // عشان الشريط السفلي ما يغطّيش مربع الكتابة ولا الأزرار.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -74,6 +79,7 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
+  await AppSettings.instance.load();
   runApp(const MessengerApp());
 }
 
@@ -100,7 +106,7 @@ class SetupNeededApp extends StatelessWidget {
                   SizedBox(height: 18),
                   Text(
                     'محتاج بيانات Supabase الأول',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok
                     textAlign: TextAlign.center,
                   ),
                   SizedBox(height: 12),
@@ -109,7 +115,7 @@ class SetupNeededApp extends StatelessWidget {
                     'supabaseUrl و supabaseAnonKey\n'
                     'من Project Settings → API في لوحة Supabase.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, height: 1.7),
+                    style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok
                   ),
                 ],
               ),

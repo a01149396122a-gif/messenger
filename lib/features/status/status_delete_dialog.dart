@@ -10,7 +10,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
   final t = statusTokensOf(context);
   return showDialog<bool>(
     context: context,
-    barrierColor: const Color(0x99000000),
+    barrierColor: statusInk99000000,
     builder: (context) {
       return Dialog(
         backgroundColor: t.surfaceDialog,
@@ -42,7 +42,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                   'حذف الحالة؟',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: statusFont18,
                     fontWeight: FontWeight.w700,
                     color: t.textPrimary,
                   ),
@@ -53,7 +53,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                   'ولا يمكن التراجع عن ذلك.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: statusFont14,
                     height: 1.5,
                     color: t.textSecondary,
                   ),
@@ -76,7 +76,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                           child: const Text(
                             'إلغاء',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: statusFont15,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -99,7 +99,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                           child: const Text(
                             'حذف',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: statusFont15,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

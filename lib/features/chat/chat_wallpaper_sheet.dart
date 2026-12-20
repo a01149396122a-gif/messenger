@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 
 /// شيت اختيار خلفية المحادثة.
@@ -47,8 +48,8 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
     try {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 80,
+        maxWidth: activeDesign.value.images.wallpaperMaxWidth.toDouble(),
+        imageQuality: activeDesign.value.images.wallpaperQuality,
       );
       if (picked == null) return;
       final sha = await widget.store.saveCustomImage(File(picked.path));
@@ -81,20 +82,20 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
       top: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          context.tokens.spacing.lg, context.tokens.spacing.md, context.tokens.spacing.lg, context.tokens.spacing.lg,
+          context.spacing.lg, context.spacing.md, context.spacing.lg, context.spacing.lg,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text('خلفية المحادثة', style: context.texts.titleLarge),
-            SizedBox(height: context.tokens.spacing.md),
+            SizedBox(height: context.spacing.md),
             SizedBox(
               height: 92,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _presets.length,
-                separatorBuilder: (_, __) => SizedBox(width: context.tokens.spacing.md),
+                separatorBuilder: (_, __) => SizedBox(width: context.spacing.md),
                 itemBuilder: (context, index) {
                   final preset = _presets[index];
                   final selected = _same(preset, _value);
@@ -103,16 +104,16 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                     child: Container(
                       width: 68,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(context.tokens.radii.lg),
+                        borderRadius: BorderRadius.circular(context.radii.lg),
                         border: Border.all(
-                          color: selected ? context.colors.primary : context.tokens.border,
+                          color: selected ? context.colors.primary : context.colors.border,
                           width: selected ? 2 : 1,
                         ),
-                        color: context.tokens.surfaceElevated,
+                        color: context.colors.card,
                       ),
                       child: Center(
                         child: preset.kind == WallpaperKind.inherit
-                            ? Icon(Icons.block, size: 20, color: context.tokens.textSecondary)
+                            ? Icon(Icons.block, size: 20, color: context.colors.textSecondary)
                             : _PresetSwatch(preset: preset),
                       ),
                     ),
@@ -120,7 +121,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                 },
               ),
             ),
-            SizedBox(height: context.tokens.spacing.md),
+            SizedBox(height: context.spacing.md),
             Row(
               children: <Widget>[
                 Text('التعتيم', style: context.texts.labelMedium),
@@ -149,7 +150,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                     ),
                   ),
                 ),
-                SizedBox(width: context.tokens.spacing.md),
+                SizedBox(width: context.spacing.md),
                 Expanded(
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).pop(_value),
@@ -158,7 +159,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                 ),
               ],
             ),
-            SizedBox(height: context.tokens.spacing.xs),
+            SizedBox(height: context.spacing.xs),
             Text(
               'الصورة بتفضل على جهازك ومش بتترفع. الاختيار بيتزامن مع حسابك.',
               style: context.texts.bodySmall,
@@ -187,23 +188,23 @@ class _PresetSwatch extends StatelessWidget {
       if (hex == null) return fallback;
       final value = int.tryParse(hex.replaceAll('#', ''), radix: 16);
       if (value == null) return fallback;
-      return Color(0xFF000000 | value);
+      return Color(0xFF000000 | value); // design-lint: ok
     }
 
-    final a = parse(preset.colorA, context.tokens.bg);
-    final b = parse(preset.colorB, context.tokens.surface);
+    final a = parse(preset.colorA, context.colors.surface);
+    final b = parse(preset.colorB, context.colors.card);
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+        borderRadius: BorderRadius.circular(context.radii.pill),
         gradient: preset.kind == WallpaperKind.gradient
             ? LinearGradient(colors: <Color>[a, b], begin: Alignment.topCenter, end: Alignment.bottomCenter)
             : null,
         color: preset.kind == WallpaperKind.gradient ? null : a,
       ),
       child: preset.kind == WallpaperKind.doodle
-          ? Icon(Icons.grain, size: 16, color: context.tokens.textMuted)
+          ? Icon(Icons.grain, size: 16, color: context.colors.textDisabled)
           : null,
     );
   }

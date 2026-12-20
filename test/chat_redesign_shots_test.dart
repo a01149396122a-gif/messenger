@@ -10,28 +10,38 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
 
 /// لقطات شاشة حقيقية لشاشة المحادثة: الشاشة بتترسم في اختبار ويجت على
 /// مقاس 390×844، والصور بتتحفظ في test/shots.
 ///
 /// بيتشغل بـ: flutter test test/chat_redesign_shots_test.dart --update-goldens
+/// خطوط اللقطة: النظام ماعندهوش خط عربي في بيئة الاختبار، فبنحمّل Roboto
+/// (من كاش Flutter) وخط عربي لو موجود محليًا. لو مش موجودين الاختبار
+/// بيتخطّى بدل ما يرسم مربعات.
+/// مسار كاش Flutter بيتحسب من مكان flutter نفسه، مش مسار مثبّت في جهاز
+/// واحد: FLUTTER_ROOT لو موجود، وإلا من resolvedExecutable.
+String get _sdkFonts {
+  final fromEnv = Platform.environment['FLUTTER_ROOT'];
+  final root = fromEnv != null && fromEnv.isNotEmpty
+      ? fromEnv
+      : File(Platform.resolvedExecutable)
+          .parent
+          .parent
+          .parent
+          .parent
+          .parent
+          .path;
+  return '$root/bin/cache/artifacts/material_fonts';
+}
+
+bool get _fontsReady =>
+    File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
+    File('/tmp/fonts/NotoSansArabic.ttf').existsSync();
+
 Future<void> _loadAppFonts() async {
-  const weights = <String>[
-    'assets/fonts/IBMPlexSansArabic-400.ttf',
-    'assets/fonts/IBMPlexSansArabic-500.ttf',
-    'assets/fonts/IBMPlexSansArabic-600.ttf',
-    'assets/fonts/IBMPlexSansArabic-700.ttf',
-  ];
-  // أيقونات Material لازم تتحمّل في الاختبار وإلا بتظهر مربعات فاضية.
-  //
-  // المسار بيتحسب من مكان flutter نفسه، مش من مسار مثبّت في جهاز واحد:
-  // FLUTTER_ROOT لو موجود، وإلا من resolvedExecutable (…/flutter/bin/cache/dart-sdk/bin/dart).
-  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
-      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
-  final iconFile = File(
-    '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-  );
+  final iconFile = File('$_sdkFonts/MaterialIcons-Regular.otf');
   if (iconFile.existsSync()) {
     final iconLoader = FontLoader('MaterialIcons');
     iconLoader.addFont(Future<ByteData>.value(
@@ -40,12 +50,45 @@ Future<void> _loadAppFonts() async {
     await iconLoader.load();
   }
 
-  final loader = FontLoader('IBMPlexSansArabic');
-  for (final path in weights) {
-    final bytes = File(path).readAsBytesSync();
-    loader.addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+  final roboto = FontLoader('Roboto');
+  for (final name in <String>['Regular', 'Medium', 'Bold']) {
+    final file = File('$_sdkFonts/Roboto-$name.ttf');
+    if (!file.existsSync()) continue;
+    roboto.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
   }
-  await loader.load();
+  // الخط العربي بيتضاف كمان لعائلة Roboto: أي ستايل جاي من برّه الـ
+  // TextTheme (زي عنوان الـ AppBar) بيستخدم Roboto، ولأنه مفيهوش عربي
+  // كان بيطلع مربعات فاضية في اللقطات.
+  final arabicForRoboto = File('/tmp/fonts/NotoSansArabic.ttf');
+  if (arabicForRoboto.existsSync()) {
+    roboto.addFont(
+      Future<ByteData>.value(
+        ByteData.view(arabicForRoboto.readAsBytesSync().buffer),
+      ),
+    );
+  }
+  await roboto.load();
+
+  // خط الاختبار الافتراضي بيرسم مربعات فاضية لأي نص من غير عائلة خط.
+  // تحميل الخط العربي تحته بيخلّي كل النصوص تترسم صح في اللقطات.
+  final notoFile = File('/tmp/fonts/NotoSansArabic.ttf');
+  final defaultFont = FontLoader('FlutterTest');
+  if (notoFile.existsSync()) {
+    defaultFont.addFont(
+      Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),
+    );
+  }
+  await defaultFont.load();
+
+  final noto = FontLoader('Noto Sans Arabic');
+  if (notoFile.existsSync()) {
+    noto.addFont(
+      Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),
+    );
+    await noto.load();
+  }
 }
 
 /// نفس محادثة الموك-أب: ست رسايل، واحدة منها رد مقتبس.
@@ -88,10 +131,38 @@ FakeRepository _mockConversation() {
   return repo;
 }
 
+/// نفس المحادثة بس بصورة حقيقية للطرف التاني (زي ما المستخدم طلب:
+/// اللقطات لازم تطلع فيها صور فعلية، مش دوائر حروف).
+ChatSummary _chatWithPhoto() {
+  final base = directChat();
+  return ChatSummary(
+    id: base.id,
+    type: base.type,
+    title: base.title,
+    myRole: base.myRole,
+    seq: base.seq,
+    members: <ChatMemberInfo>[
+      base.members.first,
+      const ChatMemberInfo(
+        userId: 'friend',
+        role: ChatRole.member,
+        username: 'sara',
+        displayName: 'سارة',
+        avatarUrl: avatarWoman1,
+      ),
+    ],
+    lastMessageText: base.lastMessageText,
+    lastMessageAt: base.lastMessageAt,
+  );
+}
+
 Widget _app({required bool dark, required AppChatColors palette}) {
-  final theme = (dark ? AppTheme.dark() : AppTheme.light()).copyWith(
+  final base = dark ? AppTheme.dark() : AppTheme.light();
+  // التطبيق نفسه بياخد خط النظام (fontFamily = null). في بيئة الاختبار
+  // مفيش خط نظام عربي، فبنرسم بخط عربي محمّل عشان اللقطة تبان زي الجهاز.
+  final theme = base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
     extensions: <ThemeExtension<dynamic>>[
-      dark ? AppTokens.dark : AppTokens.light,
       palette,
     ],
   );
@@ -105,7 +176,7 @@ Widget _app({required bool dark, required AppChatColors palette}) {
       child: child ?? const SizedBox.shrink(),
     ),
     theme: theme,
-    home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
+    home: ChatScreen(repository: repo, me: repo.me, chat: _chatWithPhoto()),
   );
 }
 
@@ -116,7 +187,10 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    resetAvatars();
+    useLocalAvatarFiles();
   });
+  tearDown(resetAvatars);
 
   Future<void> shoot(
     WidgetTester tester,
@@ -127,6 +201,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+    await preloadAvatarImages(tester);
     await tester.pumpWidget(_app(dark: dark, palette: palette));
     await tester.pumpAndSettle();
     await expectLater(
@@ -135,11 +210,11 @@ void main() {
     );
   }
 
-  testWidgets('لقطة نهاري', (tester) async {
+  testWidgets('لقطة نهاري', skip: !_fontsReady, (tester) async {
     await shoot(tester, 'light', dark: false, palette: AppChatColors.light);
   });
 
-  testWidgets('لقطة ليلي', (tester) async {
+  testWidgets('لقطة ليلي', skip: !_fontsReady, (tester) async {
     await shoot(tester, 'dark', dark: true, palette: AppChatColors.dark);
   });
 }

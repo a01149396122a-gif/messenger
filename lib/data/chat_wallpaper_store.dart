@@ -25,6 +25,8 @@ class ChatWallpaperStore {
   static String? _userOverride;
   static String get _scope => _userOverride ?? LocalMessageStore.currentUser ?? 'anon';
 
+  String get _defaultKey => 'wallpaper_default_v1_$_scope';
+
   String _key(String chatId) => 'wallpaper_v1_${_scope}_$chatId';
 
   /// بيتنادى لما المستخدم يتغير (دخول/خروج).
@@ -34,9 +36,21 @@ class ChatWallpaperStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       return ChatWallpaper.tryParse(prefs.getString(_key(chatId))) ??
+          ChatWallpaper.tryParse(prefs.getString(_defaultKey)) ??
           const ChatWallpaper.inherit();
     } catch (_) {
       return const ChatWallpaper.inherit();
+    }
+  }
+
+  Future<void> setDefault(ChatWallpaper wallpaper) async {
+    final key = _defaultKey;
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = wallpaper.toJson();
+    if (encoded == null) {
+      if (!await prefs.remove(key)) throw StateError('wallpaper not saved');
+    } else {
+      if (!await prefs.setString(key, jsonEncode(encoded))) throw StateError('wallpaper not saved');
     }
   }
 

@@ -70,9 +70,8 @@ class StatusTrayState extends State<StatusTray> {
       // بيتعرض عادي من غير انتظار.
       var muted = <String>{};
       try {
-        muted = await widget.repository
-            .mutedAuthorIds()
-            .timeout(const Duration(milliseconds: 1500));
+        muted =
+            await widget.repository.mutedAuthorIds().timeout(statusDur1500ms);
       } catch (_) {}
       if (!mounted) return;
       setState(() {
@@ -159,7 +158,7 @@ class StatusTrayState extends State<StatusTray> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 4),
+        duration: statusDur4s,
         content: Text(
           nowMuted
               ? 'تم كتم حالات ${group.author.displayName}'
@@ -347,66 +346,68 @@ class _MineTile extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: active ? null : onAdd,
         child: Column(
-        children: <Widget>[
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                GestureDetector(
-                  onTap: onOpen,
-                  child: _MineRing(
-                    me: me,
-                    avatarImage: avatarImage,
-                    latest: latest,
-                    style: active ? StatusRingStyle.unseen : StatusRingStyle.muted,
+          children: <Widget>[
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  GestureDetector(
+                    onTap: onOpen,
+                    child: _MineRing(
+                      me: me,
+                      avatarImage: avatarImage,
+                      latest: latest,
+                      style: active
+                          ? StatusRingStyle.unseen
+                          : StatusRingStyle.muted,
+                    ),
                   ),
-                ),
-                PositionedDirectional(
-                  bottom: 0,
-                  end: 0,
-                  child: GestureDetector(
-                    onTap: onAdd,
-                    behavior: HitTestBehavior.opaque,
-                    child: SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Center(
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: t.brandPrimary,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: t.surfaceBg, width: 2),
-                          ),
-                          child: Icon(
-                            Icons.add_rounded,
-                            size: 14,
-                            color: t.onBrandPrimary,
+                  PositionedDirectional(
+                    bottom: 0,
+                    end: 0,
+                    child: GestureDetector(
+                      onTap: onAdd,
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: Center(
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: t.brandPrimary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: t.surfaceBg, width: 2),
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 14,
+                              color: t.onBrandPrimary,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            active ? 'حالتي' : 'إضافة حالة',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.33,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              color: active ? t.textPrimary : t.textSecondary,
+            const SizedBox(height: 6),
+            Text(
+              active ? 'حالتي' : 'إضافة حالة',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: statusFont12,
+                height: 1.33,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                color: active ? t.textPrimary : t.textSecondary,
+              ),
             ),
-          ),
-        ],
+          ],
         ),
       ),
     );
@@ -478,7 +479,8 @@ class _ThumbText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = item.displayText.trim().split(RegExp(r'\s+')).take(2).join(' ');
+    final words =
+        item.displayText.trim().split(RegExp(r'\s+')).take(2).join(' ');
     return ColoredBox(
       color: Color(item.backgroundColor ?? statusBackgroundColors.first),
       child: Center(
@@ -490,9 +492,9 @@ class _ThumbText extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 9,
+              fontSize: statusFont9,
               height: 1.2,
-              color: Colors.white,
+              color: statusMatWhite,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -543,9 +545,8 @@ class _PersonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
-    final name = group.author.displayName.isEmpty
-        ? 'مستخدم'
-        : group.author.displayName;
+    final name =
+        group.author.displayName.isEmpty ? 'مستخدم' : group.author.displayName;
 
     return SizedBox(
       width: 68,
@@ -597,10 +598,11 @@ class _PersonTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: statusFont12,
               height: 1.33,
-              fontWeight:
-                  style == StatusRingStyle.unseen ? FontWeight.w600 : FontWeight.w400,
+              fontWeight: style == StatusRingStyle.unseen
+                  ? FontWeight.w600
+                  : FontWeight.w400,
               color: style == StatusRingStyle.unseen
                   ? t.textPrimary
                   : t.textSecondary,

@@ -29,15 +29,14 @@ class AppEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final texts = context.texts;
     final scheme = context.colors;
-    final accent = isError ? scheme.error : scheme.primary;
-    final circle = isError ? scheme.errorContainer : scheme.primaryContainer;
+    final accent = isError ? scheme.danger : scheme.primary;
+    final circle = isError ? scheme.danger.withValues(alpha: 0.16) : scheme.primary.withValues(alpha: 0.14);
 
     return Center(
       child: SingleChildScrollView(
-        padding: EdgeInsets.all(t.spacing.xxxl),
+        padding: EdgeInsets.all(context.spacing.xxl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -47,23 +46,23 @@ class AppEmptyState extends StatelessWidget {
               decoration: BoxDecoration(color: circle, shape: BoxShape.circle),
               child: Icon(icon, size: 36, color: accent),
             ),
-            SizedBox(height: t.spacing.lg),
+            SizedBox(height: context.spacing.lg),
             Text(
               title,
               textAlign: TextAlign.center,
               style: texts.titleLarge,
             ),
-            SizedBox(height: t.spacing.sm),
+            SizedBox(height: context.spacing.sm),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 280),
               child: Text(
                 description,
                 textAlign: TextAlign.center,
-                style: texts.bodyMedium?.copyWith(color: t.textSecondary),
+                style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
               ),
             ),
             if (actionLabel != null && onAction != null) ...[
-              SizedBox(height: t.spacing.xl),
+              SizedBox(height: context.spacing.xl),
               FilledButton(
                 onPressed: onAction,
                 child: Text(actionLabel!),

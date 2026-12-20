@@ -99,25 +99,25 @@ class _PermissionsScreenState extends State<PermissionsScreen>
             : ListView(
                 padding: const EdgeInsets.all(20),
                 children: <Widget>[
-                  const Text(
+                  Text(
                     'كل إذن بنطلبه في لحظته: الإشعارات بعد أول دخول، '
                     'الميكروفون وقت التسجيل، والصور وقت الإرسال. '
                     'تقدر تقفل أي إذن من إعدادات النظام في أي وقت.',
-                    style: Tokens.caption,
+                    style: context.typography.meta,
                   ),
                   const SizedBox(height: 16),
                   Card(
                     elevation: 0,
-                    color: Tokens.surface2,
+                    color: context.colors.card,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Tokens.rCard),
-                      side: const BorderSide(color: Tokens.borderSubtle),
+                      borderRadius: BorderRadius.circular(context.radii.lg),
+                      side: BorderSide(color: context.colors.border),
                     ),
                     child: Column(
                       children: <Widget>[
                         for (var i = 0; i < _order.length; i++) ...<Widget>[
                           if (i > 0)
-                            const Divider(height: 1, color: Tokens.borderSubtle),
+                            Divider(height: 1, color: context.colors.border),
                           _permissionTile(_order[i]),
                         ],
                       ],
@@ -127,18 +127,18 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                     const SizedBox(height: 24),
                     Card(
                       elevation: 0,
-                      color: Tokens.surface2,
+                      color: context.colors.card,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(Tokens.rCard),
-                        side: const BorderSide(color: Tokens.borderSubtle),
+                        borderRadius: BorderRadius.circular(context.radii.lg),
+                        side: BorderSide(color: context.colors.border),
                       ),
                       child: ListTile(
-                        leading: const Icon(Icons.bolt_outlined,
-                            color: Tokens.accentCyan),
+                        leading: Icon(Icons.bolt_outlined,
+                            color: context.colors.primary),
                         title: const Text('إعدادات شاومي'),
-                        subtitle: const Text(
+                        subtitle: Text(
                           'خطوتين بيمنعوا النظام إنه يقتل التطبيق في الخلفية',
-                          style: Tokens.caption,
+                          style: context.typography.meta,
                         ),
                         trailing: const Icon(Icons.chevron_right, size: 20),
                         onTap: () => Navigator.of(context).push(
@@ -161,12 +161,12 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     return ListTile(
       leading: Icon(
         _icon(permission),
-        color: granted ? Tokens.success : Tokens.textMuted,
+        color: granted ? context.colors.success : context.colors.textDisabled,
       ),
       title: Text(permissionCopy[permission]!.title),
-      subtitle: Text(permissionStateLabel(state), style: Tokens.caption),
+      subtitle: Text(permissionStateLabel(state), style: context.typography.meta),
       trailing: granted
-          ? const Icon(Icons.check_circle, color: Tokens.success, size: 20)
+          ? Icon(Icons.check_circle, color: context.colors.success, size: 20)
           : const Icon(Icons.chevron_right, size: 20),
       onTap: granted ? null : () => _open(permission),
     );

@@ -1,0 +1,148 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../theme/app_theme.dart';
+
+/// خانة كود الدعوة.
+///
+/// التطبيق invite-only: الحساب الجديد مش قادر يعمل محادثة قبل ما يستخدم
+/// كود. الخانة دي بتفتح من مكانين — بعد التسجيل، ومن الإعدادات — عشان
+/// اللي فاته الكود في الأول يلاقيه بسهولة بدل ما يتوه في قايمة فاضية.
+///
+/// بترجّع `true` لو الكود اتحقق، و`false` لو المستخدم قفل.
+Future<bool> showInviteCodeDialog(
+  BuildContext context,
+  ChatRepository repository, {
+  String? subtitle,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (context) => InviteCodePrompt(
+      repository: repository,
+      subtitle: subtitle,
+      onDone: (activated) => Navigator.of(context).pop(activated),
+    ),
+  );
+  return result == true;
+}
+
+class InviteCodePrompt extends StatefulWidget {
+  const InviteCodePrompt({
+    super.key,
+    required this.repository,
+    required this.onDone,
+    this.subtitle,
+  });
+
+  final ValueChanged<bool> onDone;
+
+  final ChatRepository repository;
+  final String? subtitle;
+
+  @override
+  State<InviteCodePrompt> createState() => _InviteCodeDialogState();
+}
+
+class _InviteCodeDialogState extends State<InviteCodePrompt> {
+  final TextEditingController _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final code = _code.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() => _error = 'اكتب الكود الأول');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final activated = await widget.repository.redeemInvite(code);
+      if (!mounted) return;
+      if (activated) {
+        widget.onDone(true);
+      } else {
+        setState(() => _error = 'الكود ما اتفعّلش. اتأكد منه وجرّب تاني.');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: Text('عندك كود دعوة؟'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            widget.subtitle ??
+                'التطبيق للأصحاب بس دلوقتي. اكتب الكود اللي وصلك وهتقدر تبدأ محادثات.',
+            style: context.texts.bodyMedium?.copyWith(
+              color: context.colors.textSecondary,
+              height: 1.5,
+            ),
+          ),
+          SizedBox(height: context.spacing.md),
+          TextField(
+            controller: _code,
+            enabled: !_busy,
+            textDirection: TextDirection.ltr,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+              LengthLimitingTextInputFormatter(8),
+            ],
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: 'الكود',
+              hintText: 'ABCD2345',
+            ),
+          ),
+          if (_error != null) ...<Widget>[
+            SizedBox(height: context.spacing.sm),
+            Text(
+              _error!,
+              style: context.texts.labelMedium?.copyWith(
+                color: context.colors.danger,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _busy ? null : () => widget.onDone(false),
+          child: Text('بعدين'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('تفعيل'),
+        ),
+      ],
+    );
+  }
+}

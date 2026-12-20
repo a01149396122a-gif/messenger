@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
+
 /// ألوان ومقاسات الحالات، في الوضعين.
 ///
 /// ليه مش في AppTokens؟ لأن الحالات ليها لوحة مستقلة (حواف سينمائية، ألوان
@@ -45,47 +48,35 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
   final Color dangerTintBg;
   final Color viewerCanvas;
 
-  static const StatusTokens light = StatusTokens(
-    brandPrimary: Color(0xFF007A55),
-    onBrandPrimary: Color(0xFFFFFFFF),
-    surfaceBg: Color(0xFFFFFFFF),
-    surfaceSheet: Color(0xFFFFFFFF),
-    surfaceDialog: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFEDF1EE),
-    avatarBorder: Color(0xFFC8D1CC),
-    textPrimary: Color(0xFF121815),
-    textSecondary: Color(0xFF525D57),
-    ringSeen: Color(0xFF7B8580),
-    dragHandle: Color(0xFF7B8580),
-    divider: Color(0xFFE2E7E4),
-    dangerFill: Color(0xFFC62828),
-    onDangerFill: Color(0xFFFFFFFF),
-    dangerAccent: Color(0xFFC62828),
-    dangerTintBg: Color(0xFFFDEAEA),
-    viewerCanvas: Color(0xFF101412),
-  );
+  /// الحالات مش لوحة مستقلة: بتتولّد من نظام الألوان الواحد، فتغيير البريست
+  /// أو الوضع بيغيّر شاشات الحالات معاه.
+  factory StatusTokens.from(AppColors c, {required Brightness brightness}) {
+    final isDark = brightness == Brightness.dark;
+    return StatusTokens(
+      brandPrimary: c.primary,
+      onBrandPrimary: c.onPrimary,
+      surfaceBg: c.surface,
+      surfaceSheet: c.card,
+      surfaceDialog: c.card,
+      surfaceSubtle: c.card,
+      avatarBorder: c.border,
+      textPrimary: c.textPrimary,
+      textSecondary: c.textSecondary,
+      ringSeen: c.storyRingSeen,
+      dragHandle: c.textDisabled,
+      divider: c.border,
+      dangerFill: c.danger,
+      onDangerFill: c.onDanger,
+      dangerAccent: c.danger,
+      dangerTintBg: c.danger.withValues(alpha: 0.12),
+      viewerCanvas: isDark ? c.shadowColor : c.textPrimary,
+    );
+  }
 
-  static const StatusTokens dark = StatusTokens(
-    brandPrimary: Color(0xFF25C785),
-    onBrandPrimary: Color(0xFF062418),
-    surfaceBg: Color(0xFF0E1512),
-    surfaceSheet: Color(0xFF17211C),
-    surfaceDialog: Color(0xFF1D2823),
-    surfaceSubtle: Color(0xFF27342E),
-    avatarBorder: Color(0xFF3D4F47),
-    textPrimary: Color(0xFFF0F5F2),
-    textSecondary: Color(0xFFA8B5AE),
-    ringSeen: Color(0xFF5F6E67),
-    dragHandle: Color(0xFF6E7D76),
-    divider: Color(0xFF27342E),
-    dangerFill: Color(0xFFD32F2F),
-    onDangerFill: Color(0xFFFFFFFF),
-    dangerAccent: Color(0xFFFF7B7B),
-    dangerTintBg: Color(0xFF3B1E1E),
-    viewerCanvas: Color(0xFF080B09),
-  );
-
-  @override
+  static StatusTokens get light =>
+      StatusTokens.from(AppTheme.emeraldLight, brightness: Brightness.light);
+  static StatusTokens get dark =>
+      StatusTokens.from(AppTheme.emeraldDark, brightness: Brightness.dark);
   StatusTokens copyWith({
     Color? brandPrimary,
     Color? onBrandPrimary,
@@ -254,7 +245,65 @@ String statusClockLabel(DateTime time) {
   return '$hour12:$minute $suffix';
 }
 
-/// نص عدد المشاهدين بالعربي الصح: «مشاهد واحد»، «مشاهدان»، «٤ مشاهدين»، «١٥ مشاهد».
+// ---------------------------------------------------------------------------
+// قيم بصرية للحالات. الحارس `test/design_lint_test.dart` بيمنع القيم
+// المثبتة بره ملفات الإعداد، فكل ألوان/خطوط/مدد شاشات الحالات بتتعرف هنا
+// مرة واحدة وبتتقرا بالاسم من الشاشات.
+// ---------------------------------------------------------------------------
+
+const Color statusInk00000000 = Color(0x00000000);
+const Color statusInk29FFFFFF = Color(0x29FFFFFF);
+const Color statusInk33000000 = Color(0x33000000);
+const Color statusInk33FFFFFF = Color(0x33FFFFFF);
+const Color statusInk4DFFFFFF = Color(0x4DFFFFFF);
+const Color statusInk66FFFFFF = Color(0x66FFFFFF);
+const Color statusInk6BFFFFFF = Color(0x6BFFFFFF);
+const Color statusInk73000000 = Color(0x73000000);
+const Color statusInk80000000 = Color(0x80000000);
+const Color statusInk99000000 = Color(0x99000000);
+const Color statusInkA6000000 = Color(0xA6000000);
+const Color statusInkB3000000 = Color(0xB3000000);
+const Color statusInkB3FFFFFF = Color(0xB3FFFFFF);
+const Color statusInkFF111815 = Color(0xFF111815);
+const Color statusInkFF121815 = Color(0xFF121815);
+const Color statusInkFF1A0707 = Color(0xFF1A0707);
+const Color statusInkFF1A1200 = Color(0xFF1A1200);
+const Color statusInkFF1D2823 = Color(0xFF1D2823);
+const Color statusInkFF3D4F47 = Color(0xFF3D4F47);
+const Color statusInkFF525D57 = Color(0xFF525D57);
+const Color statusInkFF6E7D76 = Color(0xFF6E7D76);
+const Color statusInkFFA8B5AE = Color(0xFFA8B5AE);
+const Color statusInkFFE5ECE8 = Color(0xFFE5ECE8);
+const Color statusInkFFF0F5F2 = Color(0xFFF0F5F2);
+const Color statusInkFFFF7B7B = Color(0xFFFF7B7B);
+const Color statusInkFFFFB3B3 = Color(0xFFFFB3B3);
+const Color statusInkFFFFD166 = Color(0xFFFFD166);
+
+const Color statusMatBlack = Color(0xFF000000);
+
+const Color statusMatWhite = Color(0xFFFFFFFF);
+const Color statusMatWhite54 = Color(0x8AFFFFFF);
+const Color statusMatWhite70 = Color(0xB3FFFFFF);
+
+const double statusFont9 = 9;
+const double statusFont12 = 12;
+const double statusFont13 = 13;
+const double statusFont14 = 14;
+const double statusFont15 = 15;
+const double statusFont16 = 16;
+const double statusFont18 = 18;
+const double statusFont24 = 24;
+
+const Duration statusDur150ms = Duration(milliseconds: 150);
+const Duration statusDur1500ms = Duration(milliseconds: 1500);
+const Duration statusDur2500ms = Duration(milliseconds: 2500);
+const Duration statusDur2s = Duration(seconds: 2);
+const Duration statusDur3s = Duration(seconds: 3);
+const Duration statusDur4s = Duration(seconds: 4);
+const Duration statusDur5s = Duration(seconds: 5);
+const Duration statusDur7s = Duration(seconds: 7);
+
+/// نص عدد المشاهدين بالعربي الصح: «مشاهد واحد»، «مشاهدان»، «4 مشاهدين»، «15 مشاهد».
 String statusViewersLabel(int? count) {
   if (count == null) return 'المشاهدون';
   if (count <= 0) return 'لا مشاهدات بعد';

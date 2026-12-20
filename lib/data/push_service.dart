@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../firebase_options.dart';
+import '../features/calls/call_kit_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notified_log.dart';
@@ -203,6 +204,16 @@ class PushService {
 /// الأعلى ومتسجل في main قبل runApp، وإلا أندرويد مش هيقدر ينادي عليه.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
-  // مفيش شغل مطلوب هنا: الإشعار نفسه بيتعرض من النظام،
-  // والشات بيتحدّث لما التطبيق يفتح.
+  // مكالمة واردة والتطبيق مقفول أو في الخلفية: النظام مش بيعرض حاجة لوحده،
+  // فبنعرضها إحنا من خلال واجهة المكالمة (شاشة القفل).
+  if (message.data['type'] == 'incoming_call') {
+    await CallKitService.instance.showIncoming(
+      callId: '${message.data['call_id'] ?? ''}',
+      chatId: '${message.data['chat_id'] ?? ''}',
+      callerId: '${message.data['caller_id'] ?? ''}',
+      callerName: '${message.data['caller_name'] ?? ''}',
+    );
+    return;
+  }
+  // باقي الإشعارات: النظام بيعرضها، والشات بيتحدّث لما التطبيق يفتح.
 }

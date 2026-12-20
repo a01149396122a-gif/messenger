@@ -27,8 +27,8 @@ const Map<AppPermission, PermissionCopy> permissionCopy =
   ),
   AppPermission.microphone: PermissionCopy(
     title: 'الميكروفون',
-    reason:
-        'عشان تسجل رسالة صوتية. التسجيل بيبدأ بس لما تدوس على زرار التسجيل.',
+    reason: 'عشان تسجل رسالة صوتية وتعمل مكالمة صوتية. '
+        'الصوت مش بيشتغل غير لما تدوس تسجيل أو تبدأ مكالمة.',
     blockedHint: 'إذن الميكروفون مقفول من إعدادات النظام، '
         'فالتسجيل مش هيشتغل غير لما تفتحه من هناك.',
   ),
@@ -66,7 +66,7 @@ Future<PermissionOutcome> askForPermission(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(copy.title),
-        content: Text(copy.reason, style: Tokens.body),
+        content: Text(copy.reason, style: context.typography.body),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -98,7 +98,7 @@ Future<void> _showBlockedDialog(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(copy.title),
-      content: Text(copy.blockedHint, style: Tokens.body),
+      content: Text(copy.blockedHint, style: context.typography.body),
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),

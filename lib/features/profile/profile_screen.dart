@@ -1,10 +1,16 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../data/auth_service.dart';
+import '../../data/avatar_service.dart';
+import '../../data/avatar_store.dart';
+import '../../data/permission_service.dart';
 import '../../data/chat_repository.dart';
+import '../auth/invite_code_dialog.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import 'blocked_users_screen.dart';
@@ -14,7 +20,11 @@ import '../../data/contacts_consent.dart';
 import '../../data/theme_mode_service.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
+import '../common/user_avatar.dart';
+import '../permissions/permission_prompt.dart';
 import '../permissions/permissions_screen.dart';
+import '../settings/settings_screen.dart';
+import 'avatar_crop_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -34,7 +44,12 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
+
+  /// مسار صورة البروفايل (`avatar/<uid>/<file>`) أو null = مفيش صورة.
+  late String? _avatarPath = widget.me.avatarUrl;
+
   bool _busy = false;
+  bool _avatarBusy = false;
 
   /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
   int _cacheBytes = 0;
@@ -93,6 +108,155 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }));
     unawaited(_loadCacheSize());
+  }
+
+  Future<void> _enterInviteCode() async {
+    final ok = await showInviteCodeDialog(context, widget.repository);
+    if (!mounted || !ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('اتفعّل — تقدر تبدأ محادثات دلوقتي')),
+    );
+  }
+
+  /// قايمة صورة البروفايل: من المعرض، من الكاميرا، أو حذف الصورة.
+  Future<void> _avatarOptions() async {
+    if (_avatarBusy) return;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text('من المعرض'),
+              onTap: () => Navigator.of(sheetContext).pop('gallery'),
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_camera_outlined),
+              title: Text('من الكاميرا'),
+              onTap: () => Navigator.of(sheetContext).pop('camera'),
+            ),
+            if ((_avatarPath ?? '').isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.delete_outline, color: context.colors.danger),
+                title: Text(
+                  'حذف الصورة',
+                  style: TextStyle(color: context.colors.danger),
+                ),
+                onTap: () => Navigator.of(sheetContext).pop('remove'),
+              ),
+            ListTile(
+              leading: Icon(Icons.close),
+              title: Text('إلغاء'),
+              onTap: () => Navigator.of(sheetContext).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'gallery') {
+      await _pickAvatar(ImageSource.gallery);
+    } else if (action == 'camera') {
+      await _pickAvatar(ImageSource.camera);
+    } else if (action == 'remove') {
+      await _removeAvatar();
+    }
+  }
+
+  /// اختيار → قص مربع → ضغط → رفع على B2 → حفظ المسار في profiles.
+  Future<void> _pickAvatar(ImageSource source) async {
+    if (source == ImageSource.gallery) {
+      final permission = await askForPermission(context, AppPermission.photos);
+      if (!mounted) return;
+      if (permission == PermissionOutcome.denied ||
+          permission == PermissionOutcome.blocked) {
+        _toast('محتاج إذن الصور عشان تختار صورة');
+        return;
+      }
+    }
+    Uint8List? raw;
+    try {
+      raw = await AvatarService.instance.pickBytes(source: source);
+    } catch (_) {
+      if (mounted) _toast('مش قادر أفتح الكاميرا/المعرض');
+      return;
+    }
+    if (raw == null || !mounted) return;
+
+    setState(() => _avatarBusy = true);
+    final rawBytes = raw;
+    try {
+      if (!mounted) return;
+      final cropped = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute<Uint8List>(
+          builder: (_) => AvatarCropScreen(bytes: rawBytes),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+      final jpeg = await AvatarService.instance.compress(cropped);
+      final path = await AvatarService.instance.upload(
+        uid: widget.me.id,
+        jpeg: jpeg,
+      );
+      final previous = _avatarPath;
+      await widget.repository.updateAvatarPath(path);
+      AvatarStore.instance.setUser(widget.me.id, path);
+      if (!mounted) return;
+      setState(() => _avatarPath = path);
+      if (previous != null && previous.isNotEmpty && previous != path) {
+        unawaited(AvatarService.instance.delete(previous));
+      }
+      _toast('صورتك اتغيرت');
+    } on AvatarRejected catch (e) {
+      if (mounted) _toast(e.message);
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  /// حذف الصورة: الصف بيتفضّى، والصورة بتتشال من التخزين.
+  Future<void> _removeAvatar() async {
+    final current = _avatarPath;
+    if ((current ?? '').isEmpty) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تحذف صورة البروفايل؟'),
+        content: const Text('هترجع للصورة الافتراضية عند كل الناس.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('احذف'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _avatarBusy = true);
+    try {
+      await widget.repository.updateAvatarPath(null);
+      AvatarStore.instance.setUser(widget.me.id, null);
+      if (mounted) setState(() => _avatarPath = null);
+      unawaited(AvatarService.instance.delete(current!));
+      _toast('الصورة اتشالت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _editName() async {
@@ -163,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 textDirection: TextDirection.ltr,
                 style: context.texts.titleLarge?.copyWith(letterSpacing: 4),
               ),
-              SizedBox(height: context.tokens.spacing.md),
+              SizedBox(height: context.spacing.md),
               Text(
                 'ابعت الكود ده لصاحبك. صالح 14 يوم ومرة واحدة.',
                 textAlign: TextAlign.center,
@@ -287,7 +451,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 hintText: '01012345678',
               ),
             ),
-            SizedBox(height: context.tokens.spacing.md),
+            SizedBox(height: context.spacing.md),
             Text(
               'بنحوّل الرقم لبصمة (كود مشفّر) على الموبايل قبل ما يطلع، والبصمة بس هي اللي بتتبعت. '
               'البصمة مش الرقم، بس ممكن تتطابق مع الرقم بالتجربة — يعني اعتبرها معلومة عن الرقم مش سر.',
@@ -356,7 +520,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 'الرسايل هتفضل على حسابك في السيرفر. لما تدخل تاني هتلاقيها.',
                 style: context.texts.bodyLarge,
               ),
-              SizedBox(height: context.tokens.spacing.md),
+              SizedBox(height: context.spacing.md),
               CheckboxListTile(
                 value: clearCache,
                 onChanged: (value) =>
@@ -427,28 +591,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بروفايلك')),
-      body: SafeArea(
-        child: ListView(
-          padding: EdgeInsetsDirectional.symmetric(
-            horizontal: context.tokens.spacing.lg,
-            vertical: context.tokens.spacing.xl,
-          ),
-          children: [
-            // أفاتار 104dp (نصف قطر 52) زي مواصفات شاشة البروفايل.
-            Center(
-              child: CircleAvatar(
-                radius: 52,
-                backgroundColor: context.colors.primaryContainer,
-                child: Text(
-                  _displayName.isEmpty ? '?' : _displayName.substring(0, 1),
-                  style: context.texts.headlineSmall?.copyWith(
-                    color: context.colors.onPrimaryContainer,
-                  ),
+      appBar: AppBar(
+        title: const Text('بروفايلك'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'الإعدادات',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SettingsScreen(
+                  repository: widget.repository,
+                  auth: widget.auth,
+                  me: widget.me,
+                  onSignOut: _signOut,
                 ),
               ),
             ),
-            SizedBox(height: context.tokens.spacing.md),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: context.spacing.lg,
+            vertical: context.spacing.xl,
+          ),
+          children: [
+            // أفاتار 104dp (نصف قطر 52) زي مواصفات شاشة البروفايل،
+            // وعليه زرار كاميرا صغير: بيفتح المعرض/الكاميرا/الحذف.
+            Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  UserAvatar(
+                    uid: widget.me.id,
+                    name: _displayName,
+                    path: _avatarPath,
+                    radius: 52,
+                    onTap: _avatarBusy ? null : _avatarOptions,
+                  ),
+                  PositionedDirectional(
+                    bottom: -2,
+                    end: -2,
+                    child: GestureDetector(
+                      onTap: _avatarBusy ? null : _avatarOptions,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: context.colors.primary,
+                          border: Border.all(
+                            color: Theme.of(context).scaffoldBackgroundColor,
+                            width: 3,
+                          ),
+                        ),
+                        child: _avatarBusy
+                            ? Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: context.colors.onPrimary,
+                                ),
+                              )
+                            : Icon(
+                                Icons.photo_camera,
+                                size: 17,
+                                color: context.colors.onPrimary,
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: context.spacing.md),
             Center(
               child: Text(
                 _displayName,
@@ -475,17 +692,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
+                  // في التسجيل يلاقيه من غير ما يتوه.
+                  ListTile(
+                    leading: const Icon(Icons.confirmation_number_outlined),
+                    title: const Text('كود الدعوة'),
+                    subtitle: const Text('عندك كود؟ فعّله من هنا'),
+                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    onTap: _busy ? null : _enterInviteCode,
+                  ),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: Icon(
                       _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
-                      color: _phoneLinked ? context.tokens.online : context.colors.primary,
+                      color: _phoneLinked ? context.colors.success : context.colors.primary,
                     ),
                     title: const Text('رقم الموبايل'),
                     subtitle: Text(
@@ -499,7 +726,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     onTap: _busy ? null : _linkPhone,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   SwitchListTile(
                     secondary: Icon(Icons.people_outline, color: context.colors.primary),
                     title: const Text('لقاء الأصحاب من التليفونات'),
@@ -523,7 +750,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       setState(() => _contactsDiscovery = value);
                     },
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ValueListenableBuilder<ThemeMode>(
                     valueListenable: ThemeModeService.instance.mode,
                     builder: (context, mode, _) => ListTile(
@@ -534,7 +761,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: () => _pickThemeMode(context),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.sd_storage_outlined),
                     title: const Text('كاش الصور والفويس'),
@@ -542,7 +769,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.delete_outline, size: 20),
                     onTap: _busy ? null : _clearCache,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.verified_user_outlined),
                     title: const Text('الأذونات'),
@@ -557,7 +784,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.block_outlined),
                     title: const Text('المحظورون'),
@@ -574,7 +801,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
                     title: const Text('اعمل كود دعوة'),
@@ -594,7 +821,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Text(
                 'حذف الحساب',
-                style: context.texts.bodySmall?.copyWith(color: context.colors.error),
+                style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
               ),
             ),
             const SizedBox(height: 8),
@@ -604,8 +831,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: const Text('تسجيل خروج'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                foregroundColor: context.colors.error,
-                side: BorderSide(color: context.colors.error),
+                foregroundColor: context.colors.danger,
+                side: BorderSide(color: context.colors.danger),
                 textStyle: context.texts.labelLarge,
               ),
             ),

@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_service.dart';
+import '../../data/media_download_preferences.dart';
 
 /// صورة من كاش القرص.
 ///
@@ -39,29 +42,59 @@ class CachedMediaImage extends StatefulWidget {
 }
 
 class _CachedMediaImageState extends State<CachedMediaImage> {
-  Future<File?>? _future;
+  Future<Object?>? _future;
+
+  // Stickers are part of the existing sticker picker, not message attachments.
+  Future<Object?> _load({bool manual = false}) async {
+    final path = widget.path;
+    final bucket = widget.bucket;
+    final cache = MediaCache.instance;
+    if (!manual && bucket != MediaCache.stickerBucket) {
+      if (!kIsWeb) {
+        final cached = await cache.lookup(path, bucketId: bucket);
+        if (cached != null) return cached;
+      }
+      if (!await MediaDownloadPreferences.instance.permitsPrefetch()) {
+        throw const _DownloadOnTap();
+      }
+    }
+    if (kIsWeb) return MediaService.instance.signedUrl(path, bucketId: bucket);
+    return cache.get(path, bucketId: bucket);
+  }
 
   @override
   void initState() {
     super.initState();
-    _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+    _future = _load();
   }
 
   @override
   void didUpdateWidget(CachedMediaImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path || oldWidget.bucket != widget.bucket) {
-      _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+      _future = _load();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<File?>(
+    return FutureBuilder<Object?>(
       future: _future,
       builder: (context, snapshot) {
-        final file = snapshot.data;
-        if (file == null) {
+        if (snapshot.error is _DownloadOnTap) {
+          return SizedBox(
+            width: widget.width,
+            height: widget.height ?? 92,
+            child: Center(
+                child: TextButton.icon(
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('نزّل'),
+              onPressed: () => setState(() => _future = _load(manual: true)),
+            )),
+          );
+        }
+        final source = snapshot.data;
+        if (source == null) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return widget.placeholder ??
                 SizedBox(
@@ -83,24 +116,33 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 child: const Center(child: Icon(Icons.broken_image_outlined)),
               );
         }
-        final image = Image.file(
-          file,
-          width: widget.width,
-          height: widget.height,
-          fit: widget.fit,
-          // بنحدد أقصى عرض للفك عشان صورة 1080 ما تاخدش 30 ميجا في الذاكرة
-          cacheWidth: widget.width == null ? null : (widget.width! * 3).round(),
-          errorBuilder: (context, error, stack) =>
-              widget.errorWidget ??
-              SizedBox(
+        Widget broken(BuildContext context, Object error, StackTrace? stack) =>
+            widget.errorWidget ??
+            SizedBox(
+              width: widget.width,
+              height: widget.height,
+              child: const Center(child: Icon(Icons.broken_image_outlined)),
+            );
+        final Widget image = source is String
+            ? Image.network(source,
                 width: widget.width,
                 height: widget.height,
-                child: const Center(child: Icon(Icons.broken_image_outlined)),
-              ),
-        );
+                fit: widget.fit,
+                errorBuilder: broken)
+            : Image.file(source as File,
+                width: widget.width,
+                height: widget.height,
+                fit: widget.fit,
+                errorBuilder: broken,
+                cacheWidth:
+                    widget.width == null ? null : (widget.width! * 3).round());
         if (widget.onTap == null) return image;
         return GestureDetector(onTap: widget.onTap, child: image);
       },
     );
   }
+}
+
+class _DownloadOnTap implements Exception {
+  const _DownloadOnTap();
 }

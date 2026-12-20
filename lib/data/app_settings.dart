@@ -1,0 +1,136 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// إعدادات التطبيق اللي بتتحفظ على الجهاز بس (مش على السيرفر):
+/// الإشعارات (نغمة/اهتزاز/معاينة)، حجم الخط، وعدّاد استهلاك الشبكة.
+///
+/// ليه محلية؟ دي تفضيلات الجهاز نفسه: نغمة الإشعار مالهاش معنى على السيرفر،
+/// وحجم الخط بيخص الشاشة اللي قدامك. اللي بيخص خصوصيتك بين الناس
+/// (آخر ظهور/الصورة/النبذة/علامات القراءة) مكانه السيرفر — انظر
+/// `PrivacySettings` و`privacy_settings` في الداتابيز.
+class AppSettings {
+  AppSettings._();
+
+  static final AppSettings instance = AppSettings._();
+
+  static const String _soundKey = 'notif_sound_v1';
+  static const String _vibrateKey = 'notif_vibrate_v1';
+  static const String _previewKey = 'notif_preview_v1';
+  static const String _textScaleKey = 'chat_text_scale_v1';
+  static const String _networkKey = 'net_bytes_v1';
+
+  /// نغمة الإشعار.
+  final ValueNotifier<bool> notificationSound = ValueNotifier<bool>(true);
+
+  /// اهتزاز الإشعار.
+  final ValueNotifier<bool> notificationVibrate = ValueNotifier<bool>(true);
+
+  /// إظهار نص الرسالة في الإشعار (مقفول = "رسالة جديدة" بس).
+  final ValueNotifier<bool> notificationPreview = ValueNotifier<bool>(true);
+
+  /// مقياس حجم الخط (1.0 = عادي).
+  final ValueNotifier<double> textScale = ValueNotifier<double>(1.0);
+
+  /// إجمالي البايتات اللي نزلت من الشبكة (ميديا)، من آخر تصفير.
+  final ValueNotifier<int> networkBytes = ValueNotifier<int>(0);
+
+  /// الأحجام المتاحة في الإعدادات.
+  static const List<double> textScaleOptions = <double>[0.9, 1.0, 1.15, 1.3];
+
+  static String textScaleLabel(double scale) {
+    if (scale <= 0.92) return 'صغير';
+    if (scale >= 1.28) return 'أكبر';
+    if (scale >= 1.12) return 'كبير';
+    return 'عادي';
+  }
+
+  bool _loaded = false;
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      notificationSound.value = prefs.getBool(_soundKey) ?? true;
+      notificationVibrate.value = prefs.getBool(_vibrateKey) ?? true;
+      notificationPreview.value = prefs.getBool(_previewKey) ?? true;
+      textScale.value = _clampScale(prefs.getDouble(_textScaleKey) ?? 1.0);
+      networkBytes.value = prefs.getInt(_networkKey) ?? 0;
+    } catch (_) {
+      // مفيش تخزين: الافتراضيات فوق كفاية.
+    }
+  }
+
+  Future<void> setNotificationSound(bool value) async {
+    notificationSound.value = value;
+    await _saveBool(_soundKey, value);
+  }
+
+  Future<void> setNotificationVibrate(bool value) async {
+    notificationVibrate.value = value;
+    await _saveBool(_vibrateKey, value);
+  }
+
+  Future<void> setNotificationPreview(bool value) async {
+    notificationPreview.value = value;
+    await _saveBool(_previewKey, value);
+  }
+
+  Future<void> setTextScale(double value) async {
+    textScale.value = _clampScale(value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_textScaleKey, textScale.value);
+    } catch (_) {
+      // الجلسة دي بس
+    }
+  }
+
+  /// بينادي عليها `MediaCache` بعد كل تنزيل ناجح.
+  Future<void> addNetworkBytes(int bytes) async {
+    if (bytes <= 0) return;
+    networkBytes.value = networkBytes.value + bytes;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_networkKey, networkBytes.value);
+    } catch (_) {
+      // العدد في الذاكرة كفاية للجلسة
+    }
+  }
+
+  Future<void> resetNetworkBytes() async {
+    networkBytes.value = 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_networkKey, 0);
+    } catch (_) {
+      // تجاهل
+    }
+  }
+
+  Future<void> _saveBool(String key, bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(key, value);
+    } catch (_) {
+      // الجلسة دي بس
+    }
+  }
+
+  static double _clampScale(double value) {
+    if (value < 0.8) return 0.8;
+    if (value > 1.5) return 1.5;
+    return value;
+  }
+
+  /// تنسيق الحجم بالعربي: ٩٦٠ ك.ب / ١٢.٤ م.ب.
+  static String formatBytes(int bytes) {
+    if (bytes <= 0) return 'صفر';
+    if (bytes < 1024) return '$bytes بايت';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} ك.ب';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} ج.ب';
+  }
+}

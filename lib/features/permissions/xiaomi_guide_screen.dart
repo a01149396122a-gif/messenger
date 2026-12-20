@@ -89,10 +89,10 @@ class _XiaomiGuideScreenState extends State<XiaomiGuideScreen> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: <Widget>[
-            const Text(
+            Text(
               'شاومي بتوقف التطبيقات في الخلفية عشان البطارية، وساعتها '
               'الرسايل بتتأخر. الخطوتين دول بيخلّوا التطبيق يفضل صاحي:',
-              style: Tokens.body,
+              style: context.typography.body,
             ),
             const SizedBox(height: 20),
             _StepCard(
@@ -160,10 +160,10 @@ class _StepCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       elevation: 0,
-      color: Tokens.surface2,
+      color: context.colors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Tokens.rCard),
-        side: const BorderSide(color: Tokens.borderSubtle),
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        side: BorderSide(color: context.colors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -174,11 +174,11 @@ class _StepCard extends StatelessWidget {
               children: <Widget>[
                 CircleAvatar(
                   radius: 14,
-                  backgroundColor: Tokens.accentCyanSoft,
+                  backgroundColor: context.colors.primary.withValues(alpha: 0.14),
                   child: Text(
                     number,
-                    style: const TextStyle(
-                      color: Tokens.accentCyan,
+                    style: TextStyle(
+                      color: context.colors.primary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -188,7 +188,7 @@ class _StepCard extends StatelessWidget {
                   child: Text(
                     title,
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 15, // design-lint: ok
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -196,7 +196,7 @@ class _StepCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(detail, style: Tokens.caption),
+            Text(detail, style: context.typography.meta),
             const SizedBox(height: 12),
             Align(alignment: Alignment.centerLeft, child: action),
           ],

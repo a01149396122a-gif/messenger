@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/features.dart';
 import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 
@@ -115,24 +116,21 @@ class _SignInScreenState extends State<SignInScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    radius: 38,
-                    backgroundColor: context.colors.primaryContainer,
-                    child: Icon(
-                      Icons.chat_bubble_rounded,
+                  Center(
+                    child: AppLogo(
+                      size: 76,
                       color: context.colors.primary,
-                      size: 38,
                     ),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'رسايل',
+                    appBranding.appName,
                     textAlign: TextAlign.center,
                     style: context.texts.titleLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'شات بينك وبين أصحابك',
+                    appBranding.tagline,
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall,
                   ),
@@ -157,21 +155,21 @@ class _SignInScreenState extends State<SignInScreen> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
                       foregroundColor: context.colors.primary,
-                      side: BorderSide(color: context.tokens.borderStrong),
+                      side: BorderSide(color: context.colors.border),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(context.tokens.radii.md),
+                        borderRadius: BorderRadius.circular(context.radii.md),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      Expanded(child: Divider(color: context.tokens.border)),
+                      Expanded(child: Divider(color: context.colors.border)),
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: context.tokens.spacing.md),
+                        padding: EdgeInsets.symmetric(horizontal: context.spacing.md),
                         child: Text('أو بالإيميل', style: context.texts.bodySmall),
                       ),
-                      Expanded(child: Divider(color: context.tokens.border)),
+                      Expanded(child: Divider(color: context.colors.border)),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -244,7 +242,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     Text(
                       _error!,
                       style: context.texts.labelMedium?.copyWith(
-                        color: context.colors.error,
+                        color: context.colors.danger,
                         height: 1.5,
                       ),
                       textAlign: TextAlign.center,

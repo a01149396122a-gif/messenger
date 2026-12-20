@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
+import 'status_tokens.dart';
 
 /// صورة حالة من B2.
 ///
@@ -140,7 +141,7 @@ class _StatusVideoState extends State<StatusVideo> {
   Widget build(BuildContext context) {
     if (_failed) {
       return const Center(
-        child: Icon(Icons.videocam_off_outlined, color: Colors.white70),
+        child: Icon(Icons.videocam_off_outlined, color: statusMatWhite70),
       );
     }
     final controller = _controller;

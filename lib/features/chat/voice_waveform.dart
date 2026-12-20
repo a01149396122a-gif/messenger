@@ -98,7 +98,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
             : samples.isEmpty
                 ? Container(
                     height: 2,
-                    color: context.tokens.border,
+                    color: context.colors.border,
                     margin: EdgeInsets.symmetric(vertical: widget.height / 2),
                   )
                 : CustomPaint(
@@ -106,7 +106,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
                       samples: samples,
                       progress: progress,
                       played: context.colors.primary,
-                      pending: context.tokens.textMuted,
+                      pending: context.colors.textDisabled,
                     ),
                   ),
       ),

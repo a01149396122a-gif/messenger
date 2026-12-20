@@ -39,6 +39,22 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // مكتبات البلجنز (زي webrtc) بتيجي بكل المعماريات جوه الـ AAR، وفلتر
+        // --target-platform بتاع flutter مش بيأثر عليها. من غير السطر ده
+        // الـ APK بيشيل x86_64 كمان ويطلع أكبر بحوالي 16 ميجا من غير فايدة.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
+    }
+
+    // abiFilters لوحدها مش كفاية: flutter_webrtc بتحط مكتباتها في jniLibs
+    // بتاع البلجن نفسه، والفلتر مش بيوصلها، فالـ x86_64 (16 ميجا) بيفضل
+    // جوه الـ APK. الاستبعاد الصريح ده هو اللي بيشيلها فعلاً.
+    packaging {
+        jniLibs {
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
     }
 
     signingConfigs {
