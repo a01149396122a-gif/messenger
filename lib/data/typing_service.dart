@@ -36,7 +36,21 @@ class TypingService {
 
   /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
   Stream<TypingEvent> watch(String chatId) {
-    unawaited(dispose());
+    // إلغاء الاشتراك القديم **بدون** dispose(): dispose بيصفّر _chatId بعد
+    // await، فكان بيحصل سباق يمسح المحادثة الجديدة ويخلي send() ترجع من
+    // غير ما تبعت — يعني مؤشر «بيكتب» ما كانش يوصل للطرف التاني أبدًا.
+    unawaited(_typingSub?.cancel());
+    unawaited(_receiptSub?.cancel());
+    final oldController = _controller;
+    final oldReceipts = _receipts;
+    _controller = null;
+    _receipts = null;
+    if (oldController != null && !oldController.isClosed) {
+      unawaited(oldController.close());
+    }
+    if (oldReceipts != null && !oldReceipts.isClosed) {
+      unawaited(oldReceipts.close());
+    }
     _chatId = chatId;
     final controller = StreamController<TypingEvent>.broadcast();
     _controller = controller;

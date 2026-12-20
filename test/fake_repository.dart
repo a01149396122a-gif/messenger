@@ -557,7 +557,14 @@ class FakeRepository implements ChatRepository {
 }
 
 /// محادثة مباشرة جاهزة للاختبار.
-ChatSummary directChat({String id = 'chat-1'}) => ChatSummary(
+ChatSummary directChat({
+  String id = 'chat-1',
+  int myLastReadSeq = 0,
+  int unreadCount = 0,
+}) =>
+    ChatSummary(
+      myLastReadSeq: myLastReadSeq,
+      unreadCount: unreadCount,
       id: id,
       type: ChatType.direct,
       title: '',

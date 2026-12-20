@@ -183,6 +183,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _tickTimer;
 
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
+  /// عصر مربع الكتابة: بيتزوّد بعد الإرسال عشان شجرة الوصول تبني حقل جديد
+  /// بالنص الفاضي بدل ما تفضل شايلة النص القديم.
+  int _composerEpoch = 0;
+  final FocusNode _composerFocus = FocusNode();
+
   late final TypingService _typing =
       TypingService(repository: widget.repository, myUserId: widget.me.id);
   final Map<String, DateTime> _typers = <String, DateTime>{};
@@ -364,6 +369,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _catchUpTimer?.cancel();
     _readTimer?.cancel();
     _tickTimer?.cancel();
+    _composerFocus.dispose();
     _typingSweep?.cancel();
     _healthTimer?.cancel();
     _presenceTimer?.cancel();
@@ -1515,9 +1521,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
     setState(() {
       _outgoing.insert(0, optimistic);
-      _input.clear();
+      // تفريغ الحقل + عصر جديد: شجرة الوصول كانت بتفضل شايلة النص القديم
+      // بعد الإرسال.
+      _input.value = TextEditingValue.empty;
+      _composerEpoch++;
       _replyingTo = null;
     });
+    _composerFocus.requestFocus();
     _lastSavedDraft = '';
     unawaited(_drafts.clear(widget.chat.id));
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -2309,7 +2319,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       color: mine ? c.quoteOutBar : c.quoteInBar,
                     ),
                   ),
-                  Expanded(
+                  // Flexible مش Expanded: الكارت بيتقاس على المحتوى بدل ما
+                  // ياخد عرض الفقاعة كله.
+                  Flexible(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -2399,7 +2411,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Center(child: Icon(Icons.broken_image_outlined)),
       );
     }
-    return ClipRRect(
+    return Semantics(
+      // (a11y) الصورة لازم يكون ليها اسم في شجرة الوصول.
+      image: true,
+      label: message.content.trim().isEmpty ? 'صورة' : message.content.trim(),
+      child: ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: CachedMediaImage(
         path: path,
@@ -2416,6 +2432,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           width: 220,
           child: Center(child: Icon(Icons.broken_image_outlined)),
         ),
+      ),
       ),
     );
   }
@@ -4230,6 +4247,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                     Expanded(
                       child: TextField(
+                        key: ValueKey<String>('composer-$_composerEpoch'),
+                        focusNode: _composerFocus,
                         controller: _input,
                         onChanged: (_) {
                           _signalTyping();
@@ -4565,6 +4584,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final pending = List<ChatMessage>.from(_outgoing)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
+    // علم للفاصل: مرة واحدة في البناء الواحد.
+    var unreadDividerShown = false;
     return Scaffold(
       floatingActionButton: _atBottom
           ? null
@@ -4640,6 +4661,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     itemCount: reversed.length,
                     itemBuilder: (_, index) {
                       final message = reversed[index];
+                      // الفاصل بيتحط مرة واحدة: أول رسالة غير مقروءة
+                      // (القايمة معكوسة، فده أول واحدة بتتقابل).
+                      final showUnreadDivider = !unreadDividerShown &&
+                          _firstUnreadSeq != null &&
+                          message.seq < _firstUnreadSeq!;
+                      if (showUnreadDivider) unreadDividerShown = true;
                       final older =
                           index + 1 < reversed.length ? reversed[index + 1] : null;
                       final showDay = older == null ||
@@ -4657,12 +4684,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 ? 0
                                 : (sameSender ? 3 : 8),
                           ),
-                          // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
-                          // مقروءة، يعني فوق أول رسالة جديدة.
-                          if (_firstUnreadSeq != null &&
-                              message.seq < _firstUnreadSeq! &&
-                              (older == null || older.seq < _firstUnreadSeq!))
-                            _unreadDivider(),
+                          if (showUnreadDivider) _unreadDivider(),
                         ],
                       );
                     },
