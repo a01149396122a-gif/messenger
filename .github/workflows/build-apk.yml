@@ -69,6 +69,17 @@ jobs:
       - name: Tests
         run: flutter test
 
+      # video_thumbnail 0.5.6 لسه بينادي jcenter() اللي اتشال من Gradle 9،
+      # والموديول كله بيفشل في التقييم. سطر واحد بيحوّله على mavenCentral
+      # لحد ما يتغيّر البلجن نفسه.
+      - name: Patch legacy plugin repositories
+        run: |
+          for f in "$HOME"/.pub-cache/hosted/pub.dev/video_thumbnail-*/android/build.gradle; do
+            [ -f "$f" ] || continue
+            sed -i 's/jcenter()/mavenCentral()/g' "$f"
+            echo "patched $f"
+          done
+
       # arm + arm64 في نفس الـ APK: تليفونات 32-بت كانت مش بتقدر تثبّت
       # النسخة arm64 خالص. نسخة واحدة لكل الأجهزة أسهل من نسختين، وبوابة
       # التحديث عندها لينك واحد ثابت.
