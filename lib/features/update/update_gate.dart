@@ -1,0 +1,111 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/app_config_service.dart';
+import '../../theme/design_tokens.dart';
+
+/// بوابة التحديث.
+///
+/// التطبيق مش على متجر، فمفيش تحديث تلقائي. من غير الحتة دي، أي تغيير
+/// في الداتابيز بيسيب اللي عنده نسخة قديمة عالق من غير ما يعرف.
+///
+/// القاعدة: مش بنقفل التطبيق غير لو الإعدادات على السيرفر قالت إن
+/// النسخة دي مش مسموحة خلاص. غير كده بنعرض تنبيه يتقفل عادي، لأن
+/// قفل تطبيق شغال أسوأ من نسخة قديمة.
+class UpdateGate extends StatefulWidget {
+  const UpdateGate({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<UpdateGate> createState() => _UpdateGateState();
+}
+
+class _UpdateGateState extends State<UpdateGate> {
+  bool _checked = false;
+  bool _promptShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    if (_checked) return;
+    _checked = true;
+
+    final service = AppConfigService();
+    final config = await service.load();
+    if (config == null || !mounted) return;
+
+    final installed = await service.installedBuild();
+    if (!mounted) return;
+
+    if (config.blocks(installed)) {
+      await _showUpdateDialog(config, blocking: true);
+      return;
+    }
+    if (config.outdated(installed) && !_promptShown) {
+      _promptShown = true;
+      await _showUpdateDialog(config, blocking: false);
+    }
+  }
+
+  Future<void> _showUpdateDialog(AppConfig config, {required bool blocking}) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !blocking,
+      builder: (dialogContext) => PopScope(
+        canPop: !blocking,
+        child: AlertDialog(
+          title: Text(blocking ? 'لازم تحدّث التطبيق' : 'فيه نسخة أحدث'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                blocking
+                    ? 'النسخة اللي عندك مش هتشتغل صح مع السيرفر. نزّل النسخة الجديدة وكمّل.'
+                    : 'نزلت نسخة جديدة. التحديث بياخد دقيقة، ومش إجباري.',
+                style: Tokens.body,
+              ),
+              if (config.releaseNotes.trim().isNotEmpty) ...[
+                const SizedBox(height: Tokens.s12),
+                Text(config.releaseNotes.trim(), style: Tokens.caption),
+              ],
+            ],
+          ),
+          actions: [
+            if (!blocking)
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('بعدين'),
+              ),
+            TextButton(
+              onPressed: () async {
+                final uri = Uri.tryParse(config.downloadUrl);
+                if (uri != null) {
+                  try {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  } catch (_) {
+                    // لو المتصفح مش متاح، السطر اللي تحت بيقول اللينك
+                  }
+                }
+                if (!blocking && dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
+              },
+              child: const Text('نزّل النسخة الجديدة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

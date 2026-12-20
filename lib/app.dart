@@ -11,6 +11,7 @@ import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/chats/chat_list_screen.dart';
+import 'features/update/update_gate.dart';
 import 'theme/app_theme.dart';
 
 class MessengerApp extends StatelessWidget {
@@ -25,7 +26,9 @@ class MessengerApp extends StatelessWidget {
       // RTL من أول يوم
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
+        // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
+        // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
+        child: UpdateGate(child: child ?? const SizedBox.shrink()),
       ),
       home: const AuthGate(),
     );
