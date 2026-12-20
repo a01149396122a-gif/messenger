@@ -181,8 +181,11 @@ class FakeRepository implements ChatRepository {
     return seq;
   }
 
+  /// أعلى رقم قرأه الطرف التاني — الاختبار بيحطه عشان يشوف لون العلامة.
+  int readCeiling = 0;
+
   @override
-  Future<int> fetchReadCeiling(String chatId) async => 0;
+  Future<int> fetchReadCeiling(String chatId) async => readCeiling;
 
   @override
   Future<List<ChatMessage>> searchMessages({
@@ -416,6 +419,15 @@ class FakeRepository implements ChatRepository {
 
   @override
   Future<void> touchLastSeen() async {}
+
+  /// آخر ظهور لكل مستخدم — الاختبار بيحطه قبل ما يفتح الشاشة.
+  final Map<String, DateTime?> lastSeen = <String, DateTime?>{};
+
+  @override
+  Future<DateTime?> lastSeenOf(String uid) async {
+    calls.add('lastSeenOf:$uid');
+    return lastSeen[uid];
+  }
 
   @override
   Future<void> updateDisplayName(String uid, String displayName) async {

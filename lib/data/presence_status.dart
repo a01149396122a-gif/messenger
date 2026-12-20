@@ -1,0 +1,72 @@
+/// حالة الطرف التاني: "متصل الآن" ولا "آخر ظهور ...".
+///
+/// مفيش websocket presence هنا: PresenceService بتنادي touch_last_seen كل
+/// 20 ثانية طول ما التطبيق مفتوح، فآخر ظهور أحدث من [presenceOnlineWindow]
+/// معناه إن التطبيق مفتوح دلوقتي. أرخص وأبسط من قناة حضور، ومش بيزوّد
+/// رسايل على الريل تايم.
+class PresenceStatus {
+  const PresenceStatus({required this.online, required this.label});
+
+  /// التطبيق مفتوح دلوقتي (آخر نبضة جوه النافذة).
+  final bool online;
+
+  /// النص الجاهز للعرض — فاضي لو مفيش معلومة عن آخر ظهور.
+  final String label;
+
+  bool get known => label.isNotEmpty;
+
+  static const PresenceStatus unknown = PresenceStatus(online: false, label: '');
+}
+
+/// 20 ثانية نبضة × 3 = 60 ثانية: بتغطي تأخير شبكة بسيط من غير ما حد
+/// يبان متصل وهو قافل التطبيق من زمان.
+const Duration presenceOnlineWindow = Duration(seconds: 60);
+
+/// بيحوّل آخر ظهور لنص عربي جاهز للعرض.
+PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {
+  if (lastSeen == null) return PresenceStatus.unknown;
+  final current = now ?? DateTime.now();
+  final diff = current.difference(lastSeen);
+  // ساعة الجهاز ممكن تكون ورا السيرفر بلحظات — بنعتبرها "متصل".
+  if (diff < presenceOnlineWindow) {
+    return const PresenceStatus(online: true, label: 'متصل الآن');
+  }
+  final minutes = diff.inMinutes;
+  if (minutes < 60) {
+    return PresenceStatus(online: false, label: 'آخر ظهور ${_minutes(minutes)}');
+  }
+  final hours = diff.inHours;
+  if (hours < 24) {
+    return PresenceStatus(online: false, label: 'آخر ظهور ${_hours(hours)}');
+  }
+  final days = diff.inDays;
+  if (days > 30) {
+    final at = lastSeen.toLocal();
+    return PresenceStatus(
+      online: false,
+      label: 'آخر ظهور ${at.day}/${at.month}/${at.year}',
+    );
+  }
+  return PresenceStatus(online: false, label: 'آخر ظهور ${_days(days)}');
+}
+
+String _minutes(int n) {
+  if (n <= 1) return 'قبل دقيقة';
+  if (n == 2) return 'قبل دقيقتين';
+  if (n <= 10) return 'قبل $n دقايق';
+  return 'قبل $n دقيقة';
+}
+
+String _hours(int n) {
+  if (n <= 1) return 'قبل ساعة';
+  if (n == 2) return 'قبل ساعتين';
+  if (n <= 10) return 'قبل $n ساعات';
+  return 'قبل $n ساعة';
+}
+
+String _days(int n) {
+  if (n <= 1) return 'امبارح';
+  if (n == 2) return 'قبل يومين';
+  if (n <= 10) return 'قبل $n أيام';
+  return 'قبل $n يوم';
+}

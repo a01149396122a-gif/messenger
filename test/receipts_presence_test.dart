@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/data/presence_status.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/design_tokens.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatScreen(repository: repo, me: repo.me, chat: chat),
+    );
+
+ChatMessage mine({required int seq, String content = 'رسالتي'}) => ChatMessage(
+      id: 'm$seq',
+      chatId: 'chat-1',
+      seq: seq,
+      senderId: 'me',
+      content: content,
+      createdAt: DateTime(2026, 12, 20, 10, 30),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  group('حالة الطرف التاني', () {
+    final now = DateTime(2026, 12, 20, 12, 0);
+
+    test('نبضة حديثة = متصل الآن', () {
+      final status = presenceStatusOf(now.subtract(const Duration(seconds: 25)), now: now);
+      expect(status.online, isTrue);
+      expect(status.label, 'متصل الآن');
+    });
+
+    test('ساعة الجهاز ورا السيرفر بلحظات ما تبقاش "آخر ظهور"', () {
+      final status = presenceStatusOf(now.add(const Duration(seconds: 5)), now: now);
+      expect(status.online, isTrue);
+    });
+
+    test('بعد النافذة بيبقى آخر ظهور بالدقايق', () {
+      expect(
+        presenceStatusOf(now.subtract(const Duration(minutes: 2)), now: now).label,
+        'آخر ظهور قبل دقيقتين',
+      );
+      expect(
+        presenceStatusOf(now.subtract(const Duration(minutes: 7)), now: now).label,
+        'آخر ظهور قبل 7 دقايق',
+      );
+      expect(
+        presenceStatusOf(now.subtract(const Duration(minutes: 40)), now: now).label,
+        'آخر ظهور قبل 40 دقيقة',
+      );
+    });
+
+    test('بالساعات وبالأيام', () {
+      expect(
+        presenceStatusOf(now.subtract(const Duration(hours: 3)), now: now).label,
+        'آخر ظهور قبل 3 ساعات',
+      );
+      expect(
+        presenceStatusOf(now.subtract(const Duration(days: 1)), now: now).label,
+        'آخر ظهور امبارح',
+      );
+    });
+
+    test('مفيش معلومة = مفيش نص', () {
+      final status = presenceStatusOf(null, now: now);
+      expect(status.known, isFalse);
+      expect(status.online, isFalse);
+    });
+  });
+
+  testWidgets('فتح الشات فيه رسايل غير مقروءة بيسجل قراءة لآخر رسالة', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {
+        'chat-1': [
+          message(id: 'm1', chatId: 'chat-1', seq: 1),
+          message(id: 'm2', chatId: 'chat-1', seq: 2),
+          message(id: 'm3', chatId: 'chat-1', seq: 3),
+        ],
+      },
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+    // علامة القراءة بتتبعت بعد تجميع 600 مللي.
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(repo.calls.any((c) => c == 'markRead:3'), isTrue);
+  });
+
+  testWidgets('رسالتي: ✓✓ رمادي = وصل، و✓✓ سماوي = اتقرأ', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': [mine(seq: 1)]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    var icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
+    expect(icon.color, Tokens.tickDelivered);
+
+    // الطرف التاني قرأ الرسالة
+    repo.readCeiling = 1;
+    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
+    await tester.pumpAndSettle();
+
+    icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
+    expect(icon.color, Tokens.tickRead);
+  });
+
+  testWidgets('عنوان المحادثة الفردية بيقول متصل الآن', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    repo.lastSeen['friend'] = DateTime.now().subtract(const Duration(seconds: 20));
+
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('lastSeenOf:friend'));
+    expect(find.text('متصل الآن'), findsOneWidget);
+  });
+
+  testWidgets('آخر ظهور قديم بيظهر بالنص، والبروفايل بيفتح من الاسم', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    repo.lastSeen['friend'] = DateTime.now().subtract(const Duration(minutes: 5));
+
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('آخر ظهور قبل 5 دقايق'), findsOneWidget);
+
+    await tester.tap(find.text('سارة'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('@sara'), findsOneWidget);
+    expect(find.text('آخر ظهور قبل 5 دقايق'), findsNWidgets(2));
+  });
+
+  testWidgets('المجموعة مش بتسأل عن آخر ظهور', (tester) async {
+    final repo = FakeRepository(chats: [groupChat()], messages: {'group-1': <ChatMessage>[]});
+    await tester.pumpWidget(chatApp(repo, groupChat()));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls.any((c) => c.startsWith('lastSeenOf')), isFalse);
+    expect(find.text('2 أعضاء'), findsOneWidget);
+  });
+}

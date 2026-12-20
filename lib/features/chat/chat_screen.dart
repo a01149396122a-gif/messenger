@@ -15,6 +15,7 @@ import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
+import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
@@ -161,10 +162,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _typingSweep;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 5 ثواني،
+  /// آخر ظهور للطرف التاني في المحادثة الفردية (profiles.last_seen_at).
+  /// في الجروب مش بنسأل: العنوان بيقول عدد الأعضاء.
+  DateTime? _otherLastSeen;
+  Timer? _presenceTimer;
+
+  /// في الجروب: لما عضو يقرأ بنسأل السيرفر عن أقل رقم على طول، بدل ما
+  /// نستنى الدورة الجاية (20 ثانية).
+  Timer? _receiptRefresh;
+
+  /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 4 ثواني،
   /// عشان ما نغرقش القناة بإشارة مع كل حرف.
   static const Duration _typingThrottle = Duration(seconds: 3);
-  static const Duration _typingLifetime = Duration(seconds: 5);
+  static const Duration _typingLifetime = Duration(seconds: 4);
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;
@@ -243,12 +253,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     _receiptSub = _typing.receipts.listen((seq) {
       // في الجروب الإشارة دي بتيجي من عضو واحد، والقاعدة إن العلامة
-      // بتتحول بس لما أقل رقم بين الباقيين يعدّي الرسالة — فبنسيبها
-      // للسؤال الدوري اللي بيحسب الأقل.
-      if (widget.chat.isGroup) return;
+      // بتتحول بس لما أقل رقم بين الباقيين يعدّي الرسالة — فبنطلب من
+      // السيرفر يحسب الأقل على طول (سؤال واحد صغير) بدل ما نستنى الدورة.
+      if (widget.chat.isGroup) {
+        _receiptRefresh?.cancel();
+        _receiptRefresh = Timer(const Duration(seconds: 1), () {
+          unawaited(_refreshReadCeiling());
+        });
+        return;
+      }
       if (!mounted || seq <= _readCeiling) return;
       setState(() => _readCeiling = seq);
     });
+    // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال كل 30 ثانية طول ما الشات
+    // مفتوح. سؤال عمود واحد من صف واحد — أرخص من قناة حضور.
+    if (!widget.chat.isGroup) {
+      unawaited(_refreshPresence());
+      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        unawaited(_refreshPresence());
+      });
+    }
     _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) {
       if (_typers.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
@@ -279,6 +303,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _readTimer?.cancel();
     _tickTimer?.cancel();
     _typingSweep?.cancel();
+    _presenceTimer?.cancel();
+    _receiptRefresh?.cancel();
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_typingSub?.cancel());
@@ -318,6 +344,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listen();
+      unawaited(_refreshPresence());
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
       unawaited(_syncAfterResume());
@@ -335,6 +362,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _atBottom = atBottom;
         if (atBottom) _missedWhileAway = 0;
       });
+      // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
+      if (atBottom) _scheduleRead();
     }
     // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
     final position = _scroll.position;
@@ -361,6 +390,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
     // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
     _listen();
+    // اللي ظاهر على الشاشة بيتسجل مقروء أول ما يترسم — مش لما توصل
+    // رسالة جديدة بس. من غير كده شات فيه رسايل غير مقروءة كان بيفضل
+    // غير مقروء لحد ما الطرف التاني يبعت تاني.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_atBottom) return;
+      _scheduleRead();
+    });
     unawaited(_loadReactions());
     unawaited(PerfLog.record(
       'chat_open',
@@ -421,7 +457,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _cachedRevision = maxRev;
           unawaited(_store.saveRevision(widget.chat.id, maxRev));
         }
-        _scheduleRead();
+        // بنعلّم مقروء بس لو الرسايل ظاهرة على الشاشة فعلاً.
+        if (_atBottom) _scheduleRead();
       },
       onError: (Object e) {
         if (!mounted) return;
@@ -2510,16 +2547,99 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       case MessageStatus.sent:
       case null:
+        // وصل السيرفر (بقى ليه seq) = ✓✓ رمادي، واتقرأ = ✓✓ سماوي.
         final read = message.seq <= _readCeiling;
         return Padding(
           padding: const EdgeInsets.only(left: 4),
           child: Icon(
-            read ? Icons.done_all_rounded : Icons.done_rounded,
+            Icons.done_all_rounded,
             size: 14,
-            color: read ? Tokens.tickRead : Tokens.tickSent,
+            color: read ? Tokens.tickRead : Tokens.tickDelivered,
           ),
         );
     }
+  }
+
+  /// الطرف التاني في محادثة فردية (null في الجروب أو لو الحساب اتحذف).
+  String? get _otherUid {
+    if (widget.chat.isGroup) return null;
+    for (final m in widget.chat.members) {
+      if (m.userId != widget.me.id) return m.userId;
+    }
+    return null;
+  }
+
+  /// حالة الطرف التاني الجاهزة للعرض في العنوان.
+  PresenceStatus get _otherPresence => presenceStatusOf(_otherLastSeen);
+
+  /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
+  Future<void> _refreshPresence() async {
+    final uid = _otherUid;
+    if (uid == null || uid.isEmpty) return;
+    try {
+      final at = await widget.repository.lastSeenOf(uid);
+      if (mounted && at != _otherLastSeen) {
+        setState(() => _otherLastSeen = at);
+      }
+    } catch (_) {
+      // نت أو صلاحيات — بنسيب آخر قيمة معروفة زي ما هي
+    }
+  }
+
+  /// بروفايل الطرف التاني في محادثة فردية: الاسم و@اليوزر وآخر ظهور.
+  Future<void> _openContactProfile() async {
+    final uid = _otherUid;
+    if (uid == null) return;
+    // بنجيب آخر ظهور لحظة الفتح بدل ما نعرض قيمة ممكن يكون بقالها 30 ثانية.
+    await _refreshPresence();
+    if (!mounted) return;
+    final member = widget.chat.memberById(uid);
+    final name = widget.chat.nameOf(uid);
+    final presence = _otherPresence;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Tokens.surface2,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(Tokens.s20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CircleAvatar(
+                radius: 34,
+                backgroundColor: Tokens.surface3,
+                child: Text(
+                  name.isEmpty ? '?' : name.substring(0, 1),
+                  style: Tokens.displayName.copyWith(color: Tokens.accentCyan),
+                ),
+              ),
+              const SizedBox(height: Tokens.s12),
+              Text(name, style: Tokens.displayName),
+              if (member != null && member.username.isNotEmpty) ...<Widget>[
+                const SizedBox(height: Tokens.s4),
+                Text('@${member.username}', style: Tokens.caption),
+              ],
+              if (presence.known) ...<Widget>[
+                const SizedBox(height: Tokens.s8),
+                Text(
+                  presence.label,
+                  style: Tokens.caption.copyWith(
+                    color: presence.online
+                        ? Tokens.accentCyan
+                        : Tokens.textMutedReadable,
+                  ),
+                ),
+              ],
+              const SizedBox(height: Tokens.s16),
+              TextButton(
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('تمام'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// نص الرسالة، ومعاه "اقرأ المزيد" لو طويلة.
@@ -3244,22 +3364,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             : null),
         title: selecting
             ? Text('${_selection.length} محدد')
-            : Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            ),
-            if (widget.chat.isGroup)
-              Text(
-                '${widget.chat.members.length} أعضاء',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
+            : GestureDetector(
+                // في الفردي: دوس على الاسم يفتح بروفايل الطرف التاني.
+                onTap: widget.chat.isGroup ? null : _openContactProfile,
+                behavior: HitTestBehavior.opaque,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (widget.chat.isGroup)
+                      Text(
+                        '${widget.chat.members.length} أعضاء',
+                        style: const TextStyle(fontSize: 12, color: Colors.white70),
+                      )
+                    else if (_otherPresence.known)
+                      Text(
+                        _otherPresence.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _otherPresence.online
+                              ? Tokens.accentCyan
+                              : Colors.white70,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-          ],
-        ),
         actions: [
           if (selecting) ...<Widget>[
             IconButton(
