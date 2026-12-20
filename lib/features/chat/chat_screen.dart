@@ -18,6 +18,7 @@ import '../../data/media_service.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
+import '../../data/perf_log.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
@@ -304,6 +305,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _boot() async {
+    final bootStarted = DateTime.now();
     unawaited(_refreshReadCeiling());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
@@ -321,6 +323,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
     _listen();
     unawaited(_loadReactions());
+    unawaited(PerfLog.record(
+      'chat_open',
+      DateTime.now().difference(bootStarted).inMilliseconds,
+    ));
   }
 
   void _listen() {
@@ -1099,6 +1105,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (sent != null) _bySeq[sent.seq] = sent;
       });
       if (sent != null) {
+        unawaited(PerfLog.record(
+          'send_ack',
+          DateTime.now().difference(optimistic.createdAt).inMilliseconds,
+        ));
         unawaited(_refreshReadCeiling());
         unawaited(_loadReactions());
       }

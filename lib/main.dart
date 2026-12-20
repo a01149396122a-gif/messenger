@@ -6,13 +6,22 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'data/notification_service.dart';
+import 'data/perf_log.dart';
 import 'data/push_service.dart';
 import 'firebase_options.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
+  final coldStart = DateTime.now();
   WidgetsFlutterBinding.ensureInitialized();
+  // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    PerfLog.record(
+      'cold_start',
+      DateTime.now().difference(coldStart).inMilliseconds,
+    );
+  });
 
   if (!SupabaseConfig.isConfigured) {
     runApp(const SetupNeededApp());

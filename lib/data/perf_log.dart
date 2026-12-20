@@ -1,0 +1,73 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// قياسات بسيطة للسرعة: إقلاع بارد، فتح شات، ومن الإرسال لحد التأكيد.
+///
+/// ليه؟ عشان نقدر نقول "النسخة دي أسرع" برقم مش بإحساس. القياسات
+/// بتتخزن آخر 100 قياس على الجهاز، وبتطلع في وضع التطوير بس — مفيش أي
+/// حاجة بتترفع للسيرفر.
+class PerfLog {
+  PerfLog._();
+
+  static const int _max = 100;
+  static const String _key = 'perf_v1';
+
+  /// بيسجل قياس واحد بالمللي ثانية.
+  static Future<void> record(String name, int ms) async {
+    if (kDebugMode) debugPrint('[perf] $name: ${ms}ms');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      final list = <Map<String, dynamic>>[];
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map) list.add(Map<String, dynamic>.from(item));
+          }
+        }
+      }
+      list.add(<String, dynamic>{
+        'name': name,
+        'ms': ms,
+        'at': DateTime.now().toIso8601String(),
+      });
+      final trimmed = list.length > _max ? list.sublist(list.length - _max) : list;
+      await prefs.setString(_key, jsonEncode(trimmed));
+    } catch (_) {
+      // القياس مش حرج
+    }
+  }
+
+  /// كل القياسات المخزنة (الأحدث الأول).
+  static Future<List<Map<String, dynamic>>> all() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      if (raw == null || raw.isEmpty) return <Map<String, dynamic>>[];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <Map<String, dynamic>>[];
+      final list = <Map<String, dynamic>>[];
+      for (final item in decoded) {
+        if (item is Map) list.add(Map<String, dynamic>.from(item));
+      }
+      return list.reversed.toList();
+    } catch (_) {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
+  /// متوسط زمن نوع معين (null لو مفيش قياسات).
+  static Future<int?> average(String name) async {
+    final items = await all();
+    final values = <int>[
+      for (final item in items)
+        if (item['name'] == name && item['ms'] is num) (item['ms'] as num).toInt(),
+    ];
+    if (values.isEmpty) return null;
+    final total = values.reduce((a, b) => a + b);
+    return (total / values.length).round();
+  }
+}
