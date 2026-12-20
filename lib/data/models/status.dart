@@ -27,7 +27,7 @@ class StatusItem {
   final String id;
   final String userId;
 
-  /// `text` أو `image`.
+  /// `text` أو `image` أو `video`.
   final String kind;
 
   final String? text;
@@ -47,6 +47,7 @@ class StatusItem {
 
   bool get isText => kind == 'text';
   bool get isImage => kind == 'image';
+  bool get isVideo => kind == 'video';
 
   /// النص المعروض: نص الحالة، أو تعليق الصورة.
   String get displayText {

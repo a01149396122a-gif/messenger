@@ -1,5 +1,5 @@
 import 'models/status.dart';
-import 'media_service.dart';
+import 'status_media.dart';
 
 /// بيانات الشريط كاملة: الحالات الظاهرة، أصحابها، واللي أنا شفته.
 ///
@@ -38,10 +38,13 @@ abstract class StatusRepository {
     required int backgroundColor,
   });
 
-  /// نشر صورة (بترفع الأول على نفس مسار الميديا) مع تعليق اختياري.
-  Future<StatusItem> publishImage({
-    required PickedMedia media,
+  /// نشر صورة أو فيديو (بيرفع الأول على B2) مع تعليق اختياري.
+  Future<StatusItem> publishMedia({
+    required StatusMediaBytes media,
     String? caption,
+
+    /// مدة الفيديو بالملي ثانية لو عرفناها وقت النشر. null مسموح.
+    int? durationMs,
   });
 
   /// تسجيل مشاهدة — مرة واحدة لكل حالة (المفتاح الأساسي بيمنع التكرار).
@@ -68,6 +71,9 @@ abstract class StatusRepository {
 
   /// حفظ الحالة على الجهاز. بيرجع رسالة تتعرض للمستخدم.
   Future<String> saveStatus(StatusItem item);
+
+  /// المكتومين عندي.
+  Future<Set<String>> mutedAuthorIds();
 
   /// هل حالات صاحبها مكتومة عندي؟
   Future<bool> isAuthorMuted(String authorId);

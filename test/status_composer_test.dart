@@ -1,8 +1,9 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/data/media_service.dart';
+import 'package:messenger/data/status_media.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -12,7 +13,7 @@ void main() {
   Future<void> pumpComposer(
     WidgetTester tester,
     FakeStatusRepository repository, {
-    Future<PickedMedia?> Function()? pickImage,
+    Future<StatusMediaBytes?> Function({bool video})? pickMedia,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -23,7 +24,7 @@ void main() {
         ),
         home: StatusComposerScreen(
           repository: repository,
-          pickImage: pickImage,
+          pickMedia: pickMedia,
         ),
       ),
     );
@@ -74,23 +75,23 @@ void main() {
 
   testWidgets('صورة مع تعليق بتتنشر من غير نص', (tester) async {
     final repository = FakeStatusRepository();
-    final file = File('${Directory.systemTemp.path}/status_test.png')
-      ..writeAsBytesSync(<int>[0, 1, 2, 3]);
-    final media = PickedMedia(
-      file: file,
+    final media = StatusMediaBytes(
+      // PNG 1×1 حقيقي — الصورة المعاينة بتتفك ترميز فعلًا في الاختبار.
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      ),
       name: 'صورة.png',
       mime: 'image/png',
-      size: 4,
-      isImage: true,
     );
 
-    await pumpComposer(tester, repository, pickImage: () async => media);
+    await pumpComposer(tester, repository,
+        pickMedia: ({bool video = false}) async => media);
     await tester.tap(find.byTooltip('إضافة صورة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
     // وضع الصورة: أزرار الاستبدال/الإزالة وحقل التعليق.
-    expect(find.byTooltip('استبدال الصورة'), findsOneWidget);
+    expect(find.byTooltip('استبدال الملف'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'تعليق الصورة');
     await tester.pump();
@@ -104,7 +105,8 @@ void main() {
   });
 
   testWidgets('فشل النشر بيظهر رسالة والزرار يشتغل تاني', (tester) async {
-    final repository = FakeStatusRepository()..publishError = StateError('boom');
+    final repository = FakeStatusRepository()
+      ..publishError = StateError('boom');
     await pumpComposer(tester, repository);
 
     await tester.enterText(find.byType(TextField), 'حالة');
@@ -114,5 +116,84 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('النشر فشل، جرّب تاني'), findsOneWidget);
+  });
+
+  testWidgets('فيديو بيتنشر بنوع video', (tester) async {
+    final repository = FakeStatusRepository();
+    final media = StatusMediaBytes(
+      bytes: Uint8List.fromList(<int>[0, 1, 2, 3]),
+      name: 'مقطع.webm',
+      mime: 'video/webm',
+      isVideo: true,
+    );
+
+    await pumpComposer(
+      tester,
+      repository,
+      pickMedia: ({bool video = false}) async => media,
+    );
+    await tester.tap(find.byTooltip('إضافة فيديو'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.textContaining('فيديو جاهز'), findsOneWidget);
+
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedImages, hasLength(1));
+    expect(repository.publishedImages.single['name'], 'مقطع.webm');
+    expect(repository.publishedImages.single['mime'], 'video/webm');
+    expect(repository.publishedImages.single['kind'], 'video');
+  });
+
+  testWidgets('عرض 320: الثمانية ألوان كلهم جوه الشاشة من غير قص',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final repository = FakeStatusRepository();
+    await pumpComposer(tester, repository);
+
+    expect(tester.takeException(), isNull);
+    for (var i = 0; i < 8; i++) {
+      final rect =
+          tester.getRect(find.byKey(ValueKey<String>('status-color-$i')));
+      expect(rect.left, greaterThanOrEqualTo(0), reason: 'لون $i خارج الشاشة');
+      expect(rect.right, lessThanOrEqualTo(320), reason: 'لون $i متقصوص');
+    }
+    expect(find.byTooltip('إضافة صورة'), findsOneWidget);
+    expect(find.byTooltip('إضافة فيديو'), findsOneWidget);
+    final publish = tester.getRect(find.text('نشر'));
+    expect(publish.left, greaterThanOrEqualTo(0));
+    expect(publish.right, lessThanOrEqualTo(320));
+  });
+
+  testWidgets('عرض 320: وضع الصورة والتعليق جوه الشاشة', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final repository = FakeStatusRepository();
+    final media = StatusMediaBytes(
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      ),
+      name: 'صورة.png',
+      mime: 'image/png',
+    );
+    await pumpComposer(tester, repository,
+        pickMedia: ({bool video = false}) async => media);
+    await tester.tap(find.byTooltip('إضافة صورة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(tester.takeException(), isNull);
+    final field = tester.getRect(find.byType(TextField));
+    expect(field.left, greaterThanOrEqualTo(0));
+    expect(field.right, lessThanOrEqualTo(320));
+    expect(field.width, greaterThan(80));
+    expect(find.byTooltip('استبدال الملف'), findsOneWidget);
+    expect(find.byTooltip('شيل الصورة'), findsOneWidget);
   });
 }

@@ -1,10 +1,11 @@
-import 'package:messenger/data/media_service.dart';
 import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_media.dart';
 import 'package:messenger/data/status_repository.dart';
 
 /// بديل الشبكة في الاختبارات: نفس العقد، بدون Supabase.
 class FakeStatusRepository implements StatusRepository {
-  FakeStatusRepository({StatusFeed? feed}) : _feed = feed ?? const StatusFeed.empty();
+  FakeStatusRepository({StatusFeed? feed})
+      : _feed = feed ?? const StatusFeed.empty();
 
   StatusFeed _feed;
 
@@ -13,11 +14,13 @@ class FakeStatusRepository implements StatusRepository {
   final List<Map<String, Object?>> publishedText = <Map<String, Object?>>[];
   final List<Map<String, Object?>> publishedImages = <Map<String, Object?>>[];
   int cleanupCalls = 0;
+  Object? deleteError;
   Object? loadError;
   Object? publishError;
 
   /// مشاهدي كل حالة: status id → قائمة المشاهدين.
-  Map<String, List<StatusViewer>> viewersByStatus = <String, List<StatusViewer>>{};
+  Map<String, List<StatusViewer>> viewersByStatus =
+      <String, List<StatusViewer>>{};
 
   /// عدد مرات تحميل الشريط — الاختبارات بتتأكد بيه إن الشريط بيعيد القراءة.
   int loadCalls = 0;
@@ -56,20 +59,25 @@ class FakeStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<StatusItem> publishImage({
-    required PickedMedia media,
+  Future<StatusItem> publishMedia({
+    required StatusMediaBytes media,
     String? caption,
+    int? durationMs,
   }) async {
     final error = publishError;
     if (error != null) throw error;
     publishedImages.add(<String, Object?>{
       'name': media.name,
       'caption': caption,
+      'mime': media.mime,
+      'isVideo': media.isVideo,
+      'kind': media.isVideo ? 'video' : 'image',
+      'durationMs': durationMs,
     });
     return StatusItem(
       id: 'img-${publishedImages.length}',
       userId: 'me',
-      kind: 'image',
+      kind: media.isVideo ? 'video' : 'image',
       mediaPath: 'status/me/${media.name}',
       caption: caption,
       createdAt: DateTime.now(),
@@ -88,6 +96,8 @@ class FakeStatusRepository implements StatusRepository {
 
   @override
   Future<void> deleteStatus(StatusItem item) async {
+    final error = deleteError;
+    if (error != null) throw error;
     deleted.add(item.id);
   }
 
@@ -123,6 +133,9 @@ class FakeStatusRepository implements StatusRepository {
 
   @override
   Future<String> saveStatus(StatusItem item) async => 'تم الحفظ في /tmp/status';
+
+  @override
+  Future<Set<String>> mutedAuthorIds() async => Set<String>.from(mutedAuthors);
 
   @override
   Future<bool> isAuthorMuted(String authorId) async =>

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'status_tokens.dart';
-import '../../theme/app_theme.dart';
 
 /// أسباب الإبلاغ المتاحة.
 const List<String> statusReportReasons = <String>[
@@ -24,7 +23,7 @@ Future<bool?> showStatusReportSheet(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: context.colors.scrim,
+    barrierColor: const Color(0x73000000),
     builder: (context) => _ReportSheet(onReport: onReport),
   );
 }
@@ -87,7 +86,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                   Text(
                     'إبلاغ عن الحالة',
                     style: TextStyle(
-                      fontSize: context.typography.listTitle.fontSize,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: t.textPrimary,
                     ),
@@ -112,7 +111,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                   activeColor: t.brandPrimary,
                   title: Text(
                     statusReportReasons[i],
-                    style: context.typography.button.copyWith(color: t.textPrimary),
+                    style: TextStyle(fontSize: 14, color: t.textPrimary),
                   ),
                 ),
               ),
@@ -122,7 +121,7 @@ class _ReportSheetState extends State<_ReportSheet> {
               activeColor: t.brandPrimary,
               title: Text(
                 'كتم حالات هذا الشخص أيضاً',
-                style: context.typography.button.copyWith(color: t.textPrimary),
+                style: TextStyle(fontSize: 14, color: t.textPrimary),
               ),
             ),
             Padding(

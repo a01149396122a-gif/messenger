@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_media.dart';
+import 'package:messenger/data/supabase_status_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:messenger/features/status/status_tokens.dart';
 
 import 'fake_status_repository.dart';
@@ -10,7 +13,10 @@ void main() {
   group('buildStatusGroups', () {
     test('بيشيل المنتهي ويسيب الشغال', () {
       final items = <StatusItem>[
-        fakeTextStatus(id: 'a1', userId: 'a', createdAt: now.subtract(const Duration(hours: 1))),
+        fakeTextStatus(
+            id: 'a1',
+            userId: 'a',
+            createdAt: now.subtract(const Duration(hours: 1))),
         // انتهت من ساعة
         fakeTextStatus(
           id: 'a2',
@@ -52,11 +58,20 @@ void main() {
       final built = buildStatusGroups(
         items: <StatusItem>[
           // مقروء، أحدث
-          fakeTextStatus(id: 'x1', userId: 'x', createdAt: now.subtract(const Duration(minutes: 5))),
+          fakeTextStatus(
+              id: 'x1',
+              userId: 'x',
+              createdAt: now.subtract(const Duration(minutes: 5))),
           // غير مقروء، أقدم
-          fakeTextStatus(id: 'y1', userId: 'y', createdAt: now.subtract(const Duration(hours: 3))),
+          fakeTextStatus(
+              id: 'y1',
+              userId: 'y',
+              createdAt: now.subtract(const Duration(hours: 3))),
           // غير مقروء، أحدث من y
-          fakeTextStatus(id: 'z1', userId: 'z', createdAt: now.subtract(const Duration(hours: 2))),
+          fakeTextStatus(
+              id: 'z1',
+              userId: 'z',
+              createdAt: now.subtract(const Duration(hours: 2))),
         ],
         authors: {
           'x': fakeAuthor('x', 'س'),
@@ -79,8 +94,14 @@ void main() {
     test('حالات الشخص الواحد بترتيب زمني من الأقدم للأحدث', () {
       final built = buildStatusGroups(
         items: <StatusItem>[
-          fakeTextStatus(id: 'b2', userId: 'b', createdAt: now.subtract(const Duration(minutes: 10))),
-          fakeTextStatus(id: 'b1', userId: 'b', createdAt: now.subtract(const Duration(minutes: 40))),
+          fakeTextStatus(
+              id: 'b2',
+              userId: 'b',
+              createdAt: now.subtract(const Duration(minutes: 10))),
+          fakeTextStatus(
+              id: 'b1',
+              userId: 'b',
+              createdAt: now.subtract(const Duration(minutes: 40))),
         ],
         authors: {'b': fakeAuthor('b', 'ب')},
         mySeenIds: <String>{'b1'},
@@ -97,9 +118,18 @@ void main() {
     test('مشاهدة حالة واحدة بتخلي الباقي غير مقروء', () {
       final built = buildStatusGroups(
         items: <StatusItem>[
-          fakeTextStatus(id: 'b1', userId: 'b', createdAt: now.subtract(const Duration(minutes: 30))),
-          fakeTextStatus(id: 'b2', userId: 'b', createdAt: now.subtract(const Duration(minutes: 20))),
-          fakeTextStatus(id: 'b3', userId: 'b', createdAt: now.subtract(const Duration(minutes: 10))),
+          fakeTextStatus(
+              id: 'b1',
+              userId: 'b',
+              createdAt: now.subtract(const Duration(minutes: 30))),
+          fakeTextStatus(
+              id: 'b2',
+              userId: 'b',
+              createdAt: now.subtract(const Duration(minutes: 20))),
+          fakeTextStatus(
+              id: 'b3',
+              userId: 'b',
+              createdAt: now.subtract(const Duration(minutes: 10))),
         ],
         authors: {'b': fakeAuthor('b', 'ب')},
         mySeenIds: <String>{'b1'},
@@ -113,7 +143,9 @@ void main() {
 
     test('صاحب مش موجود في البروفايل بيتعرض باسم افتراضي مش بيتكسر', () {
       final built = buildStatusGroups(
-        items: <StatusItem>[fakeTextStatus(id: 'q1', userId: 'q', createdAt: now)],
+        items: <StatusItem>[
+          fakeTextStatus(id: 'q1', userId: 'q', createdAt: now)
+        ],
         authors: const <String, StatusAuthor>{},
         mySeenIds: <String>{},
         meId: 'me',
@@ -164,7 +196,14 @@ void main() {
       expect(statusAvatarPalette, contains(statusAvatarColorValue('')));
       // أسماء مختلفة بتدي ألوان مختلفة على الأقل في الغالب مش كلها لون واحد.
       final colors = <int>{
-        for (final name in <String>['باسم', 'كريم', 'مصطفى', 'سارة', 'نور', 'أحمد'])
+        for (final name in <String>[
+          'باسم',
+          'كريم',
+          'مصطفى',
+          'سارة',
+          'نور',
+          'أحمد'
+        ])
           statusAvatarColorValue(name),
       };
       expect(colors.length, greaterThan(2));
@@ -182,9 +221,75 @@ void main() {
     });
 
     test('عمر الحالة بالعربي', () {
-      expect(statusAgeLabel(now.subtract(const Duration(seconds: 20)), now), 'الآن');
-      expect(statusAgeLabel(now.subtract(const Duration(minutes: 12)), now), 'قبل 12 د');
-      expect(statusAgeLabel(now.subtract(const Duration(hours: 3)), now), 'قبل 3 س');
+      expect(statusAgeLabel(now.subtract(const Duration(seconds: 20)), now),
+          'الآن');
+      expect(statusAgeLabel(now.subtract(const Duration(minutes: 12)), now),
+          'قبل 12 د');
+      expect(statusAgeLabel(now.subtract(const Duration(hours: 3)), now),
+          'قبل 3 س');
+    });
+  });
+
+  group('statusViewersLabel', () {
+    test('مفرد وتثنية وجمع على الصح', () {
+      expect(statusViewersLabel(1), 'مشاهد واحد');
+      expect(statusViewersLabel(2), 'مشاهدان');
+      expect(statusViewersLabel(3), '3 مشاهدين');
+      expect(statusViewersLabel(10), '10 مشاهدين');
+      expect(statusViewersLabel(11), '11 مشاهد');
+      expect(statusViewersLabel(240), '240 مشاهد');
+      expect(statusViewersLabel(0), 'لا مشاهدات بعد');
+      expect(statusViewersLabel(null), 'المشاهدون');
+    });
+  });
+
+  group('isUndefinedColumnError', () {
+    test('42703 و PGRST204 بس', () {
+      expect(
+        isUndefinedColumnError(
+          const PostgrestException(
+              message: 'column media_type does not exist', code: '42703'),
+        ),
+        isTrue,
+      );
+      expect(
+        isUndefinedColumnError(
+          const PostgrestException(message: 'schema cache', code: 'PGRST204'),
+        ),
+        isTrue,
+      );
+      expect(
+        isUndefinedColumnError(
+          const PostgrestException(message: 'permission denied', code: '42501'),
+        ),
+        isFalse,
+      );
+      expect(isUndefinedColumnError(StateError('boom')), isFalse);
+    });
+  });
+
+  group('mediaMimeFor', () {
+    test('الامتداد بيكسب لو مفيش نوع معلن', () {
+      expect(mediaMimeFor(name: 'clip.webm', video: true), 'video/webm');
+      expect(mediaMimeFor(name: 'clip.MP4', video: true), 'video/mp4');
+      expect(mediaMimeFor(name: 'clip.mov', video: true), 'video/quicktime');
+      expect(mediaMimeFor(name: 'photo.PNG', video: false), 'image/png');
+    });
+
+    test('النوع اللي جاي من المتصفح بيكسب على الامتداد', () {
+      expect(
+        mediaMimeFor(name: 'clip.webm', declared: 'video/webm', video: true),
+        'video/webm',
+      );
+      expect(
+        mediaMimeFor(name: 'x.bin', declared: 'IMAGE/WEBP', video: false),
+        'image/webp',
+      );
+    });
+
+    test('امتداد مجهول بيرجع النوع الافتراضي', () {
+      expect(mediaMimeFor(name: 'blob', video: true), 'video/mp4');
+      expect(mediaMimeFor(name: 'blob', video: false), 'image/jpeg');
     });
   });
 }

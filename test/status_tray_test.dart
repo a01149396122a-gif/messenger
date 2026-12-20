@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/status.dart';
-import 'package:messenger/data/status_mute_store.dart';
 import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/features/status/status_ring.dart';
 import 'package:messenger/features/status/status_tray.dart';
@@ -43,7 +42,6 @@ void main() {
             repository: repository,
             me: me,
             now: () => now,
-            muteStore: StatusMuteStore(initial: <String>{}),
           ),
         ),
       ),
@@ -61,7 +59,8 @@ void main() {
     expect(find.text('باسم'), findsOneWidget);
     expect(find.text('كريم'), findsOneWidget);
     expect(repository.loadCalls, greaterThanOrEqualTo(1));
-    expect(repository.cleanupCalls, greaterThanOrEqualTo(1));
+    // التنظيف على السيرفر (pg_cron) — العميل مابينضفش.
+    expect(repository.cleanupCalls, 0);
   });
 
   testWidgets('الحلقة مليانة للي عنده غير مقروء، ورفيعة للمتشاف', (tester) async {

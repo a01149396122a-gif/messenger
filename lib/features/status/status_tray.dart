@@ -4,14 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/app_user.dart';
 import '../../data/models/status.dart';
-import '../../data/status_mute_store.dart';
 import '../../data/status_repository.dart';
 import 'status_composer_screen.dart';
 import 'status_image.dart';
 import 'status_ring.dart';
 import 'status_tokens.dart';
 import 'status_viewer_screen.dart';
-import '../../theme/app_theme.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -25,7 +23,6 @@ class StatusTray extends StatefulWidget {
     required this.me,
     this.refreshTick = 0,
     this.now,
-    this.muteStore,
     this.avatarImages,
   });
 
@@ -33,9 +30,6 @@ class StatusTray extends StatefulWidget {
   final AppUser me;
   final int refreshTick;
   final DateTime Function()? now;
-
-  /// للاختبارات: مخزن كتم في الذاكرة.
-  final StatusMuteStore? muteStore;
 
   /// للقطات والاختبارات: صور أفاتار جاهزة بالـid، بدل تحميلها من الشبكة.
   final Map<String, ImageProvider>? avatarImages;
@@ -49,20 +43,15 @@ class StatusTrayState extends State<StatusTray> {
   Set<String> _muted = <String>{};
   bool _loading = true;
   String? _error;
-  Timer? _cleanupTimer;
-
-  late final StatusMuteStore _muteStore = widget.muteStore ?? StatusMuteStore();
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    // التنظيف مسؤولية السيرفر (pg_cron كل ساعة) — العميل بيعرض الشغال بس
+    // وبيفلتر المنتهي بنفسه لو السيرفر اتأخر لحظة.
     unawaited(_load());
-    unawaited(_cleanup());
-    _cleanupTimer = Timer.periodic(const Duration(hours: 1), (_) {
-      unawaited(_cleanup());
-    });
   }
 
   @override
@@ -73,18 +62,6 @@ class StatusTrayState extends State<StatusTray> {
     }
   }
 
-  @override
-  void dispose() {
-    _cleanupTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _cleanup() async {
-    try {
-      await widget.repository.cleanupExpired();
-    } catch (_) {}
-  }
-
   Future<void> _load({bool silent = false}) async {
     if (!silent && mounted) setState(() => _loading = true);
     try {
@@ -93,7 +70,9 @@ class StatusTrayState extends State<StatusTray> {
       // بيتعرض عادي من غير انتظار.
       var muted = <String>{};
       try {
-        muted = await _muteStore.load().timeout(const Duration(milliseconds: 500)); // design-lint: ok (timeout تخزين)
+        muted = await widget.repository
+            .mutedAuthorIds()
+            .timeout(const Duration(milliseconds: 1500));
       } catch (_) {}
       if (!mounted) return;
       setState(() {
@@ -168,13 +147,19 @@ class StatusTrayState extends State<StatusTray> {
   }
 
   Future<void> _toggleMute(StatusGroup group) async {
-    final muted = await _muteStore.toggle(group.author.id);
+    final nowMuted = !_muted.contains(group.author.id);
+    await widget.repository.setAuthorMuted(group.author.id, nowMuted);
     if (!mounted) return;
-    setState(() => _muted = muted);
-    final nowMuted = muted.contains(group.author.id);
+    setState(() {
+      if (nowMuted) {
+        _muted = <String>{..._muted, group.author.id};
+      } else {
+        _muted = <String>{..._muted}..remove(group.author.id);
+      }
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 4), // design-lint: ok (مدة عرض حلقة الحالة)
+        duration: const Duration(seconds: 4),
         content: Text(
           nowMuted
               ? 'تم كتم حالات ${group.author.displayName}'
@@ -415,7 +400,7 @@ class _MineTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: context.typography.caption.fontSize,
+              fontSize: 12,
               height: 1.33,
               fontWeight: active ? FontWeight.w600 : FontWeight.w400,
               color: active ? t.textPrimary : t.textSecondary,
@@ -504,10 +489,10 @@ class _ThumbText extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: context.typography.overline.fontSize,
+            style: const TextStyle(
+              fontSize: 9,
               height: 1.2,
-              color: context.colors.onMedia,
+              color: Colors.white,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -612,7 +597,7 @@ class _PersonTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: context.typography.caption.fontSize,
+              fontSize: 12,
               height: 1.33,
               fontWeight:
                   style == StatusRingStyle.unseen ? FontWeight.w600 : FontWeight.w400,

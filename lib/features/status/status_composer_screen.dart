@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../../design/app_design.dart';
-
-import '../../data/media_service.dart';
+import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
 import 'status_tokens.dart';
-import '../../theme/app_theme.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -14,14 +13,14 @@ class StatusComposerScreen extends StatefulWidget {
   const StatusComposerScreen({
     super.key,
     required this.repository,
-    this.pickImage,
+    this.pickMedia,
     this.maxTextLength = 700,
   });
 
   final StatusRepository repository;
 
-  /// للاختبارات: بديل عن معرض الصور الحقيقي.
-  final Future<PickedMedia?> Function()? pickImage;
+  /// للاختبارات: بديل عن معرض الصور/الفيديو الحقيقي.
+  final Future<StatusMediaBytes?> Function({bool video})? pickMedia;
 
   final int maxTextLength;
 
@@ -34,12 +33,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   final TextEditingController _caption = TextEditingController();
 
   int _colorIndex = 0;
-  PickedMedia? _picked;
+  StatusMediaBytes? _picked;
   bool _publishing = false;
   bool _previewing = false;
   String? _error;
 
   bool get _isImage => _picked != null;
+  bool get _isVideo => _picked?.isVideo ?? false;
 
   @override
   void dispose() {
@@ -54,24 +54,68 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     return _text.text.trim().isNotEmpty;
   }
 
-  Future<void> _pick() async {
-    final picker = widget.pickImage ?? MediaService.instance.pickImage;
+  /// إغلاق الإدخال قبل الخروج من الشاشة.
+  ///
+  /// على الويب محرك فلاتر بيسيب عنصر input مخفي في الـDOM بيحمل آخر قيمة،
+  /// وبيفضل يتقرا كـtextbox في شجرة الوصول حتى بعد ما الشاشة تقفل. الـunfocus
+  /// لوحده مش كفاية — لازم نصّرح للمحرك إن الإدخال خلص.
+  void _releaseTextInput() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _text.clear();
+    _caption.clear();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  }
+
+  /// اختيار صورة أو فيديو.
+  ///
+  /// البايتات بتتقرأ من `XFile` — شغالة على الويب والموبايل بنفس الكود،
+  /// من غير `dart:io` (اللي بيرمي على الويب).
+  Future<StatusMediaBytes?> _defaultPicker({bool video = false}) async {
+    final picker = ImagePicker();
+    final file = video
+        ? await picker.pickVideo(source: ImageSource.gallery)
+        : await picker.pickImage(
+            source: ImageSource.gallery,
+            maxWidth: 1280,
+            maxHeight: 1280,
+            imageQuality: 80,
+          );
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
+    final mime = mediaMimeFor(
+      name: file.name,
+      declared: file.mimeType,
+      video: video,
+    );
+    return StatusMediaBytes(
+      bytes: bytes,
+      name: file.name,
+      mime: mime,
+      isVideo: video,
+    );
+  }
+
+  /// الحد الموحّد للميديا في التطبيق: ٥٠ ميجا (قرار صاحب المشروع).
+  static const int maxMediaBytes = 50 * 1024 * 1024;
+
+  Future<void> _pick({bool video = false}) async {
+    final picker = widget.pickMedia ?? _defaultPicker;
     try {
-      final media = await picker();
+      final media = await picker(video: video);
       if (media == null || !mounted) return;
+      if (media.size > maxMediaBytes) {
+        setState(() {
+          _error = video ? 'الفيديو أكبر من 50 ميجا' : 'الصورة أكبر من 50 ميجا';
+        });
+        return;
+      }
       setState(() {
         _picked = media;
         _error = null;
       });
-    } on UnsupportedMediaType catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'نوع الملف مش مدعوم: ${e.name}');
-    } on MediaTooLarge {
-      if (!mounted) return;
-      setState(() => _error = 'الصورة أكبر من الحد المسموح');
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'مش قادر أفتح الصورة، جرّب تاني');
+      setState(() => _error = 'مش قادر أفتح الملف، جرّب تاني');
     }
   }
 
@@ -85,7 +129,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     });
     try {
       if (_isImage) {
-        await widget.repository.publishImage(
+        await widget.repository.publishMedia(
           media: _picked!,
           caption: _caption.text,
         );
@@ -96,6 +140,9 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         );
       }
       if (!mounted) return;
+      // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
+      // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
+      _releaseTextInput();
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
@@ -110,15 +157,32 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
     final background = Color(statusBackgroundColors[_colorIndex]);
+    // شاشة مش في المقدمة = مفيش داعي تقرا منها أي حاجة. من غير ده حقل نص
+    // الحالة بيفضل في شجرة الوصول ويقراه قارئ الشاشة وهو مش ظاهر.
+    final route = ModalRoute.of(context);
 
+    return ExcludeSemantics(
+      excluding: route != null && !route.isCurrent,
+      child: _buildScaffold(context, t, background),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context,
+    StatusTokens t,
+    Color background,
+  ) {
     return Scaffold(
-      backgroundColor: context.colors.mediaCanvas,
+      backgroundColor: const Color(0xFF111815),
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: Column(
           children: <Widget>[
             _Header(
-              onClose: () => Navigator.of(context).maybePop(),
+              onClose: () {
+                _releaseTextInput();
+                Navigator.of(context).maybePop();
+              },
               onPreview: () => setState(() => _previewing = !_previewing),
               onPublish: _canPublish ? _publish : null,
               publishing: _publishing,
@@ -126,23 +190,24 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               tokens: t,
             ),
             Expanded(
-              child: _isImage
-                  ? _buildImageMode(t)
-                  : _buildTextMode(t, background),
+              child:
+                  _isImage ? _buildImageMode(t) : _buildTextMode(t, background),
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
                   _error!,
-                  style: context.typography.caption.copyWith(color: t.dangerAccent),
+                  style: TextStyle(fontSize: 12, color: t.dangerAccent),
                 ),
               ),
             if (!_previewing && !_isImage)
               _BottomBar(
                 selected: _colorIndex,
                 onSelect: (index) => setState(() => _colorIndex = index),
-                onPickImage: _pick,
+                onPickImage: () => _pick(),
+                onPickVideo: () => _pick(video: true),
                 tokens: t,
               ),
           ],
@@ -158,10 +223,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       children: <Widget>[
         Positioned.fill(
           child: DecoratedBox(
-            decoration: BoxDecoration(gradient: statusBackgroundGradient(background)),
+            decoration:
+                BoxDecoration(gradient: statusBackgroundGradient(background)),
             child: Center(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
                 child: TextField(
                   controller: _text,
                   autofocus: true,
@@ -170,8 +237,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.rtl,
                   textCapitalization: TextCapitalization.sentences,
-                  cursorColor: context.colors.onMedia,
-                  style: style.copyWith(color: context.colors.onMedia),
+                  cursorColor: Colors.white,
+                  style: style.copyWith(color: Colors.white),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -184,7 +251,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     contentPadding: EdgeInsets.zero,
                     counterText: '',
                     hintText: 'اكتب حالتك هنا...',
-                    hintStyle: style.copyWith(color: context.colors.onMediaDim),
+                    hintStyle: style.copyWith(color: const Color(0xB3FFFFFF)),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -212,9 +279,37 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           child: ColoredBox(
             color: t.viewerCanvas,
             child: Center(
-              child: InteractiveViewer(
-                child: Image(image: FileImage(media!.file), fit: BoxFit.contain),
-              ),
+              child: media!.isVideo
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.videocam_outlined,
+                          size: 56,
+                          color: Colors.white70,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    )
+                  : InteractiveViewer(
+                      child: Image.memory(
+                        media.bytes,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stack) => const Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.white54,
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ),
         ),
@@ -223,14 +318,14 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           child: Row(
             children: <Widget>[
               IconButton(
-                tooltip: 'استبدال الصورة',
-                onPressed: _pick,
-                icon: Icon(Icons.sync_rounded, color: context.colors.onMedia),
+                tooltip: 'استبدال الملف',
+                onPressed: () => _pick(video: _isVideo),
+                icon: const Icon(Icons.sync_rounded, color: Colors.white),
               ),
               IconButton(
                 tooltip: 'شيل الصورة',
                 onPressed: _removeImage,
-                icon: Icon(Icons.close_rounded, color: context.colors.onMedia),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
               ),
               Expanded(
                 child: TextField(
@@ -238,14 +333,14 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   maxLength: 140,
                   minLines: 1,
                   maxLines: 3,
-                  style: context.typography.button.copyWith(color: context.colors.onMedia),
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
                     counterText: '',
                     isDense: true,
                     hintText: 'تعليق (اختياري)',
-                    hintStyle: TextStyle(color: context.colors.onMediaDim),
+                    hintStyle: const TextStyle(color: Color(0xB3FFFFFF)),
                     filled: true,
-                    fillColor: context.colors.onMediaSoft,
+                    fillColor: const Color(0x33FFFFFF),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
                       borderSide: BorderSide.none,
@@ -309,36 +404,39 @@ class _Header extends StatelessWidget {
             IconButton(
               tooltip: 'إغلاق',
               onPressed: onClose,
-              icon: Icon(Icons.close_rounded, color: context.colors.onMedia),
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
             ),
             const SizedBox(width: 4),
-            Text(
-              'حالة جديدة',
-              style: TextStyle(
-                color: context.colors.onMedia,
-                fontSize: context.typography.listTitle.fontSize,
-                fontWeight: FontWeight.w700,
+            const Expanded(
+              child: Text(
+                'حالة جديدة',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const Spacer(),
             IconButton(
               tooltip: 'معاينة',
               onPressed: onPreview,
               icon: Icon(
                 previewing ? Icons.edit_outlined : Icons.visibility_outlined,
                 size: 22,
-                color: context.colors.onMediaDim,
+                color: const Color(0xFFE5ECE8),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
+              padding: const EdgeInsetsDirectional.only(end: 4),
               child: SizedBox(
                 height: 48,
                 child: Center(
                   child: Container(
                     height: 40,
-                    constraints: const BoxConstraints(minWidth: 76),
+                    constraints: const BoxConstraints(minWidth: 64),
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
                       borderRadius: BorderRadius.circular(20),
@@ -362,10 +460,10 @@ class _Header extends StatelessWidget {
                                 color: t.onBrandPrimary,
                               ),
                             )
-                          : Text(
+                          : const Text(
                               'نشر',
                               style: TextStyle(
-                                fontSize: context.typography.button.fontSize,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -393,14 +491,14 @@ class _CounterCapsule extends StatelessWidget {
     final Color background;
     final Color textColor;
     if (length >= max) {
-      background = appStatusBackgrounds[0];
-      textColor = context.colors.shadowColor;
+      background = const Color(0xFFFF7B7B);
+      textColor = const Color(0xFF1A0707);
     } else if (length >= warnFrom) {
-      background = appStatusBackgrounds[1];
-      textColor = context.colors.shadowColor;
+      background = const Color(0xFFFFD166);
+      textColor = const Color(0xFF1A1200);
     } else {
-      background = context.colors.mediaScrimStrong;
-      textColor = context.colors.onMedia;
+      background = const Color(0x80000000);
+      textColor = Colors.white;
     }
     return Container(
       height: 26,
@@ -413,7 +511,7 @@ class _CounterCapsule extends StatelessWidget {
       child: Text(
         '$length/$max',
         style: TextStyle(
-          fontSize: context.typography.caption.fontSize,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: textColor,
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
@@ -428,54 +526,98 @@ class _BottomBar extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onPickImage,
+    required this.onPickVideo,
     required this.tokens,
   });
 
   final int selected;
   final ValueChanged<int> onSelect;
   final VoidCallback onPickImage;
+  final VoidCallback onPickVideo;
   final StatusTokens tokens;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 60,
-      color: context.colors.mediaCanvas,
-      padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            tooltip: 'إضافة صورة',
-            onPressed: onPickImage,
-            icon: Icon(
-              Icons.add_photo_alternate_outlined,
-              color: context.colors.onMedia,
-            ),
-          ),
-          Container(
-            width: 1,
-            height: 24,
-            margin: const EdgeInsetsDirectional.only(start: 4, end: 8),
-            color: context.colors.mediaScrim,
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  for (var i = 0; i < statusBackgroundColors.length; i++)
-                    _ColorSwatch(
-                      index: i,
-                      value: statusBackgroundColors[i],
-                      selected: i == selected,
-                      onTap: () => onSelect(i),
-                    ),
-                ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // على الشاشات الضيقة (320) بنصغّر الأزرار والدايرات عشان الثمانية
+        // ألوان تبان كلها من غير ما تتقص، ولو لسه مفيش مساحة بيفضل السكرول.
+        final compact = constraints.maxWidth < 360;
+        final buttonSize = compact ? 40.0 : 48.0;
+        final iconSize = compact ? 20.0 : 24.0;
+        final edge = compact ? 4.0 : 12.0;
+        final dividerSpace = compact ? 9.0 : 13.0;
+        final available =
+            constraints.maxWidth - edge - (buttonSize * 2) - dividerSpace;
+        final slot = (available / statusBackgroundColors.length)
+            .clamp(20.0, 34.0)
+            .toDouble();
+        final circle = (slot - 6).clamp(16.0, 28.0).toDouble();
+        return Container(
+          height: 60,
+          color: const Color(0xFF111815),
+          padding: EdgeInsetsDirectional.only(start: 4, end: edge),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: buttonSize,
+                height: buttonSize,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'إضافة صورة',
+                  onPressed: onPickImage,
+                  iconSize: iconSize,
+                  icon: const Icon(
+                    Icons.add_photo_alternate_outlined,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-            ),
+              SizedBox(
+                width: buttonSize,
+                height: buttonSize,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'إضافة فيديو',
+                  onPressed: onPickVideo,
+                  iconSize: iconSize,
+                  icon: const Icon(
+                    Icons.videocam_outlined,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 24,
+                margin: EdgeInsetsDirectional.only(
+                  start: compact ? 2 : 4,
+                  end: compact ? 6 : 8,
+                ),
+                color: const Color(0xFF3D4F47),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      for (var i = 0; i < statusBackgroundColors.length; i++)
+                        _ColorSwatch(
+                          index: i,
+                          value: statusBackgroundColors[i],
+                          selected: i == selected,
+                          onTap: () => onSelect(i),
+                          slot: slot,
+                          circle: circle,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -486,12 +628,16 @@ class _ColorSwatch extends StatelessWidget {
     required this.value,
     required this.selected,
     required this.onTap,
+    this.slot = 34,
+    this.circle = 28,
   });
 
   final int index;
   final int value;
   final bool selected;
   final VoidCallback onTap;
+  final double slot;
+  final double circle;
 
   @override
   Widget build(BuildContext context) {
@@ -501,28 +647,28 @@ class _ColorSwatch extends StatelessWidget {
       key: ValueKey<String>('status-color-$index'),
       onTap: onTap,
       child: SizedBox(
-        width: 34,
+        width: slot,
         height: 48,
         child: Center(
           child: Container(
-            width: 28,
-            height: 28,
+            width: circle,
+            height: circle,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
               border: selected
                   ? null
                   : needsBorder
-                      ? Border.all(color: context.colors.onMediaBorder)
+                      ? Border.all(color: const Color(0xFF6E7D76))
                       : null,
               boxShadow: selected
-                  ? <BoxShadow>[
-                      BoxShadow(color: context.colors.onMedia, spreadRadius: 2),
+                  ? const <BoxShadow>[
+                      BoxShadow(color: Colors.white, spreadRadius: 2),
                     ]
                   : null,
             ),
             child: selected
-                ? Icon(Icons.check_rounded, size: 16, color: context.colors.onMedia)
+                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
                 : null,
           ),
         ),
