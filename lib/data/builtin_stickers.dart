@@ -27,6 +27,19 @@ class BuiltinStickers {
         ],
       );
 
+  /// هل المسار ده ملصق مدمج (جاي من الأصول مش من الباكت)؟
+  static bool isBuiltinPath(String path) => path.startsWith(assetDir);
+
+  /// باكت الملصق من مساره.
+  ///
+  /// ملصق السيرفر مساره `<uid>/<pack>/<file>`، والملصق المدمج مساره في
+  /// الأصول (`assets/stickers/fluent/...`) فالباكت هو باكت الحزمة.
+  static String packIdForPath(String path) {
+    if (isBuiltinPath(path)) return packId;
+    final parts = path.split('/');
+    return parts.length > 2 ? parts[1] : '';
+  }
+
   /// كل ملفات الحزمة الموجودة فعلًا في الأصول.
   static Future<List<String>> available() async {
     try {

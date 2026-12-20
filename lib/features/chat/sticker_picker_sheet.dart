@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../data/builtin_stickers.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../theme/app_theme.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 
-/// شيت اختيار الملصقات: باكتات المستخدم المثبتة، وكل باكت شبكة ملصقات.
+/// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
 ///
-/// بيقرا من جداول patch_023 مباشرة. لو مفيش باكت مثبت، بيقولها صريح
-/// بدل شاشة فاضية من غير تفسير — وزرار الاستيراد بيفضل ظاهر عشان
-/// المستخدم يقدر يبدأ من هنا.
+/// الحزمة المدمجة (Fluent) بتتقرا من أصول التطبيق — مفيش شبكة ومفيش
+/// تسجيل دخول — وبتتحط أول تاب دايماً، فالشيت مش بيفضل فاضي لأي مستخدم
+/// جديد ولا على الويب. باكتات السيرفر من جداول patch_023 بتتحط بعدها،
+/// وزرار الاستيراد بيفضل ظاهر عشان المستخدم يضيف اللي عنده.
 class StickerPickerSheet extends StatefulWidget {
   const StickerPickerSheet({super.key, required this.store, this.importService});
 
@@ -35,12 +37,30 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   Future<void> _load() async {
-    final packs = await widget.store.installedPacks();
+    // الحزمة المدمجة الأول (من الأصول، متاحة على كل منصة)، وبعدها
+    // باكتات المستخدم من السيرفر. لو الأصول مش موجودة لأي سبب بترجع
+    // فاضية والشيت بيكمّل بباكتات السيرفر عادي.
+    final builtin = await _builtinPack();
+    final server = await widget.store.installedPacks();
     if (!mounted) return;
+    final packs = <StickerPack>[
+      if (builtin != null) builtin,
+      ...server,
+    ];
     setState(() {
       _packs = packs;
       if (_tab >= packs.length) _tab = 0;
     });
+  }
+
+  Future<StickerPack?> _builtinPack() async {
+    try {
+      final keys = await BuiltinStickers.available();
+      if (keys.isEmpty) return null;
+      return BuiltinStickers.pack(keys);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _import() async {
@@ -99,7 +119,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                           child: Padding(
                             padding: EdgeInsets.all(context.tokens.spacing.xxl),
                             child: Text(
-                              'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك من الموبايل.',
+                              'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك.',
                               textAlign: TextAlign.center,
                               style: context.texts.labelSmall!,
                             ),
