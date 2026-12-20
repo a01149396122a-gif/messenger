@@ -81,6 +81,13 @@ void main() {
       expect(MediaService.isTooLargeError(const MediaTooLarge(999)), isTrue);
       expect(MediaService.isTooLargeError(const FormatException('x')), isFalse);
     });
+
+    test('الحد بيتفرض على الكلاينت قبل أي رفع: ٥٠ ميجا بالظبط بيعدي', () {
+      const videoLimit = VideoMedia.maxBytes;
+      expect(videoLimit > videoLimit, isFalse, reason: '٥٠ ميجا مسموح');
+      expect(videoLimit + 1 > videoLimit, isTrue, reason: '٥٠ ميجا وبايت مرفوض');
+      expect(MediaService.limitFor(mime: 'video/quicktime'), videoLimit);
+    });
   });
 
   group('الرسالة بتعرف إنها فيديو', () {

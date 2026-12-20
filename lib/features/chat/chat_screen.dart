@@ -2593,12 +2593,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (media == null || !mounted) return;
 
     if (media.size > VideoMedia.maxBytes) {
-      // أكبر من حد الفيديو: مش رسالة فاشلة ومش مشغل — مرفق عادي
-      // (`playable: false`) وبيتقال للمستخدم الحد قبل أي رفع.
-      await _sendMedia(
-        media,
-        extra: const <String, dynamic>{'playable': false},
-      );
+      // السيرفر مش بيفحص الحجم، فالحد هنا هو الحارس الوحيد: بنقوله للمستخدم
+      // قبل أي طلب رفع وقبل توليد مصغرة، ومش بنعمل رسالة فاشلة في الشات.
+      _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
       return;
     }
 
@@ -2846,10 +2843,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendSticker(picked, packId);
   }
 
-  Future<void> _sendMedia(
-    PickedMedia media, {
-    Map<String, dynamic>? extra,
-  }) async {
+  Future<void> _sendMedia(PickedMedia media) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
@@ -2867,7 +2861,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         type: media.isImage ? 'image' : 'file',
         metadata: <String, dynamic>{
           ...media.toMetadata(path),
-          ...?extra,
           ...?_replyMetadata(replyTo),
         },
         replyTo: replyTo,
@@ -2890,8 +2883,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
         _toast(
           limit == MediaService.maxVideoBytes
-              ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت'
-              : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت',
+              ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
+              : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
         );
         return;
       }
@@ -2905,10 +2898,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           text: media.isImage ? 'صورة' : media.name,
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
-          extra: <String, dynamic>{
-            ...?extra,
-            ...?_replyMetadata(replyTo),
-          },
+          extra: _replyMetadata(replyTo),
         );
       } else {
         _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
