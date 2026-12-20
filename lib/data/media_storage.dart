@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -22,6 +23,17 @@ class MediaUrl {
   bool get expired => DateTime.now().isAfter(expiresAt);
 }
 
+/// مساحة التخزين خلصت (B2 بيرجّع 403 ومعه `storage_cap_exceeded`).
+///
+/// فشل دائم: إعادة المحاولة بنفس الملف هتفشل بنفس الشكل، والفرق عن خطأ
+/// الشبكة إن المستخدم لازم يعرف السبب الحقيقي بدل «مفيش نت».
+class MediaStorageFull implements Exception {
+  const MediaStorageFull();
+
+  /// الرسالة اللي بتوصل للمستخدم.
+  static const String message = 'مساحة التخزين خلصت — الملف مش هينفع يترفع دلوقتي';
+}
+
 /// تخزين المرفقات.
 ///
 /// القاعدة اللي كل حاجة مبنية عليها: **هوية المرفق هي المسار**
@@ -40,6 +52,12 @@ abstract class MediaStorage {
 
   /// لينك قراءة صالح 15 دقيقة، أو null لو مش قادر.
   Future<MediaUrl?> readUrl(String path);
+
+  /// بايتات المرفق، أو null لو مش موجود / مش قادر.
+  ///
+  /// الكاش بيعتمد على ده بدل ما ينزّل بـ Supabase SDK مباشرة، وإلا كل
+  /// الميديا بتبقى محتاجة الباكت القديم.
+  Future<List<int>?> download(String path);
 
   /// حذف المرفق. عند B2 ده نداء للسيرفر، مش حذف من العميل.
   Future<void> delete(String path);
@@ -62,8 +80,27 @@ class SupabaseMediaStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
-  }) =>
-      MediaService.instance.upload(chatId: chatId, uid: uid, media: media);
+  }) async {
+    final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
+    final path =
+        '$chatId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
+    await _client.storage.from(bucket).upload(
+          path,
+          media.file,
+          fileOptions: FileOptions(contentType: media.mime, upsert: false),
+        );
+    return path;
+  }
+
+  @override
+  Future<List<int>?> download(String path) async {
+    try {
+      final bytes = await _client.storage.from(bucket).download(path);
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
@@ -147,8 +184,26 @@ class B2MediaStorage implements MediaStorage {
       await request.addStream(media.file.openRead());
       final response = await request.close();
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.drain<void>();
-        throw StateError('B2 upload failed (${response.statusCode})');
+        final status = response.statusCode;
+        // B2 بيقول «مساحة الحساب خلصت» بـ 403 وجسم فيه
+        // storage_cap_exceeded. ده مش خطأ شبكة: إعادة المحاولة نفسها
+        // هتفشل، والمستخدم محتاج يعرف السبب.
+        String body = '';
+        try {
+          body = await response
+              .transform(const Utf8Decoder(allowMalformed: true))
+              .join();
+        } catch (_) {
+          // جسم مش مقروء: بنكمّل بالحالة بس
+        }
+        final lower = body.toLowerCase();
+        if (status == 403 &&
+            (lower.contains('storage_cap_exceeded') ||
+                lower.contains('storage cap') ||
+                lower.contains('cap exceeded'))) {
+          throw const MediaStorageFull();
+        }
+        throw StateError('B2 upload failed ($status)');
       }
       await response.drain<void>();
     } finally {
@@ -174,6 +229,31 @@ class B2MediaStorage implements MediaStorage {
     );
   }
 
+  /// قراءة الملف من B2 كبايتات (الكاش هو اللي بيتصرف في التخزين على الجهاز).
+  @override
+  Future<List<int>?> download(String path) async {
+    final media = await readUrl(path);
+    if (media == null) return null;
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(media.url));
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        await response.drain<void>();
+        return null;
+      }
+      final bytes = await response.fold<List<int>>(
+        <int>[],
+        (acc, chunk) => acc..addAll(chunk),
+      );
+      return bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   @override
   Future<void> delete(String path) async {
     final response = await _client.functions.invoke(
@@ -186,6 +266,58 @@ class B2MediaStorage implements MediaStorage {
   }
 }
 
-/// المزوّد الشغال دلوقتي. التحويل لـ B2 = تغيير السطر ده بعد ما الدوال
-/// تتنشر وتتأكد.
-final MediaStorage activeMediaStorage = SupabaseMediaStorage();
+
+/// المزوّد الشغال: الكتابة على B2، والقراءة من B2 وبعدين سوبابيز.
+///
+/// السبب في القراءة المزدوجة: كل الميديا اللي اترفعت قبل التحويل مسارها
+/// موجود في باكت سوبابيز بس. لو قريت من B2 لوحده، كل الصور القديمة
+/// بتختفي من الشات.
+class FallbackMediaStorage implements MediaStorage {
+  FallbackMediaStorage({MediaStorage? primary, MediaStorage? legacy})
+      : _primary = primary ?? B2MediaStorage(),
+        _legacy = legacy ?? SupabaseMediaStorage();
+
+  final MediaStorage _primary;
+  final MediaStorage _legacy;
+
+  @override
+  Future<String> upload({
+    required String chatId,
+    required String uid,
+    required PickedMedia media,
+  }) =>
+      _primary.upload(chatId: chatId, uid: uid, media: media);
+
+  @override
+  Future<MediaUrl?> readUrl(String path) async {
+    final primary = await _primary.readUrl(path);
+    if (primary != null) return primary;
+    return _legacy.readUrl(path);
+  }
+
+  @override
+  Future<List<int>?> download(String path) async {
+    final primary = await _primary.download(path);
+    if (primary != null) return primary;
+    return _legacy.download(path);
+  }
+
+  @override
+  Future<void> delete(String path) async {
+    try {
+      await _primary.delete(path);
+    } catch (_) {
+      // الملف ممكن يكون في سوبابيز (قديم) — بنكمّل
+    }
+    try {
+      await _legacy.delete(path);
+    } catch (_) {
+      // اتمسح خلاص أو مش موجود هناك
+    }
+  }
+}
+
+/// المزوّد الشغال دلوقتي.
+///
+/// الرجوع لسوبابيز = تغيير السطر ده لـ `SupabaseMediaStorage()` (سطر واحد).
+final MediaStorage activeMediaStorage = FallbackMediaStorage();

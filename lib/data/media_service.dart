@@ -5,6 +5,8 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_storage.dart';
+
 /// نوع ملف مش مسموح في باكت chat-media.
 ///
 /// الباكت عنده قائمة أنواع مسموحة من patch_022 (صور، صوت، PDF، Word، Excel،
@@ -246,25 +248,34 @@ class MediaService {
     required PickedMedia media,
   }) async {
     if (media.size > maxUploadBytes) throw MediaTooLarge(media.size);
-    final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
-    final path = '$chatId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
-
-    await Supabase.instance.client.storage.from(bucket).upload(
-          path,
-          media.file,
-          fileOptions: FileOptions(contentType: media.mime, upsert: false),
-        );
-    return path;
+    // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
+    // MediaService، فالتحويل ما بيلمسش ولا شاشة.
+    return activeMediaStorage.upload(
+      chatId: chatId,
+      uid: uid,
+      media: media,
+    );
   }
 
-  /// لينك موقّع مؤقت لعرض الصورة أو فتح الملف (ساعة).
+  /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.
   Future<String?> signedUrl(String path) async {
     try {
-      return await Supabase.instance.client.storage
-          .from(bucket)
-          .createSignedUrl(path, 3600);
+      final media = await activeMediaStorage.readUrl(path);
+      return media?.url;
     } catch (_) {
       return null;
     }
+  }
+
+  /// أخطاء الرفع اللي مش هتتحل بإعادة المحاولة: الملف كبير، أو مساحة
+  /// التخزين خلصت. الاتنين فشل دائم — إعادة المحاولة بتاكل بطارية وداتا
+  /// على الفاضي، والمستخدم محتاج رسالة مفهومة بدل «مفيش نت».
+  static bool isPermanentUploadError(Object error) =>
+      isTooLargeError(error) || error is MediaStorageFull;
+
+  /// الرسالة العربية اللي تتعرض للمستخدم لخطأ رفع دائم.
+  static String permanentUploadMessage(Object error) {
+    if (error is MediaStorageFull) return MediaStorageFull.message;
+    return 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت';
   }
 }

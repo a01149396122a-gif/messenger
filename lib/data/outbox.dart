@@ -26,6 +26,7 @@ class OutboxItem {
     this.tooLarge = false,
     this.rejections = 0,
     this.failed = false,
+    this.permanentError,
   });
 
   /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
@@ -67,6 +68,12 @@ class OutboxItem {
   /// تلقائيًا تاني؛ المستخدم بيدوس "حاول تاني".
   final bool failed;
 
+  /// سبب فشل الرفع الدائم بالعربي (مساحة التخزين خلصت، الملف كبير...).
+  ///
+  /// الفرق عن [tooLarge] إنه نص جاهز للعرض: الرفع ممكن يفشل لسبب دائم
+  /// غير الحجم، والمستخدم لازم يشوف السبب الحقيقي مش «مفيش نت».
+  final String? permanentError;
+
   /// الملف اللي كان في الطابور مش موجود على الجهاز.
   ///
   /// العنصر بيفضل في الطابور لحد ما المستخدم يشيله — السقوط الصامت معناه
@@ -96,6 +103,7 @@ class OutboxItem {
         tooLarge: tooLarge,
         rejections: rejections ?? this.rejections,
         failed: failed ?? this.failed,
+        permanentError: permanentError,
       );
 
   /// نسخة "محاولة من الأول" بعد ما المستخدم يدوس حاول تاني.
@@ -113,6 +121,7 @@ class OutboxItem {
         attempts: 0,
         lostFile: lostFile,
         tooLarge: tooLarge,
+        permanentError: null,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -133,6 +142,7 @@ class OutboxItem {
         if (tooLarge) 'too_large': true,
         if (rejections > 0) 'rejections': rejections,
         if (failed) 'failed': true,
+        if (permanentError != null) 'permanent_error': permanentError,
       };
 
   static OutboxItem? fromJson(Map<String, dynamic> map) {
@@ -160,6 +170,7 @@ class OutboxItem {
       tooLarge: map['too_large'] == true,
       rejections: (map['rejections'] as num?)?.toInt() ?? 0,
       failed: map['failed'] == true,
+      permanentError: map['permanent_error'] as String?,
     );
   }
 }
@@ -360,6 +371,38 @@ class Outbox {
   ///
   /// من غير كده العنصر بيفضل يرجع بباك أوف كل شوية ويستهلك بطارية وداتا
   /// على محاولة معروفة النتيجة.
+  /// فشل رفع دائم برسالة عربية للعرض (مساحة التخزين خلصت مثلًا).
+  ///
+  /// مش بيحاول تاني لوحده: نفس الملف هيفشل بنفس السبب، والمحاولة
+  /// المتكررة بتاكل بطارية وداتا.
+  Future<void> markPermanent(String clientMsgId, String message) =>
+      _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return;
+        final item = _items[index];
+        _items[index] = OutboxItem(
+          clientMsgId: item.clientMsgId,
+          chatId: item.chatId,
+          text: item.text,
+          createdAt: item.createdAt,
+          type: item.type,
+          replyTo: item.replyTo,
+          metadata: item.metadata,
+          kind: item.kind,
+          messageId: item.messageId,
+          localPath: item.localPath,
+          attempts: item.attempts,
+          nextAttemptAt: null,
+          lostFile: item.lostFile,
+          tooLarge: item.tooLarge,
+          rejections: item.rejections,
+          failed: true,
+          permanentError: message,
+        );
+        await _flushToDisk();
+      });
+
   Future<void> markTooLarge(String clientMsgId) => _serialize(() async {
         await load();
         final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);

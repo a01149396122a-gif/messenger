@@ -672,7 +672,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // الحد المسموح. الاتنين لازم يبانوا للمستخدم برسالة، مش يسيبوه فاكر
     // إن الرسالة اتبعتت.
     final lost = pending
-        .where((e) => e.lostFile || e.tooLarge)
+        .where((e) => e.lostFile || e.tooLarge || e.permanentError != null)
         .toList();
     if (lost.isEmpty) return;
     setState(() {
@@ -684,9 +684,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           chatId: widget.chat.id,
           seq: _localSeq(),
           senderId: widget.me.id,
-          content: item.tooLarge
-              ? 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.'
-              : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
+          content: item.permanentError ??
+              (item.tooLarge
+                  ? 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.'
+                  : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.'),
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
           localStatus: MessageStatus.failed,
@@ -2774,8 +2775,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
-      if (MediaService.isTooLargeError(e)) {
-        _toast('الملف أكبر من ١٠ ميجا — مش هينفع يتبعت');
+      if (MediaService.isPermanentUploadError(e)) {
+        _toast(MediaService.permanentUploadMessage(e));
         return;
       }
       if (_isOfflineError(e)) {
@@ -3250,8 +3251,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
-      if (MediaService.isTooLargeError(e)) {
-        _toast('التسجيل أكبر من ١٠ ميجا — مش هينفع يتبعت');
+      if (MediaService.isPermanentUploadError(e)) {
+        _toast(MediaService.permanentUploadMessage(e));
         return;
       }
       if (_isOfflineError(e)) {
