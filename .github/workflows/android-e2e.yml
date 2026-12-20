@@ -105,7 +105,7 @@ jobs:
         run: flutter pub get
 
       - name: Build x86_64 APK
-        if: env.E2E_MODE != "boot"
+        if: env.E2E_MODE != 'boot'
         env:
           MESSENGER_INCLUDE_X86: 'true'
         run: |
@@ -170,7 +170,7 @@ jobs:
           tail -5 /tmp/emulator.log || true
 
       - name: Run E2E on emulator
-        if: env.E2E_MODE != "boot"
+        if: env.E2E_MODE != 'boot'
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
         run: |
