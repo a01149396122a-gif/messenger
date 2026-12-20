@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/link_preview_service.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// كارت معاينة اللينك تحت نص الرسالة: صورة مصغّرة + عنوان + اسم الموقع.
 ///
@@ -80,20 +80,20 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
     final title = (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : url;
     final image = preview.image?.trim();
     return Padding(
-      padding: const EdgeInsets.only(top: Tokens.s6),
+      padding: EdgeInsets.only(top: context.tokens.spacing.sm),
       child: Semantics(
         link: true,
         label: 'معاينة لينك: $title',
         child: InkWell(
-          borderRadius: BorderRadius.circular(Tokens.rPill),
+          borderRadius: BorderRadius.circular(context.tokens.radii.pill),
           onTap: () => _open(url),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 260),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Tokens.surface1,
-              borderRadius: BorderRadius.circular(Tokens.rPill),
-              border: Border.all(color: Tokens.borderSubtle),
+              color: context.tokens.surface,
+              borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+              border: Border.all(color: context.tokens.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,9 +101,9 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
               children: <Widget>[
                 if (image != null && image.isNotEmpty) _thumb(image),
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Tokens.s8,
-                    vertical: Tokens.s6,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.tokens.spacing.sm,
+                    vertical: context.tokens.spacing.sm,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,15 +114,15 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                           site,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+                          style: context.texts.labelSmall!.copyWith(color: context.colors.primary),
                         ),
-                      const SizedBox(height: Tokens.s2),
+                      SizedBox(height: context.tokens.spacing.xs),
                       Text(
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Tokens.label.copyWith(
-                          color: Tokens.textPrimary,
+                        style: context.texts.labelMedium!.copyWith(
+                          color: context.tokens.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -152,10 +152,10 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
         ImageChunkEvent? progress,
       ) {
         if (progress == null) return child;
-        return const SizedBox(
+        return SizedBox(
           height: 110,
           width: double.infinity,
-          child: ColoredBox(color: Tokens.surface3),
+          child: ColoredBox(color: context.tokens.surfaceSubtle),
         );
       },
     );
