@@ -13,7 +13,7 @@ on:
 
 concurrency:
   group: android-e2e
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   e2e:
@@ -39,10 +39,19 @@ jobs:
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
           import json
           cfg = json.load(open('e2e/run.json'))
-          for k in ('mode', 'email', 'password', 'peer_email', 'invite'):
+          for k in ('mode', 'ref', 'email', 'password', 'peer_email', 'invite', 'video_email', 'video_password', 'video_user'):
               v = str(cfg.get(k, ''))
               print(f"E2E_{k.upper()}<<__E2E__\n{v}\n__E2E__")
           PYEOF
+
+      - name: Save driver and switch ref
+        run: |
+          cp tools/e2e/android_e2e.py /tmp/android_e2e.py
+          if [ -n "$E2E_REF" ] && [ "$E2E_REF" != "main" ]; then
+            git fetch --depth=1 origin "$E2E_REF"
+            git checkout -q FETCH_HEAD
+            echo "checked out $E2E_REF"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -108,7 +117,7 @@ jobs:
           script: |
             adb devices
             adb install -r build/app/outputs/flutter-apk/app-release.apk
-            python3 tools/e2e/android_e2e.py
+            python3 /tmp/android_e2e.py
 
       - name: Upload evidence
         if: always()
