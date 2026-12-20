@@ -943,12 +943,43 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  @override
+  Future<Set<String>> hiddenMessageIds(String chatId) async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return <String>{};
+    try {
+      // الفلترة على العميل حسب العقد: بنجيب الـ ids المخفية للمستخدم ده
+      // في المحادثة، وبعدين بنشيلها من القايمة.
+      final rows = await _db
+          .from('message_hides')
+          .select('message_id, messages!inner(chat_id)')
+          .eq('user_id', uid)
+          .eq('messages.chat_id', chatId);
+      return <String>{
+        for (final row in rows as List)
+          if (row is Map && row['message_id'] is String)
+            row['message_id'] as String,
+      };
+    } catch (_) {
+      // الجدول لسه مش موجود أو مفيش صلاحية: مفيش فلترة، مش سبب لكسر الشات.
+      return <String>{};
+    }
+  }
+
   Future<int> deleteMyMessages(List<String> messageIds) async {
     if (messageIds.isEmpty) return 0;
-    final result = await _db.rpc('delete_my_messages', params: {
-      'p_message_ids': messageIds,
-    });
-    return (result as num?)?.toInt() ?? 0;
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return 0;
+    // عقد الباك اند: insert في message_hides بحقل user_id صريح (مفيش
+    // default)، والفلترة على العميل. بدل الدالة القديمة delete_my_messages.
+    final rows = await _db
+        .from('message_hides')
+        .insert(<Map<String, dynamic>>[
+          for (final id in messageIds)
+            <String, dynamic>{'message_id': id, 'user_id': uid},
+        ])
+        .select('message_id');
+    return rows.length;
   }
 
   @override

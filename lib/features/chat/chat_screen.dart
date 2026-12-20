@@ -449,6 +449,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     final bootStarted = DateTime.now();
+    // اللي خبّاه المستخدم لنفسه بيتشال من العرض (الفلترة على العميل).
+    unawaited(widget.repository.hiddenMessageIds(widget.chat.id).then((ids) {
+      if (!mounted || ids.isEmpty) return;
+      setState(() => _hiddenIds.addAll(ids));
+    }));
     unawaited(_refreshReadCeiling());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
@@ -1205,6 +1210,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await widget.repository.deleteMyMessages(ids);
       if (!mounted) return;
       setState(() {
+        _hiddenIds.addAll(ids);
         for (final m in _visible()) {
           if (ids.contains(m.id)) _bySeq.remove(m.seq);
         }
@@ -1444,8 +1450,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     Navigator.of(context).maybePop();
   }
 
+  /// رسايل خبّاها المستخدم لنفسه (message_hides) — بتتشال من القايمة.
+  final Set<String> _hiddenIds = <String>{};
+
   List<ChatMessage> _visible() {
-    final list = _bySeq.values.where((m) => !m.isDeleted).toList()
+    final list = _bySeq.values
+        .where((m) => !m.isDeleted && !_hiddenIds.contains(m.id))
+        .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));
     return list;
   }

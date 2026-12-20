@@ -222,6 +222,9 @@ abstract class ChatRepository {
   });
   Future<void> deleteMessage({required String chatId, required String messageId});
 
+  /// الرسايل اللي المستخدم خبّاها لنفسه (message_hides) في المحادثة دي.
+  Future<Set<String>> hiddenMessageIds(String chatId);
+
   // ---------- الأعضاء ----------
   Future<void> addMember({required String chatId, required String uid});
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.

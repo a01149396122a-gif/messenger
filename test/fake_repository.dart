@@ -552,6 +552,12 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> unregisterDeviceToken({required String token}) async {}
 
+  /// الـ ids اللي المستخدم خبّاها لنفسه (message_hides).
+  final Set<String> hidden = <String>{};
+
+  @override
+  Future<Set<String>> hiddenMessageIds(String chatId) async => hidden;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
