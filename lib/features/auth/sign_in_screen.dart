@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../config/features.dart';
 import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
 import '../../theme/design_tokens.dart';
@@ -275,20 +276,32 @@ class _SignInScreenState extends State<SignInScreen> {
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
                   const SizedBox(height: 4),
+                  // الشيت جاهز، بس القالب الافتراضي للإيميل بيبعت لينك
+                  // مش كود والتطبيق مفيهوش deep link — فبنقول الحقيقة
+                  // بدل ما ندوس ومسار يفشل في نصه.
                   if (!_isSignUp)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                builder: (_) => ForgotPasswordSheet(
-                                  auth: widget.auth,
-                                  initialEmail: _email.text,
-                                ),
-                              ),
-                      child: const Text('نسيت كلمة السر؟'),
-                    ),
+                    passwordResetWithCode
+                        ? TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => showModalBottomSheet<void>(
+                                      context: context,
+                                      isScrollControlled: true,
+                                      builder: (_) => ForgotPasswordSheet(
+                                        auth: widget.auth,
+                                        initialEmail: _email.text,
+                                      ),
+                                    ),
+                            child: const Text('نسيت كلمة السر؟'),
+                          )
+                        : const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              'لو نسيت كلمة السر، كلّمنا وهنعملك واحدة جديدة.',
+                              textAlign: TextAlign.center,
+                              style: Tokens.caption,
+                            ),
+                          ),
                   const SizedBox(height: 6),
                   TextButton(
                     onPressed: _busy

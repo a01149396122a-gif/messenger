@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 
 /// صاحب من دفتر التليفونات طابق حساب موجود.
@@ -74,9 +75,35 @@ class ContactMatchService {
     return sha256.convert(utf8.encode(e164)).toString();
   }
 
+  /// كل الصيغ المحتملة للرقم.
+  ///
+  /// الرقم اللي مش مكتوب بصيغة دولية ومش مبدوء بصفر (زي 1012345678) ممكن
+  /// يكون محلي في بلد المستخدم أو دولي من غير +. قبل كده كنا بنحطه على
+  /// +20 على طول، فأي رقم مش مصري كان بيتحوّل لرقم مصري غلط ومش بيتطابق
+  /// أبدًا. دلوقتي بنرجّع الاحتمالين، والسيرفر بيرد على اللي موجود.
+  static List<String> candidateE164(String raw, {String defaultCountry = '+20'}) {
+    final cleaned = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) return const <String>[];
+    final primary = normalizeE164(raw, defaultCountry: defaultCountry);
+    if (primary == null) return const <String>[];
+    if (cleaned.startsWith('+') || cleaned.startsWith('00')) {
+      return <String>[primary];
+    }
+    if (cleaned.startsWith('0')) return <String>[primary];
+    // ambiguous: جرّب "محلي" و"دولي من غير +"
+    final digits = cleaned;
+    if (digits.length < 8) return <String>[primary];
+    final international = '+$digits';
+    if (international == primary) return <String>[primary];
+    return <String>[primary, international];
+  }
+
   /// بيقرا دفتر التليفونات ويرجّع (بصمة → اسم صاحبها في الدفتر).
   ///
   /// بيرجع map فاضي لو الإذن مرفوض — الشاشة بتتعامل مع ده عادي.
+  ///
+  /// الحساب نفسه بيحصل على isolate تاني: ألف جهة اتصال × sha256 على
+  /// الـ UI isolate كان بيجمّد الشاشة ثانية أو أكتر.
   Future<Map<String, String>> contactHashes() async {
     final granted = await FlutterContacts.requestPermission(readonly: true);
     if (!granted) return <String, String>{};
@@ -86,15 +113,29 @@ class ContactMatchService {
       withPhoto: false,
     );
 
-    final out = <String, String>{};
+    final pairs = <List<String>>[];
     for (final c in contacts) {
       final name = c.displayName.isEmpty ? 'بدون اسم' : c.displayName;
       for (final phone in c.phones) {
-        final hash = hashPhone(phone.number);
-        if (hash == null) continue;
-        out.putIfAbsent(hash, () => name);
+        if (phone.number.trim().isEmpty) continue;
+        pairs.add(<String>[name, phone.number]);
       }
     }
-    return out;
+    if (pairs.isEmpty) return <String, String>{};
+    return compute(hashContactPairs, pairs);
   }
+}
+
+/// الجزء اللي بيشتغل على isolate تاني. لازم يكون دالة عامة (top-level).
+Map<String, String> hashContactPairs(List<List<String>> pairs) {
+  final out = <String, String>{};
+  for (final pair in pairs) {
+    if (pair.length < 2) continue;
+    final name = pair[0];
+    for (final e164 in ContactMatchService.candidateE164(pair[1])) {
+      final hash = sha256.convert(utf8.encode(e164)).toString();
+      out.putIfAbsent(hash, () => name);
+    }
+  }
+  return out;
 }

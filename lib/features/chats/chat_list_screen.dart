@@ -424,7 +424,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (names.isEmpty) {
         denied = true;
       } else {
-        final found = await widget.repository.matchContacts(names.keys.toList());
+        // السيرفر بيقبل 500 بصمة في النداء الواحد — بنبعت أول 500 بدل
+        // ما نضرب السقف ونرجع بخطأ.
+        final found = await widget.repository.matchContacts(
+          names.keys.take(500).toList(),
+        );
         matches = found
             .map((m) => ContactMatch(
                   userId: m.userId,

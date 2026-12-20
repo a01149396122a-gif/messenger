@@ -337,9 +337,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _signOut() async {
+    // الخروج بيسأل عن الكاش: الصور والفويس بتفضل على الجهاز بشكل مقصود
+    // (عشان ترجع تلاقيها لو دخلت تاني)، فالمستخدم لازم يقرر لو عايز
+    // يمسحها — مش إحنا نقرر عنه في السر.
+    var clearCache = false;
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تسجيل خروج'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                'الرسايل هتفضل على حسابك في السيرفر. لما تدخل تاني هتلاقيها.',
+                style: Tokens.body,
+              ),
+              const SizedBox(height: Tokens.s12),
+              CheckboxListTile(
+                value: clearCache,
+                onChanged: (value) =>
+                    setDialogState(() => clearCache = value ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('امسح كاش الصور والفويس من الجهاز'),
+                subtitle: Text(_cacheLabel, style: Tokens.caption),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('إلغاء'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('خروج'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (proceed != true) return;
+
     // نشيل توكن الإشعارات قبل الخروج، وإلا الجهاز يفضل يستقبل إشعارات
     // الحساب اللي خرج منه.
     await PushService.instance.unregister(widget.repository);
+    if (clearCache) {
+      try {
+        await MediaCache.instance.clear();
+      } catch (_) {
+        // المسح فشل: الخروج بيكمل، والكاش بيتشال من الإعدادات بعدين
+      }
+    }
     await widget.auth.signOut();
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
