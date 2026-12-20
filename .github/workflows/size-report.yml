@@ -47,15 +47,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - id: v0-baseline
+            label: 'النسخة القديمة: بدون R8 وبدون obfuscate (للمقارنة)'
+            r8: 'false'
+            x86: 'false'
+            legacy: 'false'
+            obf: 'false'
+            target: 'android-arm,android-arm64'
+          - id: v1-obf
+            label: 'obfuscate + split-debug-info فقط (للمقارنة)'
+            r8: 'false'
+            x86: 'false'
+            legacy: 'false'
+            obf: 'true'
+            target: 'android-arm,android-arm64'
           - id: v2-r8
-            label: 'obfuscate + R8 full + shrinkResources (arm+arm64)'
+            label: 'المشحون افتراضيًا: obfuscate + R8 full + shrinkResources'
             r8: 'true'
             x86: 'false'
             legacy: 'false'
             obf: 'true'
             target: 'android-arm,android-arm64'
+          - id: v4-r8-zipnatives
+            label: 'الخيار الأقصى: v2 + ضغط المكتبات الأصلية'
+            r8: 'true'
+            x86: 'false'
+            legacy: 'true'
+            obf: 'true'
+            target: 'android-arm,android-arm64'
           - id: v3-r8-x86
-            label: 'نفس v2 + x86_64 (للمحاكي بس، مش للنسخة المشحونة)'
+            label: 'مرجع: v2 + x86_64 (للمحاكي فقط)'
             r8: 'true'
             x86: 'true'
             legacy: 'false'

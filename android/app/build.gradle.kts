@@ -19,8 +19,9 @@ if (keystorePropertiesFile.exists()) {
 fun sizeFlag(name: String, default: Boolean): Boolean =
     (System.getenv(name) ?: project.findProperty(name)?.toString())?.toBoolean() ?: default
 
-// R8 كامل + تقليص الموارد. مقفول افتراضيًا لحد ما نثبت إنه مش بيكسر حاجة.
-val enableR8 = sizeFlag("MESSENGER_ENABLE_R8", false)
+// R8 كامل + تقليص الموارد. مفتوح افتراضيًا (النسخة المشحونة)، وبيتقفل
+// بمتغير البيئة لما نقيس نسخة قديمة للمقارنة.
+val enableR8 = sizeFlag("MESSENGER_ENABLE_R8", true)
 // x86_64 بيخص المحاكيات بس؛ الافتراضي إنه برّه النسخة المشحونة.
 val includeX86 = sizeFlag("MESSENGER_INCLUDE_X86", false)
 // ضغط المكتبات الأصلية بيصغّر الملف المحمّل بس بيكبّر المساحة بعد التنصيب.
