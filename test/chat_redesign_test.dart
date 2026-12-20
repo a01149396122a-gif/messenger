@@ -120,11 +120,13 @@ void main() {
 
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
 
-      // مدة التحول 150ms زي المواصفة.
+      // مدة التحول بتيجي من إعداد الحركة مش من رقم في الشاشة.
       final switcher = tester.widget<AnimatedSwitcher>(
         find.byType(AnimatedSwitcher),
       );
-      expect(switcher.duration, const Duration(milliseconds: 150));
+      final motion = Theme.of(tester.element(find.byType(AnimatedSwitcher)))
+          .extension<AppMotion>()!;
+      expect(switcher.duration, motion.fast);
 
       await tester.tap(find.byIcon(Icons.send_rounded));
       await tester.pumpAndSettle();

@@ -2288,7 +2288,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
         Scrollable.ensureVisible(
           ctx,
-          duration: const Duration(milliseconds: 250), // design-lint: ok
+          duration: context.motion.normal,
           alignment: 0.3,
         );
       },
@@ -4093,7 +4093,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onTap: hasText ? _send : (_sendingVoice ? null : _startRecording),
               child: Center(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 150), // design-lint: ok
+                  duration: context.motion.fast,
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
                     child: ScaleTransition(scale: anim, child: child),
