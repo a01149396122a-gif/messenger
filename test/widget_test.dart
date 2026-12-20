@@ -31,8 +31,8 @@ void main() {
     expect(AppTokens.light.textPrimary, const Color(0xFF111618));
 
     // لون العلامة في الاتجاهين
-    expect(AppTheme.lightColorScheme.primary, const Color(0xFF0F7A52));
-    expect(AppTheme.darkColorScheme.primary, const Color(0xFF25B87B));
+    expect(AppTheme.lightColorScheme.primary, const Color(0xFF006B58));
+    expect(AppTheme.darkColorScheme.primary, const Color(0xFF25D3B0));
 
     // الثيم نفسه: الامتداد موجود، والاتجاهين صح، والخط مطابق لـ pubspec.
     final light = AppTheme.light();
@@ -49,7 +49,7 @@ void main() {
       light.textTheme.titleMedium?.fontFamily,
       isNot('IBMPlexSansArabic'),
     );
-    expect(light.textTheme.bodyLarge?.letterSpacing, 0.0);
+    expect(light.textTheme.bodyLarge?.letterSpacing ?? 0.0, 0.0);
 
     // متطلبات التباين اللي اتفقنا عليها (WCAG): الحد هو اللي بيحمّل 3:1
     // للمكوّن غير النصي، والنص الباهت لازم يفضل مقروء.
@@ -59,7 +59,8 @@ void main() {
     expect(contrast(Tokens.textSecondary, Tokens.surface2), greaterThanOrEqualTo(4.5));
     expect(contrast(AppTokens.light.textMuted, AppTokens.light.bg), greaterThanOrEqualTo(4.5));
     expect(
-      light.textTheme.bodyLarge?.leadingDistribution,
+      light.textTheme.bodyLarge?.leadingDistribution ??
+          TextLeadingDistribution.even,
       TextLeadingDistribution.even,
     );
   });

@@ -117,7 +117,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 children: [
                   CircleAvatar(
                     radius: 38,
-                    backgroundColor: context.colors.primaryContainer,
+                    backgroundColor: context.colors.primary,
                     child: Icon(
                       Icons.chat_bubble_rounded,
                       color: context.colors.primary,
@@ -244,7 +244,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     Text(
                       _error!,
                       style: context.texts.labelMedium?.copyWith(
-                        color: context.colors.error,
+                        color: context.colors.danger,
                         height: 1.5,
                       ),
                       textAlign: TextAlign.center,

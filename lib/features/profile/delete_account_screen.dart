@@ -78,7 +78,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             decoration: BoxDecoration(
               color: context.tokens.surfaceElevated,
               borderRadius: BorderRadius.circular(context.tokens.radii.lg),
-              border: Border.all(color: context.colors.error.withValues(alpha: 0.4)),
+              border: Border.all(color: context.colors.danger.withValues(alpha: 0.4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,7 +86,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 Row(
                   children: <Widget>[
                     Icon(Icons.warning_amber_rounded,
-                        color: context.colors.error, size: 20),
+                        color: context.colors.danger, size: 20),
                     SizedBox(width: context.tokens.spacing.sm),
                     Text('ده مش بيترجع', style: context.texts.titleMedium),
                   ],
@@ -131,7 +131,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             SizedBox(height: context.tokens.spacing.md),
             Text(
               _error!,
-              style: context.texts.bodySmall?.copyWith(color: context.colors.error),
+              style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
             ),
           ],
           // الزرار رمادي وهو مقفول، فبنقول للمستخدم إيه اللي ناقص بالظبط
@@ -149,7 +149,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           FilledButton(
             onPressed: (_canDelete && !_busy) ? _delete : null,
             style: FilledButton.styleFrom(
-              backgroundColor: context.colors.error,
+              backgroundColor: context.colors.danger,
               foregroundColor: Colors.white,
               minimumSize: const Size.fromHeight(48),
             ),

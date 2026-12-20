@@ -156,7 +156,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   Text(
                     _error!,
                     style: context.texts.labelMedium?.copyWith(
-                      color: context.colors.error,
+                      color: context.colors.danger,
                       height: 1.5,
                     ),
                     textAlign: TextAlign.center,

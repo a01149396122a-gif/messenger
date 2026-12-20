@@ -439,11 +439,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Center(
               child: CircleAvatar(
                 radius: 52,
-                backgroundColor: context.colors.primaryContainer,
+                backgroundColor: context.colors.primary,
                 child: Text(
                   _displayName.isEmpty ? '?' : _displayName.substring(0, 1),
                   style: context.texts.headlineSmall?.copyWith(
-                    color: context.colors.onPrimaryContainer,
+                    color: context.colors.onPrimary,
                   ),
                 ),
               ),
@@ -594,7 +594,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Text(
                 'حذف الحساب',
-                style: context.texts.bodySmall?.copyWith(color: context.colors.error),
+                style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
               ),
             ),
             const SizedBox(height: 8),
@@ -604,8 +604,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: const Text('تسجيل خروج'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                foregroundColor: context.colors.error,
-                side: BorderSide(color: context.colors.error),
+                foregroundColor: context.colors.danger,
+                side: BorderSide(color: context.colors.danger),
                 textStyle: context.texts.labelLarge,
               ),
             ),
