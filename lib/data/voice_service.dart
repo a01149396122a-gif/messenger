@@ -30,6 +30,10 @@ class VoiceService {
 
   DateTime? _startedAt;
   String? _currentPath;
+
+  /// الرابط الشغال دلوقتي — بنحتفظ بيه بنفسنا لأن AudioPlayer ملهاش
+  /// getter بيرجّع الـ url اللي اتحمّل.
+  String? _playingUrl;
   bool _recording = false;
 
   bool get isRecording => _recording;
@@ -114,12 +118,13 @@ class VoiceService {
   /// بيشغّل رابط صوت. لو نفس الرابط شغال دلوقتي بيوقف.
   Future<void> play(String url) async {
     try {
-      if (_player.playing && _player.url == url) {
+      if (_player.playing && _playingUrl == url) {
         await _player.pause();
         return;
       }
-      if (_player.url != url) {
+      if (_playingUrl != url) {
         await _player.setUrl(url);
+        _playingUrl = url;
       }
       unawaited(_player.play());
     } catch (_) {
@@ -131,10 +136,11 @@ class VoiceService {
     try {
       await _player.stop();
     } catch (_) {}
+    _playingUrl = null;
   }
 
   /// الرابط الشغال دلوقتي (لعرض زر الإيقاف على الرسالة الصح).
-  String? get playingUrl => _player.url;
+  String? get playingUrl => _playingUrl;
 
   bool get isPlaying => _player.playing;
 
