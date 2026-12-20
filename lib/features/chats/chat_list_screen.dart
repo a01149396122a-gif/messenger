@@ -138,11 +138,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (!await service.shouldShowXiaomiGuide()) return;
       await Future<void>.delayed(const Duration(milliseconds: 1400));
       if (!mounted) return;
-      await service.markXiaomiGuideSeen();
-      if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const XiaomiGuideScreen()),
       );
+      // «اتشافت» بتتسجل بعد الرجوع: لو الشاشة ما فتحتش أو اتقفلت فورًا،
+      // تفضل تظهر في المحاولة الجاية بدل ما تضيع.
+      await service.markXiaomiGuideSeen();
     } catch (_) {
       // شاشة التوجيه تحسين، مش شرط
     }
