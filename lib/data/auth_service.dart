@@ -20,6 +20,16 @@ class AuthService {
   Future<AuthResponse> signIn(String email, String password) =>
       _clientOrThrow.auth.signInWithPassword(email: email.trim(), password: password);
 
+  /// هل الاسم متاح؟ بنسأل قبل التسجيل لأن auth بيرجّع 500 لو الاسم محجوز،
+  /// وده بيوصّل للمستخدم رسالة غامضة.
+  Future<bool> usernameAvailable(String username) async {
+    final result = await _clientOrThrow.rpc(
+      'username_available',
+      params: {'p_username': username.trim().toLowerCase()},
+    );
+    return result == true;
+  }
+
   Future<AuthResponse> signUp(
     String email,
     String password,

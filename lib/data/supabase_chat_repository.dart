@@ -693,6 +693,86 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<Map<String, ReactionSummary>> loadReactions({
+    required String chatId,
+    required List<String> messageIds,
+  }) async {
+    if (messageIds.isEmpty) return <String, ReactionSummary>{};
+    final me = _db.auth.currentUser?.id;
+    final rows = await _db
+        .from('message_reactions')
+        .select('message_id, user_id, emoji')
+        .inFilter('message_id', messageIds);
+
+    final counts = <String, Map<String, int>>{};
+    final mine = <String, String>{};
+    for (final row in rows) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final id = map['message_id'] as String?;
+      final emoji = map['emoji'] as String?;
+      if (id == null || emoji == null) continue;
+      counts.putIfAbsent(id, () => <String, int>{});
+      counts[id]![emoji] = (counts[id]![emoji] ?? 0) + 1;
+      if (me != null && map['user_id'] == me) mine[id] = emoji;
+    }
+
+    return counts.map((id, c) => MapEntry(
+          id,
+          ReactionSummary(counts: c, mine: mine[id]),
+        ));
+  }
+
+  @override
+  Future<String?> toggleReaction({
+    required String messageId,
+    required String emoji,
+  }) async {
+    final result = await _db.rpc('toggle_reaction', params: {
+      'p_message': messageId,
+      'p_emoji': emoji,
+    });
+    return result as String?;
+  }
+
+  @override
+  Stream<String> watchReactionChanges(String chatId) {
+    // الجدول مش فيه chat_id، فبنسمع الجدول كله: RLS بتمنع أي صف مش من
+    // رسايل انت عضو فيها. كل تغيير بيرجّع message_id والشاشة بتعيد السؤال.
+    RealtimeChannel? channel;
+    late final StreamController<String> controller;
+    controller = StreamController<String>.broadcast(
+      onListen: () {
+        channel = _db.channel('reactions:$chatId')
+          ..onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'message_reactions',
+            callback: (payload) {
+              final row = payload.newRecord.isNotEmpty
+                  ? payload.newRecord
+                  : payload.oldRecord;
+              final id = row['message_id'];
+              if (id is String && id.isNotEmpty && !controller.isClosed) {
+                controller.add(id);
+              }
+            },
+          )
+          ..subscribe();
+      },
+      onCancel: () async {
+        final current = channel;
+        channel = null;
+        if (current != null) {
+          try {
+            await _db.removeChannel(current);
+          } catch (_) {}
+        }
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
   Future<List<ChatMessage>> myStarredMessages() async {
     final rows = await _db.rpc('my_starred_messages');
     final out = <ChatMessage>[];

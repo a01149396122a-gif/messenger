@@ -110,6 +110,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// الرسايل المحفوظة (ids) — بنحمّلها مرة وبنحدّثها محليًا.
   Set<String> _starred = <String>{};
+
+  /// ردود الفعل: message_id → (إمبوجي → عدد + إمبوجي بتاعي).
+  Map<String, ReactionSummary> _reactions = <String, ReactionSummary>{};
+  StreamSubscription<String>? _reactionSub;
+  Timer? _reactionRefresh;
+
+  /// الإمبوجيهات المتاحة للرد السريع.
+  static const List<String> _reactionEmojis = <String>['❤️', '👍', '😂', '😮', '😢', '🙏'];
   bool _photoChanged = false;
 
   /// رسايل المحادثة دي المستنية النت.
@@ -132,6 +140,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _boot();
     unawaited(_loadFlags());
     unawaited(_loadStarred());
+    _reactionSub = widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
+      _reactionRefresh?.cancel();
+      _reactionRefresh = Timer(const Duration(milliseconds: 400), () {
+        unawaited(_loadReactions());
+      });
+    });
     unawaited(_flushOutbox());
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
@@ -178,6 +192,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(VoiceService.instance.cancel());
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
+    unawaited(_reactionSub?.cancel());
+    _reactionRefresh?.cancel();
     unawaited(_typing.dispose());
     _sub?.cancel();
     _scroll.dispose();
@@ -225,6 +241,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
     // وبيكمّل من آخر رسالة عنده، فمفيش فجوة أصلًا.
     _listen();
+    unawaited(_loadReactions());
   }
 
   void _listen() {
@@ -428,6 +445,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast('الرسالة مش ظاهرة دلوقتي — جرّب تسحب لفوق');
       }
     });
+  }
+
+  /// ردود الفعل للرسايل المعروضة دلوقتي.
+  Future<void> _loadReactions() async {
+    final ids = _visible().map((m) => m.id).toList();
+    if (ids.isEmpty) return;
+    try {
+      final map = await widget.repository.loadReactions(
+        chatId: widget.chat.id,
+        messageIds: ids,
+      );
+      if (!mounted) return;
+      setState(() => _reactions = map);
+    } catch (_) {
+      // الترحيل لسه ما اتطبقش — الشات شغال من غير ردود
+    }
+  }
+
+  Future<void> _react(ChatMessage message, String emoji) async {
+    try {
+      await widget.repository.toggleReaction(messageId: message.id, emoji: emoji);
+      await _loadReactions();
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
   }
 
   Future<void> _loadStarred() async {
@@ -744,6 +786,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (sent != null) {
         setState(() => _bySeq[sent.seq] = sent);
         unawaited(_refreshReadCeiling());
+        unawaited(_loadReactions());
         if (_scroll.hasClients) _scroll.jumpTo(0);
       }
     } catch (e) {
@@ -928,7 +971,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
+        // القائمة بقت أطول بعد ردود الفعل — لازم تتسحب، وإلا بتفيض
+        // على الشاشات الصغيرة أو لما حجم الخط يكبر.
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -949,6 +996,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   await Clipboard.setData(ClipboardData(text: message.content));
                   _toast('اتنسخ');
                 },
+              ),
+            if (!message.isDeleted)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Tokens.s16,
+                  vertical: Tokens.s8,
+                ),
+                child: Wrap(
+                  spacing: Tokens.s8,
+                  children: _reactionEmojis.map((emoji) {
+                    final mine = _reactions[message.id]?.mine == emoji;
+                    return InkWell(
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _react(message, emoji);
+                      },
+                      borderRadius: BorderRadius.circular(Tokens.rPill),
+                      child: Container(
+                        padding: const EdgeInsets.all(Tokens.s6),
+                        decoration: BoxDecoration(
+                          color: mine ? Tokens.accentCyanSoft : Colors.transparent,
+                          borderRadius: BorderRadius.circular(Tokens.rPill),
+                        ),
+                        child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                      ),
+                    );
+                  }).toList(),
+                ),
               ),
             if (!message.isDeleted)
               ListTile(
@@ -991,6 +1066,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               },
             ),
           ],
+        ),
         ),
       ),
     );
@@ -1611,6 +1687,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Text(
                   message.content,
                   style: const TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain),
+                ),
+              if ((_reactions[message.id]?.counts.isNotEmpty ?? false))
+                Padding(
+                  padding: const EdgeInsets.only(top: Tokens.s4),
+                  child: Wrap(
+                    spacing: Tokens.s4,
+                    children: _reactions[message.id]!.counts.entries.map((e) {
+                      final mine = _reactions[message.id]?.mine == e.key;
+                      return GestureDetector(
+                        onTap: () => _react(message, e.key),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Tokens.s6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: mine ? Tokens.accentCyanSoft : Tokens.surface3,
+                            borderRadius: BorderRadius.circular(Tokens.rPill),
+                            border: Border.all(
+                              color: mine ? Tokens.accentCyanBorder : Tokens.borderSubtle,
+                            ),
+                          ),
+                          child: Text(
+                            '${e.key} ${e.value}',
+                            style: Tokens.caption.copyWith(
+                              color: mine ? Tokens.accentCyan : Tokens.textUnreadPreview,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
                 ),
               const SizedBox(height: 2),
               Row(

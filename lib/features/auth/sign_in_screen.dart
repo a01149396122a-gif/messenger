@@ -66,6 +66,17 @@ class _SignInScreenState extends State<SignInScreen> {
 
     try {
       if (_isSignUp) {
+        // قبل التسجيل: نتأكد إن الاسم متاح، وإلا auth بيرجّع خطأ غامض
+        final free = await widget.auth.usernameAvailable(_username.text);
+        if (!free) {
+          if (mounted) {
+            setState(() {
+              _error = 'الاسم ده محجوز، اختار غيره.';
+              _busy = false;
+            });
+          }
+          return;
+        }
         final res = await widget.auth.signUp(
           _email.text,
           _password.text,

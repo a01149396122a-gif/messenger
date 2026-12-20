@@ -5,6 +5,19 @@ import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
 
+/// ملخص ردود الفعل على رسالة واحدة.
+class ReactionSummary {
+  const ReactionSummary({this.counts = const <String, int>{}, this.mine});
+
+  /// إمبوجي → عدد.
+  final Map<String, int> counts;
+
+  /// الإمبوجي اللي أنا حاطه (واحد بس).
+  final String? mine;
+
+  bool get isEmpty => counts.isEmpty;
+}
+
 /// بيترمي على الشاشة لما المستخدم يتشال من محادثة وهو فاتحها.
 class ChatAccessRevoked implements Exception {
   const ChatAccessRevoked();
@@ -127,6 +140,18 @@ abstract class ChatRepository {
 
   /// الرسايل المحفوظة.
   Future<List<ChatMessage>> myStarredMessages();
+
+  /// ردود الفعل على مجموعة رسايل: message_id → (emoji → عدد) وإمبوجي بتاعي.
+  Future<Map<String, ReactionSummary>> loadReactions({
+    required String chatId,
+    required List<String> messageIds,
+  });
+
+  /// بيضيف/بيشيل/بيبدّل رد فعلي. بيرجع الإمبوجي الجديد أو null لو اتشال.
+  Future<String?> toggleReaction({required String messageId, required String emoji});
+
+  /// تغييرات ردود الفعل على الرسايل (realtime).
+  Stream<String> watchReactionChanges(String chatId);
 
   /// بحث في نص رسايل محادثة واحدة.
   Future<List<ChatMessage>> searchMessages({

@@ -158,6 +158,34 @@ class FakeRepository implements ChatRepository {
     starred.remove(messageId);
   }
 
+  final Map<String, ReactionSummary> reactions = <String, ReactionSummary>{};
+
+  @override
+  Future<Map<String, ReactionSummary>> loadReactions({
+    required String chatId,
+    required List<String> messageIds,
+  }) async {
+    calls.add('loadReactions');
+    return Map<String, ReactionSummary>.from(reactions);
+  }
+
+  @override
+  Future<String?> toggleReaction({required String messageId, required String emoji}) async {
+    calls.add('toggleReaction:$messageId:$emoji');
+    final current = reactions[messageId];
+    if (current?.mine == emoji) {
+      reactions[messageId] = ReactionSummary(counts: <String, int>{}, mine: null);
+      return null;
+    }
+    final counts = Map<String, int>.from(current?.counts ?? <String, int>{});
+    counts[emoji] = (counts[emoji] ?? 0) + 1;
+    reactions[messageId] = ReactionSummary(counts: counts, mine: emoji);
+    return emoji;
+  }
+
+  @override
+  Stream<String> watchReactionChanges(String chatId) => const Stream<String>.empty();
+
   @override
   Future<List<ChatMessage>> myStarredMessages() async {
     calls.add('myStarredMessages');
