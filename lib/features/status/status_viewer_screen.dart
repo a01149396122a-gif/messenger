@@ -355,7 +355,22 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     final t = statusTokensOf(context);
     final media = MediaQuery.of(context);
     final item = _item;
+    // شاشة مش في المقدمة = مفيش داعي تقرا منها أي حاجة. من غير ده حقل الرد
+    // بيفضل في شجرة الوصول ويقراه قارئ الشاشة وهو مش ظاهر.
+    final route = ModalRoute.of(context);
 
+    return ExcludeSemantics(
+      excluding: route != null && !route.isCurrent,
+      child: _buildViewer(context, t, media, item),
+    );
+  }
+
+  Widget _buildViewer(
+    BuildContext context,
+    StatusTokens t,
+    MediaQueryData media,
+    StatusItem item,
+  ) {
     return Scaffold(
       backgroundColor: t.viewerCanvas,
       resizeToAvoidBottomInset: true,

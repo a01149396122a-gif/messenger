@@ -127,6 +127,9 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         );
       }
       if (!mounted) return;
+      // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
+      // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
+      FocusManager.instance.primaryFocus?.unfocus();
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
@@ -141,7 +144,21 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
     final background = Color(statusBackgroundColors[_colorIndex]);
+    // شاشة مش في المقدمة = مفيش داعي تقرا منها أي حاجة. من غير ده حقل نص
+    // الحالة بيفضل في شجرة الوصول ويقراه قارئ الشاشة وهو مش ظاهر.
+    final route = ModalRoute.of(context);
 
+    return ExcludeSemantics(
+      excluding: route != null && !route.isCurrent,
+      child: _buildScaffold(context, t, background),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context,
+    StatusTokens t,
+    Color background,
+  ) {
     return Scaffold(
       backgroundColor: const Color(0xFF111815),
       resizeToAvoidBottomInset: true,
@@ -149,7 +166,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         child: Column(
           children: <Widget>[
             _Header(
-              onClose: () => Navigator.of(context).maybePop(),
+              onClose: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.of(context).maybePop();
+              },
               onPreview: () => setState(() => _previewing = !_previewing),
               onPublish: _canPublish ? _publish : null,
               publishing: _publishing,
