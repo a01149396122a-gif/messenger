@@ -32,6 +32,13 @@ create table if not exists public.call_sessions (
   status      text not null default 'ringing'
                 check (status in ('ringing','accepted','declined','ended','missed','failed')),
   started_at  timestamptz not null default now(),
+  -- آخر لحظة مسموح فيها للمكالمة دي إنها ترن. أي عرض متأخر بعدها يتشال.
+  expires_at  timestamptz not null default (now() + interval '45 seconds'),
+  -- إحصاءات الاتصال بعد ما يخلص (بتتكتب مرة واحدة من أي طرف).
+  used_relay       boolean,
+  transport        text,
+  audio_bytes      bigint,
+  duration_seconds integer,
   answered_at timestamptz,
   ended_at    timestamptz,
   ended_by    uuid references auth.users(id) on delete set null,

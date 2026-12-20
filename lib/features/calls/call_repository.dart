@@ -110,6 +110,27 @@ class CallRepository {
     await _db.from('call_sessions').update(patch).eq('id', callId);
   }
 
+  /// إحصاءات الاتصال بعد ما يخلص: هل عدّى على relay، البروتوكول، البايتات
+  /// والمدة. بتتكتب مرة واحدة من أي طرف، والفشل فيها مش مؤثر.
+  Future<void> saveStats({
+    required String callId,
+    required bool usedRelay,
+    required int seconds,
+    String? transport,
+    int? audioBytes,
+  }) async {
+    try {
+      await _db.from('call_sessions').update(<String, dynamic>{
+        'used_relay': usedRelay,
+        'duration_seconds': seconds,
+        if (transport != null) 'transport': transport,
+        if (audioBytes != null) 'audio_bytes': audioBytes,
+      }).eq('id', callId);
+    } catch (_) {
+      // إحصاءات بس — مش بنكسر المكالمة عشانها
+    }
+  }
+
   /// إشارة WebRTC. البث مش من هنا: تريجر على السيرفر هو اللي بيبعت
   /// `call_signal` على قناة المحادثة (البث من العميل محجوب عندنا).
   Future<void> sendSignal({

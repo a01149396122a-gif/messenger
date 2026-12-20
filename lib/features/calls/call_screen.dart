@@ -90,6 +90,11 @@ class _CallScreenState extends State<CallScreen> {
         onHangUp: () => unawaited(CallService.instance.hangUp()),
         onMute: CallService.instance.toggleMute,
         onSpeaker: () => unawaited(CallService.instance.toggleSpeaker()),
+        onFallback: () {
+          // الاتصال فشل من غير relay: نرجع للمحادثة عشان يبعت رسالة صوتية.
+          CallService.instance.acknowledgeEnded();
+          Navigator.of(context).maybePop();
+        },
       ),
     );
   }
@@ -105,6 +110,7 @@ class CallView extends StatelessWidget {
     required this.onHangUp,
     required this.onMute,
     required this.onSpeaker,
+    this.onFallback,
   });
 
   final CallUiState state;
@@ -113,6 +119,9 @@ class CallView extends StatelessWidget {
   final VoidCallback onHangUp;
   final VoidCallback onMute;
   final VoidCallback onSpeaker;
+
+  /// لما الاتصال يفشل: زرار "ابعت رسالة صوتية بدلًا من كده".
+  final VoidCallback? onFallback;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +163,23 @@ class CallView extends StatelessWidget {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
+            if (state.phase == CallPhase.ended && state.canFallback)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: onFallback ?? onHangUp,
+                  icon: const Icon(Icons.mic_none, size: 18),
+                  label: const Text('ابعت رسالة صوتية بدلًا من كده'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Tokens.accentCyan,
+                    side: const BorderSide(color: Tokens.accentCyanBorder),
+                    textStyle: const TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
             const Spacer(flex: 3),
             _Buttons(
               state: state,

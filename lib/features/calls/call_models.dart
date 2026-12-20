@@ -36,9 +36,11 @@ class CallSession {
     required this.calleeId,
     required this.status,
     required this.startedAt,
+    this.expiresAt,
     this.answeredAt,
     this.endedAt,
     this.endReason,
+    this.usedRelay,
   });
 
   final String id;
@@ -47,9 +49,21 @@ class CallSession {
   final String calleeId;
   final CallStatus status;
   final DateTime startedAt;
+
+  /// آخر لحظة مسموح فيها بالرنين. بعدها العرض متأخر ومش بنعرضه.
+  final DateTime? expiresAt;
   final DateTime? answeredAt;
   final DateTime? endedAt;
   final String? endReason;
+
+  /// الاتصال عدّى على سيرفر TURN (relay) مش مباشر.
+  final bool? usedRelay;
+
+  /// العرض فات وقته خلاص.
+  bool get isExpired {
+    final until = expiresAt;
+    return until != null && DateTime.now().isAfter(until);
+  }
 
   /// المكالمة خلصت خلاص ومينفعش يتعمل عليها حاجة.
   bool get isClosed =>
@@ -70,9 +84,11 @@ class CallSession {
       calleeId: map['callee_id'] as String,
       status: callStatusFrom(map['status'] as String?),
       startedAt: _time(map['started_at']) ?? DateTime.now(),
+      expiresAt: _time(map['expires_at']),
       answeredAt: _time(map['answered_at']),
       endedAt: _time(map['ended_at']),
       endReason: map['end_reason'] as String?,
+      usedRelay: map['used_relay'] as bool?,
     );
   }
 

@@ -24,6 +24,7 @@ class CallUiState {
     this.speakerOn = false,
     this.duration = Duration.zero,
     this.note = '',
+    this.canFallback = false,
   });
 
   final CallPhase phase;
@@ -37,6 +38,9 @@ class CallUiState {
 
   /// نص الحالة اللي تحت الاسم ("بيرن…"، "مفيش رد"، "انقطع الاتصال").
   final String note;
+
+  /// الاتصال فشل من غير relay: نقترح رسالة صوتية بدل ما نفضل نحاول.
+  final bool canFallback;
 
   bool get isBusy =>
       phase == CallPhase.outgoing ||
@@ -54,6 +58,7 @@ class CallUiState {
     bool? speakerOn,
     Duration? duration,
     String? note,
+    bool? canFallback,
   }) {
     return CallUiState(
       phase: phase ?? this.phase,
@@ -65,6 +70,7 @@ class CallUiState {
       speakerOn: speakerOn ?? this.speakerOn,
       duration: duration ?? this.duration,
       note: note ?? this.note,
+      canFallback: canFallback ?? this.canFallback,
     );
   }
 }
@@ -103,7 +109,7 @@ class CallService {
   static const Duration ringTimeout = Duration(seconds: 45);
 
   /// لو الاتصال ما اتظبطش في المدة دي بعد القبول.
-  static const Duration connectTimeout = Duration(seconds: 20);
+  static const Duration connectTimeout = Duration(seconds: 10);
 
   final CallRepository _repo = CallRepository();
   final StreamController<CallUiState> _states =
@@ -130,6 +136,12 @@ class CallService {
   int _lastSignalId = 0;
   bool _remoteDescriptionSet = false;
   final List<RTCIceCandidate> _pendingCandidates = <RTCIceCandidate>[];
+
+  /// مرشحينا المحليين بيتجمعوا شوية وبعدين يتكتبوا في صف واحد بدل ما كل
+  /// مرشح يبقى صف إشارة لوحده (المكالمة كانت بتعمل ٣٠-٦٠ صف).
+  final List<Map<String, dynamic>> _localCandidates = <Map<String, dynamic>>[];
+  Timer? _iceFlush;
+  bool _relayInPlay = false;
 
   Timer? _ringTimer;
   Timer? _connectTimer;
@@ -213,11 +225,12 @@ class CallService {
       await _preparePeer();
 
       final offer = await _pc!.createOffer();
-      await _pc!.setLocalDescription(offer);
+      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+      await _pc!.setLocalDescription(tuned);
       await _repo.sendSignal(
         callId: call.id,
         kind: 'offer',
-        payload: <String, dynamic>{'type': offer.type, 'sdp': offer.sdp},
+        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
 
       _ringTimer = Timer(ringTimeout, () {
@@ -248,7 +261,9 @@ class CallService {
     try {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed || call.calleeId != me) return;
-      // رنين قديم (أكتر من ٦٠ ثانية) مش بنعرضه: صاحبه مش مستني.
+      // عرض متأخر (فات expires_at) أو رنين قديم: مش بنعرضه، وصاحبه مش
+      // مستني أصلًا.
+      if (call.isExpired) return;
       if (DateTime.now().difference(call.startedAt).inSeconds > 60) return;
       await handleIncoming(call);
     } catch (_) {
@@ -421,17 +436,17 @@ class CallService {
 
     pc.onIceCandidate = (candidate) {
       if (candidate.candidate == null) return;
-      final call = _call;
-      if (call == null) return;
-      unawaited(_repo.sendSignal(
-        callId: call.id,
-        kind: 'ice',
-        payload: <String, dynamic>{
-          'candidate': candidate.candidate,
-          'sdpMid': candidate.sdpMid,
-          'sdpMLineIndex': candidate.sdpMLineIndex,
-        },
-      ));
+      if (candidate.candidate!.contains('typ relay')) _relayInPlay = true;
+      _localCandidates.add(<String, dynamic>{
+        'candidate': candidate.candidate,
+        'sdpMid': candidate.sdpMid,
+        'sdpMLineIndex': candidate.sdpMLineIndex,
+      });
+      // بنستنى ٣٠٠ مللي (أو اكتمال الجمع) وبنبعتهم مرة واحدة.
+      _iceFlush?.cancel();
+      _iceFlush = Timer(const Duration(milliseconds: 300), () {
+        unawaited(_flushLocalCandidates());
+      });
     };
 
     pc.onTrack = (event) {
@@ -480,11 +495,59 @@ class CallService {
       if (_state.phase == CallPhase.connecting) {
         unawaited(_finish(
           status: 'failed',
-          note: 'الاتصال فشل',
+          note: _relayInPlay
+              ? 'الاتصال فشل — جرّب تاني'
+              : 'مفيش اتصال مباشر — جرّب شبكة تانية',
           reason: 'connect_timeout',
+          canFallback: true,
         ));
       }
     });
+  }
+
+  /// بنسيب شوية وقت للجمع، وبعدين بنكتب مرشحينا في صف واحد.
+  Future<void> _flushLocalCandidates() async {
+    final call = _call;
+    if (call == null || _localCandidates.isEmpty) return;
+    final batch = List<Map<String, dynamic>>.from(_localCandidates);
+    _localCandidates.clear();
+    try {
+      await _repo.sendSignal(
+        callId: call.id,
+        kind: 'ice',
+        payload: <String, dynamic>{'candidates': batch},
+      );
+    } catch (_) {
+      // الشبكة وقعت: اللي بعده هيحاول
+    }
+  }
+
+  /// تحديد بت ريت الصوت في SDP.
+  ///
+  /// ب=AS:28 يعني ٢٨ كيلوبت/ثانية للسطر كله، و maxaveragebitrate=24000
+  /// لترميز Opus. من غير السطرين، Opus بياخد ~٣٢-٤٠ كيلوبت/ثانية وبياكل
+  /// من باقة TURN المجانية بسرعة.
+  static String _tuneSdp(String sdp) {
+    if (sdp.isEmpty) return sdp;
+    var out = sdp;
+    if (!out.contains('b=AS:28')) {
+      out = out.replaceFirstMapped(
+        RegExp(r'(m=audio[^\r\n]*\r?\n)'),
+        (match) => '${match[1]}b=AS:28\r\n',
+      );
+    }
+    if (out.contains('maxaveragebitrate=')) {
+      out = out.replaceAll(
+        RegExp(r'maxaveragebitrate=\d+'),
+        'maxaveragebitrate=24000',
+      );
+    } else {
+      out = out.replaceFirstMapped(
+        RegExp(r'(a=fmtp:\d+ [^\r\n]*)'),
+        (match) => '${match[1]};maxaveragebitrate=24000',
+      );
+    }
+    return out;
   }
 
   void _markActive() {
@@ -589,11 +652,12 @@ class CallService {
         _remoteDescriptionSet = true;
         await _flushPendingCandidates();
         final answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
+        final tuned = RTCSessionDescription(_tuneSdp(answer.sdp ?? ''), answer.type);
+        await pc.setLocalDescription(tuned);
         await _repo.sendSignal(
           callId: row.callId,
           kind: 'answer',
-          payload: <String, dynamic>{'type': answer.type, 'sdp': answer.sdp},
+          payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
         );
         _startConnectTimer();
         break;
@@ -605,19 +669,27 @@ class CallService {
         await _flushPendingCandidates();
         break;
       case 'ice':
-        final candidate = row.payload['candidate'] as String?;
-        if (candidate == null || candidate.isEmpty) return;
-        final ice = RTCIceCandidate(
-          candidate,
-          row.payload['sdpMid'] as String?,
-          (row.payload['sdpMLineIndex'] as num?)?.toInt(),
-        );
-        if (_remoteDescriptionSet) {
-          try {
-            await pc.addCandidate(ice);
-          } catch (_) {}
-        } else {
-          _pendingCandidates.add(ice);
+        final batch = row.payload['candidates'];
+        final items = batch is List
+            ? batch
+            : <dynamic>[row.payload];
+        for (final item in items) {
+          if (item is! Map) continue;
+          final candidate = item['candidate'] as String?;
+          if (candidate == null || candidate.isEmpty) continue;
+          if (candidate.contains('typ relay')) _relayInPlay = true;
+          final ice = RTCIceCandidate(
+            candidate,
+            item['sdpMid'] as String?,
+            (item['sdpMLineIndex'] as num?)?.toInt(),
+          );
+          if (_remoteDescriptionSet) {
+            try {
+              await pc.addCandidate(ice);
+            } catch (_) {}
+          } else {
+            _pendingCandidates.add(ice);
+          }
         }
         break;
       case 'bye':
@@ -646,6 +718,7 @@ class CallService {
     required String status,
     required String note,
     String? reason,
+    bool canFallback = false,
   }) async {
     if (_ending) return;
     _ending = true;
@@ -672,6 +745,16 @@ class CallService {
       }
     }
 
+    // إحصاءات الاتصال: عدّى على relay ولا مباشر، وكام ثانية.
+    if (call != null && _state.duration.inSeconds > 0) {
+      await _repo.saveStats(
+        callId: call.id,
+        usedRelay: _relayInPlay,
+        seconds: _state.duration.inSeconds,
+        transport: _relayInPlay ? 'relay' : 'direct',
+      );
+    }
+
     await CallKitService.instance.endCall(call?.id ?? '');
 
     await _releasePeer();
@@ -685,6 +768,7 @@ class CallService {
       peerName: _state.peerName,
       note: note,
       duration: _state.duration,
+      canFallback: canFallback,
     ));
     _ending = false;
   }
@@ -746,6 +830,10 @@ class CallService {
     _connectTimer = null;
     _dropTimer = null;
     _durationTimer = null;
+    _iceFlush?.cancel();
+    _iceFlush = null;
+    _localCandidates.clear();
+    _relayInPlay = false;
     _call = null;
     _lastSignalId = 0;
     _remoteDescriptionSet = false;
