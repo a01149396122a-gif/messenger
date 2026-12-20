@@ -363,6 +363,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    // الخروج من المحادثة = قراءة فورية: من غير كده العلامة بتستنى الدورة
+    // الجاية والطرف التاني بيشوف ✓ رمادي دقايق بعد ما الرسالة اتقرأت.
+    unawaited(_flushRead());
     _draftTimer?.cancel();
     unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
