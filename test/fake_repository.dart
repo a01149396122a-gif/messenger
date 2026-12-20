@@ -306,8 +306,8 @@ class FakeRepository implements ChatRepository {
             chatId: m.chatId,
             chatTitle: '',
             senderId: m.senderId,
-            content: m.content,
-            seq: m.seq,
+            senderName: '',
+            snippet: m.content,
             createdAt: m.createdAt,
           ));
         }

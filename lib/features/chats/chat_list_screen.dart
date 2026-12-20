@@ -271,7 +271,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           repository: widget.repository,
           me: widget.me,
           chat: chat!,
-          initialSeq: hit.seq,
+          initialMessageId: hit.messageId,
         ),
       ),
     );
@@ -778,7 +778,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          hit.content,
+          hit.senderName.isEmpty ? hit.snippet : '${hit.senderName}: ${hit.snippet}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: Tokens.caption,

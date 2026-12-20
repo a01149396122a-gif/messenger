@@ -18,24 +18,26 @@ class ReactionSummary {
   bool get isEmpty => counts.isEmpty;
 }
 
-/// نتيجة بحث في كل المحادثات.
+/// نتيجة بحث في كل المحادثات (من الدالة الحية search_messages).
 class MessageSearchHit {
   const MessageSearchHit({
     required this.messageId,
     required this.chatId,
     required this.chatTitle,
     required this.senderId,
-    required this.content,
-    required this.seq,
+    required this.senderName,
+    required this.snippet,
     required this.createdAt,
   });
 
   final String messageId;
   final String chatId;
   final String chatTitle;
+
+  /// فاضي لو الحساب اتحذف.
   final String senderId;
-  final String content;
-  final int seq;
+  final String senderName;
+  final String snippet;
   final DateTime createdAt;
 
   factory MessageSearchHit.fromMap(Map<String, dynamic> map) => MessageSearchHit(
@@ -43,8 +45,8 @@ class MessageSearchHit {
         chatId: (map['chat_id'] ?? '') as String,
         chatTitle: (map['chat_title'] as String?) ?? '',
         senderId: (map['sender_id'] as String?) ?? '',
-        content: (map['content'] as String?) ?? '',
-        seq: (map['seq'] as num?)?.toInt() ?? 0,
+        senderName: (map['sender_name'] as String?) ?? '',
+        snippet: (map['snippet'] as String?) ?? '',
         createdAt:
             DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
                 DateTime.now(),

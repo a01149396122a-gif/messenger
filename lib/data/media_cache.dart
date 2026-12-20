@@ -110,6 +110,17 @@ class MediaCache {
   }
 
   Future<File?> _download(String path) async {
+    // محاولتين: اللينك الموقّع بيموت بعد 15 دقيقة، والـ 403 معناه
+    // "اطلب لينك جديد" مش "المستخدم مش عنده صلاحية". المحاولة التانية
+    // بتجيب لينك جديد بدل ما نعرض خطأ.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final file = await _downloadOnce(path);
+      if (file != null) return file;
+    }
+    return null;
+  }
+
+  Future<File?> _downloadOnce(String path) async {
     try {
       final bytes =
           await Supabase.instance.client.storage.from(bucket).download(path);

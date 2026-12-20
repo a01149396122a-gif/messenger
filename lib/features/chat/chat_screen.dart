@@ -43,7 +43,7 @@ class ChatScreen extends StatefulWidget {
     required this.repository,
     required this.me,
     required this.chat,
-    this.initialSeq,
+    this.initialMessageId,
   });
 
   final ChatRepository repository;
@@ -51,7 +51,7 @@ class ChatScreen extends StatefulWidget {
   final ChatSummary chat;
 
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
-  final int? initialSeq;
+  final String? initialMessageId;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -331,8 +331,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       'chat_open',
       DateTime.now().difference(bootStarted).inMilliseconds,
     ));
-    final target = widget.initialSeq;
-    if (target != null) unawaited(_jumpToSeq(seq: target));
+    final target = widget.initialMessageId;
+    if (target != null) unawaited(_jumpToSeq(messageId: target));
   }
 
   void _listen() {

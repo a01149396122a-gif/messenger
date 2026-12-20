@@ -693,7 +693,8 @@ class SupabaseChatRepository implements ChatRepository {
   Future<List<MessageSearchHit>> searchAllMessages(String query, {int limit = 30}) async {
     final trimmed = query.trim();
     if (trimmed.length < 2) return <MessageSearchHit>[];
-    final rows = await _db.rpc('search_my_messages', params: {
+    // الدالة الحية: تطبيع عربي + tsvector + trigram + حد 60 نداء في الدقيقة.
+    final rows = await _db.rpc('search_messages', params: {
       'p_query': trimmed,
       'p_limit': limit,
     });
