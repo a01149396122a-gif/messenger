@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/status.dart';
+import 'package:messenger/features/status/status_tokens.dart';
 
 import 'fake_status_repository.dart';
 
@@ -171,6 +172,13 @@ void main() {
       for (final value in statusAvatarPalette) {
         expect(value >> 24, 0xFF);
       }
+    });
+
+    test('الوقت بالساعة مش نسبي', () {
+      expect(statusClockLabel(DateTime(2026, 12, 20, 21, 42)), '9:42 م');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 9, 5)), '9:05 ص');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 0, 30)), '12:30 ص');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 12, 0)), '12:00 م');
     });
 
     test('عمر الحالة بالعربي', () {
