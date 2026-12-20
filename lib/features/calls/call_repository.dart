@@ -110,6 +110,59 @@ class CallRepository {
     await _db.from('call_sessions').update(patch).eq('id', callId);
   }
 
+  /// آخر المكالمات بتاعتي (صادرة وواردة) من الأحدث.
+  Future<List<CallSession>> recentCalls({int limit = 50}) async {
+    final me = myUid;
+    if (me == null) return const <CallSession>[];
+    final rows = await _db
+        .from('call_sessions')
+        .select()
+        .or('caller_id.eq.$me,callee_id.eq.$me')
+        .order('started_at', ascending: false)
+        .limit(limit);
+    return (rows as List)
+        .map((row) => CallSession.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList();
+  }
+
+  /// عدد المكالمات الفائتة في محادثة (اللي أنا المستقبل فيها).
+  Future<int> missedCount({required String chatId}) async {
+    final me = myUid;
+    if (me == null) return 0;
+    try {
+      final rows = await _db
+          .from('call_sessions')
+          .select('id')
+          .eq('chat_id', chatId)
+          .eq('callee_id', me)
+          .eq('status', 'missed')
+          .limit(50);
+      return (rows as List).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// أسماء أصحاب المكالمات (من profiles_public، نفس مصدر أسماء الشات).
+  Future<Map<String, String>> namesFor(Iterable<String> uids) async {
+    final ids = uids.where((id) => id.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return const <String, String>{};
+    final rows = await _db
+        .from('profiles_public')
+        .select('id, display_name, username')
+        .inFilter('id', ids);
+    final out = <String, String>{};
+    for (final row in rows as List) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final id = map['id'] as String?;
+      if (id == null) continue;
+      final name = (map['display_name'] as String?)?.trim() ?? '';
+      final username = (map['username'] as String?)?.trim() ?? '';
+      out[id] = name.isNotEmpty ? name : username;
+    }
+    return out;
+  }
+
   /// إحصاءات الاتصال بعد ما يخلص: هل عدّى على relay، البروتوكول، البايتات
   /// والمدة. بتتكتب مرة واحدة من أي طرف، والفشل فيها مش مؤثر.
   Future<void> saveStats({

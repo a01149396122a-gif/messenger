@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'call_kit_service.dart';
 import 'call_models.dart';
+import 'call_ringer.dart';
 import 'call_repository.dart';
 
 /// مراحل شاشة المكالمة.
@@ -217,12 +218,15 @@ class CallService {
     ));
 
     try {
+      // الميديا الأول: لو المايك مرفوض أو WebRTC مش شغال، مايتعملش صف
+      // "failed" في الداتابيز من غير داعي، والرسالة تقول السبب بالظبط.
+      await _preparePeer();
+
       final call = await _repo.startCall(chatId: chatId, calleeId: calleeId);
       _call = call;
       _setState(_state.copyWith(callId: call.id));
 
       await _listenChat(chatId);
-      await _preparePeer();
 
       final offer = await _pc!.createOffer();
       final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
@@ -242,13 +246,36 @@ class CallService {
           ));
         }
       });
-    } catch (e) {
+    } catch (error) {
+      debugPrint('call start failed: $error');
       await _finish(
         status: 'failed',
-        note: 'مش قادر أبدأ المكالمة',
+        note: _startErrorMessage(error),
         reason: 'start_failed',
       );
     }
+  }
+
+  /// رسالة مفهومة للمستخدم بدل "مش قادر أبدأ" المبهة.
+  ///
+  /// الفحص الذري طلع إن المكالمة كانت بتفشل فورًا على الويب، والسبب مش
+  /// بيبان للمستخدم. الرسالة دي بتقول السبب الحقيقي من غير ما تكشف تفاصيل
+  /// تقنية زيادة.
+  static String _startErrorMessage(Object error) {
+    final text = error.toString().toLowerCase();
+    if (text.contains('permission') || text.contains('notallowed')) {
+      return 'المتصفح/النظام مش سامح بالميكروفون';
+    }
+    if (text.contains('notfound') || text.contains('devices not found')) {
+      return 'مفيش ميكروفون متاح على الجهاز';
+    }
+    if (text.contains('secure') || text.contains('https')) {
+      return 'المكالمات محتاجة اتصال آمن (https)';
+    }
+    if (text.contains('missingplugin')) {
+      return 'محرك المكالمات مش متاح على المنصة دي';
+    }
+    return 'مش قادر أبدأ المكالمة — جرّب تاني';
   }
 
   // ---------------------------------------------------------------
@@ -842,8 +869,18 @@ class CallService {
   }
 
   void _setState(CallUiState next) {
+    final before = _state.phase;
     _state = next;
     if (!_states.isClosed) _states.add(next);
+    if (before == next.phase) return;
+    // نغمة الرنين في مرحلتي "صادرة" و"واردة" بس، وبتقف مع أي مرحلة تانية.
+    if (next.phase == CallPhase.incoming || next.phase == CallPhase.outgoing) {
+      unawaited(CallRinger.instance.start(
+        outgoing: next.phase == CallPhase.outgoing,
+      ));
+    } else {
+      unawaited(CallRinger.instance.stop());
+    }
   }
 
   void _emit(CallUiState next) => _setState(next);
