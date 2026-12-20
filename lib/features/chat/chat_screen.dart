@@ -2288,6 +2288,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       text = 'رسالة مش موجودة';
     }
 
+    // قيد العرض: الكارت بيتقاس على المحتوى، وبحد أقصى 75% من الشاشة
+    // (وبسقف 520dp على الشاشات الكبيرة).
+    final quoteMaxWidth = (MediaQuery.sizeOf(context).width * 0.75)
+        .clamp(120.0, 520.0)
+        .toDouble();
+
     return GestureDetector(
       onTap: () {
         final ctx = _bubbleKeys[message.replyTo]?.currentContext;
@@ -2303,7 +2309,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       },
       child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: ClipRRect(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: quoteMaxWidth),
+          child: IntrinsicWidth(
+            child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
@@ -2361,6 +2370,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+            ),
+          ),
         ),
       ),
     );
@@ -2414,7 +2425,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Semantics(
       // (a11y) الصورة لازم يكون ليها اسم في شجرة الوصول.
       image: true,
-      label: message.content.trim().isEmpty ? 'صورة' : message.content.trim(),
+      // التسمية: نوع المحتوى + وقت الرسالة (a11y).
+      label: '${message.content.trim().isEmpty ? 'صورة' : message.content.trim()}، '
+          '${AppTime.clock(message.createdAt)}',
       child: ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: CachedMediaImage(
@@ -3618,8 +3631,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     children: _reactions[message.id]!.counts.entries.map((e) {
                       final selected = _reactions[message.id]?.mine == e.key;
                       return GestureDetector(
-                        onTap: () => _react(message, e.key),
-                        onLongPress: () => _showReactors(message, e.key),
+                        // الضغط بيفتح قائمة المتفاعلين، والضغط المطول
+                        // بيقلب تفاعلي أنا (زي ما كان الضغط بيعمل).
+                        onTap: () => _showReactors(message, e.key),
+                        onLongPress: () => _react(message, e.key),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,

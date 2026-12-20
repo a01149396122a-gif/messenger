@@ -110,14 +110,14 @@ void main() {
       );
       await openChat(tester, repo, directChat());
 
+      // الضغط على الشيب بيفتح قائمة المتفاعلين.
       await tester.tap(find.text('❤️ 1'));
       await tester.pumpAndSettle();
-
-      expect(repo.calls, contains('toggleReaction:m1:❤️'));
-      expect(find.text('❤️ 1'), findsNothing);
+      expect(repo.calls.where((c) => c.startsWith('toggleReaction')), isEmpty);
+      expect(find.text('انت'), findsOneWidget);
     });
 
-    testWidgets('الدوس المطول على التفاعل بيوضح مين عمله', (tester) async {
+    testWidgets('الدوس المطول على التفاعل بيقلب تفاعلي', (tester) async {
       final repo = FakeRepository(
         chats: [directChat()],
         messages: {
@@ -135,11 +135,8 @@ void main() {
       await tester.longPress(find.text('👍 2'));
       await tester.pumpAndSettle();
 
-      // 'سارة' في عنوان الشات وفي شيت اللي عملوا التفاعل.
-      expect(find.text('سارة'), findsNWidgets(2));
-      expect(find.text('انت'), findsOneWidget);
-      // الدوس المطول ما بيعملش تفاعل جديد.
-      expect(repo.calls.where((c) => c.startsWith('toggleReaction')), isEmpty);
+      // الضغط المطول بيضيف/يشيل تفاعلي أنا.
+      expect(repo.calls, contains('toggleReaction:m1:👍'));
     });
   });
 
