@@ -43,9 +43,13 @@ void main() {
     expect(dark.brightness, Brightness.dark);
     expect(light.brightness, Brightness.light);
 
-    // الخط لازم يطابق اللي في pubspec.yaml وإلا فلاتر بيستخدم الخط الافتراضي.
-    expect(AppTheme.fontFamily, 'IBMPlexSansArabic');
-    expect(light.textTheme.titleMedium?.fontFamily, 'IBMPlexSansArabic');
+    // مفيش عائلة خط مخصصة: التطبيق بياخد خط النظام زي واتساب.
+    expect(AppTheme.fontFamily, isNull);
+    // الثيم بيسيب العيلة للخط الافتراضي (Roboto/خط النظام)، مش خط مخصص.
+    expect(
+      light.textTheme.titleMedium?.fontFamily,
+      isNot('IBMPlexSansArabic'),
+    );
     expect(light.textTheme.bodyLarge?.letterSpacing, 0.0);
 
     // متطلبات التباين اللي اتفقنا عليها (WCAG): الحد هو اللي بيحمّل 3:1
