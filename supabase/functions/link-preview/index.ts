@@ -24,8 +24,25 @@ import { normalizeUrl, parsePreview, sha256Hex } from "./link_preview.ts";
 import { fetchGuarded } from "./fetch_guarded.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+// المفتاح السري الجديد: مشروع Supabase بيستخدم sb_secret بدل service_role.
+// بنقرا الاتنين عشان الدالة تشتغل في الاتجاهين، والأولوية للجديد.
+const SECRET_KEY = Deno.env.get("SUPABASE_SECRET_KEY") ??
+  Deno.env.get("SB_SECRET_KEY") ??
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+  "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+
+
+/// لينكات فيها توكن دعوة أو إعادة تعيين — ممنوع معاينة أو كاش.
+function isSensitiveUrl(url: string): boolean {
+  const lowered = url.toLowerCase();
+  if (lowered.includes("type=recovery") || lowered.includes("type=invite")) {
+    return true;
+  }
+  if (lowered.includes("token=") || lowered.includes("token_hash=")) return true;
+  if (lowered.includes("/auth/v1/verify")) return true;
+  return false;
+}
 
 /// صلاحية الكاش — نفس الرقم في التطبيق.
 const CACHE_DAYS = 7;
@@ -86,9 +103,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
   const normalized = normalizeUrl(raw);
   if (normalized === null) return json({ error: "invalid_url" }, 400);
 
-  const admin = SERVICE_ROLE_KEY === ""
+  // لينكات الدعوة/إعادة تعيين كلمة السر مش بتتعاين: معاينتها معناها إن
+  // التوكن بيتقرا ويتخزن، وكارت دعوة في الشات مش فايدة أصلًا.
+  if (isSensitiveUrl(normalized)) return json({ error: "not_previewable" }, 400);
+
+  const admin = SECRET_KEY === ""
     ? null
-    : createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+    : createClient(SUPABASE_URL, SECRET_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   const db = admin ?? userClient;
