@@ -134,6 +134,17 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               style: context.texts.bodySmall?.copyWith(color: context.colors.error),
             ),
           ],
+          // الزرار رمادي وهو مقفول، فبنقول للمستخدم إيه اللي ناقص بالظبط
+          // بدل ما يفتكره بايظ.
+          if (!_canDelete) ...[
+            SizedBox(height: context.tokens.spacing.sm),
+            Text(
+              'الزرار بيتفعّل لما تكتب الكلمة اللي فوق بالظبط.',
+              style: context.texts.bodySmall?.copyWith(
+                color: context.tokens.textSecondary,
+              ),
+            ),
+          ],
           SizedBox(height: context.tokens.spacing.xl),
           FilledButton(
             onPressed: (_canDelete && !_busy) ? _delete : null,
