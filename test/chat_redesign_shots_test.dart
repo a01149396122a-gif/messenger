@@ -19,21 +19,35 @@ import 'fake_repository.dart';
 /// خطوط اللقطة: النظام ماعندهوش خط عربي في بيئة الاختبار، فبنحمّل Roboto
 /// (من كاش Flutter) وخط عربي لو موجود محليًا. لو مش موجودين الاختبار
 /// بيتخطّى بدل ما يرسم مربعات.
-String get _sdkFonts =>
-    '${Platform.environment['HOME']}/sdk/flutter/bin/cache/artifacts/material_fonts';
+/// مسار كاش Flutter بيتحسب من مكان flutter نفسه، مش مسار مثبّت في جهاز
+/// واحد: FLUTTER_ROOT لو موجود، وإلا من resolvedExecutable.
+String get _sdkFonts {
+  final fromEnv = Platform.environment['FLUTTER_ROOT'];
+  final root = fromEnv != null && fromEnv.isNotEmpty
+      ? fromEnv
+      : File(Platform.resolvedExecutable)
+          .parent
+          .parent
+          .parent
+          .parent
+          .parent
+          .path;
+  return '$root/bin/cache/artifacts/material_fonts';
+}
 
 bool get _fontsReady =>
     File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
     File('/tmp/fonts/NotoSansArabic.ttf').existsSync();
 
 Future<void> _loadAppFonts() async {
-  final iconLoader = FontLoader('MaterialIcons');
-  iconLoader.addFont(Future<ByteData>.value(
-    ByteData.view(
-      File('$_sdkFonts/MaterialIcons-Regular.otf').readAsBytesSync().buffer,
-    ),
-  ));
-  await iconLoader.load();
+  final iconFile = File('$_sdkFonts/MaterialIcons-Regular.otf');
+  if (iconFile.existsSync()) {
+    final iconLoader = FontLoader('MaterialIcons');
+    iconLoader.addFont(Future<ByteData>.value(
+      ByteData.view(iconFile.readAsBytesSync().buffer),
+    ));
+    await iconLoader.load();
+  }
 
   final roboto = FontLoader('Roboto');
   for (final name in <String>['Regular', 'Medium', 'Bold']) {
