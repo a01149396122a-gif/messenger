@@ -220,11 +220,11 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            const Icon(Icons.videocam_off_outlined, size: 26, color: AppTheme.textMuted),
+            Icon(Icons.videocam_off_outlined, size: 26, color: context.colors.textDisabled),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'الفيديو مش متاح دلوقتي',
-              style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              style: TextStyle(fontSize: 11, color: context.colors.textDisabled),
               textAlign: TextAlign.center,
             ),
             TextButton(

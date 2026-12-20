@@ -10,7 +10,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
 import '../calls/call_button.dart';
-import '../calls/call_button.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/draft_store.dart';
@@ -4537,10 +4536,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         wallpaper: _wallpaper,
                         store: _wallpapers,
                       ),
-                      const Center(
+                      Center(
                         child: Text(
                           'مفيش رسايل لسه — ابدأ الكلام',
-                          style: TextStyle(color: AppTheme.textMuted),
+                          style: TextStyle(color: context.colors.textDisabled),
                         ),
                       ),
                     ],

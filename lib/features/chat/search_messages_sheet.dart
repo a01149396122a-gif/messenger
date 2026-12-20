@@ -79,7 +79,6 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final t = context.tokens;
     final texts = context.texts;
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
@@ -90,10 +89,10 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
             // حقل بحث pill بارتفاع 40 زي شاشة البحث في مواصفات التصميم.
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                t.spacing.lg,
-                t.spacing.md,
-                t.spacing.lg,
-                t.spacing.sm,
+                context.spacing.lg,
+                context.spacing.md,
+                context.spacing.lg,
+                context.spacing.sm,
               ),
               child: TextField(
                 controller: _query,
@@ -102,25 +101,25 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 style: texts.bodyLarge,
                 decoration: InputDecoration(
                   hintText: 'دوّر في الرسايل',
-                  hintStyle: texts.bodyLarge?.copyWith(color: t.textMuted),
-                  prefixIcon: Icon(Icons.search, color: t.textSecondary),
+                  hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textDisabled),
+                  prefixIcon: Icon(Icons.search, color: context.colors.textSecondary),
                   filled: true,
-                  fillColor: t.surfaceSubtle,
+                  fillColor: context.colors.card,
                   isDense: true,
                   contentPadding: EdgeInsets.symmetric(
-                    horizontal: t.spacing.md,
-                    vertical: t.spacing.md,
+                    horizontal: context.spacing.md,
+                    vertical: context.spacing.md,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(t.radii.pill),
+                    borderRadius: BorderRadius.circular(context.radii.pill),
                     borderSide: BorderSide.none,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(t.radii.pill),
+                    borderRadius: BorderRadius.circular(context.radii.pill),
                     borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(t.radii.pill),
+                    borderRadius: BorderRadius.circular(context.radii.pill),
                     borderSide: BorderSide(color: context.colors.primary),
                   ),
                 ),
@@ -129,7 +128,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
             if (_busy) const LinearProgressIndicator(minHeight: 2),
             if (_error != null)
               Padding(
-                padding: EdgeInsets.all(t.spacing.lg),
+                padding: EdgeInsets.all(context.spacing.lg),
                 child: Text(_error!, style: texts.bodySmall),
               ),
             Expanded(
@@ -159,7 +158,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                           subtitle: Text(
                             '${local.day}/${local.month} · $clock',
                             style: texts.labelSmall?.copyWith(
-                              color: t.textSecondary,
+                              color: context.colors.textSecondary,
                               fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),

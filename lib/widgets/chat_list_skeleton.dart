@@ -7,29 +7,28 @@ import '../theme/app_theme.dart';
 /// الفايدة إن الشاشة بتبان «بتترتب» بدل ما تبان فاضية بحلقة تحميل،
 /// ولما البيانات توصل مفيش قفزة في المقاسات.
 class ChatListSkeleton extends StatelessWidget {
-  const ChatListSkeleton({super.key, this.rows = 7});
+  ChatListSkeleton({super.key, this.rows = 7});
 
   final int rows;
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     Widget bar(double w, double h) => Container(
           width: w,
           height: h,
           decoration: BoxDecoration(
-            color: t.skeletonBase,
-            borderRadius: BorderRadius.circular(t.radii.xs),
+            color: context.colors.skeletonBase,
+            borderRadius: BorderRadius.circular(context.radii.xs),
           ),
         );
 
     return ListView.builder(
-      physics: const NeverScrollableScrollPhysics(),
+      physics: NeverScrollableScrollPhysics(),
       itemCount: rows,
       itemBuilder: (context, index) => Padding(
         padding: EdgeInsetsDirectional.symmetric(
-          horizontal: t.spacing.lg,
-          vertical: t.spacing.md,
+          horizontal: context.spacing.lg,
+          vertical: context.spacing.md,
         ),
         child: Row(
           children: [
@@ -37,11 +36,11 @@ class ChatListSkeleton extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: t.skeletonBase,
+                color: context.colors.skeletonBase,
                 shape: BoxShape.circle,
               ),
             ),
-            SizedBox(width: t.spacing.md),
+            SizedBox(width: context.spacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -49,11 +48,11 @@ class ChatListSkeleton extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(child: bar(double.infinity, 14)),
-                      SizedBox(width: t.spacing.md),
+                      SizedBox(width: context.spacing.md),
                       bar(38, 10),
                     ],
                   ),
-                  SizedBox(height: t.spacing.sm),
+                  SizedBox(height: context.spacing.sm),
                   FractionallySizedBox(
                     widthFactor: index.isEven ? 0.55 : 0.4,
                     child: bar(double.infinity, 12),

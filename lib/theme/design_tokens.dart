@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart' show AppTheme;
 
-export 'legacy_tokens.dart';
-
 /// All semantic colors shared identically by every brightness and preset.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
@@ -934,6 +932,9 @@ extension AppTokensContext on BuildContext {
       (Theme.of(this).brightness == Brightness.dark
           ? AppTheme.emeraldDark
           : AppTheme.emeraldLight);
+
+  /// اختصار لـ Material TextTheme (متولّد من AppTypography في الثيم).
+  TextTheme get texts => Theme.of(this).textTheme;
 
   AppTypography get typography => _ext(AppTypography.standard());
   AppSpacing get spacing => _ext(AppSpacing.base);

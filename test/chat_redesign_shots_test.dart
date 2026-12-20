@@ -116,7 +116,6 @@ Widget _app({required bool dark, required AppChatColors palette}) {
   final theme = base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
     extensions: <ThemeExtension<dynamic>>[
-      dark ? AppTokens.dark : AppTokens.light,
       palette,
     ],
   );

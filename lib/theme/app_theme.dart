@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
 import 'chat_colors.dart';
-import 'legacy_app_tokens.dart';
 
 export 'design_tokens.dart';
-export 'legacy_app_tokens.dart';
 
 /// السمة النشطة للتطبيق كله — التبديل من هنا بس.
 final ValueNotifier<ThemePreset> activePreset =
@@ -261,7 +259,6 @@ class AppTheme {
         ),
       ),
       extensions: <ThemeExtension<dynamic>>[
-        brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
         AppChatColors.from(colors, brightness: brightness),
         colors,
         typography,
@@ -277,12 +274,6 @@ class AppTheme {
   // ================= توافق مؤقت مع الشاشات القديمة =================
 
   static const Color seed = Color(0xFF0F7A52);
-  static const Color canvas = Color(0xFF0B1012);
-  static const Color textMain = Color(0xFFE9EEF0);
-  static const Color textMuted = Color(0xFF9AA6AC);
-  static const Color bubbleMine = Color(0xFF134232);
-  static const Color bubbleOther = Color(0xFF1D272C);
-  static const Color crimson = Color(0xFFF06464);
 
   static ColorScheme schemeFor({
     required ThemePreset preset,
