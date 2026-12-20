@@ -61,25 +61,30 @@ class MediaCache {
     return dir;
   }
 
-  /// مفتاح الملف على القرص: بصمة المسار جوه الباكت.
+  /// مفتاح الملف على القرص: بصمة (الباكت + المسار).
   ///
-  /// المسار بس — من غير uid ومن غير لينك موقّع: نفس الصورة بنفس المسار
-  /// بترجع نفس الملف، والحساب التاني بيقرأ من مجلد تاني أصلاً.
-  static String keyFor(String path) =>
-      sha256.convert(path.codeUnits).toString();
+  /// الباكت جزء من المفتاح لأن نفس شكل المسار ممكن يتكرر في باكتين
+  /// (`chat-media` و`stickers`)، وساعتها ملف مكان ملف من غير ما حد ياخد
+  /// باله. لو الباكت مش معروف ([bucketId] فاضي) بنرجع للمفتاح القديم
+  /// بالمسار بس، عشان الكاش الموجود على الأجهزة ما يتلغي دفعة واحدة.
+  static String keyFor(String path, {String? bucketId}) {
+    final seed = bucketId == null ? path : '$bucketId|$path';
+    return sha256.convert(seed.codeUnits).toString();
+  }
 
-  String _nameFor(String path) => '${keyFor(path)}.bin';
+  String _nameFor(String path, String? bucketId) =>
+      '${keyFor(path, bucketId: bucketId)}.bin';
 
-  Future<File> _fileFor(String path) async {
+  Future<File> _fileFor(String path, String? bucketId) async {
     final dir = await _ensureDir();
-    return File('${dir.path}/${_nameFor(path)}');
+    return File('${dir.path}/${_nameFor(path, bucketId)}');
   }
 
   /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
-  Future<File?> lookup(String path) async {
+  Future<File?> lookup(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
     try {
-      final file = await _fileFor(path);
+      final file = await _fileFor(path, bucketId);
       if (!await file.exists()) return null;
       final length = await file.length();
       if (length == 0) {
@@ -111,18 +116,19 @@ class MediaCache {
   /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
   Future<File?> get(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
-    final cached = await lookup(path);
+    final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
 
-    final existing = _inFlight[path];
+    final key = bucketId == null ? path : '$bucketId|$path';
+    final existing = _inFlight[key];
     if (existing != null) return existing;
 
     final future = _download(path, bucketId);
-    _inFlight[path] = future;
+    _inFlight[key] = future;
     try {
       return await future;
     } finally {
-      _inFlight.remove(path);
+      _inFlight.remove(key);
     }
   }
 
@@ -173,7 +179,7 @@ class MediaCache {
           parseWebpHeader(bytes) == null) {
         return null;
       }
-      final file = await _fileFor(path);
+      final file = await _fileFor(path, bucketId);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(file.path);
