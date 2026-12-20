@@ -31,6 +31,8 @@ class StatusComposerScreen extends StatefulWidget {
 class _StatusComposerScreenState extends State<StatusComposerScreen> {
   final TextEditingController _text = TextEditingController();
   final TextEditingController _caption = TextEditingController();
+  final FocusNode _textFocus = FocusNode();
+  final FocusNode _captionFocus = FocusNode();
 
   int _colorIndex = 0;
   StatusMediaBytes? _picked;
@@ -43,8 +45,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
 
   @override
   void dispose() {
+    // أي طريق خروج (زرار، رجوع النظام، تغيير تابات) لازم يعدّي من هنا:
+    // بنفصل الحقول عن المحرك قبل ما الكونترولر يتمسح، وإلا عقدة الإدخال
+    // بتفضل في شجرة الوصول على شاشات تانية.
+    _textFocus.unfocus();
+    _captionFocus.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     _text.dispose();
     _caption.dispose();
+    _textFocus.dispose();
+    _captionFocus.dispose();
     super.dispose();
   }
 
@@ -232,6 +242,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
                 child: TextField(
                   controller: _text,
+                  focusNode: _textFocus,
                   autofocus: true,
                   maxLines: null,
                   maxLength: widget.maxTextLength,
@@ -331,6 +342,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               Expanded(
                 child: TextField(
                   controller: _caption,
+                  focusNode: _captionFocus,
                   maxLength: 140,
                   minLines: 1,
                   maxLines: 3,

@@ -95,6 +95,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _progress.dispose();
+    _replyFocus.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     _reply.dispose();
     _replyFocus.dispose();
     super.dispose();
@@ -691,7 +693,8 @@ class _Header extends StatelessWidget {
     );
 
     return SizedBox(
-      height: 56,
+      // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
+      height: MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 140.0),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
@@ -997,8 +1000,13 @@ class _ReplyBar extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Container(
-                  constraints:
-                      const BoxConstraints(minHeight: 44, maxHeight: 96),
+                  // السقف نسبة من ارتفاع الشاشة مش رقم مثبت: مع تكبير الخط
+                  // الحقل بيكبر، ولو زاد عن السقف بيسكرول من جوه.
+                  constraints: BoxConstraints(
+                    minHeight: 44,
+                    maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
+                        .clamp(44.0, 320.0),
+                  ),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
