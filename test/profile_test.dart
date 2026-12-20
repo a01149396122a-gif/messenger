@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/features/calls/call_history_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -73,5 +74,21 @@ void main() {
     expect(repo.calls.contains('setMyPhoneHash'), isTrue);
     // الرقم الخام مايتسجلش في أي نداء
     expect(repo.calls.any((c) => c.contains('01012345678')), isFalse);
+  });
+
+  testWidgets('سجل المكالمات ليه مدخل واضح في البروفايل', (tester) async {
+    final repo = FakeRepository();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ProfileScreen(repository: repo, auth: AuthService(), me: repo.me),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('سجل المكالمات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجل المكالمات'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CallHistoryScreen), findsOneWidget);
   });
 }

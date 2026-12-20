@@ -14,6 +14,7 @@ import '../../data/contacts_consent.dart';
 import '../../data/theme_mode_service.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
+import '../calls/call_history_screen.dart';
 import '../permissions/permissions_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -554,6 +555,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const PermissionsScreen(),
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  // مدخل سجل المكالمات: الصادرة والواردة والفائتة.
+                  ListTile(
+                    leading: const Icon(Icons.call_outlined),
+                    title: const Text('سجل المكالمات'),
+                    subtitle: Text(
+                      'الصادرة والواردة والفائتة',
+                      style: context.texts.bodySmall,
+                    ),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const CallHistoryScreen(),
                       ),
                     ),
                   ),

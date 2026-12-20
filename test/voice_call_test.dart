@@ -138,6 +138,31 @@ void main() {
     });
   });
 
+  group('رسالة فشل البدء', () {
+    test('مهلة الميكروفون ليها رسالة واضحة', () {
+      final message = CallService.startErrorMessage(StateError('mic_timeout'));
+      expect(message, contains('الميكروفون'));
+    });
+
+    test('إذن مرفوض وإذن مقفول الرسالة بتقول السبب', () {
+      expect(
+        CallService.startErrorMessage(Exception('NotAllowedError')),
+        contains('مش سامح'),
+      );
+      expect(
+        CallService.startErrorMessage(Exception('devices not found')),
+        contains('مفيش ميكروفون'),
+      );
+    });
+
+    test('خطأ مش معروف بيرجّع رسالة عامة مش نص تقني', () {
+      expect(
+        CallService.startErrorMessage(Exception('boom')),
+        'مش قادر أبدأ المكالمة — جرّب تاني',
+      );
+    });
+  });
+
   group('جودة المكالمة', () {
     test('تصنيف الجودة من RTT وفقد الباكت', () {
       expect(

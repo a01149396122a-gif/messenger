@@ -191,6 +191,10 @@ class CallService {
   Timer? _iceFlush;
   bool _relayInPlay = false;
 
+  /// متابعة صف المكالمة من الجدول. البث تحسين مش ضمان، فمن غيره المتصل
+  /// بيفضل «بيرن…» بعد ما الطرف التاني يرد أو يقفل.
+  Timer? _pollTimer;
+
   Timer? _ringTimer;
   Timer? _connectTimer;
   Timer? _durationTimer;
@@ -267,11 +271,13 @@ class CallService {
     try {
       // الميديا الأول: لو المايك مرفوض أو WebRTC مش شغال، مايتعملش صف
       // "failed" في الداتابيز من غير داعي، والرسالة تقول السبب بالظبط.
+      if (peerName.trim().isEmpty) unawaited(_fillPeerName(calleeId));
       await _preparePeer();
 
       final call = await _repo.startCall(chatId: chatId, calleeId: calleeId);
       _call = call;
       _setState(_state.copyWith(callId: call.id));
+      _startStatusPolling();
 
       await _listenChat(chatId);
 
@@ -297,7 +303,7 @@ class CallService {
       debugPrint('call start failed: $error');
       await _finish(
         status: 'failed',
-        note: _startErrorMessage(error),
+        note: startErrorMessage(error),
         reason: 'start_failed',
       );
     }
@@ -308,8 +314,11 @@ class CallService {
   /// الفحص الذري طلع إن المكالمة كانت بتفشل فورًا على الويب، والسبب مش
   /// بيبان للمستخدم. الرسالة دي بتقول السبب الحقيقي من غير ما تكشف تفاصيل
   /// تقنية زيادة.
-  static String _startErrorMessage(Object error) {
+  static String startErrorMessage(Object error) {
     final text = error.toString().toLowerCase();
+    if (text.contains('mic_timeout') || text.contains('timeout')) {
+      return 'الميكروفون مش بيرد — اسمح له أو اقفل أي برنامج تاني بيستخدمه';
+    }
     if (text.contains('permission') || text.contains('notallowed')) {
       return 'المتصفح/النظام مش سامح بالميكروفون';
     }
@@ -380,6 +389,12 @@ class CallService {
       peerName: peerName,
       note: 'مكالمة صوتية واردة',
     ));
+    // اسم المتصل: الإشعار والبث مابيبعتوش اسم، فبنجيبه من البروفايل العام
+    // (نفس مصدر أسماء الشات). من غيره الشاشة بتقول «مكالمة صوتية» وبس.
+    if (peerName.trim().isEmpty) {
+      unawaited(_fillPeerName(peerId));
+    }
+    _startStatusPolling();
     await _listenChat(call.chatId);
     _ringTimer = Timer(ringTimeout, () {
       if (_state.phase == CallPhase.incoming) {
@@ -390,6 +405,63 @@ class CallService {
         ));
       }
     });
+  }
+
+  /// بيجيب اسم الطرف التاني لو مش معانا من الشات، وبس لو المكالمة لسه
+  /// مفتوحة على نفس المرحلة.
+  Future<void> _fillPeerName(String uid) async {
+    if (uid.isEmpty) return;
+    String name = '';
+    try {
+      final names = await _repo.namesFor(<String>[uid]);
+      name = names[uid]?.trim() ?? '';
+    } catch (_) {
+      return;
+    }
+    if (name.isEmpty) return;
+    const live = <CallPhase>[
+      CallPhase.incoming,
+      CallPhase.outgoing,
+      CallPhase.connecting,
+      CallPhase.active,
+    ];
+    if (!live.contains(_state.phase)) return;
+    if (_state.peerId != uid || _state.peerName.isNotEmpty) return;
+    _setState(_state.copyWith(peerName: name));
+  }
+
+  /// متابعة صف المكالمة من الجدول كل ١٫٥ ثانية.
+  ///
+  /// البث على `chat:<id>` ممكن يضيع: القناة بتكون لسه بتشترك لما الطرف
+  /// التاني يقبل، أو الشبكة بتقطع لحظة. الجدول هو المصدر المضمون، فبنقراه
+  /// لحد ما المكالمة تقفل. وبنستخدمه كمان لسحب الإشارات اللي بثها ضاع.
+  void _startStatusPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(
+      const Duration(milliseconds: 1500),
+      (_) => unawaited(_pollCall()),
+    );
+  }
+
+  Future<void> _pollCall() async {
+    final call = _call;
+    if (call == null) return;
+    final phase = _state.phase;
+    if (phase == CallPhase.ended || phase == CallPhase.idle) return;
+    try {
+      final fresh = await _repo.loadCall(call.id);
+      if (fresh == null) return;
+      if (phase == CallPhase.outgoing ||
+          phase == CallPhase.connecting ||
+          phase == CallPhase.incoming) {
+        _enqueue(_drainSignals);
+      }
+      if (fresh.status == call.status) return;
+      _call = fresh;
+      await _onRemoteStatus(fresh.status);
+    } catch (_) {
+      // الشبكة وقعت لحظة: المحاولة الجاية بعد ١٫٥ ثانية
+    }
   }
 
   Future<void> acceptIncoming() async {
@@ -662,14 +734,24 @@ class CallService {
     if (_pc != null) return;
     // صوت طبيعي: مانع الصدى بس. كتم الضجيج وتعديل الكسب بيتشالوا عشان
     // الصوت يفضل طبيعي زي مكالمة عادية (قرار صاحب المشروع).
-    final stream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
-      'audio': <String, dynamic>{
-        'echoCancellation': true,
-        'noiseSuppression': false,
-        'autoGainControl': false,
-      },
-      'video': false,
-    });
+    // مهلة: المتصفح ساعات بيسأل عن إذن الميكروفون وبيعلّق للأبد (تاب
+    // متخفي، أو جهاز الميكروفون مقفول من برنامج تاني). من غير المهلة دي
+    // الشاشة تفضل «بيتوصل…» والصف يفضل accepted من غير نهاية.
+    final MediaStream stream;
+    try {
+      stream = await navigator.mediaDevices
+          .getUserMedia(<String, dynamic>{
+            'audio': <String, dynamic>{
+              'echoCancellation': true,
+              'noiseSuppression': false,
+              'autoGainControl': false,
+            },
+            'video': false,
+          })
+          .timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      throw StateError('mic_timeout');
+    }
     // المتصفح ممكن يرجع ستريم من غير أي تراك صوت (إذن مرفوض/مفيش جهاز)،
     // ولو كملنا كده المكالمة هتبقى صامتة من غير ما حد يعرف.
     if (stream.getAudioTracks().isEmpty) {
@@ -1021,7 +1103,13 @@ class CallService {
         break;
       case CallStatus.ended:
         if (_state.phase != CallPhase.ended) {
-          await _finish(status: 'ended', note: 'انتهت المكالمة', reason: 'ended');
+          // المتصل قفل قبل ما نرد: دي مكالمة فائتة عندنا، مش «انتهت».
+          final missed = _state.phase == CallPhase.incoming;
+          await _finish(
+            status: missed ? 'missed' : 'ended',
+            note: missed ? 'مكالمة فائتة' : 'انتهت المكالمة',
+            reason: 'ended',
+          );
         }
         break;
       case CallStatus.ringing:
@@ -1135,6 +1223,8 @@ class CallService {
     final call = _call;
     final wasConnected = _state.phase == CallPhase.active;
 
+    _pollTimer?.cancel();
+    _pollTimer = null;
     _ringTimer?.cancel();
     _connectTimer?.cancel();
     _dropTimer?.cancel();
@@ -1234,6 +1324,8 @@ class CallService {
   }
 
   void _reset() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
     _ringTimer?.cancel();
     _connectTimer?.cancel();
     _dropTimer?.cancel();

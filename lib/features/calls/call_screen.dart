@@ -103,13 +103,26 @@ class _CallScreenState extends State<CallScreen> {
   void _onState(CallUiState state) {
     if (!mounted) return;
     setState(() => _state = state);
-    if (state.phase == CallPhase.ended) {
+    if (state.phase != CallPhase.ended) {
+      // مكالمة جديدة (إعادة محاولة) أو رجوع لمرحلة شغالة: مفيش قفل تلقائي.
       _closeTimer?.cancel();
-      _closeTimer = Timer(const Duration(milliseconds: 1700), () {
-        CallService.instance.acknowledgeEnded();
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      _closeTimer = null;
+      return;
     }
+    _closeTimer?.cancel();
+    // شاشة الفشل فيها قرار للمستخدم (جرّب تاني/إعدادات/رسالة صوتية)، فما
+    // ينفعش نقفلها لوحدنا. شاشة الانتهاء العادية بتقفل لوحدها بعد ثانيتين.
+    if (state.canFallback) return;
+    _closeTimer = Timer(const Duration(seconds: 2), _close);
+  }
+
+  /// بتقفل شاشة المكالمة وترجّع المستخدم لمكانه.
+  void _close() {
+    _closeTimer?.cancel();
+    _closeTimer = null;
+    // acknowledgeEnded بترجّع الخدمة لـidle، والـCallScreenHost بيشيل
+    // الشاشة من الـnavigator لما يوصل idle.
+    CallService.instance.acknowledgeEnded();
   }
 
   Future<void> _accept() async {
@@ -130,8 +143,7 @@ class _CallScreenState extends State<CallScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_state.phase == CallPhase.ended) {
-          CallService.instance.acknowledgeEnded();
-          Navigator.of(context).maybePop();
+          _close();
           return;
         }
         unawaited(CallService.instance.hangUp());
@@ -161,6 +173,7 @@ class _CallScreenState extends State<CallScreen> {
           ));
         },
         onOpenSettings: () => unawaited(_openSettings()),
+        onClose: _close,
       ),
     );
   }
@@ -179,6 +192,7 @@ class CallView extends StatelessWidget {
     this.onFallback,
     this.onRetry,
     this.onOpenSettings,
+    this.onClose,
   });
 
   final CallUiState state;
@@ -196,6 +210,9 @@ class CallView extends StatelessWidget {
 
   /// فتح إعدادات النظام (إذن الميكروفون مثلاً).
   final VoidCallback? onOpenSettings;
+
+  /// إغلاق شاشة المكالمة والرجوع.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +255,7 @@ class CallView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 22),
-                  if (onRetry != null)
+                  if (state.canFallback && onRetry != null)
                     FilledButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh, size: 18),
@@ -248,7 +265,7 @@ class CallView extends StatelessWidget {
                         foregroundColor: Colors.black,
                       ),
                     ),
-                  if (onOpenSettings != null) ...<Widget>[
+                  if (state.canFallback && onOpenSettings != null) ...<Widget>[
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: onOpenSettings,
@@ -265,6 +282,15 @@ class CallView extends StatelessWidget {
                         foregroundColor: Tokens.accentCyan,
                         side: const BorderSide(color: Tokens.accentCyanBorder),
                       ),
+                    ),
+                  ],
+                  // مفيش شاشة عالقة: زرار إغلاق ظاهر دايمًا، والشاشة بترجع
+                  // لوحدها كمان لو مفيش قرار من المستخدم.
+                  if (onClose != null) ...<Widget>[
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: onClose,
+                      child: const Text('إغلاق'),
                     ),
                   ],
                 ],

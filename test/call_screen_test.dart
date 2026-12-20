@@ -78,6 +78,7 @@ Widget _host(CallUiState state) {
       onSpeaker: () {},
       onRetry: () {},
       onOpenSettings: () {},
+      onClose: () {},
     ),
   );
 }
@@ -182,6 +183,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('مرفوضة'), findsOneWidget);
+    // الشاشة مالهاش سكة مسدودة: زرار إغلاق ظاهر، والرجوع التلقائي بعد
+    // ثانيتين بيتكفل بالباقي.
+    expect(find.text('إغلاق'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsNothing);
     await _shoot(tester, key, 'ended');
   });
 
@@ -200,6 +205,7 @@ void main() {
     expect(find.text('ابعت رسالة صوتية بدلًا من كده'), findsOneWidget);
     expect(find.text('جرّب تاني'), findsOneWidget);
     expect(find.text('افتح الإعدادات'), findsOneWidget);
+    expect(find.text('إغلاق'), findsOneWidget);
     await _shoot(tester, key, 'failed');
   });
 

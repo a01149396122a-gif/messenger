@@ -23,7 +23,7 @@ class CallScreenHost extends StatefulWidget {
 
 class _CallScreenHostState extends State<CallScreenHost> {
   StreamSubscription<CallUiState>? _sub;
-  bool _showing = false;
+  Route<void>? _route;
 
   @override
   void initState() {
@@ -43,21 +43,27 @@ class _CallScreenHostState extends State<CallScreenHost> {
     final navigator = callNavigatorKey.currentState;
     if (navigator == null) return;
     final shouldShow = state.phase != CallPhase.idle;
-    if (shouldShow && !_showing) {
-      _showing = true;
-      unawaited(navigator.push(
-        PageRouteBuilder<void>(
-          opaque: true,
-          transitionDuration: const Duration(milliseconds: 180),
-          pageBuilder: (_, __, ___) => const CallScreen(),
-          transitionsBuilder: (_, animation, __, child) =>
-              FadeTransition(opacity: animation, child: child),
-        ),
-      ));
-    } else if (!shouldShow && _showing) {
-      // الشاشة هي اللي بتقفل نفسها لما توصل idle. لو قفلناها من هنا كمان
-      // كنا هنقفل الشاشة اللي تحتها بالغلط.
-      _showing = false;
+    if (shouldShow && _route == null) {
+      final route = PageRouteBuilder<void>(
+        opaque: true,
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (_, __, ___) => const CallScreen(),
+        transitionsBuilder: (_, animation, __, child) =>
+            FadeTransition(opacity: animation, child: child),
+      );
+      _route = route;
+      unawaited(navigator.push(route));
+    } else if (!shouldShow && _route != null) {
+      final route = _route!;
+      _route = null;
+      // بنشيلها بالـroute نفسها مش بـpop: شاشة المكالمة فيها
+      // PopScope(canPop: false) عشان الزرار الخلفي ينهي المكالمة، وده
+      // بيخلّي pop العادي (ومنه maybePop) يترفض وتفضل الشاشة عالقة.
+      try {
+        navigator.removeRoute(route);
+      } catch (_) {
+        // اتنزعت خلاص: مفيش حاجة نعملها
+      }
     }
   }
 
