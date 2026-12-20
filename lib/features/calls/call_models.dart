@@ -1,6 +1,6 @@
 /// نماذج المكالمة الصوتية.
 ///
-/// الجداول في `supabase/patch_037_voice_calls.sql`:
+/// الجداول في `supabase/patch_079_voice_calls.sql`:
 ///   call_sessions — صف لكل مكالمة، من الرنين لآخر حالة.
 ///   call_signals  — offer / answer / ice / bye.
 ///
