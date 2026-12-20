@@ -104,16 +104,16 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                 call: call,
                 mine: data.myUid,
                 peerName: data.names[call.peerOf(data.myUid)] ?? '',
-                onCallBack: widget.peerId == null
-                    ? null
-                    : () => VoiceCall.launch(
-                          context,
-                          chatId: call.chatId,
-                          peerId: call.peerOf(data.myUid),
-                          peerName: data.names[call.peerOf(data.myUid)] ??
-                              widget.peerName ??
-                              '',
-                        ),
+                // الاتصال التاني متاح من السجل العام كمان (البروفايل)،
+                // مش من سجل المحادثة بس.
+                onCallBack: () => VoiceCall.launch(
+                  context,
+                  chatId: call.chatId,
+                  peerId: call.peerOf(data.myUid),
+                  peerName: data.names[call.peerOf(data.myUid)] ??
+                      widget.peerName ??
+                      '',
+                ),
               );
             },
           );

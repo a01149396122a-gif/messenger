@@ -1131,6 +1131,10 @@ class CallService {
   Future<void> _drainSignals() async {
     final call = _call;
     if (call == null) return;
+    // لسه مفيش peer connection (المستقبل لسه بيرن): الإشارة هتتقرا وتتعلّم
+    // كمقروءة وتضيع، والـoffer مش هيتطبق بعد القبول. بنسيبها في الجدول
+    // لحد ما الجهاز يبقى جاهز.
+    if (_pc == null) return;
     final rows = await _repo.fetchSignals(call.id, afterId: _lastSignalId);
     for (final row in rows) {
       if (row.id > _lastSignalId) _lastSignalId = row.id;
