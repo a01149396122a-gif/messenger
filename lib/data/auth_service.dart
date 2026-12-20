@@ -20,14 +20,24 @@ class AuthService {
   Future<AuthResponse> signIn(String email, String password) =>
       _clientOrThrow.auth.signInWithPassword(email: email.trim(), password: password);
 
-  /// هل الاسم متاح؟ بنسأل قبل التسجيل لأن auth بيرجّع 500 لو الاسم محجوز،
-  /// وده بيوصّل للمستخدم رسالة غامضة.
-  Future<bool> usernameAvailable(String username) async {
-    final result = await _clientOrThrow.rpc(
-      'username_available',
-      params: {'p_username': username.trim().toLowerCase()},
-    );
-    return result == true;
+  /// هل الاسم متاح؟
+  ///
+  /// الفحص ده **تحسين لتجربة المستخدم، مش بوابة**: الحقيقة هي قيد التفرد
+  /// في الداتابيز. عشان كده بيرجّع `null` لما الفحص نفسه يفشل (الصلاحية
+  /// مرفوضة، أو الشبكة، أو الدالة مش منشورة) والتسجيل بيكمّل — ومحجوز
+  /// الاسم بيترفض من السيرفر برسالة مفهومة. قبل كده فشل الفحص كان
+  /// بيمنع التسجيل خالص.
+  Future<bool?> usernameAvailable(String username) async {
+    try {
+      final result = await _clientOrThrow.rpc(
+        'username_available',
+        params: {'p_username': username.trim().toLowerCase()},
+      );
+      return result == true;
+    } catch (_) {
+      // مش قادر أتأكد — بنكمّل ونعتمد على قيد التفرد
+      return null;
+    }
   }
 
   Future<AuthResponse> signUp(

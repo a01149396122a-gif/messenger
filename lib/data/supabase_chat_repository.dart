@@ -128,7 +128,14 @@ class SupabaseChatRepository implements ChatRepository {
   Future<AppUser?> findByUsername(String username) async {
     final name = username.trim().toLowerCase();
     if (name.isEmpty) return null;
-    final row = await _db.from('profiles').select().eq('username', name).maybeSingle();
+    // من `profiles_public`: الأعمدة العامة بس (id, username, display_name,
+    // avatar_url, last_seen_at). القراءة من `profiles` مباشرة بترجع فاضي
+    // مع RLS على باقي الأعمدة، فالبحث كان مش بيلاقي حد.
+    final row = await _db
+        .from('profiles_public')
+        .select()
+        .eq('username', name)
+        .maybeSingle();
     if (row == null) return null;
     return AppUser.fromMap(row);
   }
@@ -137,7 +144,11 @@ class SupabaseChatRepository implements ChatRepository {
   Future<bool> isUsernameFree(String username) async {
     final name = username.trim().toLowerCase();
     if (name.isEmpty) return false;
-    final row = await _db.from('profiles').select('id').eq('username', name).maybeSingle();
+    final row = await _db
+        .from('profiles_public')
+        .select('id')
+        .eq('username', name)
+        .maybeSingle();
     return row == null;
   }
 
