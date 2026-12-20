@@ -118,6 +118,10 @@ abstract class ChatRepository {
   /// بيعلّم إن المستخدم قاعد قدام الشاشة دلوقتي (الإشعارات بتستخدمها).
   Future<void> touchLastSeen();
 
+  /// آخر ظهور لمستخدم تاني (profiles.last_seen_at) — منه بنقول
+  /// "متصل الآن" أو "آخر ظهور ...". null = مفيش معلومة.
+  Future<DateTime?> lastSeenOf(String uid);
+
   // ---------- المحادثات ----------
   Future<List<ChatSummary>> loadChats();
   Future<String> createDirectChat(String otherUid);

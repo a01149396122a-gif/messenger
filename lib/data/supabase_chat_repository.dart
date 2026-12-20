@@ -197,6 +197,19 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<DateTime?> lastSeenOf(String uid) async {
+    if (uid.isEmpty) return null;
+    final row = await _db
+        .from('profiles')
+        .select('last_seen_at')
+        .eq('id', uid)
+        .maybeSingle();
+    final raw = row?['last_seen_at'];
+    if (raw is! String) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  @override
   Future<int> markRead({required String chatId, required int seq}) async {
     if (seq <= 0) return 0;
     final result = await _db.rpc('mark_read', params: {
