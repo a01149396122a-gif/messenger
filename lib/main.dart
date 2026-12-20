@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
 import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
@@ -74,6 +75,9 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
+  // إعدادات الجهاز (نغمة/اهتزاز/معاينة/حجم خط/عدّاد الشبكة) قبل أول إطار،
+  // عشان الشاشة ما تفتحش بحجم خط افتراضي وبعدين تنط.
+  await AppSettings.instance.load();
   runApp(const MessengerApp());
 }
 

@@ -21,6 +21,7 @@ import '../../data/outbox_flusher.dart';
 import '../chat/chat_photo_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
+import '../settings/chat_text_scale.dart';
 import '../profile/profile_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -285,12 +286,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(
+        builder: (_) => ChatTextScale(child: ChatScreen(
           repository: widget.repository,
           me: widget.me,
           chat: chat!,
           initialMessageId: hit.messageId,
-        ),
+        )),
       ),
     );
     if (mounted) _load(silent: true);
@@ -430,11 +431,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Future<void> _open(ChatSummary chat) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(
+        builder: (_) => ChatTextScale(child: ChatScreen(
           repository: widget.repository,
           me: widget.me,
           chat: chat,
-        ),
+        )),
       ),
     );
     if (mounted) {

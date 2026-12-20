@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'data/media_download_preferences.dart';
 import 'data/auth_service.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
@@ -29,18 +30,15 @@ class MessengerApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeModeService.instance.mode,
       builder: (context, mode, _) => MaterialApp(
-      title: 'رسايل',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: mode,
-      // RTL من أول يوم
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
-        // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
-        child: UpdateGate(child: child ?? const SizedBox.shrink()),
-      ),
+        title: 'رسايل',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: mode,
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: UpdateGate(child: child ?? const SizedBox.shrink()),
+        ),
       home: const AuthGate(),
       ),
     );
@@ -82,6 +80,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _repository.getProfile(user.id);
+    MediaDownloadPreferences.instance.useUser(user?.id);
+    if (user != null) unawaited(_loadDownloadSettings());
 
     // إشعارات الرسايل بتشتغل مع وجود مستخدم، وبتتقفل مع الخروج.
     //
@@ -109,6 +109,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
       PresenceService.instance.start(() => _repository.touchLastSeen());
+    }
+  }
+
+  Future<void> _loadDownloadSettings() async {
+    try { await _repository.loadPrivacySettings(); } catch (_) {
+      // Keep manual download available if preferences cannot be loaded.
     }
   }
 

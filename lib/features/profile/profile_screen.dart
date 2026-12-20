@@ -15,6 +15,7 @@ import '../../data/theme_mode_service.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
 import '../permissions/permissions_screen.dart';
+import '../settings/settings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -427,7 +428,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بروفايلك')),
+      appBar: AppBar(
+        title: const Text('بروفايلك'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'الإعدادات',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SettingsScreen(
+                  repository: widget.repository,
+                  auth: widget.auth,
+                  me: widget.me,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: EdgeInsetsDirectional.symmetric(

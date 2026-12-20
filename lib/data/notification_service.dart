@@ -12,6 +12,7 @@ import 'keep_alive_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
 import 'notified_log.dart';
+import 'app_settings.dart';
 
 /// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
 ///
@@ -289,6 +290,9 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   String _preview(String text) {
+    // معاينة الرسالة مقفولة من الإعدادات: بنقول "رسالة جديدة" بدل النص،
+    // عشان الإشعار ما يفضحش محتوى الرسالة لو حد شايف الشاشة.
+    if (!AppSettings.instance.notificationPreview.value) return 'رسالة جديدة';
     final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (flat.isEmpty) return 'رسالة جديدة';
     if (flat.length <= _previewLimit) return flat;
@@ -301,26 +305,35 @@ class NotificationService with WidgetsBindingObserver {
     required String body,
   }) async {
     if (!_pluginReady) return false;
+    final options = AppSettings.instance;
+    final sound = options.notificationSound.value;
+    final vibrate = options.notificationVibrate.value;
+    final preview = options.notificationPreview.value;
+    final channel = sound && vibrate ? _channelId : '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
+    final displayBody = preview ? body : 'افتح التطبيق';
     try {
       await _plugin.show(
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
         // بدل ما يتكدسوا، وبنفس الـ tag اللي FCM بيبعته (chat_<id>) عشان
         // المسارين يكتبوا فوق بعض مش جنب بعض.
         id: 0,
-        title: title,
-        body: body,
+        title: preview ? title : 'رسالة جديدة',
+        body: displayBody,
         payload: chatId,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            _channelId,
-            _channelName,
+            channel,
+            sound && vibrate ? _channelName : '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})',
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
             tag: 'chat_$chatId',
+            // النغمة والاهتزاز من الإعدادات (إعدادات الجهاز).
+            playSound: sound,
+            enableVibration: vibrate,
             // النص الممتد لازم يبقى نص الرسالة نفسه؛ الفاضي كان بيخلي
             // الإشعار في الوضع الممتد يبان فاضي.
-            styleInformation: BigTextStyleInformation(body),
+            styleInformation: BigTextStyleInformation(displayBody),
           ),
         ),
       );

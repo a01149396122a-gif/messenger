@@ -4,6 +4,8 @@ import 'models/app_user.dart';
 import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
+import 'models/privacy_settings.dart';
+import 'models/profile_card.dart';
 
 /// ملخص ردود الفعل على رسالة واحدة.
 class ReactionSummary {
@@ -121,6 +123,25 @@ abstract class ChatRepository {
   /// آخر ظهور لمستخدم تاني (profiles.last_seen_at) — منه بنقول
   /// "متصل الآن" أو "آخر ظهور ...". null = مفيش معلومة.
   Future<DateTime?> lastSeenOf(String uid);
+
+  // ---------- الخصوصية والإعدادات ----------
+  /// إعدادات الخصوصية بتاعتي (صف `privacy_settings`).
+  Future<PrivacySettings> loadPrivacySettings();
+
+  /// حفظ إعدادات الخصوصية. الفرض الحقيقي على السيرفر (RLS + can_see)،
+  /// فالحفظ هنا مش بيغيّر حاجة في الواجهة بس.
+  Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only});
+
+  /// النبذة (139 حرف كحد أقصى). null أو فاضي = مسحها.
+  Future<void> setMyAbout(String? about);
+
+  /// بطاقة بروفايل مستخدم تاني: آخر ظهوره/صورته/نبذته متقفولين حسب إعداده.
+  /// null = الحساب مش موجود أو مش مسموح لك تشوفه.
+  Future<ProfileCard?> profileCard(String uid);
+
+  Future<List<AppUser>> loadPrivacyContacts();
+  Future<void> addPrivacyContact(String username);
+  Future<void> removePrivacyContact(String uid);
 
   // ---------- المحادثات ----------
   /// صفحة من قايمة المحادثات. [offset] بيتقدّم مع التمرير، عشان مفيش
