@@ -35,6 +35,7 @@ import 'sticker_picker_sheet.dart';
 import 'voice_waveform.dart';
 import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
+import 'link_preview_card.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -2650,8 +2651,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (!message.isImage &&
                   !message.isFile &&
                   !message.isVoice &&
-                  !message.isSticker)
+                  !message.isSticker) ...<Widget>[
                 _messageText(message),
+                // كارت معاينة اللينك تحت النص (لينك واحد بس، ومفيش حاجة لو
+                // مفيش معاينة).
+                MessageLinkPreview(text: message.content),
+              ],
               if ((_reactions[message.id]?.counts.isNotEmpty ?? false))
                 Padding(
                   padding: const EdgeInsets.only(top: Tokens.s4),

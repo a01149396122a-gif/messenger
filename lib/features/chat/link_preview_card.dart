@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/link_preview_service.dart';
+import '../../theme/design_tokens.dart';
+
+/// كارت معاينة اللينك تحت نص الرسالة: صورة مصغّرة + عنوان + اسم الموقع.
+///
+/// الرسالة اللي فيها لينك واحد بس هي اللي بتاخد كارت. لو مفيش معاينة
+/// (لينك مش متاح، أو الدالة رجعت فاضي) مبنعرضش حاجة خالص والنص بيفضل زي ما هو.
+class MessageLinkPreview extends StatefulWidget {
+  const MessageLinkPreview({
+    super.key,
+    required this.text,
+    this.service,
+    this.onOpen,
+  });
+
+  /// نص الرسالة — اللينك بيتطلع منه.
+  final String text;
+
+  /// للاختبارات: خدمة بترجّع معاينة جاهزة من غير شبكة.
+  final LinkPreviewService? service;
+
+  /// للاختبارات: بديل فتح اللينك.
+  final Future<void> Function(String url)? onOpen;
+
+  @override
+  State<MessageLinkPreview> createState() => _MessageLinkPreviewState();
+}
+
+class _MessageLinkPreviewState extends State<MessageLinkPreview> {
+  String? _url;
+  Future<LinkPreview?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(MessageLinkPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) _prepare();
+  }
+
+  /// الطلب بيتعمل مرة واحدة وبيتحفظ في الـ state: إعادة بناء الرسالة
+  /// (تمرير، تحديد، تفاعل) مش بتعمل نداء تاني.
+  void _prepare() {
+    final url = singleLinkIn(widget.text);
+    if (url == _url) return;
+    _url = url;
+    _future = url == null
+        ? null
+        : (widget.service ?? LinkPreviewService.instance).previewFor(url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url;
+    final future = _future;
+    if (url == null || future == null) return const SizedBox.shrink();
+    return FutureBuilder<LinkPreview?>(
+      future: future,
+      builder: (BuildContext context, AsyncSnapshot<LinkPreview?> snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink();
+        }
+        final preview = snapshot.data;
+        if (preview == null || !preview.isUseful) return const SizedBox.shrink();
+        return _card(preview, url);
+      },
+    );
+  }
+
+  Widget _card(LinkPreview preview, String url) {
+    final site = preview.siteName?.trim();
+    final rawTitle = preview.title?.trim();
+    final title = (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : url;
+    final image = preview.image?.trim();
+    return Padding(
+      padding: const EdgeInsets.only(top: Tokens.s6),
+      child: Semantics(
+        link: true,
+        label: 'معاينة لينك: $title',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Tokens.rPill),
+          onTap: () => _open(url),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 260),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Tokens.surface1,
+              borderRadius: BorderRadius.circular(Tokens.rPill),
+              border: Border.all(color: Tokens.borderSubtle),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (image != null && image.isNotEmpty) _thumb(image),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Tokens.s8,
+                    vertical: Tokens.s6,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (site != null && site.isNotEmpty)
+                        Text(
+                          site,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+                        ),
+                      const SizedBox(height: Tokens.s2),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.label.copyWith(
+                          color: Tokens.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// الصورة المصغّرة: لو مش راضية تتحمّل بنشيلها بدل ما نسيب مربع مكسور.
+  Widget _thumb(String image) {
+    return Image.network(
+      image,
+      height: 110,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
+          const SizedBox.shrink(),
+      loadingBuilder: (
+        BuildContext context,
+        Widget child,
+        ImageChunkEvent? progress,
+      ) {
+        if (progress == null) return child;
+        return const SizedBox(
+          height: 110,
+          width: double.infinity,
+          child: ColoredBox(color: Tokens.surface3),
+        );
+      },
+    );
+  }
+
+  Future<void> _open(String url) async {
+    final handler = widget.onOpen;
+    if (handler != null) {
+      await handler(url);
+      return;
+    }
+    try {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // لينك مكسور أو مفيش تطبيق يفتحه — مش بنكسر الشات عشانه.
+    }
+  }
+}
