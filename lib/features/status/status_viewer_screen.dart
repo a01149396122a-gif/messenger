@@ -95,6 +95,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _progress.dispose();
+    _replyFocus.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     _reply.dispose();
     _replyFocus.dispose();
     super.dispose();
@@ -524,13 +526,9 @@ class _StatusCanvas extends StatelessWidget {
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
       return ColoredBox(
         color: t.viewerCanvas,
-        child: StatusImage(
-          path: item.mediaPath!,
-          fit: BoxFit.contain,
-          errorWidget: Center(
-            child: Icon(Icons.broken_image_outlined, color: t.textSecondary),
-          ),
-        ),
+        // من غير errorWidget مخصص: StatusImage بتعرض رسالة واضحة + إعادة
+        // محاولة بدل الشاشة السوداء لو الصورة ما فتحتش.
+        child: StatusImage(path: item.mediaPath!, fit: BoxFit.contain),
       );
     }
 
@@ -545,6 +543,9 @@ class _StatusCanvas extends StatelessWidget {
             item.displayText,
             textAlign: TextAlign.center,
             textDirection: TextDirection.rtl,
+            // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع إعداد
+            // حجم الخط زي المحادثات بالظبط.
+            textScaler: MediaQuery.textScalerOf(context),
             style: style.copyWith(
               color: statusMatWhite,
               shadows: const <Shadow>[
@@ -691,7 +692,8 @@ class _Header extends StatelessWidget {
     );
 
     return SizedBox(
-      height: 56,
+      // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
+      height: MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 140.0),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
@@ -997,8 +999,13 @@ class _ReplyBar extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Container(
-                  constraints:
-                      const BoxConstraints(minHeight: 44, maxHeight: 96),
+                  // السقف نسبة من ارتفاع الشاشة مش رقم مثبت: مع تكبير الخط
+                  // الحقل بيكبر، ولو زاد عن السقف بيسكرول من جوه.
+                  constraints: BoxConstraints(
+                    minHeight: 44,
+                    maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
+                        .clamp(44.0, 320.0),
+                  ),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(

@@ -297,11 +297,12 @@ class StatusTrayState extends State<StatusTray> {
         ),
     ];
 
+    // 12 فوق + 64 حلقة + 6 فراغ + سطر الاسم (بيكبر مع تكبير الخط) + 10 تحت.
+    final nameHeight = MediaQuery.textScalerOf(context).scale(16) * 1.35;
     return SizedBox(
-      height: 108,
+      height: 12 + 64 + 6 + nameHeight + 10,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        // 12 فوق + 64 حلقة + 6 فراغ + 16 اسم + 10 تحت = 108.
         padding: const EdgeInsets.only(
           top: 12,
           bottom: 10,
