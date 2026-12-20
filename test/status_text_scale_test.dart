@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/models/status.dart';
+import 'package:messenger/design/app_text_scale.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/status/status_viewer_screen.dart';
@@ -34,7 +36,7 @@ void main() {
             fakeTextStatus(
               id: 'b1',
               userId: 'b',
-              text: 'حالة طويلة شوية عشان نشوف السطر بيكبر إزاي مع تكبير الخط',
+              text: 'حالة قصيرة',
               createdAt: now.subtract(const Duration(hours: 1)),
             ),
           ],
@@ -101,6 +103,38 @@ void main() {
       expect(box.height, greaterThan(0));
       expect(box.height, lessThanOrEqualTo(640 * 0.4 + 1));
     }
+  });
+
+  testWidgets('نص الحالة في العارض بيتبع إعداد حجم خط التطبيق', (tester) async {
+    Future<double> heightAt(double factor) async {
+      AppSettings.instance.textScale.value = factor;
+      await tester.binding.setSurfaceSize(const Size(390, 780));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AppTextScale(child: child ?? const SizedBox.shrink()),
+          ),
+          home: StatusViewerScreen(
+            groups: groups(),
+            initialGroup: 0,
+            repository: FakeStatusRepository(),
+            meId: 'me',
+            now: () => now,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      return tester.getSize(find.text('حالة قصيرة').first).height;
+    }
+
+    final smallest = await heightAt(0.9);
+    final biggest = await heightAt(2);
+    AppSettings.instance.textScale.value = 1;
+    expect(biggest, greaterThan(smallest * 1.5),
+        reason: 'نص الحالة لازم يكبر مع إعداد الخط');
   });
 
   testWidgets('الكومبوزر بيستحمل تكبير الخط 2.0', (tester) async {

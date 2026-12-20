@@ -543,6 +543,9 @@ class _StatusCanvas extends StatelessWidget {
             item.displayText,
             textAlign: TextAlign.center,
             textDirection: TextDirection.rtl,
+            // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع إعداد
+            // حجم الخط زي المحادثات بالظبط.
+            textScaler: MediaQuery.textScalerOf(context),
             style: style.copyWith(
               color: statusMatWhite,
               shadows: const <Shadow>[
