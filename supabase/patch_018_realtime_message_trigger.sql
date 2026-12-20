@@ -1,27 +1,10 @@
--- patch_018_realtime_message_trigger.sql
---
--- المشكلة (مثبتة من الداتابيز): public.tg_broadcast_message() موجودة من
--- 000a_schema.sql بس **مش مربوطة بأي تريجر**. النتيجة: صفر أحداث
--- message_changed، والعميل اللي مستني الحدث ده (في الشات وفي الإشعارات)
--- كان بيشتغل على poll كل 30 ثانية و FCM بس.
---
--- الإصلاح: تريجرين — واحد للإدخال وواحد للتعديل.
---
--- ليه مش تريجر واحد بـ WHEN؟ تريجر `after insert or update ... when
--- (new.content is distinct from old.content ...)` بيرفضه Postgres بـ
--- 42P17: شرط الـ WHEN مينفعش يشاور على OLD في تريجر إدخال. النسخة دي
--- هي اللي اتشغّلت فعلًا، والتحقق على القاعدة الحية:
---   * إدخال رسالة → صف message_changed واحد، الـ payload فيه
---     id / seq / event / chat_id وبس.
---   * تعديل محتوى → حدث واحد.
---   * حذف ناعم → حدث واحد.
---   * تحديث metadata لوحده → ولا حدث.
---
--- مش محتاجين نضيف messages للـ publication: البث مش بيمشي على الـ
--- publication، بيمشي على realtime.messages. إضافة الجدول للـ publication
--- بتخص postgres_changes بس، وساعتها الصف كامل بمحتواه بيتنقل على السوكيت.
---
--- آمن يتشغّل أكتر من مرة.
+-- patch_018b_realtime_message_trigger_fixed.sql
+-- patch_018 as sent could not run: an INSERT trigger's WHEN clause cannot reference OLD,
+--   ERROR 42P17: INSERT trigger's WHEN condition cannot reference OLD values
+-- Same intent, split in two triggers so the INSERT branch has no WHEN clause:
+--   * every insert broadcasts
+--   * an update broadcasts only when content or deleted_at actually changes
+-- The function body is unchanged from patch_017/018 (guarded realtime.send).
 
 begin;
 
@@ -51,14 +34,15 @@ $$;
 
 revoke execute on function public.tg_broadcast_message() from public, anon, authenticated;
 
--- 1) إدخال: دايماً. (مفيش WHEN هنا — OLD مش موجود في INSERT)
+drop trigger if exists messages_broadcast on public.messages;
 drop trigger if exists messages_broadcast_insert on public.messages;
+drop trigger if exists messages_broadcast_update on public.messages;
+
 create trigger messages_broadcast_insert
   after insert on public.messages
-  for each row execute function public.tg_broadcast_message();
+  for each row
+  execute function public.tg_broadcast_message();
 
--- 2) تعديل: بس لما المحتوى أو الحذف الناعم يتغيروا، مش على أي لمسة صف.
-drop trigger if exists messages_broadcast_update on public.messages;
 create trigger messages_broadcast_update
   after update on public.messages
   for each row
@@ -68,12 +52,4 @@ create trigger messages_broadcast_update
   )
   execute function public.tg_broadcast_message();
 
--- شيل أي تريجر قديم باسم تاني لو اتحاول قبل كده
-drop trigger if exists messages_broadcast on public.messages;
-
 commit;
-
--- التحقق بعد التشغيل:
---   select tgname from pg_trigger
---    where tgrelid = 'public.messages'::regclass and not tgisinternal;
---   -- لازم يرجّع messages_broadcast_insert و messages_broadcast_update

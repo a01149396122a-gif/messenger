@@ -23,6 +23,10 @@ patch_015_reactions.sql             message_reactions + toggle_reaction + الن
 patch_016_signup_errors.sql         handle_new_user بأخطاء عربية + username_available
 patch_017_realtime_send_guard.sql   عزل realtime.send في تريجرين البث (احتياطي)
 patch_018_realtime_message_trigger.sql ربط البث بالجدول: تريجر إدخال + تريجر تعديل
+patch_019_phone_hash_pepper.sql     بصمة الرقم بقت في private.phone_hashes بسر من السيرفر
+patch_020_invite_wall.sql           بوابة الدعوة بقت في RLS و RPCs مش في الواجهة بس
+patch_021_soft_delete_and_preview.sql  مسح metadata مع الحذف + منع تسريب معاينة محادثة ممسوحة
+patch_022_chat_media_hardening.sql  قائمة أنواع مسموحة للباكت + سياسة حذف + تنظيف المرفقات اليتيمة
 ```
 
 `005_file_voice_migration_rollback.sql` مش جزء من الترتيب — ده رجوع للخلف لو احتجناه.
@@ -40,6 +44,11 @@ patch_018_realtime_message_trigger.sql ربط البث بالجدول: تريج�
 - `patch_015` بيعرّف `message_reactions` — العميل بيعتمد عليه من نسخة 0.3.7.
 - المسودات القديمة اللي كانت في المستودع قبل التوثيق اتنقلت لـ `superseded/`
   ومعاها جدول بيقول كل واحدة محل إيه.
+- `patch_018` بإصدارين تريجر: تريجر واحد بـ WHEN بيشاور على OLD في INSERT
+  بيرفضه Postgres بـ 42P17، فالنسخة اللي اتشغّلت منفصلة (إدخال + تعديل).
+- `patch_019` بيخلّي `profiles.phone_hash` فاضي للأبد؛ البصمات في
+  `private.phone_hashes` والسر في `private.app_secrets`. عقد `match_contacts`
+  للعميل زي ما هو: بيرجّع بصمة الإدخال بتاعتك.
 - `patch_017` **احتياطي مش إصلاح خطأ حي**: `realtime.send` جوه Supabase بيلفّ
   الـ insert بتاعه في معالج استثناء وبيطلع تحذير بدل ما يفشل، فالبث ما كانش
   بيوقف حفظ رسالة أبدًا على المنصة دي. العزل في التريجر بيسيب السلوك صريح
