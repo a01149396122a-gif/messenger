@@ -157,21 +157,21 @@ class _SignInScreenState extends State<SignInScreen> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
                       foregroundColor: context.colors.primary,
-                      side: BorderSide(color: context.tokens.borderStrong),
+                      side: BorderSide(color: context.colors.border),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(context.tokens.radii.md),
+                        borderRadius: BorderRadius.circular(context.radii.md),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      Expanded(child: Divider(color: context.tokens.border)),
+                      Expanded(child: Divider(color: context.colors.border)),
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: context.tokens.spacing.md),
+                        padding: EdgeInsets.symmetric(horizontal: context.spacing.md),
                         child: Text('أو بالإيميل', style: context.texts.bodySmall),
                       ),
-                      Expanded(child: Divider(color: context.tokens.border)),
+                      Expanded(child: Divider(color: context.colors.border)),
                     ],
                   ),
                   const SizedBox(height: 20),
