@@ -30,6 +30,7 @@ class CallUiState {
     this.duration = Duration.zero,
     this.note = '',
     this.canFallback = false,
+    this.canRetry = false,
     this.turnUnavailable = false,
     this.quality = CallQuality.unknown,
   });
@@ -48,6 +49,14 @@ class CallUiState {
 
   /// الاتصال فشل من غير relay: نقترح رسالة صوتية بدل ما نفضل نحاول.
   final bool canFallback;
+
+  /// ينفع نجرّب تاني؟ (مرفوضة أو فائتة أو اتصال فشل). الشاشة بتعرض زرار
+  /// «جرّب تاني» وبتفضل مفتوحة لحد ما المستخدم يقرر.
+  final bool canRetry;
+
+  /// فيه حاجة المستخدم يعملها على شاشة النهاية؟ لو آه الشاشة مابتقفلش
+  /// لوحدها.
+  bool get offersAction => canRetry || canFallback;
 
   /// مفيش سيرفر وسيط متاح (كوتة خلصت أو الخدمة مقفولة): بنقول للمستخدم
   /// إن المكالمة ممكن تفشل على شبكات مقفولة. مش بنعرض أي رقم كوتة.
@@ -73,6 +82,7 @@ class CallUiState {
     Duration? duration,
     String? note,
     bool? canFallback,
+    bool? canRetry,
     bool? turnUnavailable,
     CallQuality? quality,
   }) {
@@ -87,6 +97,7 @@ class CallUiState {
       duration: duration ?? this.duration,
       note: note ?? this.note,
       canFallback: canFallback ?? this.canFallback,
+      canRetry: canRetry ?? this.canRetry,
       turnUnavailable: turnUnavailable ?? this.turnUnavailable,
       quality: quality ?? this.quality,
     );
@@ -1275,6 +1286,12 @@ class CallService {
       note: note,
       duration: _state.duration,
       canFallback: canFallback,
+      // مرفوضة/فائتة/فشل: فيه حاجة يعملها المستخدم، فالشاشة بتفضل مفتوحة
+      // وزرار «جرّب تاني» ظاهر.
+      canRetry: canFallback ||
+          status == 'declined' ||
+          status == 'missed' ||
+          status == 'failed',
     ));
     _ending = false;
   }

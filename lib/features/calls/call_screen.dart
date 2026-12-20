@@ -110,9 +110,9 @@ class _CallScreenState extends State<CallScreen> {
       return;
     }
     _closeTimer?.cancel();
-    // شاشة الفشل فيها قرار للمستخدم (جرّب تاني/إعدادات/رسالة صوتية)، فما
-    // ينفعش نقفلها لوحدنا. شاشة الانتهاء العادية بتقفل لوحدها بعد ثانيتين.
-    if (state.canFallback) return;
+    // فيه قرار للمستخدم (جرّب تاني/إعدادات/رسالة صوتية)؟ ما ينفعش نقفلها
+    // لوحدنا. شاشة الانتهاء العادية بس هي اللي بتقفل بعد ثانيتين.
+    if (state.offersAction) return;
     _closeTimer = Timer(const Duration(seconds: 2), _close);
   }
 
@@ -255,7 +255,7 @@ class CallView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 22),
-                  if (state.canFallback && onRetry != null)
+                  if (state.offersAction && onRetry != null)
                     FilledButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh, size: 18),

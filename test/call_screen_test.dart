@@ -177,17 +177,29 @@ void main() {
       phase: CallPhase.ended,
       peerName: 'سارة',
       note: 'مرفوضة',
+      canRetry: true,
     );
     await pumpState(tester, state);
     await tester.pumpWidget(RepaintBoundary(key: key, child: _host(state)));
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('مرفوضة'), findsOneWidget);
-    // الشاشة مالهاش سكة مسدودة: زرار إغلاق ظاهر، والرجوع التلقائي بعد
-    // ثانيتين بيتكفل بالباقي.
+    // مكالمة فائتة/مرفوضة: طريق سريع للرد تاني + إغلاق.
+    expect(find.text('جرّب تاني'), findsOneWidget);
+    expect(find.text('إغلاق'), findsOneWidget);
+    await _shoot(tester, key, 'ended');
+  });
+
+  testWidgets('انتهت عادي: إغلاق بس من غير إعادة محاولة', (tester) async {
+    const state = CallUiState(
+      phase: CallPhase.ended,
+      peerName: 'سارة',
+      note: 'انتهت المكالمة',
+      duration: Duration(seconds: 65),
+    );
+    await pumpState(tester, state);
     expect(find.text('إغلاق'), findsOneWidget);
     expect(find.text('جرّب تاني'), findsNothing);
-    await _shoot(tester, key, 'ended');
   });
 
   testWidgets('فشل الاتصال: رسالة وزرار رسالة صوتية', (tester) async {
