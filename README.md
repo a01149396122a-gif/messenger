@@ -22,6 +22,11 @@
   2. `supabase/schema.sql`
   3. `supabase/patch_001_security.sql`
   4. `supabase/patch_002_hardening.sql`
+  5. باقي الملفات بالترتيب لحد `patch_016_signup_errors.sql`
+
+  **الترتيب الكامل في `supabase/README.md`** — وفيه ملاحظة إن ملفات
+  `patch_006` وطالع اتطبقت على القاعدة الحية قبل ما تتضاف للمستودع
+  (بأثر رجعي)، وإن `patch_014` إلزامي: من غيره إرسال أي رسالة بيفشل.
 - ليه 00 الأول؟ لأن patch_001 فيه دالة بتستخدم `private.push_config`، ولو الـ schema مش موجود الملف بيفشل.
 - ده بيعمل الجداول (`profiles`, `chats`, `chat_members`, `messages`, `device_tokens`,
   `activity_pings`)، وسياسات RLS، ودوال إنشاء المحادثات، والـ view بتاع قائمة
