@@ -96,6 +96,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     }
   }
+
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
 
@@ -109,6 +110,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _readTimer;
   bool _loadingOlder = false;
   bool _hasMore = true;
+
   /// آخر revision محفوظ للمحادثة — بيتقرأ من الكاش وبيتبعت للمزامنة.
   int _cachedRevision = 0;
 
@@ -237,7 +239,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _reactionRefresh;
 
   /// الإمبوجيهات المتاحة للرد السريع.
-  static const List<String> _reactionEmojis = <String>['❤️', '👍', '😂', '😮', '😢', '🙏'];
+  static const List<String> _reactionEmojis = <String>[
+    '❤️',
+    '👍',
+    '😂',
+    '😮',
+    '😢',
+    '🙏'
+  ];
   bool _photoChanged = false;
 
   /// رسايل المحادثة دي المستنية النت.
@@ -275,7 +284,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
     unawaited(_loadStarred());
-    _reactionSub = widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
+    _reactionSub =
+        widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
       _reactionRefresh?.cancel();
       _reactionRefresh = Timer(const Duration(milliseconds: 400), () {
         unawaited(_loadReactions());
@@ -412,7 +422,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
       unawaited(_syncAfterResume());
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
       unawaited(_flushRead());
       unawaited(_flushCacheSave());
       _stopListening();
@@ -482,10 +493,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _bySeq.isEmpty ? 0 : _bySeq.keys.reduce((a, b) => a > b ? a : b);
     _sub = widget.repository
         .watchMessages(
-          widget.chat.id,
-          afterSeq: cachedMax,
-          afterRevision: _cachedRevision,
-        )
+      widget.chat.id,
+      afterSeq: cachedMax,
+      afterRevision: _cachedRevision,
+    )
         .listen(
       (incoming) {
         if (!mounted) return;
@@ -504,10 +515,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
           }
           // الرسالة رجعت من السيرفر: نشيل نسختها المؤقتة
-          final acked = incoming
-              .map((m) => m.clientMsgId)
-              .whereType<String>()
-              .toSet();
+          final acked =
+              incoming.map((m) => m.clientMsgId).whereType<String>().toSet();
           if (acked.isNotEmpty) {
             _outgoing.removeWhere((m) => acked.contains(m.clientMsgId));
           }
@@ -617,7 +626,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// أحدث seq في الشات.
-  int get _latestSeq => _bySeq.isEmpty ? 0 : _bySeq.keys.reduce((a, b) => a > b ? a : b);
+  int get _latestSeq =>
+      _bySeq.isEmpty ? 0 : _bySeq.keys.reduce((a, b) => a > b ? a : b);
 
   /// بنبلّغ السيرفر إننا قرأنا لحد آخر رسالة. مجمّعة (debounce) عشان
   /// ما نعملش تحديث لكل رسالة بتوصل.
@@ -659,10 +669,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return _typers.entries
         .where((e) => e.value.isAfter(cutoff) && !_blockedIds.contains(e.key))
         .map((e) {
-          final name = widget.chat.nameOf(e.key);
-          return name.isEmpty ? 'حد' : name;
-        })
-        .toList();
+      final name = widget.chat.nameOf(e.key);
+      return name.isEmpty ? 'حد' : name;
+    }).toList();
   }
 
   /// بيحاول يبعت أي رسالة مستنية في المحادثة دي.
@@ -753,7 +762,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     final remaining = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
-    final acked = _bySeq.values.map((m) => m.clientMsgId).whereType<String>().toSet();
+    final acked =
+        _bySeq.values.map((m) => m.clientMsgId).whereType<String>().toSet();
     setState(() {
       _outboxCount = remaining.length;
       // اللي اتبعت فعلاً ووصل السيرفر: نشيل نسخته المؤقتة
@@ -814,9 +824,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
       final target = (seq != null ? _bySeq[seq] : null) ??
           window.firstWhere(
-        (m) => messageId == null || m.id == messageId,
-        orElse: () => window.first,
-      );
+            (m) => messageId == null || m.id == messageId,
+            orElse: () => window.first,
+          );
       _scrollToBubble(target.id);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -886,7 +896,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _react(ChatMessage message, String emoji) async {
     try {
-      await widget.repository.toggleReaction(messageId: message.id, emoji: emoji);
+      await widget.repository
+          .toggleReaction(messageId: message.id, emoji: emoji);
       await _loadReactions();
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -932,7 +943,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تمسح المحادثة؟'),
-        content: const Text('الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
+        content: const Text(
+            'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1001,7 +1013,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: const Text('حفظ'),
           ),
         ],
@@ -1026,7 +1039,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تخرج من المجموعة؟'),
-        content: const Text('هتخرج ومش هيوصلك رسايل منها تاني. تقدر ترجع لو حد ضافك.'),
+        content: const Text(
+            'هتخرج ومش هيوصلك رسايل منها تاني. تقدر ترجع لو حد ضافك.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1470,7 +1484,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _loadOlder() async {
@@ -1692,7 +1707,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       // النت قطع: التعديل بيتحفظ في الطابور وبيتحاول تاني بدل ما يضيع
       final queued = await Outbox.instance.enqueue(OutboxItem(
-        clientMsgId: 'edit-${message.id}-${DateTime.now().millisecondsSinceEpoch}',
+        clientMsgId:
+            'edit-${message.id}-${DateTime.now().millisecondsSinceEpoch}',
         chatId: widget.chat.id,
         text: result,
         createdAt: DateTime.now(),
@@ -1893,7 +1909,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         Padding(
                           padding: const EdgeInsets.only(top: Tokens.s2),
                           child: Text(
-                            uid == widget.me.id ? 'انت' : widget.chat.nameOf(uid),
+                            uid == widget.me.id
+                                ? 'انت'
+                                : widget.chat.nameOf(uid),
                             style: Tokens.body,
                           ),
                         ),
@@ -1918,98 +1936,104 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // القائمة بقت أطول بعد ردود الفعل — لازم تتسحب، وإلا بتفيض
         // على الشاشات الصغيرة أو لما حجم الخط يكبر.
         child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!message.isDeleted) _quickReactionBar(message, sheetContext),
-            ListTile(
-              leading: const Icon(Icons.checklist_rounded),
-              title: const Text('تحديد رسايل'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                setState(() {
-                  _selection.clear();
-                  _selection.add(message.id);
-                });
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.reply_outlined),
-              title: const Text('رد على الرسالة'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                setState(() => _replyingTo = message);
-              },
-            ),
-            if (!message.isDeleted && _canPin)
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!message.isDeleted) _quickReactionBar(message, sheetContext),
               ListTile(
-                leading: Icon(
-                  _pinned.any((m) => m.id == message.id)
-                      ? Icons.push_pin
-                      : Icons.push_pin_outlined,
-                ),
-                title: Text(
-                  _pinned.any((m) => m.id == message.id)
-                      ? 'شيل التثبيت'
-                      : 'ثبّت الرسالة',
-                ),
+                leading: const Icon(Icons.checklist_rounded),
+                title: const Text('تحديد رسايل'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  unawaited(_togglePin(message));
+                  setState(() {
+                    _selection.clear();
+                    _selection.add(message.id);
+                  });
                 },
               ),
-            if (!message.isDeleted && message.content.trim().isNotEmpty)
               ListTile(
-                leading: const Icon(Icons.copy_all_outlined),
-                title: const Text('انسخ النص'),
-                onTap: () async {
+                leading: const Icon(Icons.reply_outlined),
+                title: const Text('رد على الرسالة'),
+                onTap: () {
                   Navigator.of(sheetContext).pop();
-                  await Clipboard.setData(ClipboardData(text: message.content));
-                  _toast('اتنسخ');
+                  setState(() => _replyingTo = message);
                 },
               ),
-            if (!message.isDeleted)
-              ListTile(
-                leading: Icon(
-                  _starred.contains(message.id) ? Icons.star : Icons.star_border,
+              if (!message.isDeleted && _canPin)
+                ListTile(
+                  leading: Icon(
+                    _pinned.any((m) => m.id == message.id)
+                        ? Icons.push_pin
+                        : Icons.push_pin_outlined,
+                  ),
+                  title: Text(
+                    _pinned.any((m) => m.id == message.id)
+                        ? 'شيل التثبيت'
+                        : 'ثبّت الرسالة',
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_togglePin(message));
+                  },
                 ),
-                title: Text(
-                  _starred.contains(message.id) ? 'شيلها من المحفوظات' : 'احفظ الرسالة',
+              if (!message.isDeleted && message.content.trim().isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.copy_all_outlined),
+                  title: const Text('انسخ النص'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await Clipboard.setData(
+                        ClipboardData(text: message.content));
+                    _toast('اتنسخ');
+                  },
                 ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _toggleStar(message);
-                },
-              ),
-            if (!message.isDeleted && message.content.trim().isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.forward_outlined),
-                title: const Text('حوّلها لمحادثة تانية'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _forwardMessage(message);
-                },
-              ),
-            if (mine)
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('تعديل'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _editMessage(message);
-                },
-              ),
-            if (mine || widget.chat.isAdmin)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                title: const Text('حذف'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _deleteMessage(message);
-              },
-            ),
-          ],
-        ),
+              if (!message.isDeleted)
+                ListTile(
+                  leading: Icon(
+                    _starred.contains(message.id)
+                        ? Icons.star
+                        : Icons.star_border,
+                  ),
+                  title: Text(
+                    _starred.contains(message.id)
+                        ? 'شيلها من المحفوظات'
+                        : 'احفظ الرسالة',
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _toggleStar(message);
+                  },
+                ),
+              if (!message.isDeleted && message.content.trim().isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.forward_outlined),
+                  title: const Text('حوّلها لمحادثة تانية'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _forwardMessage(message);
+                  },
+                ),
+              if (mine)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('تعديل'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _editMessage(message);
+                  },
+                ),
+              if (mine || widget.chat.isAdmin)
+                ListTile(
+                  leading:
+                      const Icon(Icons.delete_outline, color: Colors.redAccent),
+                  title: const Text('حذف'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _deleteMessage(message);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -2025,7 +2049,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final sure = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text('تشيل ${member.displayName.isEmpty ? member.username : member.displayName}؟'),
+          title: Text(
+              'تشيل ${member.displayName.isEmpty ? member.username : member.displayName}؟'),
           content: const Text('هيخرج من المجموعة ومش هيشوف الرسايل الجديدة.'),
           actions: [
             TextButton(
@@ -2044,7 +2069,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     try {
       if (action == 'remove') {
-        await widget.repository.removeMember(chatId: widget.chat.id, uid: member.userId);
+        await widget.repository
+            .removeMember(chatId: widget.chat.id, uid: member.userId);
         members.removeWhere((m) => m.userId == member.userId);
       } else {
         final role = roleFromString(action);
@@ -2071,7 +2097,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _addMember(List<ChatMemberInfo> members, VoidCallback refresh) async {
+  Future<void> _addMember(
+      List<ChatMemberInfo> members, VoidCallback refresh) async {
     final controller = TextEditingController();
     final username = await showDialog<String>(
       context: context,
@@ -2081,7 +2108,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           controller: controller,
           autofocus: true,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
+          decoration:
+              const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
         ),
         actions: [
           TextButton(
@@ -2089,7 +2117,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim().toLowerCase()),
+            onPressed: () => Navigator.of(dialogContext)
+                .pop(controller.text.trim().toLowerCase()),
             child: const Text('ضيف'),
           ),
         ],
@@ -2173,7 +2202,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         return ListTile(
                           leading: UserAvatar(
                             uid: m.userId,
-                            name: m.displayName.isEmpty ? m.username : m.displayName,
+                            name: m.displayName.isEmpty
+                                ? m.username
+                                : m.displayName,
                             path: m.avatarUrl,
                             radius: 20,
                           ),
@@ -2187,7 +2218,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           ),
                           trailing: canManage
                               ? PopupMenuButton<String>(
-                                  icon: const Icon(Icons.more_vert, color: Tokens.textSecondary),
+                                  icon: const Icon(Icons.more_vert,
+                                      color: Tokens.textSecondary),
                                   onSelected: (value) => _memberAction(
                                     value,
                                     m,
@@ -2289,9 +2321,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final original = _byId(message.replyTo ?? '');
     // الأصل مش محمّل (رد على رسالة قديمة) — بنستخدم اللمحة اللي اتحفظت
     // مع الرد وقت الإرسال.
-    final snapshot = original == null
-        ? ReplySnapshot.fromMetadata(message.metadata)
-        : null;
+    final snapshot =
+        original == null ? ReplySnapshot.fromMetadata(message.metadata) : null;
 
     final String name;
     final String text;
@@ -2466,8 +2497,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // وفك الترميز بحجم العرض مش بحجم الصورة الأصلي.
     final width = (message.metadata?['width'] as num?)?.toDouble();
     final height = (message.metadata?['height'] as num?)?.toDouble();
-    final boxWidth = width != null && width > 0 ? width.clamp(96.0, 160.0) : 132.0;
-    final boxHeight = height != null && height > 0 ? height.clamp(96.0, 160.0) : 132.0;
+    final boxWidth =
+        width != null && width > 0 ? width.clamp(96.0, 160.0) : 132.0;
+    final boxHeight =
+        height != null && height > 0 ? height.clamp(96.0, 160.0) : 132.0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Tokens.s4),
       child: RepaintBoundary(
@@ -2482,24 +2515,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   fit: BoxFit.contain,
                 )
               : CachedMediaImage(
-        path: path,
-        bucket: MediaCache.stickerBucket,
-        width: boxWidth,
-        height: boxHeight,
-        fit: BoxFit.contain,
-        placeholder: const SizedBox(
-          height: 132,
-          width: 132,
-          child: Center(
-            child: SizedBox(
-              height: 18,
-              width: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ),
-        ),
-        errorWidget: _expiredMedia('ملصق مش متاح', Icons.emoji_emotions_outlined),
-          ),
+                  path: path,
+                  bucket: MediaCache.stickerBucket,
+                  width: boxWidth,
+                  height: boxHeight,
+                  fit: BoxFit.contain,
+                  placeholder: const SizedBox(
+                    height: 132,
+                    width: 132,
+                    child: Center(
+                      child: SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ),
+                  errorWidget: _expiredMedia(
+                      'ملصق مش متاح', Icons.emoji_emotions_outlined),
+                ),
         ),
       ),
     );
@@ -2508,7 +2542,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// عرض الصورة بالحجم الكامل جوه التطبيق — من الملف المحلي، مش لينك.
   Future<void> _showImage(String path) async {
     // على الويب مفيش ملف على القرص: بنعرض من لينك موقّع.
-    final String? url = kIsWeb ? await MediaService.instance.signedUrl(path) : null;
+    final String? url =
+        kIsWeb ? await MediaService.instance.signedUrl(path) : null;
     final file = kIsWeb ? null : await MediaCache.instance.get(path);
     if (!mounted) return;
     if (kIsWeb && (url == null || url.isEmpty)) return;
@@ -2746,6 +2781,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (_sendingMedia) return;
+    if (kIsWeb) {
+      // ضغط الفيديو والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية.
+      _toast('إرسال الفيديو من المتصفح لسه مش متاح — استخدم التطبيق.');
+      return;
+    }
 
     // التصوير بيمشي على كاميرا النظام. المعرض محتاج إذن الصور زي الصور.
     if (!camera) {
@@ -2858,7 +2898,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
-    final thumb = await VideoService.instance.thumbnailFor(original ?? media.file);
+    final thumb =
+        await VideoService.instance.thumbnailFor(original ?? media.file);
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -3010,7 +3051,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       if (!await dir.exists()) await dir.create(recursive: true);
       final safe = name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
-      final target = File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}_$safe');
+      final target =
+          File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}_$safe');
       await file.copy(target.path);
       stashed = target.path;
     } catch (_) {
@@ -3128,7 +3170,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
-        await _discardTempAfterSend(media.file);
+        await _discardTempAfterSend(media.localFile);
       }
     } catch (e) {
       if (!mounted) return;
@@ -3149,9 +3191,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
         return;
       }
-      if (_isOfflineError(e)) {
+      if (_isOfflineError(e) && media.localFile == null) {
+        _toast('مفيش نت — جرّب تبعت الملف تاني لما الشبكة ترجع.');
+      } else if (_isOfflineError(e)) {
         await _queueMedia(
-          file: media.file,
+          file: media.localFile!,
           name: media.name,
           mime: media.mime,
           size: media.size,
@@ -3450,8 +3494,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     double dragDx = 0;
     return Align(
       // direction-aware: في العربي بيتقلب لوحده
-      alignment:
-          mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+      alignment: mine
+          ? AlignmentDirectional.centerEnd
+          : AlignmentDirectional.centerStart,
       child: GestureDetector(
         onHorizontalDragStart: (_) => dragDx = 0,
         onHorizontalDragUpdate: (details) => dragDx += details.delta.dx,
@@ -3557,7 +3602,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            color: selected ? c.reactionSelectedBg : c.reactionBg,
+                            color:
+                                selected ? c.reactionSelectedBg : c.reactionBg,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: selected
@@ -3801,8 +3847,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     path: _playingVoiceUrl!,
                     position: position,
                     total: total,
-                    onSeek: (target) =>
-                        VoiceService.instance.seekTo(target),
+                    onSeek: (target) => VoiceService.instance.seekTo(target),
                   );
                 },
               )
@@ -3851,7 +3896,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
   }
-
 
   Widget _recordingBar() {
     final c = AppChatColors.of(context);
@@ -3950,7 +3994,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.movie_filter_outlined, size: 14, color: Tokens.accentCyan),
+              const Icon(Icons.movie_filter_outlined,
+                  size: 14, color: Tokens.accentCyan),
               const SizedBox(width: Tokens.s6),
               Expanded(
                 child: Text(
@@ -3967,7 +4012,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               value: progress <= 0 ? null : progress,
               minHeight: 3,
               backgroundColor: Tokens.surface3,
-              valueColor: const AlwaysStoppedAnimation<Color>(Tokens.accentCyan),
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(Tokens.accentCyan),
             ),
           ),
         ],
@@ -4013,7 +4059,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     minimumSize: const Size(0, 32),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text('حاول تاني', style: TextStyle(fontSize: 12)),
+                  child:
+                      const Text('حاول تاني', style: TextStyle(fontSize: 12)),
                 ),
               ],
             ),
@@ -4054,7 +4101,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
       child: Row(
         children: <Widget>[
-          const Expanded(child: Divider(color: Tokens.accentCyanBorder, height: 1)),
+          const Expanded(
+              child: Divider(color: Tokens.accentCyanBorder, height: 1)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Tokens.s10),
             child: Text(
@@ -4062,7 +4110,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               style: Tokens.caption.copyWith(color: Tokens.accentCyan),
             ),
           ),
-          const Expanded(child: Divider(color: Tokens.accentCyanBorder, height: 1)),
+          const Expanded(
+              child: Divider(color: Tokens.accentCyanBorder, height: 1)),
         ],
       ),
     );
@@ -4329,9 +4378,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             value: 'mute8',
             child: Text('اكتم 8 ساعات'),
           ),
-          const PopupMenuItem<String>(value: 'mute7', child: Text('اكتم أسبوع')),
+          const PopupMenuItem<String>(
+              value: 'mute7', child: Text('اكتم أسبوع')),
         ] else
-          const PopupMenuItem<String>(value: 'unmute', child: Text('شيل الكتم')),
+          const PopupMenuItem<String>(
+              value: 'unmute', child: Text('شيل الكتم')),
         PopupMenuItem<String>(
           value: 'pin',
           child: Text(_flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
@@ -4574,40 +4625,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         store: _wallpapers,
                       ),
                       ListView.builder(
-                    controller: _scroll,
-                    reverse: true,
-                    // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
-                    // الكتابة، والمساحة الزايدة بتبقى فوق مش تحت.
-                    padding: const EdgeInsets.only(top: 10, bottom: 6),
-                    itemCount: reversed.length,
-                    itemBuilder: (_, index) {
-                      final message = reversed[index];
-                      final older =
-                          index + 1 < reversed.length ? reversed[index + 1] : null;
-                      final showDay = older == null ||
-                          !_sameDay(older.createdAt, message.createdAt);
-                      final sameSender =
-                          older != null && older.senderId == message.senderId;
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (showDay) _daySeparator(message.createdAt),
-                          _bubble(
-                            message,
-                            firstInGroup: showDay || !sameSender,
-                            gapBefore: showDay
-                                ? 0
-                                : (sameSender ? 3 : 8),
-                          ),
-                          // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
-                          // مقروءة، يعني فوق أول رسالة جديدة.
-                          if (_firstUnreadSeq != null &&
-                              message.seq < _firstUnreadSeq! &&
-                              (older == null || older.seq < _firstUnreadSeq!))
-                            _unreadDivider(),
-                        ],
-                      );
-                    },
+                        controller: _scroll,
+                        reverse: true,
+                        // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
+                        // الكتابة، والمساحة الزايدة بتبقى فوق مش تحت.
+                        padding: const EdgeInsets.only(top: 10, bottom: 6),
+                        itemCount: reversed.length,
+                        itemBuilder: (_, index) {
+                          final message = reversed[index];
+                          final older = index + 1 < reversed.length
+                              ? reversed[index + 1]
+                              : null;
+                          final showDay = older == null ||
+                              !_sameDay(older.createdAt, message.createdAt);
+                          final sameSender = older != null &&
+                              older.senderId == message.senderId;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (showDay) _daySeparator(message.createdAt),
+                              _bubble(
+                                message,
+                                firstInGroup: showDay || !sameSender,
+                                gapBefore: showDay ? 0 : (sameSender ? 3 : 8),
+                              ),
+                              // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
+                              // مقروءة، يعني فوق أول رسالة جديدة.
+                              if (_firstUnreadSeq != null &&
+                                  message.seq < _firstUnreadSeq! &&
+                                  (older == null ||
+                                      older.seq < _firstUnreadSeq!))
+                                _unreadDivider(),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -4669,7 +4720,6 @@ class _EditMessageDialogState extends State<_EditMessageDialog> {
   }
 }
 
-
 /// لينك موقّع لمرفق + الوقت اللي بعده يبقى مش صالح.
 class _SignedMedia {
   const _SignedMedia({required this.url, required this.expiresAt});
@@ -4677,7 +4727,6 @@ class _SignedMedia {
   final String? url;
   final DateTime expiresAt;
 }
-
 
 /// صورة مرفق بمفتاح ثابت هو id الرسالة.
 ///
@@ -4698,7 +4747,8 @@ class _MessageImage extends ImageProvider<_MessageImage> {
       SynchronousFuture<_MessageImage>(this);
 
   @override
-  ImageStreamCompleter loadImage(_MessageImage key, ImageDecoderCallback decode) {
+  ImageStreamCompleter loadImage(
+      _MessageImage key, ImageDecoderCallback decode) {
     // التنزيل الفعلي بيفضل NetworkImage؛ الاختلاف في المفتاح بس.
     final provider = NetworkImage(url);
     return provider.loadImage(provider, decode);
