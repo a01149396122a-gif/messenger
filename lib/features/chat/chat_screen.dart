@@ -223,6 +223,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int _outboxCount = 0;
   String? _playingVoiceUrl;
 
+  /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
+  String? _videoJobLabel;
+  double? _videoJobProgress;
+
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
   bool _atBottom = true;
 
@@ -2592,25 +2596,95 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (media == null || !mounted) return;
 
+    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
+    // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
+    // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
+    final original = media.file;
+    File? compressed;
     if (media.size > VideoMedia.maxBytes) {
-      // السيرفر مش بيفحص الحجم، فالحد هنا هو الحارس الوحيد: بنقوله للمستخدم
-      // قبل أي طلب رفع وقبل توليد مصغرة، ومش بنعمل رسالة فاشلة في الشات.
-      _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
-      return;
+      final result = await _compressVideo(media);
+      if (!mounted) return;
+      if (result == null) {
+        _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
+        return;
+      }
+      if (!result.fits) {
+        await VideoService.instance.discard(result.file);
+        if (!mounted) return;
+        _toast(_tooLongMessage(result));
+        return;
+      }
+      compressed = result.file;
+      final ext = compressed.path.split('.').last.toLowerCase();
+      final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
+      media = PickedMedia(
+        file: compressed,
+        name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
+        mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
+        size: result.size,
+        isVideo: true,
+      );
     }
 
-    await _sendVideo(media);
+    await _sendVideo(media, original: original, compressed: compressed);
+  }
+
+  /// ضغط الفيديو مع شريط تقدم واضح.
+  Future<CompressedVideo?> _compressVideo(PickedMedia media) async {
+    if (!mounted) return null;
+    setState(() {
+      _videoJobLabel = 'بنجهّز الفيديو…';
+      _videoJobProgress = 0;
+    });
+    try {
+      return await VideoService.instance.compressToFit(
+        video: media.file,
+        maxBytes: VideoMedia.maxBytes,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _videoJobProgress = progress);
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _videoJobLabel = null;
+          _videoJobProgress = null;
+        });
+      }
+    }
+  }
+
+  /// رسالة «الفيديو طويل جدًا»: الحجم الحالي، والحد، والمدة اللي تنفع.
+  String _tooLongMessage(CompressedVideo result) {
+    final allowed = VideoMedia.allowedDuration(
+      original: result.duration,
+      compressedBytes: result.size,
+      maxBytes: VideoMedia.maxBytes,
+    );
+    final size = _humanSize(result.size);
+    final limit = _humanSize(VideoMedia.maxBytes);
+    if (allowed == null) {
+      return 'الفيديو طويل جدًا: بعد الضغط لسه $size والحد $limit. جرّب فيديو أقصر.';
+    }
+    return 'الفيديو طويل جدًا: بعد الضغط لسه $size والحد $limit. '
+        'أقصى مدة تنفع حوالي ${allowed.inMinutes} دقيقة — قصّ الفيديو وجرّب تاني.';
   }
 
   /// بيبعت فيديو: مصغرة أولاً (لو ممكن)، وبعدين الفيديو، وبعدين الرسالة.
   ///
   /// نوع الرسالة 'file' (أنواع الرسايل المسموحة مفيهاش 'video')، والفرق
   /// في الـ mime: أي فيديو مسجّل كـ video/* بيتعرض بمشغل جوه الشات.
-  Future<void> _sendVideo(PickedMedia media) async {
+  Future<void> _sendVideo(
+    PickedMedia media, {
+    File? original,
+    File? compressed,
+  }) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
-    final thumb = await VideoService.instance.thumbnailFor(media.file);
+    // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
+    final thumb = await VideoService.instance.thumbnailFor(original ?? media.file);
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -2639,23 +2713,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _replyingTo = null;
         });
       }
-      // المصغرة المؤقتة خلص دورها (اترفت أو الرسالة مش هتتبعت).
-      await VideoService.instance.discard(thumb);
     } catch (e) {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
       if (MediaService.isTooLargeError(e)) {
-        await VideoService.instance.discard(thumb);
-        _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت');
+        _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
       if (_isOfflineError(e)) {
         await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
       } else {
-        await VideoService.instance.discard(thumb);
         _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
       }
     } finally {
+      // المؤقتات (المصغرة وناتج الضغط) خلص دورها في كل الحالات: الطابور
+      // بياخد نسخة دائمة من الملف قبل ما نوصل هنا.
+      await VideoService.instance.discard(thumb);
+      await VideoService.instance.discard(compressed);
       if (mounted) setState(() => _sendingMedia = false);
     }
   }
@@ -3589,6 +3663,52 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// شريط تجهيز الفيديو: «بنجهّز الفيديو… ٤٠٪».
+  ///
+  /// الضغط بياخد وقت على فيديو كبير، والمستخدم لازم يعرف إن فيه شغل جاري
+  /// مش إن التطبيق اتعلّق. النسبة بتتحرك مع تقدم البلاجن.
+  Widget _videoJobBar() {
+    final label = _videoJobLabel;
+    if (label == null) return const SizedBox.shrink();
+    final progress = (_videoJobProgress ?? 0).clamp(0.0, 1.0);
+    final percent = (progress * 100).round();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(
+        right: Tokens.s20,
+        left: Tokens.s20,
+        bottom: Tokens.s4,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.movie_filter_outlined, size: 14, color: Tokens.accentCyan),
+              const SizedBox(width: Tokens.s6),
+              Expanded(
+                child: Text(
+                  '$label $percent٪',
+                  style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Tokens.s4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Tokens.rPill),
+            child: LinearProgressIndicator(
+              value: progress <= 0 ? null : progress,
+              minHeight: 3,
+              backgroundColor: Tokens.surface3,
+              valueColor: const AlwaysStoppedAnimation<Color>(Tokens.accentCyan),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _outboxBar() {
     if (_outboxCount <= 0) return const SizedBox.shrink();
     return Container(
@@ -3996,6 +4116,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
           ),
           if (_replyingTo != null) _replyBar(),
+          _videoJobBar(),
           _outboxBar(),
           _typingBar(),
           _composer(),

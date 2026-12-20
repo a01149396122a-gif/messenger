@@ -43,4 +43,23 @@ class VideoMedia {
     final trimmed = name.trim();
     return trimmed.isEmpty ? 'فيديو' : trimmed;
   }
+
+  /// أقصى مدة تنفع لو الفيديو المضغوط لسه أكبر من الحد.
+  ///
+  /// الحجم بيتناسب مع المدة بنفس الجودة، فالمدة المسموحة = مدة الأصل ×
+  /// (الحد ÷ حجم المضغوط). بنقرّب لتحت وبأقل دقيقة، عشان الرقم اللي بنقوله
+  /// للمستخدم يبقى مضمون مش متفائل.
+  static Duration? allowedDuration({
+    required Duration? original,
+    required int compressedBytes,
+    required int maxBytes,
+  }) {
+    if (original == null || original.inMilliseconds <= 0) return null;
+    if (compressedBytes <= 0 || maxBytes <= 0) return null;
+    final seconds = original.inSeconds * (maxBytes / compressedBytes);
+    if (seconds < 60) return null;
+    final minutes = (seconds / 60).floor();
+    if (minutes < 1) return null;
+    return Duration(minutes: minutes);
+  }
 }

@@ -5,7 +5,10 @@ import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/models/reply_snapshot.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/data/video_media.dart';
+import 'package:messenger/data/video_service.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
+
+import 'package:video_compress/video_compress.dart';
 
 /// الرسالة اللي بنعدّل عليها في الاختبارات.
 ChatMessage message({
@@ -172,6 +175,68 @@ void main() {
       expect(size > MediaService.limitFor(mime: 'video/mp4'), isTrue);
       // نفس الحجم ده لو كان صورة كان عدّى الحد بكتير برضه
       expect(size > MediaService.limitFor(mime: 'image/jpeg'), isTrue);
+    });
+  });
+
+  group('ضغط الفيديو', () {
+    test('المرحلة الأولى 720p والتانية 480p', () {
+      expect(VideoService.firstQuality, VideoQuality.Res1280x720Quality);
+      expect(VideoService.fallbackQuality, VideoQuality.Res640x480Quality);
+    });
+
+    test('الحجم المضغوط اللي تحت الحد مبيحتاجش مرحلة تانية', () {
+      const max = VideoMedia.maxBytes;
+      expect(49 * 1024 * 1024 <= max, isTrue);
+      expect(51 * 1024 * 1024 <= max, isFalse);
+    });
+
+    test('المدة اللي تنفع بعد الضغط بتتحسب من النسبة', () {
+      // فيديو دقيقتين، ضغطه طلع ١٠٠ ميجا والحد ٥٠ → نص المدة
+      expect(
+        VideoMedia.allowedDuration(
+          original: const Duration(minutes: 2),
+          compressedBytes: 100 * 1024 * 1024,
+          maxBytes: 50 * 1024 * 1024,
+        ),
+        const Duration(minutes: 1),
+      );
+      // ٥ دقايق ونفس الحد → ٢.٥ دقيقة → ٢
+      expect(
+        VideoMedia.allowedDuration(
+          original: const Duration(minutes: 5),
+          compressedBytes: 100 * 1024 * 1024,
+          maxBytes: 50 * 1024 * 1024,
+        ),
+        const Duration(minutes: 2),
+      );
+    });
+
+    test('من غير طول أو بحجم صفر مفيش تقدير', () {
+      expect(
+        VideoMedia.allowedDuration(
+          original: null,
+          compressedBytes: 100,
+          maxBytes: 50,
+        ),
+        isNull,
+      );
+      expect(
+        VideoMedia.allowedDuration(
+          original: const Duration(minutes: 2),
+          compressedBytes: 0,
+          maxBytes: 50,
+        ),
+        isNull,
+      );
+      // أقل من دقيقة مش رقم مفيد نقوله
+      expect(
+        VideoMedia.allowedDuration(
+          original: const Duration(seconds: 20),
+          compressedBytes: 100 * 1024 * 1024,
+          maxBytes: 50 * 1024 * 1024,
+        ),
+        isNull,
+      );
     });
   });
 
