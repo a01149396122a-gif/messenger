@@ -312,3 +312,6 @@ String statusViewersLabel(int? count) {
   if (count <= 10) return '$count مشاهدين';
   return '$count مشاهد';
 }
+
+/// أقصى مدة نستنى فيها لينك القراءة قبل ما نقول للمستخدم إن التحميل فشل.
+const Duration statusReadTimeout = Duration(seconds: 10);

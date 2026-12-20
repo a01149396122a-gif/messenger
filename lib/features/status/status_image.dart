@@ -35,14 +35,20 @@ class _StatusImageState extends State<StatusImage> {
   @override
   void initState() {
     super.initState();
-    _future = _media.readUrl(widget.path);
+    _load();
+  }
+
+  void _load() {
+    _future = _media
+        .readUrl(widget.path)
+        .timeout(statusReadTimeout, onTimeout: () => null);
   }
 
   @override
   void didUpdateWidget(StatusImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
-      _future = _media.readUrl(widget.path);
+      _load();
     }
   }
 
@@ -62,17 +68,59 @@ class _StatusImageState extends State<StatusImage> {
         }
         final url = snapshot.data;
         if (url == null) {
-          return widget.errorWidget ??
-              const Center(child: Icon(Icons.broken_image_outlined));
+          return widget.errorWidget ?? _failure(context, 'تعذّر تحميل الصورة');
         }
+        // مش بنفك ترميز أكبر من الشاشة: صورة ضخمة كانت بتقفل الصفحة من غير
+        // أي رسالة.
+        final cacheWidth = (MediaQuery.sizeOf(context).width *
+                MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(320, 2160);
         return Image.network(
           url,
           fit: widget.fit,
+          cacheWidth: cacheWidth,
+          loadingBuilder: (context, child, progress) => progress == null
+              ? child
+              : const Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
           errorBuilder: (context, error, stack) =>
-              widget.errorWidget ??
-              const Center(child: Icon(Icons.broken_image_outlined)),
+              widget.errorWidget ?? _failure(context, 'الصورة مش ظاهرة'),
         );
       },
+    );
+  }
+
+  /// رسالة واضحة بدل شاشة سوداء: السبب + إعادة المحاولة.
+  Widget _failure(BuildContext context, String message) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: statusMatWhite,
+              fontSize: statusFont14,
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(_load),
+            child: const Text(
+              'جرّب تاني',
+              style: TextStyle(fontSize: statusFont13),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

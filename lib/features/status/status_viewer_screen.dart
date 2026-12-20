@@ -526,13 +526,9 @@ class _StatusCanvas extends StatelessWidget {
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
       return ColoredBox(
         color: t.viewerCanvas,
-        child: StatusImage(
-          path: item.mediaPath!,
-          fit: BoxFit.contain,
-          errorWidget: Center(
-            child: Icon(Icons.broken_image_outlined, color: t.textSecondary),
-          ),
-        ),
+        // من غير errorWidget مخصص: StatusImage بتعرض رسالة واضحة + إعادة
+        // محاولة بدل الشاشة السوداء لو الصورة ما فتحتش.
+        child: StatusImage(path: item.mediaPath!, fit: BoxFit.contain),
       );
     }
 
