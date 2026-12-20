@@ -15,6 +15,7 @@ class ChatMessage {
     this.deletedAt,
     this.replyTo,
     this.metadata,
+    this.revision = 0,
   });
 
   final String id;
@@ -33,6 +34,10 @@ class ChatMessage {
 
   /// بيانات المرفق: path/name/size/mime/width/height.
   final Map<String, dynamic>? metadata;
+
+  /// عدّاد المزامنة: بيتغير عند الإنشاء والتعديل والحذف.
+  /// الترتيب على الشاشة بيفضل بالـ seq؛ الـ revision للمزامنة بس.
+  final int revision;
 
   String? get attachmentPath => metadata?['path'] as String?;
   String? get attachmentName => metadata?['name'] as String?;
@@ -70,6 +75,7 @@ class ChatMessage {
       createdAt: created is String ? (DateTime.tryParse(created)?.toLocal() ?? DateTime.now()) : DateTime.now(),
       editedAt: edited is String ? DateTime.tryParse(edited)?.toLocal() : null,
       deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
+      revision: (map['revision'] as num?)?.toInt() ?? 0,
       replyTo: map['reply_to'] as String?,
       metadata: map['metadata'] is Map
           ? Map<String, dynamic>.from(map['metadata'] as Map)
@@ -87,6 +93,7 @@ class ChatMessage {
         'created_at': createdAt.toIso8601String(),
         'edited_at': editedAt?.toIso8601String(),
         'deleted_at': deletedAt?.toIso8601String(),
+        'revision': revision,
         'reply_to': replyTo,
         'metadata': metadata,
       };

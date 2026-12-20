@@ -175,6 +175,10 @@ class SupabaseChatRepository implements ChatRepository {
     // هنقفز من 100 لـ 5000 ونسيب 101..4999 ضايعة للأبد.
     var cursor = afterSeq;
 
+    // مؤشر المزامنة: أعلى revision شفناه في المحادثة دي.
+    var revCursor = 0;
+    Timer? signalDebounce;
+
     int maxSeq() => buffer.isEmpty ? 0 : buffer.keys.reduce((a, b) => a > b ? a : b);
 
     /// بيمشي المؤشر خطوة خطوة على الرسايل المتصلة اللي عندنا.
@@ -221,27 +225,28 @@ class SupabaseChatRepository implements ChatRepository {
           for (final row in rows) {
             final m = ChatMessage.fromMap(row);
             buffer[m.seq] = m;
+            if (m.revision > revCursor) revCursor = m.revision;
           }
           // آخر [limit] رسالة متصلة ببعضها، فالمؤشر يروح لآخرها.
           cursor = maxSeq();
         } else {
-          var from = cursor;
+          // كل اللي revision بتاعه أكبر من مؤشرنا: الجديد والمتعدّل
+          // والمحذوف في نفس الاستعلام.
           for (var page = 0; page < 10; page++) {
             final rows = await _db
                 .from('messages')
                 .select()
                 .eq('chat_id', chatId)
-                .gt('seq', from)
-                .order('seq', ascending: true)
+                .gt('revision', revCursor)
+                .order('revision', ascending: true)
                 .limit(200);
+            if (rows.isEmpty) break;
             for (final row in rows) {
               final m = ChatMessage.fromMap(row);
               buffer[m.seq] = m;
-              if (m.seq > from) from = m.seq;
+              if (m.revision > revCursor) revCursor = m.revision;
+              if (m.seq > cursor) cursor = m.seq;
             }
-            // الصفحة جاية مرتّبة ومتصلة، فالمؤشر يروح لآخرها.
-            cursor = from;
-            advanceCursor();
             if (rows.length < 200) break;
           }
         }
@@ -314,17 +319,12 @@ class SupabaseChatRepository implements ChatRepository {
     /// الإشارة بتيجي من الداتابيز من غير نص: {chat_id, seq, event}.
     /// بنقرأ الصف بنفسنا، فـ RLS بتتحقق على كل قراءة — مش على القناة بس.
     void onSignal(Map<String, dynamic> payload) {
-      final signal = _signalOf(payload);
-      if (signal == null) return;
-      final seq = signal['seq'];
-      if (seq is! num) return;
-      final value = seq.toInt();
-      if (value > cursor + 1) {
-        // فجوة: رسايل بيننا وبينها فاتتنا — نجيب اللي بعد آخر واحد عندنا
+      // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
+      // بدل مطاردة كل seq لوحده.
+      signalDebounce?.cancel();
+      signalDebounce = Timer(const Duration(milliseconds: 500), () {
         unawaited(catchUp());
-        return;
-      }
-      unawaited(fetchSeq(value));
+      });
     }
 
     void onMemberRemoved(Map<String, dynamic> payload) {
@@ -366,6 +366,7 @@ class SupabaseChatRepository implements ChatRepository {
         channel = realtime;
       },
       onCancel: () async {
+        signalDebounce?.cancel();
         final current = channel;
         channel = null;
         if (current != null) await _db.removeChannel(current);
