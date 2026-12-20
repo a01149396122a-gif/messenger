@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -68,7 +69,11 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
           return const SizedBox.shrink();
         }
         final preview = snapshot.data;
-        if (preview == null || !preview.isUseful) return const SizedBox.shrink();
+        if (preview == null || !preview.isUseful) {
+          // مفيش معاينة (فشل الشبكة/الموقع بيرفض): لازم يفضل فيه عنصر
+          // لينك في الشجرة، والضغط يفتح اللينك.
+          return _bareLink(url);
+        }
         return _card(preview, url);
       },
     );
@@ -161,14 +166,72 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
     );
   }
 
+  /// لينك بسيط لما المعاينة ما توصلش: اسم الموقع + سهم، وليه semantics
+  /// link وضغط بيفتح المتصفح.
+  Widget _bareLink(String url) {
+    final uri = Uri.tryParse(url);
+    final host = (uri?.host.isNotEmpty ?? false) ? uri!.host : url;
+    return Padding(
+      padding: EdgeInsets.only(top: context.tokens.spacing.sm),
+      child: Semantics(
+        link: true,
+        label: 'فتح اللينك: $host',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+          onTap: () => _open(url),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 260),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tokens.spacing.sm,
+              vertical: context.tokens.spacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: context.tokens.surface,
+              borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+              border: Border.all(color: context.tokens.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.link_rounded,
+                  size: 16,
+                  color: context.tokens.textSecondary,
+                ),
+                SizedBox(width: context.tokens.spacing.xs),
+                Flexible(
+                  child: Text(
+                    host,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.labelMedium?.copyWith(
+                      color: context.tokens.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _open(String url) async {
     final handler = widget.onOpen;
     if (handler != null) {
       await handler(url);
       return;
     }
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
     try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (kIsWeb) {
+        // على الويب externalApplication مش مدعوم وبيطلع about:blank.
+        await launchUrl(uri, webOnlyWindowName: '_blank');
+      } else {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
     } catch (_) {
       // لينك مكسور أو مفيش تطبيق يفتحه — مش بنكسر الشات عشانه.
     }

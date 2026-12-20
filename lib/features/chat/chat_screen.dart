@@ -2708,8 +2708,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _showAttachSheet() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
+        // قابل للسكرول: على 320 الصف الخامس كان بيتقطع تحت.
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
@@ -2755,6 +2758,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               },
             ),
           ],
+          ),
         ),
       ),
     );
@@ -4470,7 +4474,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       tooltip: tooltip,
       onPressed: onTap,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      // 40 على العروض الضيقة (320) عشان اسم المحادثة ياخد مساحته الأول.
+      constraints: BoxConstraints.tightFor(
+        width: MediaQuery.sizeOf(context).width < 360 ? 40 : 48,
+        height: 48,
+      ),
       icon: Icon(icon, size: 22, color: c.topBarIcon),
     );
   }
