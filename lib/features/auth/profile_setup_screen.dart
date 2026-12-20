@@ -171,7 +171,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                           width: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: context.tokens.bg,
+                            color: context.colors.surface,
                           ),
                         )
                       : const Text('يلا نبدأ'),
