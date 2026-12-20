@@ -31,6 +31,10 @@ void main() {
     await tester.tap(find.text('الخصوصية'));
     await tester.pumpAndSettle();
     expect(find.byType(PrivacySettingsScreen), findsOneWidget);
+    expect(
+        find.text(
+            'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حَتّى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.'),
+        findsOneWidget);
     await tester.tap(find.text('آخر ظهور'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('محدش'));
