@@ -150,19 +150,52 @@ class MediaCache {
     }
   }
 
+  /// كل ملفات الكاش: التنزيلات (.bin) والكتابات اللي اتقطعت (.tmp).
+  ///
+  /// الحساب والتنظيف لازم يمشوا على نفس المجموعة، وإلا الرقم اللي المستخدم
+  /// شايفه في الإعدادات مش هو اللي بيتظبط، وملفات .tmp بتفضل تتزايد من
+  /// غير ما حد يشوفها.
+  Future<({List<File> bins, List<File> tmps, int total})> _collect() async {
+    final dir = await _ensureDir();
+    final bins = <File>[];
+    final tmps = <File>[];
+    var total = 0;
+    await for (final entity in dir.list()) {
+      if (entity is! File) continue;
+      final path = entity.path;
+      final isTmp = path.endsWith('.tmp');
+      if (!isTmp && !path.endsWith('.bin')) continue;
+      try {
+        total += (await entity.stat()).size;
+      } catch (_) {
+        continue;
+      }
+      (isTmp ? tmps : bins).add(entity);
+    }
+    return (bins: bins, tmps: tmps, total: total);
+  }
+
   /// بينزّل الحجم الكلي ويشيل الأقدم استخدامًا لحد ما ينزل تحت [trimToBytes].
+  ///
+  /// خطوتين: الأول بنشيل الكتابات الناقصة (.tmp) اللي فات عليها وقت كفاية
+  /// إنها مش بتتكتب دلوقتي، وبعدين LRU على التنزيلات الكاملة.
   Future<void> _evictIfNeeded() async {
     try {
-      final dir = await _ensureDir();
-      final files = <File>[];
-      var total = 0;
-      await for (final entity in dir.list()) {
-        if (entity is! File || !entity.path.endsWith('.bin')) continue;
-        final stat = await entity.stat();
-        total += stat.size;
-        files.add(entity);
+      final snapshot = await _collect();
+      var total = snapshot.total;
+      final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
+      for (final tmp in snapshot.tmps) {
+        try {
+          final stat = await tmp.stat();
+          if (stat.modified.isAfter(cutoff)) continue;
+          await tmp.delete();
+          total -= stat.size;
+        } catch (_) {
+          // اتمسح في نفس اللحظة
+        }
       }
       if (total <= maxBytes) return;
+      final files = snapshot.bins;
       files.sort((a, b) {
         final am = a.statSync().modified;
         final bm = b.statSync().modified;
@@ -183,17 +216,12 @@ class MediaCache {
     }
   }
 
-  /// الحجم الحالي للكاش بالميجا (للعرض في الإعدادات).
+  /// الحجم الحالي للكاش بالبايت (للعرض في الإعدادات).
+  ///
+  /// نفس مجموعة التنظيف بالحرف: اللي بيتحسب هو اللي بيتنضف.
   Future<int> sizeBytes() async {
     try {
-      final dir = await _ensureDir();
-      var total = 0;
-      await for (final entity in dir.list()) {
-        if (entity is File) {
-          total += await entity.length();
-        }
-      }
-      return total;
+      return (await _collect()).total;
     } catch (_) {
       return 0;
     }
