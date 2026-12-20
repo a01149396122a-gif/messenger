@@ -5,6 +5,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/design_tokens.dart';
+import '../../data/contact_match_service.dart';
 import '../../data/push_service.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
   bool _busy = false;
+  late bool _phoneLinked = widget.me.phoneHash != null;
 
   Future<void> _editName() async {
     final controller = TextEditingController(text: _displayName);
@@ -132,6 +134,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  /// ربط رقم الموبايل: الرقم بيتحوّل لبصمة على الجهاز، والبصمة بس
+  /// اللي بتطلع منه.
+  Future<void> _linkPhone() async {
+    final linked = widget.me.phoneHash != null;
+    if (linked) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('تشيل رقمك؟'),
+          content: const Text('أصحابك مش هيشوفوك في "من الأصحاب" تاني.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('لا'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('شيله'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true) return;
+      setState(() => _busy = true);
+      try {
+        await widget.repository.clearMyPhoneHash();
+        if (!mounted) return;
+        setState(() => _phoneLinked = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الرقم اتشال')),
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AuthService.arabicError(e))),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
+
+    final controller = TextEditingController();
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('اربط رقمك'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                labelText: 'رقم الموبايل',
+                hintText: '01012345678',
+              ),
+            ),
+            const SizedBox(height: Tokens.s12),
+            Text(
+              'الرقم نفسه مش بيطلع من الموبايل. بنبعت بصمة مشفّرة بس، عشان أصحابك يلاقوك.',
+              style: Tokens.caption,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('اربط'),
+          ),
+        ],
+      ),
+    );
+    if (entered == null || entered.isEmpty) return;
+
+    final hash = ContactMatchService.hashPhone(entered);
+    if (hash == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الرقم شكله مش صح، جرّب تكتبه تاني.')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await widget.repository.setMyPhoneHash(hash);
+      if (!mounted) return;
+      setState(() => _phoneLinked = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرقم اتربط')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _signOut() async {
     // نشيل توكن الإشعارات قبل الخروج، وإلا الجهاز يفضل يستقبل إشعارات
     // الحساب اللي خرج منه.
@@ -200,6 +313,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                  ),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  ListTile(
+                    leading: Icon(
+                      _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
+                      color: _phoneLinked ? Tokens.success : Tokens.accentCyan,
+                    ),
+                    title: const Text('رقم الموبايل'),
+                    subtitle: Text(
+                      _phoneLinked
+                          ? 'مربوط — بصمة بس، الرقم مش متخزن'
+                          : 'اربطه عشان تلاقي أصحابك',
+                    ),
+                    trailing: Icon(
+                      _phoneLinked ? Icons.link_off : Icons.add_link,
+                      size: 20,
+                    ),
+                    onTap: _busy ? null : _linkPhone,
                   ),
                   const Divider(height: 1, color: Tokens.borderSubtle),
                   ListTile(

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_repository.dart';
 import 'models/app_user.dart';
 import 'models/chat_summary.dart';
+import 'contact_match_service.dart';
 import 'models/message.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -51,6 +52,39 @@ class SupabaseChatRepository implements ChatRepository {
   Future<bool> redeemInvite(String code) async {
     final result = await _db.rpc('redeem_invite', params: {'p_code': code.trim().toUpperCase()});
     return result == true;
+  }
+
+  @override
+  Future<void> setMyPhoneHash(String hash) async {
+    await _db.rpc('set_my_phone_hash', params: {'p_hash': hash});
+  }
+
+  @override
+  Future<void> clearMyPhoneHash() async {
+    await _db.rpc('clear_my_phone_hash');
+  }
+
+  @override
+  Future<List<ContactMatch>> matchContacts(List<String> hashes) async {
+    if (hashes.isEmpty) return const <ContactMatch>[];
+    final rows = await _db.rpc('match_contacts', params: {'p_hashes': hashes});
+    final out = <ContactMatch>[];
+    if (rows is List) {
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final map = Map<String, dynamic>.from(row);
+        final id = map['user_id'] as String?;
+        if (id == null) continue;
+        out.add(ContactMatch(
+          userId: id,
+          username: (map['username'] as String?) ?? '',
+          displayName: (map['display_name'] as String?) ?? '',
+          contactName: '',
+          hash: map['phone_hash'] as String?,
+        ));
+      }
+    }
+    return out;
   }
 
   @override

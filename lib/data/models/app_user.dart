@@ -6,6 +6,7 @@ class AppUser {
     required this.displayName,
     this.avatarUrl,
     this.onboarded = false,
+    this.phoneHash,
   });
 
   final String id;
@@ -15,6 +16,9 @@ class AppUser {
 
   /// false = لسه ما اختارش اسم المستخدم (اللي في الصف اسم مؤقت).
   final bool onboarded;
+
+  /// SHA-256 لرقم الموبايل، أو null لو مش مربوط. الرقم نفسه مش موجود.
+  final String? phoneHash;
 
   String get initial {
     final name = displayName.trim();
@@ -28,5 +32,6 @@ class AppUser {
         displayName: (map['display_name'] as String?) ?? '',
         avatarUrl: map['avatar_url'] as String?,
         onboarded: (map['onboarded'] as bool?) ?? false,
+        phoneHash: map['phone_hash'] as String?,
       );
 }

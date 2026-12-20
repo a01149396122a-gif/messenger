@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'models/app_user.dart';
+import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
 
@@ -21,6 +22,15 @@ abstract class ChatRepository {
 
   /// بيستخدم كود دعوة للحساب الحالي. بيرجع true لو الحساب بقى مسموح.
   Future<bool> redeemInvite(String code);
+
+  /// بيحط بصمة رقم الموبايل بتاعي (SHA-256 لصيغة E.164).
+  Future<void> setMyPhoneHash(String hash);
+
+  /// بيشيل بصمة رقمي.
+  Future<void> clearMyPhoneHash();
+
+  /// بيطابق بصمات دفتر التليفونات ويرجّع اللي عندهم حساب.
+  Future<List<ContactMatch>> matchContacts(List<String> hashes);
 
   /// بيعمل كود دعوة جديد ويرجّع الكود.
   Future<String> createInvite({int maxUses = 1, int expiresInDays = 14});

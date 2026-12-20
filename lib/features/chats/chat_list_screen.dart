@@ -9,6 +9,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/push_service.dart';
 import '../../theme/app_theme.dart';
+import '../../data/contact_match_service.dart';
 import '../../data/outbox.dart';
 import '../../theme/design_tokens.dart';
 import '../chat/chat_screen.dart';
@@ -236,6 +237,123 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// "من الأصحاب": بيقرا دفتر التليفونات، يبعت بصمات الأرقام، ويعرض
+  /// اللي عندهم حساب. مفيش رقم بيطلع من الموبايل.
+  Future<void> _startFromContacts() async {
+    setState(() => _busy = true);
+    List<ContactMatch> matches = const <ContactMatch>[];
+    Map<String, String> names = <String, String>{};
+    var denied = false;
+    try {
+      names = await ContactMatchService.instance.contactHashes();
+      if (names.isEmpty) {
+        denied = true;
+      } else {
+        final found = await widget.repository.matchContacts(names.keys.toList());
+        matches = found
+            .map((m) => ContactMatch(
+                  userId: m.userId,
+                  username: m.username,
+                  displayName: m.displayName,
+                  contactName: names[m.hash] ?? '',
+                  hash: m.hash,
+                ))
+            .toList();
+      }
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+
+    if (denied) {
+      _toast('محتاج إذن التليفونات عشان نلاقي أصحابك');
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('من الأصحاب'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: matches.isEmpty
+              ? const Text('مفيش حد من أصحابك عنده حساب لسه. ابعتله كود دعوة.')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: matches.length,
+                  itemBuilder: (_, index) {
+                    final m = matches[index];
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: Tokens.accentCyanSoft,
+                        child: Text(
+                          m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
+                          style: const TextStyle(color: Tokens.accentCyan),
+                        ),
+                      ),
+                      title: Text(m.displayName.isEmpty ? m.username : m.displayName),
+                      subtitle: Text(
+                        m.contactName.isEmpty
+                            ? '@${m.username}'
+                            : '@${m.username} · ${m.contactName}',
+                        style: Tokens.caption,
+                      ),
+                      onTap: () {
+                        Navigator.of(dialogContext).pop();
+                        unawaited(_openWithUser(m));
+                      },
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// فتح شات مباشر مع مستخدم عرفناه من المطابقة.
+  Future<void> _openWithUser(ContactMatch match) async {
+    setState(() => _busy = true);
+    try {
+      final chatId = await widget.repository.createDirectChat(match.userId);
+      if (!mounted) return;
+      await _open(
+        ChatSummary(
+          id: chatId,
+          type: ChatType.direct,
+          title: '',
+          myRole: ChatRole.owner,
+          seq: 0,
+          members: [
+            ChatMemberInfo(
+              userId: widget.me.id,
+              role: ChatRole.owner,
+              username: widget.me.username,
+              displayName: widget.me.displayName,
+            ),
+            ChatMemberInfo(
+              userId: match.userId,
+              role: ChatRole.member,
+              username: match.username,
+              displayName: match.displayName,
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _toast(AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _startGroup() async {
     final draft = await _askGroup();
     if (draft == null) return;
@@ -321,6 +439,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _startDirect();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.people_outline, color: Tokens.accentCyan),
+              title: const Text('من الأصحاب'),
+              subtitle: const Text('اللي عندهم حساب في تليفونك'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _startFromContacts();
               },
             ),
             ListTile(
