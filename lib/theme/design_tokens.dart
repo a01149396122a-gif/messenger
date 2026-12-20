@@ -108,7 +108,6 @@ class Tokens {
 
   // مفيش عائلة مخصصة: التطبيق بياخد خط النظام زي واتساب، فمفيش ملفات
   // خط في الـAPK ومفيش اختلاف في الشكل بين الأجهزة.
-  static const String? fontFamily = null;
 
   // ================= سلّم الأحجام =================
 
@@ -119,7 +118,6 @@ class Tokens {
   static const TextLeadingDistribution _even = TextLeadingDistribution.even;
 
   static const TextStyle displayName = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 22,
     fontWeight: FontWeight.w700,
     color: textPrimary,
@@ -129,7 +127,6 @@ class Tokens {
   );
 
   static const TextStyle screenTitle = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 18,
     fontWeight: FontWeight.w600,
     color: textPrimary,
@@ -139,7 +136,6 @@ class Tokens {
   );
 
   static const TextStyle body = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 15,
     fontWeight: FontWeight.w400,
     color: textPrimary,
@@ -149,7 +145,6 @@ class Tokens {
   );
 
   static const TextStyle bodyStrong = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 15,
     fontWeight: FontWeight.w600,
     color: textPrimary,
@@ -159,7 +154,6 @@ class Tokens {
   );
 
   static const TextStyle label = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 12,
     fontWeight: FontWeight.w500,
     color: textSecondary,
@@ -169,7 +163,6 @@ class Tokens {
   );
 
   static const TextStyle caption = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 11,
     fontWeight: FontWeight.w500,
     color: textSecondary,
@@ -180,7 +173,6 @@ class Tokens {
 
   /// زرار أساسي: نص غامق على لون العلامة.
   static const TextStyle onAccent = TextStyle(
-    fontFamily: fontFamily,
     fontSize: 14,
     fontWeight: FontWeight.w600,
     color: canvas,

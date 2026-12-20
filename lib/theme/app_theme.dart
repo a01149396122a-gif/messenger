@@ -391,10 +391,6 @@ extension AppTokensContext on BuildContext {
 
 /// Unified theme factory for the Arabic-first RTL messaging application.
 abstract final class AppTheme {
-  /// بنسيب العيلة فاضية عن قصد: التطبيق بياخد خط النظام زي واتساب
-  /// (Roboto + خط النظام العربي)، فمفيش ملفات خط في الـAPK ولا مقاسات
-  /// مختلفة بين الأجهزة.
-  static const String? fontFamily = null;
 
   static const ColorScheme lightColorScheme = ColorScheme(
     brightness: Brightness.light,
@@ -490,7 +486,6 @@ abstract final class AppTheme {
       List<FontFeature>? fontFeatures,
     }) =>
         TextStyle(
-          fontFamily: fontFamily,
           fontSize: size,
           fontWeight: weight,
           height: height,
