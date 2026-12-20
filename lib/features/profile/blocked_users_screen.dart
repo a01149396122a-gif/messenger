@@ -77,7 +77,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     return Scaffold(
       appBar: const SettingsAppBar('المحظورون'),
       body: DesktopSettingsBody(
-        child: _failed
+        child: SettingsScrollFade(child: _failed
             ? AppEmptyState(
                 icon: Icons.cloud_off_rounded,
                 title: 'القائمة محمّلتش',
@@ -120,7 +120,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                       ),
                     );
                   },
-                )),
+                ))),
     );
   }
 }

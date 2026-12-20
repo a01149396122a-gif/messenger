@@ -121,7 +121,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('الخصوصية'),
-      body: DesktopSettingsBody(child: _loading
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadFailed
               ? Center(
@@ -243,6 +244,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     ),
                   ],
                 )),
+      ),
     );
   }
 }

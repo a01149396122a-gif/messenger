@@ -174,7 +174,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         : const Color(0xFFC62828);
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
-      body: DesktopSettingsBody(child: ListView(
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           SizedBox(height: context.tokens.spacing.xl),
@@ -242,6 +243,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
         ],
       )),
+      ),
     );
   }
 }

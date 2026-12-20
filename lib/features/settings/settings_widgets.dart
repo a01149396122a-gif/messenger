@@ -149,6 +149,8 @@ class SettingsScrollFade extends StatefulWidget {
 class _SettingsScrollFadeState extends State<SettingsScrollFade> {
   bool _show = false;
 
+
+
   bool _update(ScrollMetrics metrics) {
     final show =
         metrics.maxScrollExtent > 0 && metrics.pixels < metrics.maxScrollExtent - 1;

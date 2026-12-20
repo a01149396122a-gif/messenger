@@ -71,7 +71,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('حذف الحساب'),
-      body: DesktopSettingsBody(child: ListView(
+      body: DesktopSettingsBody(child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.all(context.tokens.spacing.xl),
         children: <Widget>[
           Container(
@@ -163,7 +163,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 : const Text('احذف الحساب نهائيًا'),
           ),
         ],
-      )),
+      ))),
     );
   }
 }

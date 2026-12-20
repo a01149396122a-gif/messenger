@@ -57,7 +57,8 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('المحادثات'),
-      body: ListView(
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           const SettingsSectionLabel('خلفية المحادثات'),
@@ -134,6 +135,7 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
             ),
           ),
         ],
+      )),
       ),
     );
   }

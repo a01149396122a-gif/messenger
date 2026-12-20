@@ -93,7 +93,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: const SettingsAppBar('جهات الاتصال'),
         body: DesktopSettingsBody(
-          child: FutureBuilder<List<AppUser>>(
+          child: SettingsScrollFade(child: FutureBuilder<List<AppUser>>(
           future: _contacts,
           builder: (context, snapshot) {
             if (snapshot.hasError)
@@ -136,6 +136,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
               ],
             );
           },
+          ),
           ),
         ),
       );

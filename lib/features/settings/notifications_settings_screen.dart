@@ -55,7 +55,8 @@ class _NotificationsSettingsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('الإشعارات'),
-      body: ListView(
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
         children: <Widget>[
           const SettingsSectionLabel('الرسايل'),
@@ -119,6 +120,7 @@ class _NotificationsSettingsScreenState
             ),
           ),
         ],
+      )),
       ),
     );
   }

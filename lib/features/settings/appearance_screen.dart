@@ -12,7 +12,8 @@ class AppearanceScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('المظهر'),
-      body: ValueListenableBuilder<ThemeMode>(
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: ValueListenableBuilder<ThemeMode>(
         valueListenable: ThemeModeService.instance.mode,
         builder: (context, mode, _) => ListView(
           padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
@@ -52,6 +53,7 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ],
         ),
+      )),
       ),
     );
   }
