@@ -71,6 +71,17 @@ class FakeRepository implements ChatRepository {
 
   /// الاختبار بيتحكم فيها لو حب يمتحن مسار التعافي.
   bool channelSubscribed = true;
+  bool realtimeConnected = true;
+
+  @override
+  bool get isRealtimeConnected => realtimeConnected;
+
+  @override
+  Future<bool> ensureChatChannelSubscribed(String chatId) async {
+    calls.add('ensureChatChannel:$chatId');
+    channelSubscribed = true;
+    return true;
+  }
 
   /// إشارات «بيكتب» و«قرأ» اللي الاختبار بيبعت بيها أحداث.
   final StreamController<Map<String, dynamic>> typingController =

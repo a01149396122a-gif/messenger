@@ -190,6 +190,40 @@ void main() {
     expect(find.text('سارة بيكتب...'), findsOneWidget);
   });
 
+  testWidgets('القناة السليمة: فحص الصحة مش بيعمل أي نداء', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls.any((c) => c.startsWith('ensureChatChannel')), isFalse);
+    expect(repo.calls, isNot(contains('loadNewer')));
+  });
+
+  testWidgets('القناة واقعة: فحص الصحة بيعيد الاشتراك', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    repo.channelSubscribed = false;
+    repo.realtimeConnected = false;
+
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+    expect(repo.calls.any((c) => c.startsWith('ensureChatChannel')), isFalse);
+
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('ensureChatChannel:chat-1'));
+    expect(repo.channelSubscribed, isTrue);
+  });
+
   testWidgets('المجموعة مش بتسأل عن آخر ظهور', (tester) async {
     final repo = FakeRepository(chats: [groupChat()], messages: {'group-1': <ChatMessage>[]});
     await tester.pumpWidget(chatApp(repo, groupChat()));

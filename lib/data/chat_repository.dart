@@ -149,6 +149,15 @@ abstract class ChatRepository {
   /// مؤقت وخلاص. بيسكت بهدوء لو القناة مش مفتوحة أو مفيش صلاحية.
   Future<void> sendTypingSignal(String chatId);
 
+  /// هل السوكيت متصل فعلًا؟ (مؤشر العميل، مش دليل على إن القناة شغالة)
+  bool get isRealtimeConnected;
+
+  /// بيتأكد إن قناة المحادثة subscribed، ولو مش، بيعيد الاشتراك من الأول
+  /// (قناة جديدة بنفس المستمعين). بيرجع true لو القناة بقت شغالة.
+  ///
+  /// مش بينادي الشبكة لو القناة سليمة. بيستخدمها فحص الصحة كل 5 دقايق.
+  Future<bool> ensureChatChannelSubscribed(String chatId);
+
   /// هل قناة المحادثة subscribed دلوقتي؟
   ///
   /// الشاشة بتستخدمها عشان تعرف تعمل poll للتعافي ولا لأ: السوكيت الشغال

@@ -42,6 +42,33 @@ class SupabaseChatRepository implements ChatRepository {
   final Map<String, RealtimeChannel> _chatChannels =
       <String, RealtimeChannel>{};
 
+  /// إعادة فتح القناة لمحادثة مفتوحة على الشاشة (بيتحط في watchMessages
+  /// وبيتشال لما الاشتراك يتقفل).
+  final Map<String, Future<void> Function()> _channelRevive =
+      <String, Future<void> Function()>{};
+
+  @override
+  bool get isRealtimeConnected {
+    try {
+      return _db.realtime.isConnected;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> ensureChatChannelSubscribed(String chatId) async {
+    if (isChatChannelSubscribed(chatId)) return true;
+    final revive = _channelRevive[chatId];
+    if (revive == null) return false; // مفيش شاشة مفتوحة على المحادثة
+    try {
+      await revive();
+    } catch (_) {
+      return false;
+    }
+    return isChatChannelSubscribed(chatId);
+  }
+
   /// إشارات «بيكتب» و«قرأ» بتتوزع من نفس القناة، فمحتاجين controller
   /// لكل محادثة بدل مستمعين على القناة نفسها.
   final Map<String, StreamController<Map<String, dynamic>>> _typingSignals =
@@ -521,8 +548,9 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
-    controller = StreamController<List<ChatMessage>>(
-      onListen: () {
+    /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
+    /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
+    Future<void> openChannel() async {
         // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
         final realtime = _db.channel(
           'chat:$chatId',
@@ -565,9 +593,27 @@ class SupabaseChatRepository implements ChatRepository {
         });
         channel = realtime;
         _chatChannels[chatId] = realtime;
+    }
+
+    controller = StreamController<List<ChatMessage>>(
+      onListen: () {
+        _channelRevive[chatId] = () async {
+          final old = channel;
+          channel = null;
+          _chatChannels.remove(chatId);
+          _channelStatus.remove(chatId);
+          if (old != null) {
+            try {
+              await _db.removeChannel(old);
+            } catch (_) {}
+          }
+          await openChannel();
+        };
+        unawaited(openChannel());
       },
       onCancel: () async {
         signalDebounce?.cancel();
+        _channelRevive.remove(chatId);
         final current = channel;
         channel = null;
         _channelStatus.remove(chatId);

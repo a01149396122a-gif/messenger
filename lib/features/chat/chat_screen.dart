@@ -92,6 +92,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   StreamSubscription<List<ChatMessage>>? _sub;
   Timer? _catchUpTimer;
+
+  /// فحص صحة القناة كل 5 دقايق: السوكيت ممكن يموت من غير ما يبلّغ (نص
+  /// مفتوح)، وساعتها العميل فاكر إنه subscribed ومفيش رسايل بتوصل. في
+  /// الحالة السليمة الفحص ده مبيعملش أي نداء شبكة.
+  Timer? _healthTimer;
   Timer? _readTimer;
   bool _loadingOlder = false;
   bool _hasMore = true;
@@ -346,6 +351,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _readTimer?.cancel();
     _tickTimer?.cancel();
     _typingSweep?.cancel();
+    _healthTimer?.cancel();
     _presenceTimer?.cancel();
     _receiptRefresh?.cancel();
     _recTimer?.cancel();
@@ -515,6 +521,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       },
     );
     _startCatchUp();
+    _startChannelHealthCheck();
+  }
+
+  /// شبكة الأمان الأخيرة: كل 5 دقايق نتأكد إن القناة subscribed فعلًا
+  /// وإن السوكيت متصل. لو لأ: بنعيد الاشتراك، والاشتراك الجديد بيسحب
+  /// اللي فات، وبننادي التعافي كمان احتياطي.
+  void _startChannelHealthCheck() {
+    _healthTimer?.cancel();
+    _healthTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      unawaited(_checkChannelHealth());
+    });
+  }
+
+  Future<void> _checkChannelHealth() async {
+    final id = widget.chat.id;
+    if (widget.repository.isChatChannelSubscribed(id) &&
+        widget.repository.isRealtimeConnected) {
+      return;
+    }
+    final ok = await widget.repository.ensureChatChannelSubscribed(id);
+    if (!mounted) return;
+    if (!ok) {
+      // إعادة الاشتراك فشلت (نت واقف مثلًا). سؤال التعافي الدوري شغال
+      // أصلًا في الحالة دي، فمش محتاجين نعمل حاجة.
+      return;
+    }
+    await _catchUp();
   }
 
   // شبكة الأمان: لو قناة الـ realtime ماتت (نت فصل ورجع، السيرفر قطع الاتصال)
@@ -535,6 +568,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _stopCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = null;
+    _healthTimer?.cancel();
+    _healthTimer = null;
   }
 
   /// بتجيب أي رسالة أحدث من آخر seq عندنا، لحد 5 صفحات في المرة.
