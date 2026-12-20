@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'media_storage.dart';
 
 import 'local_message_store.dart';
 import 'sticker_import.dart';
@@ -240,8 +243,13 @@ class MediaCache {
 
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
-      final bytes =
-          await Supabase.instance.client.storage.from(bucketId).download(path);
+      // مرفقات المحادثات بتيجي من المزوّد الشغال (B2، وبعدين سوبابيز
+      // للملفات القديمة). باكت الملصقات لسه على سوبابيز.
+      final List<int>? raw = bucketId == MediaCache.bucket
+          ? await activeMediaStorage.download(path)
+          : await Supabase.instance.client.storage.from(bucketId).download(path);
+      if (raw == null || raw.isEmpty) return null;
+      final bytes = Uint8List.fromList(raw);
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
           parseWebpHeader(bytes) == null) {

@@ -171,10 +171,15 @@ class OutboxFlusher {
           // تقرير غير قاتل: الفشل مش بيقفل التطبيق بس محتاجين نشوفه
           // (رفع اترفض، دالة وقعت، صلاحية مش موجودة...).
           CrashReporting.record(e, st, reason: 'outbox:${item.type}');
-          // «الملف كبير» فشل دائم: بيتعلّم وبيكمّل، مش بيتأجل ومش بيوقف
-          // باقي الطابور (المشكلة في الملف ده مش في الشبكة).
-          if (MediaService.isTooLargeError(e)) {
-            await Outbox.instance.markTooLarge(item.clientMsgId);
+          // فشل دائم (الملف كبير، أو مساحة التخزين خلصت): بيتعلّم برسالة
+          // للمستخدم وبيكمّل، مش بيتأجل ومش بيوقف باقي الطابور. المشكلة في
+          // الملف أو الحساب مش في الشبكة، فإعادة المحاولة بتاكل بطارية
+          // وداتا من غير أي فايدة.
+          if (MediaService.isPermanentUploadError(e)) {
+            await Outbox.instance.markPermanent(
+              item.clientMsgId,
+              MediaService.permanentUploadMessage(e),
+            );
             final stashed = item.localPath;
             if (stashed != null) {
               try {
