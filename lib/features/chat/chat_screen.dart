@@ -196,7 +196,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 4 ثواني،
   /// عشان ما نغرقش القناة بإشارة مع كل حرف.
   static const Duration _typingThrottle = Duration(seconds: 3);
-  static const Duration _typingLifetime = Duration(seconds: 4);
+  static const Duration _typingLifetime = Duration(seconds: 6);
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;

@@ -98,14 +98,13 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<void> sendTypingSignal(String chatId) async {
-    final channel = _chatChannels[chatId];
-    final me = _db.auth.currentUser;
-    if (channel == null || me == null) return;
+    if (_db.auth.currentUser == null) return;
     try {
-      await channel.sendBroadcastMessage(
-        event: 'typing',
-        payload: <String, dynamic>{'user_id': me.id},
-      );
+      // البث من الكلاينت مش بيعدّي على realtime.messages (السياسة بتشترط
+      // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`
+      // (patch_051). السيرفر هو اللي بيبعت الحدث للقناة، والمستقبل شغال
+      // زي ما هو: نفس الحدث `typing` ونفس `user_id`.
+      await _db.rpc('send_typing', params: {'p_chat': chatId});
     } catch (_) {
       // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — المؤشر مش حرج
     }
