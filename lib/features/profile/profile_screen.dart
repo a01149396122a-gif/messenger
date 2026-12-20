@@ -11,6 +11,7 @@ import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../data/app_time.dart';
 import '../../data/theme_mode_service.dart';
 import '../../data/time_format_service.dart';
 import '../../data/media_cache.dart';
@@ -433,13 +434,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) => SimpleDialog(
         title: const Text('تنسيق الوقت'),
         children: <Widget>[
-          for (final value in <ClockFormat>[ClockFormat.h12, ClockFormat.h24])
+          for (final value in <ClockFormat>[
+            ClockFormat.system,
+            ClockFormat.h12,
+            ClockFormat.h24,
+          ])
             RadioListTile<ClockFormat>(
               value: value,
               groupValue: current,
               title: Text(
                 '${TimeFormatService.label(value)} — '
-                '${TimeFormatService.example(value)}',
+                '${TimeFormatService.example(value, systemUses24: AppTime.systemUses24)}',
               ),
               onChanged: (next) => Navigator.of(dialogContext).pop(next),
             ),
@@ -568,7 +573,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       title: const Text('تنسيق الوقت'),
                       subtitle: Text(
                         '${TimeFormatService.label(clockFormat)} — '
-                        '${TimeFormatService.example(clockFormat)}',
+                        '${TimeFormatService.example(clockFormat, systemUses24: AppTime.systemUses24)}',
                       ),
                       trailing: const Icon(Icons.chevron_right, size: 20),
                       onTap: () => _pickClockFormat(context),

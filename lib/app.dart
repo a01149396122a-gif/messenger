@@ -13,6 +13,7 @@ import 'data/push_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
 import 'data/realtime_auth.dart';
+import 'data/app_time.dart';
 import 'data/theme_mode_service.dart';
 import 'data/time_format_service.dart';
 import 'data/supabase_chat_repository.dart';
@@ -46,14 +47,19 @@ class MessengerApp extends StatelessWidget {
       darkTheme: AppTheme.dark(),
       themeMode: ThemeModeService.instance.mode.value,
       // RTL من أول يوم
-      builder: (context, child) => Directionality(
+      builder: (context, child) {
+        // إعداد 24 ساعة في الجهاز نفسه: بيتقرا هنا عشان «حسب الجهاز» يبقى
+        // صح، وأي تغيير في إعدادات الموبايل يوصل من غير restart.
+        AppTime.syncFromContext(context);
+        return Directionality(
         textDirection: TextDirection.rtl,
         // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
         // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
         child: CallScreenHost(
           child: UpdateGate(child: child ?? const SizedBox.shrink()),
         ),
-      ),
+        );
+      },
       home: const AuthGate(),
       ),
     );

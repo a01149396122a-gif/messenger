@@ -1,5 +1,8 @@
 import 'dart:ui' show Locale, PlatformDispatcher;
 
+import 'package:flutter/widgets.dart' show BuildContext, MediaQuery;
+
+
 import '../utils/wa_time_format.dart';
 import 'time_format_service.dart';
 
@@ -24,19 +27,39 @@ class AppTime {
   /// (localization) يوم من الأيام.
   static bool get isArabic => true;
 
-  /// ترتيب التاريخ من منطقة الجهاز: أمريكا والفلبين شهر/يوم/سنة، والباقي
-  /// يوم/شهر/سنة (مصر وأوروبا والخليج).
-  static bool get _monthFirst {
-    final region = locale.countryCode;
-    return region == 'US' || region == 'PH';
+  /// إعداد الساعة في الجهاز نفسه (أندرويد/آي أو إس: 12 ولا 24).
+  /// بيتحدّث من app.dart مع كل بناء من [MediaQuery.alwaysUse24HourFormat].
+  static bool systemUses24 = false;
+
+  /// بيقرا إعداد الجهاز من الشجرة. بيتنادى من builder في app.dart، فأي
+  /// تغيير في إعداد الموبايل بيوصل للتطبيق من غير restart.
+  static void syncFromContext(BuildContext context) {
+    systemUses24 = MediaQuery.maybeOf(context)?.alwaysUse24HourFormat ?? false;
+  }
+
+  /// هل نعرض 24 ساعة دلوقتي؟ «حسب الجهاز» بياخد إعداد الموبايل، والباقي
+  /// تثبيت صريح من الإعدادات.
+  static bool get use24 => WaTimeFormat.resolveUse24Hour(
+        _mode,
+        systemUses24,
+      );
+
+  static TimeFormatMode get _mode {
+    switch (TimeFormatService.instance.format.value) {
+      case ClockFormat.h12:
+        return TimeFormatMode.h12;
+      case ClockFormat.h24:
+        return TimeFormatMode.h24;
+      case ClockFormat.system:
+        return TimeFormatMode.system;
+    }
   }
 
   /// الإعداد الجاهز اللي بيتستخدم في كل مكان.
   static WaTimeFormatConfig get config => WaTimeFormatConfig(
         language: isArabic ? WaLanguage.ar : WaLanguage.en,
-        use24Hour:
-            TimeFormatService.instance.format.value == ClockFormat.h24,
-        dateOrder: _monthFirst ? DateOrder.mdy : DateOrder.dmy,
+        use24Hour: use24,
+        dateOrder: DateOrder.dmy,
       );
 
   /// أي وقت جاي من السيرفر (UTC) بيتحوّل لتوقيت الجهاز.
@@ -69,9 +92,16 @@ class AppTime {
   static String digits(String value) =>
       WaTimeFormat.formatDigits(value, config);
 
+  /// المدد بتتعرض جوه اتجاه LTR (عداد المكالمة، الفويس، الفيديو)، فمش
+  /// محتاجة عزل BiDi — بنشيله عشان النص يبقى رقم صافي.
+  static WaTimeFormatConfig get _durationConfig =>
+      config.copyWith(useBidiIsolates: false);
+
   /// مدة ميديا (فويس/فيديو): «0:12» و«1:02:03».
-  static String mediaDuration(int seconds) =>
-      WaTimeFormat.formatCallDuration(Duration(seconds: seconds), config) ??
+  static String mediaDuration(int seconds) => WaTimeFormat.formatCallDuration(
+        Duration(seconds: seconds),
+        _durationConfig,
+      ) ??
       '0:00';
 
   static String mediaDurationOf(Duration value) =>
@@ -79,5 +109,5 @@ class AppTime {
 
   /// مدة المكالمة بعداد رقمي: «5:09» و«1:05:09».
   static String callDuration(Duration value) =>
-      WaTimeFormat.formatCallDuration(value, config) ?? '0:00';
+      WaTimeFormat.formatCallDuration(value, _durationConfig) ?? '0:00';
 }

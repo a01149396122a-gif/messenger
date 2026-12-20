@@ -1,15 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// نظام الوقت اللي المستخدم بيختاره: 12 ساعة (افتراضي) ولا 24 ساعة.
-enum ClockFormat { h12, h24 }
+/// نظام الوقت: حسب جهاز المستخدم (افتراضي) / 12 ساعة / 24 ساعة.
+enum ClockFormat { system, h12, h24 }
 
 /// إعداد 12/24 ساعة، محفوظ بين التشغيلات.
 ///
 /// نفس نمط [ThemeModeService]: قيمة واحدة بيتسمع عليها، وكل حاجة بتعرض وقت
 /// بتعيد الرسم لما تتغير (الربط في app.dart).
 ///
-/// الافتراضي **12 ساعة** — ده قرار المستخدم.
+/// الافتراضي **حسب الجهاز**: لو الموبايل متظبط 24 ساعة يظهر 24، ولو 12 يظهر
+/// 12 — والمستخدم يقدر يثبّت واحد منهم من الإعدادات.
 class TimeFormatService {
   TimeFormatService._();
 
@@ -17,9 +18,9 @@ class TimeFormatService {
 
   static const String _key = 'clock_format';
 
-  /// النظام الحالي. أي ويدجت بيسمع عليه بيتحدّث لوحده.
+  /// الاختيار الحالي. أي ويدجت بيسمع عليه بيتحدّث لوحده.
   final ValueNotifier<ClockFormat> format =
-      ValueNotifier<ClockFormat>(ClockFormat.h12);
+      ValueNotifier<ClockFormat>(ClockFormat.system);
 
   bool _loaded = false;
 
@@ -31,8 +32,8 @@ class TimeFormatService {
       final prefs = await SharedPreferences.getInstance();
       format.value = parse(prefs.getString(_key));
     } catch (_) {
-      // مفيش تخزين (أول تشغيل أو بلجن مش جاهز): 12 ساعة.
-      format.value = ClockFormat.h12;
+      // مفيش تخزين (أول تشغيل أو بلجن مش جاهز): حسب الجهاز.
+      format.value = ClockFormat.system;
     }
   }
 
@@ -46,17 +47,40 @@ class TimeFormatService {
     }
   }
 
-  /// 'h12' / 'h24'، وأي حاجة تانية = 12 ساعة.
+  /// 'system' / 'h12' / 'h24'، وأي حاجة تانية = حسب الجهاز.
   static ClockFormat parse(String? raw) {
-    return raw == 'h24' ? ClockFormat.h24 : ClockFormat.h12;
+    switch (raw) {
+      case 'h12':
+        return ClockFormat.h12;
+      case 'h24':
+        return ClockFormat.h24;
+      case 'system':
+      default:
+        return ClockFormat.system;
+    }
   }
 
   static String label(ClockFormat value) {
-    return value == ClockFormat.h24 ? '24 ساعة' : '12 ساعة';
+    switch (value) {
+      case ClockFormat.system:
+        return 'حسب الجهاز';
+      case ClockFormat.h12:
+        return '12 ساعة';
+      case ClockFormat.h24:
+        return '24 ساعة';
+    }
   }
 
   /// مثال جنب كل اختيار في الإعدادات عشان الفرق يبان من غير ما يقفل الشاشة.
-  static String example(ClockFormat value) {
-    return value == ClockFormat.h24 ? '21:05' : '9:05 م';
+  /// «حسب الجهاز» بياخد مثال حسب اللي الجهاز عليه دلوقتي.
+  static String example(ClockFormat value, {bool systemUses24 = false}) {
+    switch (value) {
+      case ClockFormat.system:
+        return systemUses24 ? '21:05' : '9:05 م';
+      case ClockFormat.h12:
+        return '9:05 م';
+      case ClockFormat.h24:
+        return '21:05';
+    }
   }
 }
