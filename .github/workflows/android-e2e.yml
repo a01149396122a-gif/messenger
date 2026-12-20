@@ -2,27 +2,14 @@ name: Android E2E (real emulator)
 
 # اختبار زي تجربة المستخدم: تطبيق حقيقي على محاكي أندرويد حقيقي (KVM)،
 # ضغطات adb حقيقية، لقطة شاشة لكل خطوة + فيديو للسكريبت كله.
-# مجاني بالكامل: ريبو خاص على خطة GitHub المجانية = 2000 دقيقة/شهر.
-# تشغيل واحد ≈ 15 دقيقة (بناء ~6 + إقلاع المحاكي ~3 + سيناريوهات ~6).
+# مجاني: ريبو خاص على خطة GitHub المجانية = 2000 دقيقة/شهر، والتشغيل ≈15 دقيقة.
+# التشغيل: تعديل e2e/run.json ودفعه (أو Run workflow من الواجهة).
 
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: 'all | recon'
-        default: 'all'
-      email:
-        description: 'حساب الاختبار الأساسي (إيميل)'
-        default: 'e2e.android@example.com'
-      password:
-        description: 'باسورد حساب الاختبار'
-        default: ''
-      peer_email:
-        description: 'حساب الطرف التاني (إيميل)'
-        default: 'e2e.peer@example.com'
-      invite:
-        description: 'كود الدعوة'
-        default: ''
+  push:
+    paths:
+      - 'e2e/run.json'
 
 jobs:
   e2e:
@@ -30,6 +17,16 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+
+      - name: Read e2e config
+        run: |
+          python3 - <<'PYEOF' >> "$GITHUB_ENV"
+          import json
+          cfg = json.load(open('e2e/run.json'))
+          for k in ('mode', 'email', 'password', 'peer_email', 'invite'):
+              v = str(cfg.get(k, ''))
+              print(f"E2E_{k.upper()}<<__E2E__\n{v}\n__E2E__")
+          PYEOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -66,12 +63,6 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run E2E on emulator
-        env:
-          E2E_EMAIL: ${{ inputs.email }}
-          E2E_PASSWORD: ${{ inputs.password }}
-          E2E_PEER_EMAIL: ${{ inputs.peer_email }}
-          E2E_INVITE: ${{ inputs.invite }}
-          E2E_MODE: ${{ inputs.mode }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
