@@ -359,8 +359,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         break;
       }
     }
+    final remaining = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
-    setState(() => _outboxCount = (await Outbox.instance.forChat(widget.chat.id)).length);
+    setState(() => _outboxCount = remaining.length);
   }
 
   Future<void> _loadFlags() async {
