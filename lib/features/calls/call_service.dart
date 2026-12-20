@@ -87,6 +87,9 @@ class CallService {
 
   static final CallService instance = CallService._();
 
+  /// قائمة الاحتياطي: بتستخدم لو نداء ice-servers فشل (شبكة/صلاحية/دالة
+  /// مش منشورة). نفس القيم اللي كانت في الكود قبل ما الدالة تتضبط.
+  ///
   /// STUN عام من جوجل + TURN مجاني من Metered (openrelay) كخيار ثانوي.
   ///
   /// الـ TURN المجاني ده بيشتغل من غير حساب بس حدوده مش مضمونة وبيانات
@@ -137,6 +140,11 @@ class CallService {
   int _lastSignalId = 0;
   bool _remoteDescriptionSet = false;
   final List<RTCIceCandidate> _pendingCandidates = <RTCIceCandidate>[];
+
+  /// آخر iceServers جت من الدالة، ووقت الجلب والـttl بتاعها.
+  List<Map<String, dynamic>> _ice = iceServers;
+  DateTime? _iceFetchedAt;
+  int _iceTtlSeconds = 0;
 
   /// مرشحينا المحليين بيتجمعوا شوية وبعدين يتكتبوا في صف واحد بدل ما كل
   /// مرشح يبقى صف إشارة لوحده (المكالمة كانت بتعمل ٣٠-٦٠ صف).
@@ -468,6 +476,72 @@ class CallService {
   // ---------------------------------------------------------------
   // Peer connection
   // ---------------------------------------------------------------
+  /// بترجّع iceServers من Edge Function `ice-servers`، وبتستخدم الكاش
+  /// لحد ما الـttl يخلص. أي فشل (شبكة، صلاحية، دالة مش منشورة) بيرجّع
+  /// القائمة الاحتياطية المكتوبة في الكود.
+  Future<List<Map<String, dynamic>>> _resolveIceServers() async {
+    final fetchedAt = _iceFetchedAt;
+    if (fetchedAt != null &&
+        _iceTtlSeconds > 0 &&
+        DateTime.now().difference(fetchedAt).inSeconds < _iceTtlSeconds - 60) {
+      return _ice;
+    }
+    try {
+      final response = await _db.functions.invoke('ice-servers');
+      final data = response.data;
+      if (data is Map) {
+        final servers = normalizeIceServers(data['ice_servers']);
+        if (servers.isNotEmpty) {
+          _ice = servers;
+          _iceFetchedAt = DateTime.now();
+          _iceTtlSeconds = (data['ttl_seconds'] as num?)?.toInt() ?? 3600;
+          return servers;
+        }
+      }
+    } catch (error) {
+      debugPrint('ice-servers call failed: $error');
+    }
+    return iceServers;
+  }
+
+  /// تطبيع رد الدالة: `urls` ممكن تيجي نص أو مصفوفة، والاتنين صالحين
+  /// لـRTCPeerConnection. بترجّع صيغة واحدة يستخدمها المحرك.
+  static List<Map<String, dynamic>> normalizeIceServers(Object? raw) {
+    if (raw is! List) return const <Map<String, dynamic>>[];
+    final out = <Map<String, dynamic>>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final urls = item['urls'];
+      final List<String> list;
+      if (urls is String) {
+        if (urls.trim().isEmpty) continue;
+        list = <String>[urls.trim()];
+      } else if (urls is List) {
+        list = urls
+            .whereType<String>()
+            .map((url) => url.trim())
+            .where((url) => url.isNotEmpty)
+            .toList();
+        if (list.isEmpty) continue;
+      } else {
+        continue;
+      }
+      final entry = <String, dynamic>{
+        'urls': list.length == 1 ? list.first : list,
+      };
+      final username = item['username'];
+      final credential = item['credential'];
+      if (username is String && username.isNotEmpty) {
+        entry['username'] = username;
+      }
+      if (credential is String && credential.isNotEmpty) {
+        entry['credential'] = credential;
+      }
+      out.add(entry);
+    }
+    return out;
+  }
+
   Future<void> _preparePeer() async {
     if (_pc != null) return;
     final stream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
@@ -488,8 +562,9 @@ class CallService {
     }
     _localStream = stream;
 
+    final servers = await _resolveIceServers();
     final pc = await createPeerConnection(<String, dynamic>{
-      'iceServers': iceServers,
+      'iceServers': servers,
       'sdpSemantics': 'unified-plan',
       'bundlePolicy': 'max-bundle',
       'rtcpMuxPolicy': 'require',

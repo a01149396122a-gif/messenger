@@ -72,6 +72,49 @@ void main() {
     });
   });
 
+  group('ice servers', () {
+    test('urls كنص أو كمصفوفة الاتنين بيتحولوا لنفس الشكل', () {
+      final parsed = CallService.normalizeIceServers(<dynamic>[
+        <String, dynamic>{'urls': 'stun:stun.example.com:19302'},
+        <String, dynamic>{
+          'urls': <String>['turn:a.example.com:80', 'turn:a.example.com:443'],
+          'username': 'u',
+          'credential': 'c',
+        },
+      ]);
+      expect(parsed, hasLength(2));
+      expect(parsed[0]['urls'], 'stun:stun.example.com:19302');
+      expect(parsed[0].containsKey('username'), isFalse);
+      expect(parsed[1]['urls'], hasLength(2));
+      expect(parsed[1]['username'], 'u');
+      expect(parsed[1]['credential'], 'c');
+    });
+
+    test('رد فاضي أو غلط بيرجع ليستة فاضية بدل كراش', () {
+      expect(CallService.normalizeIceServers(null), isEmpty);
+      expect(CallService.normalizeIceServers('x'), isEmpty);
+      expect(CallService.normalizeIceServers(<dynamic>[]), isEmpty);
+      expect(
+        CallService.normalizeIceServers(<dynamic>[
+          <String, dynamic>{'urls': ''},
+          <String, dynamic>{'urls': <String>[]},
+          'نص مش map',
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('القائمة الاحتياطية فيها STUN على الأقل', () {
+      expect(CallService.iceServers, isNotEmpty);
+      final urls = CallService.iceServers
+          .expand((server) => server['urls'] is String
+              ? <String>[server['urls'] as String]
+              : (server['urls'] as List).cast<String>())
+          .toList();
+      expect(urls.any((url) => url.startsWith('stun:')), isTrue);
+    });
+  });
+
   group('حالة الواجهة', () {
     test('شاشة المكالمة بتفتح في المراحل اللي فيها مكالمة بس', () {
       const idle = CallUiState(phase: CallPhase.idle);
@@ -106,3 +149,4 @@ void main() {
     });
   });
 }
+
