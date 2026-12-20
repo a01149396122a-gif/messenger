@@ -1626,6 +1626,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       media = image
           ? await MediaService.instance.pickImage()
           : await MediaService.instance.pickFile();
+    } on UnsupportedMediaType {
+      _toast('النوع ده مش مدعوم. المسموح: صور، PDF، Word، Excel، نص، وصوت.');
+      return;
     } catch (_) {
       _toast('مش قادر أفتح الملفات');
       return;

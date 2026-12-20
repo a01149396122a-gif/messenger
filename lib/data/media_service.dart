@@ -5,6 +5,17 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// نوع ملف مش مسموح في باكت chat-media.
+///
+/// الباكت عنده قائمة أنواع مسموحة من patch_022 (صور، صوت، PDF، Word، Excel،
+/// نص). لو بعتنا نوع تاني — أو application/octet-stream زي ما كان بيحصل مع
+/// أي امتداد مش معروف — الرفع بيترفض بـ 415. فبنسأل قبل الرفع، والرسالة
+/// بتوصل للمستخدم بالعربي بدل خطأ شبكة غامض.
+class UnsupportedMediaType implements Exception {
+  const UnsupportedMediaType(this.name);
+  final String name;
+}
+
 /// مرفق جاهز للرفع: الملف على الجهاز + بياناته.
 class PickedMedia {
   const PickedMedia({
@@ -119,25 +130,43 @@ class MediaService {
     );
   }
 
+  /// الامتدادات المسموحة — نفس قائمة الباكت في patch_022 بالظبط.
+  /// لو أضفت نوع هناك، زوده هنا، وإلا الرفع هيفشل بـ 415.
+  static const List<String> allowedExtensions = <String>[
+    'jpg', 'jpeg', 'png', 'webp',
+    'pdf', 'txt', 'doc', 'docx', 'xlsx',
+    'mp3', 'm4a', 'aac', 'ogg',
+  ];
+
   Future<PickedMedia?> pickFile() async {
-    final result = await FilePicker.platform.pickFiles(withData: false);
+    // بنفلتر من الواجهة نفسها كمان، مش بس في الرفع.
+    final result = await FilePicker.platform.pickFiles(
+      withData: false,
+      type: FileType.custom,
+      allowedExtensions: allowedExtensions,
+    );
     final files = result?.files;
     if (files == null || files.isEmpty) return null;
     final picked = files.first;
     final path = picked.path;
     if (path == null) return null;
 
+    final mime = _mimeOf(picked.name);
+    if (mime == null) throw UnsupportedMediaType(picked.name);
+
     final file = File(path);
     final size = await file.length();
     return PickedMedia(
       file: file,
       name: picked.name,
-      mime: _mimeOf(picked.name),
+      mime: mime,
       size: size,
     );
   }
 
-  String _mimeOf(String name) {
+  /// نوع الملف من امتداده — ولازم يبقى نوع من القائمة المسموحة،
+  /// مش application/octet-stream.
+  String? _mimeOf(String name) {
     final dot = name.lastIndexOf('.');
     final ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
     switch (ext) {
@@ -148,28 +177,28 @@ class MediaService {
         return 'image/png';
       case 'webp':
         return 'image/webp';
-      case 'gif':
-        return 'image/gif';
       case 'pdf':
         return 'application/pdf';
       case 'txt':
         return 'text/plain';
-      case 'zip':
-        return 'application/zip';
       case 'doc':
         return 'application/msword';
       case 'docx':
         return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      case 'xls':
-        return 'application/vnd.ms-excel';
       case 'xlsx':
         return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       case 'mp3':
         return 'audio/mpeg';
-      case 'mp4':
-        return 'video/mp4';
+      case 'm4a':
+        return 'audio/mp4';
+      case 'aac':
+        return 'audio/aac';
+      case 'ogg':
+        return 'audio/ogg';
       default:
-        return 'application/octet-stream';
+        // gif / zip / xls / mp4 فيديو / أي حاجة تانية: الباكت بيرفضها،
+        // فبنرفضها هنا برسالة مفهومة بدل 415 من السيرفر.
+        return null;
     }
   }
 
