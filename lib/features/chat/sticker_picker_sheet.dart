@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/sticker_store.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 import 'cached_media_image.dart';
 
 /// شيت اختيار الملصقات: باكتات المستخدم المثبتة، وكل باكت شبكة ملصقات.
@@ -36,6 +36,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = _packs;
+    final t = context.tokens;
+    final texts = context.texts;
     return SafeArea(
       top: false,
       child: SizedBox(
@@ -43,13 +45,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
         child: packs == null
             ? const Center(child: CircularProgressIndicator())
             : packs.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
-                      padding: EdgeInsets.all(Tokens.s24),
+                      padding: EdgeInsets.all(t.spacing.xxl),
                       child: Text(
                         'مفيش ملصقات مثبتة.\nلما تضيف باكت، ملصقاته هتظهر هنا.',
                         textAlign: TextAlign.center,
-                        style: Tokens.caption,
+                        style: texts.bodyMedium,
                       ),
                     ),
                   )
@@ -60,14 +62,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                           height: 44,
                           child: ListView.builder(
                             scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: Tokens.s12,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: t.spacing.md,
                             ),
                             itemCount: packs.length,
                             itemBuilder: (context, index) => Padding(
-                              padding: const EdgeInsets.all(Tokens.s4),
+                              padding: EdgeInsets.all(t.spacing.xs),
                               child: ChoiceChip(
-                                label: Text(packs[index].name, style: Tokens.caption),
+                                label: Text(
+                                  packs[index].name,
+                                  style: texts.labelMedium,
+                                ),
                                 selected: _tab == index,
                                 onSelected: (_) => setState(() => _tab = index),
                               ),
@@ -76,12 +81,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                         ),
                       Expanded(
                         child: GridView.builder(
-                          padding: const EdgeInsets.all(Tokens.s12),
+                          padding: EdgeInsetsDirectional.fromSTEB(
+                            t.spacing.md,
+                            t.spacing.md,
+                            t.spacing.md,
+                            t.spacing.lg,
+                          ),
+                          // شبكة الملصقات: 4 أعمدة بفجوة 8 زي المواصفات.
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
+                              SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 4,
-                            mainAxisSpacing: Tokens.s8,
-                            crossAxisSpacing: Tokens.s8,
+                            mainAxisSpacing: t.spacing.sm,
+                            crossAxisSpacing: t.spacing.sm,
                           ),
                           itemCount: packs[_tab].stickers.length,
                           itemBuilder: (context, index) {
@@ -94,9 +105,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                   width: 72,
                                   height: 72,
                                   fit: BoxFit.contain,
-                                  errorWidget: const Icon(
+                                  errorWidget: Icon(
                                     Icons.emoji_emotions_outlined,
-                                    color: Tokens.textSecondary,
+                                    color: t.textSecondary,
                                   ),
                                 ),
                               ),
