@@ -29,6 +29,8 @@ dependencies:
   google_sign_in: ^6.2.2
   crypto: any
   flutter_contacts: ^1.1.9
+  video_player: any
+  video_thumbnail: any
 
 dev_dependencies:
   flutter_test:

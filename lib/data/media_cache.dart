@@ -132,6 +132,74 @@ class MediaCache {
     }
   }
 
+  /// الملف من الكاش، أو تنزيل بتيار للفيديوهات الكبيرة.
+  ///
+  /// [get] بيقرا الملف كله في الذاكرة (بايتس) — ده تمام لصورة، ومش تمام
+  /// لفيديو ٥٠ ميجا على جهاز بذاكرة صغيرة. هنا البايتات بتروح على ملف
+  /// مؤقت وبعدين rename، فالكاش بيفضل ذرّي وبنفس المفاتيح والتنظيف.
+  Future<File?> getStreamed(String path, {String? bucketId}) async {
+    if (path.isEmpty) return null;
+    final cached = await lookup(path);
+    if (cached != null) return cached;
+
+    final existing = _inFlight[path];
+    if (existing != null) return existing;
+
+    final future = _downloadStreamed(path, bucketId ?? bucket);
+    _inFlight[path] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlight.remove(path);
+    }
+  }
+
+  Future<File?> _downloadStreamed(String path, String bucketId) async {
+    // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final client = HttpClient();
+      File? tmp;
+      try {
+        final url = await Supabase.instance.client.storage
+            .from(bucketId)
+            .createSignedUrl(path, 900);
+        final file = await _fileFor(path, bucketId);
+        tmp = File('${file.path}.tmp');
+
+        final request = await client.getUrl(Uri.parse(url));
+        final response = await request.close();
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          await response.drain<void>();
+          continue;
+        }
+        final sink = tmp.openWrite();
+        await response.pipe(sink);
+
+        if (!await tmp.exists() || await tmp.length() == 0) {
+          try {
+            if (await tmp.exists()) await tmp.delete();
+          } catch (_) {
+            // اتمسح خلاص
+          }
+          continue;
+        }
+        await tmp.rename(file.path);
+        unawaited(_evictIfNeeded());
+        return file;
+      } catch (_) {
+        try {
+          if (tmp != null && await tmp.exists()) await tmp.delete();
+        } catch (_) {
+          // اتمسح خلاص
+        }
+        return null;
+      } finally {
+        client.close();
+      }
+    }
+    return null;
+  }
+
   Future<File?> _download(String path, String? bucketId) async {
     // محاولتين: اللينك الموقّع بيموت بعد 15 دقيقة، والـ 403 معناه
     // "اطلب لينك جديد" مش "المستخدم مش عنده صلاحية". المحاولة التانية

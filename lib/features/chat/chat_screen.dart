@@ -21,6 +21,8 @@ import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
+import '../../data/video_media.dart';
+import '../../data/video_service.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
@@ -36,6 +38,7 @@ import 'cached_media_image.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
+import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
@@ -315,6 +318,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _receiptRefresh?.cancel();
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
+    // قفل الشات = مشغل الفيديو يقف ويتشال من الذاكرة.
+    VideoPlayback.instance.stopAll();
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
@@ -359,6 +364,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       unawaited(_flushRead());
       _stopListening();
+      // الفيديو مش بيتشغل واحنا في الخلفية: الصوت بيكمل والجهاز مش شايف
+      // حاجة، والمستخدم فاكر إن الفيديو وقف.
+      VideoPlayback.instance.stopAll();
     }
   }
 
@@ -603,13 +611,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       for (final item in lost) {
         final id = 'lost-${item.clientMsgId}';
         if (_outgoing.any((m) => m.id == id)) continue;
+        final videoTooLarge =
+            MediaService.limitFor(mime: item.metadata?['mime'] as String?) ==
+                MediaService.maxVideoBytes;
         _outgoing.add(ChatMessage(
           id: id,
           chatId: widget.chat.id,
           seq: _localSeq(),
           senderId: widget.me.id,
           content: item.tooLarge
-              ? 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.'
+              ? (videoTooLarge
+                  ? 'الفيديو أكبر من الحد (٥٠ ميجا) — مش هينفع يتبعت.'
+                  : 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.')
               : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.',
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
@@ -1133,11 +1146,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final newest = _pinned.first;
     final label = newest.isImage
         ? 'صورة'
-        : newest.isFile
-            ? (newest.attachmentName ?? 'ملف')
-            : newest.isVoice
-                ? 'رسالة صوتية'
-                : newest.content;
+        : newest.isVideo
+            ? 'فيديو'
+            : newest.isFile
+                ? (newest.attachmentName ?? 'ملف')
+                : newest.isVoice
+                    ? 'رسالة صوتية'
+                    : newest.content;
     return Material(
       color: Tokens.surface2,
       child: InkWell(
@@ -2412,6 +2427,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     String text;
     if (target.isImage) {
       text = 'صورة';
+    } else if (target.isVideo) {
+      text = 'فيديو';
     } else if (target.isFile) {
       text = target.attachmentName ?? 'ملف';
     } else {
@@ -2469,6 +2486,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: const Text('فيديو من المعرض'),
+              subtitle: const Text('أقصى ٥٠ ميجا'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_pickAndSendVideo(camera: false));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('تصوير فيديو'),
+              subtitle: const Text('أقصى ٥٠ ميجا'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_pickAndSendVideo(camera: true));
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.attach_file),
               title: const Text('ملف'),
               onTap: () {
@@ -2520,6 +2555,174 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (media == null) return;
     await _sendMedia(media);
+  }
+
+  /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
+  ///
+  /// حد الـ٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
+  /// الملف). الفيديو اللي أكبر من كده مش بيتحول لرسالة فاشلة: بيتبعت
+  /// كمرفق عادي، بيتعلّم `playable: false`، فبيتعرض كملف من غير مشغل.
+  Future<void> _pickAndSendVideo({required bool camera}) async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    if (_sendingMedia) return;
+
+    // التصوير بيمشي على كاميرا النظام. المعرض محتاج إذن الصور زي الصور.
+    if (!camera) {
+      final permission = await askForPermission(context, AppPermission.photos);
+      if (!mounted) return;
+      if (permission == PermissionOutcome.denied ||
+          permission == PermissionOutcome.blocked) {
+        _toast('محتاج إذن الصور عشان تختار فيديو وتبعته');
+        return;
+      }
+    }
+
+    PickedMedia? media;
+    try {
+      media = await MediaService.instance.pickVideo(camera: camera);
+    } on UnsupportedMediaType {
+      _toast('صيغة الفيديو دي مش مدعومة. المسموح: mp4 وmov.');
+      return;
+    } catch (_) {
+      _toast('مش قادر أفتح الفيديو');
+      return;
+    }
+    if (media == null || !mounted) return;
+
+    if (media.size > VideoMedia.maxBytes) {
+      // أكبر من حد الفيديو: مش رسالة فاشلة ومش مشغل — مرفق عادي
+      // (`playable: false`) وبيتقال للمستخدم الحد قبل أي رفع.
+      await _sendMedia(
+        media,
+        extra: const <String, dynamic>{'playable': false},
+      );
+      return;
+    }
+
+    await _sendVideo(media);
+  }
+
+  /// بيبعت فيديو: مصغرة أولاً (لو ممكن)، وبعدين الفيديو، وبعدين الرسالة.
+  ///
+  /// نوع الرسالة 'file' (أنواع الرسايل المسموحة مفيهاش 'video')، والفرق
+  /// في الـ mime: أي فيديو مسجّل كـ video/* بيتعرض بمشغل جوه الشات.
+  Future<void> _sendVideo(PickedMedia media) async {
+    if (_sendingMedia) return;
+    final replyTo = _replyingTo?.id;
+    setState(() => _sendingMedia = true);
+    final thumb = await VideoService.instance.thumbnailFor(media.file);
+    try {
+      final path = await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: media,
+      );
+      // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
+      final thumbPath = await _uploadThumb(thumb);
+      final sent = await widget.repository.sendMessage(
+        chatId: widget.chat.id,
+        senderId: widget.me.id,
+        text: VideoMedia.displayName(media.name),
+        clientMsgId: newClientMessageId(),
+        type: 'file',
+        metadata: <String, dynamic>{
+          ...media.toMetadata(path),
+          if (thumbPath != null) 'thumb': thumbPath,
+          ...?_replyMetadata(replyTo),
+        },
+        replyTo: replyTo,
+      );
+      if (!mounted) return;
+      if (sent != null) {
+        setState(() {
+          _bySeq[sent.seq] = sent;
+          _replyingTo = null;
+        });
+      }
+      // المصغرة المؤقتة خلص دورها (اترفت أو الرسالة مش هتتبعت).
+      await VideoService.instance.discard(thumb);
+    } catch (e) {
+      if (!mounted) return;
+      // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
+      if (MediaService.isTooLargeError(e)) {
+        await VideoService.instance.discard(thumb);
+        _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت');
+        return;
+      }
+      if (_isOfflineError(e)) {
+        await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
+      } else {
+        await VideoService.instance.discard(thumb);
+        _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
+      }
+    } finally {
+      if (mounted) setState(() => _sendingMedia = false);
+    }
+  }
+
+  /// بيرفع الصورة المصغرة ويرجّع مسارها، أو null لو مش قادر.
+  Future<String?> _uploadThumb(File? thumb) async {
+    if (thumb == null) return null;
+    try {
+      final size = await thumb.length();
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      return await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: PickedMedia(
+          file: thumb,
+          name: 'مصغرة_$stamp.jpg',
+          mime: 'image/jpeg',
+          size: size,
+          isImage: true,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// فيديو مشي في الطابور: الفيديو والمصغرة بيتحفظوا على الجهاز، والمسار
+  /// المحلي للمصغرة بيمشي في الـ metadata لحد ما تترفع مع الفيديو.
+  Future<void> _queueVideo({
+    required PickedMedia media,
+    required File? thumb,
+    String? replyTo,
+  }) async {
+    String? thumbLocal;
+    if (thumb != null) {
+      try {
+        final dir = Directory(
+          '${(await getApplicationSupportDirectory()).path}/outbox_media/${widget.me.id}',
+        );
+        if (!await dir.exists()) await dir.create(recursive: true);
+        final target = File(
+          '${dir.path}/thumb_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+        await thumb.copy(target.path);
+        thumbLocal = target.path;
+      } catch (_) {
+        thumbLocal = null;
+      }
+    }
+    await _queueMedia(
+      file: media.file,
+      name: media.name,
+      mime: media.mime,
+      size: media.size,
+      isImage: false,
+      text: VideoMedia.displayName(media.name),
+      type: 'file',
+      replyTo: replyTo,
+      extra: <String, dynamic>{
+        ...?_replyMetadata(replyTo),
+        if (thumbLocal != null) 'thumb_local': thumbLocal,
+      },
+    );
+    await VideoService.instance.discard(thumb);
   }
 
   /// بيمسح الملف المؤقت بعد ما الرسالة تتبعت فعلاً.
@@ -2643,7 +2846,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendSticker(picked, packId);
   }
 
-  Future<void> _sendMedia(PickedMedia media) async {
+  Future<void> _sendMedia(
+    PickedMedia media, {
+    Map<String, dynamic>? extra,
+  }) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
@@ -2661,6 +2867,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         type: media.isImage ? 'image' : 'file',
         metadata: <String, dynamic>{
           ...media.toMetadata(path),
+          ...?extra,
           ...?_replyMetadata(replyTo),
         },
         replyTo: replyTo,
@@ -2677,7 +2884,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
       if (MediaService.isTooLargeError(e)) {
-        _toast('الملف أكبر من ١٠ ميجا — مش هينفع يتبعت');
+        final limit = MediaService.limitFor(
+          mime: media.mime,
+          isVideo: media.isVideo,
+        );
+        _toast(
+          limit == MediaService.maxVideoBytes
+              ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت'
+              : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت',
+        );
         return;
       }
       if (_isOfflineError(e)) {
@@ -2690,7 +2905,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           text: media.isImage ? 'صورة' : media.name,
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
-          extra: _replyMetadata(replyTo),
+          extra: <String, dynamic>{
+            ...?extra,
+            ...?_replyMetadata(replyTo),
+          },
         );
       } else {
         _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
@@ -2970,7 +3188,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (message.replyTo != null) _replyQuote(message),
               if (message.isSticker) _stickerBubble(message),
               if (message.isImage) _imageBubble(message),
-              if (message.isFile) _fileBubble(message),
+              // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
+              // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
+              if (message.isVideo) VideoBubble(message: message),
+              if (message.isFile && !message.isVideo) _fileBubble(message),
               if (message.isVoice) _voiceBubble(message),
               if (!message.isImage &&
                   !message.isFile &&

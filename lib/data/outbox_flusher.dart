@@ -26,6 +26,35 @@ class OutboxFlusher {
     return Duration(seconds: min(seconds, 600));
   }
 
+  /// المصغرة اللي اتحفظت على الجهاز وقت ما الفيديو دخل الطابور (مفيش نت
+  /// ساعتها) بتترفع هنا بعد الفيديو، وبتبقى مسار في الباكت زي أي مصغرة.
+  ///
+  /// فشلها مش بيوقف الإرسال: الفيديو بيتبعت وبيتعرض من غير مصغرة.
+  static Future<String?> _uploadThumb(
+    String localPath, {
+    required String chatId,
+    required String uid,
+  }) async {
+    try {
+      final file = File(localPath);
+      if (!await file.exists()) return null;
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      return await MediaService.instance.upload(
+        chatId: chatId,
+        uid: uid,
+        media: PickedMedia(
+          file: file,
+          name: 'thumb_$stamp.jpg',
+          mime: 'image/jpeg',
+          size: await file.length(),
+          isImage: true,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// [chatId] فاضي = كل المحادثات.
   static Future<void> flush({
     required ChatRepository repository,
@@ -62,6 +91,7 @@ class OutboxFlusher {
 
           var metadata = item.metadata;
           final localPath = item.localPath;
+          final thumbLocal = metadata?['thumb_local'] as String?;
           if (localPath != null) {
             final file = File(localPath);
             if (!await file.exists()) {
@@ -74,9 +104,10 @@ class OutboxFlusher {
             final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
             // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
             // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
+            // الحد بيتحسب من نوع الملف: الفيديو ٥٠ ميجا والباقي ١٠.
             final size =
                 (metadata?['size'] as num?)?.toInt() ?? await file.length();
-            if (size > MediaService.maxUploadBytes) {
+            if (size > MediaService.limitFor(mime: mime)) {
               await Outbox.instance.markTooLarge(item.clientMsgId);
               try {
                 await file.delete();
@@ -97,6 +128,16 @@ class OutboxFlusher {
               ),
             );
             metadata = <String, dynamic>{...?metadata, 'path': uploaded};
+            if (thumbLocal != null) {
+              final thumbPath = await _uploadThumb(
+                thumbLocal,
+                chatId: item.chatId,
+                uid: uid,
+              );
+              metadata = <String, dynamic>{...metadata}
+                ..remove('thumb_local');
+              if (thumbPath != null) metadata['thumb'] = thumbPath;
+            }
           }
 
           await repository.sendMessage(
@@ -114,6 +155,14 @@ class OutboxFlusher {
               await File(localPath).delete();
             } catch (_) {
               // اتبعت خلاص؛ فشل المسح مش مهم
+            }
+          }
+          if (thumbLocal != null) {
+            try {
+              final file = File(thumbLocal);
+              if (await file.exists()) await file.delete();
+            } catch (_) {
+              // اتبعتت خلاص
             }
           }
         } catch (e) {
