@@ -115,6 +115,13 @@ abstract class ChatRepository {
   /// خروج من المجموعة بنفسي.
   Future<void> leaveChat(String chatId);
 
+  /// بحث في نص رسايل محادثة واحدة.
+  Future<List<ChatMessage>> searchMessages({
+    required String chatId,
+    required String query,
+    int limit = 50,
+  });
+
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
 }

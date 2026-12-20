@@ -1,0 +1,149 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
+import '../../data/models/message.dart';
+import '../../theme/design_tokens.dart';
+
+/// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
+class SearchMessagesSheet extends StatefulWidget {
+  const SearchMessagesSheet({
+    super.key,
+    required this.repository,
+    required this.chatId,
+  });
+
+  final ChatRepository repository;
+  final String chatId;
+
+  @override
+  State<SearchMessagesSheet> createState() => _SearchMessagesSheetState();
+}
+
+class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
+  final TextEditingController _query = TextEditingController();
+  Timer? _debounce;
+  List<ChatMessage> _results = const <ChatMessage>[];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () => _run(value));
+  }
+
+  Future<void> _run(String value) async {
+    final text = value.trim();
+    if (text.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _results = const <ChatMessage>[];
+          _error = null;
+          _busy = false;
+        });
+      }
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final found = await widget.repository.searchMessages(
+        chatId: widget.chatId,
+        query: text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _results = found;
+        _busy = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = AuthService.arabicError(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SizedBox(
+        height: media.size.height * 0.7,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Tokens.s16,
+                Tokens.s12,
+                Tokens.s16,
+                Tokens.s4,
+              ),
+              child: TextField(
+                controller: _query,
+                autofocus: true,
+                onChanged: _onChanged,
+                decoration: const InputDecoration(
+                  hintText: 'دوّر في الرسايل',
+                  prefixIcon: Icon(Icons.search),
+                ),
+              ),
+            ),
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(Tokens.s16),
+                child: Text(_error!, style: Tokens.caption),
+              ),
+            Expanded(
+              child: _results.isEmpty
+                  ? Center(
+                      child: Text(
+                        _query.text.trim().isEmpty
+                            ? 'اكتب كلمة وانا أدوّر'
+                            : 'مفيش رسايل فيها الكلمة دي',
+                        style: Tokens.caption,
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _results.length,
+                      itemBuilder: (_, index) {
+                        final m = _results[index];
+                        final local = m.createdAt.toLocal();
+                        final clock =
+                            '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                        return ListTile(
+                          title: Text(
+                            m.content,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Tokens.body,
+                          ),
+                          subtitle: Text(
+                            '${local.day}/${local.month} · $clock',
+                            style: Tokens.caption,
+                          ),
+                          onTap: () => Navigator.of(context).pop(m),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -656,6 +656,28 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> searchMessages({
+    required String chatId,
+    required String query,
+    int limit = 50,
+  }) async {
+    final text = query.trim();
+    if (text.isEmpty) return const <ChatMessage>[];
+    // ilike مع RLS: البحث بيمشي على رسايل المحادثة اللي انت عضو فيها بس.
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .ilike('content', '%$text%')
+        .order('seq', ascending: false)
+        .limit(limit);
+    return rows
+        .map((row) => ChatMessage.fromMap(Map<String, dynamic>.from(row as Map)))
+        .where((m) => !m.isDeleted)
+        .toList();
+  }
+
+  @override
   Future<void> leaveChat(String chatId) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw StateError('not signed in');

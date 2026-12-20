@@ -19,6 +19,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import 'search_messages_sheet.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -394,6 +395,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final remaining = await Outbox.instance.forChat(widget.chat.id);
     if (!mounted) return;
     setState(() => _outboxCount = remaining.length);
+  }
+
+  /// بحث في رسايل المحادثة. النتيجة اللي تدوس عليها بتفتح مكانها في الشات،
+  /// ولو مش محمّلة بنضيفها للذاكرة عشان تتعرض في مكانها الصح.
+  Future<void> _openSearch() async {
+    final picked = await showModalBottomSheet<ChatMessage>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SearchMessagesSheet(
+        repository: widget.repository,
+        chatId: widget.chat.id,
+      ),
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() => _bySeq[picked.seq] = picked);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _bubbleKeys[picked.id]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx, duration: Tokens.medium, alignment: 0.35);
+      } else {
+        _toast('الرسالة مش ظاهرة دلوقتي — جرّب تسحب لفوق');
+      }
+    });
   }
 
   Future<void> _loadFlags() async {
@@ -1857,6 +1882,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.group_outlined),
               onPressed: _showMembers,
             ),
+          IconButton(
+            tooltip: 'دوّر في الشات',
+            icon: const Icon(Icons.search),
+            onPressed: _openSearch,
+          ),
           PopupMenuButton<String>(
             icon: Icon(
               _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
