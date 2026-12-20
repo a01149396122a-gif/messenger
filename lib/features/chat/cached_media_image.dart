@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_service.dart';
 
 /// صورة من كاش القرص.
 ///
@@ -41,22 +43,78 @@ class CachedMediaImage extends StatefulWidget {
 class _CachedMediaImageState extends State<CachedMediaImage> {
   Future<File?>? _future;
 
+  /// على الويب مفيش قرص: بنجيب لينك موقّع ونعرض بـ Image.network.
+  Future<String?>? _urlFuture;
+
+  void _load() {
+    if (kIsWeb) {
+      _urlFuture = MediaService.instance.signedUrl(widget.path);
+    } else {
+      _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+    _load();
   }
 
   @override
   void didUpdateWidget(CachedMediaImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path || oldWidget.bucket != widget.bucket) {
-      _future = MediaCache.instance.get(widget.path, bucketId: widget.bucket);
+      _load();
     }
+  }
+
+  Widget _placeholder() =>
+      widget.placeholder ??
+      SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: const Center(
+          child: SizedBox(
+            height: 20,
+            width: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+
+  Widget _broken() =>
+      widget.errorWidget ??
+      SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: const Center(child: Icon(Icons.broken_image_outlined)),
+      );
+
+  Widget _web() {
+    return FutureBuilder<String?>(
+      future: _urlFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return _placeholder();
+        }
+        final url = snapshot.data;
+        if (url == null || url.isEmpty) return _broken();
+        final image = Image.network(
+          url,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          errorBuilder: (context, error, stack) => _broken(),
+        );
+        if (widget.onTap == null) return image;
+        return GestureDetector(onTap: widget.onTap, child: image);
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _web();
     return FutureBuilder<File?>(
       future: _future,
       builder: (context, snapshot) {

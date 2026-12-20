@@ -4,10 +4,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../data/media_cache.dart';
+import '../../data/media_service.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
@@ -126,6 +128,41 @@ class _VideoBubbleState extends State<VideoBubble> {
       _loading = true;
       _failed = false;
     });
+    // على الويب مفيش كاش على القرص: بنشغّل من لينك موقّع.
+    if (kIsWeb) {
+      final url = await MediaService.instance.signedUrl(path);
+      if (!mounted) return;
+      if (url == null || url.isEmpty) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+        return;
+      }
+      try {
+        final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+        await controller.initialize();
+        if (!mounted || _activeId != _id) {
+          await controller.dispose();
+          return;
+        }
+        await controller.setLooping(false);
+        await controller.setVolume(_muted ? 0 : 1);
+        controller.addListener(_onTick);
+        setState(() {
+          _controller = controller;
+          _loading = false;
+        });
+        await controller.play();
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+      }
+      return;
+    }
     final file = await MediaCache.instance.getStreamed(path);
     if (!mounted) return;
     if (file == null || !await file.exists()) {
