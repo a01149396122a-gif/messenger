@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
@@ -15,22 +14,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('زرار كود الدعوة بيطلع كود وينسخه', (tester) async {
+  testWidgets('صف كود الدعوة اتشال من البروفايل', (tester) async {
     final repo = FakeRepository();
-    final copied = <String>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        final args = call.arguments;
-        if (args is Map && args['text'] is String) copied.add(args['text'] as String);
-      }
-      return null;
-    });
-    addTearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null);
-    });
-
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: ProfileScreen(
@@ -41,18 +26,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // القايمة بقت أطول (زوّدنا كاش الميديا)، فالزرار محتاج سكرول.
-    await tester.ensureVisible(find.text('اعمل كود دعوة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('اعمل كود دعوة'));
-    await tester.pumpAndSettle();
-
-    expect(repo.calls.contains('createInvite'), isTrue);
-    expect(find.text('ABCD2345'), findsOneWidget);
-
-    await tester.tap(find.text('انسخ'));
-    await tester.pumpAndSettle();
-    expect(copied, contains('ABCD2345'));
+    // الصف مش موجود خالص (قرار صاحب المشروع)، ومفيش نداء لإنشاء كود.
+    expect(find.text('اعمل كود دعوة'), findsNothing);
+    expect(find.text('كود يدخل بيه صاحبك'), findsNothing);
+    expect(repo.calls.contains('createInvite'), isFalse);
+    // باقي صفوف الإعدادات زي ما هي.
+    expect(find.text('المظهر'), findsOneWidget);
+    expect(find.text('تنسيق الوقت'), findsOneWidget);
   });
 
   testWidgets('ربط الرقم بيحوّله لبصمة قبل ما يتبعت', (tester) async {

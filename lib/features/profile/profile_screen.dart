@@ -141,67 +141,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  /// بيعمل كود دعوة ويعرضه مع زرار نسخ.
-  Future<void> _createInvite() async {
-    setState(() => _busy = true);
-    try {
-      final code = await widget.repository.createInvite();
-      if (!mounted) return;
-      if (code.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('مش قادر أعمل كود دلوقتي، جرب تاني.')),
-        );
-        return;
-      }
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('كود الدعوة'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                code,
-                textDirection: TextDirection.ltr,
-                style: context.texts.titleLarge?.copyWith(letterSpacing: 4),
-              ),
-              SizedBox(height: context.tokens.spacing.md),
-              Text(
-                'ابعت الكود ده لصاحبك. صالح 14 يوم ومرة واحدة.',
-                textAlign: TextAlign.center,
-                style: context.texts.bodySmall,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: code));
-                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('الكود اتنسخ')),
-                );
-              },
-              child: const Text('انسخ'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('تمام'),
-            ),
-          ],
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthService.arabicError(e))),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   /// ربط رقم الموبايل: الرقم بيتحوّل لبصمة على الجهاز، والبصمة بس
   /// اللي بتطلع منه.
   /// نفس الشرح اللي في شاشة المحادثات، من غير أي وعد بالخصوصية.
@@ -618,14 +557,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
-                  ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
-                  ListTile(
-                    leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
-                    title: const Text('اعمل كود دعوة'),
-                    subtitle: const Text('كود يدخل بيه صاحبك'),
-                    trailing: const Icon(Icons.chevron_right, size: 20),
-                    onTap: _busy ? null : _createInvite,
                   ),
                 ],
               ),
