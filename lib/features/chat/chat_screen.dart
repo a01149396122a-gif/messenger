@@ -7,6 +7,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/media_service.dart';
 import '../../data/typing_service.dart';
+import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
 import '../../data/models/app_user.dart';
@@ -81,6 +82,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const Duration _typingThrottle = Duration(seconds: 3);
   static const Duration _typingLifetime = Duration(seconds: 5);
 
+  /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
+  bool _recording = false;
+  int _recSeconds = 0;
+  Timer? _recTimer;
+  bool _sendingVoice = false;
+  String? _playingVoiceUrl;
+
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
   bool _atBottom = true;
 
@@ -128,6 +136,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _readTimer?.cancel();
     _tickTimer?.cancel();
     _typingSweep?.cancel();
+    _recTimer?.cancel();
+    unawaited(VoiceService.instance.cancel());
     unawaited(_typingSub?.cancel());
     unawaited(_typing.dispose());
     _sub?.cancel();
@@ -970,7 +980,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (message.replyTo != null) _replyQuote(message),
               if (message.isImage) _imageBubble(message),
               if (message.isFile) _fileBubble(message),
-              if (!message.isImage && !message.isFile)
+              if (message.isVoice) _voiceBubble(message),
+              if (!message.isImage && !message.isFile && !message.isVoice)
                 Text(
                   message.content,
                   style: const TextStyle(fontSize: 15, height: 1.45, color: AppTheme.textMain),
@@ -1008,6 +1019,237 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startRecording() async {
+    final started = await VoiceService.instance.start();
+    if (!mounted) return;
+    if (!started) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('محتاج إذن الميكروفون عشان تسجل')),
+      );
+      return;
+    }
+    setState(() {
+      _recording = true;
+      _recSeconds = 0;
+    });
+    _recTimer?.cancel();
+    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _recSeconds++);
+      // سقف دقيقتين — أطول من كده مش رسالة، وده بيحمي التخزين
+      if (_recSeconds >= 120) unawaited(_finishRecording());
+    });
+  }
+
+  Future<void> _cancelRecording() async {
+    _recTimer?.cancel();
+    _recTimer = null;
+    await VoiceService.instance.cancel();
+    if (!mounted) return;
+    setState(() {
+      _recording = false;
+      _recSeconds = 0;
+    });
+  }
+
+  Future<void> _finishRecording() async {
+    _recTimer?.cancel();
+    _recTimer = null;
+    final clip = await VoiceService.instance.stop();
+    if (!mounted) return;
+    setState(() {
+      _recording = false;
+      _recSeconds = 0;
+    });
+    if (clip == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('التسجيل قصير أوي — جرب تاني')),
+      );
+      return;
+    }
+    await _sendVoice(clip);
+  }
+
+  Future<void> _sendVoice(RecordedVoice clip) async {
+    if (_sendingVoice) return;
+    setState(() => _sendingVoice = true);
+    try {
+      final media = PickedMedia(
+        file: clip.file,
+        name: clip.name,
+        mime: 'audio/mp4',
+        size: clip.size,
+      );
+      final path = await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: media,
+      );
+      final sent = await widget.repository.sendMessage(
+        chatId: widget.chat.id,
+        senderId: widget.me.id,
+        text: '',
+        type: 'voice',
+        metadata: {
+          ...media.toMetadata(path),
+          'duration': clip.duration.inSeconds,
+        },
+        replyTo: _replyingTo?.id,
+      );
+      if (sent != null && mounted) {
+        setState(() {
+          _bySeq[sent.seq] = sent;
+          _replyingTo = null;
+        });
+        unawaited(_refreshReadCeiling());
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthService.arabicError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingVoice = false);
+    }
+  }
+
+  /// زر التشغيل في فقاعة الرسالة الصوتية.
+  Future<void> _toggleVoice(ChatMessage message) async {
+    final url = await _urlFor(message);
+    if (url == null || !mounted) return;
+    if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
+      await VoiceService.instance.stopPlayback();
+      if (mounted) setState(() => _playingVoiceUrl = null);
+      return;
+    }
+    setState(() => _playingVoiceUrl = url);
+    await VoiceService.instance.play(url);
+    // لما الأغنية تخلص، الزر يرجع لحالته
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
+    if (!VoiceService.instance.isPlaying && _playingVoiceUrl == url) {
+      setState(() => _playingVoiceUrl = null);
+    }
+  }
+
+  String _durationLabel(int seconds) {
+    final m = seconds ~/ 60;
+    final sec = seconds % 60;
+    return '$m:${sec.toString().padLeft(2, '0')}';
+  }
+
+  Widget _voiceBubble(ChatMessage message) {
+    final path = message.attachmentPath;
+    final playing = _playingVoiceUrl != null &&
+        path != null &&
+        _playingVoiceUrl!.contains(path.split('/').last);
+    return InkWell(
+      onTap: () => _toggleVoice(message),
+      borderRadius: BorderRadius.circular(Tokens.rPill),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Tokens.s2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 34,
+              width: 34,
+              decoration: const BoxDecoration(
+                color: Tokens.accentCyanSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                size: 22,
+                color: Tokens.accentCyan,
+              ),
+            ),
+            const SizedBox(width: Tokens.s10),
+            Icon(Icons.graphic_eq_rounded, size: 18, color: Tokens.textSecondary),
+            const SizedBox(width: Tokens.s6),
+            Text(
+              _durationLabel(message.voiceSeconds),
+              style: Tokens.caption.copyWith(color: Tokens.textUnreadPreview),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recordingBar() {
+    return Container(
+      color: Tokens.canvas,
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'إلغاء',
+              onPressed: _cancelRecording,
+              icon: const Icon(Icons.close_rounded),
+              color: Tokens.accentCrimson,
+            ),
+            Expanded(
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+                decoration: BoxDecoration(
+                  color: Tokens.surface2,
+                  borderRadius: BorderRadius.circular(Tokens.rComposer),
+                  border: Border.all(color: Tokens.accentCrimsonGlow),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.fiber_manual_record,
+                      size: 12,
+                      color: Tokens.accentCrimson,
+                    ),
+                    const SizedBox(width: Tokens.s8),
+                    Text(
+                      'بنسجل ${_durationLabel(_recSeconds)}',
+                      style: Tokens.label.copyWith(color: Tokens.textPrimary),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'دقيقتين بالكتير',
+                      style: Tokens.caption,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: Tokens.s8),
+            SizedBox(
+              height: 48,
+              width: 48,
+              child: ElevatedButton(
+                onPressed: _sendingVoice ? null : _finishRecording,
+                style: ElevatedButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  shape: const CircleBorder(),
+                  minimumSize: const Size(48, 48),
+                ),
+                child: _sendingVoice
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Tokens.canvas,
+                        ),
+                      )
+                    : const Icon(Icons.send_rounded, size: 22),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1052,8 +1294,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
+    if (_recording) return _recordingBar();
+
     return Container(
-      color: AppTheme.canvas,
+      color: Tokens.canvas,
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
       child: SafeArea(
         top: false,
@@ -1099,7 +1343,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
+            SizedBox(
+              height: 48,
+              width: 40,
+              child: IconButton(
+                tooltip: 'رسالة صوتية',
+                onPressed: _sending || _sendingVoice ? null : _startRecording,
+                icon: const Icon(Icons.mic_none_rounded, size: 24),
+                color: Tokens.accentCyan,
+              ),
+            ),
+            const SizedBox(width: 4),
             SizedBox(
               height: 48,
               width: 48,

@@ -46,6 +46,11 @@ class ChatMessage {
 
   bool get isImage => type == 'image';
   bool get isFile => type == 'file';
+  bool get isVoice => type == 'voice';
+
+  /// طول الرسالة الصوتية بالثواني (من الـ metadata).
+  int get voiceSeconds =>
+      ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();
 
   bool get isDeleted => deletedAt != null;
 
