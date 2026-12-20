@@ -336,8 +336,15 @@ class SupabaseChatRepository implements ChatRepository {
         buffer[m.seq] = m;
         advanceCursor();
         push();
+      } on PostgrestException catch (e, st) {
+        // 42501 هنا مش "الرسالة مش موجودة" — معناها الصلاحيات رفضت،
+        // يعني غالبًا اتشال من المحادثة. نفس اللي catchUp بيعمله:
+        // نوقف ونقول للشاشة، بدل ما نفضل ساكتين والرسايل تختفي.
+        if (e.code == '42501' && !controller.isClosed) {
+          controller.addError(const ChatAccessRevoked(), st);
+        }
       } catch (_) {
-        // اتحذف أو مش مسموح ليك — مفيش حاجة نعملها
+        // نت وقع أو الرسالة اتحذفت — المحاولة الجاية
       }
     }
 
