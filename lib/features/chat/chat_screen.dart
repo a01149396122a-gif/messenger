@@ -2294,7 +2294,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: SizedBox(
           width: boxWidth,
           height: boxHeight,
-          child: CachedMediaImage(
+          child: path.startsWith('assets/')
+              ? Image.asset(
+                  path,
+                  width: boxWidth,
+                  height: boxHeight,
+                  fit: BoxFit.contain,
+                )
+              : CachedMediaImage(
         path: path,
         width: boxWidth,
         height: boxHeight,

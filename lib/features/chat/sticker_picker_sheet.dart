@@ -65,6 +65,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       child: Row(
         children: <Widget>[
           const Text('الملصقات', style: Tokens.label),
+          const SizedBox(width: Tokens.s8),
+          // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji (MIT).
+          Text(
+            'Fluent Emoji · MIT',
+            style: Tokens.caption.copyWith(color: Tokens.textMuted),
+          ),
           const Spacer(),
           TextButton.icon(
             onPressed: _importing ? null : _import,
@@ -144,7 +150,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                     onTap: () =>
                                         Navigator.of(context).pop(sticker),
                                     child: RepaintBoundary(
-                                      child: CachedMediaImage(
+                                      child: sticker.path.startsWith('assets/')
+                                          ? Image.asset(
+                                              sticker.path,
+                                              width: 72,
+                                              height: 72,
+                                              fit: BoxFit.contain,
+                                            )
+                                          : CachedMediaImage(
                                         path: sticker.path,
                                         bucket: StickerImportService.bucket,
                                         width: 72,
@@ -154,7 +167,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                           Icons.emoji_emotions_outlined,
                                           color: Tokens.textSecondary,
                                         ),
-                                      ),
+                                            ),
                                     ),
                                   );
                                 },
