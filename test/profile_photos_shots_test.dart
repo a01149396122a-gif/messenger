@@ -15,8 +15,12 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_repository.dart';
+
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
+import 'fake_status_repository.dart';
 
 /// لقطات صور البروفايل: قايمة المحادثات، هيدر المحادثة، شاشة المكالمة،
 /// وشاشة البروفايل — نهاري وليلي، بصور أشخاص حقيقية.
@@ -24,11 +28,52 @@ import 'fake_repository.dart';
 /// بيتشغل بـ:
 ///   flutter test test/profile_photos_shots_test.dart --update-goldens
 
+/// حالات جاهزة للشريط: حالتي، وسارة، ومنى — عشان اللقطة تبيّن الشريط
+/// زي ما المستخدم بيشوفه، مش شاشة خطأ.
+FakeStatusRepository _statusRepo() {
+  final now = DateTime.now();
+  StatusItem item(String id, String uid, String text, int minutes) =>
+      StatusItem(
+        id: id,
+        userId: uid,
+        kind: 'text',
+        text: text,
+        backgroundColor: 0xFF1F7A5A,
+        createdAt: now.subtract(Duration(minutes: minutes)),
+        expiresAt: now.add(const Duration(hours: 20)),
+      );
+  return FakeStatusRepository(
+    feed: StatusFeed(
+      items: <StatusItem>[
+        item('s1', 'me', 'يوم طويل', 30),
+        item('s2', 'friend', 'قهوة الصبح', 60),
+        item('s3', 'friend', 'الشغل خلص', 20),
+        item('s4', 'mona', 'بحر', 90),
+      ],
+      authors: const <String, StatusAuthor>{
+        'me': StatusAuthor(
+            id: 'me', displayName: 'عبدالله', avatarUrl: avatarMan1),
+        'friend': StatusAuthor(
+            id: 'friend', displayName: 'سارة', avatarUrl: avatarWoman1),
+        'mona': StatusAuthor(
+            id: 'mona', displayName: 'منى', avatarUrl: avatarWoman3),
+      },
+      mySeenIds: const <String>{'s4'},
+    ),
+  );
+}
+
 String get _sdkFonts {
   final fromEnv = Platform.environment['FLUTTER_ROOT'];
   final root = fromEnv != null && fromEnv.isNotEmpty
       ? fromEnv
-      : File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
+      : File(Platform.resolvedExecutable)
+          .parent
+          .parent
+          .parent
+          .parent
+          .parent
+          .path;
   return '$root/bin/cache/artifacts/material_fonts';
 }
 
@@ -91,7 +136,8 @@ ThemeData _theme(bool dark) {
   final base = dark ? AppTheme.dark() : AppTheme.light();
   // عنوان الـ AppBar بييجي من appBarTheme مش من textTheme، وفي بيئة
   // الاختبار الخط الافتراضي بيرسم مربعات فاضية — فبنحدد الخط هنا كمان.
-  final titleStyle = base.appBarTheme.titleTextStyle ?? base.textTheme.titleLarge;
+  final titleStyle =
+      base.appBarTheme.titleTextStyle ?? base.textTheme.titleLarge;
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: 'Noto Sans Arabic'),
     appBarTheme: base.appBarTheme.copyWith(
@@ -295,7 +341,8 @@ FakeRepository _chatRepo() {
         msg('m2', 2, 'الحمد لله، خلصت الحاجة اللي كنت شغال عليها امبارح',
             sender: 'me', minutes: 2),
         msg('m3', 3, 'جامد والله، ألف مبروك', minutes: 4),
-        msg('m4', 4, 'ربنا يكرمك. هتيجي القعدة بكره؟', sender: 'me', minutes: 6),
+        msg('m4', 4, 'ربنا يكرمك. هتيجي القعدة بكره؟',
+            sender: 'me', minutes: 6),
         msg('m5', 5, 'أكيد، نتقابل بكره الساعة 7', minutes: 7),
       ],
     },
@@ -348,6 +395,7 @@ void main() {
           repository: _chatListRepo(),
           auth: AuthService(),
           me: _me,
+          statusRepository: _statusRepo(),
         ),
       );
     });
@@ -389,6 +437,5 @@ void main() {
         ),
       );
     });
-
   }
 }
