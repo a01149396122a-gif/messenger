@@ -70,6 +70,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Timer? _refreshTimer;
   int _flushTick = 0;
 
+  /// حجم صفحة قايمة المحادثات. القايمة مش مسقوفة: بتيجي صفحة صفحة مع
+  /// التمرير، عشان صاحب 300 محادثة يشوفهم كلهم.
+  static const int _pageSize = 50;
+
+  /// فيه صفحة جاية على السيرفر؟
+  bool _hasMoreChats = false;
+
+  /// بنحمّل صفحة واحدة بس في المرة، حتى لو الفوتر اتبني كذا مرة.
+  bool _loadingMore = false;
+
   @override
   void initState() {
     super.initState();
@@ -309,24 +319,39 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
   Future<void> _openFromPush(String chatId) async {
-    var chats = _chats;
-    if (chats == null) {
-      try {
-        chats = await widget.repository.loadChats();
-      } catch (_) {
-        return;
+    final chats = _chats;
+    // المحادثة غالبًا موجودة في اللي معانا — بنفتحها على طول.
+    if (chats != null) {
+      for (final chat in chats) {
+        if (chat.id == chatId) {
+          if (!mounted) return;
+          await _open(chat);
+          return;
+        }
       }
     }
-    final match = chats.where((c) => c.id == chatId).toList();
-    if (match.isEmpty) return; // اتشالت أو مش عضو فيها
+    // مش في القايمة: يا إما لسه ما اتحمّلتش، يا إما هي محادثة قديمة
+    // برّه الصفحات المحمّلة. بنسأل عنها بالـ id بدل ما ندوس الإشعار
+    // وميحصلش حاجة.
+    ChatSummary? chat;
+    try {
+      chat = await widget.repository.loadChat(chatId);
+    } catch (_) {
+      return;
+    }
+    if (chat == null) return; // اتشالت أو مش عضو فيها
     if (!mounted) return;
-    await _open(match.first);
+    await _open(chat);
   }
 
   Future<void> _load({bool silent = false}) async {
     if (!silent && mounted) setState(() => _loading = true);
     try {
-      final chats = await widget.repository.loadChats();
+      // بنسحب نفس عدد الصفحات اللي المستخدم وصله، عشان التحديث الدوري
+      // ما يقفزش بالقايمة لفوق.
+      final loaded = _chats?.length ?? 0;
+      final want = loaded > _pageSize ? loaded : _pageSize;
+      final chats = await widget.repository.loadChats(limit: want);
       // الحالة دي إضافية: لو الترحيل لسه ما اتطبقش، القائمة تفضل شغالة
       Map<String, ChatFlags> flags = <String, ChatFlags>{};
       try {
@@ -337,21 +362,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
       // المثبّت الأول، وبعد كده الأحدث
-      chats.sort((a, b) {
-        final ap = flags[a.id]?.pinned ?? false;
-        final bp = flags[b.id]?.pinned ?? false;
-        if (ap != bp) return ap ? -1 : 1;
-        final at = a.lastMessageAt;
-        final bt = b.lastMessageAt;
-        if (at == null && bt == null) return 0;
-        if (at == null) return 1;
-        if (bt == null) return -1;
-        return bt.compareTo(at);
-      });
+      _flags = flags;
+      _sortChats(chats);
       unawaited(_flushOutbox());
       setState(() {
         _chats = chats;
         _flags = flags;
+        _hasMoreChats = chats.length >= want;
         _error = null;
         _loading = false;
       });
@@ -362,6 +379,46 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         if (!silent) _error = AuthService.arabicError(e);
       });
     }
+  }
+
+  /// بتحمّل الصفحة اللي بعد اللي معروض. بتتنادى من فوتر القايمة لما
+  /// يظهر في الشاشة (تمرير لتحت).
+  Future<void> _loadMoreChats() async {
+    if (_loadingMore || !_hasMoreChats) return;
+    final loaded = _chats?.length ?? 0;
+    _loadingMore = true;
+    try {
+      final more = await widget.repository.loadChats(
+        offset: loaded,
+        limit: _pageSize,
+      );
+      if (!mounted) return;
+      setState(() {
+        _chats = <ChatSummary>[...?_chats, ...more];
+        _hasMoreChats = more.length >= _pageSize;
+        _sortChats(_chats!);
+      });
+    } catch (_) {
+      // نت أو صلاحيات: الفوتر هيفضل موجود ويحاول تاني مع التمرير
+    } finally {
+      _loadingMore = false;
+    }
+  }
+
+  /// المثبّت الأول، وبعد كده الأحدث. مستخدمة في التحميل الأول وفي
+  /// ضم الصفحات الجديدة.
+  void _sortChats(List<ChatSummary> chats) {
+    chats.sort((a, b) {
+      final ap = _flags[a.id]?.pinned ?? false;
+      final bp = _flags[b.id]?.pinned ?? false;
+      if (ap != bp) return ap ? -1 : 1;
+      final at = a.lastMessageAt;
+      final bt = b.lastMessageAt;
+      if (at == null && bt == null) return 0;
+      if (at == null) return 1;
+      if (bt == null) return -1;
+      return bt.compareTo(at);
+    });
   }
 
   void _toast(String message) {
@@ -1122,22 +1179,44 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       );
     }
 
-    final rows = <Widget>[];
-    for (var i = 0; i < visible.length; i++) {
-      rows.add(_buildTile(visible[i]));
-      // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12) مش من حرف الشاشة.
-      if (i != visible.length - 1) {
-        rows.add(const Divider(indent: 80, endIndent: 16));
-      }
-    }
-    if (showHits) rows.addAll(_buildHitSection());
+    final hits = showHits ? _buildHitSection() : const <Widget>[];
+    // فوتر "بيحمّل" بيظهر بس لما يكون فيه صفحة جاية، وبيشغّل التحميل
+    // أول ما يتعرض (يعني المستخدم وصل لآخر اللي عنده).
+    final footer = (_hasMoreChats && !_searching) ? 1 : 0;
+    final count = visible.length + hits.length + footer;
 
     return RefreshIndicator(
       onRefresh: () => _load(silent: true),
-      child: ListView(
+      child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
-        children: rows,
+        itemCount: count,
+        itemBuilder: (_, index) {
+          if (index < visible.length) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _buildTile(visible[index]),
+                // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).
+                if (index != visible.length - 1)
+                  const Divider(indent: 80, endIndent: 16),
+              ],
+            );
+          }
+          final hitIndex = index - visible.length;
+          if (hitIndex < hits.length) return hits[hitIndex];
+          if (footer == 1) {
+            // بناء الفوتر = المستخدم وصل لآخره. بنطلب الصفحة الجاية.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              unawaited(_loadMoreChats());
+            });
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return const SizedBox.shrink();
+        },
       ),
     );
   }

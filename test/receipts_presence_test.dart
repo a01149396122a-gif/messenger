@@ -134,7 +134,7 @@ void main() {
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
-    await tester.pump(const Duration(seconds: 21)); // دورة السؤال الدوري
+    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
 
     icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
@@ -172,6 +172,56 @@ void main() {
 
     expect(find.text('@sara'), findsOneWidget);
     expect(find.text('آخر ظهور قبل 5 دقايق'), findsNWidgets(2));
+  });
+
+  testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    // نفس القناة اللي الرسايل جاية عليها: مفيش اشتراك تاني للكتابة.
+    repo.typingController.add(<String, dynamic>{'user_id': 'friend'});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('سارة بيكتب...'), findsOneWidget);
+  });
+
+  testWidgets('القناة السليمة: فحص الصحة مش بيعمل أي نداء', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls.any((c) => c.startsWith('ensureChatChannel')), isFalse);
+    expect(repo.calls, isNot(contains('loadNewer')));
+  });
+
+  testWidgets('القناة واقعة: فحص الصحة بيعيد الاشتراك', (tester) async {
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    );
+    repo.channelSubscribed = false;
+    repo.realtimeConnected = false;
+
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+    expect(repo.calls.any((c) => c.startsWith('ensureChatChannel')), isFalse);
+
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('ensureChatChannel:chat-1'));
+    expect(repo.channelSubscribed, isTrue);
   });
 
   testWidgets('المجموعة مش بتسأل عن آخر ظهور', (tester) async {

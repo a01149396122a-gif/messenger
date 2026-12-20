@@ -37,9 +37,20 @@ class FakeRepository implements ChatRepository {
   int _seq = 100;
 
   @override
-  Future<List<ChatSummary>> loadChats() async {
-    calls.add('loadChats');
-    return _chats;
+  Future<ChatSummary?> loadChat(String chatId) async {
+    calls.add('loadChat:$chatId');
+    for (final chat in _chats) {
+      if (chat.id == chatId) return chat;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
+    calls.add('loadChats:$offset');
+    if (offset >= _chats.length) return <ChatSummary>[];
+    final end = (offset + limit) > _chats.length ? _chats.length : offset + limit;
+    return _chats.sublist(offset, end);
   }
 
   @override
@@ -57,6 +68,42 @@ class FakeRepository implements ChatRepository {
     calls.add('loadChatFlags');
     return <String, ChatFlags>{};
   }
+
+  /// الاختبار بيتحكم فيها لو حب يمتحن مسار التعافي.
+  bool channelSubscribed = true;
+  bool realtimeConnected = true;
+
+  @override
+  bool get isRealtimeConnected => realtimeConnected;
+
+  @override
+  Future<bool> ensureChatChannelSubscribed(String chatId) async {
+    calls.add('ensureChatChannel:$chatId');
+    channelSubscribed = true;
+    return true;
+  }
+
+  /// إشارات «بيكتب» و«قرأ» اللي الاختبار بيبعت بيها أحداث.
+  final StreamController<Map<String, dynamic>> typingController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> receiptController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<Map<String, dynamic>> typingSignals(String chatId) =>
+      typingController.stream;
+
+  @override
+  Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
+      receiptController.stream;
+
+  @override
+  Future<void> sendTypingSignal(String chatId) async {
+    calls.add('sendTypingSignal:$chatId');
+  }
+
+  @override
+  bool isChatChannelSubscribed(String chatId) => channelSubscribed;
 
   @override
   Stream<List<ChatMessage>> watchMessages(

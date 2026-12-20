@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/message.dart';
+import 'sync_limits.dart';
 
 /// كاش محلي بسيط لآخر الرسائل، عشان الشات يفتح فورًا بدون نت.
 ///
@@ -12,7 +13,7 @@ import 'models/message.dart';
 /// كمان بنحفظ [revision] لكل محادثة: من غيره، أي شات متخزّن كان بيعيد تنزيل
 /// تاريخ المحادثة كله عند الفتح (السحب بيعتمد على revision مش على seq).
 class LocalMessageStore {
-  static const int maxPerChat = 100;
+  static const int maxPerChat = kMaxHeldMessages;
 
   /// بيحدده app.dart عند تسجيل الدخول، وبيتشال عند الخروج.
   static String? currentUser;

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'chat_repository.dart';
 
 /// إشارة "بيكتب" من عضو تاني في نفس المحادثة.
 class TypingEvent {
@@ -11,108 +11,80 @@ class TypingEvent {
   final DateTime at;
 }
 
-/// مؤشر الكتابة: بث مؤقت على قناة الشات، مفيش جدول ومفيش صفوف.
+/// مؤشر الكتابة وإشارات القراءة: نفس قناة الرسايل بتاعة المحادثة.
 ///
-/// البث بيتبعت على نفس الـ topic اللي الرسايل بتيجي عليه ('chat:<id>')
-/// بحدث اسمه typing. الصلاحية في الداتابيز بتسمح بالحدث ده بس للأعضاء.
+/// قبل كده كان بيفتح قناة تانية بنفس الـ topic (`chat:<id>`)، وده كان
+/// معناه إن كل حدث على المحادثة (رسالة، قراءة، تفاعل، كتابة) بيتسلّم
+/// للجهاز مرتين، وبيتحسب مرتين في حدود Supabase. دلوقتي الرسايل و«بيكتب»
+/// والقراءة كلهم على اشتراك واحد، والخدمة دي مجرد واجهة فوقه.
+///
+/// البث بيتبعت على قناة المحادثة بحدث اسمه typing، والصلاحية في الداتابيز
+/// بتسمح بالحدث ده بس للأعضاء (patch_007).
 class TypingService {
-  TypingService({SupabaseClient? client}) : _client = client;
+  TypingService({required this.repository, this.myUserId});
 
-  /// العميل بيتجاب عند أول استخدام مش عند الإنشاء — عشان الشاشة تقدر
-  /// تتفتح في اختبار أو قبل تهيئة Supabase من غير ما تقع.
-  SupabaseClient? _client;
-  SupabaseClient get _db => _client ??= Supabase.instance.client;
-  RealtimeChannel? _channel;
+  final ChatRepository repository;
+
+  /// عشان نفلتر إشارتنا نفسها (السيرفر بيبعت الحدث لكل المشتركين).
+  final String? myUserId;
+
   StreamController<TypingEvent>? _controller;
   StreamController<int>? _receipts;
+  StreamSubscription<Map<String, dynamic>>? _typingSub;
+  StreamSubscription<Map<String, dynamic>>? _receiptSub;
   String? _chatId;
 
   /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
   Stream<TypingEvent> watch(String chatId) {
     unawaited(dispose());
-    try {
-      _db; // لو Supabase مش متهيأ، بنرجع stream فاضي بدل ما نقع
-    } catch (_) {
-      final empty = StreamController<TypingEvent>.broadcast();
-      _controller = empty;
-      return empty.stream;
-    }
     _chatId = chatId;
     final controller = StreamController<TypingEvent>.broadcast();
     _controller = controller;
     final receipts = StreamController<int>.broadcast();
     _receipts = receipts;
 
-    final me = _db.auth.currentUser?.id;
-    final channel = _db.channel(
-      'chat:$chatId',
-      opts: const RealtimeChannelConfig(private: true),
-    );
-    channel.onBroadcast(event: 'typing', callback: (payload) {
-      final inner = payload['payload'];
-      final map = inner is Map ? Map<String, dynamic>.from(inner) : payload;
+    _typingSub = repository.typingSignals(chatId).listen((map) {
       final uid = map['user_id'] as String?;
-      if (uid == null || uid == me) return;
+      if (uid == null || uid == myUserId) return;
       if (controller.isClosed) return;
       controller.add(TypingEvent(
         userId: uid,
         name: (map['name'] as String?) ?? '',
         at: DateTime.now(),
       ));
-    }).onBroadcast(event: 'read_receipt', callback: (payload) {
+    });
+    _receiptSub = repository.readReceiptSignals(chatId).listen((map) {
       // الداتابيز بتبعت {user_id, chat_id, last_read_seq} لما حد يقرأ.
-      final inner = payload['payload'];
-      final map = inner is Map ? Map<String, dynamic>.from(inner) : payload;
       final uid = map['user_id'] as String?;
-      if (uid == null || uid == me) return;
+      if (uid != null && uid == myUserId) return;
       final seq = (map['last_read_seq'] as num?)?.toInt() ?? 0;
       if (seq <= 0 || receipts.isClosed) return;
       receipts.add(seq);
-    }).subscribe();
-
-    _channel = channel;
+    });
     return controller.stream;
   }
 
   /// إشارات القراءة الجاية من الداتابيز (رقم آخر رسالة قرأها الطرف التاني).
-  /// ده أسرع من السؤال الدوري: العلامة بتتحول سماوي في نفس اللحظة.
   Stream<int> get receipts => _receipts?.stream ?? const Stream<int>.empty();
 
   /// بنبعت "بيكتب". أي فشل بيتجاهل بهدوء — المؤشر مش مستاهل رسالة خطأ.
   Future<void> send() async {
-    final channel = _channel;
     final chatId = _chatId;
-    if (channel == null || chatId == null) return;
-    final me = _db.auth.currentUser;
-    if (me == null) return;
-    try {
-      await channel.sendBroadcastMessage(
-        event: 'typing',
-        payload: {'user_id': me.id},
-      );
-    } catch (_) {
-      // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — بنكمل عادي
-    }
+    if (chatId == null) return;
+    await repository.sendTypingSignal(chatId);
   }
 
   Future<void> dispose() async {
     final controller = _controller;
     _controller = null;
-    if (controller != null && !controller.isClosed) {
-      await controller.close();
-    }
+    if (controller != null && !controller.isClosed) await controller.close();
     final receipts = _receipts;
     _receipts = null;
-    if (receipts != null && !receipts.isClosed) {
-      await receipts.close();
-    }
-    final channel = _channel;
-    _channel = null;
+    if (receipts != null && !receipts.isClosed) await receipts.close();
+    await _typingSub?.cancel();
+    _typingSub = null;
+    await _receiptSub?.cancel();
+    _receiptSub = null;
     _chatId = null;
-    if (channel != null) {
-      try {
-        await _db.removeChannel(channel);
-      } catch (_) {}
-    }
   }
 }

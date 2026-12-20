@@ -123,7 +123,14 @@ abstract class ChatRepository {
   Future<DateTime?> lastSeenOf(String uid);
 
   // ---------- المحادثات ----------
-  Future<List<ChatSummary>> loadChats();
+  /// صفحة من قايمة المحادثات. [offset] بيتقدّم مع التمرير، عشان مفيش
+  /// سقف ثابت على عدد المحادثات اللي المستخدم يقدر يشوفها.
+  Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50});
+
+  /// محادثة واحدة بالـ id — بغض النظر عن موقعها في القايمة.
+  /// بتستخدمها الإشعار: محادثة قديمة أوي مش شرط تكون في أول صفحة.
+  /// null = مش عضو فيها أو اتشالت.
+  Future<ChatSummary?> loadChat(String chatId);
   Future<String> createDirectChat(String otherUid);
   Future<String> createGroupChat(String title, List<String> memberUids);
   Future<void> renameChat({required String chatId, required String title});
@@ -132,6 +139,31 @@ abstract class ChatRepository {
   /// آخر [limit] رسالة، وبعدها التحديثات الحية للمحادثة دي بس.
   /// [afterSeq] = آخر seq معروف عند الشاشة (من الكاش). لو أكبر من صفر،
   /// بنجيب اللي بعده بدل "آخر 30" — عشان ما تبقاش فيه فجوة.
+  /// إشارات «بيكتب» الجاية على قناة المحادثة (نفس اشتراك الرسايل).
+  Stream<Map<String, dynamic>> typingSignals(String chatId);
+
+  /// إشارات القراءة الجاية على قناة المحادثة: {user_id, chat_id, last_read_seq}.
+  Stream<Map<String, dynamic>> readReceiptSignals(String chatId);
+
+  /// بيبعت «بيكتب» على قناة المحادثة. مفيش صفوف في الداتابيز — الحدث
+  /// مؤقت وخلاص. بيسكت بهدوء لو القناة مش مفتوحة أو مفيش صلاحية.
+  Future<void> sendTypingSignal(String chatId);
+
+  /// هل السوكيت متصل فعلًا؟ (مؤشر العميل، مش دليل على إن القناة شغالة)
+  bool get isRealtimeConnected;
+
+  /// بيتأكد إن قناة المحادثة subscribed، ولو مش، بيعيد الاشتراك من الأول
+  /// (قناة جديدة بنفس المستمعين). بيرجع true لو القناة بقت شغالة.
+  ///
+  /// مش بينادي الشبكة لو القناة سليمة. بيستخدمها فحص الصحة كل 5 دقايق.
+  Future<bool> ensureChatChannelSubscribed(String chatId);
+
+  /// هل قناة المحادثة subscribed دلوقتي؟
+  ///
+  /// الشاشة بتستخدمها عشان تعرف تعمل poll للتعافي ولا لأ: السوكيت الشغال
+  /// هو المصدر الأساسي، والسؤال الدوري بيتقفل لما يبقى شغال.
+  bool isChatChannelSubscribed(String chatId);
+
   Stream<List<ChatMessage>> watchMessages(
     String chatId, {
     int limit = 30,

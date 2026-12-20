@@ -42,7 +42,8 @@ class OutboxFlusher {
       final now = DateTime.now();
       for (final item in items) {
         // فشل دائم معروف: مش بنحاول تاني ولا بنأجّل.
-        if (item.tooLarge) continue;
+        // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا).
+        if (item.tooLarge || item.failed) continue;
         final next = item.nextAttemptAt;
         if (next != null && next.isAfter(now)) continue;
         try {
@@ -136,15 +137,30 @@ class OutboxFlusher {
             continue;
           }
           final attempts = item.attempts + 1;
-          // خطأ داتابيز مش هيتحل بالاستنيا (رسالة اترفضت نهائي) — بنأجّله
-          // كتير بدل ما نلف عليه كل دقيقة.
-          final delay = e is PostgrestException
-              ? const Duration(hours: 1)
-              : backoffFor(attempts);
+          if (e is PostgrestException) {
+            // رفض من السيرفر (صلاحيات، محادثة اتشالت): الاستنيا مش هتحله.
+            // بعد [Outbox.maxRejections] بيبقى failed بزر "حاول تاني" بدل
+            // ما يفضل يعيد كل ساعة للأبد.
+            final rejections = item.rejections + 1;
+            if (rejections >= Outbox.maxRejections) {
+              await Outbox.instance.fail(
+                item.clientMsgId,
+                rejections: rejections,
+              );
+            } else {
+              await Outbox.instance.postpone(
+                item.clientMsgId,
+                attempts: attempts,
+                nextAttemptAt: DateTime.now().add(const Duration(hours: 1)),
+                rejections: rejections,
+              );
+            }
+            break;
+          }
           await Outbox.instance.postpone(
             item.clientMsgId,
             attempts: attempts,
-            nextAttemptAt: DateTime.now().add(delay),
+            nextAttemptAt: DateTime.now().add(backoffFor(attempts)),
           );
           // وقفة عند أول فشل: لو النت قاطع، الباقي هيفشل برضه
           break;

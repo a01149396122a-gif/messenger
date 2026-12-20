@@ -37,6 +37,27 @@ void main() {
     expect(OutboxFlusher.backoffFor(20), const Duration(seconds: 600));
   });
 
+  test('العنصر المرفوض بيتخزن ويرجع، وresetForRetry بيصفّر المحاولات', () {
+    final item = OutboxItem(
+      clientMsgId: 'c2',
+      chatId: 'chat-1',
+      text: 'hi',
+      createdAt: DateTime.parse('2026-12-20T10:00:00Z'),
+      attempts: 3,
+      rejections: 3,
+      failed: true,
+    );
+    final back = OutboxItem.fromJson(item.toJson())!;
+    expect(back.failed, isTrue);
+    expect(back.rejections, 3);
+
+    final again = back.resetForRetry();
+    expect(again.failed, isFalse);
+    expect(again.rejections, 0);
+    expect(again.attempts, 0);
+    expect(again.clientMsgId, 'c2');
+  });
+
   test('محاولة فاشلة بتتسجل بالوقت الجديد', () {
     final item = OutboxItem(
       clientMsgId: 'c1',

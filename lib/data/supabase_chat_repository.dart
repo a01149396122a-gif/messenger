@@ -8,6 +8,7 @@ import 'models/app_user.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_sync_state.dart';
+import 'sync_limits.dart';
 import 'models/message.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -22,7 +23,7 @@ class SupabaseChatRepository implements ChatRepository {
 
   final SupabaseClient _db;
 
-  static const int _maxBuffered = 200;
+  static const int _maxBuffered = kMaxHeldMessages;
 
   /// إشارات ردود الفعل، بتيجي من قناة المحادثة نفسها (نفس بث الرسايل).
   ///
@@ -30,6 +31,89 @@ class SupabaseChatRepository implements ChatRepository {
   /// في تغييرات الجدول كان بيوصل لكل الأجهزة المفتوحة على أي محادثة.
   final StreamController<_ReactionSignal> _reactionSignals =
       StreamController<_ReactionSignal>.broadcast();
+
+  /// حالة قناة كل محادثة مفتوحة. بيتحط في callback الاشتراك، وبيتشال
+  /// لما القناة تتقفل.
+  final Map<String, RealtimeSubscribeStatus> _channelStatus =
+      <String, RealtimeSubscribeStatus>{};
+
+  /// القناة المفتوحة لكل محادثة — واحدة بس، بيتشارك فيها الرسايل
+  /// و«بيكتب» والقراءة.
+  final Map<String, RealtimeChannel> _chatChannels =
+      <String, RealtimeChannel>{};
+
+  /// إعادة فتح القناة لمحادثة مفتوحة على الشاشة (بيتحط في watchMessages
+  /// وبيتشال لما الاشتراك يتقفل).
+  final Map<String, Future<void> Function()> _channelRevive =
+      <String, Future<void> Function()>{};
+
+  @override
+  bool get isRealtimeConnected {
+    try {
+      return _db.realtime.isConnected;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> ensureChatChannelSubscribed(String chatId) async {
+    if (isChatChannelSubscribed(chatId)) return true;
+    final revive = _channelRevive[chatId];
+    if (revive == null) return false; // مفيش شاشة مفتوحة على المحادثة
+    try {
+      await revive();
+    } catch (_) {
+      return false;
+    }
+    return isChatChannelSubscribed(chatId);
+  }
+
+  /// إشارات «بيكتب» و«قرأ» بتتوزع من نفس القناة، فمحتاجين controller
+  /// لكل محادثة بدل مستمعين على القناة نفسها.
+  final Map<String, StreamController<Map<String, dynamic>>> _typingSignals =
+      <String, StreamController<Map<String, dynamic>>>{};
+  final Map<String, StreamController<Map<String, dynamic>>> _receiptSignals =
+      <String, StreamController<Map<String, dynamic>>>{};
+
+  StreamController<Map<String, dynamic>> _typingController(String chatId) =>
+      _typingSignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
+  StreamController<Map<String, dynamic>> _receiptController(String chatId) =>
+      _receiptSignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
+  @override
+  Stream<Map<String, dynamic>> typingSignals(String chatId) =>
+      _typingController(chatId).stream;
+
+  @override
+  Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
+      _receiptController(chatId).stream;
+
+  @override
+  Future<void> sendTypingSignal(String chatId) async {
+    final channel = _chatChannels[chatId];
+    final me = _db.auth.currentUser;
+    if (channel == null || me == null) return;
+    try {
+      await channel.sendBroadcastMessage(
+        event: 'typing',
+        payload: <String, dynamic>{'user_id': me.id},
+      );
+    } catch (_) {
+      // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — المؤشر مش حرج
+    }
+  }
+
+  @override
+  bool isChatChannelSubscribed(String chatId) =>
+      _channelStatus[chatId] == RealtimeSubscribeStatus.subscribed;
 
   // ================= بروفايل =================
 
@@ -162,13 +246,25 @@ class SupabaseChatRepository implements ChatRepository {
   // ================= المحادثات =================
 
   @override
-  Future<List<ChatSummary>> loadChats() async {
+  Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
+    // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
     final rows = await _db
         .from('chat_list')
         .select()
         .order('last_message_at', ascending: false)
-        .limit(50);
+        .range(offset, offset + limit - 1);
     return rows.map(ChatSummary.fromMap).toList();
+  }
+
+  @override
+  Future<ChatSummary?> loadChat(String chatId) async {
+    final row = await _db
+        .from('chat_list')
+        .select()
+        .eq('id', chatId)
+        .maybeSingle();
+    if (row == null) return null;
+    return ChatSummary.fromMap(Map<String, dynamic>.from(row));
   }
 
   @override
@@ -452,8 +548,9 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
-    controller = StreamController<List<ChatMessage>>(
-      onListen: () {
+    /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
+    /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
+    Future<void> openChannel() async {
         // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
         final realtime = _db.channel(
           'chat:$chatId',
@@ -463,7 +560,17 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'message_changed', callback: onSignal)
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
+            // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
+            .onBroadcast(event: 'typing', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _typingController(chatId).add(signal);
+        })
+            .onBroadcast(event: 'read_receipt', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _receiptController(chatId).add(signal);
+        })
             .subscribe((status, error) {
+          _channelStatus[chatId] = status;
           if (status == RealtimeSubscribeStatus.subscribed) {
             // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
             // وقبلها: هل أنا لسه عضو؟ حدث الطرد بيضيع لو الجهاز كان مقفول.
@@ -485,11 +592,32 @@ class SupabaseChatRepository implements ChatRepository {
           }
         });
         channel = realtime;
+        _chatChannels[chatId] = realtime;
+    }
+
+    controller = StreamController<List<ChatMessage>>(
+      onListen: () {
+        _channelRevive[chatId] = () async {
+          final old = channel;
+          channel = null;
+          _chatChannels.remove(chatId);
+          _channelStatus.remove(chatId);
+          if (old != null) {
+            try {
+              await _db.removeChannel(old);
+            } catch (_) {}
+          }
+          await openChannel();
+        };
+        unawaited(openChannel());
       },
       onCancel: () async {
         signalDebounce?.cancel();
+        _channelRevive.remove(chatId);
         final current = channel;
         channel = null;
+        _channelStatus.remove(chatId);
+        _chatChannels.remove(chatId);
         if (current != null) await _db.removeChannel(current);
       },
     );
