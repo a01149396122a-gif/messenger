@@ -138,14 +138,17 @@ jobs:
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" >/dev/null
-          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6
-          echo "hw.cpu.ncore=4" >> "$HOME/.android/avd/e2e.avd/config.ini"
-          grep -E "hw.cpu.ncore|hw.ramSize" "$HOME/.android/avd/e2e.avd/config.ini" || true
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6 || echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64"
+          "$SDK/cmdline-tools/latest/bin/avdmanager" list avd || true
+          find "$HOME/.android" -maxdepth 2 | head -20
 
       - name: Boot emulator
         run: |
           set -x
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
           adb start-server
           nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim \
             -gpu swiftshader -no-snapshot -no-metrics -memory 2048 \
