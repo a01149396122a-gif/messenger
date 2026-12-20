@@ -84,10 +84,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = _packs;
+    // الارتفاع على قد المحتوى: سقف 340 بس الشيت بيصغر لو فيه ملصقات أقل،
+    // فمفيش المساحة الفاضية الكبيرة اللي كانت بتاخد نص الشاشة.
+    final rows = packs == null || packs.isEmpty
+        ? 2
+        : ((packs[_tab < packs.length ? _tab : 0].stickers.length + 4) ~/ 5);
+    final wanted = 96 + rows * 80.0;
+    final height = wanted.clamp(180.0, 340.0);
     return SafeArea(
       top: false,
       child: SizedBox(
-        height: 340,
+        height: height,
         child: Column(
           children: <Widget>[
             _header(),
