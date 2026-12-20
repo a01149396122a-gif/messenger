@@ -5,6 +5,7 @@
 مفيش فشل بيكسر السكريبت كله: كل سيناريو معزول وبيتصوّر حتى لو اللي قبله وقع.
 """
 import base64
+import json
 import os
 import re
 import shlex
@@ -25,9 +26,9 @@ ME_USER = os.environ.get("E2E_USERNAME") or "e2e_android"
 PEER_USER = os.environ.get("E2E_PEER_USERNAME") or "e2e_peer"
 ME_NAME = "E2E Android"
 PEER_NAME = "E2E Peer"
-VIDEO_EMAIL = os.environ.get("E2E_VIDEO_EMAIL") or "statustest@example.com"
-VIDEO_PASSWORD = os.environ.get("E2E_VIDEO_PASSWORD") or ""
-VIDEO_USER = os.environ.get("E2E_VIDEO_USER") or "statustest"
+VIDEO_EMAIL = os.environ.get("E2E_VIDEO_EMAIL") or EMAIL
+VIDEO_PASSWORD = os.environ.get("E2E_VIDEO_PASSWORD") or PASSWORD
+VIDEO_USER = os.environ.get("E2E_VIDEO_USER") or ME_USER
 
 os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "log.txt"), "a", buffering=1)
@@ -766,6 +767,20 @@ def main():
             log("  -", w, ":", why)
         log("=== end", time.strftime("%F %T"))
 
+
+
+# secrets from file (never env: CI prints env of action steps)
+_SECRETS = {}
+_sf = os.environ.get("E2E_SECRETS_FILE")
+if _sf and os.path.exists(_sf):
+    try:
+        _SECRETS = json.load(open(_sf))
+    except Exception:
+        _SECRETS = {}
+if _SECRETS.get("E2E_PASSWORD"):
+    PASSWORD = _SECRETS["E2E_PASSWORD"]
+if _SECRETS.get("E2E_VIDEO_PASSWORD"):
+    VIDEO_PASSWORD = _SECRETS["E2E_VIDEO_PASSWORD"]
 
 if __name__ == "__main__":
     main()
