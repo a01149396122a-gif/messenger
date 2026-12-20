@@ -24,15 +24,21 @@ Future<void> _loadAppFonts() async {
     'assets/fonts/IBMPlexSansArabic-700.ttf',
   ];
   // أيقونات Material لازم تتحمّل في الاختبار وإلا بتظهر مربعات فاضية.
-  final iconLoader = FontLoader('MaterialIcons');
-  iconLoader.addFont(Future<ByteData>.value(
-    ByteData.view(
-      File(
-        '${Platform.environment['HOME']}/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-      ).readAsBytesSync().buffer,
-    ),
-  ));
-  await iconLoader.load();
+  //
+  // المسار بيتحسب من مكان flutter نفسه، مش من مسار مثبّت في جهاز واحد:
+  // FLUTTER_ROOT لو موجود، وإلا من resolvedExecutable (…/flutter/bin/cache/dart-sdk/bin/dart).
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
+      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
+  final iconFile = File(
+    '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  );
+  if (iconFile.existsSync()) {
+    final iconLoader = FontLoader('MaterialIcons');
+    iconLoader.addFont(Future<ByteData>.value(
+      ByteData.view(iconFile.readAsBytesSync().buffer),
+    ));
+    await iconLoader.load();
+  }
 
   final loader = FontLoader('IBMPlexSansArabic');
   for (final path in weights) {
