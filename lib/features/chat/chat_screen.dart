@@ -123,6 +123,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// الرسايل المثبتة في المحادثة (الأحدث تثبيتًا الأول).
   List<ChatMessage> _pinned = <ChatMessage>[];
 
+  /// وضع التحديد: ids الرسايل المختارة. الضغط المطول بيدخل عليه،
+  /// والدوس بيضيف/يشيل، والشريط العلوي بيبقى العدد والأفعال.
+  final Set<String> _selection = <String>{};
+
   /// الرسايل الطويلة اللي المستخدم فتحها بـ"اقرأ المزيد".
   final Set<String> _expandedMessages = <String>{};
 
@@ -918,6 +922,78 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// مين يقدر يثبت: أي عضو في الفردية، وأدمن/مالك في المجموعة.
   bool get _canPin => !widget.chat.isGroup || widget.chat.isAdmin;
 
+  /// نسخ الرسايل النصية المختارة.
+  Future<void> _copySelection() async {
+    final texts = _visible()
+        .where((m) => _selection.contains(m.id) && m.content.trim().isNotEmpty)
+        .map((m) => m.content)
+        .toList();
+    if (texts.isEmpty) {
+      _toast('مفيش نص في المختار');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: texts.join('\n')));
+    if (mounted) {
+      setState(() => _selection.clear());
+      _toast('اتنسخ');
+    }
+  }
+
+  Future<void> _starSelection() async {
+    final ids = List<String>.from(_selection);
+    var failed = 0;
+    for (final id in ids) {
+      try {
+        await widget.repository.starMessage(id);
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _selection.clear());
+    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ $ids.length - $failed فشلوا');
+  }
+
+  /// حذف جماعي عندي أنا بس — نداء واحد للسيرفر.
+  Future<void> _deleteSelection() async {
+    final ids = List<String>.from(_selection);
+    if (ids.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('حذف ${ids.length} رسالة؟'),
+        content: const Text(
+          'هتتشال من عندك انت بس. الطرف التاني هيفضل شايفها.',
+          style: Tokens.body,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('احذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await widget.repository.deleteMyMessages(ids);
+      if (!mounted) return;
+      setState(() {
+        for (final m in _visible()) {
+          if (ids.contains(m.id)) _bySeq.remove(m.seq);
+        }
+        _selection.clear();
+      });
+      _toast('اتشالوا');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _togglePin(ChatMessage message) async {
     final already = _pinned.any((m) => m.id == message.id);
     try {
@@ -1481,6 +1557,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.checklist_rounded),
+              title: const Text('تحديد رسايل'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                setState(() {
+                  _selection.clear();
+                  _selection.add(message.id);
+                });
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.reply_outlined),
               title: const Text('رد على الرسالة'),
@@ -2369,11 +2456,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           HapticFeedback.selectionClick();
           setState(() => _replyingTo = message);
         },
+        // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
+        // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
+        // السريعة اللي بتتعمل كل يوم.
         onLongPress:
             message.isLocal ? null : () => _openMessageMenu(message),
         onTap: message.localStatus == MessageStatus.failed
             ? () => _retryOutgoing(message)
-            : null,
+            : _selection.isEmpty
+                ? null
+                : () => setState(() {
+                      if (!_selection.remove(message.id)) {
+                        _selection.add(message.id);
+                      }
+                    }),
         child: Container(
           key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
@@ -2911,6 +3007,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
     final title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
+    final selecting = _selection.isNotEmpty;
 
     return Scaffold(
       floatingActionButton: _atBottom
@@ -2938,7 +3035,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   : const Icon(Icons.arrow_downward_rounded, size: 20),
             ),
       appBar: AppBar(
-        leading: widget.chat.isGroup
+        // وضع التحديد: العدد بدل العنوان، والأفعال بدل القائمة.
+        leading: selecting
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_selection.clear),
+              )
+            : (widget.chat.isGroup
             ? Padding(
                 padding: const EdgeInsets.all(8),
                 child: ChatPhotoAvatar(
@@ -2947,8 +3050,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   fallback: const Icon(Icons.groups, color: Tokens.accentCyan, size: 20),
                 ),
               )
-            : null,
-        title: Column(
+            : null),
+        title: selecting
+            ? Text('${_selection.length} محدد')
+            : Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -2965,7 +3070,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ],
         ),
         actions: [
-          if (widget.chat.isGroup)
+          if (selecting) ...<Widget>[
+            IconButton(
+              tooltip: 'نسخ',
+              icon: const Icon(Icons.copy_all_outlined),
+              onPressed: _copySelection,
+            ),
+            IconButton(
+              tooltip: 'حفظ',
+              icon: const Icon(Icons.star_border),
+              onPressed: _starSelection,
+            ),
+            IconButton(
+              tooltip: 'حذف',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _deleteSelection,
+            ),
+          ],
+          if (!selecting && widget.chat.isGroup)
             IconButton(
               tooltip: 'الأعضاء',
               icon: const Icon(Icons.group_outlined),
