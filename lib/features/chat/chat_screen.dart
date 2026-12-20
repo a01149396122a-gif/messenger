@@ -3791,7 +3791,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _toggleVoice(ChatMessage message) async {
     final path = message.attachmentPath;
     if (path == null) return;
-    // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
+
+    // على الويب مفيش ملف على القرص: بنشغّل اللينك الموقّع مباشرة في عنصر
+    // الصوت بتاع المتصفح (just_audio web) — مفيش fetch ولا bytes في إيدنا،
+    // فلو B2 مرجّعش CORS صح الصوت بيفشل عند المتصفح نفسه.
+    if (kIsWeb) {
+      final signed = await MediaService.instance.signedUrl(path);
+      if (!mounted) return;
+      if (signed == null || signed.isEmpty) return;
+      if (_playingVoiceUrl == signed && VoiceService.instance.isPlaying) {
+        await VoiceService.instance.stopPlayback();
+        if (mounted) setState(() => _playingVoiceUrl = null);
+        return;
+      }
+      setState(() => _playingVoiceUrl = signed);
+      await VoiceService.instance.play(signed);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+      if (!VoiceService.instance.isPlaying && _playingVoiceUrl == signed) {
+        setState(() => _playingVoiceUrl = null);
+      }
+      return;
+    }
+
+    // على الموبايل: من الملف المحلي — أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
     if (file == null || !mounted) return;
     final url = file.path;
