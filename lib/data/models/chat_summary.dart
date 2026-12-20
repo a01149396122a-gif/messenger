@@ -27,6 +27,16 @@ String roleToArabic(ChatRole role) {
   }
 }
 
+/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوان» / «5 أعضاء».
+///
+/// العربي مالوش «1 أعضاء»، والعدد ده في هيدر كل جروب وفي شاشة معلوماتها
+/// فالعيب بيبان فورًا.
+String groupMembersLabel(int count) => switch (count) {
+      1 => 'عضو واحد',
+      2 => 'عضوان',
+      final n => '$n أعضاء',
+    };
+
 enum ChatType { direct, group }
 
 class ChatMemberInfo {

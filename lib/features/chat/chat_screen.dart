@@ -51,6 +51,7 @@ import 'voice_waveform.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
+import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 
 /// شاشة محادثة واحدة.
@@ -4440,6 +4441,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ));
   }
 
+  /// شاشة معلومات المجموعة. لو المستخدم خرج منها (pop بـtrue) بنقفل
+  /// المحادثة نفسها لأنه مش عضو فيها تاني.
+  Future<void> _openGroupInfo() async {
+    final left = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => GroupInfoScreen(
+          repository: widget.repository,
+          chat: widget.chat,
+          me: widget.me,
+        ),
+      ),
+    );
+    if (left == true && mounted) Navigator.of(context).maybePop();
+  }
+
   Widget _headerAction(
     AppChatColors c,
     IconData icon,
@@ -4561,8 +4577,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       const SizedBox(width: 10),
       Expanded(
         child: GestureDetector(
-          // في الفردي: دوس على الاسم يفتح بروفايل الطرف التاني.
-          onTap: widget.chat.isGroup ? null : _openContactProfile,
+          // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
+          // بالأعضاء وإضافة/إزالة/خروج — قبل كده الضغط على الهيدر مكانش
+          // بيعمل أي حاجة، وإدارة الأعضاء كانت مخفية ورا أيقونة.
+          onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
           behavior: HitTestBehavior.opaque,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -4898,12 +4916,3 @@ class _MessageImage extends ImageProvider<_MessageImage> {
   @override
   int get hashCode => messageId.hashCode;
 }
-
-/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوان» / «5 أعضاء».
-///
-/// العربي مالوش «1 أعضاء»، والعدد ده في هيدر كل جروب فالعيب بيبان فورًا.
-String groupMembersLabel(int count) => switch (count) {
-      1 => 'عضو واحد',
-      2 => 'عضوان',
-      final n => '$n أعضاء',
-    };
