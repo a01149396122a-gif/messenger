@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/status.dart';
-import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -190,8 +189,9 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byTooltip('المشاهدون'), findsOneWidget);
+    // زرار المشاهدين بقى كبسولة تحت (مش أيقونة في الهيدر).
     expect(find.byTooltip('حذف الحالة'), findsOneWidget);
+    expect(find.textContaining('مشاهد'), findsWidgets);
     // حالتي مش بتتسجل مشاهدة.
     expect(repository.viewed, isEmpty);
   });

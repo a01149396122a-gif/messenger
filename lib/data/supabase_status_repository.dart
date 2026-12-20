@@ -1,8 +1,13 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
 import 'media_service.dart';
 import 'media_storage.dart';
 import 'models/status.dart';
+import 'status_mute_store.dart';
 import 'status_repository.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -11,15 +16,20 @@ import 'status_repository.dart';
 /// supabase/patch_037_statuses.sql (دالة can_see_status). الطبقة دي بتعمل
 /// الاستعلامات بس، فأي خطأ في السياسة بيظهر كصف مش موجود، مش كتسريب.
 class SupabaseStatusRepository implements StatusRepository {
-  SupabaseStatusRepository({SupabaseClient? client, MediaStorage? storage})
-      : _client = client,
-        _mediaStorage = storage;
+  SupabaseStatusRepository({
+    SupabaseClient? client,
+    MediaStorage? storage,
+    StatusMuteStore? muteStore,
+  })  : _client = client,
+        _mediaStorage = storage,
+        _muteStore = muteStore ?? StatusMuteStore();
 
   /// الاتنين بيتقروا وقت الاستخدام مش وقت الإنشاء: الشاشة بتعمل الكائن
   /// في initState، ولو Supabase لسه ما اتهيأش (اختبار ودجت) الإنشاء نفسه
   /// ما يفشلش، والفشل بيظهر كخطأ تحميل عادي.
   final SupabaseClient? _client;
   final MediaStorage? _mediaStorage;
+  final StatusMuteStore _muteStore;
 
   SupabaseClient get _db => _client ?? Supabase.instance.client;
   MediaStorage get _storage => _mediaStorage ?? activeMediaStorage;
@@ -217,6 +227,106 @@ class SupabaseStatusRepository implements StatusRepository {
       }
     }
   }
+
+  @override
+  Future<int> viewerCount(String statusId) async {
+    try {
+      final rows = await _db
+          .from('status_views')
+          .select('viewer_id')
+          .eq('status_id', statusId);
+      return (rows as List).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  @override
+  Future<void> replyToStatus({
+    required StatusItem item,
+    required String text,
+  }) async {
+    final content = text.trim();
+    if (content.isEmpty) return;
+    final me = _me;
+
+    // المحادثة الفردية بيني وبين صاحب الحالة (الدالة بتعملها لو مش موجودة).
+    final chatId = await _db.rpc<dynamic>(
+      'create_direct_chat',
+      params: <String, dynamic>{'p_other': item.userId},
+    );
+    if (chatId is! String) throw StateError('chat unavailable');
+
+    await _db.from('messages').insert(<String, dynamic>{
+      'chat_id': chatId,
+      'sender_id': me,
+      'content': content,
+      'type': 'text',
+      // الاقتباس بيفضل مفهوم بعد ما الحالة تختفي: النص المختصر + معرّفها.
+      'metadata': <String, dynamic>{
+        'status_reply': <String, dynamic>{
+          'status_id': item.id,
+          'author_id': item.userId,
+          'snippet': item.displayText.length > 80
+              ? '${item.displayText.substring(0, 80)}…'
+              : item.displayText,
+          'kind': item.kind,
+        },
+      },
+    });
+  }
+
+  @override
+  Future<void> reportStatus({
+    required StatusItem item,
+    required String reason,
+  }) async {
+    await _db.from('status_reports').insert(<String, dynamic>{
+      'status_id': item.id,
+      'owner_id': item.userId,
+      'reporter_id': _me,
+      'reason': reason,
+    });
+  }
+
+  @override
+  Future<String> saveStatus(StatusItem item) async {
+    // الصور بتتحفظ كملف في مجلد التطبيق (مفيش بلاجن معرض معتمد بعد)،
+    // والنص بيتحفظ كملف نصي. الرسالة بتقول المكان بالظبط.
+    final dir = await getApplicationDocumentsDirectory();
+    final folder = Directory('${dir.path}/status_saved');
+    if (!await folder.exists()) await folder.create(recursive: true);
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+
+    if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
+      final url = await _storage.readUrl(item.mediaPath!);
+      if (url == null) return 'مش قادر أجيب الصورة، جرّب تاني';
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(Uri.parse(url.url));
+        final response = await request.close();
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          return 'مش قادر أجيب الصورة، جرّب تاني';
+        }
+        final file = File('${folder.path}/status_$stamp.jpg');
+        await response.pipe(file.openWrite());
+        return 'تم الحفظ في ${file.path}';
+      } finally {
+        client.close();
+      }
+    }
+
+    final file = File('${folder.path}/status_$stamp.txt');
+    await file.writeAsString(item.displayText);
+    return 'تم الحفظ في ${file.path}';
+  }
+
+  @override
+  Future<bool> isAuthorMuted(String authorId) => _muteStore.isMuted(authorId);
+
+  @override
+  Future<void> setAuthorMuted(String authorId, bool muted) =>
+      _muteStore.setMuted(authorId, muted);
 
   @override
   Future<int> cleanupExpired() async {

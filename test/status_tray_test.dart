@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_mute_store.dart';
 import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/features/status/status_ring.dart';
 import 'package:messenger/features/status/status_tray.dart';
@@ -42,6 +43,7 @@ void main() {
             repository: repository,
             me: me,
             now: () => now,
+            muteStore: StatusMuteStore(initial: <String>{}),
           ),
         ),
       ),
@@ -54,7 +56,8 @@ void main() {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
-    expect(find.text('حالتي'), findsOneWidget);
+    // «حالتي» بتظهر في اسم العنصر وفي مصغّر الحالة جوه الدايرة.
+    expect(find.text('حالتي'), findsWidgets);
     expect(find.text('باسم'), findsOneWidget);
     expect(find.text('كريم'), findsOneWidget);
     expect(repository.loadCalls, greaterThanOrEqualTo(1));
@@ -66,17 +69,17 @@ void main() {
     await pumpTray(tester, repository);
 
     final rings = tester.widgetList<StatusRing>(find.byType(StatusRing)).toList();
-    // أول حلقة = حالتي، بعدها باسم (غير مقروء)، بعدها كريم (متشاف).
-    expect(rings[0].hasUnseen, isTrue);
-    expect(rings[1].hasUnseen, isTrue);
-    expect(rings[2].hasUnseen, isFalse);
+    // عنصر «حالتي» بيرسم مصغّر مش StatusRing، فأول حلقة = باسم (غير مقروء)
+    // والتانية = كريم (متشاف).
+    expect(rings[0].style, StatusRingStyle.unseen);
+    expect(rings[1].style, StatusRingStyle.seen);
   });
 
   testWidgets('الضغط على حالة بيفتح العارض على نفس الشخص', (tester) async {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
-    await tester.tap(find.text('باسم'));
+    await tester.tap(find.byType(StatusRing).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -90,8 +93,8 @@ void main() {
     await pumpTray(tester, repository);
 
     final rings = tester.widgetList<StatusRing>(find.byType(StatusRing)).toList();
-    expect(rings[1].avatarUrl, isNull);
-    expect(rings[1].seed, 'باسم');
+    expect(rings[0].avatarUrl, isNull);
+    expect(rings[0].seed, 'باسم');
     expect(find.text('ب'), findsWidgets);
   });
 
@@ -99,10 +102,10 @@ void main() {
     final repository = FakeStatusRepository();
     await pumpTray(tester, repository);
 
-    expect(find.text('حالتي'), findsOneWidget);
+    expect(find.text('إضافة حالة'), findsOneWidget);
     expect(find.byType(StatusRing), findsOneWidget);
 
-    await tester.tap(find.text('حالتي'));
+    await tester.tap(find.text('إضافة حالة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('حالة جديدة'), findsOneWidget);

@@ -56,4 +56,22 @@ abstract class StatusRepository {
 
   /// مسح المنتهي وملفاته. بيرجع عدد اللي اتمسح.
   Future<int> cleanupExpired();
+
+  /// عدد اللي شافوا الحالة (لصاحبها).
+  Future<int> viewerCount(String statusId);
+
+  /// رد على حالة: رسالة في المحادثة الفردية اللي بيني وبين صاحب الحالة.
+  Future<void> replyToStatus({required StatusItem item, required String text});
+
+  /// إبلاغ عن حالة بسبب من [statusReportReasons]-المكافئ.
+  Future<void> reportStatus({required StatusItem item, required String reason});
+
+  /// حفظ الحالة على الجهاز. بيرجع رسالة تتعرض للمستخدم.
+  Future<String> saveStatus(StatusItem item);
+
+  /// هل حالات صاحبها مكتومة عندي؟
+  Future<bool> isAuthorMuted(String authorId);
+
+  /// كتم/إلغاء كتم حالات شخص.
+  Future<void> setAuthorMuted(String authorId, bool muted);
 }

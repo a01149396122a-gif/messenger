@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/media_service.dart';
 import '../../data/status_repository.dart';
-import '../../theme/app_theme.dart';
+import 'status_tokens.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -27,27 +27,13 @@ class StatusComposerScreen extends StatefulWidget {
 }
 
 class _StatusComposerScreenState extends State<StatusComposerScreen> {
-  /// خلفيات الحالة النصية كقيم ARGB (نفس اللي بيتخزن في الداتابيز).
-  /// أول لون هو الافتراضي.
-  static const List<int> _paletteArgb = <int>[
-    0xFF164634,
-    0xFF0B1012,
-    0xFF1D272C,
-    0xFF1B85D6,
-    0xFF6D28D9,
-    0xFFB91C1C,
-    0xFFB45309,
-    0xFF4B5563,
-  ];
-
-  static Color _colorAt(int index) => Color(_paletteArgb[index]);
-
   final TextEditingController _text = TextEditingController();
   final TextEditingController _caption = TextEditingController();
 
   int _colorIndex = 0;
   PickedMedia? _picked;
   bool _publishing = false;
+  bool _previewing = false;
   String? _error;
 
   bool get _isImage => _picked != null;
@@ -86,9 +72,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     }
   }
 
-  void _removeImage() {
-    setState(() => _picked = null);
-  }
+  void _removeImage() => setState(() => _picked = null);
 
   Future<void> _publish() async {
     if (!_canPublish) return;
@@ -105,7 +89,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       } else {
         await widget.repository.publishText(
           text: _text.text,
-          backgroundColor: _paletteArgb[_colorIndex],
+          backgroundColor: statusBackgroundColors[_colorIndex],
         );
       }
       if (!mounted) return;
@@ -121,148 +105,369 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final texts = context.texts;
-    final scheme = context.colors;
+    final t = statusTokensOf(context);
+    final background = Color(statusBackgroundColors[_colorIndex]);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('حالة جديدة'),
-        actions: <Widget>[
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: t.spacing.sm),
-            child: _publishing
-                ? const Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                : FilledButton(
-                    onPressed: _canPublish ? _publish : null,
-                    child: const Text('نشر'),
-                  ),
-          ),
-        ],
-      ),
+      backgroundColor: const Color(0xFF111815),
+      resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: Column(
           children: <Widget>[
+            _Header(
+              onClose: () => Navigator.of(context).maybePop(),
+              onPreview: () => setState(() => _previewing = !_previewing),
+              onPublish: _canPublish ? _publish : null,
+              publishing: _publishing,
+              previewing: _previewing,
+              tokens: t,
+            ),
             Expanded(
-              child: _isImage ? _buildImagePreview(texts) : _buildTextPreview(texts),
+              child: _isImage
+                  ? _buildImageMode(t)
+                  : _buildTextMode(t, background),
             ),
             if (_error != null)
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: t.spacing.lg),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
                   _error!,
-                  style: texts.bodySmall?.copyWith(color: scheme.error),
+                  style: TextStyle(fontSize: 12, color: t.dangerAccent),
                 ),
               ),
-            _buildControls(t, texts),
+            if (!_previewing && !_isImage)
+              _BottomBar(
+                selected: _colorIndex,
+                onSelect: (index) => setState(() => _colorIndex = index),
+                onPickImage: _pick,
+                tokens: t,
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTextPreview(TextTheme texts) {
-    final background = _colorAt(_colorIndex);
-    final onColor = background.computeLuminance() > 0.5
-        ? const Color(0xFF111618)
-        : Colors.white;
-
-    return ColoredBox(
-      color: background,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: TextField(
-            controller: _text,
-            autofocus: true,
-            maxLines: null,
-            maxLength: widget.maxTextLength,
-            textAlign: TextAlign.center,
-            textCapitalization: TextCapitalization.sentences,
-            cursorColor: onColor,
-            style: TextStyle(
-              fontFamily: AppTheme.fontFamily,
-              fontSize: 24,
-              height: 1.5,
-              fontWeight: FontWeight.w600,
-              color: onColor,
-              letterSpacing: 0,
-            ),
-            decoration: InputDecoration(
-              // الخلفية اللونية هي الخلفية: مفيش إطار ولا تعبئة من الثيم.
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              disabledBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
-              filled: false,
-              fillColor: Colors.transparent,
-              contentPadding: EdgeInsets.zero,
-              counterStyle: TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                color: onColor.withValues(alpha: 0.6),
-                fontSize: 12,
-              ),
-              hintText: 'اكتب حالتك…',
-              hintStyle: TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                fontSize: 24,
-                color: onColor.withValues(alpha: 0.55),
+  Widget _buildTextMode(StatusTokens t, Color background) {
+    final length = _text.text.characters.length;
+    final style = statusTextStyleFor(length);
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(gradient: statusBackgroundGradient(background)),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                child: TextField(
+                  controller: _text,
+                  autofocus: true,
+                  maxLines: null,
+                  maxLength: widget.maxTextLength,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  textCapitalization: TextCapitalization.sentences,
+                  cursorColor: Colors.white,
+                  style: style.copyWith(color: Colors.white),
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    contentPadding: EdgeInsets.zero,
+                    counterText: '',
+                    hintText: 'اكتب حالتك هنا...',
+                    hintStyle: style.copyWith(color: const Color(0xB3FFFFFF)),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
             ),
-            onChanged: (_) => setState(() {}),
           ),
         ),
-      ),
+        PositionedDirectional(
+          bottom: 12,
+          start: 16,
+          child: _CounterCapsule(
+            length: length,
+            max: widget.maxTextLength,
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildImagePreview(TextTheme texts) {
-    final t = context.tokens;
-    return Container(
-      color: t.bg,
-      padding: EdgeInsets.all(t.spacing.lg),
-      child: Column(
-        children: <Widget>[
-          Expanded(
+  Widget _buildImageMode(StatusTokens t) {
+    final media = _picked;
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: ColoredBox(
+            color: t.viewerCanvas,
             child: Center(
-              child: AspectRatio(
-                aspectRatio: 3 / 4,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(t.radii.lg),
-                  child: Image(
-                    image: _pickedImageProvider(),
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stack) => ColoredBox(
-                      color: t.surfaceSubtle,
-                      child: const Center(child: Icon(Icons.image_outlined)),
+              child: InteractiveViewer(
+                child: Image(image: FileImage(media!.file), fit: BoxFit.contain),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          child: Row(
+            children: <Widget>[
+              IconButton(
+                tooltip: 'استبدال الصورة',
+                onPressed: _pick,
+                icon: const Icon(Icons.sync_rounded, color: Colors.white),
+              ),
+              IconButton(
+                tooltip: 'شيل الصورة',
+                onPressed: _removeImage,
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _caption,
+                  maxLength: 140,
+                  minLines: 1,
+                  maxLines: 3,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    isDense: true,
+                    hintText: 'تعليق (اختياري)',
+                    hintStyle: const TextStyle(color: Color(0xB3FFFFFF)),
+                    filled: true,
+                    fillColor: const Color(0x33FFFFFF),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: _canPublish ? _publish : null,
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: t.brandPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.send_rounded,
+                    size: 20,
+                    color: t.onBrandPrimary,
+                    textDirection: TextDirection.rtl,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.onClose,
+    required this.onPreview,
+    required this.onPublish,
+    required this.publishing,
+    required this.previewing,
+    required this.tokens,
+  });
+
+  final VoidCallback onClose;
+  final VoidCallback onPreview;
+  final VoidCallback? onPublish;
+  final bool publishing;
+  final bool previewing;
+  final StatusTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    final enabled = onPublish != null;
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: <Widget>[
+            IconButton(
+              tooltip: 'إغلاق',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+            ),
+            const SizedBox(width: 4),
+            const Text(
+              'حالة جديدة',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              tooltip: 'معاينة',
+              onPressed: onPreview,
+              icon: Icon(
+                previewing ? Icons.edit_outlined : Icons.visibility_outlined,
+                size: 22,
+                color: const Color(0xFFE5ECE8),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: SizedBox(
+                height: 48,
+                child: Center(
+                  child: Container(
+                    height: 40,
+                    constraints: const BoxConstraints(minWidth: 76),
+                    decoration: BoxDecoration(
+                      color: enabled ? t.brandPrimary : t.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: TextButton(
+                      onPressed: onPublish,
+                      style: TextButton.styleFrom(
+                        foregroundColor:
+                            enabled ? t.onBrandPrimary : t.textSecondary,
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                      child: publishing
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: t.onBrandPrimary,
+                              ),
+                            )
+                          : const Text(
+                              'نشر',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ),
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CounterCapsule extends StatelessWidget {
+  const _CounterCapsule({required this.length, required this.max});
+
+  final int length;
+  final int max;
+
+  @override
+  Widget build(BuildContext context) {
+    final warnFrom = (max * 0.9).round();
+    final Color background;
+    final Color textColor;
+    if (length >= max) {
+      background = const Color(0xFFFF7B7B);
+      textColor = const Color(0xFF1A0707);
+    } else if (length >= warnFrom) {
+      background = const Color(0xFFFFD166);
+      textColor = const Color(0xFF1A1200);
+    } else {
+      background = const Color(0x80000000);
+      textColor = Colors.white;
+    }
+    return Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        '$length/$max',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: textColor,
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.selected,
+    required this.onSelect,
+    required this.onPickImage,
+    required this.tokens,
+  });
+
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onPickImage;
+  final StatusTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 60,
+      color: const Color(0xFF111815),
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            tooltip: 'إضافة صورة',
+            onPressed: onPickImage,
+            icon: const Icon(
+              Icons.add_photo_alternate_outlined,
+              color: Colors.white,
+            ),
           ),
-          SizedBox(height: t.spacing.md),
-          TextField(
-            controller: _caption,
-            maxLength: 300,
-            maxLines: 3,
-            minLines: 1,
-            style: texts.bodyMedium,
-            decoration: InputDecoration(
-              hintText: 'تعليق (اختياري)',
-              filled: true,
-              fillColor: t.surfaceSubtle,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(t.radii.md),
-                borderSide: BorderSide.none,
+          Container(
+            width: 1,
+            height: 24,
+            margin: const EdgeInsetsDirectional.only(start: 4, end: 8),
+            color: const Color(0xFF3D4F47),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  for (var i = 0; i < statusBackgroundColors.length; i++)
+                    _ColorSwatch(
+                      index: i,
+                      value: statusBackgroundColors[i],
+                      selected: i == selected,
+                      onTap: () => onSelect(i),
+                    ),
+                ],
               ),
             ),
           ),
@@ -270,70 +475,54 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       ),
     );
   }
+}
 
-  ImageProvider _pickedImageProvider() => FileImage(_picked!.file);
+class _ColorSwatch extends StatelessWidget {
+  const _ColorSwatch({
+    required this.index,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
 
-  Widget _buildControls(AppTokens t, TextTheme texts) {
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: t.spacing.lg,
-        vertical: t.spacing.md,
-      ),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            tooltip: _isImage ? 'شيل الصورة' : 'صورة',
-            onPressed: _isImage ? _removeImage : _pick,
-            icon: Icon(_isImage ? Icons.close : Icons.image_outlined),
+  final int index;
+  final int value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(value);
+    final needsBorder = statusDarkBackgrounds.contains(value);
+    return GestureDetector(
+      key: ValueKey<String>('status-color-$index'),
+      onTap: onTap,
+      child: SizedBox(
+        width: 34,
+        height: 48,
+        child: Center(
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: selected
+                  ? null
+                  : needsBorder
+                      ? Border.all(color: const Color(0xFF6E7D76))
+                      : null,
+              boxShadow: selected
+                  ? const <BoxShadow>[
+                      BoxShadow(color: Colors.white, spreadRadius: 2),
+                    ]
+                  : null,
+            ),
+            child: selected
+                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                : null,
           ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: _isImage
-                ? Text(
-                    'صورة جاهزة للنشر',
-                    style: texts.bodySmall,
-                  )
-                : SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        for (var i = 0; i < _paletteArgb.length; i++)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 8),
-                            child: GestureDetector(
-                              key: ValueKey<String>('status-color-$i'),
-                              onTap: () => setState(() => _colorIndex = i),
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: _colorAt(i),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: i == _colorIndex
-                                        ? context.colors.primary
-                                        : t.border,
-                                    width: i == _colorIndex ? 3 : 1,
-                                  ),
-                                ),
-                                child: i == _colorIndex
-                                    ? Icon(
-                                        Icons.check,
-                                        size: 16,
-                                        color: _colorAt(i).computeLuminance() >
-                                                0.5
-                                            ? const Color(0xFF111618)
-                                            : Colors.white,
-                                      )
-                                    : null,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -96,6 +96,46 @@ class FakeStatusRepository implements StatusRepository {
     cleanupCalls++;
     return 0;
   }
+
+  @override
+  Future<int> viewerCount(String statusId) async =>
+      (viewersByStatus[statusId] ?? const <StatusViewer>[]).length;
+
+  final List<String> replies = <String>[];
+  final List<String> reports = <String>[];
+  final Set<String> mutedAuthors = <String>{};
+
+  @override
+  Future<void> replyToStatus({
+    required StatusItem item,
+    required String text,
+  }) async {
+    replies.add(text);
+  }
+
+  @override
+  Future<void> reportStatus({
+    required StatusItem item,
+    required String reason,
+  }) async {
+    reports.add(reason);
+  }
+
+  @override
+  Future<String> saveStatus(StatusItem item) async => 'تم الحفظ في /tmp/status';
+
+  @override
+  Future<bool> isAuthorMuted(String authorId) async =>
+      mutedAuthors.contains(authorId);
+
+  @override
+  Future<void> setAuthorMuted(String authorId, bool muted) async {
+    if (muted) {
+      mutedAuthors.add(authorId);
+    } else {
+      mutedAuthors.remove(authorId);
+    }
+  }
 }
 
 /// حالة نصية جاهزة للاختبارات.

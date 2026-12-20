@@ -34,7 +34,9 @@ void main() {
     final repository = FakeStatusRepository();
     await pumpComposer(tester, repository);
 
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    final button = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'نشر'),
+    );
     expect(button.onPressed, isNull);
   });
 
@@ -66,7 +68,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(repository.publishedText.single['backgroundColor'], 0xFF1D272C);
+    // اللون الثالث في اللوحة الجديدة (#263238).
+    expect(repository.publishedText.single['backgroundColor'], 0xFF263238);
   });
 
   testWidgets('صورة مع تعليق بتتنشر من غير نص', (tester) async {
@@ -82,11 +85,12 @@ void main() {
     );
 
     await pumpComposer(tester, repository, pickImage: () async => media);
-    await tester.tap(find.byTooltip('صورة'));
+    await tester.tap(find.byTooltip('إضافة صورة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('صورة جاهزة للنشر'), findsOneWidget);
+    // وضع الصورة: أزرار الاستبدال/الإزالة وحقل التعليق.
+    expect(find.byTooltip('استبدال الصورة'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'تعليق الصورة');
     await tester.pump();

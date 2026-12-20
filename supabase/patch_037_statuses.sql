@@ -281,6 +281,48 @@ exception when others then
 end;
 $$;
 
+
+-- ------------------------------------------------------------
+-- 6) الإبلاغ عن الحالة
+--
+-- بلاغ واحد لكل مستخدم لكل حالة (unique)، والقراءة مقفولة على الجميع:
+-- البلاغات بتتراجع من لوحة السوبابيز بـservice_role، ومش جزء من واجهة
+-- المستخدم. الإدخال مسموح للمُبلّغ نفسه على حالة شغالة يشوفها.
+-- ------------------------------------------------------------
+
+create table if not exists public.status_reports (
+  id          uuid primary key default gen_random_uuid(),
+  status_id   uuid not null references public.statuses (id) on delete cascade,
+  owner_id    uuid not null references auth.users (id) on delete cascade,
+  reporter_id uuid not null references auth.users (id) on delete cascade,
+  reason      text not null,
+  created_at  timestamptz not null default now(),
+  constraint status_report_reason_len check (char_length(reason) between 1 and 120),
+  unique (status_id, reporter_id)
+);
+
+create index if not exists status_reports_status_idx on public.status_reports (status_id);
+
+alter table public.status_reports enable row level security;
+
+revoke all on public.status_reports from anon, authenticated;
+grant insert on public.status_reports to authenticated;
+
+drop policy if exists status_reports_insert_visible on public.status_reports;
+create policy status_reports_insert_visible on public.status_reports
+  for insert to authenticated
+  with check (
+    reporter_id = (select auth.uid())
+    and exists (
+      select 1 from public.statuses s
+       where s.id = status_reports.status_id
+         and s.user_id = status_reports.owner_id
+         and s.user_id <> (select auth.uid())
+         and s.expires_at > now()
+         and public.can_see_status(s.user_id)
+    )
+  );
+
 commit;
 
 -- التحقق بعد التطبيق:

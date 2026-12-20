@@ -1,20 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
-import '../../theme/app_theme.dart';
 import '../chat/cached_media_image.dart';
+import 'status_delete_dialog.dart';
+import 'status_report_sheet.dart';
 import 'status_ring.dart';
+import 'status_tokens.dart';
 import 'status_viewers_sheet.dart';
 
-/// عارض الحالات: شريط تقدم، انتقال تلقائي، تنقّل بالضغط، وإغلاق بالسحب لتحت.
+/// عارض الحالات.
 ///
-/// الترتيب: المجموعة اللي اتفتحت الأول، وبعدها باقي المجموعات بالترتيب اللي
-/// جاي من الشريط — يعني خلصت حالات شخص، بتنتقل لحالات اللي بعده، ولو مفيش
-/// حد بعده الشاشة بتقفل.
+/// الطبقات: الخلفية (تدرّج إشعاعي للنص / صورة) ← تعتيم علوي وسفلي ← شريط
+/// التقدم ← الهيدر ← مناطق اللمس (يمين 30% سابق، يسار 30% تالي، النص 40%
+/// إيقاف مؤقت) ← الشريط السفلي (كبسولة مشاهدات للمالك / حقل رد للزائر).
 class StatusViewerScreen extends StatefulWidget {
   const StatusViewerScreen({
     super.key,
@@ -25,58 +26,86 @@ class StatusViewerScreen extends StatefulWidget {
     this.now,
     this.textDuration = const Duration(seconds: 5),
     this.imageDuration = const Duration(seconds: 7),
+    this.onSaved,
+    this.avatarImages,
   });
 
   final List<StatusGroup> groups;
   final int initialGroup;
   final StatusRepository repository;
   final String meId;
-
-  /// للاختبارات: ساعة ثابتة.
   final DateTime Function()? now;
-
   final Duration textDuration;
   final Duration imageDuration;
+
+  /// بيتنادى بعد «حفظ على الجهاز» بنجاح (SnackBar عند الشاشة الأم).
+  final ValueChanged<String>? onSaved;
+
+  /// للقطات والاختبارات: صور أفاتار جاهزة بالـid.
+  final Map<String, ImageProvider>? avatarImages;
 
   @override
   State<StatusViewerScreen> createState() => _StatusViewerScreenState();
 }
 
 class _StatusViewerScreenState extends State<StatusViewerScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _progress;
   late final List<StatusGroup> _groups;
   late int _groupIndex;
   int _itemIndex = 0;
 
-  /// اللي اتسجلت مشاهدته في الجلسة دي — عشان ما نكررش نداء السيرفر
-  /// لكل إعادة رسم (المفتاح في الداتابيز بيمنع التكرار أصلاً، ده توفير شبكة).
   final Set<String> _marked = <String>{};
-
   bool _paused = false;
-  double _dragDy = 0;
+  double _dragY = 0;
+  bool _chromeVisible = true;
+
+  final TextEditingController _reply = TextEditingController();
+  final FocusNode _replyFocus = FocusNode();
+  bool _sendingReply = false;
+  bool _replyExpanded = false;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _groups = <StatusGroup>[
       for (final group in widget.groups)
         if (group.items.isNotEmpty) group,
     ];
-    _groupIndex = widget.initialGroup.clamp(0, _groups.length - 1);
+    _groupIndex = _groups.isEmpty
+        ? 0
+        : widget.initialGroup.clamp(0, _groups.length - 1);
     _progress = AnimationController(vsync: this)
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) _next();
       });
+    _replyFocus.addListener(() {
+      if (mounted) setState(() => _paused = _replyFocus.hasFocus || _paused);
+      if (_replyFocus.hasFocus) _progress.stop();
+    });
     _startCurrent();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _progress.dispose();
+    _reply.dispose();
+    _replyFocus.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _progress.stop();
+    } else if (state == AppLifecycleState.resumed && !_paused) {
+      _progress.forward();
+    }
   }
 
   StatusGroup get _group => _groups[_groupIndex];
@@ -104,7 +133,6 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     final item = _item;
     if (_group.seenIds.contains(item.id) || _marked.contains(item.id)) return;
     _marked.add(item.id);
-    // تسجيل المشاهدة مرة واحدة: أول ما الحالة تظهر على الشاشة.
     unawaited(widget.repository.markViewed(item.id).catchError((_) {}));
   }
 
@@ -141,8 +169,27 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       _startCurrent();
       return;
     }
-    // أول حالة في أول مجموعة: بنعيد من الأول.
     _startCurrent();
+  }
+
+  void _nextPerson() {
+    if (_groupIndex + 1 < _groups.length) {
+      setState(() {
+        _groupIndex++;
+        _itemIndex = 0;
+      });
+      _startCurrent();
+    }
+  }
+
+  void _previousPerson() {
+    if (_groupIndex > 0) {
+      setState(() {
+        _groupIndex--;
+        _itemIndex = 0;
+      });
+      _startCurrent();
+    }
   }
 
   void _close() {
@@ -150,7 +197,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     Navigator.of(context).maybePop();
   }
 
-  void _togglePause(bool pause) {
+  void _setPaused(bool pause) {
     if (_paused == pause) return;
     setState(() => _paused = pause);
     if (pause) {
@@ -161,44 +208,121 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   }
 
   Future<void> _openViewers() async {
-    _togglePause(true);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: context.tokens.surface,
-      builder: (_) => StatusViewersSheet(
-        repository: widget.repository,
-        statusId: _item.id,
-        now: widget.now,
-      ),
+    _setPaused(true);
+    await showStatusViewersSheet(
+      context,
+      repository: widget.repository,
+      statusId: _item.id,
+      now: widget.now,
     );
-    _togglePause(false);
+    _setPaused(false);
   }
 
-  Future<void> _deleteCurrent() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('تحذف الحالة؟'),
-        content: const Text('الحالة هتتشال من عندك ومن عند اللي شافوها.'),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('احذف'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _delete() async {
+    _setPaused(true);
+    final confirmed = await showStatusDeleteDialog(context);
+    if (!mounted) return;
+    _setPaused(false);
     if (confirmed != true) return;
     try {
       await widget.repository.deleteStatus(_item);
     } catch (_) {}
     if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        duration: Duration(milliseconds: 2500),
+        content: Text('تم حذف الحالة'),
+      ),
+    );
     _next();
+  }
+
+  Future<void> _save() async {
+    final message = await widget.repository.saveStatus(_item);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        content: Text(message),
+      ),
+    );
+    widget.onSaved?.call(message);
+  }
+
+  Future<void> _toggleMute() async {
+    final muted = await widget.repository.isAuthorMuted(_group.author.id);
+    await widget.repository.setAuthorMuted(_group.author.id, !muted);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 4),
+        content: Text(
+          muted
+              ? 'تم إلغاء كتم حالات ${_group.author.displayName}'
+              : 'تم كتم حالات ${_group.author.displayName}',
+        ),
+        action: SnackBarAction(
+          label: 'تراجع',
+          onPressed: () => unawaited(
+            widget.repository.setAuthorMuted(_group.author.id, muted),
+          ),
+        ),
+      ),
+    );
+    if (!muted) _nextPerson();
+  }
+
+  Future<void> _report() async {
+    _setPaused(true);
+    final sent = await showStatusReportSheet(
+      context,
+      onReport: (reason, alsoMute) async {
+        await widget.repository.reportStatus(
+          item: _item,
+          reason: reason,
+        );
+        if (alsoMute) {
+          await widget.repository.setAuthorMuted(_group.author.id, true);
+        }
+      },
+    );
+    if (!mounted) return;
+    _setPaused(false);
+    if (sent == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم استلام بلاغك وسنراجعه')),
+      );
+      _next();
+    }
+  }
+
+  Future<void> _sendReply([String? quick]) async {
+    final text = (quick ?? _reply.text).trim();
+    if (text.isEmpty || _sendingReply) return;
+    setState(() => _sendingReply = true);
+    try {
+      await widget.repository.replyToStatus(item: _item, text: text);
+      if (!mounted) return;
+      _reply.clear();
+      _replyFocus.unfocus();
+      setState(() {
+        _sendingReply = false;
+        _replyExpanded = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('تم إرسال ردك'),
+        ),
+      );
+      _setPaused(false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _sendingReply = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرد مابعتش، جرّب تاني')),
+      );
+    }
   }
 
   @override
@@ -206,79 +330,126 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (_groups.isEmpty) {
       return const Scaffold(backgroundColor: Colors.black);
     }
+    final t = statusTokensOf(context);
     final media = MediaQuery.of(context);
     final item = _item;
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: t.viewerCanvas,
+      resizeToAvoidBottomInset: true,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: (details) {
           final width = media.size.width;
           final dx = details.localPosition.dx;
-          // في العربي الشمال = التالي، وفي الإنجليزي اليمين = التالي.
-          final next = isRtl ? dx < width / 2 : dx > width / 2;
-          if (next) {
-            _next();
-          } else {
+          // RTL صريح: يمين الشاشة = السابق، شمالها = التالي.
+          if (dx > width * 0.70) {
             _previous();
+          } else if (dx < width * 0.30) {
+            _next();
           }
         },
-        onLongPressStart: (_) => _togglePause(true),
-        onLongPressEnd: (_) => _togglePause(false),
+        onLongPressStart: (_) {
+          _setPaused(true);
+          setState(() => _chromeVisible = false);
+        },
+        onLongPressEnd: (_) {
+          setState(() => _chromeVisible = true);
+          _setPaused(false);
+        },
         onVerticalDragUpdate: (details) {
-          if (details.delta.dy > 0 || _dragDy > 0) {
-            setState(() {
-              _dragDy = (_dragDy + details.delta.dy).clamp(0.0, 400.0);
-            });
+          setState(() {
+            _dragY = (_dragY + details.delta.dy).clamp(-400.0, 400.0);
+          });
+        },
+        onVerticalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (_dragY > 96 || velocity > 500) {
+            _close();
+          } else if (_dragY < -48 || velocity < -300) {
+            if (_isMine) {
+              unawaited(_openViewers());
+            } else {
+              _replyFocus.requestFocus();
+            }
+            setState(() => _dragY = 0);
+          } else {
+            setState(() => _dragY = 0);
           }
         },
-        onVerticalDragEnd: (_) {
-          if (_dragDy > 120) {
-            _close();
-          } else {
-            setState(() => _dragDy = 0);
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity < -250) {
+            _nextPerson();
+          } else if (velocity > 250) {
+            _previousPerson();
           }
         },
         child: Transform.translate(
-          offset: Offset(0, _dragDy),
+          offset: Offset(0, _dragY),
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
               _StatusCanvas(item: item, key: ValueKey<String>(item.id)),
-              // تعتيم متدرج فوق وتحت عشان النص يبان على أي صورة.
               const _Scrims(),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
+              Positioned.fill(
                 child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      children: <Widget>[
-                        _ProgressBars(
-                          count: _group.items.length,
-                          index: _itemIndex,
-                          progress: _progress,
+                  child: Column(
+                    children: <Widget>[
+                      AnimatedOpacity(
+                        opacity: _chromeVisible ? 1 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: Column(
+                          children: <Widget>[
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: _ProgressBars(
+                                count: _group.items.length,
+                                index: _itemIndex,
+                                progress: _progress,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            _Header(
+                              avatarImage: widget.avatarImages?[_group.author.id],
+                              group: _group,
+                              item: item,
+                              now: _now,
+                              isMine: _isMine,
+                              onClose: _close,
+                              onDelete: _isMine ? _delete : null,
+                              onSave: _isMine ? _save : null,
+                              onNewStatus: _isMine ? () => _close() : null,
+                              onMute: _isMine ? null : _toggleMute,
+                              onReport: _isMine ? null : _report,
+                              muted: false,
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 10),
-                        _Header(
-                          group: _group,
-                          item: item,
-                          now: _now,
-                          isMine: _isMine,
-                          onClose: _close,
-                          onViewers: _isMine ? _openViewers : null,
-                          onDelete: _isMine ? _deleteCurrent : null,
+                      ),
+                      const Spacer(),
+                      if (_isMine)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                          child: _ViewersCapsule(
+                            repository: widget.repository,
+                            statusId: item.id,
+                            onTap: _openViewers,
+                          ),
+                        )
+                      else
+                        _ReplyBar(
+                          controller: _reply,
+                          focusNode: _replyFocus,
+                          authorName: _group.author.displayName,
+                          sending: _sendingReply,
+                          expanded: _replyExpanded,
+                          onExpand: () => setState(() => _replyExpanded = true),
+                          onSend: _sendReply,
+                          tokens: t,
                         ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -290,7 +461,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   }
 }
 
-/// جسم الحالة: لون + نص، أو صورة مع تعليق.
+/// جسم الحالة: صورة على خلفية سينمائية، أو نص على تدرّج لوني.
 class _StatusCanvas extends StatelessWidget {
   const _StatusCanvas({super.key, required this.item});
 
@@ -298,59 +469,41 @@ class _StatusCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = statusTokensOf(context);
+
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
-      return Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          CachedMediaImage(
-            path: item.mediaPath!,
-            fit: BoxFit.contain,
-            errorWidget: const Center(
-              child: Icon(Icons.broken_image_outlined, color: Colors.white54),
-            ),
+      return ColoredBox(
+        color: t.viewerCanvas,
+        child: CachedMediaImage(
+          path: item.mediaPath!,
+          fit: BoxFit.contain,
+          errorWidget: Center(
+            child: Icon(Icons.broken_image_outlined, color: t.textSecondary),
           ),
-          if (item.displayText.isNotEmpty)
-            Positioned(
-              left: 20,
-              right: 20,
-              bottom: 40,
-              child: Text(
-                item.displayText,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  fontSize: 18,
-                  height: 1.45,
-                  color: Colors.white,
-                  shadows: <Shadow>[
-                    Shadow(blurRadius: 8, color: Colors.black54),
-                  ],
-                ),
-              ),
-            ),
-        ],
+        ),
       );
     }
 
-    final color = Color(item.backgroundColor ?? 0xFF1D272C);
-    final onColor = color.computeLuminance() > 0.5
-        ? const Color(0xFF111618)
-        : Colors.white;
-    return ColoredBox(
-      color: color,
+    final color = Color(item.backgroundColor ?? statusBackgroundColors.first);
+    final style = statusTextStyleFor(item.displayText.length);
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: statusBackgroundGradient(color)),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
           child: Text(
             item.displayText,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AppTheme.fontFamily,
-              fontSize: 26,
-              height: 1.5,
-              fontWeight: FontWeight.w600,
-              color: onColor,
-              letterSpacing: 0,
+            textDirection: TextDirection.rtl,
+            style: style.copyWith(
+              color: Colors.white,
+              shadows: const <Shadow>[
+                Shadow(
+                  color: Color(0x33000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
           ),
         ),
@@ -372,10 +525,10 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: <Color>[Color(0x99000000), Color(0x00000000)],
+                colors: <Color>[Color(0xA6000000), Color(0x00000000)],
               ),
             ),
-            child: SizedBox(height: 140, width: double.infinity),
+            child: SizedBox(height: 120, width: double.infinity),
           ),
           Spacer(),
           DecoratedBox(
@@ -383,10 +536,10 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
-                colors: <Color>[Color(0x88000000), Color(0x00000000)],
+                colors: <Color>[Color(0xB3000000), Color(0x00000000)],
               ),
             ),
-            child: SizedBox(height: 120, width: double.infinity),
+            child: SizedBox(height: 140, width: double.infinity),
           ),
         ],
       ),
@@ -394,7 +547,6 @@ class _Scrims extends StatelessWidget {
   }
 }
 
-/// شريط التقدم: مقطع لكل حالة في المجموعة.
 class _ProgressBars extends StatelessWidget {
   const _ProgressBars({
     required this.count,
@@ -415,13 +567,13 @@ class _ProgressBars extends StatelessWidget {
             child: Padding(
               padding: EdgeInsetsDirectional.only(end: i == count - 1 ? 0 : 4),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(1.5),
                 child: SizedBox(
                   height: 3,
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      const ColoredBox(color: Color(0x59FFFFFF)),
+                      const ColoredBox(color: Color(0x6BFFFFFF)),
                       if (i < index)
                         const ColoredBox(color: Colors.white)
                       else if (i == index)
@@ -447,107 +599,406 @@ class _ProgressBars extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header({
     required this.group,
+    this.avatarImage,
     required this.item,
     required this.now,
     required this.isMine,
     required this.onClose,
-    required this.onViewers,
     required this.onDelete,
+    required this.onSave,
+    required this.onNewStatus,
+    required this.onMute,
+    required this.onReport,
+    required this.muted,
   });
 
   final StatusGroup group;
+  final ImageProvider? avatarImage;
   final StatusItem item;
   final DateTime now;
   final bool isMine;
   final VoidCallback onClose;
-  final VoidCallback? onViewers;
   final VoidCallback? onDelete;
+  final VoidCallback? onSave;
+  final VoidCallback? onNewStatus;
+  final VoidCallback? onMute;
+  final VoidCallback? onReport;
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
-    const text = TextStyle(
-      fontFamily: AppTheme.fontFamily,
+    const name = TextStyle(
       color: Colors.white,
       fontSize: 15,
       fontWeight: FontWeight.w600,
-      height: 1.4,
+      height: 1.3,
     );
-    const meta = TextStyle(
-      fontFamily: AppTheme.fontFamily,
-      color: Colors.white70,
+    const time = TextStyle(
+      color: Color(0xFFE5ECE8),
       fontSize: 12,
-      height: 1.4,
+      fontWeight: FontWeight.w400,
+      height: 1.3,
     );
 
-    return Row(
-      children: <Widget>[
-        StatusRing(
-          initial: group.author.initial,
-          seed: group.author.displayName.isEmpty
-              ? group.author.id
-              : group.author.displayName,
-          avatarUrl: group.author.avatarUrl,
-          hasUnseen: false,
-          size: 38,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                isMine ? 'حالتي' : group.author.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text,
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0x66FFFFFF)),
               ),
-              Text(
-                statusAgeLabel(item.createdAt, now),
-                style: meta,
+              child: ClipOval(
+                child: StatusRing(
+                  initial: group.author.initial,
+                  seed: group.author.displayName.isEmpty
+                      ? group.author.id
+                      : group.author.displayName,
+                  avatarUrl: group.author.avatarUrl,
+                  avatarImage: avatarImage,
+                  style: StatusRingStyle.seen,
+                  size: 38,
+                ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    isMine ? 'حالتي' : group.author.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: name,
+                  ),
+                  Text(
+                    statusClockLabel(item.createdAt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: time,
+                  ),
+                ],
+              ),
+            ),
+            if (isMine && onDelete != null) ...<Widget>[
+              IconButton(
+                tooltip: 'حذف الحالة',
+                onPressed: onDelete,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Color(0xFFFFB3B3),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _MoreButton(
+                isMine: true,
+                onSave: onSave,
+                onNewStatus: onNewStatus,
+              ),
+            ] else
+              _MoreButton(isMine: false, onMute: onMute, onReport: onReport),
+            IconButton(
+              tooltip: 'إغلاق',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+            ),
+          ],
         ),
-        if (isMine && onViewers != null)
-          IconButton(
-            tooltip: 'المشاهدون',
-            onPressed: onViewers,
-            icon: const Icon(Icons.visibility_outlined, color: Colors.white),
+      ),
+    );
+  }
+}
+
+class _MoreButton extends StatelessWidget {
+  const _MoreButton({
+    required this.isMine,
+    this.onSave,
+    this.onNewStatus,
+    this.onMute,
+    this.onReport,
+  });
+
+  final bool isMine;
+  final VoidCallback? onSave;
+  final VoidCallback? onNewStatus;
+  final VoidCallback? onMute;
+  final VoidCallback? onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = statusTokensOf(context);
+    return PopupMenuButton<String>(
+      tooltip: 'المزيد',
+      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+      onSelected: (value) {
+        switch (value) {
+          case 'save':
+            onSave?.call();
+            break;
+          case 'new':
+            onNewStatus?.call();
+            break;
+          case 'mute':
+            onMute?.call();
+            break;
+          case 'report':
+            onReport?.call();
+            break;
+        }
+      },
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        if (isMine) ...<PopupMenuEntry<String>>[
+          PopupMenuItem<String>(
+            value: 'save',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.download_rounded),
+              title: const Text('حفظ على الجهاز'),
+            ),
           ),
-        if (isMine && onDelete != null)
-          IconButton(
-            tooltip: 'حذف الحالة',
-            onPressed: onDelete,
-            icon: const Icon(Icons.delete_outline, color: Colors.white),
+          PopupMenuItem<String>(
+            value: 'new',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.add_circle_outline),
+              title: const Text('إضافة حالة جديدة'),
+            ),
           ),
-        IconButton(
-          tooltip: 'إغلاق',
-          onPressed: onClose,
-          icon: const Icon(Icons.close, color: Colors.white),
-        ),
+        ] else ...<PopupMenuEntry<String>>[
+          PopupMenuItem<String>(
+            value: 'mute',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.volume_off_rounded),
+              title: const Text('كتم حالات صاحب الحالة'),
+            ),
+          ),
+          PopupMenuItem<String>(
+            value: 'report',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.flag_outlined, color: t.dangerAccent),
+              title: Text(
+                'إبلاغ عن الحالة',
+                style: TextStyle(color: t.dangerAccent),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-/// زر الرجوع في أندرويد بيقفل العارض (مش بيرجع لشاشة تانية).
-class StatusViewerRoute extends PageRouteBuilder<void> {
-  StatusViewerRoute({required this.builder})
-      : super(
-          opaque: false,
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              builder(context),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        );
+/// كبسولة المشاهدات لصاحب الحالة.
+class _ViewersCapsule extends StatefulWidget {
+  const _ViewersCapsule({
+    required this.repository,
+    required this.statusId,
+    required this.onTap,
+  });
 
-  final WidgetBuilder builder;
+  final StatusRepository repository;
+  final String statusId;
+  final VoidCallback onTap;
+
+  @override
+  State<_ViewersCapsule> createState() => _ViewersCapsuleState();
 }
 
-/// تنبيه لمسي خفيف عند الانتقال — بيستخدمه العارض لما يفتح (اختياري).
-Future<void> statusHapticTap() async {
-  try {
-    await HapticFeedback.selectionClick();
-  } catch (_) {}
+class _ViewersCapsuleState extends State<_ViewersCapsule> {
+  int? _count;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final count = await widget.repository.viewerCount(widget.statusId);
+    if (mounted) setState(() => _count = count);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = _count;
+    final label = count == null
+        ? 'المشاهدون'
+        : count == 0
+            ? 'لا مشاهدات بعد'
+            : '$count مشاهدين';
+    return Center(
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          height: 44,
+          constraints: const BoxConstraints(minWidth: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: const Color(0x29FFFFFF),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0x4DFFFFFF)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(
+                Icons.keyboard_arrow_up_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
+              const Icon(
+                Icons.visibility_outlined,
+                size: 18,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شريط الرد على حالة شخص.
+class _ReplyBar extends StatelessWidget {
+  const _ReplyBar({
+    required this.controller,
+    required this.focusNode,
+    required this.authorName,
+    required this.sending,
+    required this.expanded,
+    required this.onExpand,
+    required this.onSend,
+    required this.tokens,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String authorName;
+  final bool sending;
+  final bool expanded;
+  final VoidCallback onExpand;
+  final Future<void> Function([String? quick]) onSend;
+  final StatusTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fill = isDark ? const Color(0xFF1D2823) : Colors.white;
+    final textColor = isDark ? const Color(0xFFF0F5F2) : const Color(0xFF121815);
+    final hintColor = isDark ? const Color(0xFFA8B5AE) : const Color(0xFF525D57);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (focusNode.hasFocus)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  for (final emoji in <String>['❤️', '😂', '😮', '😢', '🔥', '👍'])
+                    GestureDetector(
+                      onTap: () => onSend(emoji),
+                      child: SizedBox(
+                        width: 48,
+                        height: 44,
+                        child: Center(
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 24),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Expanded(
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44, maxHeight: 96),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: fill,
+                    borderRadius: BorderRadius.circular(22),
+                    border: isDark ? Border.all(color: const Color(0xFF6E7D76)) : null,
+                  ),
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    onTap: onExpand,
+                    minLines: 1,
+                    maxLines: 3,
+                    style: TextStyle(fontSize: 14, color: textColor),
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => onSend(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'رد على حالة $authorName...',
+                      hintStyle: TextStyle(fontSize: 14, color: hintColor),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: sending ? null : () => onSend(),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: t.brandPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: sending
+                      ? Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: t.onBrandPrimary,
+                          ),
+                        )
+                      : Icon(
+                          Icons.send_rounded,
+                          size: 20,
+                          color: t.onBrandPrimary,
+                          textDirection: TextDirection.rtl,
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
