@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -177,22 +176,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
     }
-    File? picked;
+    Uint8List? raw;
     try {
-      picked = await AvatarService.instance.pick(source: source);
+      raw = await AvatarService.instance.pickBytes(source: source);
     } catch (_) {
       if (mounted) _toast('مش قادر أفتح الكاميرا/المعرض');
       return;
     }
-    if (picked == null || !mounted) return;
+    if (raw == null || !mounted) return;
 
     setState(() => _avatarBusy = true);
+    final rawBytes = raw;
     try {
-      final raw = await picked.readAsBytes();
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
         MaterialPageRoute<Uint8List>(
-          builder: (_) => AvatarCropScreen(bytes: raw),
+          builder: (_) => AvatarCropScreen(bytes: rawBytes),
         ),
       );
       if (cropped == null || !mounted) return;

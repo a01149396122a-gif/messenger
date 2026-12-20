@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -83,6 +85,15 @@ class B2AvatarUploader implements AvatarUploader {
           entry.key.toString(): entry.value.toString(),
     };
 
+    if (kIsWeb) {
+      // المتصفح: PUT بالبايتس، وContent-Length بيتحدد تلقائيًا.
+      headers.removeWhere((name, _) => name.toLowerCase() == 'content-length');
+      final res = await http.put(url, headers: headers, body: jpeg);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw AvatarUploadFailed('upload ${res.statusCode}');
+      }
+      return await _verify(path, jpeg);
+    }
     final client = HttpClient();
     try {
       final request = await client.putUrl(url);
@@ -102,8 +113,12 @@ class B2AvatarUploader implements AvatarUploader {
       client.close();
     }
 
-    // الحجم الحقيقي هو اللي بيتأكد هنا: 200 معناها «الحجم مقبول»،
-    // و413 معناها إن الأوبجكت اتشال خلاص.
+    return _verify(path, jpeg);
+  }
+
+  /// الحجم الحقيقي هو اللي بيتأكد هنا: 200 معناها «الحجم مقبول»،
+  /// و413 معناها إن الأوبجكت اتشال خلاص.
+  Future<String> _verify(String path, Uint8List jpeg) async {
     final verified = await _invoke(
       'media-verify',
       <String, dynamic>{'path': path},
@@ -214,6 +229,18 @@ class AvatarService {
     );
     if (picked == null) return null;
     return File(picked.path);
+  }
+
+  /// نفس [pick] بس بيرجّع البايتس — الطريق الوحيد اللي بيشتغل في المتصفح.
+  Future<Uint8List?> pickBytes({required ImageSource source}) async {
+    final picked = await _picker.pickImage(
+      source: source,
+      maxWidth: 2048,
+      maxHeight: 2048,
+      imageQuality: 95,
+    );
+    if (picked == null) return null;
+    return picked.readAsBytes();
   }
 
   /// ضغط الصورة لـ JPEG مربع ٥١٢ وأقل من ٢٠٠ ك.ب.

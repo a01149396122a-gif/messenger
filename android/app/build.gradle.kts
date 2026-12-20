@@ -48,6 +48,15 @@ android {
         }
     }
 
+    // abiFilters لوحدها مش كفاية: flutter_webrtc بتحط مكتباتها في jniLibs
+    // بتاع البلجن نفسه، والفلتر مش بيوصلها، فالـ x86_64 (16 ميجا) بيفضل
+    // جوه الـ APK. الاستبعاد الصريح ده هو اللي بيشيلها فعلاً.
+    packaging {
+        jniLibs {
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {

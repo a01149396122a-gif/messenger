@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
@@ -48,6 +49,25 @@ class StatusMedia {
     }
 
     // PUT على لينك B2 مباشرة — بدون توكن، اللينك نفسه هو التصريح.
+    final bytes = media.bytes;
+    if (bytes != null) {
+      final res = await http.put(
+        Uri.parse(data['url'] as String),
+        headers: <String, String>{'Content-Type': media.mime},
+        body: bytes,
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw StateError('upload failed (${res.statusCode})');
+      }
+      final verifiedWeb = await _db.functions.invoke(
+        'media-verify',
+        body: <String, dynamic>{'path': path},
+      );
+      if (verifiedWeb.status != 200) {
+        throw StateError('media-verify failed (${verifiedWeb.status})');
+      }
+      return path;
+    }
     final client = HttpClient();
     try {
       final request = await client.putUrl(Uri.parse(data['url'] as String));

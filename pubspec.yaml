@@ -1,7 +1,7 @@
 name: messenger
 description: تطبيق مراسلة بسيط - Flutter + Supabase (مجاني، بدون كارت)
 publish_to: "none"
-version: 0.3.44+64
+version: 0.3.45+65
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
