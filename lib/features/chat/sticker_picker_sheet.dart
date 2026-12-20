@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 
