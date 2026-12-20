@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'chat_repository.dart';
 import 'keep_alive_service.dart';
+import 'realtime_auth.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
 import 'notified_log.dart';
@@ -196,6 +197,7 @@ class NotificationService with WidgetsBindingObserver {
     final uid = _uid;
     if (uid == null || _userChannel != null) return;
     try {
+      unawaited(RealtimeAuth.sync());
       final channel = Supabase.instance.client.channel(
         'user:$uid',
         opts: const RealtimeChannelConfig(private: true),

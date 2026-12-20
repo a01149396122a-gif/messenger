@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
@@ -79,9 +80,7 @@ class _StarredScreenState extends State<StarredScreen> {
                       Divider(height: 1, color: context.tokens.border),
                   itemBuilder: (_, index) {
                     final m = items[index];
-                    final local = m.createdAt.toLocal();
-                    final when =
-                        '${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                    final when = AppTime.stamp(m.createdAt);
                     final label = m.isImage
                         ? 'صورة'
                         : m.isFile

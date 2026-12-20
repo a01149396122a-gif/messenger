@@ -130,8 +130,10 @@ class MediaService {
 
   final ImagePicker _picker = ImagePicker();
 
-  Future<PickedMedia?> pickImage() async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery);
+  Future<PickedMedia?> pickImage({bool camera = false}) async {
+    final picked = await _picker.pickImage(
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+    );
     if (picked == null) return null;
     if (kIsWeb) {
       final mime = _mimeOf(picked.name);

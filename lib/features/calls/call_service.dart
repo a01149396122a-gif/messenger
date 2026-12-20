@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'call_kit_service.dart';
 import 'call_models.dart';
+import '../../data/realtime_auth.dart';
 import 'call_repository.dart';
 
 /// مراحل شاشة المكالمة.
@@ -157,6 +158,7 @@ class CallService {
     final me = _myUid;
     if (me == null) return;
     if (_userChannel != null) return;
+    await RealtimeAuth.sync();
     final channel = _db.channel(
       'user:$me',
       opts: const RealtimeChannelConfig(private: true),
@@ -566,6 +568,7 @@ class CallService {
   // ---------------------------------------------------------------
   Future<void> _listenChat(String chatId) async {
     if (_chatChannel != null) return;
+    await RealtimeAuth.sync();
     final channel = _db.channel(
       'chat:$chatId',
       opts: const RealtimeChannelConfig(private: true),

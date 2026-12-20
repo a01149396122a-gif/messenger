@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/app_time.dart';
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
@@ -259,16 +260,9 @@ class CallView extends StatelessWidget {
 }
 
 /// مدة المكالمة بصيغة mm:ss (وبتزيد ساعات لو المكالمة طالت).
-String formatCallDuration(Duration duration) {
-  final total = duration.inSeconds;
-  final hours = total ~/ 3600;
-  final minutes = (total % 3600) ~/ 60;
-  final seconds = total % 60;
-  final mm = minutes.toString().padLeft(2, '0');
-  final ss = seconds.toString().padLeft(2, '0');
-  if (hours > 0) return '${hours.toString().padLeft(2, '0')}:$mm:$ss';
-  return '$mm:$ss';
-}
+/// التنسيق نفسه في AppTime مع باقي الأوقات.
+String formatCallDuration(Duration duration) =>
+    AppTime.callDuration(duration);
 
 class _Avatar extends StatelessWidget {
   const _Avatar({required this.name});

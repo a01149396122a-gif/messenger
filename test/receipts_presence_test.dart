@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:ui' show Locale;
+
+import 'package:messenger/data/app_time.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/presence_status.dart';
@@ -31,6 +34,11 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    AppTime.debugLocale = const Locale('ar');
+  });
+
+  tearDown(() {
+    AppTime.debugLocale = null;
   });
 
   group('حالة الطرف التاني', () {
@@ -47,29 +55,31 @@ void main() {
       expect(status.online, isTrue);
     });
 
-    test('بعد النافذة بيبقى آخر ظهور بالدقايق', () {
+    test('بعد النافذة بيبقى آخر ظهور بالساعة (مفيش نسبي)', () {
+      final twoMin = now.subtract(const Duration(minutes: 2));
       expect(
-        presenceStatusOf(now.subtract(const Duration(minutes: 2)), now: now).label,
-        'آخر ظهور قبل دقيقتين',
+        presenceStatusOf(twoMin, now: now).label,
+        'آخر ظهور اليوم الساعة ${AppTime.clock(twoMin)}',
       );
+      final hours = now.subtract(const Duration(hours: 3));
       expect(
-        presenceStatusOf(now.subtract(const Duration(minutes: 7)), now: now).label,
-        'آخر ظهور قبل 7 دقايق',
+        presenceStatusOf(hours, now: now).label,
+        'آخر ظهور اليوم الساعة ${AppTime.clock(hours)}',
       );
-      expect(
-        presenceStatusOf(now.subtract(const Duration(minutes: 40)), now: now).label,
-        'آخر ظهور قبل 40 دقيقة',
-      );
+      // مفيش أي صياغة نسبية في النص.
+      expect(presenceStatusOf(twoMin, now: now).label.contains('قبل'), isFalse);
     });
 
-    test('بالساعات وبالأيام', () {
+    test('أمس والأقدم', () {
+      final yesterday = now.subtract(const Duration(days: 1));
       expect(
-        presenceStatusOf(now.subtract(const Duration(hours: 3)), now: now).label,
-        'آخر ظهور قبل 3 ساعات',
+        presenceStatusOf(yesterday, now: now).label,
+        'آخر ظهور أمس الساعة ${AppTime.clock(yesterday)}',
       );
+      final old = DateTime(2026, 11, 13, 9, 15);
       expect(
-        presenceStatusOf(now.subtract(const Duration(days: 1)), now: now).label,
-        'آخر ظهور امبارح',
+        presenceStatusOf(old, now: now).label,
+        'آخر ظهور ${AppTime.fullDate(old)} الساعة ${AppTime.clock(old)}',
       );
     });
 
@@ -160,18 +170,21 @@ void main() {
       chats: [directChat()],
       messages: {'chat-1': <ChatMessage>[]},
     );
-    repo.lastSeen['friend'] = DateTime.now().subtract(const Duration(minutes: 5));
+    final seen = DateTime.now().subtract(const Duration(minutes: 5));
+    repo.lastSeen['friend'] = seen;
+    // الوقت الحقيقي بالساعة، مش «قبل 5 دقايق».
+    final label = 'آخر ظهور اليوم الساعة ${AppTime.clock(seen)}';
 
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    expect(find.text('آخر ظهور قبل 5 دقايق'), findsOneWidget);
+    expect(find.text(label), findsOneWidget);
 
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
 
     expect(find.text('@sara'), findsOneWidget);
-    expect(find.text('آخر ظهور قبل 5 دقايق'), findsNWidgets(2));
+    expect(find.text(label), findsNWidgets(2));
   });
 
   testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {

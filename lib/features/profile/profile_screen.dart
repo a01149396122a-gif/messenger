@@ -12,6 +12,7 @@ import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/theme_mode_service.dart';
+import '../../data/time_format_service.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
 import '../permissions/permissions_screen.dart';
@@ -424,6 +425,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await ThemeModeService.instance.set(picked);
   }
 
+  /// اختيار نظام الوقت: 12 ساعة (الافتراضي) ولا 24 ساعة.
+  Future<void> _pickClockFormat(BuildContext context) async {
+    final current = TimeFormatService.instance.format.value;
+    final picked = await showDialog<ClockFormat>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('تنسيق الوقت'),
+        children: <Widget>[
+          for (final value in <ClockFormat>[ClockFormat.h12, ClockFormat.h24])
+            RadioListTile<ClockFormat>(
+              value: value,
+              groupValue: current,
+              title: Text(
+                '${TimeFormatService.label(value)} — '
+                '${TimeFormatService.example(value)}',
+              ),
+              onChanged: (next) => Navigator.of(dialogContext).pop(next),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await TimeFormatService.instance.set(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -532,6 +558,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       subtitle: Text(ThemeModeService.label(mode)),
                       trailing: const Icon(Icons.chevron_right, size: 20),
                       onTap: () => _pickThemeMode(context),
+                    ),
+                  ),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  ValueListenableBuilder<ClockFormat>(
+                    valueListenable: TimeFormatService.instance.format,
+                    builder: (context, clockFormat, _) => ListTile(
+                      leading: const Icon(Icons.schedule_outlined),
+                      title: const Text('تنسيق الوقت'),
+                      subtitle: Text(
+                        '${TimeFormatService.label(clockFormat)} — '
+                        '${TimeFormatService.example(clockFormat)}',
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      onTap: () => _pickClockFormat(context),
                     ),
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),

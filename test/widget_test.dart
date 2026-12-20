@@ -20,19 +20,19 @@ double contrast(Color a, Color b) {
 void main() {
   test('design tokens keep the agreed palette', () {
     // الليلي
-    expect(AppTokens.dark.bg, const Color(0xFF0B1012));
-    expect(AppTokens.dark.surface, const Color(0xFF12191C));
+    expect(AppTokens.dark.bg, const Color(0xFF0B141A));
+    expect(AppTokens.dark.surface, const Color(0xFF121B22));
     expect(AppTokens.dark.textPrimary, const Color(0xFFE9EEF0));
     expect(AppTokens.dark.bubbleOutgoing, Tokens.accentCyanSurface);
 
     // النهاري
-    expect(AppTokens.light.bg, const Color(0xFFF4F5F3));
+    expect(AppTokens.light.bg, const Color(0xFFF0F2F5));
     expect(AppTokens.light.surface, const Color(0xFFFFFFFF));
     expect(AppTokens.light.textPrimary, const Color(0xFF111618));
 
     // لون العلامة في الاتجاهين
-    expect(AppTheme.lightColorScheme.primary, const Color(0xFF0F7A52));
-    expect(AppTheme.darkColorScheme.primary, const Color(0xFF25B87B));
+    expect(AppTheme.lightColorScheme.primary, const Color(0xFF008069));
+    expect(AppTheme.darkColorScheme.primary, const Color(0xFF00A884));
 
     // الثيم نفسه: الامتداد موجود، والاتجاهين صح، والخط مطابق لـ pubspec.
     final light = AppTheme.light();

@@ -237,11 +237,11 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     quoteInBg: Color(0xFFF0F2F5),
     quoteInBar: Color(0xFF008069),
     quoteInSender: Color(0xFF008069),
-    quoteInBody: Color(0xFF667781),
+    quoteInBody: Color(0xFF54656F),
     quoteOutBg: Color(0xFFF0F2F5),
     quoteOutBar: Color(0xFF008069),
     quoteOutSender: Color(0xFF008069),
-    quoteOutBody: Color(0xFF4E5C55),
+    quoteOutBody: Color(0xFF54656F),
     reactionBg: Color(0xFFFFFFFF),
     reactionBorder: Color(0xFFE5E7EB),
     reactionText: Color(0xFF111B21),
@@ -288,12 +288,12 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     statusDelivered: Color(0xFFB5D6C8),
     statusRead: Color(0xFF53BDEB),
     dateChipBg: Color(0xFF182229),
-    dateChipText: Color(0xFF8696A0),
-    quoteInBg: Color(0xFF182229),
+    dateChipText: Color(0xFFB4C0C7),
+    quoteInBg: Color(0xFF141D24),
     quoteInBar: Color(0xFF00A884),
     quoteInSender: Color(0xFF00A884),
     quoteInBody: Color(0xFF8696A0),
-    quoteOutBg: Color(0xFF025144),
+    quoteOutBg: Color(0xFF141D24),
     quoteOutBar: Color(0xFF00A884),
     quoteOutSender: Color(0xFF00A884),
     quoteOutBody: Color(0xFFD1D7DB),
@@ -306,9 +306,9 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     topBarBg: Color(0xFF111B21),
     inputBarBg: Color(0xFF111B21),
     barDivider: Color(0xFF222E35),
-    inputFieldBg: Color(0xFF2A3942),
-    inputFieldBorder: Color(0xFF2A3942),
-    inputIcon: Color(0xFF8696A0),
+    inputFieldBg: Color(0xFF202C33),
+    inputFieldBorder: Color(0xFF202C33),
+    inputIcon: Color(0xFF9EAAB1),
     sendBtnBg: Color(0xFF00A884),
     sendBtnIcon: Color(0xFFFFFFFF),
     topBarIcon: Color(0xFFAEBAC1),
@@ -475,7 +475,7 @@ abstract final class ChatTypography {
 
   /// الوقت جوه الفقاعة — أرقام بعرض متساوٍ عشان الفقاعة ماتتغيرش بين
   /// 10:11 و10:48.
-  static const double timeSize = 11.5;
+  static const double timeSize = 11;
   static const FontFeature tabular = FontFeature.tabularFigures();
 
   /// شيب التاريخ.
@@ -485,7 +485,7 @@ abstract final class ChatTypography {
   static const double senderSize = 13;
 
   /// اسم ونص الاقتباس.
-  static const double quoteSenderSize = 13;
+  static const double quoteSenderSize = 12;
   static const double quoteBodySize = 13;
 
   /// الهيدر.

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../data/app_time.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
@@ -228,13 +229,6 @@ class _VideoBubbleState extends State<VideoBubble> {
     );
   }
 
-  String _clock(Duration value) {
-    final total = value.inSeconds;
-    final minutes = (total ~/ 60).toString().padLeft(1, '0');
-    final seconds = (total % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -338,7 +332,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      _clock(Duration(seconds: seconds)),
+                      AppTime.mediaDuration(seconds),
                       style: const TextStyle(fontSize: 11, color: Colors.white),
                     ),
                   ),
@@ -436,7 +430,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                   Padding(
                     padding: const EdgeInsetsDirectional.only(end: 4),
                     child: Text(
-                      '${_clock(value.position)} / ${_clock(value.duration)}',
+                      '${AppTime.mediaDurationOf(value.position)} / ${AppTime.mediaDurationOf(value.duration)}',
                       style: const TextStyle(fontSize: 10, color: Colors.white70),
                     ),
                   ),

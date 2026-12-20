@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
 import '../calls/call_button.dart';
 import '../../data/chat_repository.dart';
@@ -2204,11 +2205,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  String _clock(DateTime at) {
-    final local = at.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
-
   String _humanSize(int bytes) {
     if (bytes <= 0) return '';
     if (bytes < 1024) return '$bytes بايت';
@@ -2305,7 +2301,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   // أول عنصر في RTL = أقصى اليمين، فالشريط ثابت هناك
                   // وبيمتد بكامل ارتفاع الكارت.
                   SizedBox(
-                    width: 3.5,
+                    width: 3,
                     child: ColoredBox(
                       color: mine ? c.quoteOutBar : c.quoteInBar,
                     ),
@@ -2334,8 +2330,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           const SizedBox(height: 2),
                           Text(
                             text,
-                            maxLines: 1,
-                            softWrap: false,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: ChatTypography.quoteBodySize,
@@ -2676,14 +2671,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _pickAndSend({required bool image}) async {
+  Future<void> _pickAndSend({required bool image, bool camera = false}) async {
     if (!widget.chat.canWrite) {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
       return;
     }
     // إذن الصور بيتطلب لحظة الإرسال، ومش بيظهر أصلاً على أندرويد 13+
     // لأن منتقي الصور بتاع النظام مش محتاج إذن.
-    if (image && !kIsWeb) {
+    if (image && !kIsWeb && !camera) {
       final permission = await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
       if (permission == PermissionOutcome.denied ||
@@ -2695,7 +2690,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     PickedMedia? media;
     try {
       media = image
-          ? await MediaService.instance.pickImage()
+          ? await MediaService.instance.pickImage(camera: camera)
           : await MediaService.instance.pickFile();
     } on UnsupportedMediaType {
       _toast('النوع ده مش مدعوم. المسموح: صور، PDF، Word، Excel، نص، وصوت.');
@@ -3172,19 +3167,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _daySeparator(DateTime at) {
     final c = AppChatColors.of(context);
-    final local = at.toLocal();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(local.year, local.month, local.day);
-    final diff = today.difference(day).inDays;
-    final String label;
-    if (diff == 0) {
-      label = 'اليوم';
-    } else if (diff == 1) {
-      label = 'أمس';
-    } else {
-      label = '${local.day}/${local.month}/${local.year}';
-    }
+    // التسمية والحساب من AppTime: نفس القواعد في كل شاشة.
+    final label = AppTime.daySeparator(at);
     return Container(
       margin: const EdgeInsets.only(top: 14, bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -3353,7 +3337,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 const SizedBox(width: 4),
               ],
               Text(
-                _clock(message.createdAt),
+                AppTime.clock(message.createdAt),
                 style: TextStyle(
                   fontSize: ChatTypography.timeSize,
                   fontWeight: FontWeight.w500,
@@ -3382,19 +3366,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final expanded = _expandedMessages.contains(message.id);
     // النص والوقت في Wrap واحد: الرسالة القصيرة بياخد وقتها جنبها على نفس
     // السطر، والطويلة بينزل وقتها سطر لوحده في ناحية النهاية (الشمال).
-    final body = Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: 6,
-      children: <Widget>[
-        Text(
-          text,
-          style: style,
-          maxLines: long && !expanded ? 10 : null,
-          overflow: long && !expanded ? TextOverflow.ellipsis : null,
-        ),
-        _meta(message, mine: mine),
-      ],
+    // الوقت بقى مثبّت في آخر الفقاعة، فالنص مش محتاج Wrap معاه.
+    final body = Text(
+      text,
+      style: style,
+      maxLines: long && !expanded ? 10 : null,
+      overflow: long && !expanded ? TextOverflow.ellipsis : null,
     );
     if (!long) return body;
     return Column(
@@ -3437,7 +3414,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final showName = widget.chat.isGroup && !mine;
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     final highlighted = _highlightedMessageId == message.id;
-    final tail = firstInGroup ? 4.0 : 6.0;
     final isMedia = message.isImage ||
         message.isFile ||
         message.isVoice ||
@@ -3481,17 +3457,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             end: 12,
             top: gapBefore,
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 7, 12, 4),
           constraints: BoxConstraints(
             maxWidth: MediaQuery.of(context).size.width * 0.78,
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
+            // ركن بداية الدور (اللي فوق عند المرسل) مربّع، والباقي 12.
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(mine ? 16 : tail),
-              topEnd: Radius.circular(mine ? tail : 16),
-              bottomStart: const Radius.circular(16),
-              bottomEnd: const Radius.circular(16),
+              topStart: Radius.circular(mine ? 12 : 0),
+              topEnd: Radius.circular(mine ? 0 : 12),
+              bottomStart: const Radius.circular(12),
+              bottomEnd: const Radius.circular(12),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
             boxShadow: highlighted
@@ -3500,7 +3477,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ]
                 : c.bubbleShadow,
           ),
-          child: Column(
+          child: Stack(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: 15),
+                child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -3530,14 +3511,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 // مفيش معاينة).
                 MessageLinkPreview(text: message.content),
               ],
-              if (isMedia)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: _meta(message, mine: mine),
-                  ),
-                ),
               if (hasReactions)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -3578,6 +3551,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     }).toList(),
                   ),
                 ),
+            ],
+                ),
+              ),
+              // الوقت والعلامات مثبّتين في آخر الفقاعة (4 من تحت، 8 من
+              // ناحية النهاية) — مش بيتحركوا مع طول النص.
+              PositionedDirectional(
+                bottom: 0,
+                end: 0,
+                child: _meta(message, mine: mine),
+              ),
             ],
           ),
         ),
@@ -3746,12 +3729,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  String _durationLabel(int seconds) {
-    final m = seconds ~/ 60;
-    final sec = seconds % 60;
-    return '$m:${sec.toString().padLeft(2, '0')}';
-  }
-
   Widget _voiceBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -3812,8 +3789,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             const SizedBox(width: Tokens.s6),
             Text(
               playing
-                  ? _durationLabel(VoiceService.instance.position.inSeconds)
-                  : _durationLabel(message.voiceSeconds),
+                  ? AppTime.mediaDuration(VoiceService.instance.position.inSeconds)
+                  : AppTime.mediaDuration(message.voiceSeconds),
               style: Tokens.caption.copyWith(color: Tokens.textUnreadPreview),
             ),
             if (playing) ...<Widget>[
@@ -3883,7 +3860,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(width: Tokens.s8),
                     Text(
-                      'بنسجل ${_durationLabel(_recSeconds)}',
+                      'بنسجل ${AppTime.mediaDuration(_recSeconds)}',
                       style: Tokens.label.copyWith(color: Tokens.textPrimary),
                     ),
                     const Spacer(),
@@ -4172,7 +4149,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     return Container(
       color: c.inputBarBg,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      // 8 من تحت + مساحة الأمان (SafeArea تحت بياخد viewPadding.bottom).
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       child: SafeArea(
         top: false,
         child: Row(
@@ -4180,7 +4158,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           children: <Widget>[
             Expanded(
               child: Container(
-                constraints: const BoxConstraints(minHeight: 46),
+                constraints: const BoxConstraints(minHeight: 48),
                 decoration: BoxDecoration(
                   color: c.inputFieldBg,
                   borderRadius: BorderRadius.circular(24),
@@ -4232,6 +4210,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                     _composerIcon(
                       c,
+                      Icons.camera_alt_outlined,
+                      'كاميرا',
+                      _sendingMedia
+                          ? null
+                          : () => unawaited(_pickAndSend(image: true, camera: true)),
+                    ),
+                    _composerIcon(
+                      c,
                       Icons.attach_file_rounded,
                       'مرفقات',
                       _sendingMedia ? null : _showAttachSheet,
@@ -4246,6 +4232,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  /// مكالمات الفيديو لسه مش في النسخة دي: الأيقونة موجودة زي الموك-أب،
+  /// والدوس بيقول الحقيقة بدل ما يعد بمالوش أصل.
+  void _videoCallSoon() {
+    _toast('مكالمات الفيديو لسه مش جاهزة');
   }
 
   /// مكالمة صوتية مع الطرف التاني في المحادثة.
@@ -4270,7 +4262,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       tooltip: tooltip,
       onPressed: onTap,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       icon: Icon(icon, size: 22, color: c.topBarIcon),
     );
   }
@@ -4294,14 +4286,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ? widget.chat.photoUrl
             : widget.chat.avatarUrlOf(_otherUid ?? ''));
     return SizedBox(
-      width: 40,
-      height: 40,
+      width: 36,
+      height: 36,
       child: Stack(
         clipBehavior: Clip.none,
         children: <Widget>[
           ChatPhotoAvatar(
             path: path,
-            radius: 20,
+            radius: 18,
             name: widget.chat.isGroup
                 ? widget.chat.titleFor(widget.me.id)
                 : widget.chat.nameOf(_otherUid ?? ''),
@@ -4320,7 +4312,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: c.online,
-                  border: Border.all(color: c.topBarBg, width: 2),
+                  border: Border.all(
+                    color: const Color(0xFF121B22),
+                    width: 2,
+                  ),
                 ),
               ),
             ),
@@ -4433,11 +4428,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
-      // مكالمة صوتية — للمحادثات الفردية بس
-      if (!widget.chat.isGroup)
+      // مكالمة صوتية وفيديو — للمحادثات الفردية بس، والأزرار 48×48 من
+      // غير فراغات بينها.
+      if (!widget.chat.isGroup) ...<Widget>[
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
+        _headerAction(c, Icons.videocam_outlined, 'مكالمة فيديو', _videoCallSoon),
+      ],
       _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
-      const SizedBox(width: 16),
       _moreButton(c),
     ];
   }

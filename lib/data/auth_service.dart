@@ -192,6 +192,13 @@ class AuthService {
     }
     if (error is PostgrestException) {
       if (error.code == '23505') return 'الاسم ده محجوز، جرّب غيره.';
+      // 403 من الباك اند: إيميل مش متأكد، أو مفيش صلاحية كتابة في الشات.
+      if (error.message.contains('is_verified')) {
+        return 'لازم تأكد إيميلك الأول قبل ما تبعت رسايل.';
+      }
+      if (error.message.contains('chat_can_write')) {
+        return 'مش مسموح تبعت في المحادثة دي (انت قارئ أو المحادثة مقفولة).';
+      }
       if (error.code == '42501') return 'مش مسموح لك تعمل العملية دي.';
       if (error.message.contains('already deleted')) {
         return 'الرسالة دي اتحذفت، مفيش حاجة تتعدل.';

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
@@ -787,20 +788,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
-  String _timeLabel(DateTime? at) {
-    if (at == null) return '';
-    final local = at.toLocal();
-    final now = DateTime.now();
-    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
-    if (isToday) {
-      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    }
-    final yesterday = now.subtract(const Duration(days: 1));
-    final isYesterday =
-        local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
-    if (isYesterday) return 'أمس';
-    return '${local.day}/${local.month}';
-  }
+  /// ختم وقت آخر رسالة. القواعد كلها في AppTime عشان 12/24 ساعة ولغة
+  /// الجهاز يبقوا واحد في التطبيق كله.
+  String _timeLabel(DateTime? at) => AppTime.listStamp(at);
 
   /// قسم نتايج البحث في نص الرسايل.
   List<Widget> _buildHitSection() {
@@ -925,24 +915,25 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ? 'مسودة: $draft'
         : preview.isEmpty
             ? (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام')
-            : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
+            : '${!mine && chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : ''}$preview';
 
     final unread = chat.unreadCount;
     final isMuted = _flags[chat.id]?.muted ?? false;
 
     return ListTile(
       onTap: () => _open(chat),
-      // صف ثابت 76dp: 52dp أفاتار + حشوة رأسية 12.
+      // صف 72dp: أفاتار 48 + حشوة رأسية 10.
+      minTileHeight: 72,
       minVerticalPadding: 0,
-      contentPadding: EdgeInsetsDirectional.symmetric(
-        horizontal: t.spacing.lg,
-        vertical: t.spacing.md,
+      contentPadding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 16,
+        vertical: 10,
       ),
       // نفس الأفاتار في كل مكان: صورة لو موجودة، وإلا أول حرفين بلون
       // ثابت من الاسم (الجروبات اللي بلا صورة بتاخد لون اسمها برضه).
       leading: title == deletedAccountLabel
           ? CircleAvatar(
-              radius: 26,
+              radius: 24,
               backgroundColor: t.surfaceSubtle,
               child: Icon(
                 Icons.person_off_outlined,
@@ -961,11 +952,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                                 orElse: () => chat.members.first,
                               )
                               .userId),
-              radius: 26,
+              radius: 24,
               name: title,
               fallback: Icon(
-                chat.isGroup ? Icons.groups : Icons.person,
-                size: 24,
+                chat.isGroup ? Icons.groups_rounded : Icons.person,
+                size: chat.isGroup ? 26 : 24,
               ),
             ),
       title: Row(
@@ -989,26 +980,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 color: t.textMuted,
               ),
             ),
-          if (unread > 0)
-            Container(
-              margin: EdgeInsetsDirectional.only(start: t.spacing.sm),
-              padding: EdgeInsets.symmetric(horizontal: t.spacing.sm),
-              constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: t.unreadBadge,
-                borderRadius: BorderRadius.circular(t.radii.pill),
-              ),
-              child: Text(
-                unread > 99 ? '99+' : '$unread',
-                textAlign: TextAlign.center,
-                style: texts.labelSmall?.copyWith(
-                  color: t.onUnreadBadge,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
           SizedBox(width: t.spacing.sm),
           Text(
             _timeLabel(chat.lastMessageAt),
@@ -1020,13 +991,51 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ],
       ),
-      subtitle: Text(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: texts.bodyMedium?.copyWith(
-          color: unread > 0 ? t.textPrimary : t.textSecondary,
-        ),
+      // السطر السفلي: علامتي قراءة (لو آخر رسالة مني) + المعاينة + شارة
+      // غير المقروء 20×20 في آخره.
+      subtitle: Row(
+        children: [
+          if (mine && draft.isEmpty && preview.isNotEmpty) ...<Widget>[
+            const Icon(
+              Icons.done_all_rounded,
+              size: 14,
+              color: Color(0xFF53BDEB),
+            ),
+            SizedBox(width: t.spacing.xs),
+          ],
+          Expanded(
+            child: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: texts.bodyMedium?.copyWith(
+                color: unread > 0 ? t.textPrimary : t.textSecondary,
+              ),
+            ),
+          ),
+          if (unread > 0) ...<Widget>[
+            SizedBox(width: t.spacing.sm),
+            Container(
+              width: 20,
+              height: 20,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: t.unreadBadge,
+                borderRadius: BorderRadius.circular(t.radii.pill),
+              ),
+              child: Text(
+                unread > 99 ? '99+' : AppTime.digits('$unread'),
+                textAlign: TextAlign.center,
+                style: texts.labelSmall?.copyWith(
+                  fontSize: 11,
+                  color: t.onUnreadBadge,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1038,6 +1047,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final chats = _chats;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 56,
+        titleSpacing: 16,
+        // حد شعري أسفل الشريط: نهاري #D9DEE2 / غامق #232D36.
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(0.5),
+          child: Container(
+            height: 0.5,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFF232D36)
+                : const Color(0xFFD9DEE2),
+          ),
+        ),
         title: _searching
             ? TextField(
                 controller: _searchQuery,
@@ -1058,7 +1079,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   contentPadding: EdgeInsets.zero,
                 ),
               )
-            : const Text('رسايل'),
+            : Text(
+                'رسايل',
+                style: texts.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
         actions: [
           IconButton(
             tooltip: _searching ? 'اقفل البحث' : 'دوّر',
@@ -1096,9 +1123,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       floatingActionButton: FloatingActionButton(
         onPressed: _busy ? null : _showNewChatSheet,
         tooltip: 'محادثة جديدة',
+        // من غير حد أسود: مربع 16dp بحواف مدوّرة، 56×56، نهاري #008069
+        // بأيقونة بيضا، وغامق #00A884 بأيقونة #0B141A.
+        elevation: 3,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF00A884)
+            : const Color(0xFF008069),
+        foregroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF0B141A)
+            : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide.none,
+        ),
         child: const Icon(Icons.chat_bubble_outline),
       ),
-      body: _buildBody(chats),
+      body: SafeArea(top: true, child: _buildBody(chats)),
     );
   }
 
@@ -1207,7 +1247,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 _buildTile(visible[index]),
                 // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).
                 if (index != visible.length - 1)
-                  const Divider(indent: 80, endIndent: 16),
+                  const Divider(indent: 76, endIndent: 16, thickness: 0.5),
               ],
             );
           }

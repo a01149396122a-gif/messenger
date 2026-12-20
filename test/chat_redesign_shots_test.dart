@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/time_format_service.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_photo_avatar.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
@@ -155,7 +156,10 @@ void main() {
     required bool dark,
     required AppChatColors palette,
     String? avatar,
+    bool twentyFour = false,
   }) async {
+    TimeFormatService.instance.format.value =
+        twentyFour ? ClockFormat.h24 : ClockFormat.h12;
     final bytes = avatar == null ? null : File(avatar).readAsBytesSync();
     ChatPhotoAvatar.debugImages = bytes == null
         ? null
@@ -197,5 +201,16 @@ void main() {
       (tester) async {
     await shoot(tester, 'dark_no_photo',
         dark: true, palette: AppChatColors.dark);
+  });
+
+  // نفس الشاشة بنظام 24 ساعة — للمقارنة مع 12 ساعة.
+  testWidgets('لقطة نهاري 24 ساعة', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'light_24',
+        dark: false, palette: AppChatColors.light, avatar: sara, twentyFour: true);
+  });
+
+  testWidgets('لقطة ليلي 24 ساعة', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'dark_24',
+        dark: true, palette: AppChatColors.dark, avatar: sara, twentyFour: true);
   });
 }

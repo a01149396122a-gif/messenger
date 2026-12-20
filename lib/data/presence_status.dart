@@ -1,9 +1,14 @@
-/// حالة الطرف التاني: "متصل الآن" ولا "آخر ظهور ...".
+import '../utils/wa_time_format.dart';
+import 'app_time.dart';
+
+/// حالة الطرف التاني: «متصل الآن» ولا «آخر ظهور <وقت حقيقي>».
 ///
 /// مفيش websocket presence هنا: PresenceService بتنادي touch_last_seen كل
 /// 20 ثانية طول ما التطبيق مفتوح، فآخر ظهور أحدث من [presenceOnlineWindow]
-/// معناه إن التطبيق مفتوح دلوقتي. أرخص وأبسط من قناة حضور، ومش بيزوّد
-/// رسايل على الريل تايم.
+/// معناه إن التطبيق مفتوح دلوقتي.
+///
+/// **مفيش وقت نسبي خالص** (قرار صاحب المشروع): آخر ظهور بيتكتب بالساعة زي
+/// «آخر ظهور اليوم الساعة 9:42 م»، مش «قبل 5 دقايق».
 class PresenceStatus {
   const PresenceStatus({required this.online, required this.label});
 
@@ -22,51 +27,20 @@ class PresenceStatus {
 /// يبان متصل وهو قافل التطبيق من زمان.
 const Duration presenceOnlineWindow = Duration(seconds: 60);
 
-/// بيحوّل آخر ظهور لنص عربي جاهز للعرض.
+/// بيحوّل آخر ظهور لنص جاهز للعرض — وقت حقيقي من [WaTimeFormat].
 PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {
   if (lastSeen == null) return PresenceStatus.unknown;
   final current = now ?? DateTime.now();
   final diff = current.difference(lastSeen);
-  // ساعة الجهاز ممكن تكون ورا السيرفر بلحظات — بنعتبرها "متصل".
+  // ساعة الجهاز ممكن تكون ورا السيرفر بلحظات — بنعتبرها «متصل».
   if (diff < presenceOnlineWindow) {
     return const PresenceStatus(online: true, label: 'متصل الآن');
   }
-  final minutes = diff.inMinutes;
-  if (minutes < 60) {
-    return PresenceStatus(online: false, label: 'آخر ظهور ${_minutes(minutes)}');
-  }
-  final hours = diff.inHours;
-  if (hours < 24) {
-    return PresenceStatus(online: false, label: 'آخر ظهور ${_hours(hours)}');
-  }
-  final days = diff.inDays;
-  if (days > 30) {
-    final at = lastSeen.toLocal();
-    return PresenceStatus(
-      online: false,
-      label: 'آخر ظهور ${at.day}/${at.month}/${at.year}',
-    );
-  }
-  return PresenceStatus(online: false, label: 'آخر ظهور ${_days(days)}');
-}
-
-String _minutes(int n) {
-  if (n <= 1) return 'قبل دقيقة';
-  if (n == 2) return 'قبل دقيقتين';
-  if (n <= 10) return 'قبل $n دقايق';
-  return 'قبل $n دقيقة';
-}
-
-String _hours(int n) {
-  if (n <= 1) return 'قبل ساعة';
-  if (n == 2) return 'قبل ساعتين';
-  if (n <= 10) return 'قبل $n ساعات';
-  return 'قبل $n ساعة';
-}
-
-String _days(int n) {
-  if (n <= 1) return 'امبارح';
-  if (n == 2) return 'قبل يومين';
-  if (n <= 10) return 'قبل $n أيام';
-  return 'قبل $n يوم';
+  final label = WaTimeFormat.formatPresence(
+    state: WaPresenceState.offline,
+    lastSeen: lastSeen,
+    now: current,
+    config: AppTime.config,
+  );
+  return PresenceStatus(online: false, label: label ?? '');
 }

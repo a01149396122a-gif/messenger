@@ -181,9 +181,9 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      // الشريط: عرض 3.5 ولونه من الباليت.
+      // الشريط: عرض 3 ولونه من الباليت.
       final bar = find.byWidgetPredicate(
-        (w) => w is SizedBox && w.width == 3.5,
+        (w) => w is SizedBox && w.width == 3,
       );
       expect(bar, findsOneWidget);
       final barColor = tester.widget<ColoredBox>(
@@ -204,18 +204,18 @@ void main() {
       expect(sender.style?.fontSize, ChatTypography.quoteSenderSize);
       expect(sender.style?.fontWeight, FontWeight.w600);
 
-      // النص المقتبس سطر واحد بس مع «…».
+      // النص المقتبس سطرين بحد أقصى مع «…».
       final quoted = tester
           .widgetList<Text>(find.byType(Text))
           .where(
             (t) =>
                 t.style?.fontSize == ChatTypography.quoteBodySize &&
-                t.maxLines == 1 &&
+                t.maxLines == 2 &&
                 t.overflow == TextOverflow.ellipsis,
           )
           .toList();
       expect(quoted, isNotEmpty);
-      expect(quoted.first.maxLines, 1);
+      expect(quoted.first.maxLines, 2);
       expect(quoted.first.overflow, TextOverflow.ellipsis);
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
@@ -258,8 +258,9 @@ void main() {
       expect(decoration.color, AppChatColors.light.outgoingBubble);
       expect(decoration.border, isNull);
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
-      expect(radius.topEnd, const Radius.circular(4));
-      expect(radius.topStart, const Radius.circular(16));
+      // ركن بداية الدور مربّع، والباقي 12.
+      expect(radius.topEnd, const Radius.circular(0));
+      expect(radius.topStart, const Radius.circular(12));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 
@@ -278,7 +279,7 @@ void main() {
       final time = tester.widget<Text>(
         find.byWidgetPredicate(
           (w) =>
-              w is Text && RegExp(r'^\d{1,2}:\d{2}$').hasMatch(w.data ?? ''),
+              w is Text && RegExp(r'\d{1,2}:\d{2}').hasMatch(w.data ?? ''),
         ),
       );
       expect(time.style?.fontSize, ChatTypography.timeSize);

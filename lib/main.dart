@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'data/theme_mode_service.dart';
+import 'data/time_format_service.dart';
 import 'data/crash_reporting.dart';
 import 'features/calls/call_kit_service.dart';
 import 'data/notification_service.dart';
@@ -78,6 +79,9 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
+  // إعداد 12/24 ساعة قبل أول إطار: من غيره أول رسالة تظهر بنظام غلط
+  // لحظة، وبعدها تتغيّر — أوحش من إنها تستنى.
+  await TimeFormatService.instance.load();
   runApp(const MessengerApp());
 }
 

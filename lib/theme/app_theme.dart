@@ -212,16 +212,16 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final AppShadows shadows;
 
   static const AppTokens light = AppTokens(
-    bg: Color(0xFFF4F5F3),
+    bg: Color(0xFFF0F2F5),
     surface: Color(0xFFFFFFFF),
     surfaceElevated: Color(0xFFFCFDFC),
     surfaceSubtle: Color(0xFFEDF0EC),
-    border: Color(0xFFE2E6E1),
+    border: Color(0xFFDDE2E6),
     borderStrong: Color(0xFFC5CCC4),
     textPrimary: Color(0xFF111618),
-    textSecondary: Color(0xFF566166),
+    textSecondary: Color(0xFF54656F),
     textMuted: Color(0xFF666F73),
-    primaryPressed: Color(0xFF0B5E3F),
+    primaryPressed: Color(0xFF017561),
     chatBackground: Color(0xFFEAE6DF),
     chatDateChipBg: Color(0xFFDDE2DE),
     bubbleOutgoing: Color(0xFFD4F3DF),
@@ -230,7 +230,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     bubbleIncomingMeta: Color(0xFF566166),
     tickRead: Color(0xFF1B85D6),
     tickDefault: Color(0xFF4F6A5B),
-    unreadBadge: Color(0xFF0F7A52),
+    unreadBadge: Color(0xFF008069),
     onUnreadBadge: Color(0xFFFFFFFF),
     online: Color(0xFF16A34A),
     warning: Color(0xFFB45309),
@@ -243,18 +243,18 @@ class AppTokens extends ThemeExtension<AppTokens> {
   );
 
   static const AppTokens dark = AppTokens(
-    bg: Color(0xFF0B1012),
-    surface: Color(0xFF12191C),
+    bg: Color(0xFF0B141A),
+    surface: Color(0xFF121B22),
     surfaceElevated: Color(0xFF303C43),
     surfaceSubtle: Color(0xFF222D33),
-    border: Color(0xFF3A4A53),
+    border: Color(0xFF232D36),
     borderStrong: Color(0xFF384952),
     textPrimary: Color(0xFFE9EEF0),
-    textSecondary: Color(0xFF9AA6AC),
+    textSecondary: Color(0xFF8696A0),
     textMuted: Color(0xFF88939A),
     primaryPressed: Color(0xFF1E9B67),
-    chatBackground: Color(0xFF0D1418),
-    chatDateChipBg: Color(0xFF182227),
+    chatBackground: Color(0xFF0B141A),
+    chatDateChipBg: Color(0xFF182229),
     bubbleOutgoing: Color(0xFF164634),
     bubbleOutgoingMeta: Color(0xFF8FC2AE),
     bubbleIncoming: Color(0xFF1D272C),
@@ -394,7 +394,7 @@ abstract final class AppTheme {
 
   static const ColorScheme lightColorScheme = ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF0F7A52),
+    primary: Color(0xFF008069),
     onPrimary: Color(0xFFFFFFFF),
     primaryContainer: Color(0xFFD9F0E6),
     onPrimaryContainer: Color(0xFF073B27),
@@ -429,8 +429,8 @@ abstract final class AppTheme {
 
   static const ColorScheme darkColorScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFF25B87B),
-    onPrimary: Color(0xFF062116),
+    primary: Color(0xFF00A884),
+    onPrimary: Color(0xFF0B141A),
     primaryContainer: Color(0xFF123326),
     onPrimaryContainer: Color(0xFFA7E8CC),
     secondary: Color(0xFF8FC2AE),
@@ -445,7 +445,7 @@ abstract final class AppTheme {
     onError: Color(0xFF2C0707),
     errorContainer: Color(0xFF3D1A1A),
     onErrorContainer: Color(0xFFFFD6D6),
-    surface: Color(0xFF12191C),
+    surface: Color(0xFF121B22),
     onSurface: Color(0xFFE9EEF0),
     onSurfaceVariant: Color(0xFF9AA6AC),
     outline: Color(0xFF384952),
@@ -605,8 +605,8 @@ abstract final class AppTheme {
       ),
       dividerTheme: DividerThemeData(
         color: tokens.border,
-        thickness: 0.75,
-        space: 0.75,
+        thickness: 0.5,
+        space: 0.5,
       ),
       cardTheme: CardThemeData(
         color: tokens.surface,

@@ -161,7 +161,7 @@ class _DoodlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = base);
-    final dot = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    final dot = Paint()..color = Colors.white.withValues(alpha: 0.06);
     const step = 34.0;
     for (double y = step / 2; y < size.height; y += step) {
       for (double x = step / 2; x < size.width; x += step) {

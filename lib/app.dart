@@ -12,7 +12,9 @@ import 'data/notification_service.dart';
 import 'data/push_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
+import 'data/realtime_auth.dart';
 import 'data/theme_mode_service.dart';
+import 'data/time_format_service.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
@@ -28,16 +30,21 @@ class MessengerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // الوضع الافتراضي داكن، والفاتح/حسب النظام اختياري من الإعدادات.
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: ThemeModeService.instance.mode,
-      builder: (context, mode, _) => MaterialApp(
+    // بنسمع على الوضع وعلى إعداد 12/24 ساعة: إعادة البناء دي هي اللي بتخلي
+    // كل وقت معروض في التطبيق يتحدّث فورًا (AppTime بيقرا الإعداد ده).
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        ThemeModeService.instance.mode,
+        TimeFormatService.instance.format,
+      ]),
+      builder: (context, _) => MaterialApp(
       title: 'رسايل',
       debugShowCheckedModeBanner: false,
       // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
       navigatorKey: callNavigatorKey,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: mode,
+      themeMode: ThemeModeService.instance.mode.value,
       // RTL من أول يوم
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
@@ -75,8 +82,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _user = _auth.currentUser;
     _loadProfile();
+    // التوكن بيتحدّث مع كل تغيير جلسة (دخول/تحديث) عشان القنوات الخاصة
+    // تفضل شايلة توكن صالح.
+    unawaited(RealtimeAuth.sync());
     _sub = _auth.authStateChanges.listen((state) {
       if (!mounted) return;
+      unawaited(RealtimeAuth.sync());
       setState(() {
         _user = state.session?.user;
         _profileFuture = null;

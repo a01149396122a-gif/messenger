@@ -58,6 +58,8 @@ ChatSummary _chat({
   String preview = 'تمام، نتقابل بكره',
   int unread = 0,
   bool group = false,
+  DateTime? lastAt,
+  String lastSender = 'friend',
 }) =>
     ChatSummary(
       id: id,
@@ -80,10 +82,18 @@ ChatSummary _chat({
           // الصورة بقت من بروفايل العضو (profiles_public.avatar_url).
           avatarUrl: group ? null : photo,
         ),
+        // عضو تالت في الشلة: المعاينة بتطلع «اسم العضو: ...».
+        if (group)
+          const ChatMemberInfo(
+            userId: 'mona',
+            role: ChatRole.member,
+            username: 'mona',
+            displayName: 'منى',
+          ),
       ],
       lastMessageText: preview,
-      lastMessageAt: DateTime(2026, 12, 20, 21, 44),
-      lastSenderId: 'friend',
+      lastMessageAt: lastAt ?? DateTime(2026, 12, 20, 21, 44),
+      lastSenderId: lastSender,
       unreadCount: unread,
       photoUrl: photo,
     );
@@ -119,7 +129,8 @@ void main() {
           friendName: 'سارة',
           photo: _sara,
           preview: 'تمام، نتقابل بكره',
-          unread: 2,
+          // وقت سارة 10:32 النهاردة، ومفيش شارة غير مقروء.
+          lastAt: DateTime(2026, 12, 20, 10, 32),
         ),
         _chat(
           id: 'c2',
@@ -128,6 +139,7 @@ void main() {
           photo: _group,
           preview: 'أنا جاي',
           group: true,
+          lastSender: 'mona',
         ),
         _chat(
           id: 'c3',
@@ -135,6 +147,8 @@ void main() {
           friendName: 'عبدالله',
           photo: _abdullah,
           preview: 'ابعتلي الملف لما تخلص',
+          // آخر رسالة مني: علامتي قراءة قبل المعاينة.
+          lastSender: 'me',
         ),
         // من غير صورة: أول حرفين بلون الاسم.
         _chat(id: 'c4', title: 'منى', friendName: 'منى', preview: 'أهلاً'),

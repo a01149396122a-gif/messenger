@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/app_time.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
@@ -146,9 +147,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                       itemCount: _results.length,
                       itemBuilder: (_, index) {
                         final m = _results[index];
-                        final local = m.createdAt.toLocal();
-                        final clock =
-                            '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                        final when = AppTime.stamp(m.createdAt);
                         return ListTile(
                           title: Text(
                             m.content,
@@ -157,7 +156,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                             style: texts.bodyLarge,
                           ),
                           subtitle: Text(
-                            '${local.day}/${local.month} · $clock',
+                            when,
                             style: texts.labelSmall?.copyWith(
                               color: t.textSecondary,
                               fontFeatures: const [FontFeature.tabularFigures()],

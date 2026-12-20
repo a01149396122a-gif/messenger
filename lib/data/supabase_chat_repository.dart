@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
 import 'chat_repository.dart';
+import 'realtime_auth.dart';
 import 'models/app_user.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
@@ -563,7 +564,9 @@ class SupabaseChatRepository implements ChatRepository {
     /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
     /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
     Future<void> openChannel() async {
-        // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
+        // القناة خاصة (private) عشان RLS على realtime.messages تتطبّق
+        // فعلًا، والتوكن لازم يكون على السوكت قبل الاشتراك.
+        await RealtimeAuth.sync();
         final realtime = _db.channel(
           'chat:$chatId',
           opts: const RealtimeChannelConfig(private: true),
@@ -1088,7 +1091,13 @@ class SupabaseChatRepository implements ChatRepository {
     late final StreamController<String> controller;
     controller = StreamController<String>.broadcast(
       onListen: () {
-        channel = _db.channel('reactions:$chatId')
+        // postgres_changes على جدول عليه RLS: قناة خاصة + توكن، وإلا
+        // الاشتراك بيفضل صامت.
+        unawaited(RealtimeAuth.sync());
+        channel = _db.channel(
+          'reactions:$chatId',
+          opts: const RealtimeChannelConfig(private: true),
+        )
           ..onPostgresChanges(
             event: PostgresChangeEvent.all,
             schema: 'public',
