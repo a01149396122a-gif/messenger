@@ -28,6 +28,22 @@ Future<void> _loadFonts() async {
   }
   await loader.load();
 
+  // خط بديل للأرقام: خط التطبيق اللي في الريبو مش فيه أرقام لاتينية، وعلى
+  // الجهاز النظام بيحط خط احتياطي. هنا بنعمل نفس الحاجة عشان اللقطات تبان
+  // زي الجهاز بالظبط.
+  for (final candidate in <String>[
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+  ]) {
+    final file = File(candidate);
+    if (!file.existsSync()) continue;
+    final bytes = file.readAsBytesSync();
+    final fallback = FontLoader('CallFallback')
+      ..addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+    await fallback.load();
+    break;
+  }
+
   // أيقونات Material مش موجودة في بيئة الاختبار افتراضيًا.
   final root = Platform.environment['FLUTTER_ROOT'];
   if (root == null || root.isEmpty) return;
@@ -40,9 +56,15 @@ Future<void> _loadFonts() async {
 }
 
 Widget _host(CallUiState state) {
+  final base = AppTheme.dark();
   return MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: AppTheme.dark(),
+    // نفس الثيم، ومعاه خط احتياطي للأرقام زي ما النظام بيعمل على الجهاز.
+    theme: base.copyWith(
+      textTheme: base.textTheme.apply(
+        fontFamilyFallback: const <String>['CallFallback'],
+      ),
+    ),
     builder: (context, child) => Directionality(
       textDirection: TextDirection.rtl,
       child: child ?? const SizedBox.shrink(),
@@ -159,6 +181,22 @@ void main() {
 
     expect(find.text('مرفوضة'), findsOneWidget);
     await _shoot(tester, key, 'ended');
+  });
+
+  testWidgets('فشل الاتصال: رسالة وزرار رسالة صوتية', (tester) async {
+    final key = GlobalKey();
+    const state = CallUiState(
+      phase: CallPhase.ended,
+      peerName: 'سارة',
+      note: 'مفيش اتصال مباشر — جرّب شبكة تانية',
+      canFallback: true,
+    );
+    await pumpState(tester, state);
+    await tester.pumpWidget(RepaintBoundary(key: key, child: _host(state)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('ابعت رسالة صوتية بدلًا من كده'), findsOneWidget);
+    await _shoot(tester, key, 'failed');
   });
 
   test('مدة المكالمة بتتنسق صح', () {

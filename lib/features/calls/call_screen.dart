@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/permission_service.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
@@ -12,6 +11,9 @@ import 'call_service.dart';
 ///
 /// [CallScreen] بتربط الشاشة بالخدمة، و[CallView] هي الواجهة نفسها (بتاخد
 /// الحالة والزرار كمعاملات) عشان تتختبر وتتصوّر من غير جهاز.
+///
+/// ملاحظة خط مهمة: مفيش أي `fontFamily` مكتوب هنا. الخط بييجي من ثيم
+/// التطبيق، فلو الثيم اتغيّر لخط النظام الشاشة بتتغير معاه من غير أي تعديل.
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key});
 
@@ -125,9 +127,62 @@ class CallView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final name = state.peerName.isNotEmpty ? state.peerName : 'مكالمة صوتية';
     final isActive = state.phase == CallPhase.active;
     final note = state.note.isNotEmpty ? state.note : _defaultNote(state.phase);
+
+    // شاشة الانتهاء/الفشل بتتوسّط بالكامل: مفيش أزرار تحت، فمفيش سبب
+    // نسيبه فوق والمحتوى كله في نص الشاشة.
+    if (state.phase == CallPhase.ended || state.phase == CallPhase.idle) {
+      return Scaffold(
+        backgroundColor: Tokens.canvas,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _Avatar(name: name),
+                  const SizedBox(height: 22),
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    note,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: Tokens.textSecondary,
+                    ),
+                  ),
+                  if (state.canFallback) ...<Widget>[
+                    const SizedBox(height: 22),
+                    OutlinedButton.icon(
+                      onPressed: onFallback ?? onHangUp,
+                      icon: const Icon(Icons.mic_none, size: 18),
+                      label: const Text('ابعت رسالة صوتية بدلًا من كده'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Tokens.accentCyan,
+                        side: const BorderSide(color: Tokens.accentCyanBorder),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: Tokens.canvas,
@@ -144,10 +199,8 @@ class CallView extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontFamily: AppTheme.fontFamily,
+                style: theme.textTheme.headlineSmall?.copyWith(
                   color: Colors.white,
-                  fontSize: 24,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -156,30 +209,21 @@ class CallView extends StatelessWidget {
             Text(
               isActive ? formatCallDuration(state.duration) : note,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                color: isActive ? Tokens.accentCyan : Tokens.textSecondary,
-                fontSize: isActive ? 18 : 16,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            if (state.phase == CallPhase.ended && state.canFallback)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton.icon(
-                  onPressed: onFallback ?? onHangUp,
-                  icon: const Icon(Icons.mic_none, size: 18),
-                  label: const Text('ابعت رسالة صوتية بدلًا من كده'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Tokens.accentCyan,
-                    side: const BorderSide(color: Tokens.accentCyanBorder),
-                    textStyle: const TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 14,
+              // أرقام بعرض ثابت (tabular figures) من الثيم نفسه، عشان
+              // المدة ما تتحركش كل ثانية.
+              style: isActive
+                  ? theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                      color: Tokens.accentCyan,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    )
+                  : theme.textTheme.bodyLarge?.copyWith(
+                      color: Tokens.textSecondary,
                     ),
-                  ),
-                ),
-              ),
+            ),
             const Spacer(flex: 3),
             _Buttons(
               state: state,
@@ -246,12 +290,10 @@ class _Avatar extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         letter,
-        style: const TextStyle(
-          fontFamily: AppTheme.fontFamily,
-          color: Colors.white,
-          fontSize: 42,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.displaySmall?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
       ),
     );
   }
@@ -343,7 +385,7 @@ class _Buttons extends StatelessWidget {
         );
       case CallPhase.ended:
       case CallPhase.idle:
-        return const SizedBox(height: 96);
+        return const SizedBox.shrink();
     }
   }
 }
@@ -388,11 +430,9 @@ class _CircleButton extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           label,
-          style: const TextStyle(
-            fontFamily: AppTheme.fontFamily,
-            color: Tokens.textSecondary,
-            fontSize: 13,
-          ),
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Tokens.textSecondary,
+              ),
         ),
       ],
     );
