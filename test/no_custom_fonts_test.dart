@@ -25,9 +25,12 @@ void main() {
             return !t.startsWith('//') && !t.startsWith('///');
           })
           .join('\n');
+      // قايمة الخطوط البديلة مسموحة في ملف الثيم بس: دي مش عائلة خط
+      // مخصصة، دي طلب للنظام/المتصفح يستخدم أول خط فيه حروف عربية.
+      final allowFallbackList = entity.path == 'lib/theme/app_theme.dart';
       for (final needle in <String>[
-        'fontFamily',
-        'fontFamilyFallback',
+        'fontFamily:',
+        if (!allowFallbackList) 'fontFamilyFallback',
         'GoogleFonts',
         'google_fonts',
       ]) {

@@ -24,7 +24,7 @@ class AppTheme {
     surface: Color(0xFFF5F7F6),
     chatCanvas: Color(0xFFEAE6DF),
     card: Color(0xFFFFFFFF),
-    border: Color(0xFFD0D7D4),
+    border: Color(0xFF849089),
     textPrimary: Color(0xFF111B21),
     textSecondary: Color(0xFF37444C),
     textDisabled: Color(0xFF57636B),
@@ -38,11 +38,11 @@ class AppTheme {
     onWarning: Color(0xFFFFFFFF),
     bubbleIncomingBg: Color(0xFFFFFFFF),
     bubbleIncomingText: Color(0xFF111B21),
-    bubbleIncomingMeta: Color(0xFF4A5860),
+    bubbleIncomingMeta: Color(0xFF33424A),
     bubbleIncomingLink: Color(0xFF006B58),
     bubbleOutgoingBg: Color(0xFFD9FDD3),
     bubbleOutgoingText: Color(0xFF111B21),
-    bubbleOutgoingMeta: Color(0xFF3A4E3F),
+    bubbleOutgoingMeta: Color(0xFF1F2B24),
     bubbleOutgoingLink: Color(0xFF004D40),
     tickSent: Color(0xFF4A5860),
     tickDelivered: Color(0xFF4A5860),
@@ -56,8 +56,8 @@ class AppTheme {
     unreadBadgeText: Color(0xFFFFFFFF),
     unreadBadgeMutedBg: Color(0xFF5A676F),
     unreadBadgeMutedText: Color(0xFFFFFFFF),
-    skeletonBase: Color(0xFFE1E6E4),
-    skeletonHighlight: Color(0xFFF0F3F2),
+    skeletonBase: Color(0xFFC8D1CB),
+    skeletonHighlight: Color(0xFFE4E9E6),
     shadowColor: Color(0xFF0B141A),
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x66000000),
@@ -108,8 +108,8 @@ class AppTheme {
     unreadBadgeText: Color(0xFF06201B),
     unreadBadgeMutedBg: Color(0xFF8696A0),
     unreadBadgeMutedText: Color(0xFF0B141A),
-    skeletonBase: Color(0xFF1E2A32),
-    skeletonHighlight: Color(0xFF2A3942),
+    skeletonBase: Color(0xFF26333B),
+    skeletonHighlight: Color(0xFF35454F),
     shadowColor: Color(0xFF000000),
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x8C000000),
@@ -128,7 +128,7 @@ class AppTheme {
     surface: Color(0xFFF4F7FB),
     chatCanvas: Color(0xFFE6EDF5),
     card: Color(0xFFFFFFFF),
-    border: Color(0xFFCBD5E1),
+    border: Color(0xFF7F8C9D),
     textPrimary: Color(0xFF0F172A),
     textSecondary: Color(0xFF334155),
     textDisabled: Color(0xFF556270),
@@ -160,8 +160,8 @@ class AppTheme {
     unreadBadgeText: Color(0xFFFFFFFF),
     unreadBadgeMutedBg: Color(0xFF475569),
     unreadBadgeMutedText: Color(0xFFFFFFFF),
-    skeletonBase: Color(0xFFDCE4EE),
-    skeletonHighlight: Color(0xFFEDF2F7),
+    skeletonBase: Color(0xFFC3CDDA),
+    skeletonHighlight: Color(0xFFE2E9F1),
     shadowColor: Color(0xFF0F172A),
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x66000000),
@@ -211,8 +211,8 @@ class AppTheme {
     unreadBadgeText: Color(0xFF081B33),
     unreadBadgeMutedBg: Color(0xFF8496AE),
     unreadBadgeMutedText: Color(0xFF0B1220),
-    skeletonBase: Color(0xFF1A2740),
-    skeletonHighlight: Color(0xFF26354F),
+    skeletonBase: Color(0xFF243250),
+    skeletonHighlight: Color(0xFF32425F),
     shadowColor: Color(0xFF000000),
     onMedia: Color(0xFFFFFFFF),
     mediaScrim: Color(0x8C000000),
@@ -255,6 +255,15 @@ class AppTheme {
 
     final colorScheme = _scheme(colors, brightness);
 
+    // خطوط بديلة: لو خط النظام ماعندوش الحروف العربية (زي بعض المتصفحات على
+    // الويب) بنطلب من المتصفح/النظام أول خط موجود فيه العربي.
+    const fallbackFamilies = <String>[
+      'Noto Sans Arabic',
+      'Noto Naskh Arabic',
+      'Segoe UI',
+      'Arial',
+      'sans-serif',
+    ];
     final textTheme = TextTheme(
       headlineSmall: typography.displayTitle.copyWith(color: colors.textPrimary),
       titleLarge: typography.pageTitle.copyWith(color: colors.textPrimary),
@@ -265,7 +274,7 @@ class AppTheme {
       bodySmall: typography.meta.copyWith(color: colors.textSecondary),
       labelLarge: typography.button.copyWith(color: colors.onPrimary),
       labelSmall: typography.badge.copyWith(color: colors.unreadBadgeText),
-    );
+    ).apply(fontFamilyFallback: fallbackFamilies);
 
     return ThemeData(
       useMaterial3: true,

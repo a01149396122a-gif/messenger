@@ -52,4 +52,51 @@ void main() {
       expect(_contrast(c.border, c.surface), greaterThanOrEqualTo(3.0));
     });
   });
+
+  _bubbleChecks();
+}
+void _bubbleChecks() {
+  test('الوقت والعلامات على الفقاعة الخضراء يعدّوا الحدود', () {
+    for (final preset in ThemePreset.values) {
+      for (final brightness in Brightness.values) {
+        final c = AppTheme.colorsFor(preset: preset, brightness: brightness);
+        final tag = '$preset/$brightness';
+        // نص صغير جوه الفقاعة: 4.5:1 على الأقل.
+        expect(
+          _contrast(c.bubbleOutgoingMeta, c.bubbleOutgoingBg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$tag وقت الصادر ${_contrast(c.bubbleOutgoingMeta, c.bubbleOutgoingBg).toStringAsFixed(2)}:1',
+        );
+        expect(
+          _contrast(c.bubbleIncomingMeta, c.bubbleIncomingBg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$tag وقت الوارد',
+        );
+        // علامات الحالة: مكوّن غير نصي، 3:1 على الأقل.
+        for (final tick in <String, Color>{
+          'sent': c.tickSent,
+          'delivered': c.tickDelivered,
+          'read': c.tickRead,
+        }.entries) {
+          expect(
+            _contrast(tick.value, c.bubbleOutgoingBg),
+            greaterThanOrEqualTo(3.0),
+            reason: '$tag علامة ${tick.key}',
+          );
+        }
+        // حدود الكروت والحقول: 3:1 على الخلفية والبطاقة.
+        expect(
+          _contrast(c.border, c.surface),
+          greaterThanOrEqualTo(3.0),
+          reason: '$tag حدود على الخلفية',
+        );
+        // السكيلتون: لازم يبان (1.3:1 على الأقل — عنصر زخرفي).
+        expect(
+          _contrast(c.skeletonBase, c.surface),
+          greaterThanOrEqualTo(1.3),
+          reason: '$tag سكيلتون',
+        );
+      }
+    }
+  });
 }

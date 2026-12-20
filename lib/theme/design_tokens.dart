@@ -450,7 +450,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
         height: 1.45,
       ),
       meta: TextStyle(
-        fontSize: 11.5,
+        fontSize: 12,
         fontWeight: FontWeight.w500,
         height: 1.30,
       ),
