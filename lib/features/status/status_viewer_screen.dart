@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
@@ -206,6 +207,9 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _replyFocus.unfocus();
     _reply.clear();
     FocusScope.of(context).unfocus();
+    // على الويب عنصر الإدخال المخفي بيفضل في الـDOM بقيمة الرد وبيتقرا
+    // كـtextbox بعد قفل العارض، فلازم نقفل الإدخال مع المحرك صراحةً.
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     Navigator.of(context).maybePop();
   }
 

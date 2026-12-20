@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../data/status_media.dart';
@@ -51,6 +52,18 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     if (_publishing) return false;
     if (_isImage) return true;
     return _text.text.trim().isNotEmpty;
+  }
+
+  /// إغلاق الإدخال قبل الخروج من الشاشة.
+  ///
+  /// على الويب محرك فلاتر بيسيب عنصر input مخفي في الـDOM بيحمل آخر قيمة،
+  /// وبيفضل يتقرا كـtextbox في شجرة الوصول حتى بعد ما الشاشة تقفل. الـunfocus
+  /// لوحده مش كفاية — لازم نصّرح للمحرك إن الإدخال خلص.
+  void _releaseTextInput() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _text.clear();
+    _caption.clear();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   }
 
   /// اختيار صورة أو فيديو.
@@ -129,7 +142,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       if (!mounted) return;
       // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
-      FocusManager.instance.primaryFocus?.unfocus();
+      _releaseTextInput();
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
@@ -167,7 +180,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           children: <Widget>[
             _Header(
               onClose: () {
-                FocusManager.instance.primaryFocus?.unfocus();
+                _releaseTextInput();
                 Navigator.of(context).maybePop();
               },
               onPreview: () => setState(() => _previewing = !_previewing),
