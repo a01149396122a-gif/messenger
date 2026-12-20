@@ -22,3 +22,23 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// الإضافات (زي file_picker) بتترجم بـ compileSdk قديم من عندها، وبعض
+// إضافات Flutter بتحتاج 36+. بنرفع الـ compileSdk لكل الموديولات هنا.
+// بنستخدم reflection عشان الملف ده ميعرفش كلاسات Android Gradle Plugin.
+subprojects {
+    afterEvaluate {
+        if (project.name == "app") return@afterEvaluate
+        val androidExt = extensions.findByName("android") ?: return@afterEvaluate
+        try {
+            val setter = androidExt.javaClass.methods.firstOrNull {
+                it.name == "compileSdkVersion" &&
+                    it.parameterTypes.size == 1 &&
+                    it.parameterTypes[0] == Int::class.javaPrimitiveType
+            }
+            setter?.invoke(androidExt, 37)
+        } catch (_: Throwable) {
+            // لو الشكل مختلف في نسخة AGP دي، البناء هيكمل زي ما هو
+        }
+    }
+}
