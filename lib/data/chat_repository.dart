@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'models/app_user.dart';
+import 'models/avatar_update.dart';
 import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
@@ -110,6 +111,20 @@ abstract class ChatRepository {
   /// بيعمل كود دعوة جديد ويرجّع الكود.
   Future<String> createInvite({int maxUses = 1, int expiresInDays = 14});
   Future<void> updateDisplayName(String uid, String displayName);
+
+  /// مسار صورة البروفايل من `profiles_public` (أو null لو مفيش صورة).
+  ///
+  /// المسار هو مسار التخزين (`avatar/<uid>/<file>`)، مش لينك: اللينك
+  /// بيتجاب من [MediaCache] وقت العرض وبيموت بعد ١٥ دقيقة.
+  Future<String?> publicAvatarPath(String uid);
+
+  /// بيحفظ صورة بروفايلي (أو بيشيلها بـ null). بيرجع بعد ما الصف يتحدّث.
+  Future<void> updateAvatarPath(String? path);
+
+  /// تغييرات صور البروفايلات وصور الجروبات (realtime).
+  ///
+  /// بيتنادى مرة واحدة عند بدء التطبيق؛ اللي بيستهلكه [AvatarStore].
+  Stream<AvatarUpdate> watchAvatarUpdates();
   Future<void> saveDeviceToken({required String userId, required String token});
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.

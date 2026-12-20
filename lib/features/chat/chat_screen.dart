@@ -9,7 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/auth_service.dart';
-import '../calls/call_button.dart';
+import '../../data/avatar_service.dart';
+import '../../data/avatar_store.dart';
 import '../calls/call_button.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
@@ -45,7 +46,8 @@ import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
-import 'chat_photo_avatar.dart';
+import '../common/user_avatar.dart';
+import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
 import 'link_preview_card.dart';
 
@@ -1062,18 +1064,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final picked = await MediaService.instance.pickImage();
     if (picked == null || !mounted) return;
     try {
+      // نفس مسار صورة البروفايل: قص مربع وضغط، فالنتيجة صورة صغيرة
+      // ومربعة زي واتساب بدل صورة كاميرا كاملة.
+      final raw = await picked.file.readAsBytes();
+      if (!mounted) return;
+      final cropped = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute<Uint8List>(
+          builder: (_) => AvatarCropScreen(bytes: raw),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+      final jpeg = await AvatarService.instance.compress(cropped);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final dir = await getTemporaryDirectory();
+      final tmp = File('${dir.path}/group_$stamp.jpg');
+      await tmp.writeAsBytes(jpeg, flush: true);
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
-        media: picked,
+        media: PickedMedia(
+          file: tmp,
+          name: 'group_$stamp.jpg',
+          mime: 'image/jpeg',
+          size: jpeg.length,
+          isImage: true,
+        ),
       );
       await widget.repository.setChatPhoto(chatId: widget.chat.id, path: path);
+      // المتجر بيحدّث صورة الجروب في كل مكان ظاهر (القايمة/الهيدر).
+      AvatarStore.instance.setChat(widget.chat.id, path);
       if (!mounted) return;
       setState(() {
         _photoOverride = path;
         _photoChanged = true;
       });
       _toast('اتغيرت');
+    } on AvatarRejected catch (e) {
+      if (mounted) _toast(e.message);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -2144,12 +2171,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             m.role != ChatRole.owner;
                         final isMe = m.userId == widget.me.id;
                         return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Tokens.accentCyanSoft,
-                            child: Text(
-                              m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
-                              style: const TextStyle(color: Tokens.accentCyan),
-                            ),
+                          leading: UserAvatar(
+                            uid: m.userId,
+                            name: m.displayName.isEmpty ? m.username : m.displayName,
+                            path: m.avatarUrl,
+                            radius: 20,
                           ),
                           title: Text(
                             m.displayName.isEmpty ? m.username : m.displayName,
@@ -3247,13 +3273,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              CircleAvatar(
+              UserAvatar(
+                uid: uid,
+                name: name,
+                path: member?.avatarUrl,
                 radius: 34,
-                backgroundColor: Tokens.surface3,
-                child: Text(
-                  name.isEmpty ? '?' : name.substring(0, 1),
-                  style: Tokens.displayName.copyWith(color: Tokens.accentCyan),
-                ),
               ),
               const SizedBox(height: Tokens.s12),
               Text(name, style: Tokens.displayName),
@@ -4230,6 +4254,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       chatId: widget.chat.id,
       peerId: uid,
       peerName: widget.chat.titleFor(widget.me.id),
+      peerAvatar: widget.chat.avatarOf(uid),
     ));
   }
 
@@ -4260,37 +4285,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _headerAvatar(AppChatColors c, {required bool online}) {
-    final path = _photoChanged ? _photoOverride : widget.chat.photoUrl;
+    final uid = widget.chat.otherUid(widget.me.id);
+    // الجروب: صورة الجروب (ومعاها التغيير المحلي). الفردية: صورة الطرف التاني.
+    final path = widget.chat.isGroup
+        ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
+        : widget.chat.otherAvatar(widget.me.id);
     return SizedBox(
       width: 40,
       height: 40,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          ChatPhotoAvatar(
-            path: path,
-            radius: 20,
-            fallback: Icon(
-              widget.chat.isGroup ? Icons.groups : Icons.person,
-              size: 22,
-              color: c.topBarIcon,
-            ),
-          ),
-          if (online)
-            PositionedDirectional(
-              bottom: 0,
-              start: 0,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: c.online,
-                  border: Border.all(color: c.topBarBg, width: 2),
-                ),
-              ),
-            ),
-        ],
+      child: UserAvatar(
+        uid: widget.chat.isGroup ? null : uid,
+        chatId: widget.chat.isGroup ? widget.chat.id : null,
+        isGroup: widget.chat.isGroup,
+        name: widget.chat.titleFor(widget.me.id),
+        path: path,
+        radius: 20,
+        online: online,
+        onlineColor: c.online,
+        onlineBorderColor: c.topBarBg,
       ),
     );
   }

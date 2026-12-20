@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/features.dart';
 import 'chat_repository.dart';
 import 'models/app_user.dart';
+import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
 import 'message_sync_state.dart';
@@ -251,6 +252,85 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<void> updateDisplayName(String uid, String displayName) async {
     await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
+  }
+
+  @override
+  Future<String?> publicAvatarPath(String uid) async {
+    // من `profiles_public`: العمود ده متاح لكل مستخدم مفعّل، و`profiles`
+    // نفسها محجوبة على غير صاحبها في بعض النسخ.
+    final row = await _db
+        .from('profiles_public')
+        .select('avatar_url')
+        .eq('id', uid)
+        .maybeSingle();
+    if (row == null) return null;
+    final path = row['avatar_url'];
+    return path is String && path.isNotEmpty ? path : null;
+  }
+
+  @override
+  Future<void> updateAvatarPath(String? path) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('not signed in');
+    // RLS: صفّي أنا بس، والصلاحية على العمود ده بس (avatar_url).
+    await _db.from('profiles').update({'avatar_url': path}).eq('id', me);
+  }
+
+  /// قناة واحدة للصور: تغييرات `profiles` (صور البروفايل) و`chats`
+  /// (صور الجروبات). RLS هي اللي بتحدد أي صفوف توصل: البروفايلات
+  /// مسموحة لكل مستخدم مفعّل، والمحادثات لأعضائها بس.
+  @override
+  Stream<AvatarUpdate> watchAvatarUpdates() {
+    RealtimeChannel? channel;
+    late final StreamController<AvatarUpdate> controller;
+    void handle(Map<String, dynamic> row, {required bool chat}) {
+      final id = row[chat ? 'id' : 'id'];
+      if (id is! String || id.isEmpty || controller.isClosed) return;
+      final raw = row[chat ? 'photo_url' : 'avatar_url'];
+      final path = raw is String && raw.isNotEmpty ? raw : null;
+      controller.add(chat ? AvatarUpdate.chat(id, path) : AvatarUpdate.user(id, path));
+    }
+
+    controller = StreamController<AvatarUpdate>.broadcast(
+      onListen: () {
+        channel = _db.channel('avatars')
+          ..onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'profiles',
+            callback: (payload) {
+              final row = payload.newRecord.isNotEmpty
+                  ? payload.newRecord
+                  : payload.oldRecord;
+              handle(row, chat: false);
+            },
+          )
+          ..onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'chats',
+            callback: (payload) {
+              final row = payload.newRecord.isNotEmpty
+                  ? payload.newRecord
+                  : payload.oldRecord;
+              handle(row, chat: true);
+            },
+          )
+          ..subscribe();
+      },
+      onCancel: () async {
+        final current = channel;
+        channel = null;
+        if (current != null) {
+          try {
+            await _db.removeChannel(current);
+          } catch (_) {
+            // القناة اتقفلت خلاص
+          }
+        }
+      },
+    );
+    return controller.stream;
   }
 
   // ================= المحادثات =================
