@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1866,8 +1867,11 @@ class _MessageImage extends ImageProvider<_MessageImage> {
       SynchronousFuture<_MessageImage>(this);
 
   @override
-  ImageStreamCompleter loadImage(_MessageImage key, ImageDecoderCallback decode) =>
-      NetworkImage(url).loadImage(key, decode);
+  ImageStreamCompleter loadImage(_MessageImage key, ImageDecoderCallback decode) {
+    // التنزيل الفعلي بيفضل NetworkImage؛ الاختلاف في المفتاح بس.
+    final provider = NetworkImage(url);
+    return provider.loadImage(provider, decode);
+  }
 
   @override
   bool operator ==(Object other) =>
