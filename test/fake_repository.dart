@@ -67,7 +67,6 @@ class FakeRepository implements ChatRepository {
   /// أعلام المحادثات في الاختبار (كتم/تثبيت/أرشفة).
   final Map<String, ChatFlags> flags = <String, ChatFlags>{};
 
-  @override
   Future<Map<String, ChatFlags>> loadChatFlags() async {
     calls.add('loadChatFlags');
     return Map<String, ChatFlags>.from(flags);

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/attachments/attachment_limits.dart';
 import '../../core/attachments/attachment_size_formatter.dart';
 import 'attachments/screens/attachment_preview_screen.dart';
 import 'attachments/widgets/attachment_error_dialog.dart';
@@ -351,6 +352,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     timer.cancel();
     _cacheSaveTimer = null;
     await _store.save(widget.chat.id, _visible());
+  }
+
+  /// تبديل المحادثة على نفس الشاشة (بيحصل على الويب): مسودة المحادثة
+  /// القديمة بتتحفظ، والحقل بيتفضّى، ومسودة الجديدة بتتحمّل — بدل ما النص
+  /// يتسرّب بين المحادثات.
+  @override
+  void didUpdateWidget(ChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chat.id == widget.chat.id) return;
+    final previous = _input.text;
+    if (previous.trim() != _lastSavedDraft.trim()) {
+      unawaited(_drafts.save(oldWidget.chat.id, previous));
+    }
+    _draftTimer?.cancel();
+    _lastSavedDraft = '';
+    _input.value = TextEditingValue.empty;
+    setState(() {
+      _replyingTo = null;
+      _bySeq.clear();
+      _hiddenIds.clear();
+      _typers.clear();
+      _firstUnreadSeq = null;
+    });
+    NotificationService.instance.setActiveChat(widget.chat.id);
+    unawaited(_restoreDraft());
+    _boot();
   }
 
   @override
@@ -2784,7 +2811,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// بيفتح شاشة المعاينة ويرجّع التعليق (فاضي = من غير تعليق)، أو null لو
   /// المستخدم قفلها.
-  Future<String?> _previewBeforeSend(PickedMedia media) {
+  Future<String?> _previewBeforeSend(PickedMedia media) async {
+    // شبكة أمان: أي مسار اختيار بيعدّي من غير فحص المنتقي لازم يتوقف هنا
+    // برسالة عربية واضحة بدل ما يتبعت ويتجاهل.
+    if (media.size > AttachmentLimits.maxBytes) {
+      await _showAttachmentError(
+        kind: AttachmentErrorKind.oversize,
+        fileName: media.name,
+        fileSize: AttachmentSizeFormatter.format(media.size),
+        retry: () {},
+      );
+      return null;
+    }
     return Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
         builder: (_) => AttachmentPreviewScreen(
