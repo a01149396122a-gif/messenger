@@ -21,7 +21,7 @@ class MessengerApp extends StatelessWidget {
     return MaterialApp(
       title: 'رسايل',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
+      theme: AppTheme.dark(),
       // RTL من أول يوم
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,

@@ -36,7 +36,7 @@ class SetupNeededApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
+      theme: AppTheme.dark(),
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
