@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/auth_service.dart';
+import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
@@ -98,6 +99,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       unawaited(NotificationService.instance.stop());
       // مكالمات: بطلنا نسمع قناة المستخدم مع الخروج
       unawaited(CallService.instance.stopListening());
+      // صور البروفايل: بنبطّل الاشتراك ونفضّي اللي معانا
+      AvatarStore.instance.stop();
       // (٢) إلغاء توكن الإشعارات هنا كمان: الخروج ممكن يحصل من غير شاشة
       // البروفايل (انتهاء جلسة، حذف حساب)، وكان الجهاز يفضل يستقبل
       // إشعارات حساب خرج منه.
@@ -120,6 +123,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
       unawaited(CallService.instance.listenForIncoming());
+      // صور البروفايل: اشتراك واحد لكل التطبيق، بيحدّث الصور لحظيًا
+      AvatarStore.instance.start(_repository);
     }
   }
 

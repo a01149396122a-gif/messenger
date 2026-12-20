@@ -10,6 +10,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
 
 /// لقطات شاشة حقيقية لشاشة المحادثة: الشاشة بتترسم في اختبار ويجت على
@@ -57,10 +58,31 @@ Future<void> _loadAppFonts() async {
       Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
     );
   }
+  // الخط العربي بيتضاف كمان لعائلة Roboto: أي ستايل جاي من برّه الـ
+  // TextTheme (زي عنوان الـ AppBar) بيستخدم Roboto، ولأنه مفيهوش عربي
+  // كان بيطلع مربعات فاضية في اللقطات.
+  final arabicForRoboto = File('/tmp/fonts/NotoSansArabic.ttf');
+  if (arabicForRoboto.existsSync()) {
+    roboto.addFont(
+      Future<ByteData>.value(
+        ByteData.view(arabicForRoboto.readAsBytesSync().buffer),
+      ),
+    );
+  }
   await roboto.load();
 
-  final noto = FontLoader('Noto Sans Arabic');
+  // خط الاختبار الافتراضي بيرسم مربعات فاضية لأي نص من غير عائلة خط.
+  // تحميل الخط العربي تحته بيخلّي كل النصوص تترسم صح في اللقطات.
   final notoFile = File('/tmp/fonts/NotoSansArabic.ttf');
+  final defaultFont = FontLoader('FlutterTest');
+  if (notoFile.existsSync()) {
+    defaultFont.addFont(
+      Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),
+    );
+  }
+  await defaultFont.load();
+
+  final noto = FontLoader('Noto Sans Arabic');
   if (notoFile.existsSync()) {
     noto.addFont(
       Future<ByteData>.value(ByteData.view(notoFile.readAsBytesSync().buffer)),
@@ -109,6 +131,31 @@ FakeRepository _mockConversation() {
   return repo;
 }
 
+/// نفس المحادثة بس بصورة حقيقية للطرف التاني (زي ما المستخدم طلب:
+/// اللقطات لازم تطلع فيها صور فعلية، مش دوائر حروف).
+ChatSummary _chatWithPhoto() {
+  final base = directChat();
+  return ChatSummary(
+    id: base.id,
+    type: base.type,
+    title: base.title,
+    myRole: base.myRole,
+    seq: base.seq,
+    members: <ChatMemberInfo>[
+      base.members.first,
+      const ChatMemberInfo(
+        userId: 'friend',
+        role: ChatRole.member,
+        username: 'sara',
+        displayName: 'سارة',
+        avatarUrl: avatarWoman1,
+      ),
+    ],
+    lastMessageText: base.lastMessageText,
+    lastMessageAt: base.lastMessageAt,
+  );
+}
+
 Widget _app({required bool dark, required AppChatColors palette}) {
   final base = dark ? AppTheme.dark() : AppTheme.light();
   // التطبيق نفسه بياخد خط النظام (fontFamily = null). في بيئة الاختبار
@@ -130,7 +177,7 @@ Widget _app({required bool dark, required AppChatColors palette}) {
       child: child ?? const SizedBox.shrink(),
     ),
     theme: theme,
-    home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
+    home: ChatScreen(repository: repo, me: repo.me, chat: _chatWithPhoto()),
   );
 }
 
@@ -141,7 +188,10 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    resetAvatars();
+    useLocalAvatarFiles();
   });
+  tearDown(resetAvatars);
 
   Future<void> shoot(
     WidgetTester tester,
@@ -152,6 +202,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+    await preloadAvatarImages(tester);
     await tester.pumpWidget(_app(dark: dark, palette: palette));
     await tester.pumpAndSettle();
     await expectLater(
