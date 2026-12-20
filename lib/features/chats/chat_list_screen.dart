@@ -9,6 +9,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/push_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 import '../chat/chat_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -312,28 +313,68 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ? (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام')
         : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
+    final unread = chat.unreadCount;
+
     return ListTile(
       onTap: () => _open(chat),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: Tokens.s16,
+        vertical: Tokens.s4,
+      ),
       leading: CircleAvatar(
         radius: 26,
-        backgroundColor: chat.isGroup ? const Color(0xFF0F7A6E) : AppTheme.bubbleMine,
+        backgroundColor: chat.isGroup ? Tokens.surface3 : Tokens.accentCyanSoft,
         child: chat.isGroup
-            ? const Icon(Icons.groups, color: Colors.white)
+            ? const Icon(Icons.groups, color: Tokens.accentCyan, size: 24)
             : Text(
                 title.isEmpty ? '?' : title.substring(0, 1),
                 style: const TextStyle(
                   fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textMain,
+                  fontWeight: FontWeight.w700,
+                  color: Tokens.accentCyan,
                 ),
               ),
       ),
       title: Row(
         children: [
-          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Tokens.bodyStrong.copyWith(
+                color: unread > 0 ? Tokens.textPrimary : Tokens.textUnreadPreview,
+              ),
+            ),
+          ),
+          if (unread > 0)
+            Container(
+              margin: const EdgeInsets.only(right: Tokens.s6),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Tokens.s6,
+                vertical: 1,
+              ),
+              constraints: const BoxConstraints(minWidth: 20),
+              decoration: BoxDecoration(
+                color: Tokens.accentCrimson,
+                borderRadius: BorderRadius.circular(Tokens.rBadge),
+              ),
+              child: Text(
+                unread > 99 ? '99+' : '$unread',
+                textAlign: TextAlign.center,
+                style: Tokens.caption.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          const SizedBox(width: Tokens.s6),
           Text(
             _timeLabel(chat.lastMessageAt),
-            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            style: Tokens.caption.copyWith(
+              color: unread > 0 ? Tokens.accentCyan : Tokens.textSecondary,
+            ),
           ),
         ],
       ),
@@ -341,7 +382,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         subtitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+        style: Tokens.label.copyWith(
+          color: unread > 0 ? Tokens.textUnreadPreview : Tokens.textSecondary,
+        ),
       ),
     );
   }
