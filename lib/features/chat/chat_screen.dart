@@ -4234,12 +4234,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// مكالمات الفيديو لسه مش في النسخة دي: الأيقونة موجودة زي الموك-أب،
-  /// والدوس بيقول الحقيقة بدل ما يعد بمالوش أصل.
-  void _videoCallSoon() {
-    _toast('مكالمات الفيديو لسه مش جاهزة');
-  }
-
   /// مكالمة صوتية مع الطرف التاني في المحادثة.
   void _startVoiceCall() {
     final uid = _otherUid;
@@ -4428,12 +4422,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
-      // مكالمة صوتية وفيديو — للمحادثات الفردية بس، والأزرار 48×48 من
-      // غير فراغات بينها.
-      if (!widget.chat.isGroup) ...<Widget>[
+      // مكالمة صوتية — للمحادثات الفردية بس، والزرار 48×48.
+      // (مكالمات الفيديو لسه مش في التطبيق، فمفيش أيقونة ليها.)
+      if (!widget.chat.isGroup)
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
-        _headerAction(c, Icons.videocam_outlined, 'مكالمة فيديو', _videoCallSoon),
-      ],
       _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
       _moreButton(c),
     ];
