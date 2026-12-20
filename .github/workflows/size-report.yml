@@ -55,19 +55,12 @@ jobs:
             obf: 'true'
             target: 'android-arm,android-arm64'
           - id: v3-r8-x86
-            label: 'نفس v2 + x86_64 (للمحاكي بس)'
+            label: 'نفس v2 + x86_64 (للمحاكي بس، مش للنسخة المشحونة)'
             r8: 'true'
             x86: 'true'
             legacy: 'false'
             obf: 'true'
             target: 'android-arm,android-arm64,android-x64'
-          - id: v4-r8-zipnatives
-            label: 'نفس v2 + ضغط المكتبات الأصلية (ملف أصغر، مساحة أكبر بعد التنصيب)'
-            r8: 'true'
-            x86: 'false'
-            legacy: 'true'
-            obf: 'true'
-            target: 'android-arm,android-arm64'
     env:
       MESSENGER_ENABLE_R8: ${{ matrix.r8 }}
       MESSENGER_INCLUDE_X86: ${{ matrix.x86 }}
