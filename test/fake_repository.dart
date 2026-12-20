@@ -67,6 +67,7 @@ class FakeRepository implements ChatRepository {
   }) {
     calls.add('watchMessages');
     final list = _messages[chatId] ?? <ChatMessage>[];
+    if (!emitOnWatch) return const Stream<List<ChatMessage>>.empty();
     return Stream<List<ChatMessage>>.value(list);
   }
 
@@ -183,6 +184,9 @@ class FakeRepository implements ChatRepository {
 
   /// أعلى رقم قرأه الطرف التاني — الاختبار بيحطه عشان يشوف لون العلامة.
   int readCeiling = 0;
+
+  /// false = القناة الحية ما بتبعتش حاجة (زي شات مفتوح من غير رسالة جديدة).
+  bool emitOnWatch = true;
 
   @override
   Future<int> fetchReadCeiling(String chatId) async => readCeiling;

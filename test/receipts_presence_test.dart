@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
@@ -95,6 +97,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(repo.calls.any((c) => c == 'markRead:3'), isTrue);
+  });
+
+  testWidgets('الرسايل المخزّنة بتتسجل مقروءة عند الفتح من غير أي رسالة جديدة', (tester) async {
+    final cached = <ChatMessage>[
+      message(id: 'm1', chatId: 'chat-1', seq: 1),
+      message(id: 'm2', chatId: 'chat-1', seq: 2),
+    ];
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'msgs_v2_anon_chat-1':
+          jsonEncode(cached.map((m) => m.toLocalJson()).toList()),
+    });
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': <ChatMessage>[]},
+    )..emitOnWatch = false;
+
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 700));
+
+    // مفيش أي حدث جاي من القناة — القراءة جاية من اللي ظاهر على الشاشة.
+    expect(repo.calls.where((c) => c.startsWith('markRead')).toList(), contains('markRead:2'));
   });
 
   testWidgets('رسالتي: ✓✓ رمادي = وصل، و✓✓ سماوي = اتقرأ', (tester) async {
