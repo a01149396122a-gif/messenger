@@ -25,6 +25,9 @@ ME_USER = os.environ.get("E2E_USERNAME") or "e2e_android"
 PEER_USER = os.environ.get("E2E_PEER_USERNAME") or "e2e_peer"
 ME_NAME = "E2E Android"
 PEER_NAME = "E2E Peer"
+VIDEO_EMAIL = os.environ.get("E2E_VIDEO_EMAIL") or "statustest@example.com"
+VIDEO_PASSWORD = os.environ.get("E2E_VIDEO_PASSWORD") or ""
+VIDEO_USER = os.environ.get("E2E_VIDEO_USER") or "statustest"
 
 os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "log.txt"), "a", buffering=1)
@@ -280,9 +283,15 @@ def make_media():
         f.seek(60 * 1024 * 1024)
         f.write(b"\0")
     log("media bytes:", os.path.getsize(tiny), os.path.getsize(big))
-    shell("mkdir -p /sdcard/Pictures /sdcard/Download")
+    clip = os.path.join(OUT, "clip.mp4")
+    r = subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=480x640:rate=15", "-t", "4", "-pix_fmt", "yuv420p", clip], capture_output=True, text=True)
+    log("ffmpeg clip rc", r.returncode)
+    shell("mkdir -p /sdcard/Pictures /sdcard/Download /sdcard/Movies")
     adb("push", tiny, "/sdcard/Pictures/e2e.jpg")
     adb("push", big, "/sdcard/Download/big60.jpg")
+    if os.path.exists(clip):
+        adb("push", clip, "/sdcard/Movies/e2e.mp4")
+        shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/e2e.mp4")
     shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/e2e.jpg")
     shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/big60.jpg")
 
@@ -567,6 +576,101 @@ def sc5_settings():
         screencap("s5-exception")
 
 
+
+def tap_bottom_right_icon():
+    ns = nodes(ui("bottom"))
+    w, h = screen_size()
+    cands = [n for n in ns if n["y"] > h * 0.80 and n["x"] > w * 0.60]
+    if not cands:
+        return False
+    n = sorted(cands, key=lambda c: -c["x"])[0]
+    tap_xy(n["x"], n["y"], "bottom-right-icon")
+    return True
+
+
+def long_press(needle, ms=900):
+    ns = nodes(ui("lp"))
+    n = find(ns, needle)
+    if not n:
+        return False
+    shell("input swipe %d %d %d %d %d" % (n["x"], n["y"], n["x"], n["y"], ms))
+    log('LONGPRESS "%s"' % needle)
+    time.sleep(1.5)
+    return True
+
+
+def sc_video_status():
+    where = "S6-video-status"
+    try:
+        if not back_to_chat_list():
+            fail(where, "not on chat list")
+            return
+        screencap("chatlist-video")
+        if not (tap("إضافة حالة", timeout=8) or tap("حالتي", timeout=6)):
+            fail(where, "add-status button missing")
+            return
+        if not wait_for("حالة جديدة", timeout=15):
+            fail(where, "new status screen did not open")
+            return
+        screencap("composer-new-status")
+        if not tap_bottom_right_icon():
+            fail(where, "video icon not found")
+            return
+        time.sleep(5)
+        screencap("video-picker")
+        ns = nodes(ui("vpicker"))
+        if not (tap("e2e.mp4", timeout=6) or tap("e2e", timeout=4)):
+            w, h = screen_size()
+            cands = [n for n in ns if n["y"] > h * 0.2]
+            if cands:
+                tap_xy(cands[0]["x"], cands[0]["y"], "first-video")
+        if not wait_for("فيديو جاهز للنشر", timeout=45):
+            fail(where, "no video-ready text")
+            screencap("video-not-ready")
+            return
+        screencap("video-ready")
+        ns = nodes(ui("comment"))
+        f = [n for n in ns if "EditText" in n["c"]]
+        if f:
+            tap_xy(f[-1]["x"], f[-1]["y"], "comment")
+            type_text("e2e video status")
+            hide_kb()
+        screencap("comment-typed")
+        tap("نشر", timeout=12, label="publish-video")
+        time.sleep(10)
+        screencap("after-publish")
+        if not wait_for("حالتي", timeout=25):
+            fail(where, "publish did not return to list")
+            return
+        screencap("list-with-my-status")
+        ok(where + "/publish")
+        if tap("حالتي", timeout=10, label="open-my-status"):
+            time.sleep(6)
+            screencap("viewer")
+            time.sleep(4)
+            screencap("viewer-playing")
+            if find(nodes(ui("viewer2")), "لا مشاهدات"):
+                ok(where + "/viewer-capsule")
+            else:
+                fail(where, "no views capsule")
+            back()
+            time.sleep(2)
+        if long_press("حالتي"):
+            screencap("longpress")
+            if tap("حذف", timeout=8, label="delete"):
+                time.sleep(1)
+                tap("حذف", timeout=5)
+                time.sleep(4)
+                screencap("after-delete")
+                if wait_for("تم حذف", timeout=12, tag="deleted"):
+                    ok(where + "/delete")
+                else:
+                    fail(where, "no delete confirmation")
+    except Exception as e:  # noqa: BLE001
+        fail(where, "exception: %s" % e)
+        screencap("s6-exception")
+
+
 def start_record():
     try:
         os.remove("/tmp/stoprec")
@@ -624,6 +728,12 @@ def main():
     screencap("launch")
     rec = start_record()
     try:
+        if MODE == "video":
+            if login_or_signup(VIDEO_EMAIL, VIDEO_PASSWORD, VIDEO_USER, "Status Test", "video"):
+                sc_video_status()
+            else:
+                fail("S6-video-status", "video account login failed")
+            return
         peer_ok = login_or_signup(PEER_EMAIL, PEER_PASSWORD, PEER_USER, PEER_NAME, "peer")
         logged_out = logout() if peer_ok else False
         main_ok = login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "me") if logged_out else False
