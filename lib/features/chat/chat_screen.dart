@@ -346,6 +346,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _outboxCount = pending.length);
     for (final item in pending) {
       try {
+        if (item.kind == 'edit') {
+          final id = item.messageId;
+          if (id == null) {
+            await Outbox.instance.remove(item.clientMsgId);
+            continue;
+          }
+          await widget.repository.editMessage(
+            chatId: item.chatId,
+            messageId: id,
+            text: item.text,
+          );
+          await Outbox.instance.remove(item.clientMsgId);
+          continue;
+        }
         final sent = await widget.repository.sendMessage(
           chatId: item.chatId,
           senderId: widget.me.id,
@@ -360,6 +374,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (sent != null) {
           setState(() => _bySeq[sent.seq] = sent);
         }
+      } on PostgrestException catch (e) {
+        // التعديل على رسالة اتحذفت في الوقت ده مش هينجح أبدًا —
+        // بنشيله من الطابور ونقول السبب بدل ما يفضل يلف للأبد.
+        if (item.kind == 'edit') {
+          await Outbox.instance.remove(item.clientMsgId);
+          if (mounted) _toast(AuthService.arabicError(e));
+          continue;
+        }
+        break;
       } catch (_) {
         break;
       }
@@ -564,8 +587,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           );
         });
       }
-    } catch (e) {
+    } on PostgrestException catch (e) {
+      // أخطاء الداتابيز بتتقال زي ما هي — أشهرها إن الرسالة اتحذفت
+      // وانت مش واصل، والتعديل ساعتها مستحيل ينجح.
       _toast(AuthService.arabicError(e));
+    } catch (_) {
+      // النت قطع: التعديل بيتحفظ في الطابور وبيتحاول تاني بدل ما يضيع
+      await Outbox.instance.enqueue(OutboxItem(
+        clientMsgId: 'edit-${message.id}-${DateTime.now().millisecondsSinceEpoch}',
+        chatId: widget.chat.id,
+        text: result,
+        createdAt: DateTime.now(),
+        kind: 'edit',
+        messageId: message.id,
+      ));
+      if (!mounted) return;
+      setState(() {
+        _bySeq[message.seq] = message.copyWith(
+          content: result,
+          editedAt: DateTime.now(),
+        );
+        _outboxCount = _outboxCount + 1;
+      });
+      _toast('مفيش نت — التعديل هيتحفظ ويتبعت لما يرجع');
     }
   }
 

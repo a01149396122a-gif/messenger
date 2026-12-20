@@ -108,6 +108,12 @@ class AuthService {
     if (error is PostgrestException) {
       if (error.code == '23505') return 'الاسم ده محجوز، جرّب غيره.';
       if (error.code == '42501') return 'مش مسموح لك تعمل العملية دي.';
+      if (error.message.contains('already deleted')) {
+        return 'الرسالة دي اتحذفت، مفيش حاجة تتعدل.';
+      }
+      if (error.message.contains('only the author can edit')) {
+        return 'مش مسموح تعدّل غير رسايلك.';
+      }
       if (error.message.contains('invite_required')) {
         return 'الحساب ده محتاج كود دعوة. اطلب كود من صاحبك واكتبه.';
       }

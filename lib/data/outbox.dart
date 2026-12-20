@@ -17,7 +17,14 @@ class OutboxItem {
     this.type = 'text',
     this.replyTo,
     this.metadata,
+    this.kind = 'send',
+    this.messageId,
   });
+
+  /// 'send' رسالة جديدة، 'edit' تعديل على رسالة موجودة.
+  ///
+  /// التعديل بيدخل الطابور كمان: لو كتبت تعديل وانت مش واصل، بيتحفظ
+  /// وبيتحاول تاني بدل ما يضيع في السكوت.
 
   final String clientMsgId;
   final String chatId;
@@ -26,6 +33,10 @@ class OutboxItem {
   final DateTime createdAt;
   final String? replyTo;
   final Map<String, dynamic>? metadata;
+  final String kind;
+
+  /// للـ edit بس: الرسالة اللي بنعدّلها.
+  final String? messageId;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'client_msg_id': clientMsgId,
@@ -33,7 +44,9 @@ class OutboxItem {
         'text': text,
         'type': type,
         'created_at': createdAt.toIso8601String(),
+        'kind': kind,
         if (replyTo != null) 'reply_to': replyTo,
+        if (messageId != null) 'message_id': messageId,
         if (metadata != null) 'metadata': metadata,
       };
 
@@ -48,6 +61,8 @@ class OutboxItem {
       type: (map['type'] as String?) ?? 'text',
       createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ?? DateTime.now(),
       replyTo: map['reply_to'] as String?,
+      kind: (map['kind'] as String?) ?? 'send',
+      messageId: map['message_id'] as String?,
       metadata: map['metadata'] is Map
           ? Map<String, dynamic>.from(map['metadata'] as Map)
           : null,
