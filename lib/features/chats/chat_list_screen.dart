@@ -693,11 +693,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                                     final scheme = context.colors;
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: scheme.primary.withValues(alpha: 0.14),
-                        child: Text(
-                          m.displayName.isEmpty ? '?' : m.displayName.substring(0, 1),
-                          style: context.texts.titleMedium
-                              ?.copyWith(color: scheme.primary),
+                        backgroundColor: context.colors.border,
+                        child: Icon(
+                          Icons.person,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       title: Text(m.displayName.isEmpty ? m.username : m.displayName),

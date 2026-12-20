@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/features/common/user_avatar.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
@@ -28,15 +27,15 @@ void main() {
   });
   tearDown(resetAvatars);
 
-  testWidgets('من غير صورة: أول حرف من الاسم، والقايمة فيها معرض وكاميرا بس',
+  testWidgets('من غير صورة: أيقونة الشخص، والقايمة فيها معرض وكاميرا بس',
       (tester) async {
     final repo = FakeRepository();
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AvatarInitials), findsWidgets);
+    expect(find.byIcon(Icons.person), findsWidgets);
 
-    await tester.tap(find.byType(AvatarInitials).first);
+    await tester.tap(find.byIcon(Icons.person).first);
     await tester.pumpAndSettle();
 
     expect(find.text('من المعرض'), findsOneWidget);
@@ -72,6 +71,6 @@ void main() {
 
     expect(repo.calls, contains('updateAvatarPath:null'));
     expect(repo.avatars['me'], isNull);
-    expect(find.byType(AvatarInitials), findsWidgets);
+    expect(find.byIcon(Icons.person), findsWidgets);
   });
 }

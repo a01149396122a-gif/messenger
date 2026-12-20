@@ -20,10 +20,12 @@ class AppUser {
   /// SHA-256 لرقم الموبايل، أو null لو مش مربوط. الرقم نفسه مش موجود.
   final String? phoneHash;
 
+  /// أول حرف من الاسم. فاضي لو مفيش اسم خالص — عشان مايتعرضش نص غريب
+  /// زي اسم المستخدم أو جزء من المعرّف جوه الدايرة.
   String get initial {
     final name = displayName.trim();
-    if (name.isEmpty) return '?';
-    return name.substring(0, 1);
+    if (name.isNotEmpty) return String.fromCharCode(name.runes.first);
+    return '';
   }
 
   factory AppUser.fromMap(Map<String, dynamic> map) => AppUser(

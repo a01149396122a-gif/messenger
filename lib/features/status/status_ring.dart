@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/status.dart';
 import '../chat/cached_media_image.dart';
 import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// شكل حلقة الحالة.
 enum StatusRingStyle {
@@ -113,15 +114,12 @@ class _AvatarContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // زي واتساب: أيقونة شخص رمادية، مفيش حروف.
     final fallback = Center(
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: statusMatWhite,
-          fontSize: letterSize,
-          fontWeight: FontWeight.w600,
-          height: 1.0,
-        ),
+      child: Icon(
+        Icons.person,
+        size: letterSize * 1.4,
+        color: context.colors.textSecondary,
       ),
     );
 

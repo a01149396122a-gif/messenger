@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
 import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// قائمة اللي شافوا حالة معيّنة — لصاحب الحالة بس.
 ///
@@ -201,13 +202,10 @@ class _ViewerRow extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: avatarImage == null
                       ? Center(
-                          child: Text(
-                            name.substring(0, 1),
-                            style: TextStyle(
-                              fontSize: statusFont16,
-                              fontWeight: FontWeight.w600,
-                              color: t.textPrimary,
-                            ),
+                          child: Icon(
+                            Icons.person,
+                            size: statusFont16 * 1.4,
+                            color: context.colors.textSecondary,
                           ),
                         )
                       : Image(image: avatarImage!, fit: BoxFit.cover),

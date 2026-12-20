@@ -267,14 +267,15 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
+    // زي واتساب: أيقونة شخص رمادية، مفيش حروف.
     return CircleAvatar(
       radius: radius,
-      backgroundColor: context.colors.primary.withValues(alpha: 0.14),
-      child: Text(letter,
-          style: context.texts.headlineSmall?.copyWith(
-            color: context.colors.primary,
-          )),
+      backgroundColor: context.colors.border,
+      child: Icon(
+        Icons.person,
+        size: radius,
+        color: context.colors.textSecondary,
+      ),
     );
   }
 }

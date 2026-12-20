@@ -94,12 +94,10 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                     final user = users[index];
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: context.colors.card,
-                        child: Text(
-                          user.displayName.isEmpty
-                              ? '?'
-                              : user.displayName.substring(0, 1),
-                          style: TextStyle(color: context.colors.primary),
+                        backgroundColor: context.colors.border,
+                        child: Icon(
+                          Icons.person,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       title: Text(user.displayName, style: context.texts.titleMedium),

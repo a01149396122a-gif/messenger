@@ -61,25 +61,25 @@ void main() {
   });
 
   group('الصورة الافتراضية', () {
-    testWidgets('شخص بلا صورة: أول حرف من الاسم على لون مشتق منه',
+    testWidgets('شخص بلا صورة: أيقونة شخص على سطح الثيم، مفيش حرف',
         (tester) async {
       await tester.pumpWidget(_wrap(
         const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('س'), findsOneWidget);
-      expect(find.byIcon(Icons.person), findsNothing);
+      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.text('س'), findsNothing);
     });
 
-    testWidgets('جروب بلا صورة: حرفين بلون الاسم', (tester) async {
+    testWidgets('جروب بلا صورة: أيقونة مجموعة رمادية زي واتساب', (tester) async {
       await tester.pumpWidget(_wrap(
         const UserAvatar(name: 'الشلة', isGroup: true, radius: 26),
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('شل'), findsOneWidget);
-      expect(find.byIcon(Icons.person), findsNothing);
+      expect(find.byIcon(Icons.groups), findsOneWidget);
+      expect(find.text('شل'), findsNothing);
     });
 
     testWidgets('صورة موجودة: بتتعرض الصورة بدل الأيقونة', (tester) async {
@@ -113,7 +113,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AvatarInitials), findsOneWidget);
+      expect(find.byIcon(Icons.person), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });
   });
@@ -126,7 +126,7 @@ void main() {
       const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
     ));
     await tester.pumpAndSettle();
-    expect(find.byType(AvatarInitials), findsOneWidget);
+    expect(find.byIcon(Icons.person), findsOneWidget);
 
     // ده اللي بيحصل لما صاحب الصورة يرفع صورة والـ realtime يوصل
     AvatarStore.instance.setUser('friend', avatarWoman2);
@@ -152,6 +152,6 @@ void main() {
     AvatarStore.instance.setUser('friend', null);
     await tester.pumpAndSettle();
 
-    expect(find.byType(AvatarInitials), findsOneWidget);
+    expect(find.byIcon(Icons.person), findsOneWidget);
   });
 }

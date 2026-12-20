@@ -237,20 +237,22 @@ class _UserAvatarState extends State<UserAvatar> {
   }
 
   /// الافتراضي: جروب = حرفين بلون الاسم، شخص = أيقونة شخص على سطح الثيم.
+  /// الافتراضي زي واتساب بالظبط: دايرة رمادية فاتحة وأيقونة شخص رمادية.
+  /// مفيش حروف ولا ألوان مشتقة من الاسم — للشخص والجروب الاتنين.
   Widget _fallback(BuildContext context) {
-    if (widget.isGroup) {
-      return AvatarInitials(
-        name: widget.name,
-        radius: widget.radius,
-        maxLetters: 2,
-      );
-    }
-    // الافتراضي زي باقي التطبيق: أول حرف من الاسم على لون مشتق منه.
-    // مفيش أيقونة ولا صورة بديلة بتيجي من بره.
-    return AvatarInitials(
-      name: widget.name,
-      radius: widget.radius,
-      maxLetters: 1,
+    return Container(
+      width: widget.radius * 2,
+      height: widget.radius * 2,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: context.colors.border,
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        widget.isGroup ? Icons.groups : Icons.person,
+        size: widget.radius * 1.15,
+        color: context.colors.textSecondary,
+      ),
     );
   }
 
