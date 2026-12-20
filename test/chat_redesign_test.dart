@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
@@ -282,6 +283,27 @@ void main() {
       );
       expect(time.style?.fontSize, ChatTypography.timeSize);
       expect(time.style?.fontFeatures, contains(ChatTypography.tabular));
+    });
+  });
+
+  group('قائمة الرسالة على الديسكتوب', () {
+    testWidgets('كليك يمين بيفتح قائمة الرسالة', (tester) async {
+      final repo = FakeRepository(
+        chats: <ChatSummary>[directChat()],
+        messages: <String, List<ChatMessage>>{
+          'chat-1': <ChatMessage>[
+            message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'افتحني'),
+          ],
+        },
+      );
+      await tester.pumpWidget(chatApp(repo, directChat()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('افتحني'), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+
+      // القائمة فيها «رد على الرسالة» على الأقل.
+      expect(find.text('رد على الرسالة'), findsOneWidget);
     });
   });
 }

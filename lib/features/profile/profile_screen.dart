@@ -11,6 +11,7 @@ import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
+import '../../data/theme_mode_service.dart';
 import '../../data/media_cache.dart';
 import '../../data/push_service.dart';
 import '../permissions/permissions_screen.dart';
@@ -397,6 +398,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  /// اختيار وضع الألوان: داكن (الافتراضي) / فاتح / حسب النظام.
+  Future<void> _pickThemeMode(BuildContext context) async {
+    final current = ThemeModeService.instance.mode.value;
+    final picked = await showDialog<ThemeMode>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('المظهر'),
+        children: <Widget>[
+          for (final mode in <ThemeMode>[
+            ThemeMode.dark,
+            ThemeMode.light,
+            ThemeMode.system,
+          ])
+            RadioListTile<ThemeMode>(
+              value: mode,
+              groupValue: current,
+              title: Text(ThemeModeService.label(mode)),
+              onChanged: (value) => Navigator.of(dialogContext).pop(value),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await ThemeModeService.instance.set(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -495,6 +522,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       if (!mounted) return;
                       setState(() => _contactsDiscovery = value);
                     },
+                  ),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
+                  ValueListenableBuilder<ThemeMode>(
+                    valueListenable: ThemeModeService.instance.mode,
+                    builder: (context, mode, _) => ListTile(
+                      leading: const Icon(Icons.brightness_6_outlined),
+                      title: const Text('المظهر'),
+                      subtitle: Text(ThemeModeService.label(mode)),
+                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      onTap: () => _pickThemeMode(context),
+                    ),
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(

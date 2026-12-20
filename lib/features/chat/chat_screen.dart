@@ -1237,8 +1237,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 : newest.isVoice
                     ? 'رسالة صوتية'
                     : newest.content;
+    final c = AppChatColors.of(context);
     return Material(
-      color: Tokens.surface2,
+      color: c.inputBarBg,
       child: InkWell(
         onTap: () => _jumpToSeq(seq: newest.seq, messageId: newest.id),
         child: Container(
@@ -1247,21 +1248,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             horizontal: Tokens.s16,
             vertical: Tokens.s8,
           ),
-          decoration: const BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: Tokens.borderSubtle),
-            ),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.barDivider)),
           ),
           child: Row(
             children: <Widget>[
-              const Icon(Icons.push_pin_outlined, size: 16, color: Tokens.accentCyan),
+              Icon(Icons.push_pin_outlined, size: 16, color: c.inputIcon),
               const SizedBox(width: Tokens.s8),
               Expanded(
                 child: Text(
                   label.isEmpty ? 'رسالة مثبتة' : label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Tokens.caption.copyWith(color: Tokens.textUnreadPreview),
+                  style: TextStyle(fontSize: 12, color: c.incomingText),
                 ),
               ),
               if (_pinned.length > 1)
@@ -2521,7 +2520,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.insert_drive_file_outlined, size: 26, color: AppTheme.seed),
+          Icon(
+            Icons.insert_drive_file_outlined,
+            size: 26,
+            color: message.senderId == widget.me.id
+                ? AppChatColors.of(context).quoteOutBar
+                : AppChatColors.of(context).quoteInBar,
+          ),
           const SizedBox(width: 8),
           Flexible(
             child: Column(
@@ -2532,15 +2537,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   message.attachmentName ?? 'ملف',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textMain,
+                    color: message.senderId == widget.me.id
+                        ? AppChatColors.of(context).outgoingText
+                        : AppChatColors.of(context).incomingText,
                   ),
                 ),
                 Text(
                   _humanSize(message.attachmentSize),
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: message.senderId == widget.me.id
+                        ? AppChatColors.of(context).outgoingTime
+                        : AppChatColors.of(context).incomingTime,
+                  ),
                 ),
               ],
             ),
@@ -2563,13 +2575,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else {
       text = target.content;
     }
+    final c = AppChatColors.of(context);
     return Container(
       width: double.infinity,
-      color: AppTheme.canvas,
+      color: c.inputBarBg,
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
       child: Row(
         children: [
-          const Icon(Icons.reply_outlined, size: 18, color: AppTheme.seed),
+          Icon(Icons.reply_outlined, size: 18, color: c.inputIcon),
           const SizedBox(width: 6),
           Expanded(
             child: Column(
@@ -2578,13 +2591,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 Text(
                   'رد على ${widget.chat.nameOf(target.senderId)}',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.seed),
+                  style: TextStyle(fontSize: 11, color: c.inputIcon),
                 ),
                 Text(
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                  style: TextStyle(fontSize: 12, color: c.secondaryText),
                 ),
               ],
             ),
@@ -2592,7 +2605,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           IconButton(
             onPressed: () => setState(() => _replyingTo = null),
             icon: const Icon(Icons.close, size: 18),
-            color: AppTheme.textMuted,
+            color: c.secondaryText,
           ),
         ],
       ),
@@ -3413,6 +3426,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
         onLongPress: message.isLocal ? null : () => _openMessageMenu(message),
+        // على الويب/الديسكتوب: كليك يمين يفتح نفس القائمة، والضغط
+        // المطول بيفضل للموبايل.
+        onSecondaryTap:
+            message.isLocal ? null : () => _openMessageMenu(message),
         onTap: message.localStatus == MessageStatus.failed
             ? () => _retryOutgoing(message)
             : _selection.isEmpty
@@ -3799,8 +3816,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 
   Widget _recordingBar() {
+    final c = AppChatColors.of(context);
     return Container(
-      color: Tokens.canvas,
+      color: c.inputBarBg,
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
       child: SafeArea(
         top: false,
@@ -3817,7 +3835,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
                 decoration: BoxDecoration(
-                  color: Tokens.surface2,
+                  color: c.inputFieldBg,
                   borderRadius: BorderRadius.circular(Tokens.rComposer),
                   border: Border.all(color: Tokens.accentCrimsonGlow),
                 ),
@@ -4013,6 +4031,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _typingBar() {
+    final c = AppChatColors.of(context);
     final names = _typingNames;
     if (names.isEmpty) return const SizedBox.shrink();
     final text = names.length == 1
@@ -4029,7 +4048,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+        style: TextStyle(fontSize: 12, color: c.online),
       ),
     );
   }
