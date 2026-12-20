@@ -2,7 +2,8 @@
 -- الحالات (ستوري ٢٤ ساعة).
 --
 -- الشكل:
---   * public.statuses      صف لكل حالة: نص بخلفية لونية، أو صورة مع تعليق.
+--   * public.statuses      صف لكل حالة: نص بخلفية لونية، أو صورة مع تعليق،
+--                          أو فيديو (media_path + media_type + duration_ms).
 --                          expires_at بيتحسب في الداتابيز (24 ساعة) ومش بيتعدل.
 --   * public.status_views  مين شاف حالة إيه وامتى. المفتاح الأساسي (status_id, viewer_id)
 --                          معناه إن المشاهدة تتسجل مرة واحدة، ومفيش سياسة تحديث ولا حذف:
@@ -29,13 +30,17 @@ begin;
 create table if not exists public.statuses (
   id               uuid primary key default gen_random_uuid(),
   user_id          uuid not null references auth.users (id) on delete cascade,
-  kind             text not null check (kind in ('text', 'image')),
+  kind             text not null check (kind in ('text', 'image', 'video')),
   text_content     text,
   caption          text,
   -- لون الخلفية للحالة النصية كقيمة ARGB (0xAARRGGBB) — نفس شكل Color.value في فلاتر.
   -- bigint مش integer: العميل بيبعت 0xFFRRGGBB وده أكبر من حد int4 (22003).
   background_color bigint,
   media_path       text,
+  -- نوع الملف كما اتعِلن وقت الرفع (image/jpeg, video/webm …) — مفيد للقراءة
+  -- والتشخيص من غير ما نفتح الملف، ومعاه مدة الفيديو بالملي ثانية.
+  media_type       text,
+  duration_ms      integer,
   media_width      integer,
   media_height     integer,
   created_at       timestamptz not null default now(),
@@ -49,11 +54,17 @@ create table if not exists public.statuses (
       and background_color is not null
     )
     or (
-      kind = 'image'
+      kind in ('image', 'video')
       and media_path is not null
       and char_length(media_path) between 1 and 300
       and text_content is null
     )
+  ),
+  constraint statuses_media_type_len check (
+    media_type is null or char_length(media_type) between 3 and 100
+  ),
+  constraint statuses_duration_pos check (
+    duration_ms is null or duration_ms > 0
   ),
   constraint statuses_caption_len check (caption is null or char_length(caption) <= 300),
   -- مدة الحياة ثابتة: ٢٤ ساعة، وبسقف ٢٥ ساعة للسماح بفروق ثواني بين now() بتاع
@@ -68,6 +79,40 @@ create index if not exists statuses_expires_idx on public.statuses (expires_at);
 -- قراءة الملف بيدوّر على الحالة بمسارها (سياسة التخزين تحت)، فالمسار لازم يكون مفهرس وفريد.
 create unique index if not exists statuses_media_path_idx
   on public.statuses (media_path) where media_path is not null;
+
+-- ترقية لأي داتابيز طبّقت نسخة قديمة من الملف ده (بدون فيديو): نفس النتيجة
+-- بالظبط زي الإنشاء من الأول، والملف بيتعاد بأمان.
+alter table public.statuses add column if not exists media_type  text;
+alter table public.statuses add column if not exists duration_ms integer;
+
+alter table public.statuses drop constraint if exists statuses_kind_check;
+alter table public.statuses add constraint statuses_kind_check
+  check (kind in ('text', 'image', 'video'));
+
+alter table public.statuses drop constraint if exists statuses_payload;
+alter table public.statuses add constraint statuses_payload check (
+  (
+    kind = 'text'
+    and text_content is not null
+    and char_length(text_content) between 1 and 700
+    and media_path is null
+    and background_color is not null
+  )
+  or (
+    kind in ('image', 'video')
+    and media_path is not null
+    and char_length(media_path) between 1 and 300
+    and text_content is null
+  )
+);
+
+alter table public.statuses drop constraint if exists statuses_media_type_len;
+alter table public.statuses add constraint statuses_media_type_len
+  check (media_type is null or char_length(media_type) between 3 and 100);
+
+alter table public.statuses drop constraint if exists statuses_duration_pos;
+alter table public.statuses add constraint statuses_duration_pos
+  check (duration_ms is null or duration_ms > 0);
 
 create table if not exists public.status_views (
   status_id uuid not null references public.statuses (id) on delete cascade,
