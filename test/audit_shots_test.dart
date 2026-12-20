@@ -220,6 +220,30 @@ void main() {
         matchesGoldenFile('audit/settings_320_long_names.png'));
   });
 
+  testWidgets('settings_820_tablet', (tester) async {
+    await _shoot(
+      tester,
+      'settings_820_tablet',
+      (repo) =>
+          SettingsScreen(repository: repo, auth: AuthService(), me: _me),
+      size: const Size(820, 1180),
+    );
+  });
+
+  testWidgets('account_320', (tester) async {
+    await _shoot(
+      tester,
+      'account_320',
+      (repo) => AccountSettingsScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: _me,
+        initialName: _me.displayName,
+      ),
+      size: const Size(320, 640),
+    );
+  });
+
   testWidgets('account_desktop', (tester) async {
     await _shoot(
       tester,
