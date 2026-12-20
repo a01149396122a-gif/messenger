@@ -12,6 +12,7 @@ import 'data/notification_service.dart';
 import 'data/push_service.dart';
 import 'data/outbox.dart';
 import 'data/presence_service.dart';
+import 'data/theme_mode_service.dart';
 import 'data/supabase_chat_repository.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
@@ -24,13 +25,15 @@ class MessengerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    // الوضع الافتراضي داكن، والفاتح/حسب النظام اختياري من الإعدادات.
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeModeService.instance.mode,
+      builder: (context, mode, _) => MaterialApp(
       title: 'رسايل',
       debugShowCheckedModeBanner: false,
-      // نهاري وليلي من نفس نظام التصميم، والمستخدم بيختار من إعدادات النظام.
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
+      themeMode: mode,
       // RTL من أول يوم
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
@@ -39,6 +42,7 @@ class MessengerApp extends StatelessWidget {
         child: UpdateGate(child: child ?? const SizedBox.shrink()),
       ),
       home: const AuthGate(),
+      ),
     );
   }
 }

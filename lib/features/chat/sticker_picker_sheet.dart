@@ -84,8 +84,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = _packs;
-    final t = context.tokens;
-    final texts = context.texts;
     return SafeArea(
       top: false,
       child: SizedBox(

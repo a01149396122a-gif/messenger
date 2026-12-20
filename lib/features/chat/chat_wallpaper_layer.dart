@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/chat_colors.dart';
 
 /// طبقة خلفية المحادثة.
 ///
@@ -32,7 +33,9 @@ class ChatWallpaperLayer extends StatelessWidget {
   Widget _build(BuildContext context) {
     switch (wallpaper.kind) {
       case WallpaperKind.inherit:
-        return ColoredBox(color: context.tokens.chatBackground);
+        // الخلفية الافتراضية بتيجي من باليت الشات نفسها، عشان تتغير مع
+        // الوضع النهاري/الليلي من غير شرط هنا.
+        return ColoredBox(color: AppChatColors.of(context).chatBackground);
       case WallpaperKind.solid:
         return _dimmed(ColoredBox(color: _parse(wallpaper.colorA, context.tokens.chatBackground)));
       case WallpaperKind.gradient:
