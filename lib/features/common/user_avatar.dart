@@ -245,19 +245,12 @@ class _UserAvatarState extends State<UserAvatar> {
         maxLetters: 2,
       );
     }
-    return Container(
-      width: widget.radius * 2,
-      height: widget.radius * 2,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: context.colors.card,
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.person,
-        size: widget.radius * 1.15,
-        color: context.colors.textSecondary,
-      ),
+    // الافتراضي زي باقي التطبيق: أول حرف من الاسم على لون مشتق منه.
+    // مفيش أيقونة ولا صورة بديلة بتيجي من بره.
+    return AvatarInitials(
+      name: widget.name,
+      radius: widget.radius,
+      maxLetters: 1,
     );
   }
 
