@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';
@@ -159,13 +159,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text(
                 code,
                 textDirection: TextDirection.ltr,
-                style: Tokens.screenTitle.copyWith(letterSpacing: 4),
+                style: context.texts.titleLarge?.copyWith(letterSpacing: 4),
               ),
-              const SizedBox(height: Tokens.s12),
+              SizedBox(height: context.tokens.spacing.md),
               Text(
                 'ابعت الكود ده لصاحبك. صالح 14 يوم ومرة واحدة.',
                 textAlign: TextAlign.center,
-                style: Tokens.caption,
+                style: context.texts.bodySmall,
               ),
             ],
           ),
@@ -285,11 +285,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 hintText: '01012345678',
               ),
             ),
-            const SizedBox(height: Tokens.s12),
+            SizedBox(height: context.tokens.spacing.md),
             Text(
               'بنحوّل الرقم لبصمة (كود مشفّر) على الموبايل قبل ما يطلع، والبصمة بس هي اللي بتتبعت. '
               'البصمة مش الرقم، بس ممكن تتطابق مع الرقم بالتجربة — يعني اعتبرها معلومة عن الرقم مش سر.',
-              style: Tokens.caption,
+              style: context.texts.bodySmall,
             ),
           ],
         ),
@@ -350,11 +350,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text(
+              Text(
                 'الرسايل هتفضل على حسابك في السيرفر. لما تدخل تاني هتلاقيها.',
-                style: Tokens.body,
+                style: context.texts.bodyLarge,
               ),
-              const SizedBox(height: Tokens.s12),
+              SizedBox(height: context.tokens.spacing.md),
               CheckboxListTile(
                 value: clearCache,
                 onChanged: (value) =>
@@ -362,7 +362,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 title: const Text('امسح كاش الصور والفويس من الجهاز'),
-                subtitle: Text(_cacheLabel, style: Tokens.caption),
+                subtitle: Text(_cacheLabel, style: context.texts.bodySmall),
               ),
             ],
           ),
@@ -402,27 +402,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(title: const Text('بروفايلك')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: context.tokens.spacing.lg,
+            vertical: context.tokens.spacing.xl,
+          ),
           children: [
+            // أفاتار 104dp (نصف قطر 52) زي مواصفات شاشة البروفايل.
             Center(
               child: CircleAvatar(
-                radius: 46,
-                backgroundColor: Tokens.accentCyanSoft,
+                radius: 52,
+                backgroundColor: context.colors.primaryContainer,
                 child: Text(
                   _displayName.isEmpty ? '?' : _displayName.substring(0, 1),
-                  style: const TextStyle(
-                    fontSize: 36,
-                    color: Tokens.accentCyan,
-                    fontWeight: FontWeight.w700,
+                  style: context.texts.headlineSmall?.copyWith(
+                    color: context.colors.onPrimaryContainer,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: context.tokens.spacing.md),
             Center(
               child: Text(
                 _displayName,
-                style: Tokens.displayName,
+                style: context.texts.headlineSmall,
               ),
             ),
             const SizedBox(height: 4),
@@ -430,17 +432,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Text(
                 '@${widget.me.username}',
                 textDirection: TextDirection.ltr,
-                style: Tokens.caption,
+                style: context.texts.bodySmall,
               ),
             ),
             const SizedBox(height: 28),
+            // بطاقة مجمّعة: الشكل كله جاي من cardTheme (سطح + حد 0.75 + 16).
             Card(
-              elevation: 0,
-              color: Tokens.surface2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(Tokens.rCard),
-                side: const BorderSide(color: Tokens.borderSubtle),
-              ),
               child: Column(
                 children: [
                   ListTile(
@@ -450,17 +447,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
                     leading: Icon(
                       _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
-                      color: _phoneLinked ? Tokens.success : Tokens.accentCyan,
+                      color: _phoneLinked ? context.tokens.online : context.colors.primary,
                     ),
                     title: const Text('رقم الموبايل'),
                     subtitle: Text(
@@ -474,18 +471,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     onTap: _busy ? null : _linkPhone,
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   SwitchListTile(
-                    secondary: const Icon(Icons.people_outline, color: Tokens.accentCyan),
+                    secondary: Icon(Icons.people_outline, color: context.colors.primary),
                     title: const Text('لقاء الأصحاب من التليفونات'),
                     subtitle: Text(
                       _contactsDiscovery
                           ? 'مفتوحة — بصمات أرقام بس، والغرض لقاء الأصحاب'
                           : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
-                      style: Tokens.caption,
+                      style: context.texts.bodySmall,
                     ),
                     value: _contactsDiscovery,
-                    activeColor: Tokens.accentCyan,
+                    activeColor: context.colors.primary,
                     onChanged: (value) async {
                       if (value) {
                         final ok = await _confirmContactsDiscovery();
@@ -498,7 +495,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       setState(() => _contactsDiscovery = value);
                     },
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
                     leading: const Icon(Icons.sd_storage_outlined),
                     title: const Text('كاش الصور والفويس'),
@@ -506,13 +503,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.delete_outline, size: 20),
                     onTap: _busy ? null : _clearCache,
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
                     leading: const Icon(Icons.block_outlined),
                     title: const Text('المحظورون'),
-                    subtitle: const Text(
+                    subtitle: Text(
                       'تشوفهم وتفك الحظر',
-                      style: Tokens.caption,
+                      style: context.texts.bodySmall,
                     ),
                     trailing: const Icon(Icons.chevron_left, size: 20),
                     onTap: () => Navigator.of(context).push(
@@ -523,9 +520,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  const Divider(height: 1, color: Tokens.borderSubtle),
+                  Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
-                    leading: const Icon(Icons.card_giftcard_outlined, color: Tokens.accentCyan),
+                    leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
                     trailing: const Icon(Icons.chevron_left, size: 20),
@@ -543,7 +540,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Text(
                 'حذف الحساب',
-                style: Tokens.caption.copyWith(color: Tokens.accentCrimson),
+                style: context.texts.bodySmall?.copyWith(color: context.colors.error),
               ),
             ),
             const SizedBox(height: 8),
@@ -553,15 +550,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: const Text('تسجيل خروج'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                foregroundColor: Tokens.accentCrimson,
-                side: const BorderSide(color: Tokens.accentCrimsonGlow),
+                foregroundColor: context.colors.error,
+                side: BorderSide(color: context.colors.error),
+                textStyle: context.texts.labelLarge,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'الرسايل بتتزامن لوحدها.',
               textAlign: TextAlign.center,
-              style: Tokens.caption,
+              style: context.texts.bodySmall,
             ),
           ],
         ),

@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// شيت اختيار خلفية المحادثة.
 ///
@@ -80,21 +80,21 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Tokens.s16, Tokens.s12, Tokens.s16, Tokens.s16,
+        padding: EdgeInsets.fromLTRB(
+          context.tokens.spacing.lg, context.tokens.spacing.md, context.tokens.spacing.lg, context.tokens.spacing.lg,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('خلفية المحادثة', style: Tokens.screenTitle),
-            const SizedBox(height: Tokens.s12),
+            Text('خلفية المحادثة', style: context.texts.titleLarge),
+            SizedBox(height: context.tokens.spacing.md),
             SizedBox(
               height: 92,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _presets.length,
-                separatorBuilder: (_, __) => const SizedBox(width: Tokens.s10),
+                separatorBuilder: (_, __) => SizedBox(width: context.tokens.spacing.md),
                 itemBuilder: (context, index) {
                   final preset = _presets[index];
                   final selected = _same(preset, _value);
@@ -103,16 +103,16 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                     child: Container(
                       width: 68,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(Tokens.rCard),
+                        borderRadius: BorderRadius.circular(context.tokens.radii.lg),
                         border: Border.all(
-                          color: selected ? Tokens.accentCyan : Tokens.borderSubtle,
+                          color: selected ? context.colors.primary : context.tokens.border,
                           width: selected ? 2 : 1,
                         ),
-                        color: Tokens.surface2,
+                        color: context.tokens.surfaceElevated,
                       ),
                       child: Center(
                         child: preset.kind == WallpaperKind.inherit
-                            ? const Icon(Icons.block, size: 20, color: Tokens.textSecondary)
+                            ? Icon(Icons.block, size: 20, color: context.tokens.textSecondary)
                             : _PresetSwatch(preset: preset),
                       ),
                     ),
@@ -120,17 +120,17 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                 },
               ),
             ),
-            const SizedBox(height: Tokens.s12),
+            SizedBox(height: context.tokens.spacing.md),
             Row(
               children: <Widget>[
-                Text('التعتيم', style: Tokens.label),
+                Text('التعتيم', style: context.texts.labelMedium),
                 Expanded(
                   child: Slider(
                     value: _value.dim.clamp(0.0, 0.85),
                     min: 0,
                     max: 0.85,
                     divisions: 17,
-                    activeColor: Tokens.accentCyan,
+                    activeColor: context.colors.primary,
                     onChanged: (value) => setState(() => _value = _value.copyWith(dim: value)),
                   ),
                 ),
@@ -145,23 +145,23 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                     label: const Text('صورة من المعرض'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
-                      foregroundColor: Tokens.accentCyan,
+                      foregroundColor: context.colors.primary,
                     ),
                   ),
                 ),
-                const SizedBox(width: Tokens.s10),
+                SizedBox(width: context.tokens.spacing.md),
                 Expanded(
-                  child: ElevatedButton(
+                  child: FilledButton(
                     onPressed: () => Navigator.of(context).pop(_value),
                     child: const Text('تم'),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: Tokens.s4),
+            SizedBox(height: context.tokens.spacing.xs),
             Text(
               'الصورة بتفضل على جهازك ومش بتترفع. الاختيار بيتزامن مع حسابك.',
-              style: Tokens.caption,
+              style: context.texts.bodySmall,
             ),
           ],
         ),
@@ -190,20 +190,20 @@ class _PresetSwatch extends StatelessWidget {
       return Color(0xFF000000 | value);
     }
 
-    final a = parse(preset.colorA, Tokens.canvas);
-    final b = parse(preset.colorB, Tokens.surface1);
+    final a = parse(preset.colorA, context.tokens.bg);
+    final b = parse(preset.colorB, context.tokens.surface);
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Tokens.rPill),
+        borderRadius: BorderRadius.circular(context.tokens.radii.pill),
         gradient: preset.kind == WallpaperKind.gradient
             ? LinearGradient(colors: <Color>[a, b], begin: Alignment.topCenter, end: Alignment.bottomCenter)
             : null,
         color: preset.kind == WallpaperKind.gradient ? null : a,
       ),
       child: preset.kind == WallpaperKind.doodle
-          ? const Icon(Icons.grain, size: 16, color: Tokens.textMuted)
+          ? Icon(Icons.grain, size: 16, color: context.tokens.textMuted)
           : null,
     );
   }

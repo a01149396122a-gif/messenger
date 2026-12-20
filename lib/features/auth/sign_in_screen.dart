@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/features.dart';
 import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -114,37 +114,37 @@ class _SignInScreenState extends State<SignInScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 38,
-                    backgroundColor: Tokens.accentCyanSoft,
+                    backgroundColor: context.colors.primaryContainer,
                     child: Icon(
                       Icons.chat_bubble_rounded,
-                      color: Tokens.accentCyan,
+                      color: context.colors.primary,
                       size: 38,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'رسايل',
                     textAlign: TextAlign.center,
-                    style: Tokens.screenTitle,
+                    style: context.texts.titleLarge,
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'شات بينك وبين أصحابك',
                     textAlign: TextAlign.center,
-                    style: Tokens.caption,
+                    style: context.texts.bodySmall,
                   ),
                   const SizedBox(height: 24),
                   OutlinedButton.icon(
                     onPressed: _googleBusy || _busy ? null : _google,
                     icon: _googleBusy
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 18,
                             width: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Tokens.accentCyan,
+                              color: context.colors.primary,
                             ),
                           )
                         : const Icon(Icons.account_circle_outlined, size: 22),
@@ -155,22 +155,22 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
-                      foregroundColor: Tokens.accentCyan,
-                      side: const BorderSide(color: Tokens.accentCyanBorder),
+                      foregroundColor: context.colors.primary,
+                      side: BorderSide(color: context.tokens.borderStrong),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(Tokens.rField),
+                        borderRadius: BorderRadius.circular(context.tokens.radii.md),
                       ),
                     ),
                   ),
                   const SizedBox(height: 18),
                   Row(
                     children: [
-                      const Expanded(child: Divider(color: Tokens.borderSubtle)),
+                      Expanded(child: Divider(color: context.tokens.border)),
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Tokens.s10),
-                        child: Text('أو بالإيميل', style: Tokens.caption),
+                        padding: EdgeInsets.symmetric(horizontal: context.tokens.spacing.md),
+                        child: Text('أو بالإيميل', style: context.texts.bodySmall),
                       ),
-                      const Expanded(child: Divider(color: Tokens.borderSubtle)),
+                      Expanded(child: Divider(color: context.tokens.border)),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -242,8 +242,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 14),
                     Text(
                       _error!,
-                      style: Tokens.label.copyWith(
-                        color: Tokens.accentCrimson,
+                      style: context.texts.labelMedium?.copyWith(
+                        color: context.colors.error,
                         height: 1.5,
                       ),
                       textAlign: TextAlign.center,
@@ -253,8 +253,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 14),
                     Text(
                       _info!,
-                      style: Tokens.label.copyWith(
-                        color: Tokens.accentCyan,
+                      style: context.texts.labelMedium?.copyWith(
+                        color: context.colors.primary,
                         height: 1.5,
                       ),
                       textAlign: TextAlign.center,
@@ -262,15 +262,15 @@ class _SignInScreenState extends State<SignInScreen> {
                   ],
 
                   const SizedBox(height: 22),
-                  ElevatedButton(
+                  FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 22,
                             width: 22,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Tokens.canvas,
+                              color: context.colors.onPrimary,
                             ),
                           )
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
@@ -294,12 +294,12 @@ class _SignInScreenState extends State<SignInScreen> {
                                     ),
                             child: const Text('نسيت كلمة السر؟'),
                           )
-                        : const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 4),
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Text(
                               'لو نسيت كلمة السر، كلّمنا وهنعملك واحدة جديدة.',
                               textAlign: TextAlign.center,
-                              style: Tokens.caption,
+                              style: context.texts.bodySmall,
                             ),
                           ),
                   const SizedBox(height: 6),
@@ -314,10 +314,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
                     textAlign: TextAlign.center,
-                    style: Tokens.caption,
+                    style: context.texts.bodySmall,
                   ),
                 ],
               ),

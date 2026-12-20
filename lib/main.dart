@@ -79,15 +79,15 @@ class SetupNeededApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
-      home: Directionality(
+      home: const Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
           body: Center(
             child: Padding(
-              padding: const EdgeInsets.all(28),
+              padding: EdgeInsets.all(28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   Icon(Icons.settings_suggest, size: 56, color: AppTheme.seed),
                   SizedBox(height: 18),
                   Text(

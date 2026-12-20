@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 
@@ -78,6 +78,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = _packs;
+    final t = context.tokens;
+    final texts = context.texts;
     return SafeArea(
       top: false,
       child: SizedBox(

@@ -5,7 +5,7 @@ import '../../data/draft_store.dart';
 import '../../data/local_message_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/outbox.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// حذف الحساب — مقصود إنه صعب.
 ///
@@ -71,71 +71,71 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('حذف الحساب')),
       body: ListView(
-        padding: const EdgeInsets.all(Tokens.s20),
+        padding: EdgeInsets.all(context.tokens.spacing.xl),
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.all(Tokens.s16),
+            padding: EdgeInsets.all(context.tokens.spacing.lg),
             decoration: BoxDecoration(
-              color: Tokens.surface2,
-              borderRadius: BorderRadius.circular(Tokens.rCard),
-              border: Border.all(color: Tokens.accentCrimson.withValues(alpha: 0.4)),
+              color: context.tokens.surfaceElevated,
+              borderRadius: BorderRadius.circular(context.tokens.radii.lg),
+              border: Border.all(color: context.colors.error.withValues(alpha: 0.4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const Icon(Icons.warning_amber_rounded,
-                        color: Tokens.accentCrimson, size: 20),
-                    const SizedBox(width: Tokens.s8),
-                    Text('ده مش بيترجع', style: Tokens.bodyStrong),
+                    Icon(Icons.warning_amber_rounded,
+                        color: context.colors.error, size: 20),
+                    SizedBox(width: context.tokens.spacing.sm),
+                    Text('ده مش بيترجع', style: context.texts.titleMedium),
                   ],
                 ),
-                const SizedBox(height: Tokens.s12),
-                const Text(
+                SizedBox(height: context.tokens.spacing.md),
+                Text(
                   'لما تحذف حسابك:',
-                  style: Tokens.bodyStrong,
+                  style: context.texts.titleMedium,
                 ),
-                const SizedBox(height: Tokens.s8),
-                const Text(
+                SizedBox(height: context.tokens.spacing.sm),
+                Text(
                   '• مش هتقدر تدخل تاني بنفس الإيميل أو اسم المستخدم.\n'
                   '• رسايلك ومحادثاتك هتتشال من حسابك، والمحادثات اللي انت طرفها هتتأثر.\n'
                   '• صورتك واسمك هيتشالوا من قوايم أصحابك.\n'
                   '• الملفات اللي رفعتها هتتشال من التخزين.\n'
                   '• الكاش والمسودات والرسايل المستنية على الجهاز ده هتتمسح.',
-                  style: Tokens.caption,
+                  style: context.texts.bodySmall,
                 ),
-                const SizedBox(height: Tokens.s8),
-                const Text(
+                SizedBox(height: context.tokens.spacing.sm),
+                Text(
                   'لو انت عايز تاخد فترة راحة بس، سيب التطبيق من غير حذف — الحساب مش بيتقفل لوحده.',
-                  style: Tokens.caption,
+                  style: context.texts.bodySmall,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: Tokens.s24),
+          SizedBox(height: context.tokens.spacing.xxl),
           Text(
             'عشان تأكد، اكتب: ${DeleteAccountScreen.confirmWord}',
-            style: Tokens.body,
+            style: context.texts.bodyLarge,
           ),
-          const SizedBox(height: Tokens.s8),
+          SizedBox(height: context.tokens.spacing.sm),
           TextField(
             controller: _confirm,
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(hintText: DeleteAccountScreen.confirmWord),
           ),
           if (_error != null) ...<Widget>[
-            const SizedBox(height: Tokens.s12),
+            SizedBox(height: context.tokens.spacing.md),
             Text(
               _error!,
-              style: Tokens.caption.copyWith(color: Tokens.accentCrimson),
+              style: context.texts.bodySmall?.copyWith(color: context.colors.error),
             ),
           ],
-          const SizedBox(height: Tokens.s20),
-          ElevatedButton(
+          SizedBox(height: context.tokens.spacing.xl),
+          FilledButton(
             onPressed: (_canDelete && !_busy) ? _delete : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Tokens.accentCrimson,
+            style: FilledButton.styleFrom(
+              backgroundColor: context.colors.error,
               foregroundColor: Colors.white,
               minimumSize: const Size.fromHeight(48),
             ),

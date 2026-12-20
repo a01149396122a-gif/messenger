@@ -5,59 +5,63 @@ import 'package:flutter/material.dart';
 /// عايز تغيّر لون، مسافة، حواف، أو مدة حركة؟ عدّل هنا بس. أي شاشة أو
 /// ودجت بتاخد من هنا، ومفيش لون أو مقاس مكتوب جوه شاشة.
 ///
-/// الاتجاه العام: أسود OLED + سماوي + قرمزي، وده الافتراضي (الوضع الغامق).
-/// الوضع الفاتح موجود كبديل بسيط ومقروء.
+/// الاتجاه العام بقى نظام التصميم الجديد: أخضر هادئ كلون علامة، سطوح رمادية
+/// مخضرة (نهاري) وليلية متدرجة (ليلي). القيم دي هي نفس قيم [AppTokens] في
+/// app_theme.dart — اللي بيتغير في مكان واحد بيتغير في التطبيق كله.
+///
+/// الملف ده دلوقتي طبقة توافق للشاشات اللي لسه ما اتنقلتش على الثيم الجديد
+/// (كل شاشة بتتنقل بتشيل استخداماتها من هنا).
 class Tokens {
   Tokens._();
 
   // ================= لوحة الوضع الغامق (الافتراضي) =================
 
   /// خلفية الشاشة — أسود خالص عشان بيكسلات OLED تنطفي.
-  static const Color canvas = Color(0xFF000000);
-  static const Color surface1 = Color(0xFF0A0D10);
-  static const Color surface2 = Color(0xFF11161B);
-  static const Color surface3 = Color(0xFF182028);
-  static const Color pinnedRow = Color(0xFF070B0F);
-  static const Color coreButton = Color(0xFF060D12);
+  static const Color canvas = Color(0xFF0B1012);
+  static const Color surface1 = Color(0xFF12191C);
+  static const Color surface2 = Color(0xFF1C252A);
+  static const Color surface3 = Color(0xFF222D33);
+  static const Color pinnedRow = Color(0xFF0D1418);
+  static const Color coreButton = Color(0xFF12191C);
 
-  static const Color borderSubtle = Color(0xFF1C2630);
-  static const Color borderCyanDim = Color(0xFF005B6A);
+  static const Color borderSubtle = Color(0xFF26333A);
+  static const Color borderCyanDim = Color(0xFF384952);
 
-  static const Color accentCyan = Color(0xFF00E5FF);
-  static const Color accentCyanSoft = Color(0x2400E5FF);
-  static const Color accentCyanSurface = Color(0xFF072229);
-  static const Color accentCyanBorder = Color(0x5200E5FF);
+  static const Color accentCyan = Color(0xFF25B87B);
+  static const Color accentCyanSoft = Color(0x2425B87B);
+  static const Color accentCyanSurface = Color(0xFF123326);
+  static const Color accentCyanBorder = Color(0x5225B87B);
 
-  static const Color accentCrimson = Color(0xFFFF1744);
-  static const Color accentCrimsonSoft = Color(0x24FF1744);
-  static const Color accentCrimsonGlow = Color(0x59FF1744);
+  static const Color accentCrimson = Color(0xFFF06464);
+  static const Color accentCrimsonSoft = Color(0x24F06464);
+  static const Color accentCrimsonGlow = Color(0x59F06464);
 
-  static const Color textPrimary = Color(0xFFF0F6FC);
-  static const Color textUnreadPreview = Color(0xFFDCE5EF);
-  static const Color textSecondary = Color(0xFF8B9BB0);
-  static const Color textMuted = Color(0xFF5A6B80);
-  static const Color textMutedReadable = Color(0xFF73869C);
+  static const Color textPrimary = Color(0xFFE9EEF0);
+  static const Color textUnreadPreview = Color(0xFFDDE5E9);
+  static const Color textSecondary = Color(0xFF9AA6AC);
+  static const Color textMuted = Color(0xFF68757C);
+  static const Color textMutedReadable = Color(0xFF7C8A90);
 
-  static const Color tickSent = Color(0xFF8B9BB0);
-  static const Color tickDelivered = Color(0xFFB8C7D9);
-  static const Color tickRead = Color(0xFF00E5FF);
+  static const Color tickSent = Color(0xFF93C4B0);
+  static const Color tickDelivered = Color(0xFFA9D3C2);
+  static const Color tickRead = Color(0xFF4FB6FF);
 
-  static const Color success = Color(0xFF00E676);
-  static const Color warning = Color(0xFFFFB300);
+  static const Color success = Color(0xFF22C55E);
+  static const Color warning = Color(0xFFF59E0B);
 
   // تدرّج النواة السينمائية (فاتح → غامق)
-  static const Color coreCyan = Color(0xFF00E5FF);
-  static const Color coreTeal = Color(0xFF005C6B);
-  static const Color coreDeep = Color(0xFF00141A);
+  static const Color coreCyan = Color(0xFF25B87B);
+  static const Color coreTeal = Color(0xFF123326);
+  static const Color coreDeep = Color(0xFF0B1012);
 
   // ================= لوحة الوضع الفاتح =================
 
-  static const Color lightCanvas = Color(0xFFF7F9FB);
+  static const Color lightCanvas = Color(0xFFF4F5F3);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightBorder = Color(0xFFDDE3EA);
-  static const Color lightText = Color(0xFF10181F);
-  static const Color lightTextMuted = Color(0xFF5D6B7A);
-  static const Color lightBubbleMine = Color(0xFFD6F7FF);
+  static const Color lightBorder = Color(0xFFE2E6E1);
+  static const Color lightText = Color(0xFF111618);
+  static const Color lightTextMuted = Color(0xFF566166);
+  static const Color lightBubbleMine = Color(0xFFD4F3DF);
   static const Color lightBubbleOther = Color(0xFFFFFFFF);
 
   // ================= مسافات (شبكة 4) =================
@@ -83,13 +87,13 @@ class Tokens {
 
   static const double rBubble = 16;
   static const double rBubbleTail = 4;
-  static const double rComposer = 22;
-  static const double rCard = 12;
-  static const double rSheet = 16;
+  static const double rComposer = 24;
+  static const double rCard = 16;
+  static const double rSheet = 24;
   static const double rDialog = 16;
-  static const double rPill = 8;
-  static const double rBadge = 6;
-  static const double rImage = 12;
+  static const double rPill = 999;
+  static const double rBadge = 999;
+  static const double rImage = 8;
   static const double rField = 12;
 
   // ================= مدد الحركة =================
@@ -107,12 +111,20 @@ class Tokens {
 
   // ================= سلّم الأحجام =================
 
+  /// كل مستوى فيه letterSpacing صفر و leadingDistribution.even:
+  /// الأول عشان وصلات الحروف العربية ما تتقطعش، والتاني عشان الحروف
+  /// تتوسّط عموديًا جوه الأزرار والـ Chips والشارات.
+
+  static const TextLeadingDistribution _even = TextLeadingDistribution.even;
+
   static const TextStyle displayName = TextStyle(
     fontFamily: fontFamily,
     fontSize: 22,
     fontWeight: FontWeight.w700,
     color: textPrimary,
-    height: 1.3,
+    height: 1.45,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 
   static const TextStyle screenTitle = TextStyle(
@@ -120,7 +132,9 @@ class Tokens {
     fontSize: 18,
     fontWeight: FontWeight.w600,
     color: textPrimary,
-    height: 1.3,
+    height: 1.44,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 
   static const TextStyle body = TextStyle(
@@ -128,7 +142,9 @@ class Tokens {
     fontSize: 15,
     fontWeight: FontWeight.w400,
     color: textPrimary,
-    height: 1.45,
+    height: 1.53,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 
   static const TextStyle bodyStrong = TextStyle(
@@ -136,31 +152,39 @@ class Tokens {
     fontSize: 15,
     fontWeight: FontWeight.w600,
     color: textPrimary,
-    height: 1.45,
+    height: 1.53,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 
   static const TextStyle label = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: FontWeight.w500,
     color: textSecondary,
-    height: 1.4,
+    height: 1.5,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 
   static const TextStyle caption = TextStyle(
     fontFamily: fontFamily,
     fontSize: 11,
-    fontWeight: FontWeight.w400,
+    fontWeight: FontWeight.w500,
     color: textSecondary,
-    height: 1.35,
+    height: 1.36,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 
-  /// زرار أساسي: نص غامق على سماوي (تباين عالي).
+  /// زرار أساسي: نص غامق على لون العلامة.
   static const TextStyle onAccent = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 15,
-    fontWeight: FontWeight.w700,
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
     color: canvas,
-    height: 1.3,
+    height: 1.43,
+    letterSpacing: 0,
+    leadingDistribution: _even,
   );
 }
