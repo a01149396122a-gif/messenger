@@ -469,7 +469,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
 abstract final class ChatTypography {
   /// نص الرسالة.
   static const double messageSize = 16;
-  static const double messageHeight = 1.5;
+  static const double messageHeight = 1.3;
 
   /// الوقت جوه الفقاعة — أرقام بعرض متساوٍ عشان الفقاعة ماتتغيرش بين
   /// 10:11 و10:48.
