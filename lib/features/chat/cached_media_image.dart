@@ -89,6 +89,14 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 child: TextButton.icon(
               icon: const Icon(Icons.download_outlined),
               label: const Text('نزّل'),
+              // على الفقاعة الخضراء الفاتحة لون الزر الافتراضي (أخضر على
+              // أخضر) تباينه ضعيف — بنستخدم لون النص الأساسي للفقاعة.
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).brightness ==
+                        Brightness.dark
+                    ? const Color(0xFFE9EDEF)
+                    : const Color(0xFF111B21),
+              ),
               onPressed: () => setState(() => _future = _load(manual: true)),
             )),
           );

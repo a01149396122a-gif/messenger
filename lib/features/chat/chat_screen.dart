@@ -4526,7 +4526,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final presence = _otherPresence;
     final online = !widget.chat.isGroup && presence.online;
     final subtitle = widget.chat.isGroup
-        ? '${widget.chat.members.length} أعضاء'
+        // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+        // لفوق، والاتنين «عضوان».
+        ? groupMembersLabel(widget.chat.members.length)
         : (presence.known ? presence.label : '');
     return <Widget>[
       _backButton(c),
@@ -4864,3 +4866,12 @@ class _MessageImage extends ImageProvider<_MessageImage> {
   @override
   int get hashCode => messageId.hashCode;
 }
+
+/// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوان» / «5 أعضاء».
+///
+/// العربي مالوش «1 أعضاء»، والعدد ده في هيدر كل جروب فالعيب بيبان فورًا.
+String groupMembersLabel(int count) => switch (count) {
+      1 => 'عضو واحد',
+      2 => 'عضوان',
+      final n => '$n أعضاء',
+    };
