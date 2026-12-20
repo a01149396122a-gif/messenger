@@ -27,6 +27,19 @@ class MainActivity : FlutterActivity() {
         createNotificationChannel()
     }
 
+    // لو الـ Activity اتعاد بناؤه (تغيير إعدادات/ثيم) وحوار إذن النظام لسه
+    // مفتوح، النتيجة بتضيع وDart بيفضل مستني. بنرجّع خطأ فورًا بدل التعليق.
+    override fun onDestroy() {
+        pendingResult?.error(
+            "activity_destroyed",
+            "the activity was recreated while a permission dialog was open",
+            null,
+        )
+        pendingResult = null
+        pendingPermission = null
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // قناة الاستيراد من الموبايل: فضلت موجودة زي ما هي عشان الشيت
