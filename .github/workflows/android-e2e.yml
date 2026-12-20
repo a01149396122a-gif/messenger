@@ -38,6 +38,15 @@ jobs:
               print(f"E2E_{k.upper()}<<__E2E__\n{v}\n__E2E__")
           PYEOF
 
+      - name: Extra build env
+        run: |
+          python3 - <<'PYEOF' >> "$GITHUB_ENV"
+          import json
+          cfg = json.load(open("e2e/run.json"))
+          for k, v in (cfg.get("build_env") or {}).items():
+              print("%s=%s" % (k, v))
+          PYEOF
+
       - name: Save driver and switch ref
         run: |
           cp tools/e2e/android_e2e.py /tmp/android_e2e.py
