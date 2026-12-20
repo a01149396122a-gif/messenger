@@ -32,6 +32,7 @@ import 'cached_media_image.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
+import 'voice_waveform.dart';
 import 'chat_photo_avatar.dart';
 import 'search_messages_sheet.dart';
 
@@ -2883,33 +2884,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(width: Tokens.s10),
-            if (playing)
+            if (playing && _playingVoiceUrl != null)
               StreamBuilder<Duration>(
                 stream: VoiceService.instance.positionStream,
                 builder: (context, snapshot) {
                   final position = snapshot.data ?? Duration.zero;
-                  final max = total.inMilliseconds.toDouble();
-                  final value = max <= 0
-                      ? 0.0
-                      : position.inMilliseconds.clamp(0, max.toInt()).toDouble();
-                  return SizedBox(
-                    width: 96,
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 2,
-                        thumbShape:
-                            const RoundSliderThumbShape(enabledThumbRadius: 5),
-                        overlayShape: SliderComponentShape.noOverlay,
-                      ),
-                      child: Slider(
-                        value: value,
-                        max: max <= 0 ? 1 : max,
-                        activeColor: Tokens.accentCyan,
-                        inactiveColor: Tokens.borderSubtle,
-                        onChanged: (v) => VoiceService.instance
-                            .seekTo(Duration(milliseconds: v.round())),
-                      ),
-                    ),
+                  return VoiceWaveform(
+                    path: _playingVoiceUrl!,
+                    position: position,
+                    total: total,
+                    onSeek: (target) =>
+                        VoiceService.instance.seekTo(target),
                   );
                 },
               )
