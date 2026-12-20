@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
+import 'chat_colors.dart';
 import 'legacy_app_tokens.dart';
 
 export 'design_tokens.dart';
@@ -261,6 +262,7 @@ class AppTheme {
       ),
       extensions: <ThemeExtension<dynamic>>[
         brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
+        AppChatColors.from(colors, brightness: brightness),
         colors,
         typography,
         spacing,
