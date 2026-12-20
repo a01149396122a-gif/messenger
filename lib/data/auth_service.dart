@@ -73,8 +73,38 @@ class AuthService {
   /// العضوية، الملفات). لو النداء فشل، الحساب بيفضل زي ما هو — مفيش
   /// "نص حذف" من ناحية العميل. لو الـ RPC اسمه اتغير عند التطبيق،
   /// ده المكان الوحيد اللي بيتعدل.
+  /// النداء: POST على دالة delete-account بالتوكن بتاع المستخدم، من غير
+  /// أي باراميتر — الدالة بتعرف مين صاحب التوكن.
+  ///
+  /// الردود المتوقعة: 200 {"deleted": true}، 401 لو مفيش جلسة صالحة،
+  /// 429 لو عدّى 3 محاولات في الساعة، 500 لو Auth رفض.
   Future<void> deleteAccount() async {
-    await _clientOrThrow.rpc('delete_my_account');
+    final client = _clientOrThrow;
+    final session = client.auth.currentSession;
+    if (session == null) {
+      throw const AuthException('مفيش جلسة صالحة — ادخل تاني وبعدين احذف');
+    }
+    final response = await client.functions.invoke(
+      'delete-account',
+      headers: <String, String>{
+        'Authorization': 'Bearer ${session.accessToken}',
+      },
+      body: const <String, dynamic>{},
+    );
+    final status = response.status;
+    final data = response.data;
+    final deleted = data is Map && data['deleted'] == true;
+    if (status == 200 && deleted) return;
+    if (status == 401) {
+      throw const AuthException('الجلسة خلصت — ادخل تاني وبعدين جرّب الحذف');
+    }
+    if (status == 429) {
+      throw const AuthException('جرّبت الحذف كتير — استنى شوية وجرّب تاني');
+    }
+    final detail = data is Map ? (data['detail']?.toString() ?? '') : '';
+    throw AuthException(
+      detail.isEmpty ? 'السيرفر رفض الحذف (كود $status)' : detail,
+    );
   }
 
   Future<void> signOut() async {

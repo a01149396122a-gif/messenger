@@ -56,6 +56,9 @@ class ChatMemberInfo {
 }
 
 /// صف من الـ view chat_list.
+/// الاسم اللي بيظهر مكان أي حساب اتحذف.
+const String deletedAccountLabel = 'حساب محذوف';
+
 class ChatSummary {
   const ChatSummary({
     required this.id,
@@ -106,10 +109,14 @@ class ChatSummary {
   }
 
   /// اسم العضو، ولو مش موجود نرجّع uid.
+  /// اسم عضو. الحساب المحذوف مالوش بروفايل أصلاً (sender_id بقى null)،
+  /// فبدل ما نعرض uuid أو نقع، بنقول "حساب محذوف".
   String nameOf(String uid) {
+    if (uid.isEmpty) return deletedAccountLabel;
     final m = memberById(uid);
-    if (m == null) return uid;
-    return m.displayName.isNotEmpty ? m.displayName : m.username;
+    if (m == null) return deletedAccountLabel;
+    final name = m.displayName.isNotEmpty ? m.displayName : m.username;
+    return name.isEmpty ? deletedAccountLabel : name;
   }
 
   /// عنوان المحادثة من وجهة نظر المستخدم الحالي.
@@ -119,10 +126,12 @@ class ChatSummary {
     }
     for (final m in members) {
       if (m.userId != myUid) {
-        return m.displayName.isNotEmpty ? m.displayName : m.username;
+        final name = m.displayName.isNotEmpty ? m.displayName : m.username;
+        return name.isEmpty ? deletedAccountLabel : name;
       }
     }
-    return title.isEmpty ? 'محادثة' : title;
+    // محادثة فردية من غير الطرف التاني = حسابه اتحذف
+    return title.isEmpty ? deletedAccountLabel : title;
   }
 
   factory ChatSummary.fromMap(Map<String, dynamic> map) {

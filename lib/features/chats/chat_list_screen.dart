@@ -822,8 +822,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         backgroundColor: chat.isGroup ? Tokens.surface3 : Tokens.accentCyanSoft,
         child: chat.isGroup
             ? const Icon(Icons.groups, color: Tokens.accentCyan, size: 24)
-            : Text(
-                title.isEmpty ? '?' : title.substring(0, 1),
+            : title == deletedAccountLabel
+                ? const Icon(
+                    Icons.person_off_outlined,
+                    color: Tokens.textSecondary,
+                    size: 22,
+                  )
+                : Text(
+                    title.isEmpty ? '?' : title.substring(0, 1),
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,

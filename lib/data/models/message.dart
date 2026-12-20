@@ -58,6 +58,9 @@ class ChatMessage {
   /// رسالة لسه ما وصلتش السيرفر (معرّفها محلي).
   bool get isLocal => localStatus != null;
 
+  /// صاحب الرسالة حساب اتحذف (sender_id بقى null في الداتابيز).
+  bool get isDeletedSender => senderId.isEmpty;
+
   String? get attachmentPath => metadata?['path'] as String?;
   String? get attachmentName => metadata?['name'] as String?;
   String? get attachmentMime => metadata?['mime'] as String?;
