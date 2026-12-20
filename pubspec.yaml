@@ -32,6 +32,9 @@ dependencies:
   firebase_crashlytics: ^4.3.10
   video_player: ^2.14.1
   video_compress_next: ^0.1.2
+  # مكالمات صوتية 1:1
+  flutter_webrtc: ^1.8.0
+  flutter_callkit_incoming: ^3.1.6
 
 dev_dependencies:
   flutter_test:

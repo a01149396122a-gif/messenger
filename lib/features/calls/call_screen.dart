@@ -1,0 +1,374 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/permission_service.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
+import '../permissions/permission_prompt.dart';
+import 'call_service.dart';
+
+/// شاشة المكالمة: صادرة / واردة / جارية / انتهت.
+///
+/// [CallScreen] بتربط الشاشة بالخدمة، و[CallView] هي الواجهة نفسها (بتاخد
+/// الحالة والزرار كمعاملات) عشان تتختبر وتتصوّر من غير جهاز.
+class CallScreen extends StatefulWidget {
+  const CallScreen({super.key});
+
+  @override
+  State<CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends State<CallScreen> {
+  late CallUiState _state;
+  StreamSubscription<CallUiState>? _sub;
+  Timer? _closeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = CallService.instance.state;
+    _sub = CallService.instance.states.listen(_onState);
+    // ممكن الشاشة تتفتح على مكالمة اتقبلت من إشعار النظام: نتأكد من إذن
+    // المايك برضه قبل ما الصوت يبدأ.
+    if (_state.phase == CallPhase.connecting) {
+      unawaited(_ensureMic());
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _closeTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _ensureMic() async {
+    if (!mounted) return;
+    try {
+      await askForPermission(context, AppPermission.microphone);
+    } catch (_) {
+      // لو الإذن مرفوض المكالمة هتفشل بنفسها وهنقول السبب
+    }
+  }
+
+  void _onState(CallUiState state) {
+    if (!mounted) return;
+    setState(() => _state = state);
+    if (state.phase == CallPhase.ended) {
+      _closeTimer?.cancel();
+      _closeTimer = Timer(const Duration(milliseconds: 1700), () {
+        CallService.instance.acknowledgeEnded();
+        if (mounted) Navigator.of(context).maybePop();
+      });
+    }
+  }
+
+  Future<void> _accept() async {
+    await _ensureMic();
+    if (!mounted) return;
+    await CallService.instance.acceptIncoming();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_state.phase == CallPhase.ended) {
+          CallService.instance.acknowledgeEnded();
+          Navigator.of(context).maybePop();
+          return;
+        }
+        unawaited(CallService.instance.hangUp());
+      },
+      child: CallView(
+        state: _state,
+        onAccept: () => unawaited(_accept()),
+        onDecline: () => unawaited(CallService.instance.declineIncoming()),
+        onHangUp: () => unawaited(CallService.instance.hangUp()),
+        onMute: CallService.instance.toggleMute,
+        onSpeaker: () => unawaited(CallService.instance.toggleSpeaker()),
+      ),
+    );
+  }
+}
+
+/// الواجهة بس: بتعرض الحالة اللي بتاخدها، ومش بتعرف حاجة عن WebRTC.
+class CallView extends StatelessWidget {
+  const CallView({
+    super.key,
+    required this.state,
+    required this.onAccept,
+    required this.onDecline,
+    required this.onHangUp,
+    required this.onMute,
+    required this.onSpeaker,
+  });
+
+  final CallUiState state;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  final VoidCallback onHangUp;
+  final VoidCallback onMute;
+  final VoidCallback onSpeaker;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = state.peerName.isNotEmpty ? state.peerName : 'مكالمة صوتية';
+    final isActive = state.phase == CallPhase.active;
+    final note = state.note.isNotEmpty ? state.note : _defaultNote(state.phase);
+
+    return Scaffold(
+      backgroundColor: Tokens.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const Spacer(flex: 2),
+            _Avatar(name: name),
+            const SizedBox(height: 22),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                name,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              isActive ? formatCallDuration(state.duration) : note,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                color: isActive ? Tokens.accentCyan : Tokens.textSecondary,
+                fontSize: isActive ? 18 : 16,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const Spacer(flex: 3),
+            _Buttons(
+              state: state,
+              onAccept: onAccept,
+              onDecline: onDecline,
+              onHangUp: onHangUp,
+              onMute: onMute,
+              onSpeaker: onSpeaker,
+            ),
+            const SizedBox(height: 42),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _defaultNote(CallPhase phase) {
+    switch (phase) {
+      case CallPhase.outgoing:
+        return 'بيرن…';
+      case CallPhase.incoming:
+        return 'مكالمة صوتية واردة';
+      case CallPhase.connecting:
+        return 'بيتوصل…';
+      case CallPhase.active:
+        return '';
+      case CallPhase.ended:
+        return 'انتهت المكالمة';
+      case CallPhase.idle:
+        return '';
+    }
+  }
+}
+
+/// مدة المكالمة بصيغة mm:ss (وبتزيد ساعات لو المكالمة طالت).
+String formatCallDuration(Duration duration) {
+  final total = duration.inSeconds;
+  final hours = total ~/ 3600;
+  final minutes = (total % 3600) ~/ 60;
+  final seconds = total % 60;
+  final mm = minutes.toString().padLeft(2, '0');
+  final ss = seconds.toString().padLeft(2, '0');
+  if (hours > 0) return '${hours.toString().padLeft(2, '0')}:$mm:$ss';
+  return '$mm:$ss';
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final letter = trimmed.isEmpty ? '؟' : trimmed.characters.first;
+    return Container(
+      width: 108,
+      height: 108,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Tokens.surface3,
+        border: Border.all(color: Tokens.accentCyanBorder, width: 2),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        letter,
+        style: const TextStyle(
+          fontFamily: AppTheme.fontFamily,
+          color: Colors.white,
+          fontSize: 42,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _Buttons extends StatelessWidget {
+  const _Buttons({
+    required this.state,
+    required this.onAccept,
+    required this.onDecline,
+    required this.onHangUp,
+    required this.onMute,
+    required this.onSpeaker,
+  });
+
+  final CallUiState state;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  final VoidCallback onHangUp;
+  final VoidCallback onMute;
+  final VoidCallback onSpeaker;
+
+  @override
+  Widget build(BuildContext context) {
+    switch (state.phase) {
+      case CallPhase.incoming:
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _CircleButton(
+              icon: Icons.call_end,
+              label: 'رفض',
+              color: Tokens.accentCrimson,
+              onTap: onDecline,
+            ),
+            _CircleButton(
+              icon: Icons.call,
+              label: 'قبول',
+              color: Tokens.accentCyan,
+              onTap: onAccept,
+            ),
+          ],
+        );
+      case CallPhase.outgoing:
+      case CallPhase.connecting:
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _CircleButton(
+              icon: state.muted ? Icons.mic_off : Icons.mic,
+              label: state.muted ? 'إلغاء الكتم' : 'كتم',
+              color: Tokens.surface3,
+              active: state.muted,
+              onTap: onMute,
+            ),
+            _CircleButton(
+              icon: Icons.call_end,
+              label: 'إلغاء',
+              color: Tokens.accentCrimson,
+              onTap: onHangUp,
+            ),
+          ],
+        );
+      case CallPhase.active:
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _CircleButton(
+              icon: state.muted ? Icons.mic_off : Icons.mic,
+              label: state.muted ? 'إلغاء الكتم' : 'كتم',
+              color: Tokens.surface3,
+              active: state.muted,
+              onTap: onMute,
+            ),
+            _CircleButton(
+              icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
+              label: 'مكبر الصوت',
+              color: Tokens.surface3,
+              active: state.speakerOn,
+              onTap: onSpeaker,
+            ),
+            _CircleButton(
+              icon: Icons.call_end,
+              label: 'إنهاء',
+              color: Tokens.accentCrimson,
+              onTap: onHangUp,
+            ),
+          ],
+        );
+      case CallPhase.ended:
+      case CallPhase.idle:
+        return const SizedBox(height: 96);
+    }
+  }
+}
+
+class _CircleButton extends StatelessWidget {
+  const _CircleButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: active ? Tokens.accentCyan : color,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 72,
+              height: 72,
+              child: Icon(
+                icon,
+                color: active ? Colors.black : Colors.white,
+                size: 30,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: AppTheme.fontFamily,
+            color: Tokens.textSecondary,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+}

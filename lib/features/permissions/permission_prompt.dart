@@ -27,7 +27,8 @@ const Map<AppPermission, PermissionCopy> permissionCopy =
   ),
   AppPermission.microphone: PermissionCopy(
     title: 'الميكروفون',
-    reason: 'عشان تسجل رسالة صوتية. التسجيل بيبدأ بس لما تدوس على زرار التسجيل.',
+    reason: 'عشان تسجل رسالة صوتية وتعمل مكالمة صوتية. '
+        'الصوت مش بيشتغل غير لما تدوس تسجيل أو تبدأ مكالمة.',
     blockedHint: 'إذن الميكروفون مقفول من إعدادات النظام، '
         'فالتسجيل مش هيشتغل غير لما تفتحه من هناك.',
   ),
