@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../data/app_settings.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
@@ -2815,6 +2816,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
     final original = media.file;
     File? compressed;
+    // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
+    // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
+    // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
+    // توفير محسوس.
+    if (media.size <= VideoMedia.maxBytes &&
+        media.size > VideoService.compressFloor &&
+        !AppSettings.instance.videoOriginalQuality.value) {
+      final result = await _compressVideoTo720p(media);
+      if (!mounted) return;
+      // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
+      if (result != null && result.size > 0 && result.size < media.size) {
+        compressed = result.file;
+        final ext = compressed.path.split('.').last.toLowerCase();
+        final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
+        media = PickedMedia(
+          file: compressed,
+          name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
+          mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
+          size: result.size,
+          isVideo: true,
+        );
+      }
+    }
     if (media.size > VideoMedia.maxBytes) {
       final result = await _compressVideo(media);
       if (!mounted) return;
@@ -2841,6 +2865,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     await _sendVideo(media, original: original, compressed: compressed);
+  }
+
+  /// ضغط الفيديو الافتراضي لـ720p مع شريط تقدم واضح.
+  Future<CompressedVideo?> _compressVideoTo720p(PickedMedia media) async {
+    if (!mounted) return null;
+    setState(() {
+      _videoJobLabel = 'بنضغط الفيديو…';
+      _videoJobProgress = 0;
+    });
+    try {
+      return await VideoService.instance.compressTo720p(
+        video: media.file,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _videoJobProgress = progress);
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _videoJobLabel = null;
+          _videoJobProgress = null;
+        });
+      }
+    }
   }
 
   /// ضغط الفيديو مع شريط تقدم واضح.
@@ -3717,7 +3766,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final media = PickedMedia(
         file: clip.file,
         name: clip.name,
-        mime: 'audio/mp4',
+        mime: clip.mime,
         size: clip.size,
       );
       final path = await MediaService.instance.upload(
@@ -3754,7 +3803,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         await _queueMedia(
           file: clip.file,
           name: clip.name,
-          mime: 'audio/mp4',
+          mime: clip.mime,
           size: clip.size,
           isImage: false,
           text: '',

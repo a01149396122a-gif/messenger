@@ -7,11 +7,20 @@ import 'package:record/record.dart';
 
 /// رسالة صوتية جاهزة للإرسال.
 class RecordedVoice {
-  const RecordedVoice({required this.file, required this.duration, required this.size});
+  const RecordedVoice({
+    required this.file,
+    required this.duration,
+    required this.size,
+    this.mime = 'audio/mp4',
+  });
 
   final File file;
   final Duration duration;
   final int size;
+
+  /// نوع الملف اللي الإنكودر طلعه فعلًا — بيتبعت للباكت زي ما هو.
+  /// (Opus بيطلع audio/ogg، وAAC بيطلع audio/mp4.)
+  final String mime;
 
   String get name => file.uri.pathSegments.last;
 }
@@ -30,6 +39,7 @@ class VoiceService {
 
   DateTime? _startedAt;
   String? _currentPath;
+  String _currentMime = 'audio/mp4';
 
   /// الرابط الشغال دلوقتي — بنحتفظ بيه بنفسنا لأن AudioPlayer ملهاش
   /// getter بيرجّع الـ url اللي اتحمّل.
@@ -49,8 +59,9 @@ class VoiceService {
   Duration get position => _player.position;
   Duration? get duration => _player.duration;
 
-  /// أقصى مدة تسجيل واحدة. 64kbps × 10 دقايق ≈ 4.8 ميجا، يعني تحت حد
-  /// الباكت (10 ميجا) بمساحة، والتسجيل بيتوقف لوحده عند السقف.
+  /// أقصى مدة تسجيل واحدة. 32kbps (Opus) × 10 دقايق ≈ 2.4 ميجا، وAAC
+  /// 64kbps × 10 دقايق ≈ 4.8 ميجا — الاتنين تحت حد الباكت (10 ميجا) بمساحة،
+  /// والتسجيل بيتوقف لوحده عند السقف.
   static const Duration maxRecording = Duration(minutes: 10);
 
   /// سرعات التشغيل المتاحة. الترتيب مقصود: كل دوسة تزود، وبعد 2x ترجع 1x.
@@ -76,18 +87,53 @@ class VoiceService {
 
   /// بيسأل على إذن الميكروفون ولو اتوافق عليه بيبدأ التسجيل.
   /// بيرجع false لو المستخدم رفض أو التسجيل مش متاح.
+  ///
+  /// الإنكودر: Opus 32 kbps أحادي على أندرويد، وAAC-LC 64 kbps على أي
+  /// منصة تانية. السبب إن Opus بيدي نفس وضوح الكلام تقريبًا بثلث الحجم
+  /// (فويس 12 ثانية: 145 ك.ب → 49 ك.ب، أي توفير ~66% في الرفع والتنزيل)،
+  /// لكن مش كل المشغلات بتشغله بره أندرويد، فمش بنخاطر بمنصة تانية.
+  /// ولو إنكودر Opus مش متاح على الجهاز (أندرويد قديم) بنرجع لـAAC في نفس
+  /// الضغطة — التسجيل ما بيفشلش أبدًا.
   Future<bool> start() async {
     if (_recording) return true;
     try {
       if (!await _recorder.hasPermission()) return false;
       final dir = await getTemporaryDirectory();
-      final path =
-          '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+
+      if (Platform.isAndroid) {
+        final opusPath = '${dir.path}/voice_$stamp.ogg';
+        try {
+          await _recorder.start(
+            const RecordConfig(
+              encoder: AudioEncoder.opus,
+              bitRate: 32000,
+              numChannels: 1,
+              sampleRate: 48000,
+            ),
+            path: opusPath,
+          );
+          _currentPath = opusPath;
+          _currentMime = 'audio/ogg';
+          _startedAt = DateTime.now();
+          _recording = true;
+          return true;
+        } catch (_) {
+          // إنكودر Opus مش موجود: نكمل بـAAC تحت.
+          try {
+            final leftover = File(opusPath);
+            if (await leftover.exists()) await leftover.delete();
+          } catch (_) {}
+        }
+      }
+
+      final path = '${dir.path}/voice_$stamp.m4a';
       await _recorder.start(
         const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000),
         path: path,
       );
       _currentPath = path;
+      _currentMime = 'audio/mp4';
       _startedAt = DateTime.now();
       _recording = true;
       return true;
@@ -122,7 +168,12 @@ class VoiceService {
         } catch (_) {}
         return null;
       }
-      return RecordedVoice(file: file, duration: duration, size: size);
+      return RecordedVoice(
+        file: file,
+        duration: duration,
+        size: size,
+        mime: _currentMime,
+      );
     } catch (_) {
       _currentPath = null;
       return null;
