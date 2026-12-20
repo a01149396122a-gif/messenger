@@ -18,6 +18,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # الـrunner بييجي بمساحة قليلة، وبناء x86_64 + صورة المحاكي بيحتاجوا
+      # أكتر من المتاح (المحاولات اللي فشلت كانت No space left on device
+      # وملف CMake نازل ناقص). بنفضّي أول حاجة قبل أي بناء.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk \
+            /usr/local/lib/android/sdk/system-images /opt/hostedtoolcache/go 2>/dev/null || true
+          df -h /
+
       - name: Read e2e config
         run: |
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
@@ -53,6 +63,19 @@ jobs:
       # نسخة x86_64: الـAPK المنشور arm فقط ومش بيتسطّب على المحاكي.
       # بنبنيها بنفس إعدادات النسخة المشحونة بالظبط (R8 + obfuscate) عشان
       # الاختبار يثبت الإعداد الحقيقي، مش إعداد تاني أسهل.
+      # AGP بيطلب CMake 3.22.1 لبعض الإضافات، والتنزيل التلقائي بيتقطع.
+      # بننزّله بنفسنا بمحاولتين قبل البناء.
+      - name: Install CMake
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          for i in 1 2 3; do
+            if [ -d "$SDK/cmake/3.22.1" ]; then echo "cmake already present"; exit 0; fi
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1" && break || true
+            rm -rf "$SDK/cmake/3.22.1" "$SDK/.temp" 2>/dev/null || true
+            sleep 5
+          done
+          ls "$SDK/cmake" || true
+
       - name: Build x86_64 APK
         env:
           MESSENGER_INCLUDE_X86: 'true'
@@ -62,16 +85,6 @@ jobs:
           flutter build apk --release --target-platform android-x64 \
             --obfuscate --split-debug-info=build/symbols
           ls -la build/app/outputs/flutter-apk/
-
-      # الـrunner بيخلص مساحة وهو بينزّل صورة النظام للمحاكي
-      # (No space left on device → المحاكي ما بيقومش خالص). بنفضّي
-      # الكاشات اللي مش محتاجينها بعد ما البناء خلص.
-      - name: Free disk space
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk \
-            /usr/local/lib/android/sdk/system-images ~/.gradle/caches 2>/dev/null || true
-          df -h /
 
       - name: Enable KVM
         run: |
