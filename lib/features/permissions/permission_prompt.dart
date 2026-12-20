@@ -66,7 +66,7 @@ Future<PermissionOutcome> askForPermission(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(copy.title),
-        content: Text(copy.reason, style: Tokens.body),
+        content: Text(copy.reason, style: context.typography.body),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -98,7 +98,7 @@ Future<void> _showBlockedDialog(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(copy.title),
-      content: Text(copy.blockedHint, style: Tokens.body),
+      content: Text(copy.blockedHint, style: context.typography.body),
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),

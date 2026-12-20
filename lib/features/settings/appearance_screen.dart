@@ -6,18 +6,18 @@ import 'settings_widgets.dart';
 
 /// المظهر: داكن (الافتراضي) / فاتح / حسب النظام.
 class AppearanceScreen extends StatelessWidget {
-  const AppearanceScreen({super.key});
+  AppearanceScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('المظهر'),
+      appBar: SettingsAppBar('المظهر'),
       body: ValueListenableBuilder<ThemeMode>(
         valueListenable: ThemeModeService.instance.mode,
         builder: (context, mode, _) => ListView(
-          padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+          padding: EdgeInsets.only(bottom: context.spacing.xxl),
           children: <Widget>[
-            const SettingsSectionLabel('ألوان التطبيق'),
+            SettingsSectionLabel('ألوان التطبيق'),
             SettingsCard(
               children: <Widget>[
                 for (final option in <ThemeMode>[
@@ -40,9 +40,9 @@ class AppearanceScreen extends StatelessWidget {
             ),
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                context.tokens.spacing.xl,
-                context.tokens.spacing.lg,
-                context.tokens.spacing.xl,
+                context.spacing.xl,
+                context.spacing.lg,
+                context.spacing.xl,
                 0,
               ),
               child: Text(

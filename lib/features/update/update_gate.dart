@@ -91,7 +91,7 @@ class _UpdateGateState extends State<UpdateGate> {
                 style: context.texts.bodyLarge,
               ),
               if (config.releaseNotes.trim().isNotEmpty) ...[
-                SizedBox(height: context.tokens.spacing.md),
+                SizedBox(height: context.spacing.md),
                 Text(config.releaseNotes.trim(), style: context.texts.bodySmall),
               ],
             ],

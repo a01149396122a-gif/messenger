@@ -84,10 +84,9 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     return AlertDialog(
       scrollable: true,
-      title: const Text('عندك كود دعوة؟'),
+      title: Text('عندك كود دعوة؟'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,11 +95,11 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
             widget.subtitle ??
                 'التطبيق للأصحاب بس دلوقتي. اكتب الكود اللي وصلك وهتقدر تبدأ محادثات.',
             style: context.texts.bodyMedium?.copyWith(
-              color: tokens.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
-          SizedBox(height: tokens.spacing.md),
+          SizedBox(height: context.spacing.md),
           TextField(
             controller: _code,
             enabled: !_busy,
@@ -111,17 +110,17 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
               LengthLimitingTextInputFormatter(8),
             ],
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'الكود',
               hintText: 'ABCD2345',
             ),
           ),
           if (_error != null) ...<Widget>[
-            SizedBox(height: tokens.spacing.sm),
+            SizedBox(height: context.spacing.sm),
             Text(
               _error!,
               style: context.texts.labelMedium?.copyWith(
-                color: context.colors.error,
+                color: context.colors.danger,
                 height: 1.4,
               ),
             ),
@@ -131,7 +130,7 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
       actions: <Widget>[
         TextButton(
           onPressed: _busy ? null : () => widget.onDone(false),
-          child: const Text('بعدين'),
+          child: Text('بعدين'),
         ),
         FilledButton(
           onPressed: _busy ? null : _submit,

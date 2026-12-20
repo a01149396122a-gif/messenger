@@ -27,11 +27,11 @@ class _NotificationsSettingsScreenState
 
   Future<void> _openSystemSettings() async {
     try {
-      await const MethodChannel('messenger/permissions')
+      await MethodChannel('messenger/permissions')
           .invokeMethod<bool>('openNotificationSettings');
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('افتح إشعارات رسايل من إعدادات الجهاز.')));
     }
   }
@@ -39,11 +39,11 @@ class _NotificationsSettingsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('الإشعارات'),
+      appBar: SettingsAppBar('الإشعارات'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+        padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
-          const SettingsSectionLabel('الرسايل'),
+          SettingsSectionLabel('الرسايل'),
           SettingsCard(
             children: <Widget>[
               ValueListenableBuilder<bool>(
@@ -93,9 +93,9 @@ class _NotificationsSettingsScreenState
           ]),
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              context.tokens.spacing.xl,
-              context.tokens.spacing.lg,
-              context.tokens.spacing.xl,
+              context.spacing.xl,
+              context.spacing.lg,
+              context.spacing.xl,
               0,
             ),
             child: Text(

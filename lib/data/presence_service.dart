@@ -12,7 +12,7 @@ import 'dart:async';
 /// الأمامية حيّة). الـ 20 ثانية أقل من نافذة الـ 30 ثانية، فمفيش لحظة
 /// بيبان فيها المستخدم غايب وهو موجود.
 class PresenceService {
-  PresenceService({this.interval = const Duration(seconds: 20)});
+  PresenceService({this.interval = const Duration(seconds: 20)}); // design-lint: ok
 
   static final PresenceService instance = PresenceService();
 

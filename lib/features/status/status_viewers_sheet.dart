@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
 import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
 
 /// قائمة اللي شافوا حالة معيّنة — لصاحب الحالة بس.
 ///
@@ -20,7 +21,7 @@ Future<void> showStatusViewersSheet(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: const Color(0x73000000),
+    barrierColor: context.colors.scrim,
     builder: (_) => StatusViewersSheet(
       repository: repository,
       statusId: statusId,
@@ -89,7 +90,7 @@ class StatusViewersSheet extends StatelessWidget {
                                 Text(
                                   'المشاهدون',
                                   style: TextStyle(
-                                    fontSize: 16,
+                                    fontSize: context.typography.listTitle.fontSize,
                                     fontWeight: FontWeight.w700,
                                     color: t.textPrimary,
                                   ),
@@ -109,7 +110,7 @@ class StatusViewersSheet extends StatelessWidget {
                                     child: Text(
                                       '${viewers.length}',
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: context.typography.caption.fontSize,
                                         fontWeight: FontWeight.w700,
                                         color: t.onBrandPrimary,
                                         fontFeatures: const <FontFeature>[
@@ -205,7 +206,7 @@ class _ViewerRow extends StatelessWidget {
                           child: Text(
                             name.substring(0, 1),
                             style: TextStyle(
-                              fontSize: 16,
+                              fontSize: context.typography.listTitle.fontSize,
                               fontWeight: FontWeight.w600,
                               color: t.textPrimary,
                             ),
@@ -224,7 +225,7 @@ class _ViewerRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: context.typography.body.fontSize,
                           fontWeight: FontWeight.w600,
                           color: t.textPrimary,
                         ),
@@ -233,7 +234,7 @@ class _ViewerRow extends StatelessWidget {
                       Text(
                         statusClockLabel(viewer.viewedAt),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: context.typography.caption.fontSize,
                           color: t.textSecondary,
                         ),
                       ),
@@ -287,7 +288,7 @@ class _EmptyState extends StatelessWidget {
           Text(
             'لا توجد مشاهدات حتى الآن',
             style: TextStyle(
-              fontSize: 16,
+              fontSize: context.typography.listTitle.fontSize,
               fontWeight: FontWeight.w600,
               color: t.textPrimary,
             ),
@@ -296,7 +297,7 @@ class _EmptyState extends StatelessWidget {
           Text(
             'سيظهر هنا كل من يشاهد حالتك خلال الـ 24 ساعة القادمة.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: t.textSecondary),
+            style: context.typography.subtitle.copyWith(color: t.textSecondary),
           ),
         ],
       ),

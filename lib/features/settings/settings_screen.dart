@@ -104,12 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('الإعدادات'),
+      appBar: SettingsAppBar('الإعدادات'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+        padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
           _buildHeader(context),
-          const SettingsSectionLabel('التطبيق'),
+          SettingsSectionLabel('التطبيق'),
           SettingsCard(children: [
             SettingsTile(
                 compact: true,
@@ -143,7 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'المظهر',
                 subtitle: ThemeModeService.label(
                     ThemeModeService.instance.mode.value),
-                onTap: () => _open(const AppearanceScreen())),
+                onTap: () => _open(AppearanceScreen())),
             SettingsTile(
                 compact: true,
                 icon: Icons.chat_bubble_outline,
@@ -190,10 +190,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onTap: _openAccount,
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
-          context.tokens.spacing.lg,
-          context.tokens.spacing.md,
-          context.tokens.spacing.lg,
-          context.tokens.spacing.sm,
+          context.spacing.lg,
+          context.spacing.md,
+          context.spacing.lg,
+          context.spacing.sm,
         ),
         child: Row(
           children: <Widget>[
@@ -201,7 +201,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               name: _displayName,
               radius: 34,
             ),
-            SizedBox(width: context.tokens.spacing.lg),
+            SizedBox(width: context.spacing.lg),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(height: context.tokens.spacing.xs),
+                  SizedBox(height: context.spacing.xs),
                   Text(
                     (about == null || about.isEmpty)
                         ? '@${widget.me.username}'
@@ -224,7 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_left, size: 20, color: context.tokens.textMuted),
+            Icon(Icons.chevron_left, size: 20, color: context.colors.textDisabled),
           ],
         ),
       ),
@@ -260,7 +260,7 @@ class _LanguageScreen extends StatelessWidget {
 
 /// أفاتار: الصورة لو موجودة، وإلا أول حرف من الاسم.
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.name, required this.radius});
+  _Avatar({required this.name, required this.radius});
 
   final String name;
   final double radius;
@@ -270,10 +270,10 @@ class _Avatar extends StatelessWidget {
     final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
     return CircleAvatar(
       radius: radius,
-      backgroundColor: context.colors.primaryContainer,
+      backgroundColor: context.colors.primary.withValues(alpha: 0.14),
       child: Text(letter,
           style: context.texts.headlineSmall?.copyWith(
-            color: context.colors.onPrimaryContainer,
+            color: context.colors.primary,
           )),
     );
   }

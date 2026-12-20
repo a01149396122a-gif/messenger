@@ -7,21 +7,12 @@ import 'package:flutter/material.dart';
 import '../../data/avatar_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 
 /// ألوان دوائر الحروف: نفس الاسم = نفس اللون على كل الأجهزة وفي
 /// الوضعين (فاتح وغامق). اللون بيتحسب من الاسم نفسه (FNV-1a)، مش من
 /// ترتيب الصف في القايمة، فمفيش لون بيتغير لما حد يبعت رسالة.
-const List<Color> _avatarPalette = <Color>[
-  Color(0xFF1F7A5A),
-  Color(0xFF2E5F8A),
-  Color(0xFF8A5A1F),
-  Color(0xFF6B3E8A),
-  Color(0xFF8A3E4A),
-  Color(0xFF2F6B6B),
-  Color(0xFF4A5D23),
-  Color(0xFF7A4A2E),
-];
 
 /// بصمة FNV-1a على الاسم: ثابتة، سريعة، وبتوزّع الأسماء على الألوان.
 int avatarColorSeed(String name) {
@@ -36,8 +27,8 @@ int avatarColorSeed(String name) {
 
 /// لون دائرة الاسم. أبيض على لون غامق كفاية في الوضعين.
 Color avatarColorFor(String name) {
-  if (name.trim().isEmpty) return _avatarPalette[0];
-  return _avatarPalette[avatarColorSeed(name) % _avatarPalette.length];
+  if (name.trim().isEmpty) return appAvatarPalette[0];
+  return appAvatarPalette[avatarColorSeed(name) % appAvatarPalette.length];
 }
 
 /// أول حرف أو حرفين من الاسم.
@@ -102,7 +93,7 @@ class AvatarInitials extends StatelessWidget {
         avatarInitials(name, max: maxLetters),
         maxLines: 1,
         style: TextStyle(
-          color: Colors.white,
+          color: context.colors.onMedia,
           fontSize: fontSize,
           fontWeight: FontWeight.w600,
           height: 1,
@@ -254,19 +245,18 @@ class _UserAvatarState extends State<UserAvatar> {
         maxLetters: 2,
       );
     }
-    final tokens = context.tokens;
     return Container(
       width: widget.radius * 2,
       height: widget.radius * 2,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: tokens.surfaceSubtle,
+        color: context.colors.card,
       ),
       alignment: Alignment.center,
       child: Icon(
         Icons.person,
         size: widget.radius * 1.15,
-        color: tokens.textSecondary,
+        color: context.colors.textSecondary,
       ),
     );
   }
@@ -313,9 +303,9 @@ class _UserAvatarState extends State<UserAvatar> {
                 height: widget.radius * 0.5,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: widget.onlineColor ?? const Color(0xFF25D366),
+                  color: widget.onlineColor ?? context.colors.success,
                   border: Border.all(
-                    color: widget.onlineBorderColor ?? Colors.black,
+                    color: widget.onlineBorderColor ?? context.colors.surface,
                     width: 2,
                   ),
                 ),

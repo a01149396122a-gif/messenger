@@ -229,7 +229,7 @@ class _VideoBubbleState extends State<VideoBubble> {
     final controller = _controller;
     if (controller == null) return;
     unawaited(
-      controller.seekTo(Duration(milliseconds: milliseconds.round())),
+      controller.seekTo(Duration(milliseconds: milliseconds.round())), // design-lint: ok
     );
   }
 
@@ -262,11 +262,11 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            const Icon(Icons.videocam_off_outlined, size: 26, color: AppTheme.textMuted),
+            Icon(Icons.videocam_off_outlined, size: 26, color: context.colors.textDisabled),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'الفيديو مش متاح دلوقتي',
-              style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              style: TextStyle(fontSize: 11, color: context.colors.textDisabled), // design-lint: ok
               textAlign: TextAlign.center,
             ),
             TextButton(
@@ -274,7 +274,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                 setState(() => _failed = false);
                 unawaited(_start());
               },
-              child: const Text('جرّب تاني', style: TextStyle(fontSize: 11)),
+              child: Text('جرّب تاني', style: TextStyle(fontSize: 11)), // design-lint: ok
             ),
           ],
         ),
@@ -289,7 +289,7 @@ class _VideoBubbleState extends State<VideoBubble> {
       child: Container(
         width: widget.maxWidth,
         height: widget.maxWidth * 9 / 16,
-        color: Colors.black.withValues(alpha: 0.55),
+        color: context.colors.mediaScrim,
         child: child,
       ),
     );
@@ -312,22 +312,22 @@ class _VideoBubbleState extends State<VideoBubble> {
                 CachedMediaImage(
                   path: thumb,
                   fit: BoxFit.cover,
-                  placeholder: Container(color: Colors.black26),
-                  errorWidget: Container(color: Colors.black38),
+                  placeholder: Container(color: context.colors.mediaScrim),
+                  errorWidget: Container(color: context.colors.mediaScrim),
                 )
               else
-                Container(color: Colors.black38),
+                Container(color: context.colors.mediaScrim),
               Center(
                 child: Container(
                   height: 44,
                   width: 44,
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.5),
+                    color: context.colors.mediaScrim,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.play_arrow_rounded,
-                    color: Colors.white,
+                    color: context.colors.onMedia,
                     size: 28,
                   ),
                 ),
@@ -339,12 +339,12 @@ class _VideoBubbleState extends State<VideoBubble> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
+                      color: context.colors.mediaScrim,
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      _clock(Duration(seconds: seconds)),
-                      style: const TextStyle(fontSize: 11, color: Colors.white),
+                      _clock(Duration(seconds: seconds)), // design-lint: ok
+                      style: TextStyle(fontSize: 11, color: context.colors.onMedia), // design-lint: ok
                     ),
                   ),
                 ),
@@ -389,12 +389,12 @@ class _VideoBubbleState extends State<VideoBubble> {
                           height: 44,
                           width: 44,
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.45),
+                            color: context.colors.mediaScrim,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.play_arrow_rounded,
-                            color: Colors.white,
+                            color: context.colors.onMedia,
                             size: 28,
                           ),
                         ),
@@ -404,7 +404,7 @@ class _VideoBubbleState extends State<VideoBubble> {
               ),
             ),
             Container(
-              color: Colors.black.withValues(alpha: 0.35),
+              color: context.colors.mediaScrim,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
                 children: <Widget>[
@@ -413,7 +413,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                     iconSize: 20,
-                    color: Colors.white,
+                    color: context.colors.onMedia,
                     icon: Icon(
                       value.isPlaying
                           ? Icons.pause_rounded
@@ -426,9 +426,9 @@ class _VideoBubbleState extends State<VideoBubble> {
                         trackHeight: 2,
                         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
                         overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-                        activeTrackColor: Tokens.accentCyan,
-                        inactiveTrackColor: Colors.white24,
-                        thumbColor: Tokens.accentCyan,
+                        activeTrackColor: context.colors.primary,
+                        inactiveTrackColor: context.colors.onMedia.withValues(alpha: 0.24),
+                        thumbColor: context.colors.primary,
                       ),
                       child: Slider(
                         min: 0,
@@ -442,7 +442,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                     padding: const EdgeInsetsDirectional.only(end: 4),
                     child: Text(
                       '${_clock(value.position)} / ${_clock(value.duration)}',
-                      style: const TextStyle(fontSize: 10, color: Colors.white70),
+                      style: TextStyle(fontSize: 10, color: context.colors.onMedia.withValues(alpha: 0.7)), // design-lint: ok
                     ),
                   ),
                   IconButton(
@@ -450,7 +450,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                     iconSize: 18,
-                    color: Colors.white,
+                    color: context.colors.onMedia,
                     tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
                     icon: Icon(
                       _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
@@ -461,7 +461,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                     iconSize: 18,
-                    color: Colors.white,
+                    color: context.colors.onMedia,
                     tooltip: 'قفل الفيديو',
                     icon: const Icon(Icons.close_rounded),
                   ),

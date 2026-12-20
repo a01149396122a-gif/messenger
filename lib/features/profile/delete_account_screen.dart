@@ -71,14 +71,14 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('حذف الحساب')),
       body: ListView(
-        padding: EdgeInsets.all(context.tokens.spacing.xl),
+        padding: EdgeInsets.all(context.spacing.xl),
         children: <Widget>[
           Container(
-            padding: EdgeInsets.all(context.tokens.spacing.lg),
+            padding: EdgeInsets.all(context.spacing.lg),
             decoration: BoxDecoration(
-              color: context.tokens.surfaceElevated,
-              borderRadius: BorderRadius.circular(context.tokens.radii.lg),
-              border: Border.all(color: context.colors.error.withValues(alpha: 0.4)),
+              color: context.colors.card,
+              borderRadius: BorderRadius.circular(context.radii.lg),
+              border: Border.all(color: context.colors.danger.withValues(alpha: 0.4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,17 +86,17 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 Row(
                   children: <Widget>[
                     Icon(Icons.warning_amber_rounded,
-                        color: context.colors.error, size: 20),
-                    SizedBox(width: context.tokens.spacing.sm),
+                        color: context.colors.danger, size: 20),
+                    SizedBox(width: context.spacing.sm),
                     Text('ده مش بيترجع', style: context.texts.titleMedium),
                   ],
                 ),
-                SizedBox(height: context.tokens.spacing.md),
+                SizedBox(height: context.spacing.md),
                 Text(
                   'لما تحذف حسابك:',
                   style: context.texts.titleMedium,
                 ),
-                SizedBox(height: context.tokens.spacing.sm),
+                SizedBox(height: context.spacing.sm),
                 for (final consequence in const <String>[
                   'مش هتقدر تدخل تاني بنفس الإيميل أو اسم المستخدم.',
                   'الرسايل اللي بعتها هتفضل عند اللي استلموها، وهتظهر باسم «حساب محذوف».',
@@ -112,7 +112,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                       children: <Widget>[
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
-                          child: Icon(Icons.circle, size: 5, color: context.tokens.textSecondary),
+                          child: Icon(Icons.circle, size: 5, color: context.colors.textSecondary),
                         ),
                         const SizedBox(width: 7),
                         Expanded(child: Text(consequence, style: context.texts.bodySmall)),
@@ -122,12 +122,12 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               ],
             ),
           ),
-          SizedBox(height: context.tokens.spacing.xxl),
+          SizedBox(height: context.spacing.xxl),
           Text(
             'عشان تأكد، اكتب: ${DeleteAccountScreen.confirmWord}',
             style: context.texts.bodyLarge,
           ),
-          SizedBox(height: context.tokens.spacing.sm),
+          SizedBox(height: context.spacing.sm),
           TextField(
             controller: _confirm,
             onChanged: (_) => setState(() {}),
@@ -137,36 +137,36 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             ),
           ),
           if (_error != null) ...<Widget>[
-            SizedBox(height: context.tokens.spacing.md),
+            SizedBox(height: context.spacing.md),
             Text(
               _error!,
-              style: context.texts.bodySmall?.copyWith(color: context.colors.error),
+              style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
             ),
           ],
           // الزرار رمادي وهو مقفول، فبنقول للمستخدم إيه اللي ناقص بالظبط
           // بدل ما يفتكره بايظ.
           if (!_canDelete) ...[
-            SizedBox(height: context.tokens.spacing.sm),
+            SizedBox(height: context.spacing.sm),
             Text(
               'الزرار بيتفعّل لما تكتب الكلمة اللي فوق بالظبط.',
               style: context.texts.bodySmall?.copyWith(
-                color: context.tokens.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
-          SizedBox(height: context.tokens.spacing.xl),
+          SizedBox(height: context.spacing.xl),
           FilledButton(
             onPressed: (_canDelete && !_busy) ? _delete : null,
             style: FilledButton.styleFrom(
-              backgroundColor: context.colors.error,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.danger,
+              foregroundColor: context.colors.onDanger,
               minimumSize: const Size.fromHeight(48),
             ),
             child: _busy
-                ? const SizedBox(
+                ? SizedBox(
                     height: 20,
                     width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: context.colors.onDanger),
                   )
                 : const Text('احذف الحساب نهائيًا'),
           ),

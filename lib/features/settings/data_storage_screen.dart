@@ -106,7 +106,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
       await _loadCache();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('الكاش اتمسح')));
+          .showSnackBar(SnackBar(content: Text('الكاش اتمسح')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -115,11 +115,11 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('البيانات والتخزين'),
+      appBar: SettingsAppBar('البيانات والتخزين'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+        padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
-          const SettingsSectionLabel('التحميل التلقائي للميديا'),
+          SettingsSectionLabel('التحميل التلقائي للميديا'),
           SettingsCard(
             children: <Widget>[
               for (final network in MediaNetwork.values)
@@ -142,9 +142,9 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
           ),
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              context.tokens.spacing.xl,
-              context.tokens.spacing.sm,
-              context.tokens.spacing.xl,
+              context.spacing.xl,
+              context.spacing.sm,
+              context.spacing.xl,
               0,
             ),
             child: InkWell(

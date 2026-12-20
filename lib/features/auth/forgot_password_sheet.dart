@@ -99,23 +99,23 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       top: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          context.tokens.spacing.xl,
-          context.tokens.spacing.lg,
-          context.tokens.spacing.xl,
-          MediaQuery.of(context).viewInsets.bottom + context.tokens.spacing.xl,
+          context.spacing.xl,
+          context.spacing.lg,
+          context.spacing.xl,
+          MediaQuery.of(context).viewInsets.bottom + context.spacing.xl,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text('نسيت كلمة السر', style: context.texts.titleLarge),
-            SizedBox(height: context.tokens.spacing.sm),
+            SizedBox(height: context.spacing.sm),
             if (_done) ...<Widget>[
               Text(
                 'اتغيرت. ادخل بالباسورد الجديد.',
                 style: context.texts.bodyLarge,
               ),
-              SizedBox(height: context.tokens.spacing.lg),
+              SizedBox(height: context.spacing.lg),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('تمام'),
@@ -125,7 +125,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 'هنبعت كود 6 أرقام على إيميلك، وتكتبه هنا مع الباسورد الجديد.',
                 style: context.texts.bodySmall,
               ),
-              SizedBox(height: context.tokens.spacing.md),
+              SizedBox(height: context.spacing.md),
               TextField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
@@ -133,10 +133,10 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 decoration: const InputDecoration(labelText: 'الإيميل'),
               ),
               if (_error != null) ...<Widget>[
-                SizedBox(height: context.tokens.spacing.sm),
-                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.error)),
+                SizedBox(height: context.spacing.sm),
+                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.danger)),
               ],
-              SizedBox(height: context.tokens.spacing.lg),
+              SizedBox(height: context.spacing.lg),
               FilledButton(
                 onPressed: _busy ? null : _sendCode,
                 child: _busy
@@ -152,7 +152,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 'الكود اتبعت على ${_email.text.trim()}. لو مش لاقيه، بص في الـ Spam.',
                 style: context.texts.bodySmall,
               ),
-              SizedBox(height: context.tokens.spacing.md),
+              SizedBox(height: context.spacing.md),
               TextField(
                 controller: _code,
                 keyboardType: TextInputType.number,
@@ -163,7 +163,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 textDirection: TextDirection.ltr,
                 decoration: const InputDecoration(labelText: 'الكود'),
               ),
-              SizedBox(height: context.tokens.spacing.md),
+              SizedBox(height: context.spacing.md),
               TextField(
                 controller: _password,
                 obscureText: true,
@@ -171,10 +171,10 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 decoration: const InputDecoration(labelText: 'الباسورد الجديد'),
               ),
               if (_error != null) ...<Widget>[
-                SizedBox(height: context.tokens.spacing.sm),
-                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.error)),
+                SizedBox(height: context.spacing.sm),
+                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.danger)),
               ],
-              SizedBox(height: context.tokens.spacing.lg),
+              SizedBox(height: context.spacing.lg),
               FilledButton(
                 onPressed: _busy ? null : _confirm,
                 child: _busy

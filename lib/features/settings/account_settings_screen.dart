@@ -146,14 +146,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Widget build(BuildContext context) {
     final about = _about;
     final danger = settingsDark(context)
-        ? const Color(0xFFF15C6D)
-        : const Color(0xFFC62828);
+        ? context.colors.danger
+        : context.colors.danger;
     return Scaffold(
-      appBar: const SettingsAppBar('الحساب'),
+      appBar: SettingsAppBar('الحساب'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+        padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
-          SizedBox(height: context.tokens.spacing.xl),
+          SizedBox(height: context.spacing.xl),
           Center(
             child: Text(
               '@${widget.me.username}',
@@ -161,7 +161,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               style: context.texts.bodySmall,
             ),
           ),
-          SizedBox(height: context.tokens.spacing.xl),
+          SizedBox(height: context.spacing.xl),
           SettingsCard(
             children: <Widget>[
               SettingsTile(
@@ -180,17 +180,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
             ],
           ),
-          SizedBox(height: context.tokens.spacing.lg),
+          SizedBox(height: context.spacing.lg),
           Padding(
             padding:
-                EdgeInsets.symmetric(horizontal: context.tokens.spacing.xl),
+                EdgeInsets.symmetric(horizontal: context.spacing.xl),
             child: Text(
               'تقدر تحدد مين يشوف نبذتك من شاشة الخصوصية.',
               textAlign: TextAlign.center,
               style: context.texts.bodySmall,
             ),
           ),
-          SizedBox(height: context.tokens.spacing.xl),
+          SizedBox(height: context.spacing.xl),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: OutlinedButton.icon(

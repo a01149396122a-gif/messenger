@@ -160,7 +160,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   Text(
                     _error!,
                     style: context.texts.labelMedium?.copyWith(
-                      color: context.colors.error,
+                      color: context.colors.danger,
                       height: 1.5,
                     ),
                     textAlign: TextAlign.center,
@@ -175,7 +175,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                           width: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: context.tokens.bg,
+                            color: context.colors.surface,
                           ),
                         )
                       : const Text('يلا نبدأ'),

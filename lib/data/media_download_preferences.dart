@@ -32,7 +32,7 @@ class MediaDownloadPreferences {
     if (allowed.length == MediaNetwork.values.length) return true;
     final now = DateTime.now();
     if (_probe == null ||
-        now.difference(_checkedAt!) > const Duration(seconds: 1)) {
+        now.difference(_checkedAt!) > const Duration(seconds: 1)) { // design-lint: ok
       _checkedAt = now;
       _probe = _network();
     }

@@ -120,18 +120,18 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('الخصوصية'),
+      appBar: SettingsAppBar('الخصوصية'),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator())
           : _loadFailed
               ? Center(
                   child: OutlinedButton(
                       onPressed: _load,
-                      child: const Text('الخصوصية محمّلتش. جرّب تاني')))
+                      child: Text('الخصوصية محمّلتش. جرّب تاني')))
               : ListView(
-                  padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+                  padding: EdgeInsets.only(bottom: context.spacing.xxl),
                   children: <Widget>[
-                    const SettingsSectionLabel('مين يشوف إيه'),
+                    SettingsSectionLabel('مين يشوف إيه'),
                     SettingsCard(
                       children: <Widget>[
                         SettingsTile(
@@ -230,15 +230,15 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     ),
                     Padding(
                       padding: EdgeInsetsDirectional.fromSTEB(
-                        context.tokens.spacing.xl,
-                        context.tokens.spacing.lg,
-                        context.tokens.spacing.xl,
+                        context.spacing.xl,
+                        context.spacing.lg,
+                        context.spacing.xl,
                         0,
                       ),
                       child: Text(
                         'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.',
                         style: context.texts.bodySmall
-                            ?.copyWith(fontSize: 12, height: 1.45),
+                            ?.copyWith(fontSize: context.typography.caption.fontSize, height: 1.45),
                       ),
                     ),
                   ],

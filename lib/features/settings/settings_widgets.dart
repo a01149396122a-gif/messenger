@@ -42,16 +42,16 @@ class SettingsSectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsetsDirectional.only(
-        start: context.tokens.spacing.lg,
-        end: context.tokens.spacing.lg,
-        top: context.tokens.spacing.lg,
-        bottom: context.tokens.spacing.sm,
+        start: context.spacing.lg,
+        end: context.spacing.lg,
+        top: context.spacing.lg,
+        bottom: context.spacing.sm,
       ),
       child: Text(
         text,
         style: context.texts.labelMedium?.copyWith(
-          color: context.tokens.textMuted,
-          fontSize: 13,
+          color: context.colors.textDisabled,
+          fontSize: context.typography.subtitle.fontSize,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -68,9 +68,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
-    final border = settingsDark(context)
-        ? const Color(0xFF232D36)
-        : const Color(0xFFE3E7EA);
+    final border = context.colors.border;
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
@@ -87,7 +85,7 @@ class SettingsCard extends StatelessWidget {
     }
     return Padding(
       padding: EdgeInsetsDirectional.symmetric(
-          horizontal: context.tokens.spacing.lg),
+          horizontal: context.spacing.lg),
       child: Card(
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
@@ -133,13 +131,13 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = iconColor ?? context.tokens.textSecondary;
+    final color = iconColor ?? context.colors.textSecondary;
     return ListTile(
       onTap: onTap,
       visualDensity: compact ? const VisualDensity(vertical: -2) : null,
       contentPadding: EdgeInsetsDirectional.only(
-        start: context.tokens.spacing.lg,
-        end: context.tokens.spacing.md,
+        start: context.spacing.lg,
+        end: context.spacing.md,
       ),
       leading: Icon(icon, size: 22, color: color),
       title: Text(
@@ -157,18 +155,16 @@ class SettingsTile extends StatelessWidget {
                 Text(
                   value!,
                   style: context.texts.bodySmall?.copyWith(
-                    fontSize: privacyValue ? 14 : null,
+                    fontSize: privacyValue ? context.typography.button.fontSize : null,
                     color: privacyValue
-                        ? (settingsDark(context)
-                            ? const Color(0xFF9EAAB1)
-                            : const Color(0xFF54656F))
-                        : context.tokens.textMuted,
+                        ? context.colors.textSecondary
+                        : context.colors.textDisabled,
                   ),
                 ),
               if (showChevron) ...<Widget>[
-                SizedBox(width: context.tokens.spacing.xs),
+                SizedBox(width: context.spacing.xs),
                 Icon(Icons.chevron_left,
-                    size: 20, color: context.tokens.textMuted),
+                    size: 20, color: context.colors.textDisabled),
               ],
             ],
           ),
@@ -199,15 +195,15 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white;
-      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white;
-      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069);
-      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB);
+      final thumbOn = context.colors.onPrimary;
+      final thumbOff = context.colors.card;
+      final trackOn = context.colors.primary;
+      final trackOff = context.colors.border;
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
         contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 12),
-        leading: Icon(icon, size: 22, color: context.tokens.textSecondary),
+        leading: Icon(icon, size: 22, color: context.colors.textSecondary),
         title: Text(title, style: context.texts.bodyLarge),
         subtitle: subtitle == null
             ? null
@@ -228,10 +224,10 @@ class SettingsSwitchTile extends StatelessWidget {
     }
     return SwitchListTile.adaptive(
       contentPadding: EdgeInsetsDirectional.only(
-        start: context.tokens.spacing.lg,
-        end: context.tokens.spacing.md,
+        start: context.spacing.lg,
+        end: context.spacing.md,
       ),
-      secondary: Icon(icon, size: 22, color: context.tokens.textSecondary),
+      secondary: Icon(icon, size: 22, color: context.colors.textSecondary),
       title: Text(title, style: context.texts.bodyLarge),
       subtitle: subtitle == null
           ? null
@@ -265,8 +261,8 @@ class SettingsRadioTile<T> extends StatelessWidget {
     return ListTile(
       onTap: () => onSelected(value),
       contentPadding: EdgeInsetsDirectional.only(
-        start: context.tokens.spacing.lg,
-        end: context.tokens.spacing.md,
+        start: context.spacing.lg,
+        end: context.spacing.md,
       ),
       title: Text(
         title,
@@ -281,7 +277,7 @@ class SettingsRadioTile<T> extends StatelessWidget {
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
         size: 20,
-        color: selected ? context.colors.primary : context.tokens.textMuted,
+        color: selected ? context.colors.primary : context.colors.textDisabled,
       ),
     );
   }
@@ -301,7 +297,7 @@ Future<void> showScopeSheet({
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    backgroundColor: context.tokens.surface,
+    backgroundColor: context.colors.card,
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -309,16 +305,16 @@ Future<void> showScopeSheet({
         children: <Widget>[
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              sheetContext.tokens.spacing.xl,
+              sheetContext.spacing.xl,
               0,
-              sheetContext.tokens.spacing.xl,
-              sheetContext.tokens.spacing.sm,
+              sheetContext.spacing.xl,
+              sheetContext.spacing.sm,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(title, style: sheetContext.texts.titleMedium),
-                SizedBox(height: sheetContext.tokens.spacing.xs),
+                SizedBox(height: sheetContext.spacing.xs),
                 Text(subtitle, style: sheetContext.texts.bodySmall),
               ],
             ),
@@ -339,7 +335,7 @@ Future<void> showScopeSheet({
                       size: 20, color: sheetContext.colors.primary)
                   : null,
             ),
-          SizedBox(height: sheetContext.tokens.spacing.md),
+          SizedBox(height: sheetContext.spacing.md),
         ],
       ),
     ),

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
+
 /// ألوان ومقاسات الحالات، في الوضعين.
 ///
 /// ليه مش في AppTokens؟ لأن الحالات ليها لوحة مستقلة (حواف سينمائية، ألوان
@@ -45,47 +48,35 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
   final Color dangerTintBg;
   final Color viewerCanvas;
 
-  static const StatusTokens light = StatusTokens(
-    brandPrimary: Color(0xFF007A55),
-    onBrandPrimary: Color(0xFFFFFFFF),
-    surfaceBg: Color(0xFFFFFFFF),
-    surfaceSheet: Color(0xFFFFFFFF),
-    surfaceDialog: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFEDF1EE),
-    avatarBorder: Color(0xFFC8D1CC),
-    textPrimary: Color(0xFF121815),
-    textSecondary: Color(0xFF525D57),
-    ringSeen: Color(0xFF7B8580),
-    dragHandle: Color(0xFF7B8580),
-    divider: Color(0xFFE2E7E4),
-    dangerFill: Color(0xFFC62828),
-    onDangerFill: Color(0xFFFFFFFF),
-    dangerAccent: Color(0xFFC62828),
-    dangerTintBg: Color(0xFFFDEAEA),
-    viewerCanvas: Color(0xFF101412),
-  );
+  /// الحالات مش لوحة مستقلة: بتتولّد من نظام الألوان الواحد، فتغيير البريست
+  /// أو الوضع بيغيّر شاشات الحالات معاه.
+  factory StatusTokens.from(AppColors c, {required Brightness brightness}) {
+    final isDark = brightness == Brightness.dark;
+    return StatusTokens(
+      brandPrimary: c.primary,
+      onBrandPrimary: c.onPrimary,
+      surfaceBg: c.surface,
+      surfaceSheet: c.card,
+      surfaceDialog: c.card,
+      surfaceSubtle: c.card,
+      avatarBorder: c.border,
+      textPrimary: c.textPrimary,
+      textSecondary: c.textSecondary,
+      ringSeen: c.storyRingSeen,
+      dragHandle: c.textDisabled,
+      divider: c.border,
+      dangerFill: c.danger,
+      onDangerFill: c.onDanger,
+      dangerAccent: c.danger,
+      dangerTintBg: c.danger.withValues(alpha: 0.12),
+      viewerCanvas: isDark ? c.shadowColor : c.textPrimary,
+    );
+  }
 
-  static const StatusTokens dark = StatusTokens(
-    brandPrimary: Color(0xFF25C785),
-    onBrandPrimary: Color(0xFF062418),
-    surfaceBg: Color(0xFF0E1512),
-    surfaceSheet: Color(0xFF17211C),
-    surfaceDialog: Color(0xFF1D2823),
-    surfaceSubtle: Color(0xFF27342E),
-    avatarBorder: Color(0xFF3D4F47),
-    textPrimary: Color(0xFFF0F5F2),
-    textSecondary: Color(0xFFA8B5AE),
-    ringSeen: Color(0xFF5F6E67),
-    dragHandle: Color(0xFF6E7D76),
-    divider: Color(0xFF27342E),
-    dangerFill: Color(0xFFD32F2F),
-    onDangerFill: Color(0xFFFFFFFF),
-    dangerAccent: Color(0xFFFF7B7B),
-    dangerTintBg: Color(0xFF3B1E1E),
-    viewerCanvas: Color(0xFF080B09),
-  );
-
-  @override
+  static StatusTokens get light =>
+      StatusTokens.from(AppTheme.emeraldLight, brightness: Brightness.light);
+  static StatusTokens get dark =>
+      StatusTokens.from(AppTheme.emeraldDark, brightness: Brightness.dark);
   StatusTokens copyWith({
     Color? brandPrimary,
     Color? onBrandPrimary,

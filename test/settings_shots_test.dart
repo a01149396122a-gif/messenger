@@ -101,7 +101,6 @@ Widget _wrap({required bool dark, required Widget child}) {
     listTileTheme: base.listTileTheme.copyWith(
         titleTextStyle: text.bodyLarge, subtitleTextStyle: text.bodySmall),
     extensions: <ThemeExtension<dynamic>>[
-      dark ? AppTokens.dark : AppTokens.light,
     ],
   );
   return MaterialApp(
@@ -232,7 +231,7 @@ void main() {
   });
 
   testWidgets('المظهر', skip: _skipGolden != null, (tester) async {
-    await shootBoth(tester, 'appearance', (repo) => const AppearanceScreen());
+    await shootBoth(tester, 'appearance', (repo) => AppearanceScreen());
   });
 
   testWidgets('المحادثات', skip: _skipGolden != null, (tester) async {

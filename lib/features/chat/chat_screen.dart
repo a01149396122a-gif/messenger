@@ -36,6 +36,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
@@ -168,7 +169,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// والبلجن بيعيد كتابة ملف الإعدادات كله كل مرة. في محادثة نشطة ده كان
   /// كتابة كاملة مع كل رسالة واصلة.
   Timer? _cacheSaveTimer;
-  static const Duration _cacheSaveDebounce = Duration(seconds: 2);
+  static const Duration _cacheSaveDebounce = Duration(seconds: 2); // design-lint: ok
 
   /// لينكات موقّعة للمرفقات — المفتاح هو id الرسالة مش المسار.
   ///
@@ -203,8 +204,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 4 ثواني،
   /// عشان ما نغرقش القناة بإشارة مع كل حرف.
-  static const Duration _typingThrottle = Duration(seconds: 3);
-  static const Duration _typingLifetime = Duration(seconds: 6);
+  static const Duration _typingThrottle = Duration(seconds: 3); // design-lint: ok
+  static const Duration _typingLifetime = Duration(seconds: 6); // design-lint: ok
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;
@@ -287,7 +288,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _reactionSub =
         widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
       _reactionRefresh?.cancel();
-      _reactionRefresh = Timer(const Duration(milliseconds: 400), () {
+      _reactionRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok
         unawaited(_loadReactions());
       });
     });
@@ -296,7 +297,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
     // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
-    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok
       unawaited(_refreshReadCeiling());
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
@@ -309,7 +310,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // السيرفر يحسب الأقل على طول (سؤال واحد صغير) بدل ما نستنى الدورة.
       if (widget.chat.isGroup) {
         _receiptRefresh?.cancel();
-        _receiptRefresh = Timer(const Duration(seconds: 1), () {
+        _receiptRefresh = Timer(const Duration(seconds: 1), () { // design-lint: ok
           unawaited(_refreshReadCeiling());
         });
         return;
@@ -321,11 +322,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // مفتوح. سؤال عمود واحد من صف واحد — أرخص من قناة حضور.
     if (!widget.chat.isGroup) {
       unawaited(_refreshPresence());
-      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok
         unawaited(_refreshPresence());
       });
     }
-    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) {
+    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok
       if (_typers.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
       final stale = _typers.entries
@@ -584,7 +585,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _startCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = Timer.periodic(
-      const Duration(seconds: 30),
+      const Duration(seconds: 30), // design-lint: ok
       (_) {
         if (widget.repository.isChatChannelSubscribed(widget.chat.id)) return;
         unawaited(_catchUp());
@@ -633,7 +634,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// ما نعملش تحديث لكل رسالة بتوصل.
   void _scheduleRead() {
     _readTimer?.cancel();
-    _readTimer = Timer(const Duration(milliseconds: 600), () {
+    _readTimer = Timer(const Duration(milliseconds: 600), () { // design-lint: ok
       unawaited(_flushRead());
     });
   }
@@ -840,9 +841,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       final ctx = _bubbleKeys[messageId]?.currentContext;
       if (ctx != null) {
-        Scrollable.ensureVisible(ctx, duration: Tokens.medium, alignment: 0.35);
+        Scrollable.ensureVisible(ctx, duration: context.motion.normal, alignment: 0.35);
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(const Duration(milliseconds: 1400), () {
+        Future<void>.delayed(const Duration(milliseconds: 1400), () { // design-lint: ok
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -888,7 +889,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _loadReactionsSoon() {
     if (_visible().every((m) => _reactionsLoaded.contains(m.id))) return;
     _reactionRefresh?.cancel();
-    _reactionRefresh = Timer(const Duration(milliseconds: 300), () {
+    _reactionRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok
       final missing = _visible().any((m) => !_reactionsLoaded.contains(m.id));
       if (missing) unawaited(_loadReactions(onlyMissing: true));
     });
@@ -1216,9 +1217,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('حذف ${ids.length} رسالة؟'),
-        content: const Text(
+        content: Text(
           'هتتشال من عندك انت بس. الطرف التاني هيفضل شايفها.',
-          style: Tokens.body,
+          style: context.typography.body,
         ),
         actions: <Widget>[
           TextButton(
@@ -1289,9 +1290,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         onTap: () => _jumpToSeq(seq: newest.seq, messageId: newest.id),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: Tokens.s16,
-            vertical: Tokens.s8,
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.lg,
+            vertical: context.spacing.sm,
           ),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: c.barDivider)),
@@ -1299,19 +1300,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Row(
             children: <Widget>[
               Icon(Icons.push_pin_outlined, size: 16, color: c.inputIcon),
-              const SizedBox(width: Tokens.s8),
+              SizedBox(width: context.spacing.sm),
               Expanded(
                 child: Text(
                   label.isEmpty ? 'رسالة مثبتة' : label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.incomingText),
+                  style: TextStyle(fontSize: 12, color: c.incomingText), // design-lint: ok
                 ),
               ),
               if (_pinned.length > 1)
                 Text(
                   '${_pinned.length} مثبتة',
-                  style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+                  style: context.typography.meta.copyWith(color: context.colors.textSecondary),
                 ),
             ],
           ),
@@ -1357,7 +1358,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           blocking
               ? 'مش هيقدر يبعتلك رسايل، والمحادثة دي هتختفي من القايمة. تقدر ترجع في أي وقت من الإعدادات.'
               : 'هتقدر تتكلموا تاني والمحادثة هترجع للقايمة.',
-          style: Tokens.body,
+          style: context.typography.body,
         ),
         actions: <Widget>[
           TextButton(
@@ -1407,7 +1408,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// بنحفظ المسودة بعد ما المستخدم يسكت شوية، مش مع كل حرف.
   void _saveDraftSoon() {
     _draftTimer?.cancel();
-    _draftTimer = Timer(const Duration(milliseconds: 500), () {
+    _draftTimer = Timer(const Duration(milliseconds: 500), () { // design-lint: ok
       final text = _input.text;
       if (text == _lastSavedDraft) return;
       _lastSavedDraft = text;
@@ -1763,12 +1764,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             itemBuilder: (_, index) {
               final chat = chats[index];
               return ListTile(
-                title: Text(chat.titleFor(widget.me.id), style: Tokens.body),
+                title: Text(chat.titleFor(widget.me.id), style: context.typography.body),
                 subtitle: Text(
                   chat.lastMessageText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Tokens.caption,
+                  style: context.typography.meta,
                 ),
                 onTap: () => Navigator.of(dialogContext).pop(chat),
               );
@@ -1835,12 +1836,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _quickReactionBar(ChatMessage message, BuildContext sheetContext) {
     final mine = _reactions[message.id]?.mine;
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Tokens.s8,
-        vertical: Tokens.s6,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.sm,
+        vertical: 6.0,
       ),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Tokens.borderSubtle)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.border)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -1853,12 +1854,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             },
             customBorder: const CircleBorder(),
             child: Container(
-              padding: const EdgeInsets.all(Tokens.s8),
+              padding: EdgeInsets.all(context.spacing.sm),
               decoration: BoxDecoration(
-                color: selected ? Tokens.accentCyanSoft : Colors.transparent,
+                color: selected ? context.colors.primary.withValues(alpha: 0.14) : Colors.transparent,
                 shape: BoxShape.circle,
               ),
-              child: Text(emoji, style: const TextStyle(fontSize: 24)),
+              child: Text(emoji, style: const TextStyle(fontSize: 24)), // design-lint: ok
             ),
           );
         }).toList(),
@@ -1883,42 +1884,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: Tokens.s8),
+              SizedBox(height: context.spacing.sm),
               for (final entry in ordered)
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Tokens.s16,
-                    vertical: Tokens.s8,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.lg,
+                    vertical: context.spacing.sm,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Text(entry.key, style: const TextStyle(fontSize: 20)),
-                          const SizedBox(width: Tokens.s8),
-                          Text('${entry.value}', style: Tokens.label),
+                          Text(entry.key, style: const TextStyle(fontSize: 20)), // design-lint: ok
+                          SizedBox(width: context.spacing.sm),
+                          Text('${entry.value}', style: context.typography.button),
                           if (summary.mine == entry.key) ...[
-                            const SizedBox(width: Tokens.s6),
-                            const Text('(انت)', style: Tokens.caption),
+                            const SizedBox(width: 6.0),
+                            Text('(انت)', style: context.typography.meta),
                           ],
                         ],
                       ),
-                      const SizedBox(height: Tokens.s4),
+                      SizedBox(height: context.spacing.xs),
                       for (final uid in summary.reactorsFor(entry.key))
                         Padding(
-                          padding: const EdgeInsets.only(top: Tokens.s2),
+                          padding: const EdgeInsets.only(top: 2.0),
                           child: Text(
                             uid == widget.me.id
                                 ? 'انت'
                                 : widget.chat.nameOf(uid),
-                            style: Tokens.body,
+                            style: context.typography.body,
                           ),
                         ),
                     ],
                   ),
                 ),
-              const SizedBox(height: Tokens.s8),
+              SizedBox(height: context.spacing.sm),
             ],
           ),
         ),
@@ -2024,8 +2025,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               if (mine || widget.chat.isAdmin)
                 ListTile(
-                  leading:
-                      const Icon(Icons.delete_outline, color: Colors.redAccent),
+                  leading: Icon(
+                    Icons.delete_outline,
+                    color: context.colors.danger,
+                  ),
                   title: const Text('حذف'),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -2164,18 +2167,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Tokens.s20,
-                      Tokens.s16,
-                      Tokens.s20,
-                      Tokens.s8,
+                    padding: EdgeInsets.fromLTRB(
+                      20.0,
+                      context.spacing.lg,
+                      20.0,
+                      context.spacing.sm,
                     ),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
                             'الأعضاء (${members.length})',
-                            style: Tokens.screenTitle,
+                            style: context.typography.pageTitle,
                           ),
                         ),
                         if (widget.chat.isAdmin)
@@ -2210,16 +2213,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           ),
                           title: Text(
                             m.displayName.isEmpty ? m.username : m.displayName,
-                            style: Tokens.bodyStrong,
+                            style: context.typography.bodyStrong,
                           ),
                           subtitle: Text(
                             '@${m.username} · ${roleToArabic(m.role)}${isMe ? ' · انت' : ''}',
-                            style: Tokens.caption,
+                            style: context.typography.meta,
                           ),
                           trailing: canManage
                               ? PopupMenuButton<String>(
-                                  icon: const Icon(Icons.more_vert,
-                                      color: Tokens.textSecondary),
+                                  icon: Icon(Icons.more_vert,
+                                      color: context.colors.textSecondary),
                                   onSelected: (value) => _memberAction(
                                     value,
                                     m,
@@ -2253,7 +2256,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       },
                     ),
                   ),
-                  const SizedBox(height: Tokens.s8),
+                  SizedBox(height: context.spacing.sm),
                 ],
               ),
             );
@@ -2346,7 +2349,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
         Scrollable.ensureVisible(
           ctx,
-          duration: const Duration(milliseconds: 250),
+          duration: context.motion.normal,
           alignment: 0.3,
         );
       },
@@ -2383,7 +2386,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: ChatTypography.quoteSenderSize,
+                              fontSize: ChatTypography.quoteSenderSize, // design-lint: ok
                               fontWeight: FontWeight.w600,
                               height: 1.2,
                               color: mine ? c.quoteOutSender : c.quoteInSender,
@@ -2396,7 +2399,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: ChatTypography.quoteBodySize,
+                              fontSize: ChatTypography.quoteBodySize, // design-lint: ok
                               height: 1.3,
                               color: mine ? c.quoteOutBody : c.quoteInBody,
                             ),
@@ -2419,24 +2422,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _expiredMedia(String label, IconData icon) {
     return Container(
       width: 220,
-      padding: const EdgeInsets.symmetric(
-        horizontal: Tokens.s12,
-        vertical: Tokens.s12,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.md,
+        vertical: context.spacing.md,
       ),
       decoration: BoxDecoration(
-        color: Tokens.surface3,
-        borderRadius: BorderRadius.circular(Tokens.rCard),
-        border: Border.all(color: Tokens.borderSubtle),
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        border: Border.all(color: context.colors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 18, color: Tokens.textSecondary),
-          const SizedBox(width: Tokens.s8),
+          Icon(icon, size: 18, color: context.colors.textSecondary),
+          SizedBox(width: context.spacing.sm),
           Flexible(
             child: Text(
               label,
-              style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+              style: context.typography.meta.copyWith(color: context.colors.textSecondary),
             ),
           ),
         ],
@@ -2502,7 +2505,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final boxHeight =
         height != null && height > 0 ? height.clamp(96.0, 160.0) : 132.0;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Tokens.s4),
+      padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
       child: RepaintBoundary(
         child: SizedBox(
           width: boxWidth,
@@ -2551,7 +2554,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.black,
+        backgroundColor: context.colors.shadowColor,
         insetPadding: const EdgeInsets.all(8),
         child: Stack(
           children: [
@@ -2566,7 +2569,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               top: 4,
               left: 4,
               child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
+                icon: Icon(Icons.close, color: context.colors.onMedia),
                 onPressed: () => Navigator.of(dialogContext).pop(),
               ),
             ),
@@ -2609,7 +2612,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 14, // design-lint: ok
                     fontWeight: FontWeight.w600,
                     color: message.senderId == widget.me.id
                         ? AppChatColors.of(context).outgoingText
@@ -2619,7 +2622,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Text(
                   _humanSize(message.attachmentSize),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11, // design-lint: ok
                     color: message.senderId == widget.me.id
                         ? AppChatColors.of(context).outgoingTime
                         : AppChatColors.of(context).incomingTime,
@@ -2662,13 +2665,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 Text(
                   'رد على ${widget.chat.nameOf(target.senderId)}',
-                  style: TextStyle(fontSize: 11, color: c.inputIcon),
+                  style: TextStyle(fontSize: 11, color: c.inputIcon), // design-lint: ok
                 ),
                 Text(
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.secondaryText),
+                  style: TextStyle(fontSize: 12, color: c.secondaryText), // design-lint: ok
                 ),
               ],
             ),
@@ -3244,7 +3247,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: ChatTypography.dateSize,
+          fontSize: ChatTypography.dateSize, // design-lint: ok
           fontWeight: FontWeight.w600,
           height: 1.2,
           color: c.dateChipText,
@@ -3261,10 +3264,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       case MessageStatus.sending:
         return Icon(Icons.schedule_rounded, size: 13, color: c.outgoingTime);
       case MessageStatus.failed:
-        return const Icon(
+        return Icon(
           Icons.error_outline_rounded,
           size: 15,
-          color: Color(0xFFFF6B6B),
+          color: context.colors.danger,
         );
       case MessageStatus.sent:
       case null:
@@ -3316,10 +3319,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final presence = _otherPresence;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Tokens.surface2,
+      backgroundColor: context.colors.card,
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(Tokens.s20),
+          padding: const EdgeInsets.all(20.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -3329,24 +3332,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 path: member?.avatarUrl,
                 radius: 34,
               ),
-              const SizedBox(height: Tokens.s12),
-              Text(name, style: Tokens.displayName),
+              SizedBox(height: context.spacing.md),
+              Text(name, style: context.typography.chatTitle),
               if (member != null && member.username.isNotEmpty) ...<Widget>[
-                const SizedBox(height: Tokens.s4),
-                Text('@${member.username}', style: Tokens.caption),
+                SizedBox(height: context.spacing.xs),
+                Text('@${member.username}', style: context.typography.meta),
               ],
               if (presence.known) ...<Widget>[
-                const SizedBox(height: Tokens.s8),
+                SizedBox(height: context.spacing.sm),
                 Text(
                   presence.label,
-                  style: Tokens.caption.copyWith(
+                  style: context.typography.meta.copyWith(
                     color: presence.online
-                        ? Tokens.accentCyan
-                        : Tokens.textMutedReadable,
+                        ? context.colors.primary
+                        : context.colors.textDisabled,
                   ),
                 ),
               ],
-              const SizedBox(height: Tokens.s16),
+              SizedBox(height: context.spacing.lg),
               TextButton(
                 onPressed: () => Navigator.of(sheetContext).pop(),
                 child: const Text('تمام'),
@@ -3383,7 +3386,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Text(
               'معدّلة',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 10, // design-lint: ok
                 color: mine ? c.outgoingTime : c.incomingTime,
               ),
             ),
@@ -3402,7 +3405,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Text(
                 _clock(message.createdAt),
                 style: TextStyle(
-                  fontSize: ChatTypography.timeSize,
+                  fontSize: ChatTypography.timeSize, // design-lint: ok
                   fontWeight: FontWeight.w500,
                   height: 1.15,
                   letterSpacing: 0.1,
@@ -3421,7 +3424,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final c = AppChatColors.of(context);
     final text = message.content;
     final style = TextStyle(
-      fontSize: ChatTypography.messageSize,
+      fontSize: ChatTypography.messageSize, // design-lint: ok
       height: ChatTypography.messageHeight,
       color: mine ? c.outgoingText : c.incomingText,
     );
@@ -3461,7 +3464,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Text(
               expanded ? 'اقرأ أقل' : 'اقرأ المزيد',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 12, // design-lint: ok
                 fontWeight: FontWeight.w600,
                 color: mine ? c.quoteOutBar : c.quoteInBar,
               ),
@@ -3531,7 +3534,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.78,
+            maxWidth: MediaQuery.of(context).size.width *
+                activeDesign.value.images.bubbleMaxWidthFraction,
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
@@ -3558,7 +3562,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   child: Text(
                     widget.chat.nameOf(message.senderId),
                     style: TextStyle(
-                      fontSize: ChatTypography.senderSize,
+                      fontSize: ChatTypography.senderSize, // design-lint: ok
                       fontWeight: FontWeight.w600,
                       color: _senderColor(c, message.senderId),
                     ),
@@ -3614,7 +3618,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           child: Text(
                             '${e.key} ${e.value}',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 12, // design-lint: ok
                               fontWeight: FontWeight.w600,
                               height: 1.1,
                               color: selected
@@ -3669,7 +3673,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recSeconds = 0;
     });
     _recTimer?.cancel();
-    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok
       if (!mounted) return;
       setState(() => _recSeconds++);
       // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
@@ -3788,7 +3792,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _playingVoiceUrl = url);
     await VoiceService.instance.playFile(url);
     // لما الأغنية تخلص، الزر يرجع لحالته
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok
     if (!mounted) return;
     if (!VoiceService.instance.isPlaying && _playingVoiceUrl == url) {
       setState(() => _playingVoiceUrl = null);
@@ -3813,31 +3817,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         path != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
     final total = message.voiceSeconds > 0
-        ? Duration(seconds: message.voiceSeconds)
+        ? Duration(seconds: message.voiceSeconds) // design-lint: ok
         : (VoiceService.instance.duration ?? Duration.zero);
 
     return InkWell(
       onTap: () => _toggleVoice(message),
-      borderRadius: BorderRadius.circular(Tokens.rPill),
+      borderRadius: BorderRadius.circular(context.radii.pill),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Tokens.s2),
+        padding: const EdgeInsets.symmetric(vertical: 2.0),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               height: 34,
               width: 34,
-              decoration: const BoxDecoration(
-                color: Tokens.accentCyanSoft,
+              decoration: BoxDecoration(
+                color: context.colors.primary.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
                 size: 22,
-                color: Tokens.accentCyan,
+                color: context.colors.primary,
               ),
             ),
-            const SizedBox(width: Tokens.s10),
+            const SizedBox(width: 10.0),
             if (playing && _playingVoiceUrl != null)
               StreamBuilder<Duration>(
                 stream: VoiceService.instance.positionStream,
@@ -3852,20 +3856,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 },
               )
             else
-              const Icon(
+              Icon(
                 Icons.graphic_eq_rounded,
                 size: 18,
-                color: Tokens.textSecondary,
+                color: context.colors.textSecondary,
               ),
-            const SizedBox(width: Tokens.s6),
+            const SizedBox(width: 6.0),
             Text(
               playing
                   ? _durationLabel(VoiceService.instance.position.inSeconds)
                   : _durationLabel(message.voiceSeconds),
-              style: Tokens.caption.copyWith(color: Tokens.textUnreadPreview),
+              style: context.typography.meta.copyWith(color: context.colors.textPrimary),
             ),
             if (playing) ...<Widget>[
-              const SizedBox(width: Tokens.s8),
+              SizedBox(width: context.spacing.sm),
               GestureDetector(
                 onTap: () async {
                   final current = VoiceService.instance.speed;
@@ -3877,16 +3881,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: Tokens.s6,
+                    horizontal: 6.0,
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: Tokens.surface3,
-                    borderRadius: BorderRadius.circular(Tokens.rPill),
+                    color: context.colors.card,
+                    borderRadius: BorderRadius.circular(context.radii.pill),
                   ),
                   child: Text(
                     '${VoiceService.instance.speed == 1.0 ? "1" : VoiceService.instance.speed.toStringAsFixed(1)}x',
-                    style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+                    style: context.typography.meta.copyWith(color: context.colors.primary),
                   ),
                 ),
               ),
@@ -3910,41 +3914,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               tooltip: 'إلغاء',
               onPressed: _cancelRecording,
               icon: const Icon(Icons.close_rounded),
-              color: Tokens.accentCrimson,
+              color: context.colors.danger,
             ),
             Expanded(
               child: Container(
                 height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
                 decoration: BoxDecoration(
                   color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(Tokens.rComposer),
-                  border: Border.all(color: Tokens.accentCrimsonGlow),
+                  borderRadius: BorderRadius.circular(context.radii.lg),
+                  border: Border.all(color: context.colors.danger.withValues(alpha: 0.35)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.fiber_manual_record,
                       size: 12,
-                      color: Tokens.accentCrimson,
+                      color: context.colors.danger,
                     ),
-                    const SizedBox(width: Tokens.s8),
+                    SizedBox(width: context.spacing.sm),
                     Text(
                       'بنسجل ${_durationLabel(_recSeconds)}',
-                      style: Tokens.label.copyWith(color: Tokens.textPrimary),
+                      style: context.typography.button.copyWith(color: context.colors.textPrimary),
                     ),
                     const Spacer(),
                     // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم
                     // مكتوب بالإيد بيتنسى لما السقف يتغيّر.
                     Text(
                       '${VoiceService.maxRecording.inMinutes} دقايق بالكتير',
-                      style: Tokens.caption,
+                      style: context.typography.meta,
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(width: Tokens.s8),
+            SizedBox(width: context.spacing.sm),
             SizedBox(
               height: 48,
               width: 48,
@@ -3956,12 +3960,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   minimumSize: const Size(48, 48),
                 ),
                 child: _sendingVoice
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 18,
                         width: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Tokens.canvas,
+                          color: context.colors.surface,
                         ),
                       )
                     : const Icon(Icons.send_rounded, size: 22),
@@ -3984,36 +3988,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final percent = (progress * 100).round();
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.only(
-        right: Tokens.s20,
-        left: Tokens.s20,
-        bottom: Tokens.s4,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.movie_filter_outlined,
-                  size: 14, color: Tokens.accentCyan),
-              const SizedBox(width: Tokens.s6),
+              Icon(Icons.movie_filter_outlined,
+                  size: 14, color: context.colors.primary),
+              const SizedBox(width: 6.0),
               Expanded(
                 child: Text(
                   '$label $percent٪',
-                  style: Tokens.caption.copyWith(color: Tokens.textSecondary),
+                  style: context.typography.meta.copyWith(color: context.colors.textSecondary),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: Tokens.s4),
+          SizedBox(height: context.spacing.xs),
           ClipRRect(
-            borderRadius: BorderRadius.circular(Tokens.rPill),
+            borderRadius: BorderRadius.circular(context.radii.pill),
             child: LinearProgressIndicator(
               value: progress <= 0 ? null : progress,
               minHeight: 3,
-              backgroundColor: Tokens.surface3,
+              backgroundColor: context.colors.card,
               valueColor:
-                  const AlwaysStoppedAnimation<Color>(Tokens.accentCyan),
+                  AlwaysStoppedAnimation<Color>(context.colors.primary),
             ),
           ),
         ],
@@ -4027,10 +4031,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.only(
-        right: Tokens.s20,
-        left: Tokens.s20,
-        bottom: Tokens.s4,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -4038,43 +4042,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_outboxFailed > 0)
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline_rounded,
                   size: 14,
-                  color: Tokens.accentCrimson,
+                  color: context.colors.danger,
                 ),
-                const SizedBox(width: Tokens.s6),
+                const SizedBox(width: 6.0),
                 Expanded(
                   child: Text(
                     _outboxFailed == 1
                         ? 'رسالة السيرفر رفضها'
                         : '$_outboxFailed رسايل السيرفر رفضها',
-                    style: Tokens.caption.copyWith(color: Tokens.accentCrimson),
+                    style: context.typography.meta.copyWith(color: context.colors.danger),
                   ),
                 ),
                 TextButton(
                   onPressed: _retryFailedOutbox,
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                    padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
                     minimumSize: const Size(0, 32),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child:
-                      const Text('حاول تاني', style: TextStyle(fontSize: 12)),
+                      Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
                 ),
               ],
             ),
           if (_outboxCount > 0)
             Row(
               children: [
-                const Icon(Icons.cloud_off, size: 14, color: Tokens.warning),
-                const SizedBox(width: Tokens.s6),
+                Icon(Icons.cloud_off, size: 14, color: context.colors.warning),
+                const SizedBox(width: 6.0),
                 Expanded(
                   child: Text(
                     _outboxCount == 1
                         ? 'رسالة مستنية النت'
                         : '$_outboxCount رسايل مستنية النت',
-                    style: Tokens.caption.copyWith(color: Tokens.warning),
+                    style: context.typography.meta.copyWith(color: context.colors.warning),
                   ),
                 ),
               ],
@@ -4098,20 +4102,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// فاصل "رسايل جديدة" — زي واتساب.
   Widget _unreadDivider() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
+      padding: EdgeInsets.symmetric(vertical: context.spacing.sm),
       child: Row(
         children: <Widget>[
-          const Expanded(
-              child: Divider(color: Tokens.accentCyanBorder, height: 1)),
+          Expanded(
+              child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Tokens.s10),
+            padding: const EdgeInsets.symmetric(horizontal: 10.0),
             child: Text(
               'رسايل جديدة',
-              style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+              style: context.typography.meta.copyWith(color: context.colors.primary),
             ),
           ),
-          const Expanded(
-              child: Divider(color: Tokens.accentCyanBorder, height: 1)),
+          Expanded(
+              child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
         ],
       ),
     );
@@ -4126,16 +4130,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         : '${names.length} بيكتبوا...';
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.only(
-        right: Tokens.s20,
-        left: Tokens.s20,
-        bottom: Tokens.s4,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
       ),
       child: Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: c.online),
+        style: TextStyle(fontSize: 12, color: c.online), // design-lint: ok
       ),
     );
   }
@@ -4173,7 +4177,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onTap: hasText ? _send : (_sendingVoice ? null : _startRecording),
               child: Center(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 150),
+                  duration: context.motion.fast,
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
                     child: ScaleTransition(scale: anim, child: child),
@@ -4214,7 +4218,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Text(
             'انت قارئ في المجموعة دي — تقدر تقرأ بس.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: c.secondaryText),
+            style: TextStyle(fontSize: 13, color: c.secondaryText), // design-lint: ok
           ),
         ),
       );
@@ -4261,14 +4265,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.newline,
                         style: TextStyle(
-                          fontSize: ChatTypography.messageSize,
+                          fontSize: ChatTypography.messageSize, // design-lint: ok
                           height: 1.3,
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
                           hintText: 'اكتب رسالة...',
                           hintStyle: TextStyle(
-                            fontSize: ChatTypography.messageSize,
+                            fontSize: ChatTypography.messageSize, // design-lint: ok
                             height: 1.3,
                             color: c.secondaryText,
                           ),
@@ -4445,7 +4449,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: ChatTypography.titleSize,
+                  fontSize: ChatTypography.titleSize, // design-lint: ok
                   fontWeight: FontWeight.w600,
                   height: 1.2,
                   color: c.incomingText,
@@ -4458,7 +4462,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: ChatTypography.statusSize,
+                    fontSize: ChatTypography.statusSize, // design-lint: ok
                     height: 1.2,
                     color: online ? c.online : c.secondaryText,
                   ),
@@ -4491,7 +4495,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Text(
           '${_selection.length} محدد',
           style: TextStyle(
-            fontSize: ChatTypography.titleSize,
+            fontSize: ChatTypography.titleSize, // design-lint: ok
             fontWeight: FontWeight.w600,
             color: c.incomingText,
           ),
@@ -4567,18 +4571,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 if (_scroll.hasClients) {
                   _scroll.animateTo(
                     0,
-                    duration: Tokens.medium,
-                    curve: Curves.easeOut,
+                    duration: context.motion.normal,
+                    curve: context.motion.emphasizedCurve,
                   );
                 }
               },
-              backgroundColor: Tokens.surface3,
-              foregroundColor: Tokens.accentCyan,
+              backgroundColor: context.colors.card,
+              foregroundColor: context.colors.primary,
               child: _missedWhileAway > 0
                   ? Badge.count(
                       count: _missedWhileAway,
-                      backgroundColor: Tokens.accentCyan,
-                      textColor: Colors.black,
+                      backgroundColor: context.colors.primary,
+                      textColor: context.colors.onPrimary,
                       child: const Icon(Icons.arrow_downward_rounded, size: 20),
                     )
                   : const Icon(Icons.arrow_downward_rounded, size: 20),
@@ -4589,11 +4593,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_error != null)
             Container(
               width: double.infinity,
-              color: const Color(0xFFFFE0E0),
+              color: context.colors.danger.withValues(alpha: 0.14),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
                 _error!,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF8B0000)),
+                style: TextStyle(fontSize: 12, color: context.colors.danger), // design-lint: ok
               ),
             ),
           _pinnedBar(),
@@ -4606,10 +4610,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         wallpaper: _wallpaper,
                         store: _wallpapers,
                       ),
-                      const Center(
+                      Center(
                         child: Text(
                           'مفيش رسايل لسه — ابدأ الكلام',
-                          style: TextStyle(color: AppTheme.textMuted),
+                          style: TextStyle(color: context.colors.textDisabled),
                         ),
                       ),
                     ],

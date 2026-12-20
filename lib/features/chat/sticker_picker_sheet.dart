@@ -60,15 +60,15 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(context.tokens.spacing.lg, context.tokens.spacing.sm, context.tokens.spacing.sm, 0),
+      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
       child: Row(
         children: <Widget>[
           Text('الملصقات', style: context.texts.labelMedium!),
-          SizedBox(width: context.tokens.spacing.sm),
+          SizedBox(width: context.spacing.sm),
           // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji (MIT).
           Text(
             'Fluent Emoji · MIT',
-            style: context.texts.labelSmall!.copyWith(color: context.tokens.textSecondary),
+            style: context.texts.labelSmall!.copyWith(color: context.colors.textSecondary),
           ),
           const Spacer(),
           TextButton.icon(
@@ -97,7 +97,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   : packs.isEmpty
                       ? Center(
                           child: Padding(
-                            padding: EdgeInsets.all(context.tokens.spacing.xxl),
+                            padding: EdgeInsets.all(context.spacing.xxl),
                             child: Text(
                               'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك من الموبايل.',
                               textAlign: TextAlign.center,
@@ -113,11 +113,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                 child: ListView.builder(
                                   scrollDirection: Axis.horizontal,
                                   padding: EdgeInsets.symmetric(
-                                    horizontal: context.tokens.spacing.md,
+                                    horizontal: context.spacing.md,
                                   ),
                                   itemCount: packs.length,
                                   itemBuilder: (context, index) => Padding(
-                                    padding: EdgeInsets.all(context.tokens.spacing.xs),
+                                    padding: EdgeInsets.all(context.spacing.xs),
                                     child: ChoiceChip(
                                       label: Text(
                                         packs[index].name,
@@ -132,12 +132,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                               ),
                             Expanded(
                               child: GridView.builder(
-                                padding: EdgeInsets.all(context.tokens.spacing.md),
+                                padding: EdgeInsets.all(context.spacing.md),
                                 gridDelegate:
                                     SliverGridDelegateWithFixedCrossAxisCount(
                                   crossAxisCount: 4,
-                                  mainAxisSpacing: context.tokens.spacing.sm,
-                                  crossAxisSpacing: context.tokens.spacing.sm,
+                                  mainAxisSpacing: context.spacing.sm,
+                                  crossAxisSpacing: context.spacing.sm,
                                 ),
                                 itemCount: packs[_tab].stickers.length,
                                 itemBuilder: (context, index) {
@@ -162,7 +162,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                         fit: BoxFit.contain,
                                         errorWidget: Icon(
                                           Icons.emoji_emotions_outlined,
-                                          color: context.tokens.textSecondary,
+                                          color: context.colors.textSecondary,
                                         ),
                                             ),
                                     ),

@@ -89,7 +89,7 @@ class StickerFileAccess {
       // بنكمّل كأن مفيش إذن مطلوب بدل ما الزرار يفضل مقفول للأبد.
       return await _channel
           .invokeMethod<T>(method)
-          .timeout(const Duration(seconds: 3));
+          .timeout(const Duration(seconds: 3)); // design-lint: ok
     } catch (_) {
       return null;
     }
@@ -310,13 +310,13 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
                 value: total == 0 ? null : progress.fraction,
                 minHeight: 6,
               ),
-              SizedBox(height: context.tokens.spacing.md),
+              SizedBox(height: context.spacing.md),
               Text(
                 total == 0 ? 'بنتحقق من الملفات…' : '$done من $total',
                 style: context.texts.labelSmall!,
               ),
               if (progress.current.isNotEmpty) ...<Widget>[
-                SizedBox(height: context.tokens.spacing.xs),
+                SizedBox(height: context.spacing.xs),
                 Text(
                   progress.current,
                   maxLines: 1,
@@ -325,7 +325,7 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
                 ),
               ],
               if (progress.rejected > 0) ...<Widget>[
-                SizedBox(height: context.tokens.spacing.xs),
+                SizedBox(height: context.spacing.xs),
                 Text(
                   'اترفض ${progress.rejected} لحد دلوقتي',
                   style: context.texts.labelSmall!,

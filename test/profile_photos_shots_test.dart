@@ -144,7 +144,6 @@ ThemeData _theme(bool dark) {
       titleTextStyle: titleStyle?.copyWith(fontFamily: 'Noto Sans Arabic'),
     ),
     extensions: <ThemeExtension<dynamic>>[
-      dark ? AppTokens.dark : AppTokens.light,
       dark ? AppChatColors.dark : AppChatColors.light,
     ],
   );

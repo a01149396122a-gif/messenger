@@ -79,11 +79,11 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
             if (contacts == null)
               return const Center(child: CircularProgressIndicator());
             return ListView(
-              padding: EdgeInsets.all(context.tokens.spacing.lg),
+              padding: EdgeInsets.all(context.spacing.lg),
               children: [
                 Text('بس الناس اللي ضفتهم هنا هيتحسبوا ضمن اختيار «أصحابي».',
                     style: context.texts.bodyMedium),
-                SizedBox(height: context.tokens.spacing.md),
+                SizedBox(height: context.spacing.md),
                 OutlinedButton.icon(
                     onPressed: _saving ? null : _add,
                     icon: const Icon(Icons.person_add_alt_outlined),

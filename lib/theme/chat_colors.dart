@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
+import 'design_tokens.dart';
+
 /// ألوان ومقاسات شاشة المحادثة في مكان واحد.
 ///
 /// شاشة الشات مش بتقرأ لون من `Color(0x...)` مباشرة: كل لون بييجي من هنا،
@@ -170,158 +173,73 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     ],
   );
 
-  /// باليت المواصفة الزمردية — ليلي (نسخة بديلة).
-  static const AppChatColors darkMineral = AppChatColors(
-    chatBackground: Color(0xFF0B1114),
-    incomingBubble: Color(0xFF3A464D),
-    outgoingBubble: Color(0xFF115A44),
-    incomingText: Color(0xFFF2F6F4),
-    outgoingText: Color(0xFFF2F6F4),
-    secondaryText: Color(0xFFC2CEC9),
-    incomingTime: Color(0xFFC2CEC9),
-    outgoingTime: Color(0xFFC8E2D8),
-    statusSent: Color(0xFFB4D3C7),
-    statusDelivered: Color(0xFFC8E2D8),
-    statusRead: Color(0xFF93EBFF),
-    dateChipBg: Color(0xFF3A464D),
-    dateChipText: Color(0xFFE1EAE7),
-    quoteInBg: Color(0xFF2A343A),
-    quoteInBar: Color(0xFF5EE6B8),
-    quoteInSender: Color(0xFF6EE8BE),
-    quoteInBody: Color(0xFFC2CEC9),
-    quoteOutBg: Color(0xFF0B3E2F),
-    quoteOutBar: Color(0xFF7CEAC2),
-    quoteOutSender: Color(0xFFA6F4D6),
-    quoteOutBody: Color(0xFFC8E2D8),
-    reactionBg: Color(0xFF232C31),
-    reactionBorder: Color(0xFF4B5B63),
-    reactionText: Color(0xFFF2F6F4),
-    reactionSelectedBg: Color(0xFF165E48),
-    reactionSelectedBorder: Color(0xFF6EE8BE),
-    reactionSelectedText: Color(0xFFF2F6F4),
-    topBarBg: Color(0xFF141D22),
-    inputBarBg: Color(0xFF141D22),
-    barDivider: Color(0xFF263239),
-    inputFieldBg: Color(0xFF212B31),
-    inputFieldBorder: Color(0xFF3A474F),
-    inputIcon: Color(0xFF6EE8BE),
-    sendBtnBg: Color(0xFF177A5C),
-    sendBtnIcon: Color(0xFFFFFFFF),
-    topBarIcon: Color(0xFFD4DFDC),
-    online: Color(0xFF00A884),
-    bubbleShadow: <BoxShadow>[],
-    groupSenderColors: <Color>[
-      Color(0xFF6EE8BE),
-      Color(0xFF8AC6FF),
-      Color(0xFFFFA3CC),
-      Color(0xFFFFD07A),
-    ],
-  );
+  /// الباليت بتتولّد من نظام الألوان الواحد ([AppColors]) — مفيش لوحة تانية
+  /// هنا، فتغيير البريست أو الوضع بيغيّر الفقاعات والهيدر وحقل الكتابة معاهم.
+  factory AppChatColors.from(AppColors c, {required Brightness brightness}) {
+    final isDark = brightness == Brightness.dark;
+    return AppChatColors(
+      chatBackground: c.chatCanvas,
+      incomingBubble: c.bubbleIncomingBg,
+      outgoingBubble: c.bubbleOutgoingBg,
+      incomingText: c.bubbleIncomingText,
+      outgoingText: c.bubbleOutgoingText,
+      secondaryText: c.textSecondary,
+      incomingTime: c.bubbleIncomingMeta,
+      outgoingTime: c.bubbleOutgoingMeta,
+      statusSent: c.tickSent,
+      statusDelivered: c.tickDelivered,
+      statusRead: c.tickRead,
+      dateChipBg: c.card,
+      dateChipText: c.textSecondary,
+      quoteInBg: c.card,
+      quoteInBar: c.primary,
+      quoteInSender: c.primary,
+      quoteInBody: c.bubbleIncomingMeta,
+      quoteOutBg: c.bubbleOutgoingBg,
+      quoteOutBar: c.bubbleOutgoingLink,
+      quoteOutSender: c.bubbleOutgoingLink,
+      quoteOutBody: c.bubbleOutgoingMeta,
+      reactionBg: c.card,
+      reactionBorder: c.border,
+      reactionText: c.textPrimary,
+      reactionSelectedBg: c.primary.withValues(alpha: 0.16),
+      reactionSelectedBorder: c.primary,
+      reactionSelectedText: c.primary,
+      topBarBg: c.card,
+      inputBarBg: c.card,
+      barDivider: c.border,
+      inputFieldBg: c.surface,
+      inputFieldBorder: c.border,
+      inputIcon: c.textSecondary,
+      sendBtnBg: c.primary,
+      sendBtnIcon: c.onPrimary,
+      topBarIcon: c.textPrimary,
+      online: c.success,
+      bubbleShadow: isDark
+          ? const <BoxShadow>[]
+          : <BoxShadow>[
+              BoxShadow(
+                color: c.shadowColor.withValues(alpha: 0.08),
+                blurRadius: 2,
+                offset: const Offset(0, 1),
+              ),
+            ],
+      groupSenderColors: <Color>[
+        c.primary,
+        c.tickRead,
+        c.warning,
+        c.danger,
+        c.storyRingCloseFriends,
+      ],
+    );
+  }
 
-  /// الباليت المعتمدة نهائيًا من المستخدم — نهاري.
-  static const AppChatColors light = AppChatColors(
-    chatBackground: Color(0xFFEFEAE2),
-    incomingBubble: Color(0xFFFFFFFF),
-    outgoingBubble: Color(0xFFD9FDD3),
-    incomingText: Color(0xFF111B21),
-    outgoingText: Color(0xFF111B21),
-    secondaryText: Color(0xFF667781),
-    incomingTime: Color(0xFF667781),
-    outgoingTime: Color(0xFF667781),
-    statusSent: Color(0xFF8696A0),
-    statusDelivered: Color(0xFF8696A0),
-    statusRead: Color(0xFF53BDEB),
-    dateChipBg: Color(0xFFFFFFFF),
-    dateChipText: Color(0xFF667781),
-    quoteInBg: Color(0xFFF0F2F5),
-    quoteInBar: Color(0xFF008069),
-    quoteInSender: Color(0xFF008069),
-    quoteInBody: Color(0xFF667781),
-    quoteOutBg: Color(0xFFF0F2F5),
-    quoteOutBar: Color(0xFF008069),
-    quoteOutSender: Color(0xFF008069),
-    quoteOutBody: Color(0xFF667781),
-    reactionBg: Color(0xFFFFFFFF),
-    reactionBorder: Color(0xFFE5E7EB),
-    reactionText: Color(0xFF111B21),
-    reactionSelectedBg: Color(0xFFD9FDD3),
-    reactionSelectedBorder: Color(0xFF00A884),
-    reactionSelectedText: Color(0xFF111B21),
-    topBarBg: Color(0xFFFFFFFF),
-    inputBarBg: Color(0xFFF0F2F5),
-    barDivider: Color(0xFFE5E7EB),
-    inputFieldBg: Color(0xFFFFFFFF),
-    inputFieldBorder: Color(0xFFE5E7EB),
-    inputIcon: Color(0xFF00A884),
-    sendBtnBg: Color(0xFF00A884),
-    sendBtnIcon: Color(0xFFFFFFFF),
-    topBarIcon: Color(0xFF111B21),
-    online: Color(0xFF00A884),
-    bubbleShadow: <BoxShadow>[
-      BoxShadow(
-        color: Color(0x14000000),
-        offset: Offset(0, 1),
-        blurRadius: 1.5,
-      ),
-    ],
-    groupSenderColors: <Color>[
-      Color(0xFF008069),
-      Color(0xFF1D4E9E),
-      Color(0xFF8A2861),
-      Color(0xFF9A4A0B),
-    ],
-  );
+  /// الباليت الافتراضية (بريست emerald) للوضعين.
+  static AppChatColors get light =>
+      AppChatColors.from(AppTheme.emeraldLight, brightness: Brightness.light);
+  static AppChatColors get dark =>
+      AppChatColors.from(AppTheme.emeraldDark, brightness: Brightness.dark);
 
-  /// الباليت المعتمدة نهائيًا من المستخدم — ليلي (نفس الموك-أب).
-  static const AppChatColors dark = AppChatColors(
-    chatBackground: Color(0xFF0B141A),
-    incomingBubble: Color(0xFF202C33),
-    outgoingBubble: Color(0xFF005C4B),
-    incomingText: Color(0xFFE9EDEF),
-    outgoingText: Color(0xFFE9EDEF),
-    secondaryText: Color(0xFF8696A0),
-    incomingTime: Color(0xFF8696A0),
-    outgoingTime: Color(0xFF8696A0),
-    statusSent: Color(0xFF8696A0),
-    statusDelivered: Color(0xFF8696A0),
-    statusRead: Color(0xFF53BDEB),
-    dateChipBg: Color(0xFF182229),
-    dateChipText: Color(0xFF8696A0),
-    quoteInBg: Color(0xFF182229),
-    quoteInBar: Color(0xFF00A884),
-    quoteInSender: Color(0xFF00A884),
-    quoteInBody: Color(0xFF8696A0),
-    quoteOutBg: Color(0xFF025144),
-    quoteOutBar: Color(0xFF00A884),
-    quoteOutSender: Color(0xFF00A884),
-    quoteOutBody: Color(0xFFD1D7DB),
-    reactionBg: Color(0xFF182229),
-    reactionBorder: Color(0xFF222E35),
-    reactionText: Color(0xFFE9EDEF),
-    reactionSelectedBg: Color(0xFF005C4B),
-    reactionSelectedBorder: Color(0xFF00A884),
-    reactionSelectedText: Color(0xFFE9EDEF),
-    topBarBg: Color(0xFF111B21),
-    inputBarBg: Color(0xFF111B21),
-    barDivider: Color(0xFF222E35),
-    inputFieldBg: Color(0xFF2A3942),
-    inputFieldBorder: Color(0xFF2A3942),
-    inputIcon: Color(0xFF8696A0),
-    sendBtnBg: Color(0xFF00A884),
-    sendBtnIcon: Color(0xFFFFFFFF),
-    topBarIcon: Color(0xFFAEBAC1),
-    online: Color(0xFF00A884),
-    bubbleShadow: <BoxShadow>[],
-    groupSenderColors: <Color>[
-      Color(0xFF00A884),
-      Color(0xFF8AC6FF),
-      Color(0xFFFFA3CC),
-      Color(0xFFFFD07A),
-    ],
-  );
-
-  /// الباليت المسجّلة في الثيم الحالي. لو الشاشة اتفتحت في اختبار أو في
-  /// سياق من غير الثيم بتاعنا، بنرجع للباليت حسب وضع الإضاءة.
   static AppChatColors of(BuildContext context) {
     final theme = Theme.of(context);
     final registered = theme.extension<AppChatColors>();

@@ -76,7 +76,7 @@ class _StarredScreenState extends State<StarredScreen> {
               : ListView.separated(
                   itemCount: items.length,
                   separatorBuilder: (_, __) =>
-                      Divider(height: 1, color: context.tokens.border),
+                      Divider(height: 1, color: context.colors.border),
                   itemBuilder: (_, index) {
                     final m = items[index];
                     final local = m.createdAt.toLocal();
@@ -99,7 +99,7 @@ class _StarredScreenState extends State<StarredScreen> {
                       subtitle: Text(when, style: context.texts.bodySmall),
                       trailing: IconButton(
                         tooltip: 'شيلها',
-                        icon: Icon(Icons.star, color: context.tokens.warning),
+                        icon: Icon(Icons.star, color: context.colors.warning),
                         onPressed: () => _unstar(m),
                       ),
                     );

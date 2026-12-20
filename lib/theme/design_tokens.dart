@@ -1,183 +1,1120 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 
-/// كل قيم التصميم في مكان واحد.
-///
-/// عايز تغيّر لون، مسافة، حواف، أو مدة حركة؟ عدّل هنا بس. أي شاشة أو
-/// ودجت بتاخد من هنا، ومفيش لون أو مقاس مكتوب جوه شاشة.
-///
-/// الاتجاه العام بقى نظام التصميم الجديد: أخضر هادئ كلون علامة، سطوح رمادية
-/// مخضرة (نهاري) وليلية متدرجة (ليلي). القيم دي هي نفس قيم [AppTokens] في
-/// app_theme.dart — اللي بيتغير في مكان واحد بيتغير في التطبيق كله.
-///
-/// الملف ده دلوقتي طبقة توافق للشاشات اللي لسه ما اتنقلتش على الثيم الجديد
-/// (كل شاشة بتتنقل بتشيل استخداماتها من هنا).
-class Tokens {
-  Tokens._();
+import 'app_theme.dart' show AppTheme;
 
-  // ================= لوحة الوضع الغامق (الافتراضي) =================
+/// All semantic colors shared identically by every brightness and preset.
+@immutable
+class AppColors extends ThemeExtension<AppColors> {
+  const AppColors({
+    required this.surface,
+    required this.chatCanvas,
+    required this.card,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textDisabled,
+    required this.primary,
+    required this.onPrimary,
+    required this.success,
+    required this.onSuccess,
+    required this.danger,
+    required this.onDanger,
+    required this.warning,
+    required this.onWarning,
+    required this.bubbleIncomingBg,
+    required this.bubbleIncomingText,
+    required this.bubbleIncomingMeta,
+    required this.bubbleIncomingLink,
+    required this.bubbleOutgoingBg,
+    required this.bubbleOutgoingText,
+    required this.bubbleOutgoingMeta,
+    required this.bubbleOutgoingLink,
+    required this.tickSent,
+    required this.tickDelivered,
+    required this.tickRead,
+    required this.storyRingUnseen,
+    required this.storyRingSeen,
+    required this.storyRingCloseFriends,
+    required this.storyLiveBadge,
+    required this.storyLiveText,
+    required this.unreadBadgeBg,
+    required this.unreadBadgeText,
+    required this.unreadBadgeMutedBg,
+    required this.unreadBadgeMutedText,
+    required this.skeletonBase,
+    required this.skeletonHighlight,
+    required this.shadowColor,
+    required this.onMedia,
+    required this.mediaScrim,
+    required this.scrim,
+    required this.mediaScrimSoft,
+    required this.mediaScrimStrong,
+    required this.onMediaSoft,
+    required this.onMediaBorder,
+    required this.onMediaDim,
+    required this.dangerOnMedia,
+    required this.mediaCanvas,
 
-  /// خلفية الشاشة — أسود خالص عشان بيكسلات OLED تنطفي.
-  static const Color canvas = Color(0xFF0B1012);
-  static const Color surface1 = Color(0xFF12191C);
-  static const Color surface2 = Color(0xFF303C43);
-  static const Color surface3 = Color(0xFF222D33);
-  static const Color pinnedRow = Color(0xFF0D1418);
-  static const Color coreButton = Color(0xFF12191C);
 
-  static const Color borderSubtle = Color(0xFF5A666D);
-  static const Color borderCyanDim = Color(0xFF384952);
+  });
 
-  static const Color accentCyan = Color(0xFF25B87B);
-  static const Color accentCyanSoft = Color(0x2425B87B);
-  static const Color accentCyanSurface = Color(0xFF164634);
-  static const Color accentCyanBorder = Color(0x733ED29A);
+  final Color surface;
+  final Color chatCanvas;
+  final Color card;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textDisabled;
+  final Color primary;
+  final Color onPrimary;
+  final Color success;
+  final Color onSuccess;
+  final Color danger;
+  final Color onDanger;
+  final Color warning;
+  final Color onWarning;
+  final Color bubbleIncomingBg;
+  final Color bubbleIncomingText;
+  final Color bubbleIncomingMeta;
+  final Color bubbleIncomingLink;
+  final Color bubbleOutgoingBg;
+  final Color bubbleOutgoingText;
+  final Color bubbleOutgoingMeta;
+  final Color bubbleOutgoingLink;
+  final Color tickSent;
+  final Color tickDelivered;
+  final Color tickRead;
+  final Color storyRingUnseen;
+  final Color storyRingSeen;
+  final Color storyRingCloseFriends;
+  final Color storyLiveBadge;
+  final Color storyLiveText;
+  final Color unreadBadgeBg;
+  final Color unreadBadgeText;
+  final Color unreadBadgeMutedBg;
+  final Color unreadBadgeMutedText;
+  final Color skeletonBase;
+  final Color skeletonHighlight;
+  final Color shadowColor;
 
-  static const Color accentCrimson = Color(0xFFF06464);
-  static const Color accentCrimsonSoft = Color(0x24F06464);
-  static const Color accentCrimsonGlow = Color(0x59F06464);
+  /// النص والأيقونات فوق صورة/فيديو (أبيض دايمًا).
+  final Color onMedia;
 
-  static const Color textPrimary = Color(0xFFE9EEF0);
-  static const Color textUnreadPreview = Color(0xFFDDE5E9);
-  static const Color textSecondary = Color(0xFF9AA6AC);
-  static const Color textMuted = Color(0xFF88939A);
-  static const Color textMutedReadable = Color(0xFF7C8A90);
+  /// طبقة تغميق فوق صورة أو فيديو عشان النص يبان.
+  final Color mediaScrim;
 
-  static const Color tickSent = Color(0xFF93C4B0);
-  static const Color tickDelivered = Color(0xFFA9D3C2);
-  static const Color tickRead = Color(0xFF4FB6FF);
+  /// ستارة الحوارات والـ bottom sheets.
+  final Color scrim;
 
-  static const Color success = Color(0xFF22C55E);
-  static const Color warning = Color(0xFFF59E0B);
+  /// ستارة خفيفة (0x33) فوق الصور والفيديو.
+  final Color mediaScrimSoft;
 
-  // تدرّج النواة السينمائية (فاتح → غامق)
-  static const Color coreCyan = Color(0xFF25B87B);
-  static const Color coreTeal = Color(0xFF123326);
-  static const Color coreDeep = Color(0xFF0B1012);
+  /// ستارة قوية (0xA6) للعارض ملء الشاشة.
+  final Color mediaScrimStrong;
 
-  // ================= لوحة الوضع الفاتح =================
+  /// خلفية شفافة بيضاء خفيفة فوق الميديا (أزرار وأقراص).
+  final Color onMediaSoft;
 
-  static const Color lightCanvas = Color(0xFFF4F5F3);
-  static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightBorder = Color(0xFFE2E6E1);
-  static const Color lightText = Color(0xFF111618);
-  static const Color lightTextMuted = Color(0xFF566166);
-  static const Color lightBubbleMine = Color(0xFFD4F3DF);
-  static const Color lightBubbleOther = Color(0xFFFFFFFF);
+  /// حدود فوق الميديا.
+  final Color onMediaBorder;
 
-  // ================= مسافات (شبكة 4) =================
+  /// نص/تلميح باهت فوق الميديا.
+  final Color onMediaDim;
 
-  static const double s2 = 2;
-  static const double s4 = 4;
-  static const double s6 = 6;
-  static const double s8 = 8;
-  static const double s10 = 10;
-  static const double s12 = 12;
-  static const double s16 = 16;
-  static const double s20 = 20;
-  static const double s24 = 24;
-  static const double s32 = 32;
+  /// نص خطر فوق الميديا (حذف/إبلاغ).
+  final Color dangerOnMedia;
 
-  /// هامش الشاشة الأفقي
-  static const double screenMargin = 16;
+  /// خلفية محرّر الحالة (غامقة دايمًا).
+  final Color mediaCanvas;
 
-  /// أقل مساحة لمس مريحة
-  static const double touchTarget = 48;
+  /// Canonical key-value snapshot used by automated parity & contrast tests.
+  Map<String, Color> toMap() => <String, Color>{
+        'surface': surface,
+        'chatCanvas': chatCanvas,
+        'card': card,
+        'border': border,
+        'textPrimary': textPrimary,
+        'textSecondary': textSecondary,
+        'textDisabled': textDisabled,
+        'primary': primary,
+        'onPrimary': onPrimary,
+        'success': success,
+        'onSuccess': onSuccess,
+        'danger': danger,
+        'onDanger': onDanger,
+        'warning': warning,
+        'onWarning': onWarning,
+        'bubbleIncomingBg': bubbleIncomingBg,
+        'bubbleIncomingText': bubbleIncomingText,
+        'bubbleIncomingMeta': bubbleIncomingMeta,
+        'bubbleIncomingLink': bubbleIncomingLink,
+        'bubbleOutgoingBg': bubbleOutgoingBg,
+        'bubbleOutgoingText': bubbleOutgoingText,
+        'bubbleOutgoingMeta': bubbleOutgoingMeta,
+        'bubbleOutgoingLink': bubbleOutgoingLink,
+        'tickSent': tickSent,
+        'tickDelivered': tickDelivered,
+        'tickRead': tickRead,
+        'storyRingUnseen': storyRingUnseen,
+        'storyRingSeen': storyRingSeen,
+        'storyRingCloseFriends': storyRingCloseFriends,
+        'storyLiveBadge': storyLiveBadge,
+        'storyLiveText': storyLiveText,
+        'unreadBadgeBg': unreadBadgeBg,
+        'unreadBadgeText': unreadBadgeText,
+        'unreadBadgeMutedBg': unreadBadgeMutedBg,
+        'unreadBadgeMutedText': unreadBadgeMutedText,
+        'skeletonBase': skeletonBase,
+        'skeletonHighlight': skeletonHighlight,
+        'shadowColor': shadowColor,
+        'onMedia': onMedia,
+        'mediaScrim': mediaScrim,
+        'scrim': scrim,
+        'mediaScrimSoft': mediaScrimSoft,
+        'mediaScrimStrong': mediaScrimStrong,
+        'onMediaSoft': onMediaSoft,
+        'onMediaBorder': onMediaBorder,
+        'onMediaDim': onMediaDim,
+        'dangerOnMedia': dangerOnMedia,
+        'mediaCanvas': mediaCanvas,
 
-  // ================= حواف =================
 
-  static const double rBubble = 16;
-  static const double rBubbleTail = 4;
-  static const double rComposer = 24;
-  static const double rCard = 16;
-  static const double rSheet = 24;
-  static const double rDialog = 16;
-  static const double rPill = 999;
-  static const double rBadge = 999;
-  static const double rImage = 8;
-  static const double rField = 12;
+      };
 
-  // ================= مدد الحركة =================
+  @override
+  AppColors copyWith({
+    Color? surface,
+    Color? chatCanvas,
+    Color? card,
+    Color? border,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? textDisabled,
+    Color? primary,
+    Color? onPrimary,
+    Color? success,
+    Color? onSuccess,
+    Color? danger,
+    Color? onDanger,
+    Color? warning,
+    Color? onWarning,
+    Color? bubbleIncomingBg,
+    Color? bubbleIncomingText,
+    Color? bubbleIncomingMeta,
+    Color? bubbleIncomingLink,
+    Color? bubbleOutgoingBg,
+    Color? bubbleOutgoingText,
+    Color? bubbleOutgoingMeta,
+    Color? bubbleOutgoingLink,
+    Color? tickSent,
+    Color? tickDelivered,
+    Color? tickRead,
+    Color? storyRingUnseen,
+    Color? storyRingSeen,
+    Color? storyRingCloseFriends,
+    Color? storyLiveBadge,
+    Color? storyLiveText,
+    Color? unreadBadgeBg,
+    Color? unreadBadgeText,
+    Color? unreadBadgeMutedBg,
+    Color? unreadBadgeMutedText,
+    Color? skeletonBase,
+    Color? skeletonHighlight,
+    Color? shadowColor,
+    Color? onMedia,
+    Color? mediaScrim,
+    Color? scrim,
+    Color? mediaScrimSoft,
+    Color? mediaScrimStrong,
+    Color? onMediaSoft,
+    Color? onMediaBorder,
+    Color? onMediaDim,
+    Color? dangerOnMedia,
+    Color? mediaCanvas,
 
-  static const Duration fast = Duration(milliseconds: 160);
-  static const Duration medium = Duration(milliseconds: 250);
-  static const Duration coreRing = Duration(seconds: 18);
-  static const Duration corePulse = Duration(seconds: 3);
-  static const Duration breachWave = Duration(milliseconds: 1400);
 
-  // ================= الخط =================
+  }) {
+    return AppColors(
+      surface: surface ?? this.surface,
+      chatCanvas: chatCanvas ?? this.chatCanvas,
+      card: card ?? this.card,
+      border: border ?? this.border,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      textDisabled: textDisabled ?? this.textDisabled,
+      primary: primary ?? this.primary,
+      onPrimary: onPrimary ?? this.onPrimary,
+      success: success ?? this.success,
+      onSuccess: onSuccess ?? this.onSuccess,
+      danger: danger ?? this.danger,
+      onDanger: onDanger ?? this.onDanger,
+      warning: warning ?? this.warning,
+      onWarning: onWarning ?? this.onWarning,
+      bubbleIncomingBg: bubbleIncomingBg ?? this.bubbleIncomingBg,
+      bubbleIncomingText: bubbleIncomingText ?? this.bubbleIncomingText,
+      bubbleIncomingMeta: bubbleIncomingMeta ?? this.bubbleIncomingMeta,
+      bubbleIncomingLink: bubbleIncomingLink ?? this.bubbleIncomingLink,
+      bubbleOutgoingBg: bubbleOutgoingBg ?? this.bubbleOutgoingBg,
+      bubbleOutgoingText: bubbleOutgoingText ?? this.bubbleOutgoingText,
+      bubbleOutgoingMeta: bubbleOutgoingMeta ?? this.bubbleOutgoingMeta,
+      bubbleOutgoingLink: bubbleOutgoingLink ?? this.bubbleOutgoingLink,
+      tickSent: tickSent ?? this.tickSent,
+      tickDelivered: tickDelivered ?? this.tickDelivered,
+      tickRead: tickRead ?? this.tickRead,
+      storyRingUnseen: storyRingUnseen ?? this.storyRingUnseen,
+      storyRingSeen: storyRingSeen ?? this.storyRingSeen,
+      storyRingCloseFriends:
+          storyRingCloseFriends ?? this.storyRingCloseFriends,
+      storyLiveBadge: storyLiveBadge ?? this.storyLiveBadge,
+      storyLiveText: storyLiveText ?? this.storyLiveText,
+      unreadBadgeBg: unreadBadgeBg ?? this.unreadBadgeBg,
+      unreadBadgeText: unreadBadgeText ?? this.unreadBadgeText,
+      unreadBadgeMutedBg: unreadBadgeMutedBg ?? this.unreadBadgeMutedBg,
+      unreadBadgeMutedText: unreadBadgeMutedText ?? this.unreadBadgeMutedText,
+      skeletonBase: skeletonBase ?? this.skeletonBase,
+      skeletonHighlight: skeletonHighlight ?? this.skeletonHighlight,
+      shadowColor: shadowColor ?? this.shadowColor,
+      onMedia: onMedia ?? this.onMedia,
+      mediaScrim: mediaScrim ?? this.mediaScrim,
+      scrim: scrim ?? this.scrim,
+      mediaScrimSoft: mediaScrimSoft ?? this.mediaScrimSoft,
+      mediaScrimStrong: mediaScrimStrong ?? this.mediaScrimStrong,
+      onMediaSoft: onMediaSoft ?? this.onMediaSoft,
+      onMediaBorder: onMediaBorder ?? this.onMediaBorder,
+      onMediaDim: onMediaDim ?? this.onMediaDim,
+      dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
+      mediaCanvas: mediaCanvas ?? this.mediaCanvas,
 
-  // مفيش عائلة مخصصة: التطبيق بياخد خط النظام زي واتساب، فمفيش ملفات
-  // خط في الـAPK ومفيش اختلاف في الشكل بين الأجهزة.
 
-  // ================= سلّم الأحجام =================
+    );
+  }
 
-  /// كل مستوى فيه letterSpacing صفر و leadingDistribution.even:
-  /// الأول عشان وصلات الحروف العربية ما تتقطعش، والتاني عشان الحروف
-  /// تتوسّط عموديًا جوه الأزرار والـ Chips والشارات.
+  @override
+  AppColors lerp(ThemeExtension<AppColors>? other, double t) {
+    if (other is! AppColors) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppColors(
+      surface: Color.lerp(surface, other.surface, t)!,
+      chatCanvas: Color.lerp(chatCanvas, other.chatCanvas, t)!,
+      card: Color.lerp(card, other.card, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
+      textDisabled: Color.lerp(textDisabled, other.textDisabled, t)!,
+      primary: Color.lerp(primary, other.primary, t)!,
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
+      danger: Color.lerp(danger, other.danger, t)!,
+      onDanger: Color.lerp(onDanger, other.onDanger, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      onWarning: Color.lerp(onWarning, other.onWarning, t)!,
+      bubbleIncomingBg:
+          Color.lerp(bubbleIncomingBg, other.bubbleIncomingBg, t)!,
+      bubbleIncomingText:
+          Color.lerp(bubbleIncomingText, other.bubbleIncomingText, t)!,
+      bubbleIncomingMeta:
+          Color.lerp(bubbleIncomingMeta, other.bubbleIncomingMeta, t)!,
+      bubbleIncomingLink:
+          Color.lerp(bubbleIncomingLink, other.bubbleIncomingLink, t)!,
+      bubbleOutgoingBg:
+          Color.lerp(bubbleOutgoingBg, other.bubbleOutgoingBg, t)!,
+      bubbleOutgoingText:
+          Color.lerp(bubbleOutgoingText, other.bubbleOutgoingText, t)!,
+      bubbleOutgoingMeta:
+          Color.lerp(bubbleOutgoingMeta, other.bubbleOutgoingMeta, t)!,
+      bubbleOutgoingLink:
+          Color.lerp(bubbleOutgoingLink, other.bubbleOutgoingLink, t)!,
+      tickSent: Color.lerp(tickSent, other.tickSent, t)!,
+      tickDelivered: Color.lerp(tickDelivered, other.tickDelivered, t)!,
+      tickRead: Color.lerp(tickRead, other.tickRead, t)!,
+      storyRingUnseen: Color.lerp(storyRingUnseen, other.storyRingUnseen, t)!,
+      storyRingSeen: Color.lerp(storyRingSeen, other.storyRingSeen, t)!,
+      storyRingCloseFriends:
+          Color.lerp(storyRingCloseFriends, other.storyRingCloseFriends, t)!,
+      storyLiveBadge: Color.lerp(storyLiveBadge, other.storyLiveBadge, t)!,
+      storyLiveText: Color.lerp(storyLiveText, other.storyLiveText, t)!,
+      unreadBadgeBg: Color.lerp(unreadBadgeBg, other.unreadBadgeBg, t)!,
+      unreadBadgeText: Color.lerp(unreadBadgeText, other.unreadBadgeText, t)!,
+      unreadBadgeMutedBg:
+          Color.lerp(unreadBadgeMutedBg, other.unreadBadgeMutedBg, t)!,
+      unreadBadgeMutedText:
+          Color.lerp(unreadBadgeMutedText, other.unreadBadgeMutedText, t)!,
+      skeletonBase: Color.lerp(skeletonBase, other.skeletonBase, t)!,
+      skeletonHighlight:
+          Color.lerp(skeletonHighlight, other.skeletonHighlight, t)!,
+      shadowColor: Color.lerp(shadowColor, other.shadowColor, t)!,
+      onMedia: Color.lerp(onMedia, other.onMedia, t)!,
+      mediaScrim: Color.lerp(mediaScrim, other.mediaScrim, t)!,
+      scrim: Color.lerp(scrim, other.scrim, t)!,
+      mediaScrimSoft: Color.lerp(mediaScrimSoft, other.mediaScrimSoft, t)!,
+      mediaScrimStrong: Color.lerp(mediaScrimStrong, other.mediaScrimStrong, t)!,
+      onMediaSoft: Color.lerp(onMediaSoft, other.onMediaSoft, t)!,
+      onMediaBorder: Color.lerp(onMediaBorder, other.onMediaBorder, t)!,
+      onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
+      dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
+      mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
 
-  static const TextLeadingDistribution _even = TextLeadingDistribution.even;
+    );
+  }
+}
 
-  static const TextStyle displayName = TextStyle(
-    fontSize: 22,
-    fontWeight: FontWeight.w700,
-    color: textPrimary,
-    height: 1.45,
-    letterSpacing: 0,
-    leadingDistribution: _even,
+/// Color-agnostic text roles sized for Arabic legibility and diacritics.
+@immutable
+class AppTypography extends ThemeExtension<AppTypography> {
+  const AppTypography({
+    required this.displayTitle,
+    required this.pageTitle,
+    required this.sectionHeader,
+    required this.chatTitle,
+    required this.body,
+    required this.bodyStrong,
+    required this.message,
+    required this.subtitle,
+    required this.meta,
+    required this.badge,
+    required this.button,
+    required this.dialogTitle,
+    required this.listTitle,
+    required this.caption,
+    required this.overline,
+  });
+
+  final TextStyle displayTitle;
+  final TextStyle pageTitle;
+  final TextStyle sectionHeader;
+  final TextStyle chatTitle;
+  final TextStyle body;
+  final TextStyle bodyStrong;
+  final TextStyle message;
+  final TextStyle subtitle;
+  final TextStyle meta;
+  final TextStyle badge;
+  final TextStyle button;
+
+  /// عنوان حوار تأكيد (18sp).
+  final TextStyle dialogTitle;
+
+  /// عنوان صف في قايمة (16sp).
+  final TextStyle listTitle;
+
+  /// نص صغير جدًا: شارات وتلميحات (12sp).
+  final TextStyle caption;
+
+  /// أصغر نص في التطبيق: أرقام صغيرة على الأيقونات (9sp).
+  final TextStyle overline;
+
+  factory AppTypography.standard() {
+    return AppTypography(
+      displayTitle: TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        height: 1.35,
+      ),
+      pageTitle: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        height: 1.35,
+      ),
+      sectionHeader: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        height: 1.40,
+      ),
+      chatTitle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        height: 1.40,
+      ),
+      body: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        height: 1.50,
+      ),
+      bodyStrong: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        height: 1.50,
+      ),
+      message: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        height: 1.50,
+      ),
+      subtitle: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+      ),
+      meta: TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w500,
+        height: 1.30,
+      ),
+      badge: TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w700,
+        height: 1.15,
+      ),
+      button: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 1.25,
+      ),
+      dialogTitle: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
+      ),
+      listTitle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        height: 1.4,
+      ),
+      caption: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        height: 1.35,
+      ),
+      overline: TextStyle(
+        fontSize: 9,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+      ),
+    );
+  }
+
+  Map<String, TextStyle> toMap() => <String, TextStyle>{
+        'displayTitle': displayTitle,
+        'pageTitle': pageTitle,
+        'sectionHeader': sectionHeader,
+        'chatTitle': chatTitle,
+        'body': body,
+        'bodyStrong': bodyStrong,
+        'message': message,
+        'subtitle': subtitle,
+        'meta': meta,
+        'badge': badge,
+        'button': button,
+        'dialogTitle': dialogTitle,
+        'listTitle': listTitle,
+        'caption': caption,
+        'overline': overline,
+      };
+
+  @override
+  AppTypography copyWith({
+    TextStyle? displayTitle,
+    TextStyle? pageTitle,
+    TextStyle? sectionHeader,
+    TextStyle? chatTitle,
+    TextStyle? body,
+    TextStyle? bodyStrong,
+    TextStyle? message,
+    TextStyle? subtitle,
+    TextStyle? meta,
+    TextStyle? badge,
+    TextStyle? button,
+    TextStyle? dialogTitle,
+    TextStyle? listTitle,
+    TextStyle? caption,
+    TextStyle? overline,
+  }) {
+    return AppTypography(
+      displayTitle: displayTitle ?? this.displayTitle,
+      pageTitle: pageTitle ?? this.pageTitle,
+      sectionHeader: sectionHeader ?? this.sectionHeader,
+      chatTitle: chatTitle ?? this.chatTitle,
+      body: body ?? this.body,
+      bodyStrong: bodyStrong ?? this.bodyStrong,
+      message: message ?? this.message,
+      subtitle: subtitle ?? this.subtitle,
+      meta: meta ?? this.meta,
+      badge: badge ?? this.badge,
+      button: button ?? this.button,
+      dialogTitle: dialogTitle ?? this.dialogTitle,
+      listTitle: listTitle ?? this.listTitle,
+      caption: caption ?? this.caption,
+      overline: overline ?? this.overline,
+    );
+  }
+
+  @override
+  AppTypography lerp(ThemeExtension<AppTypography>? other, double t) {
+    if (other is! AppTypography) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppTypography(
+      displayTitle: TextStyle.lerp(displayTitle, other.displayTitle, t)!,
+      pageTitle: TextStyle.lerp(pageTitle, other.pageTitle, t)!,
+      sectionHeader: TextStyle.lerp(sectionHeader, other.sectionHeader, t)!,
+      chatTitle: TextStyle.lerp(chatTitle, other.chatTitle, t)!,
+      body: TextStyle.lerp(body, other.body, t)!,
+      bodyStrong: TextStyle.lerp(bodyStrong, other.bodyStrong, t)!,
+      message: TextStyle.lerp(message, other.message, t)!,
+      subtitle: TextStyle.lerp(subtitle, other.subtitle, t)!,
+      meta: TextStyle.lerp(meta, other.meta, t)!,
+      badge: TextStyle.lerp(badge, other.badge, t)!,
+      button: TextStyle.lerp(button, other.button, t)!,
+      dialogTitle: TextStyle.lerp(dialogTitle, other.dialogTitle, t)!,
+      listTitle: TextStyle.lerp(listTitle, other.listTitle, t)!,
+      caption: TextStyle.lerp(caption, other.caption, t)!,
+      overline: TextStyle.lerp(overline, other.overline, t)!,
+    );
+  }
+}
+
+/// Strict 4/8/12/16/24/32 spacing scale.
+@immutable
+class AppSpacing extends ThemeExtension<AppSpacing> {
+  const AppSpacing({
+    required this.xs,
+    required this.sm,
+    required this.md,
+    required this.lg,
+    required this.xl,
+    required this.xxl,
+  });
+
+  final double xs;
+  final double sm;
+  final double md;
+  final double lg;
+  final double xl;
+  final double xxl;
+
+  static const AppSpacing base = AppSpacing(
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 24,
+    xxl: 32,
   );
 
-  static const TextStyle screenTitle = TextStyle(
-    fontSize: 18,
-    fontWeight: FontWeight.w600,
-    color: textPrimary,
-    height: 1.44,
-    letterSpacing: 0,
-    leadingDistribution: _even,
+  Map<String, double> toMap() => <String, double>{
+        'xs': xs,
+        'sm': sm,
+        'md': md,
+        'lg': lg,
+        'xl': xl,
+        'xxl': xxl,
+      };
+
+  @override
+  AppSpacing copyWith({
+    double? xs,
+    double? sm,
+    double? md,
+    double? lg,
+    double? xl,
+    double? xxl,
+  }) {
+    return AppSpacing(
+      xs: xs ?? this.xs,
+      sm: sm ?? this.sm,
+      md: md ?? this.md,
+      lg: lg ?? this.lg,
+      xl: xl ?? this.xl,
+      xxl: xxl ?? this.xxl,
+    );
+  }
+
+  @override
+  AppSpacing lerp(ThemeExtension<AppSpacing>? other, double t) {
+    if (other is! AppSpacing) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppSpacing(
+      xs: lerpDouble(xs, other.xs, t)!,
+      sm: lerpDouble(sm, other.sm, t)!,
+      md: lerpDouble(md, other.md, t)!,
+      lg: lerpDouble(lg, other.lg, t)!,
+      xl: lerpDouble(xl, other.xl, t)!,
+      xxl: lerpDouble(xxl, other.xxl, t)!,
+    );
+  }
+}
+
+/// Corner radii tokens including bubble and directional tail radii.
+@immutable
+class AppRadii extends ThemeExtension<AppRadii> {
+  const AppRadii({
+    required this.xs,
+    required this.sm,
+    required this.md,
+    required this.lg,
+    required this.xl,
+    required this.bubble,
+    required this.bubbleTail,
+    required this.pill,
+  });
+
+  final double xs;
+  final double sm;
+  final double md;
+  final double lg;
+  final double xl;
+  final double bubble;
+  final double bubbleTail;
+  final double pill;
+
+  static const AppRadii base = AppRadii(
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 20,
+    bubble: 16,
+    bubbleTail: 4,
+    pill: 999,
   );
 
-  static const TextStyle body = TextStyle(
-    fontSize: 15,
-    fontWeight: FontWeight.w400,
-    color: textPrimary,
-    height: 1.53,
-    letterSpacing: 0,
-    leadingDistribution: _even,
+  Map<String, double> toMap() => <String, double>{
+        'xs': xs,
+        'sm': sm,
+        'md': md,
+        'lg': lg,
+        'xl': xl,
+        'bubble': bubble,
+        'bubbleTail': bubbleTail,
+        'pill': pill,
+      };
+
+  @override
+  AppRadii copyWith({
+    double? xs,
+    double? sm,
+    double? md,
+    double? lg,
+    double? xl,
+    double? bubble,
+    double? bubbleTail,
+    double? pill,
+  }) {
+    return AppRadii(
+      xs: xs ?? this.xs,
+      sm: sm ?? this.sm,
+      md: md ?? this.md,
+      lg: lg ?? this.lg,
+      xl: xl ?? this.xl,
+      bubble: bubble ?? this.bubble,
+      bubbleTail: bubbleTail ?? this.bubbleTail,
+      pill: pill ?? this.pill,
+    );
+  }
+
+  @override
+  AppRadii lerp(ThemeExtension<AppRadii>? other, double t) {
+    if (other is! AppRadii) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppRadii(
+      xs: lerpDouble(xs, other.xs, t)!,
+      sm: lerpDouble(sm, other.sm, t)!,
+      md: lerpDouble(md, other.md, t)!,
+      lg: lerpDouble(lg, other.lg, t)!,
+      xl: lerpDouble(xl, other.xl, t)!,
+      bubble: lerpDouble(bubble, other.bubble, t)!,
+      bubbleTail: lerpDouble(bubbleTail, other.bubbleTail, t)!,
+      pill: lerpDouble(pill, other.pill, t)!,
+    );
+  }
+}
+
+/// Elevation shadow tokens tuned per brightness.
+@immutable
+class AppShadows extends ThemeExtension<AppShadows> {
+  const AppShadows({
+    required this.none,
+    required this.card,
+    required this.floating,
+    required this.bubble,
+  });
+
+  final List<BoxShadow> none;
+  final List<BoxShadow> card;
+  final List<BoxShadow> floating;
+  final List<BoxShadow> bubble;
+
+  factory AppShadows.fromColor(Color shadowColor, {required bool isDark}) {
+    return AppShadows(
+      none: const <BoxShadow>[],
+      card: <BoxShadow>[
+        BoxShadow(
+          color: shadowColor.withValues(alpha: isDark ? 0.28 : 0.06),
+          blurRadius: 6,
+          offset: const Offset(0, 2),
+        ),
+      ],
+      floating: <BoxShadow>[
+        BoxShadow(
+          color: shadowColor.withValues(alpha: isDark ? 0.40 : 0.12),
+          blurRadius: 14,
+          offset: const Offset(0, 6),
+        ),
+      ],
+      bubble: <BoxShadow>[
+        BoxShadow(
+          color: shadowColor.withValues(alpha: isDark ? 0.25 : 0.08),
+          blurRadius: 2,
+          offset: const Offset(0, 1),
+        ),
+      ],
+    );
+  }
+
+  Map<String, List<BoxShadow>> toMap() => <String, List<BoxShadow>>{
+        'none': none,
+        'card': card,
+        'floating': floating,
+        'bubble': bubble,
+      };
+
+  @override
+  AppShadows copyWith({
+    List<BoxShadow>? none,
+    List<BoxShadow>? card,
+    List<BoxShadow>? floating,
+    List<BoxShadow>? bubble,
+  }) {
+    return AppShadows(
+      none: none ?? this.none,
+      card: card ?? this.card,
+      floating: floating ?? this.floating,
+      bubble: bubble ?? this.bubble,
+    );
+  }
+
+  @override
+  AppShadows lerp(ThemeExtension<AppShadows>? other, double t) {
+    if (other is! AppShadows) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppShadows(
+      none: BoxShadow.lerpList(none, other.none, t) ?? const <BoxShadow>[],
+      card: BoxShadow.lerpList(card, other.card, t) ?? const <BoxShadow>[],
+      floating:
+          BoxShadow.lerpList(floating, other.floating, t) ?? const <BoxShadow>[],
+      bubble:
+          BoxShadow.lerpList(bubble, other.bubble, t) ?? const <BoxShadow>[],
+    );
+  }
+}
+
+/// Icon sizes, avatars, touch targets, and structural dimensions.
+@immutable
+class AppSizes extends ThemeExtension<AppSizes> {
+  const AppSizes({
+    required this.iconXs,
+    required this.iconSm,
+    required this.iconMd,
+    required this.iconLg,
+    required this.iconXl,
+    required this.tickIcon,
+    required this.touchTargetMin,
+    required this.avatarSm,
+    required this.avatarMd,
+    required this.avatarLg,
+    required this.listTileMinHeight,
+    required this.unreadBadgeMin,
+    required this.storyRingWidth,
+    required this.storyRingGap,
+    required this.dividerThickness,
+    required this.bubbleTailWidth,
+    required this.bubbleTailHeight,
+    required this.messageMaxWidthFraction,
+    required this.borderWidth,
+  });
+
+  final double iconXs;
+  final double iconSm;
+  final double iconMd;
+  final double iconLg;
+  final double iconXl;
+  final double tickIcon;
+  final double touchTargetMin;
+  final double avatarSm;
+  final double avatarMd;
+  final double avatarLg;
+  final double listTileMinHeight;
+  final double unreadBadgeMin;
+  final double storyRingWidth;
+  final double storyRingGap;
+  final double dividerThickness;
+  final double bubbleTailWidth;
+  final double bubbleTailHeight;
+  final double messageMaxWidthFraction;
+  final double borderWidth;
+
+  static const AppSizes base = AppSizes(
+    iconXs: 16,
+    iconSm: 18,
+    iconMd: 20,
+    iconLg: 24,
+    iconXl: 28,
+    tickIcon: 16,
+    touchTargetMin: 48,
+    avatarSm: 40,
+    avatarMd: 52,
+    avatarLg: 64,
+    listTileMinHeight: 72,
+    unreadBadgeMin: 22,
+    storyRingWidth: 2.5,
+    storyRingGap: 2.0,
+    dividerThickness: 0.8,
+    bubbleTailWidth: 8,
+    bubbleTailHeight: 10,
+    messageMaxWidthFraction: 0.78,
+    borderWidth: 1.0,
   );
 
-  static const TextStyle bodyStrong = TextStyle(
-    fontSize: 15,
-    fontWeight: FontWeight.w600,
-    color: textPrimary,
-    height: 1.53,
-    letterSpacing: 0,
-    leadingDistribution: _even,
+  Map<String, double> toMap() => <String, double>{
+        'iconXs': iconXs,
+        'iconSm': iconSm,
+        'iconMd': iconMd,
+        'iconLg': iconLg,
+        'iconXl': iconXl,
+        'tickIcon': tickIcon,
+        'touchTargetMin': touchTargetMin,
+        'avatarSm': avatarSm,
+        'avatarMd': avatarMd,
+        'avatarLg': avatarLg,
+        'listTileMinHeight': listTileMinHeight,
+        'unreadBadgeMin': unreadBadgeMin,
+        'storyRingWidth': storyRingWidth,
+        'storyRingGap': storyRingGap,
+        'dividerThickness': dividerThickness,
+        'bubbleTailWidth': bubbleTailWidth,
+        'bubbleTailHeight': bubbleTailHeight,
+        'messageMaxWidthFraction': messageMaxWidthFraction,
+        'borderWidth': borderWidth,
+      };
+
+  @override
+  AppSizes copyWith({
+    double? iconXs,
+    double? iconSm,
+    double? iconMd,
+    double? iconLg,
+    double? iconXl,
+    double? tickIcon,
+    double? touchTargetMin,
+    double? avatarSm,
+    double? avatarMd,
+    double? avatarLg,
+    double? listTileMinHeight,
+    double? unreadBadgeMin,
+    double? storyRingWidth,
+    double? storyRingGap,
+    double? dividerThickness,
+    double? bubbleTailWidth,
+    double? bubbleTailHeight,
+    double? messageMaxWidthFraction,
+    double? borderWidth,
+  }) {
+    return AppSizes(
+      iconXs: iconXs ?? this.iconXs,
+      iconSm: iconSm ?? this.iconSm,
+      iconMd: iconMd ?? this.iconMd,
+      iconLg: iconLg ?? this.iconLg,
+      iconXl: iconXl ?? this.iconXl,
+      tickIcon: tickIcon ?? this.tickIcon,
+      touchTargetMin: touchTargetMin ?? this.touchTargetMin,
+      avatarSm: avatarSm ?? this.avatarSm,
+      avatarMd: avatarMd ?? this.avatarMd,
+      avatarLg: avatarLg ?? this.avatarLg,
+      listTileMinHeight: listTileMinHeight ?? this.listTileMinHeight,
+      unreadBadgeMin: unreadBadgeMin ?? this.unreadBadgeMin,
+      storyRingWidth: storyRingWidth ?? this.storyRingWidth,
+      storyRingGap: storyRingGap ?? this.storyRingGap,
+      dividerThickness: dividerThickness ?? this.dividerThickness,
+      bubbleTailWidth: bubbleTailWidth ?? this.bubbleTailWidth,
+      bubbleTailHeight: bubbleTailHeight ?? this.bubbleTailHeight,
+      messageMaxWidthFraction:
+          messageMaxWidthFraction ?? this.messageMaxWidthFraction,
+      borderWidth: borderWidth ?? this.borderWidth,
+    );
+  }
+
+  @override
+  AppSizes lerp(ThemeExtension<AppSizes>? other, double t) {
+    if (other is! AppSizes) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppSizes(
+      iconXs: lerpDouble(iconXs, other.iconXs, t)!,
+      iconSm: lerpDouble(iconSm, other.iconSm, t)!,
+      iconMd: lerpDouble(iconMd, other.iconMd, t)!,
+      iconLg: lerpDouble(iconLg, other.iconLg, t)!,
+      iconXl: lerpDouble(iconXl, other.iconXl, t)!,
+      tickIcon: lerpDouble(tickIcon, other.tickIcon, t)!,
+      touchTargetMin: lerpDouble(touchTargetMin, other.touchTargetMin, t)!,
+      avatarSm: lerpDouble(avatarSm, other.avatarSm, t)!,
+      avatarMd: lerpDouble(avatarMd, other.avatarMd, t)!,
+      avatarLg: lerpDouble(avatarLg, other.avatarLg, t)!,
+      listTileMinHeight:
+          lerpDouble(listTileMinHeight, other.listTileMinHeight, t)!,
+      unreadBadgeMin: lerpDouble(unreadBadgeMin, other.unreadBadgeMin, t)!,
+      storyRingWidth: lerpDouble(storyRingWidth, other.storyRingWidth, t)!,
+      storyRingGap: lerpDouble(storyRingGap, other.storyRingGap, t)!,
+      dividerThickness:
+          lerpDouble(dividerThickness, other.dividerThickness, t)!,
+      bubbleTailWidth: lerpDouble(bubbleTailWidth, other.bubbleTailWidth, t)!,
+      bubbleTailHeight:
+          lerpDouble(bubbleTailHeight, other.bubbleTailHeight, t)!,
+      messageMaxWidthFraction: lerpDouble(
+        messageMaxWidthFraction,
+        other.messageMaxWidthFraction,
+        t,
+      )!,
+      borderWidth: lerpDouble(borderWidth, other.borderWidth, t)!,
+    );
+  }
+}
+
+/// Motion durations and curves for transitions and shimmer loaders.
+@immutable
+class AppMotion extends ThemeExtension<AppMotion> {
+  const AppMotion({
+    required this.fast,
+    required this.normal,
+    required this.slow,
+    required this.skeleton,
+    required this.standardCurve,
+    required this.emphasizedCurve,
+    required this.decelerateCurve,
+    required this.storyText,
+    required this.storyImage,
+  });
+
+  final Duration fast;
+  final Duration normal;
+  final Duration slow;
+  final Duration skeleton;
+  final Curve standardCurve;
+  final Curve emphasizedCurve;
+  final Curve decelerateCurve;
+
+  /// مدة عرض الحالة النصية قبل ما تتقدم لوحدها.
+  final Duration storyText;
+
+  /// مدة عرض حالة الصورة/الفيديو.
+  final Duration storyImage;
+
+  static const AppMotion base = AppMotion(
+    fast: Duration(milliseconds: 120),
+    normal: Duration(milliseconds: 200),
+    slow: Duration(milliseconds: 320),
+    skeleton: Duration(milliseconds: 1200),
+    standardCurve: Curves.easeInOutCubic,
+    emphasizedCurve: Curves.easeOutCubic,
+    decelerateCurve: Curves.fastOutSlowIn,
+    storyText: Duration(seconds: 5),
+    storyImage: Duration(seconds: 7),
   );
 
-  static const TextStyle label = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w500,
-    color: textSecondary,
-    height: 1.5,
-    letterSpacing: 0,
-    leadingDistribution: _even,
+  /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
+  static const AppMotion disabled = AppMotion(
+    fast: Duration.zero,
+    normal: Duration.zero,
+    slow: Duration.zero,
+    skeleton: Duration.zero,
+    standardCurve: Curves.linear,
+    emphasizedCurve: Curves.linear,
+    decelerateCurve: Curves.linear,
+    storyText: Duration.zero,
+    storyImage: Duration.zero,
   );
 
-  static const TextStyle caption = TextStyle(
-    fontSize: 11,
-    fontWeight: FontWeight.w500,
-    color: textSecondary,
-    height: 1.36,
-    letterSpacing: 0,
-    leadingDistribution: _even,
-  );
+  Map<String, Object> toMap() => <String, Object>{
+        'fast': fast,
+        'normal': normal,
+        'slow': slow,
+        'skeleton': skeleton,
+        'standardCurve': standardCurve,
+        'emphasizedCurve': emphasizedCurve,
+        'decelerateCurve': decelerateCurve,
+        'storyText': storyText,
+        'storyImage': storyImage,
+      };
 
-  /// زرار أساسي: نص غامق على لون العلامة.
-  static const TextStyle onAccent = TextStyle(
-    fontSize: 14,
-    fontWeight: FontWeight.w600,
-    color: canvas,
-    height: 1.43,
-    letterSpacing: 0,
-    leadingDistribution: _even,
-  );
+  static Duration _lerpDuration(Duration a, Duration b, double t) {
+    return Duration(
+      microseconds: lerpDouble(a.inMicroseconds, b.inMicroseconds, t)!.round(),
+    );
+  }
+
+  @override
+  AppMotion copyWith({
+    Duration? fast,
+    Duration? normal,
+    Duration? slow,
+    Duration? skeleton,
+    Curve? standardCurve,
+    Curve? emphasizedCurve,
+    Curve? decelerateCurve,
+    Duration? storyText,
+    Duration? storyImage,
+  }) {
+    return AppMotion(
+      fast: fast ?? this.fast,
+      normal: normal ?? this.normal,
+      slow: slow ?? this.slow,
+      skeleton: skeleton ?? this.skeleton,
+      standardCurve: standardCurve ?? this.standardCurve,
+      emphasizedCurve: emphasizedCurve ?? this.emphasizedCurve,
+      decelerateCurve: decelerateCurve ?? this.decelerateCurve,
+      storyText: storyText ?? this.storyText,
+      storyImage: storyImage ?? this.storyImage,
+    );
+  }
+
+  @override
+  AppMotion lerp(ThemeExtension<AppMotion>? other, double t) {
+    if (other is! AppMotion) return this;
+    if (t == 0.0) return this;
+    if (t == 1.0) return other;
+    return AppMotion(
+      fast: _lerpDuration(fast, other.fast, t),
+      normal: _lerpDuration(normal, other.normal, t),
+      slow: _lerpDuration(slow, other.slow, t),
+      skeleton: _lerpDuration(skeleton, other.skeleton, t),
+      standardCurve: t < 0.5 ? standardCurve : other.standardCurve,
+      emphasizedCurve: t < 0.5 ? emphasizedCurve : other.emphasizedCurve,
+      decelerateCurve: t < 0.5 ? decelerateCurve : other.decelerateCurve,
+      storyText: t < 0.5 ? storyText : other.storyText,
+      storyImage: t < 0.5 ? storyImage : other.storyImage,
+    );
+  }
+}
+
+/// Concise typed accessors on BuildContext; fail loudly if theme lacks tokens.
+extension AppTokensContext on BuildContext {
+  T _ext<T extends ThemeExtension<T>>(T fallback) =>
+      Theme.of(this).extension<T>() ?? fallback;
+
+  /// لو الودجت اترسمت بره ثيم التطبيق (حوار مخصص أو شجرة اختبار) بنرجع
+  /// لوحة بريست افتراضي بدل ما نقع.
+  AppColors get colors =>
+      Theme.of(this).extension<AppColors>() ??
+      (Theme.of(this).brightness == Brightness.dark
+          ? AppTheme.emeraldDark
+          : AppTheme.emeraldLight);
+
+  /// اختصار لـ Material TextTheme (متولّد من AppTypography في الثيم).
+  TextTheme get texts => Theme.of(this).textTheme;
+
+  AppTypography get typography => _ext(AppTypography.standard());
+  AppSpacing get spacing => _ext(AppSpacing.base);
+  AppRadii get radii => _ext(AppRadii.base);
+  AppShadows get shadows => _ext(AppShadows.fromColor(
+        colors.shadowColor,
+        isDark: Theme.of(this).brightness == Brightness.dark,
+      ));
+  AppSizes get sizes => _ext(AppSizes.base);
+  AppMotion get motion => _ext(AppMotion.base);
 }

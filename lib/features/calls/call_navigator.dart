@@ -48,7 +48,7 @@ class _CallScreenHostState extends State<CallScreenHost> {
       unawaited(navigator.push(
         PageRouteBuilder<void>(
           opaque: true,
-          transitionDuration: const Duration(milliseconds: 180),
+          transitionDuration: const Duration(milliseconds: 180), // design-lint: ok
           pageBuilder: (_, __, ___) => const CallScreen(),
           transitionsBuilder: (_, animation, __, child) =>
               FadeTransition(opacity: animation, child: child),

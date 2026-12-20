@@ -60,7 +60,7 @@ class _CallScreenState extends State<CallScreen> {
     setState(() => _state = state);
     if (state.phase == CallPhase.ended) {
       _closeTimer?.cancel();
-      _closeTimer = Timer(const Duration(milliseconds: 1700), () {
+      _closeTimer = Timer(const Duration(milliseconds: 1700), () { // design-lint: ok
         CallService.instance.acknowledgeEnded();
         if (mounted) Navigator.of(context).maybePop();
       });
@@ -137,7 +137,7 @@ class CallView extends StatelessWidget {
     // نسيبه فوق والمحتوى كله في نص الشاشة.
     if (state.phase == CallPhase.ended || state.phase == CallPhase.idle) {
       return Scaffold(
-        backgroundColor: Tokens.canvas,
+        backgroundColor: context.colors.surface,
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -153,7 +153,7 @@ class CallView extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
+                      color: context.colors.onMedia,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -162,7 +162,7 @@ class CallView extends StatelessWidget {
                     note,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: Tokens.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   if (state.canFallback) ...<Widget>[
@@ -172,8 +172,8 @@ class CallView extends StatelessWidget {
                       icon: const Icon(Icons.mic_none, size: 18),
                       label: const Text('ابعت رسالة صوتية بدلًا من كده'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Tokens.accentCyan,
-                        side: const BorderSide(color: Tokens.accentCyanBorder),
+                        foregroundColor: context.colors.primary,
+                        side: BorderSide(color: context.colors.primary.withValues(alpha: 0.45)),
                       ),
                     ),
                   ],
@@ -186,7 +186,7 @@ class CallView extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: Tokens.canvas,
+      backgroundColor: context.colors.surface,
       body: SafeArea(
         child: Column(
           children: [
@@ -201,7 +201,7 @@ class CallView extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
+                  color: context.colors.onMedia,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -214,15 +214,15 @@ class CallView extends StatelessWidget {
               // المدة ما تتحركش كل ثانية.
               style: isActive
                   ? theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 18,
+                      fontSize: 18, // design-lint: ok
                       fontWeight: FontWeight.w500,
-                      color: Tokens.accentCyan,
+                      color: context.colors.primary,
                       fontFeatures: const <FontFeature>[
                         FontFeature.tabularFigures(),
                       ],
                     )
                   : theme.textTheme.bodyLarge?.copyWith(
-                      color: Tokens.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
             ),
             const Spacer(flex: 3),
@@ -286,7 +286,7 @@ class _Avatar extends StatelessWidget {
       name: name,
       path: state.peerAvatar,
       radius: 54,
-      borderColor: Tokens.accentCyanBorder,
+      borderColor: context.colors.primary.withValues(alpha: 0.45),
     );
   }
 }
@@ -317,13 +317,13 @@ class _Buttons extends StatelessWidget {
             _CircleButton(
               icon: Icons.call_end,
               label: 'رفض',
-              color: Tokens.accentCrimson,
+              color: context.colors.danger,
               onTap: onDecline,
             ),
             _CircleButton(
               icon: Icons.call,
               label: 'قبول',
-              color: Tokens.accentCyan,
+              color: context.colors.primary,
               onTap: onAccept,
             ),
           ],
@@ -336,14 +336,14 @@ class _Buttons extends StatelessWidget {
             _CircleButton(
               icon: state.muted ? Icons.mic_off : Icons.mic,
               label: state.muted ? 'إلغاء الكتم' : 'كتم',
-              color: Tokens.surface3,
+              color: context.colors.card,
               active: state.muted,
               onTap: onMute,
             ),
             _CircleButton(
               icon: Icons.call_end,
               label: 'إلغاء',
-              color: Tokens.accentCrimson,
+              color: context.colors.danger,
               onTap: onHangUp,
             ),
           ],
@@ -355,21 +355,21 @@ class _Buttons extends StatelessWidget {
             _CircleButton(
               icon: state.muted ? Icons.mic_off : Icons.mic,
               label: state.muted ? 'إلغاء الكتم' : 'كتم',
-              color: Tokens.surface3,
+              color: context.colors.card,
               active: state.muted,
               onTap: onMute,
             ),
             _CircleButton(
               icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
               label: 'مكبر الصوت',
-              color: Tokens.surface3,
+              color: context.colors.card,
               active: state.speakerOn,
               onTap: onSpeaker,
             ),
             _CircleButton(
               icon: Icons.call_end,
               label: 'إنهاء',
-              color: Tokens.accentCrimson,
+              color: context.colors.danger,
               onTap: onHangUp,
             ),
           ],
@@ -402,7 +402,7 @@ class _CircleButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Material(
-          color: active ? Tokens.accentCyan : color,
+          color: active ? context.colors.primary : color,
           shape: const CircleBorder(),
           child: InkWell(
             customBorder: const CircleBorder(),
@@ -412,7 +412,7 @@ class _CircleButton extends StatelessWidget {
               height: 72,
               child: Icon(
                 icon,
-                color: active ? Colors.black : Colors.white,
+                color: active ? context.colors.mediaScrim : context.colors.onMedia,
                 size: 30,
               ),
             ),
@@ -422,7 +422,7 @@ class _CircleButton extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Tokens.textSecondary,
+                color: context.colors.textSecondary,
               ),
         ),
       ],

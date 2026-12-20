@@ -89,12 +89,12 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               : ListView.separated(
                   itemCount: users.length,
                   separatorBuilder: (_, __) =>
-                      Divider(height: 1, color: context.tokens.border),
+                      Divider(height: 1, color: context.colors.border),
                   itemBuilder: (context, index) {
                     final user = users[index];
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: context.tokens.surfaceSubtle,
+                        backgroundColor: context.colors.card,
                         child: Text(
                           user.displayName.isEmpty
                               ? '?'

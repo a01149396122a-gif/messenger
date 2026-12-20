@@ -43,11 +43,11 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
       await _store.setDefault(wallpaper);
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('الخلفية الافتراضية اتغيرت')));
+            SnackBar(content: Text('الخلفية الافتراضية اتغيرت')));
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('الخلفية متحفظتش. جرّب تاني.')));
+            SnackBar(content: Text('الخلفية متحفظتش. جرّب تاني.')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -56,17 +56,17 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('المحادثات'),
+      appBar: SettingsAppBar('المحادثات'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: context.tokens.spacing.xxxl),
+        padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
-          const SettingsSectionLabel('خلفية المحادثات'),
+          SettingsSectionLabel('خلفية المحادثات'),
           Padding(
             padding:
-                EdgeInsets.symmetric(horizontal: context.tokens.spacing.lg),
+                EdgeInsets.symmetric(horizontal: context.spacing.lg),
             child: Wrap(
-              spacing: context.tokens.spacing.sm,
-              runSpacing: context.tokens.spacing.sm,
+              spacing: context.spacing.sm,
+              runSpacing: context.spacing.sm,
               children: <Widget>[
                 for (final preset in _presets)
                   _WallpaperSwatch(
@@ -78,9 +78,9 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
           ),
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              context.tokens.spacing.xl,
-              context.tokens.spacing.md,
-              context.tokens.spacing.xl,
+              context.spacing.xl,
+              context.spacing.md,
+              context.spacing.xl,
               0,
             ),
             child: Text(
@@ -108,18 +108,18 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
                 ),
                 Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(
-                    context.tokens.spacing.lg,
-                    context.tokens.spacing.md,
-                    context.tokens.spacing.lg,
+                    context.spacing.lg,
+                    context.spacing.md,
+                    context.spacing.lg,
                     0,
                   ),
                   child: Container(
-                    padding: EdgeInsets.all(context.tokens.spacing.lg),
+                    padding: EdgeInsets.all(context.spacing.lg),
                     decoration: BoxDecoration(
-                      color: context.tokens.surfaceSubtle,
+                      color: context.colors.card,
                       borderRadius:
-                          BorderRadius.circular(context.tokens.radii.lg),
-                      border: Border.all(color: context.tokens.border),
+                          BorderRadius.circular(context.radii.lg),
+                      border: Border.all(color: context.colors.border),
                     ),
                     child: Text(
                       'دي معاينة: إزيك، أخبار الشغل إيه؟',
@@ -148,11 +148,11 @@ class _WallpaperSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorA = _parse(wallpaper.colorA) ?? context.tokens.surfaceSubtle;
+    final colorA = _parse(wallpaper.colorA) ?? context.colors.card;
     final colorB = _parse(wallpaper.colorB);
     final decoration = BoxDecoration(
-      borderRadius: BorderRadius.circular(context.tokens.radii.md),
-      border: Border.all(color: context.tokens.border),
+      borderRadius: BorderRadius.circular(context.radii.md),
+      border: Border.all(color: context.colors.border),
       color: wallpaper.kind == WallpaperKind.gradient ? null : colorA,
       gradient: wallpaper.kind == WallpaperKind.gradient && colorB != null
           ? LinearGradient(colors: <Color>[colorA, colorB])
@@ -160,16 +160,16 @@ class _WallpaperSwatch extends StatelessWidget {
     );
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(context.tokens.radii.md),
+      borderRadius: BorderRadius.circular(context.radii.md),
       child: Container(
         width: 64,
         height: 88,
         decoration: decoration,
         child: Center(
           child: wallpaper.isInherit
-              ? Icon(Icons.block, size: 20, color: context.tokens.textMuted)
+              ? Icon(Icons.block, size: 20, color: context.colors.textDisabled)
               : wallpaper.kind == WallpaperKind.doodle
-                  ? Icon(Icons.grain, size: 20, color: context.tokens.textMuted)
+                  ? Icon(Icons.grain, size: 20, color: context.colors.textDisabled)
                   : null,
         ),
       ),
@@ -181,6 +181,6 @@ class _WallpaperSwatch extends StatelessWidget {
       return null;
     final parsed = int.tryParse(value.substring(1), radix: 16);
     if (parsed == null) return null;
-    return Color(0xFF000000 | parsed);
+    return Color(0xFF000000 | parsed); // design-lint: ok (لون محفوظ كـ int)
   }
 }
