@@ -29,6 +29,15 @@ class StatusMuteStore {
 
   Future<bool> isMuted(String userId) async => (await load()).contains(userId);
 
+  /// استبدال القائمة كلها (بعد قراءة السيرفر).
+  Future<void> replaceAll(Set<String> ids) async {
+    _cache = Set<String>.from(ids);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(key, _cache!.toList());
+    } catch (_) {}
+  }
+
   Future<Set<String>> toggle(String userId) async {
     final current = Set<String>.from(await load());
     if (!current.remove(userId)) current.add(userId);

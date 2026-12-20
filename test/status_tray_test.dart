@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/status.dart';
-import 'package:messenger/data/status_mute_store.dart';
 import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/features/status/status_ring.dart';
 import 'package:messenger/features/status/status_tray.dart';
@@ -43,7 +42,6 @@ void main() {
             repository: repository,
             me: me,
             now: () => now,
-            muteStore: StatusMuteStore(initial: <String>{}),
           ),
         ),
       ),

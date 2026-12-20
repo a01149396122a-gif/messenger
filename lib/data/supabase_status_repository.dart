@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'status_media.dart';
 import 'models/status.dart';
-import 'status_mute_store.dart';
+import 'status_mute_service.dart';
 import 'status_repository.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -17,17 +17,17 @@ import 'status_repository.dart';
 class SupabaseStatusRepository implements StatusRepository {
   SupabaseStatusRepository({
     SupabaseClient? client,
-    StatusMuteStore? muteStore,
+    StatusMuteService? muteService,
     StatusMedia? statusMedia,
   })  : _client = client,
-        _muteStore = muteStore ?? StatusMuteStore(),
+        _mutes = muteService ?? StatusMuteService(),
         _statusMedia = statusMedia ?? StatusMedia();
 
   /// الاتنين بيتقروا وقت الاستخدام مش وقت الإنشاء: الشاشة بتعمل الكائن
   /// في initState، ولو Supabase لسه ما اتهيأش (اختبار ودجت) الإنشاء نفسه
   /// ما يفشلش، والفشل بيظهر كخطأ تحميل عادي.
   final SupabaseClient? _client;
-  final StatusMuteStore _muteStore;
+  final StatusMuteService _mutes;
   final StatusMedia _statusMedia;
 
   SupabaseClient get _db => _client ?? Supabase.instance.client;
@@ -309,11 +309,14 @@ class SupabaseStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<bool> isAuthorMuted(String authorId) => _muteStore.isMuted(authorId);
+  Future<Set<String>> mutedAuthorIds() => _mutes.mutedIds();
+
+  @override
+  Future<bool> isAuthorMuted(String authorId) => _mutes.isMuted(authorId);
 
   @override
   Future<void> setAuthorMuted(String authorId, bool muted) =>
-      _muteStore.setMuted(authorId, muted);
+      _mutes.setMuted(authorId, muted);
 
   @override
   Future<int> cleanupExpired() async {

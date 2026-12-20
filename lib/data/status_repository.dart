@@ -69,6 +69,9 @@ abstract class StatusRepository {
   /// حفظ الحالة على الجهاز. بيرجع رسالة تتعرض للمستخدم.
   Future<String> saveStatus(StatusItem item);
 
+  /// المكتومين عندي.
+  Future<Set<String>> mutedAuthorIds();
+
   /// هل حالات صاحبها مكتومة عندي؟
   Future<bool> isAuthorMuted(String authorId);
 

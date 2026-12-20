@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/app_user.dart';
 import '../../data/models/status.dart';
-import '../../data/status_mute_store.dart';
 import '../../data/status_repository.dart';
 import 'status_composer_screen.dart';
 import 'status_image.dart';
@@ -24,7 +23,6 @@ class StatusTray extends StatefulWidget {
     required this.me,
     this.refreshTick = 0,
     this.now,
-    this.muteStore,
     this.avatarImages,
   });
 
@@ -32,9 +30,6 @@ class StatusTray extends StatefulWidget {
   final AppUser me;
   final int refreshTick;
   final DateTime Function()? now;
-
-  /// للاختبارات: مخزن كتم في الذاكرة.
-  final StatusMuteStore? muteStore;
 
   /// للقطات والاختبارات: صور أفاتار جاهزة بالـid، بدل تحميلها من الشبكة.
   final Map<String, ImageProvider>? avatarImages;
@@ -48,8 +43,6 @@ class StatusTrayState extends State<StatusTray> {
   Set<String> _muted = <String>{};
   bool _loading = true;
   String? _error;
-
-  late final StatusMuteStore _muteStore = widget.muteStore ?? StatusMuteStore();
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -77,7 +70,9 @@ class StatusTrayState extends State<StatusTray> {
       // بيتعرض عادي من غير انتظار.
       var muted = <String>{};
       try {
-        muted = await _muteStore.load().timeout(const Duration(milliseconds: 500));
+        muted = await widget.repository
+            .mutedAuthorIds()
+            .timeout(const Duration(milliseconds: 1500));
       } catch (_) {}
       if (!mounted) return;
       setState(() {
@@ -152,10 +147,16 @@ class StatusTrayState extends State<StatusTray> {
   }
 
   Future<void> _toggleMute(StatusGroup group) async {
-    final muted = await _muteStore.toggle(group.author.id);
+    final nowMuted = !_muted.contains(group.author.id);
+    await widget.repository.setAuthorMuted(group.author.id, nowMuted);
     if (!mounted) return;
-    setState(() => _muted = muted);
-    final nowMuted = muted.contains(group.author.id);
+    setState(() {
+      if (nowMuted) {
+        _muted = <String>{..._muted, group.author.id};
+      } else {
+        _muted = <String>{..._muted}..remove(group.author.id);
+      }
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 4),

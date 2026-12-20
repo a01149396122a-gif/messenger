@@ -128,6 +128,10 @@ class FakeStatusRepository implements StatusRepository {
   Future<String> saveStatus(StatusItem item) async => 'تم الحفظ في /tmp/status';
 
   @override
+  Future<Set<String>> mutedAuthorIds() async =>
+      Set<String>.from(mutedAuthors);
+
+  @override
   Future<bool> isAuthorMuted(String authorId) async =>
       mutedAuthors.contains(authorId);
 
