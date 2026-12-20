@@ -52,8 +52,11 @@ class SupabaseStatusRepository implements StatusRepository {
     final authorIds = <String>{for (final item in items) item.userId};
     final authors = <String, StatusAuthor>{};
     try {
+      // profiles_public هي الواجهة المسموحة للقراءة (profiles نفسها RLS بيخفي
+      // أعمدتها). ولو الحساب مش مفعّل مش بيشوف بروفايلات أصلاً — ساعتها بنعرض
+      // الاسم الافتراضي بدل ما الشريط يقع.
       final profiles = await _db
-          .from('profiles')
+          .from('profiles_public')
           .select('id, display_name, avatar_url')
           .inFilter('id', authorIds.toList());
       for (final row in profiles as List) {
@@ -182,7 +185,7 @@ class SupabaseStatusRepository implements StatusRepository {
     final names = <String, String>{};
     try {
       final profiles = await _db
-          .from('profiles')
+          .from('profiles_public')
           .select('id, display_name')
           .inFilter('id', ids);
       for (final row in profiles as List) {
