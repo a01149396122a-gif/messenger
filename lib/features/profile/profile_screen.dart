@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 import '../../data/push_service.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -90,13 +90,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Center(
               child: CircleAvatar(
                 radius: 46,
-                backgroundColor: AppTheme.seed,
+                backgroundColor: Tokens.accentCyanSoft,
                 child: Text(
                   _displayName.isEmpty ? '?' : _displayName.substring(0, 1),
                   style: const TextStyle(
                     fontSize: 36,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                    color: Tokens.accentCyan,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -105,7 +105,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Center(
               child: Text(
                 _displayName,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                style: Tokens.displayName,
               ),
             ),
             const SizedBox(height: 4),
@@ -113,14 +113,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Text(
                 '@${widget.me.username}',
                 textDirection: TextDirection.ltr,
-                style: const TextStyle(color: AppTheme.textMuted),
+                style: Tokens.caption,
               ),
             ),
             const SizedBox(height: 28),
             Card(
               elevation: 0,
-              color: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              color: Tokens.surface2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Tokens.rCard),
+                side: const BorderSide(color: Tokens.borderSubtle),
+              ),
               child: Column(
                 children: [
                   ListTile(
@@ -130,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
-                  const Divider(height: 1),
+                  const Divider(height: 1, color: Tokens.borderSubtle),
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
@@ -146,14 +149,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: const Text('تسجيل خروج'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                foregroundColor: Colors.redAccent,
+                foregroundColor: Tokens.accentCrimson,
+                side: const BorderSide(color: Tokens.accentCrimsonGlow),
               ),
             ),
             const SizedBox(height: 20),
             const Text(
-              'الإشعارات والميديا في النسخة الجاية.',
+              'الرسايل بتتزامن لوحدها.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+              style: Tokens.caption,
             ),
           ],
         ),
