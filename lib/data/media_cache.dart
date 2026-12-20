@@ -30,6 +30,11 @@ class MediaCache {
   static final MediaCache instance = MediaCache._();
 
   static const String bucket = 'chat-media';
+
+  /// باكت الملصقات. الملصق بيتخزن فيه بمسار `<uid>/<pack_id>/<file>.webp`،
+  /// وشيت الملصقات بيمرّر الباكت ده صريح. أي حد تاني (فقاعة الملصق في
+  /// الشات مثلاً) مش عارف الباكت، فبنجرّب الاتنين بالترتيب.
+  static const String stickerBucket = 'stickers';
   static const int maxBytes = 250 * 1024 * 1024;
   static const int trimToBytes = 200 * 1024 * 1024;
 
@@ -92,7 +97,7 @@ class MediaCache {
   ///
   /// التنزيلات المتزامنة لنفس المسار بتتجمّع في نفس الـ future: قايمة
   /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
-  Future<File?> get(String path) async {
+  Future<File?> get(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
     final cached = await lookup(path);
     if (cached != null) return cached;
@@ -100,7 +105,7 @@ class MediaCache {
     final existing = _inFlight[path];
     if (existing != null) return existing;
 
-    final future = _download(path);
+    final future = _download(path, bucketId);
     _inFlight[path] = future;
     try {
       return await future;
@@ -109,21 +114,30 @@ class MediaCache {
     }
   }
 
-  Future<File?> _download(String path) async {
+  Future<File?> _download(String path, String? bucketId) async {
     // محاولتين: اللينك الموقّع بيموت بعد 15 دقيقة، والـ 403 معناه
     // "اطلب لينك جديد" مش "المستخدم مش عنده صلاحية". المحاولة التانية
     // بتجيب لينك جديد بدل ما نعرض خطأ.
-    for (var attempt = 0; attempt < 2; attempt++) {
-      final file = await _downloadOnce(path);
-      if (file != null) return file;
+    //
+    // من غير باكت صريح: بندوّر في باكت المحادثات الأول، وبعدين باكت
+    // الملصقات مرة واحدة. المسار نفسه هو المفتاح، فملف واحد بيتنزّل مرة.
+    final candidates = bucketId == null
+        ? const <String>[bucket, stickerBucket]
+        : <String>[bucketId];
+    for (final name in candidates) {
+      final attempts = bucketId == null ? 1 : 2;
+      for (var attempt = 0; attempt < attempts; attempt++) {
+        final file = await _downloadOnce(path, name);
+        if (file != null) return file;
+      }
     }
     return null;
   }
 
-  Future<File?> _downloadOnce(String path) async {
+  Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
       final bytes =
-          await Supabase.instance.client.storage.from(bucket).download(path);
+          await Supabase.instance.client.storage.from(bucketId).download(path);
       final file = await _fileFor(path);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
