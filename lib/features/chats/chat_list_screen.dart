@@ -35,6 +35,10 @@ class ChatListScreen extends StatefulWidget {
 class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObserver {
   List<ChatSummary>? _chats;
   Map<String, ChatFlags> _flags = <String, ChatFlags>{};
+
+  /// بحث في قايمة المحادثات — بالاسم أو بآخر رسالة.
+  bool _searching = false;
+  final TextEditingController _searchQuery = TextEditingController();
   String? _error;
   bool _loading = true;
   bool _busy = false;
@@ -130,6 +134,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       }
     }
     if (mounted) _load(silent: true);
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) _searchQuery.clear();
+    });
+  }
+
+  /// القايمة بعد الفلترة. البحث محلي لأن القايمة كلها في الذاكرة أصلاً.
+  List<ChatSummary> _filtered(List<ChatSummary> chats) {
+    final q = _searchQuery.text.trim().toLowerCase();
+    if (!_searching || q.isEmpty) return chats;
+    return chats.where((c) {
+      final title = c.titleFor(widget.me.id).toLowerCase();
+      final last = c.lastMessageText.toLowerCase();
+      return title.contains(q) || last.contains(q);
+    }).toList();
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -616,8 +638,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final chats = _chats;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('رسايل'),
+        title: _searching
+            ? TextField(
+                controller: _searchQuery,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                style: Tokens.body,
+                decoration: const InputDecoration(
+                  hintText: 'دوّر على محادثة',
+                  border: InputBorder.none,
+                ),
+              )
+            : const Text('رسايل'),
         actions: [
+          IconButton(
+            tooltip: _searching ? 'اقفل البحث' : 'دوّر',
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            onPressed: _toggleSearch,
+          ),
           IconButton(
             tooltip: 'بروفايلك',
             icon: const Icon(Icons.person_outline),
@@ -690,13 +728,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       );
     }
 
+    final visible = _filtered(chats);
+    if (visible.isEmpty && _searching) {
+      return Center(
+        child: Text('مفيش محادثة بالاسم ده', style: Tokens.caption),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: () => _load(silent: true),
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: chats.length,
+        itemCount: visible.length,
         separatorBuilder: (_, __) => const Divider(height: 1, indent: 82),
-        itemBuilder: (_, index) => _buildTile(chats[index]),
+        itemBuilder: (_, index) => _buildTile(visible[index]),
       ),
     );
   }
