@@ -175,6 +175,10 @@ class StatusTrayState extends State<StatusTray> {
                 if (index == 0) {
                   return _MineTile(
                     initial: widget.me.initial,
+                    seed: widget.me.displayName.isEmpty
+                        ? widget.me.username
+                        : widget.me.displayName,
+                    avatarUrl: widget.me.avatarUrl,
                     hasStatus: mine != null,
                     label: mine == null ? 'حالتي' : 'حالتي',
                     onTap: () {
@@ -202,6 +206,8 @@ class StatusTrayState extends State<StatusTray> {
 class _MineTile extends StatelessWidget {
   const _MineTile({
     required this.initial,
+    required this.seed,
+    required this.avatarUrl,
     required this.hasStatus,
     required this.label,
     required this.onTap,
@@ -209,6 +215,8 @@ class _MineTile extends StatelessWidget {
   });
 
   final String initial;
+  final String seed;
+  final String? avatarUrl;
   final bool hasStatus;
   final String label;
   final VoidCallback onTap;
@@ -231,7 +239,12 @@ class _MineTile extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
-                StatusRing(initial: initial, hasUnseen: hasStatus),
+                StatusRing(
+                  initial: initial,
+                  seed: seed,
+                  avatarUrl: avatarUrl,
+                  hasUnseen: hasStatus,
+                ),
                 PositionedDirectional(
                   end: -2,
                   bottom: -2,
@@ -300,6 +313,10 @@ class _StatusTile extends StatelessWidget {
           children: <Widget>[
             StatusRing(
               initial: group.author.initial,
+              seed: group.author.displayName.isEmpty
+                  ? group.author.id
+                  : group.author.displayName,
+              avatarUrl: group.author.avatarUrl,
               hasUnseen: group.hasUnseen,
             ),
             SizedBox(height: t.spacing.xs),

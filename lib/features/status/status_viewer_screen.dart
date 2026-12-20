@@ -7,6 +7,7 @@ import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
 import '../../theme/app_theme.dart';
 import '../chat/cached_media_image.dart';
+import 'status_ring.dart';
 import 'status_viewers_sheet.dart';
 
 /// عارض الحالات: شريط تقدم، انتقال تلقائي، تنقّل بالضغط، وإغلاق بالسحب لتحت.
@@ -480,18 +481,14 @@ class _Header extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        Container(
-          width: 36,
-          height: 36,
-          decoration: const BoxDecoration(
-            color: Color(0x33FFFFFF),
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            group.author.initial,
-            style: text.copyWith(fontSize: 16),
-          ),
+        StatusRing(
+          initial: group.author.initial,
+          seed: group.author.displayName.isEmpty
+              ? group.author.id
+              : group.author.displayName,
+          avatarUrl: group.author.avatarUrl,
+          hasUnseen: false,
+          size: 38,
         ),
         const SizedBox(width: 10),
         Expanded(

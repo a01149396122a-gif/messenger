@@ -158,6 +158,21 @@ void main() {
       );
     });
 
+    test('لون صورة الحالة ثابت من الاسم ومش عشوائي', () {
+      expect(statusAvatarColorValue('باسم'), statusAvatarColorValue('باسم'));
+      expect(statusAvatarPalette, contains(statusAvatarColorValue('')));
+      // أسماء مختلفة بتدي ألوان مختلفة على الأقل في الغالب مش كلها لون واحد.
+      final colors = <int>{
+        for (final name in <String>['باسم', 'كريم', 'مصطفى', 'سارة', 'نور', 'أحمد'])
+          statusAvatarColorValue(name),
+      };
+      expect(colors.length, greaterThan(2));
+      // كل الألوان معتمة كفاية إن النص الأبيض يبان عليها.
+      for (final value in statusAvatarPalette) {
+        expect(value >> 24, 0xFF);
+      }
+    });
+
     test('عمر الحالة بالعربي', () {
       expect(statusAgeLabel(now.subtract(const Duration(seconds: 20)), now), 'الآن');
       expect(statusAgeLabel(now.subtract(const Duration(minutes: 12)), now), 'قبل 12 د');

@@ -94,12 +94,19 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
                       final viewer = viewers[index];
                       return ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: t.surfaceSubtle,
+                          backgroundColor: Color(statusAvatarColorValue(
+                            viewer.displayName.isEmpty
+                                ? viewer.userId
+                                : viewer.displayName,
+                          )),
                           child: Text(
                             viewer.displayName.isEmpty
                                 ? '?'
                                 : viewer.displayName.substring(0, 1),
-                            style: texts.bodyMedium,
+                            style: texts.bodyMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         title: Text(

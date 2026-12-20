@@ -85,6 +85,16 @@ void main() {
     expect(find.text('حالة'), findsWidgets);
   });
 
+  testWidgets('الحلقة بتعرض أول حرف على لون ثابت لما مفيش صورة', (tester) async {
+    final repository = FakeStatusRepository(feed: feed());
+    await pumpTray(tester, repository);
+
+    final rings = tester.widgetList<StatusRing>(find.byType(StatusRing)).toList();
+    expect(rings[1].avatarUrl, isNull);
+    expect(rings[1].seed, 'باسم');
+    expect(find.text('ب'), findsWidgets);
+  });
+
   testWidgets('من غير حالات: بيظهر «حالتي» بس والزرار بيودّي للنشر', (tester) async {
     final repository = FakeStatusRepository();
     await pumpTray(tester, repository);

@@ -218,3 +218,29 @@ String statusAgeLabel(DateTime createdAt, DateTime now) {
   if (diff.inHours < 24) return 'قبل ${diff.inHours} س';
   return 'قبل ${diff.inDays} ي';
 }
+
+/// ألوان صور الحالات اللي مالهاش صورة: ثابتة لكل اسم، مش عشوائية.
+///
+/// نفس الاسم بيدي نفس اللون في كل جهاز وكل مرة، عشان الناس تتعرف من اللون.
+const List<int> statusAvatarPalette = <int>[
+  0xFF1F6F5C,
+  0xFF2E5AAC,
+  0xFF6B3FA0,
+  0xFF9C3B5A,
+  0xFF8A5A1E,
+  0xFF2C6E8F,
+  0xFF4A6B2A,
+  0xFF7A3E2E,
+];
+
+/// لون صورة [seed] (الاسم أو الـ id) كقيمة ARGB.
+int statusAvatarColorValue(String seed) {
+  final key = seed.trim().isEmpty ? '?' : seed.trim();
+  // FNV-1a: توزيع أحسن من الضرب البسيط، فناس مختلفين بياخدوا ألوان مختلفة.
+  var hash = 0x811c9dc5;
+  for (final unit in key.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 0x01000193) & 0x7fffffff;
+  }
+  return statusAvatarPalette[hash % statusAvatarPalette.length];
+}
