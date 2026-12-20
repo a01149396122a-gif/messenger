@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgrestException;
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
+import '../settings/settings_widgets.dart';
 import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
 import '../../data/contact_match_service.dart';
@@ -35,6 +38,8 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
+  late String _username = widget.me.username;
+  static final _usernamePattern = RegExp(r'^[a-z0-9_]{3,20}$');
   bool _busy = false;
 
   /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
@@ -94,18 +99,130 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }));
     unawaited(_loadCacheSize());
+    unawaited(_refreshUsername());
+  }
+
+  /// الاسم ممكن يكون اتغيّر من جهاز تاني — بنقراه بدل ما نعتمد على
+  /// نسخة الجلسة.
+  Future<void> _refreshUsername() async {
+    final initial = _username;
+    try {
+      final user = await widget.repository.getProfile(widget.me.id);
+      if (mounted && user != null && _username == initial && !_busy) {
+        setState(() => _username = user.username);
+      }
+    } catch (_) {
+      // من غير نت: بنسيب الاسم اللي في الجلسة.
+    }
+  }
+
+  Future<void> _editUsername() async {
+    final form = GlobalKey<FormState>();
+    var draft = _username;
+    final candidate = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('تغيير اسم المستخدم'),
+        content: SizedBox(
+          width: 300,
+          height: 190,
+          child: Form(
+          key: form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text('تقدر تغيّر اسم المستخدم مرة كل ٣٠ يوم.'),
+                const SizedBox(height: 12),
+                ArabicCountedField(
+                  initialValue: draft,
+                  autofocus: true,
+                  maxLength: 20,
+                  textDirection: TextDirection.ltr,
+                  enableSuggestions: false,
+                  labelText: 'اسم المستخدم الجديد',
+                  prefixText: '@',
+                  onChanged: (value) => draft = value,
+                  validator: (_) => _usernamePattern.hasMatch(draft.trim())
+                      ? null
+                      : 'من ٣ لـ ٢٠ حرف: إنجليزي صغير أو أرقام أو _.',
+                ),
+              ],
+            ),
+          ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState?.validate() ?? false) {
+                Navigator.of(dialog).pop(draft.trim().toLowerCase());
+              }
+            },
+            child: const Text('تغيير'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || candidate == null || candidate == _username || _busy) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final available = await widget.repository.usernameAvailable(candidate);
+      if (!mounted) return;
+      if (available == false) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الاسم ده محجوز. جرّب اسم تاني.')),
+        );
+        return;
+      }
+      // فحص التوفّر مش دليل قاطع: الدالة هي اللي بتحجز الاسم فعلًا.
+      final name = await widget.repository.renameUsername(candidate);
+      if (!mounted) return;
+      setState(() => _username = name);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اسم المستخدم اتغيّر')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      // رسالة السيرفر العربية بتوصل زي ما هي (صيغة / محجوز / معدل).
+      final message = error is PostgrestException
+          ? error.message
+          : AuthService.arabicError(error);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _editName() async {
     final controller = TextEditingController(text: _displayName);
+    final form = GlobalKey<FormState>();
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تعديل الاسم'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
+        content: SizedBox(
+          width: 300,
+          height: 110,
+          child: Form(
+          key: form,
+          child: ArabicCountedField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 40,
+            labelText: 'الاسم الظاهر',
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
+          ),
+          ),
         ),
         actions: [
           TextButton(
@@ -113,7 +230,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () {
+              // اسم فاضي مش حفظ: الحوار بيفضل مفتوح بدل ما يقفل من غير رسالة.
+              if (form.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(controller.text.trim());
+              }
+            },
             child: const Text('حفظ'),
           ),
         ],
@@ -428,8 +550,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('بروفايلك'),
+      appBar: SettingsAppBar(
+        'بروفايلك',
+        back: Navigator.of(context).canPop(),
         actions: <Widget>[
           IconButton(
             tooltip: 'الإعدادات',
@@ -447,7 +570,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: DesktopSettingsBody(
+        child: SafeArea(
         child: ListView(
           padding: EdgeInsetsDirectional.symmetric(
             horizontal: context.tokens.spacing.lg,
@@ -477,7 +601,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 4),
             Center(
               child: Text(
-                '@${widget.me.username}',
+                '@$_username',
                 textDirection: TextDirection.ltr,
                 style: context.texts.bodySmall,
               ),
@@ -498,7 +622,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
-                    subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                    subtitle: Text(_username,
+                        textDirection: TextDirection.ltr),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: _busy ? null : _editUsername,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.tokens.border),
                   ListTile(
@@ -636,7 +763,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }

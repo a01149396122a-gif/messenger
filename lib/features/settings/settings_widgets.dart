@@ -6,8 +6,12 @@ bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
 
 class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const SettingsAppBar(this.title, {super.key});
+  const SettingsAppBar(this.title, {super.key, this.actions, this.back = true});
   final String title;
+  final List<Widget>? actions;
+
+  /// الشاشة الرئيسية مش بيتحط عليها سهم رجوع عقيم.
+  final bool back;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -15,20 +19,135 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) => AppBar(
         automaticallyImplyLeading: false,
-        leadingWidth: 48,
+        leadingWidth: back ? 48 : 0,
         titleSpacing: 4,
-        leading: Center(
-          child: SizedBox.square(
-            dimension: 48,
-            child: IconButton(
-              tooltip: 'رجوع',
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_forward,
-                  textDirection: TextDirection.ltr),
-            ),
-          ),
-        ),
+        leading: back
+            ? Center(
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: IconButton(
+                    tooltip: 'رجوع',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_forward,
+                        textDirection: TextDirection.ltr),
+                  ),
+                ),
+              )
+            : null,
         title: Text(title),
+        actions: actions,
+      );
+}
+
+String arabicDigits(int value) => value
+    .toString()
+    .split('')
+    .map((digit) => '٠١٢٣٤٥٦٧٨٩'[int.parse(digit)])
+    .join();
+
+/// حقل نص بعدّاد عربي تحت الحقل. عدّاد Flutter الافتراضي إنجليزي
+/// وبيتزحم على حدود الحقل، فبنحطه سطر لوحده.
+class ArabicCountedField extends StatefulWidget {
+  const ArabicCountedField({
+    super.key,
+    required this.maxLength,
+    this.controller,
+    this.initialValue,
+    this.autofocus = false,
+    this.maxLines = 1,
+    this.labelText,
+    this.hintText,
+    this.prefixText,
+    this.textDirection,
+    this.validator,
+    this.onChanged,
+    this.enableSuggestions = true,
+    this.keyboardType,
+  });
+
+  final int maxLength;
+  final TextEditingController? controller;
+  final String? initialValue;
+  final bool autofocus;
+  final int maxLines;
+  final String? labelText;
+  final String? hintText;
+  final String? prefixText;
+  final TextDirection? textDirection;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final bool enableSuggestions;
+  final TextInputType? keyboardType;
+
+  @override
+  State<ArabicCountedField> createState() => _ArabicCountedFieldState();
+}
+
+class _ArabicCountedFieldState extends State<ArabicCountedField> {
+  late final TextEditingController _controller = widget.controller ??
+      TextEditingController(text: widget.initialValue ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_refresh);
+    if (widget.controller == null) _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = _controller.text.length;
+    return TextFormField(
+          controller: _controller,
+          autofocus: widget.autofocus,
+          maxLength: widget.maxLength,
+          maxLines: widget.maxLines,
+          keyboardType: widget.keyboardType,
+          textDirection: widget.textDirection,
+          enableSuggestions: widget.enableSuggestions,
+          autocorrect: widget.enableSuggestions,
+          validator: widget.validator,
+          onChanged: widget.onChanged,
+          buildCounter: (context,
+                  {required int currentLength,
+                  required bool isFocused,
+                  required int? maxLength}) =>
+              null,
+          decoration: InputDecoration(
+            labelText: widget.labelText,
+            hintText: widget.hintText,
+            prefixText: widget.prefixText,
+            helperText:
+                '${arabicDigits(count)} من ${arabicDigits(widget.maxLength)} حرف',
+            helperMaxLines: 1,
+          ),
+        );
+  }
+}
+
+/// على سطح المكتب الشاشات بتفضل بعرض مقروء في النص بدل ما تتمدد.
+class DesktopSettingsBody extends StatelessWidget {
+  const DesktopSettingsBody({super.key, required this.child});
+  static const double maxWidth = 640;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: maxWidth),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
       );
 }
 
@@ -145,17 +264,25 @@ class SettingsTile extends StatelessWidget {
       title: Text(
         title,
         style: context.texts.bodyLarge?.copyWith(color: titleColor),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
       subtitle: subtitle == null
           ? null
-          : Text(subtitle!, style: context.texts.bodySmall),
+          : Text(subtitle!,
+              style: context.texts.bodySmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis),
       trailing: trailing ??
           Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (value != null)
-                Text(
+                Flexible(
+                  child: Text(
                   value!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: context.texts.bodySmall?.copyWith(
                     fontSize: privacyValue ? 14 : null,
                     color: privacyValue
@@ -165,9 +292,10 @@ class SettingsTile extends StatelessWidget {
                         : context.tokens.textMuted,
                   ),
                 ),
+                ),
               if (showChevron) ...<Widget>[
                 SizedBox(width: context.tokens.spacing.xs),
-                Icon(Icons.chevron_left,
+                Icon(Icons.chevron_right,
                     size: 20, color: context.tokens.textMuted),
               ],
             ],

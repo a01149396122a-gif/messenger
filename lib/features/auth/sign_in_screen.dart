@@ -25,6 +25,7 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _busy = false;
   bool _googleBusy = false;
   bool _isSignUp = false;
+  bool _showPassword = false;
   String? _error;
   String? _info;
 
@@ -109,7 +110,9 @@ class _SignInScreenState extends State<SignInScreen> {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Form(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
               key: _formKey,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -193,14 +196,14 @@ class _SignInScreenState extends State<SignInScreen> {
                       textInputAction: TextInputAction.next,
                       textDirection: TextDirection.ltr,
                       decoration: const InputDecoration(
-                        labelText: 'اليوزر',
+                        labelText: 'اسم المستخدم',
                         hintText: 'abdullah_99',
                         prefixText: '@',
                       ),
                       validator: (v) {
                         final value = (v ?? '').trim().toLowerCase();
                         if (value.isEmpty) return 'اختار يوزر';
-                        if (value.length < 3 || value.length > 24) return 'اليوزر من 3 لـ 24 حرف';
+                        if (value.length < 3 || value.length > 20) return 'اسم المستخدم من 3 لـ 20 حرف';
                         if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
                           return 'حروف إنجليزي صغيرة وأرقام و _ بس';
                         }
@@ -227,10 +230,23 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   TextFormField(
                     controller: _password,
-                    obscureText: true,
+                    obscureText: !_showPassword,
                     textInputAction: TextInputAction.done,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(labelText: 'الباسورد', hintText: '6 حروف على الأقل'),
+                    decoration: InputDecoration(
+                      labelText: 'الباسورد',
+                      hintText: '6 حروف على الأقل',
+                      suffixIcon: IconButton(
+                        tooltip: _showPassword
+                            ? 'إخفاء الباسورد'
+                            : 'إظهار الباسورد',
+                        icon: Icon(_showPassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined),
+                        onPressed: () =>
+                            setState(() => _showPassword = !_showPassword),
+                      ),
+                    ),
                     onFieldSubmitted: (_) => _busy ? null : _submit(),
                     validator: (v) {
                       if ((v ?? '').isEmpty) return 'اكتب الباسورد';
@@ -322,6 +338,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ),
