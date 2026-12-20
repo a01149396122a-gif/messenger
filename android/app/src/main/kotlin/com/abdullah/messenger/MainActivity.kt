@@ -22,10 +22,6 @@ class MainActivity : FlutterActivity() {
     // قناة الاستيراد من الموبايل: طلب إذن التخزين على أندرويد 9 وأقدم.
     private var pendingPermissionResult: MethodChannel.Result? = null
 
-    companion object {
-        private const val STORAGE_REQUEST_CODE = 4712
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createNotificationChannel()
@@ -286,6 +282,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "messenger/permissions"
         private const val REQUEST_CODE = 4310
+        // قناة الاستيراد من الموبايل (أندرويد 9 وأقدم)
+        private const val STORAGE_REQUEST_CODE = 4712
         private const val GRANTED = "granted"
         private const val DENIED = "denied"
         private const val PERMANENTLY_DENIED = "permanentlyDenied"
