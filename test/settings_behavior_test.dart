@@ -120,7 +120,8 @@ void main() {
       settings.useUser('a');
       settings.apply(
           'a', const PrivacySettings(mediaAutoDownload: {MediaNetwork.wifi}));
-      expect(await settings.permitsPrefetch(), raw == 'wifi');
+      // نوع الشبكة مش معروف (ويب): مفيش حاجة نقيس عليها فمنمنعش التنزيل.
+      expect(await settings.permitsPrefetch(), raw == 'wifi' || raw == null);
       settings.apply('a', const PrivacySettings(mediaAutoDownload: {}));
       expect(await settings.permitsPrefetch(), isFalse);
       settings.useUser('b');

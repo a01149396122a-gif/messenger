@@ -38,7 +38,11 @@ class MediaDownloadPreferences {
     }
     final raw = await _probe;
     final latest = _allowed;
-    return raw != null && (latest?.contains(mediaNetworkFromDb(raw)) ?? false);
+    // نوع الشبكة مش معروف (ويب، أو بلجن مش متاح): منمنعش التنزيل التلقائي.
+    // قبل كده كان بيرجع false، فكانت كل صور الشات بتظهر كزرار «نزّل» من
+    // غير أي محاولة تحميل — على الويب خصوصًا، حيث مفيش نوع شبكة أصلًا.
+    if (raw == null) return true;
+    return latest?.contains(mediaNetworkFromDb(raw)) ?? true;
   }
 
   static Future<String?> _androidNetwork() async {

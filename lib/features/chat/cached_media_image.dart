@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
+import '../../theme/design_tokens.dart';
 
 /// صورة من كاش القرص.
 ///
@@ -89,6 +90,11 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 child: TextButton.icon(
               icon: const Icon(Icons.download_outlined),
               label: const Text('نزّل'),
+              // على الفقاعة الخضراء الفاتحة لون الزر الافتراضي (أخضر على
+              // أخضر) تباينه ضعيف — بنستخدم لون النص الأساسي للفقاعة.
+              style: TextButton.styleFrom(
+                foregroundColor: context.colors.bubbleIncomingText,
+              ),
               onPressed: () => setState(() => _future = _load(manual: true)),
             )),
           );
@@ -128,6 +134,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
+                // من غير cacheWidth الصورة بتتفك بأبعادها الأصلية على الويب
+                // (صورة 4000px عشان تتعرض في 200px) = ذاكرة وGPU على الفاضي.
+                cacheWidth: _decodeWidth(context),
+                cacheHeight: _decodeHeight(context),
                 errorBuilder: broken)
             : Image.file(source as File,
                 width: widget.width,
@@ -141,6 +151,20 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       },
     );
   }
+
+  /// بُعد فك الترميز = المقاس المعروض × كثافة الشاشة، وبس.
+  int? _decodeWidth(BuildContext context) {
+    final width = widget.width;
+    if (width == null || !width.isFinite) return null;
+    return (width * MediaQuery.devicePixelRatioOf(context)).round();
+  }
+
+  int? _decodeHeight(BuildContext context) {
+    final height = widget.height;
+    if (height == null || !height.isFinite) return null;
+    return (height * MediaQuery.devicePixelRatioOf(context)).round();
+  }
+
 }
 
 class _DownloadOnTap implements Exception {

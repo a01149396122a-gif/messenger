@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../data/app_settings.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
@@ -22,6 +23,7 @@ import '../../data/media_storage.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
 import '../../data/outbox.dart';
+import '../../data/send_rate_limit.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
@@ -50,6 +52,7 @@ import 'voice_waveform.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
+import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 
 /// شاشة محادثة واحدة.
@@ -362,6 +365,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    // الخروج من المحادثة = قراءة فورية: من غير كده العلامة بتستنى الدورة
+    // الجاية والطرف التاني بيشوف ✓ رمادي دقايق بعد ما الرسالة اتقرأت.
+    unawaited(_flushRead());
     _draftTimer?.cancel();
     unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
@@ -1527,7 +1533,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return <String, dynamic>{replySnapshotKey: snapshot.toJson()};
   }
 
+  /// الزرار بيفضل في حالة إرسال لحد ما الرسالة تتأكد.
+  ///
+  /// من غير كده أول ما الرسالة تدخل الشاشة (والنص بيتفضى) الزرار بيرجع
+  /// مايك على طول، فضغطة تانية بتبدأ تسجيل صوت بالغلط بدل ما تبعت.
+  bool _sendingText = false;
+
   Future<void> _send() async {
+    if (_sendingText) return;
+    setState(() => _sendingText = true);
+    try {
+      await _sendNow();
+    } finally {
+      if (mounted) setState(() => _sendingText = false);
+    }
+  }
+
+  Future<void> _sendNow() async {
     final text = _input.text.trim();
     if (text.isEmpty) return;
 
@@ -1607,6 +1629,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
         return;
       }
+      // حد سرعة الإرسال: الرسالة مش فاشلة، بتستنى في الطابور وتتعاد
+      // لوحدها بعد المدة اللي السيرفر حددها.
+      final rateLimit = SendRateLimit.from(e);
+      if (rateLimit != null) {
+        final queued = await Outbox.instance.enqueue(OutboxItem(
+          clientMsgId: clientId,
+          chatId: widget.chat.id,
+          text: text,
+          createdAt: optimistic.createdAt,
+          replyTo: replyTo,
+        ));
+        if (!mounted) return;
+        if (queued) {
+          await Outbox.instance.postpone(
+            clientId,
+            attempts: 0,
+            nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+          );
+          if (!mounted) return;
+          setState(() => _outboxCount = _outboxCount + 1);
+          _toast(rateLimit.message);
+          return;
+        }
+      }
       // خطأ حقيقي (صلاحيات، محادثة اتشالت): الرسالة بتفضل ظاهرة بزر
       // إعادة محاولة بدل ما تختفي.
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
@@ -1646,6 +1692,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     } catch (e) {
       if (!mounted) return;
+      final rateLimit = SendRateLimit.from(e);
+      if (rateLimit != null) {
+        // بترجع للطابور بتأجيل، مش "فشلت".
+        await Outbox.instance.enqueue(OutboxItem(
+          clientMsgId: clientId,
+          chatId: widget.chat.id,
+          text: message.content,
+          createdAt: message.createdAt,
+          type: message.type,
+          replyTo: message.replyTo,
+          metadata: message.metadata,
+        ));
+        if (!mounted) return;
+        await Outbox.instance.postpone(
+          clientId,
+          attempts: 0,
+          nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
+        );
+        if (!mounted) return;
+        setState(() {
+          _markOutgoing(clientId, MessageStatus.sending);
+          _outboxCount = _outboxCount + 1;
+        });
+        _toast(rateLimit.message);
+        return;
+      }
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
       _toast(AuthService.arabicError(e));
     }
@@ -2818,6 +2890,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
     final original = media.file;
     File? compressed;
+    // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
+    // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
+    // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
+    // توفير محسوس.
+    if (media.size <= VideoMedia.maxBytes &&
+        media.size > VideoService.compressFloor &&
+        !AppSettings.instance.videoOriginalQuality.value) {
+      final result = await _compressVideoTo720p(media);
+      if (!mounted) return;
+      // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
+      if (result != null && result.size > 0 && result.size < media.size) {
+        compressed = result.file;
+        final ext = compressed.path.split('.').last.toLowerCase();
+        final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
+        media = PickedMedia(
+          file: compressed,
+          name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
+          mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
+          size: result.size,
+          isVideo: true,
+        );
+      }
+    }
     if (media.size > VideoMedia.maxBytes) {
       final result = await _compressVideo(media);
       if (!mounted) return;
@@ -2844,6 +2939,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     await _sendVideo(media, original: original, compressed: compressed);
+  }
+
+  /// ضغط الفيديو الافتراضي لـ720p مع شريط تقدم واضح.
+  Future<CompressedVideo?> _compressVideoTo720p(PickedMedia media) async {
+    if (!mounted) return null;
+    setState(() {
+      _videoJobLabel = 'بنضغط الفيديو…';
+      _videoJobProgress = 0;
+    });
+    try {
+      return await VideoService.instance.compressTo720p(
+        video: media.file,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _videoJobProgress = progress);
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _videoJobLabel = null;
+          _videoJobProgress = null;
+        });
+      }
+    }
   }
 
   /// ضغط الفيديو مع شريط تقدم واضح.
@@ -3721,7 +3841,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final media = PickedMedia(
         file: clip.file,
         name: clip.name,
-        mime: 'audio/mp4',
+        mime: clip.mime,
         size: clip.size,
       );
       final path = await MediaService.instance.upload(
@@ -3758,7 +3878,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         await _queueMedia(
           file: clip.file,
           name: clip.name,
-          mime: 'audio/mp4',
+          mime: clip.mime,
           size: clip.size,
           isImage: false,
           text: '',
@@ -4166,15 +4286,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       valueListenable: _input,
       builder: (context, value, _) {
         final hasText = value.text.trim().isNotEmpty;
+        // أثناء الإرسال الزرار بيفضل «إرسال» معطّل، مش مايك: النص بيتفضى
+        // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
+        // تانية بتسجّل صوت بدل ما تبعت.
+        final sending = _sendingText;
         return SizedBox(
           width: 46,
           height: 46,
           child: Material(
-            color: c.sendBtnBg,
+            color: sending ? c.sendBtnBg.withValues(alpha: 0.6) : c.sendBtnBg,
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: hasText ? _send : (_sendingVoice ? null : _startRecording),
+              onTap: hasText
+                  ? _send
+                  : (sending || _sendingVoice ? null : _startRecording),
               child: Center(
                 child: AnimatedSwitcher(
                   duration: context.motion.fast,
@@ -4182,7 +4308,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     opacity: anim,
                     child: ScaleTransition(scale: anim, child: child),
                   ),
-                  child: hasText
+                  child: hasText || sending
                       ? Icon(
                           Icons.send_rounded,
                           key: const ValueKey<String>('send'),
@@ -4261,7 +4387,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           _saveDraftSoon();
                         },
                         minLines: 1,
-                        maxLines: 4,
+                        // سطرين بس: المسودة الطويلة كانت بتكبر الكومبوزر
+                        // لـ4 أسطر وتاكل ~13% من الشاشة. الباقي بيتزحلق جوّه.
+                        maxLines: 2,
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.newline,
                         style: TextStyle(
@@ -4315,6 +4443,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       peerName: widget.chat.titleFor(widget.me.id),
       peerAvatar: widget.chat.avatarOf(uid),
     ));
+  }
+
+  /// شاشة معلومات المجموعة. لو المستخدم خرج منها (pop بـtrue) بنقفل
+  /// المحادثة نفسها لأنه مش عضو فيها تاني.
+  Future<void> _openGroupInfo() async {
+    final left = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => GroupInfoScreen(
+          repository: widget.repository,
+          chat: widget.chat,
+          me: widget.me,
+        ),
+      ),
+    );
+    if (left == true && mounted) Navigator.of(context).maybePop();
   }
 
   Widget _headerAction(
@@ -4427,7 +4570,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final presence = _otherPresence;
     final online = !widget.chat.isGroup && presence.online;
     final subtitle = widget.chat.isGroup
-        ? '${widget.chat.members.length} أعضاء'
+        // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+        // لفوق، والاتنين «عضوان».
+        ? groupMembersLabel(widget.chat.members.length)
         : (presence.known ? presence.label : '');
     return <Widget>[
       _backButton(c),
@@ -4436,8 +4581,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       const SizedBox(width: 10),
       Expanded(
         child: GestureDetector(
-          // في الفردي: دوس على الاسم يفتح بروفايل الطرف التاني.
-          onTap: widget.chat.isGroup ? null : _openContactProfile,
+          // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
+          // بالأعضاء وإضافة/إزالة/خروج — قبل كده الضغط على الهيدر مكانش
+          // بيعمل أي حاجة، وإدارة الأعضاء كانت مخفية ورا أيقونة.
+          onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
           behavior: HitTestBehavior.opaque,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -4644,6 +4791,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               !_sameDay(older.createdAt, message.createdAt);
                           final sameSender = older != null &&
                               older.senderId == message.senderId;
+                          // الفاصل بيتحط مرة واحدة بالظبط: تحت آخر رسالة
+                          // قريتها، ولو اللي بعدها رسالة من غيري. قبل كده
+                          // الشرط كان بيتحقق مع كل رسالة قديمة، فكان بيطلع
+                          // 4 فواصل متتالية — حتى فوق رسايلي أنا.
+                          final newer =
+                              index > 0 ? reversed[index - 1] : null;
+                          final firstUnread = _firstUnreadSeq;
+                          final showUnreadDivider = firstUnread != null &&
+                              message.seq < firstUnread &&
+                              newer != null &&
+                              newer.seq >= firstUnread &&
+                              newer.senderId != widget.me.id;
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -4655,11 +4814,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               ),
                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                               // مقروءة، يعني فوق أول رسالة جديدة.
-                              if (_firstUnreadSeq != null &&
-                                  message.seq < _firstUnreadSeq! &&
-                                  (older == null ||
-                                      older.seq < _firstUnreadSeq!))
-                                _unreadDivider(),
+                              if (showUnreadDivider) _unreadDivider(),
                             ],
                           );
                         },

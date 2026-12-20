@@ -133,6 +133,41 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
               ],
             ),
           ),
+          const SettingsSectionLabel('الوسائط'),
+          ValueListenableBuilder<bool>(
+            valueListenable: AppSettings.instance.videoOriginalQuality,
+            builder: (context, original, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                SettingsCard(
+                  children: <Widget>[
+                    SettingsSwitchTile(
+                      icon: Icons.video_settings_outlined,
+                      title: 'ابعت الفيديو بالجودة الأصلية',
+                      subtitle: original
+                          ? 'الفيديو بيترفع زي ما هو — استهلاك نت أكبر وتحميل أبطأ للطرف التاني.'
+                          : 'الفيديو بيتضغط لـ720p قبل الرفع — نفس الوضوح على شاشة الموبايل بحجم أقل بكتير.',
+                      value: original,
+                      onChanged: (value) => AppSettings.instance
+                          .setVideoOriginalQuality(value),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    context.spacing.xl,
+                    context.spacing.md,
+                    context.spacing.xl,
+                    0,
+                  ),
+                  child: Text(
+                    'الضغط بيحصل على الجهاز قبل الرفع، وبشريط تقدم. لو الضغط فشل، الفيديو بيتبعت زي ما هو.',
+                    style: context.texts.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

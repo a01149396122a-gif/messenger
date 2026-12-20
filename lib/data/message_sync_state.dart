@@ -79,6 +79,25 @@ class MessageSyncState {
     advanceCursor();
   }
 
+  /// رسالة وصلت **مع حدث البث نفسه** (من غير أي طلب شبكة).
+  ///
+  /// بترجّع `true` لو الرسالة دخلت المخزن. الحالتين:
+  ///
+  /// - seq موجود عندنا (تعديل أو حذف أو نفس الرسالة تاني) → بنستبدلها في
+  ///   مكانها.
+  /// - seq جديد ومساوي لـ cursor + 1 → بنضيفها والمؤشر بيتقدّم.
+  ///
+  /// وأي حالة تانية (seq بعيد عن المؤشر) معناها فيه رسالة في النص مش عندنا:
+  /// بترجّع `false` من غير ما تلمس المخزن، واللي بينادي بيعمل مزامنة عادية
+  /// تجيب الناقص. كده البث السريع ما بيحوّلش فجوة لضياع دائم.
+  bool applyBroadcast(ChatMessage message) {
+    final existing = _buffer[message.seq];
+    if (existing == null && message.seq != _cursor + 1) return false;
+    _put(message);
+    advanceCursor();
+    return true;
+  }
+
   /// بيقدّم المؤشر خطوة خطوة على الرسائل المتصلة اللي عندنا.
   void advanceCursor() {
     while (_buffer.containsKey(_cursor + 1)) {

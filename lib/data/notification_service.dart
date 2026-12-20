@@ -209,6 +209,35 @@ class NotificationService with WidgetsBindingObserver {
     final uid = _uid;
     if (uid == null) return;
 
+    final senderId = data['sender_id'] as String?;
+    if (senderId != null && senderId == uid) return;
+
+    // الحجز **قبل** أي قراءة: مسار FCM بيسابق المسار ده على نفس المفاتيح،
+    // فلو هو كسب يبقى مفيش داعي نقرا الصف أصلاً. (قبل كده كنا بنقرا ثم
+    // نحجز، وكانت القراءة بتضيع كل مرة FCM يكسب.)
+    final messageId = data['message_id'] as String?;
+    final keys = <String>[
+      NotifiedLog.keyFor(chatId: chatId, seq: seq),
+      if (messageId != null && messageId.isNotEmpty)
+        NotifiedLog.keyForMessage(messageId),
+    ];
+    if (!await NotifiedLog.instance.claimAny(keys)) return;
+
+    // المعاينة بقت جاية مع الإشارة نفسها (patch_039): مفيش قراءة خالص في
+    // الحالة العادية. لو المفتاح مش موجود (سيرفر لسه قديم) بنقرا الصف زي
+    // الأول، ونرجّع الحجز لو القراءة فشلت عشان مسار FCM يقدر يعرض.
+    final preview = data['preview'];
+    if (preview is String) {
+      await _showSignalNotification(
+        chatId: chatId,
+        uid: uid,
+        senderId: senderId,
+        keys: keys,
+        text: preview,
+      );
+      return;
+    }
+
     ChatMessage message;
     try {
       final row = await Supabase.instance.client
@@ -217,34 +246,47 @@ class NotificationService with WidgetsBindingObserver {
           .eq('chat_id', chatId)
           .eq('seq', seq)
           .maybeSingle();
-      if (row == null) return;
+      if (row == null) {
+        await NotifiedLog.instance.releaseAll(keys);
+        return;
+      }
       message = ChatMessage.fromMap(row);
     } catch (_) {
+      await NotifiedLog.instance.releaseAll(keys);
       return;
     }
 
-    if (message.senderId == uid) return;
-    if (message.isDeleted) return;
-    // مفيش مقارنة بساعة الجهاز: كانت بتلغي كل الإشعارات لو ساعة الموبايل
-    // متقدمة، وبتسمح بإشعارات قديمة لو متأخرة. الإشارة نفسها live
-    // (حدث INSERT وقت وصولها)، وده كفاية. أي تعويض بعد إعادة اتصال
-    // مش بيرمي حدث INSERT جديد أصلًا.
+    if (message.senderId == uid || message.isDeleted) {
+      await NotifiedLog.instance.releaseAll(keys);
+      return;
+    }
 
-    // مفاتيح مشتركة مع مسار FCM: اللي بياخدهم الأول هو اللي بيعرض.
-    final keys = <String>[
-      NotifiedLog.keyFor(chatId: chatId, seq: seq),
-      if (message.id.isNotEmpty) NotifiedLog.keyForMessage(message.id),
-    ];
-    if (!await NotifiedLog.instance.claimAny(keys)) return;
+    await _showSignalNotification(
+      chatId: chatId,
+      uid: uid,
+      senderId: message.senderId,
+      keys: keys,
+      text: message.content,
+    );
+  }
 
+  /// بيعرض إشعار الرسالة من نص جاهز، ويرجّع الحجز لو العرض نفسه فشل.
+  Future<void> _showSignalNotification({
+    required String chatId,
+    required String uid,
+    required String? senderId,
+    required List<String> keys,
+    required String text,
+  }) async {
     final chat = _chats[chatId];
-    final sender = chat?.nameOf(message.senderId) ?? 'رسالة جديدة';
+    final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
+    final sender = name.isEmpty ? 'رسالة جديدة' : name;
     final title = (chat != null && chat.isGroup) ? '${chat.titleFor(uid)} · $sender' : sender;
 
     final shown = await _show(
       chatId: chatId,
       title: title,
-      body: _preview(message.content),
+      body: _preview(text),
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);

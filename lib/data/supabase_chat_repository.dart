@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
 import 'chat_repository.dart';
+import 'crash_reporting.dart';
 import 'media_download_preferences.dart';
 import 'models/app_user.dart';
 import 'models/avatar_update.dart';
@@ -100,17 +102,26 @@ class SupabaseChatRepository implements ChatRepository {
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
       _receiptController(chatId).stream;
 
-  @override
+  /// بيتبعت مرة واحدة في الجلسة، عشان إشارة «بيكتب» بتتنادى كل 3 ثواني
+  /// والفشل المتكرر بيملأ اللوج من غير فايدة.
+  bool _typingFailureLogged = false;
+
   Future<void> sendTypingSignal(String chatId) async {
     if (_db.auth.currentUser == null) return;
     try {
       // البث من الكلاينت مش بيعدّي على realtime.messages (السياسة بتشترط
-      // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`
-      // (patch_051). السيرفر هو اللي بيبعت الحدث للقناة، والمستقبل شغال
-      // زي ما هو: نفس الحدث `typing` ونفس `user_id`.
+      // extension='broadcast')، فالإشارة بقت عن طريق الدالة `send_typing`.
+      // اسم الباراميتر **p_chat** بالحرف: أي اسم تاني بيرجع PGRST202
+      // والنداء بيعدّي كأنه نجح، والمؤشر ما بيظهرش.
       await _db.rpc('send_typing', params: {'p_chat': chatId});
-    } catch (_) {
-      // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — المؤشر مش حرج
+    } catch (error, stack) {
+      // مش بنبلعها بصمت: المؤشر مش حرج، بس الفشل لازم يبان مرة واحدة
+      // على الأقل (schema cache قديم، صلاحية، أو اسم باراميتر غلط).
+      if (!_typingFailureLogged) {
+        _typingFailureLogged = true;
+        CrashReporting.record(error, stack, reason: 'send_typing');
+        debugPrint('send_typing failed: $error');
+      }
     }
   }
 
@@ -587,11 +598,22 @@ class SupabaseChatRepository implements ChatRepository {
     var catching = false;
     var rerun = false;
     Timer? signalDebounce;
+    Timer? pushTimer;
 
     void push() {
       state.trim();
       if (controller.isClosed) return;
       controller.add(state.ordered);
+    }
+
+    /// رسم مؤجّل بدورة واحدة قصيرة: رسايل كتير في نفس اللحظة = تحديث واحد.
+    /// 50ms أقل من أي تأخير محسوس، وأقل بكتير من الـ500ms بتاعة المزامنة.
+    void pushSoon() {
+      if (pushTimer != null) return;
+      pushTimer = Timer(const Duration(milliseconds: 50), () { // design-lint: ok (تأخير دفع)
+        pushTimer = null;
+        push();
+      });
     }
 
     /// يجيب اللي فات: أول مرة (آخر [limit] أو اللي بعد [afterSeq])، وبعد كل
@@ -699,9 +721,42 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
-    /// الإشارة بتيجي من الداتابيز من غير نص: {chat_id, seq, event}.
-    /// بنقرأ الصف بنفسنا، فـ RLS بتتحقق على كل قراءة — مش على القناة بس.
+    /// بتطبّق الرسالة اللي جوه حدث البث. بترجّع `true` لو اتحطت في المخزن.
+    ///
+    /// الصلاحية زي ما هي: القناة `chat:<id>` خاصة، و RLS على
+    /// realtime.messages بتسمح بعضوية المحادثة بس (`chat_members_can_receive`)
+    /// — يعني اللي بياخد الحمولة عضو فعلًا، زي ما كان بياخد الصف بالـ SELECT.
+    bool _applyFromBroadcast(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      if (signal == null || signal['truncated'] == true) return false;
+      final raw = signal['msg'];
+      if (raw is! Map) return false;
+      try {
+        final message = ChatMessage.fromMap(Map<String, dynamic>.from(raw));
+        if (message.seq <= 0 || message.chatId != chatId) return false;
+        return state.applyBroadcast(message);
+      } catch (_) {
+        // شكل غير متوقع: المزامنة العادية بتغطيها.
+        return false;
+      }
+    }
+
+    /// الإشارة بتيجي من الداتابيز. من patch_039 بقت بتحمل صف الرسالة نفسها
+    /// على قناة المحادثة (`msg`)، فالرسالة بتدخل المخزن من غير أي طلب شبكة.
+    ///
+    /// الاحتياطيات، بالترتيب: حمولة مختصرة (`truncated`) أو سيرفر لسه على
+    /// النسخة القديمة (مفيش `msg`) أو فجوة في الـ seq → بنرجع للمزامنة
+    /// العادية اللي بتقرأ من الجدول. يعني البث السريع ما بيلغيش التحقق اللي
+    /// كان موجود، هو بس بيوفّر الطلب في الحالة العادية.
     void onSignal(Map<String, dynamic> payload) {
+      if (_applyFromBroadcast(payload)) {
+        // مفيش حاجة فاتت: مفيش قراءة من الجدول. بنلمّ الرسم في دورة واحدة
+        // قصيرة (50ms) عشان دفعة رسايل ورا بعض تطلع تحديث واحد للشاشة
+        // بدل تحديث لكل رسالة — الشاشة بترسم المخزن كله في كل push.
+        signalDebounce?.cancel();
+        pushSoon();
+        return;
+      }
       // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
       // بدل مطاردة كل seq لوحده.
       signalDebounce?.cancel();
@@ -800,6 +855,7 @@ class SupabaseChatRepository implements ChatRepository {
       },
       onCancel: () async {
         signalDebounce?.cancel();
+        pushTimer?.cancel();
         _channelRevive.remove(chatId);
         final current = channel;
         channel = null;

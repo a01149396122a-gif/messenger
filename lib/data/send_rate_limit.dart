@@ -1,0 +1,57 @@
+import 'dart:convert';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// حد سرعة الإرسال اللي السيرفر بيرجّعه (53400) ومعه كم ثانية نستنى.
+///
+/// الرسالة اللي اتقابلت بالخطأ ده **مش فاشلة**: لازم تفضل في الطابور
+/// وتتعاد لوحدها بعد المدة اللي السيرفر حددها. قبل كده كانت بتتعامل كخطأ
+/// عام (أو كرفض دائم) فالمستخدم كان بيشوف «مش قادر أبعت» على رسالة
+/// صحتهازيادة سرعة بس.
+class SendRateLimit {
+  const SendRateLimit({required this.retryAfter, required this.message});
+
+  /// المدة اللي السيرفر طلبها. لو مش مذكورة، بنستنى 10 ثواني (أقل حد
+  /// معروف للنافذة) عشان ما ندخلش حلقة محاولات فاشلة.
+  final Duration retryAfter;
+
+  /// نص عربي جاهز للعرض: «استنى 12 ثانية».
+  final String message;
+
+  /// كود الخطأ من الباك اند.
+  static const String code = '53400';
+
+  /// بيرجع التفاصيل لو الخطأ ده حد سرعة، وإلا null.
+  static SendRateLimit? from(Object error) {
+    final raw = _raw(error);
+    if (raw == null) return null;
+    if (!raw.contains(code)) return null;
+    final seconds = _secondsFrom(raw) ?? 10;
+    final safe = seconds < 1 ? 1 : seconds;
+    return SendRateLimit(
+      retryAfter: Duration(seconds: safe),
+      message: 'استنى $safe ثانية وجرّب تاني',
+    );
+  }
+
+  static String? _raw(Object error) {
+    if (error is PostgrestException) {
+      final details = error.details;
+      final parts = <String>[
+        error.code ?? '',
+        error.message,
+        if (details != null) jsonEncode(details),
+      ];
+      return parts.join(' ');
+    }
+    final text = error.toString();
+    return text.contains(code) ? text : null;
+  }
+
+  static int? _secondsFrom(String raw) {
+    // الشكل المتوقع: {"retry_after_seconds": 20} أو retry_after_seconds=20
+    final match = RegExp(r'retry_after_seconds"?\s*[:=]\s*(\d+)').firstMatch(raw);
+    if (match != null) return int.tryParse(match.group(1)!);
+    return null;
+  }
+}

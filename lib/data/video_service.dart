@@ -55,6 +55,14 @@ class VideoService {
   /// أقل من كده الصورة بتتفكك مهما كان المقاس.
   static const int minVideoBitrate = 200000;
 
+  /// بِت ريت الضغط الافتراضي (720p، 30 إطار). 2 ميجابت/ثانية ≈ 15 ميجا
+  /// في الدقيقة — واضح جدًا على شاشة موبايل، وتلت حجم فيديو الموبايل العادي.
+  static const int defaultVideoBitrate = 2000000;
+
+  /// أقل من كده الضغط مش مستاهل: إعادة ترميز ملف صغير بتاخد وقت وبطارية
+  /// من غير توفير محسوس.
+  static const int compressFloor = 3 * 1024 * 1024;
+
   /// الصوت بيتعاد ترميزه AAC بنفس المعدل في المرحلتين.
   static const int audioBitrate = 96000;
 
@@ -158,6 +166,43 @@ class VideoService {
       size: size,
       originalSize: originalSize,
       fits: size <= maxBytes,
+      duration: info.duration,
+    );
+  }
+
+  /// ضغط افتراضي لـ720p قبل الرفع (قرار صاحب المشروع).
+  ///
+  /// الفرق عن [compressToFit]: ده مش بيستهدف حجم معين، بيستخدم سقف جودة
+  /// ثابت (720p، 2 ميجابت/ثانية) فكل فيديو بيتبعت أخف — التوفير في النت
+  /// والمساحة والتنزيل عند الطرف التاني، مش في تجنّب الرفض.
+  ///
+  /// بيرجع null لو الضغط نفسه فشل (بلاجن مش متاح / ملف غريب) — ساعتها
+  /// اللي بينادي بيرفع الأصل، والإرسال ما بيفشلش أبدًا.
+  Future<CompressedVideo?> compressTo720p({
+    required File video,
+    required void Function(double progress) onProgress,
+  }) async {
+    final originalSize = await video.length();
+    VideoInfo info;
+    try {
+      info = await VideoCompressor.getMediaInfo(video.path);
+    } catch (_) {
+      return null;
+    }
+    final best = await _compress(
+      video.path,
+      videoBitrate: defaultVideoBitrate,
+      maxShortSide: firstShortSide,
+      onProgress: onProgress,
+    );
+    if (best == null) return null;
+    final size = await best.length();
+    onProgress(1);
+    return CompressedVideo(
+      file: best,
+      size: size,
+      originalSize: originalSize,
+      fits: size <= originalSize,
       duration: info.duration,
     );
   }

@@ -1,0 +1,39 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/send_rate_limit.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  test('53400 مع retry_after_seconds في التفاصيل', () {
+    final limit = SendRateLimit.from(PostgrestException(
+      message: 'rate limited',
+      code: '53400',
+      details: <String, dynamic>{'retry_after_seconds': 12},
+    ));
+    expect(limit, isNotNull);
+    expect(limit!.retryAfter, const Duration(seconds: 12));
+    expect(limit.message, 'استنى 12 ثانية وجرّب تاني');
+  });
+
+  test('53400 من غير رقم واضح = 10 ثواني', () {
+    final limit = SendRateLimit.from(PostgrestException(
+      message: 'slow down',
+      code: '53400',
+    ));
+    expect(limit!.retryAfter, const Duration(seconds: 10));
+  });
+
+  test('كود تاني مش حد سرعة', () {
+    expect(
+      SendRateLimit.from(PostgrestException(message: 'nope', code: '42501')),
+      isNull,
+    );
+    expect(SendRateLimit.from(StateError('boom')), isNull);
+  });
+
+  test('الخطأ النصي بيتقرا كمان', () {
+    final limit = SendRateLimit.from(
+      Exception('{"code":"53400","retry_after_seconds":7}'),
+    );
+    expect(limit!.retryAfter, const Duration(seconds: 7));
+  });
+}
