@@ -384,9 +384,9 @@ class _VideoBubbleState extends State<VideoBubble> {
                         trackHeight: 2,
                         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
                         overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-                        activeTrackColor: Tokens.accentCyan,
+                        activeTrackColor: context.colors.primary,
                         inactiveTrackColor: Colors.white24,
-                        thumbColor: Tokens.accentCyan,
+                        thumbColor: context.colors.primary,
                       ),
                       child: Slider(
                         min: 0,

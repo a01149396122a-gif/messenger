@@ -80,20 +80,20 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
     final title = (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : url;
     final image = preview.image?.trim();
     return Padding(
-      padding: EdgeInsets.only(top: context.tokens.spacing.sm),
+      padding: EdgeInsets.only(top: context.spacing.sm),
       child: Semantics(
         link: true,
         label: 'معاينة لينك: $title',
         child: InkWell(
-          borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+          borderRadius: BorderRadius.circular(context.radii.pill),
           onTap: () => _open(url),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 260),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: context.tokens.surface,
-              borderRadius: BorderRadius.circular(context.tokens.radii.pill),
-              border: Border.all(color: context.tokens.border),
+              color: context.colors.card,
+              borderRadius: BorderRadius.circular(context.radii.pill),
+              border: Border.all(color: context.colors.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,8 +102,8 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                 if (image != null && image.isNotEmpty) _thumb(image),
                 Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: context.tokens.spacing.sm,
-                    vertical: context.tokens.spacing.sm,
+                    horizontal: context.spacing.sm,
+                    vertical: context.spacing.sm,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,13 +116,13 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                           overflow: TextOverflow.ellipsis,
                           style: context.texts.labelSmall!.copyWith(color: context.colors.primary),
                         ),
-                      SizedBox(height: context.tokens.spacing.xs),
+                      SizedBox(height: context.spacing.xs),
                       Text(
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: context.texts.labelMedium!.copyWith(
-                          color: context.tokens.textPrimary,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -155,7 +155,7 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
         return SizedBox(
           height: 110,
           width: double.infinity,
-          child: ColoredBox(color: context.tokens.surfaceSubtle),
+          child: ColoredBox(color: context.colors.card),
         );
       },
     );

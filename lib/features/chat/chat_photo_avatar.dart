@@ -67,7 +67,7 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     }
     return CircleAvatar(
       radius: widget.radius,
-      backgroundColor: context.tokens.surfaceSubtle,
+      backgroundColor: context.colors.card,
       backgroundImage: FileImage(file),
     );
   }
