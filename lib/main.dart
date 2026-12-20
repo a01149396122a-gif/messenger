@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/network_status.dart';
 import 'data/theme_mode_service.dart';
 import 'data/time_format_service.dart';
 import 'data/crash_reporting.dart';
@@ -82,6 +84,8 @@ Future<void> main() async {
   // إعداد 12/24 ساعة قبل أول إطار: من غيره أول رسالة تظهر بنظام غلط
   // لحظة، وبعدها تتغيّر — أوحش من إنها تستنى.
   await TimeFormatService.instance.load();
+  // نوع الشبكة (موبايل/واي فاي) لتحذير استهلاك الباقة في معاينة المرفقات.
+  unawaited(NetworkStatus.instance.start());
   runApp(const MessengerApp());
 }
 

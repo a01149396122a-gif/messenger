@@ -6,6 +6,7 @@ import '../../../../core/attachments/attachment_limits.dart';
 import '../../../../core/attachments/attachment_size_formatter.dart';
 import '../../../../core/attachments/attachment_strings.dart';
 import '../../../../core/theme/attachment_colors.dart';
+import '../../../../data/network_status.dart';
 
 /// شارة الحجم اللي بتظهر لما الملف يعدّي 10 ميجا.
 ///
@@ -91,8 +92,8 @@ class MobileDataBanner extends StatelessWidget {
 /// شاشة معاينة المرفق قبل الإرسال: الصور والفيديو على خلفية داكنة دايمًا،
 /// والمستندات كارت، وشريط سفلي فيه التعليق وزر الإرسال.
 ///
-/// [onMobileData] جاي من طبقة الشبكة (التطبيق لسه مفيهوش بلجن connectivity)،
-/// فلحد ما يتضاف البانر بيظهر بس لما الرقم ده true.
+/// [onMobileData] لو اتمرر بياخد الأولوية (اختبارات)، وإلا بيتقرا من
+/// [NetworkStatus] — نوع الشبكة الحقيقي من البلجن.
 class AttachmentPreviewScreen extends StatefulWidget {
   const AttachmentPreviewScreen({
     super.key,
@@ -100,14 +101,16 @@ class AttachmentPreviewScreen extends StatefulWidget {
     required this.bytes,
     required this.mime,
     this.imageBytes,
-    this.onMobileData = false,
+    this.onMobileData,
   });
 
   final String name;
   final int bytes;
   final String mime;
   final Uint8List? imageBytes;
-  final bool onMobileData;
+
+  /// true/false صريح للاختبارات؛ null = اقرا من الشبكة الحقيقية.
+  final bool? onMobileData;
 
   bool get isImage => mime.startsWith('image/');
   bool get isVideo => mime.startsWith('video/');
@@ -157,7 +160,8 @@ class _AttachmentPreviewScreenState extends State<AttachmentPreviewScreen> {
           Expanded(
             child: media ? _mediaView() : _documentCard(c),
           ),
-          if (_showBadge && widget.onMobileData)
+          if (_showBadge &&
+              (widget.onMobileData ?? NetworkStatus.instance.isMobile))
             MobileDataBanner(bytes: widget.bytes),
           _bottomBar(c, media),
         ],

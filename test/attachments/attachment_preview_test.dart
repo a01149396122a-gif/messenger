@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/core/attachments/attachment_limits.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:messenger/core/theme/attachment_colors.dart';
+import 'package:messenger/data/network_status.dart';
 import 'package:messenger/features/chat/attachments/screens/attachment_preview_screen.dart';
 
 Widget _app(Widget child) => MaterialApp(
@@ -13,6 +15,36 @@ Widget _app(Widget child) => MaterialApp(
     );
 
 void main() {
+  group('نوع الشبكة', () {
+    test('موبايل بس هو اللي بيتحسب داتا', () {
+      expect(
+        NetworkStatus.isMobileResult(<ConnectivityResult>[
+          ConnectivityResult.mobile,
+        ]),
+        isTrue,
+      );
+      expect(
+        NetworkStatus.isMobileResult(<ConnectivityResult>[
+          ConnectivityResult.wifi,
+        ]),
+        isFalse,
+      );
+      expect(
+        NetworkStatus.isMobileResult(<ConnectivityResult>[
+          ConnectivityResult.mobile,
+          ConnectivityResult.wifi,
+        ]),
+        isFalse,
+      );
+      expect(
+        NetworkStatus.isMobileResult(<ConnectivityResult>[
+          ConnectivityResult.none,
+        ]),
+        isFalse,
+      );
+    });
+  });
+
   testWidgets('شارة الحجم بتظهر من 10 ميجا بس', (tester) async {
     await tester.pumpWidget(
       _app(
@@ -61,6 +93,7 @@ void main() {
           name: 'فيديو.mp4',
           bytes: 30 * 1024 * 1024,
           mime: 'video/mp4',
+          onMobileData: false,
         ),
       ),
     );
