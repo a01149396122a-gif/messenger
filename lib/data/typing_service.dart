@@ -1,0 +1,87 @@
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// إشارة "بيكتب" من عضو تاني في نفس المحادثة.
+class TypingEvent {
+  const TypingEvent({required this.userId, required this.name, required this.at});
+
+  final String userId;
+  final String name;
+  final DateTime at;
+}
+
+/// مؤشر الكتابة: بث مؤقت على قناة الشات، مفيش جدول ومفيش صفوف.
+///
+/// البث بيتبعت على نفس الـ topic اللي الرسايل بتيجي عليه ('chat:<id>')
+/// بحدث اسمه typing. الصلاحية في الداتابيز بتسمح بالحدث ده بس للأعضاء.
+class TypingService {
+  TypingService({SupabaseClient? client}) : _db = client ?? Supabase.instance.client;
+
+  final SupabaseClient _db;
+  RealtimeChannel? _channel;
+  StreamController<TypingEvent>? _controller;
+  String? _chatId;
+
+  /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
+  Stream<TypingEvent> watch(String chatId) {
+    unawaited(dispose());
+    _chatId = chatId;
+    final controller = StreamController<TypingEvent>.broadcast();
+    _controller = controller;
+
+    final me = _db.auth.currentUser?.id;
+    final channel = _db.channel(
+      'chat:$chatId',
+      opts: const RealtimeChannelConfig(private: true),
+    );
+    channel.onBroadcast(event: 'typing', callback: (payload) {
+      final inner = payload['payload'];
+      final map = inner is Map ? Map<String, dynamic>.from(inner) : payload;
+      final uid = map['user_id'] as String?;
+      if (uid == null || uid == me) return;
+      if (controller.isClosed) return;
+      controller.add(TypingEvent(
+        userId: uid,
+        name: (map['name'] as String?) ?? '',
+        at: DateTime.now(),
+      ));
+    }).subscribe();
+
+    _channel = channel;
+    return controller.stream;
+  }
+
+  /// بنبعت "بيكتب". أي فشل بيتجاهل بهدوء — المؤشر مش مستاهل رسالة خطأ.
+  Future<void> send() async {
+    final channel = _channel;
+    final chatId = _chatId;
+    if (channel == null || chatId == null) return;
+    final me = _db.auth.currentUser;
+    if (me == null) return;
+    try {
+      await channel.sendBroadcastMessage(
+        event: 'typing',
+        payload: {'user_id': me.id},
+      );
+    } catch (_) {
+      // مفيش صلاحية (الترحيل لسه ما اتطبقش) أو نت وقع — بنكمل عادي
+    }
+  }
+
+  Future<void> dispose() async {
+    final controller = _controller;
+    _controller = null;
+    if (controller != null && !controller.isClosed) {
+      await controller.close();
+    }
+    final channel = _channel;
+    _channel = null;
+    _chatId = null;
+    if (channel != null) {
+      try {
+        await _db.removeChannel(channel);
+      } catch (_) {}
+    }
+  }
+}

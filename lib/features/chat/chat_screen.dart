@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/media_service.dart';
+import '../../data/typing_service.dart';
 import '../../data/notification_service.dart';
 import '../../data/local_message_store.dart';
 import '../../data/models/app_user.dart';
@@ -68,6 +69,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int _readCeiling = 0;
   Timer? _tickTimer;
 
+  /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
+  final TypingService _typing = TypingService();
+  final Map<String, DateTime> _typers = <String, DateTime>{};
+  StreamSubscription<TypingEvent>? _typingSub;
+  Timer? _typingSweep;
+  DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 5 ثواني،
+  /// عشان ما نغرقش القناة بإشارة مع كل حرف.
+  static const Duration _typingThrottle = Duration(seconds: 3);
+  static const Duration _typingLifetime = Duration(seconds: 5);
+
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
   bool _atBottom = true;
 
@@ -87,6 +100,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _tickTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       unawaited(_refreshReadCeiling());
     });
+    _typingSub = _typing.watch(widget.chat.id).listen((event) {
+      if (!mounted) return;
+      setState(() => _typers[event.userId] = event.at);
+    });
+    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_typers.isEmpty || !mounted) return;
+      final cutoff = DateTime.now().subtract(_typingLifetime);
+      final stale = _typers.entries
+          .where((e) => e.value.isBefore(cutoff))
+          .map((e) => e.key)
+          .toList();
+      if (stale.isEmpty) return;
+      setState(() {
+        for (final uid in stale) {
+          _typers.remove(uid);
+        }
+      });
+    });
   }
 
   @override
@@ -96,6 +127,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _catchUpTimer?.cancel();
     _readTimer?.cancel();
     _tickTimer?.cancel();
+    _typingSweep?.cancel();
+    unawaited(_typingSub?.cancel());
+    unawaited(_typing.dispose());
     _sub?.cancel();
     _scroll.dispose();
     _input.dispose();
@@ -244,6 +278,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   int _lastReadSent = 0;
+
+  /// بنبعت إشارة "بيكتب" مش أكتر من مرة كل 3 ثواني.
+  void _signalTyping() {
+    if (!widget.chat.canWrite) return;
+    final now = DateTime.now();
+    if (now.difference(_lastTypingSent) < _typingThrottle) return;
+    _lastTypingSent = now;
+    unawaited(_typing.send());
+  }
+
+  /// اللي بيكتب دلوقتي — أسماء جاهزة للعرض.
+  List<String> get _typingNames {
+    final cutoff = DateTime.now().subtract(_typingLifetime);
+    return _typers.entries
+        .where((e) => e.value.isAfter(cutoff))
+        .map((e) {
+          final name = widget.chat.nameOf(e.key);
+          return name.isEmpty ? 'حد' : name;
+        })
+        .toList();
+  }
 
   Future<void> _refreshReadCeiling() async {
     try {
@@ -958,6 +1013,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _typingBar() {
+    final names = _typingNames;
+    if (names.isEmpty) return const SizedBox.shrink();
+    final text = names.length == 1
+        ? '${names.first} بيكتب...'
+        : '${names.length} بيكتبوا...';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(
+        right: Tokens.s20,
+        left: Tokens.s20,
+        bottom: Tokens.s4,
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Tokens.caption.copyWith(color: Tokens.accentCyan),
+      ),
+    );
+  }
+
   Widget _composer() {
     if (!widget.chat.canWrite) {
       return Container(
@@ -1004,6 +1081,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
                 child: TextField(
                   controller: _input,
+                  onChanged: (_) => _signalTyping(),
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.newline,
@@ -1138,6 +1216,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
           ),
           if (_replyingTo != null) _replyBar(),
+          _typingBar(),
           _composer(),
         ],
       ),
