@@ -102,10 +102,25 @@ measure() {
   start=$(date +%s%3N)
   local end=$(( $(date +%s) + secs ))
   rm -f "$OUT/notif-$case.json"
+  dump_notif "notif-$case-base.txt"
+  local base
+  base=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-$case-base.txt" 2>/dev/null || true)
+  base=${base:-0}
+  echo "BASE $case = $base" >> "$OUT/results.txt"
   while [ "$(date +%s)" -lt "$end" ]; do
     dump_notif "notif-$case-last.txt"
     if python3 ci/parse_notif.py "$OUT/notif-$case-last.txt" "$marker" > "$OUT/notif-$case.json" 2>/dev/null; then
       found=1
+      snap "case-$case-arrival.png"
+      break
+    fi
+    # المعاينة مقفولة = الجسم «رسالة جديدة» من غير الماركر. الإشعار نفسه
+    # موجود، فبنحسب عدد إشعارات التطبيق في الدرج: زيادة = إشعار وصل.
+    now=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-$case-last.txt" 2>/dev/null || true)
+    now=${now:-0}
+    if [ "$now" -gt "$base" ]; then
+      found=1
+      echo "FOUND_BY_COUNT $case base=$base now=$now" >> "$OUT/results.txt"
       snap "case-$case-arrival.png"
       break
     fi

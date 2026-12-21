@@ -162,12 +162,22 @@ adb shell cmd statusbar expand-notifications || true
 sleep 3
 snap b-shade.png
 dump_ui ui-b-shade.xml
-tap_text_if "$OUT/ui-b-shade.xml" "M-killed2-$RUN_ID" "calltest2"
+# المعاينة مقفولة (وده الصح للخصوصية)، فجسم الإشعار «رسالة جديدة» ومش
+# فيه الماركر. بندوس على كارت الإشعار نفسه من العنوان/الجسم الظاهر.
+tap_text_if "$OUT/ui-b-shade.xml" "رسالة جديدة" "Statustest" "M-killed2-$RUN_ID" "calltest2"
 sleep 12
 snap b-opened.png
 dump_ui ui-b-opened.xml
 adb shell dumpsys activity activities | grep -i mResumedActivity > "$OUT/b-resumed.txt" 2>&1 || true
-if grep -q "calltest2" "$OUT/ui-b-opened.xml" 2>/dev/null; then say "TAP_OPENED_CHAT"; else say "TAP_DID_NOT_OPEN_CHAT"; fi
+# المحادثة مفتوحة = حقل الكتابة موجود؛ القايمة = حقل البحث. ده الفرق
+# بين «فتح المحادثة الصح» و«فتح القايمة».
+if grep -q "اكتب رسالة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
+  say "TAP_OPENED_CHAT"
+elif grep -q "دوّر على محادثة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
+  say "TAP_OPENED_LIST_NOT_CHAT"
+else
+  say "TAP_OPENED_UNKNOWN"
+fi
 adb shell dumpsys notification --noredact > "$OUT/dumpsys-final.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat-dump.txt" 2>&1 || true
 signal "done-$RUN_ID"

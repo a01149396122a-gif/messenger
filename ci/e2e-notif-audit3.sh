@@ -176,7 +176,15 @@ if tap_text_if "$OUT/ui-b-shade.xml" "M-killed3-$RUN_ID" "calltest2"; then
   snap 4-opened.png
   dump_ui ui-b-opened.xml
   adb shell dumpsys activity activities | grep -i mResumedActivity > "$OUT/b-resumed.txt" 2>&1 || true
-  if grep -q "calltest2" "$OUT/ui-b-opened.xml" 2>/dev/null; then say "TAP_OPENED_CHAT"; else say "TAP_DID_NOT_OPEN_CHAT"; fi
+  # المحادثة مفتوحة = حقل الكتابة موجود؛ القايمة = حقل البحث. ده الفرق
+# بين «فتح المحادثة الصح» و«فتح القايمة».
+if grep -q "اكتب رسالة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
+  say "TAP_OPENED_CHAT"
+elif grep -q "دوّر على محادثة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
+  say "TAP_OPENED_LIST_NOT_CHAT"
+else
+  say "TAP_OPENED_UNKNOWN"
+fi
 else
   say "TAP_NOT_FOUND"
 fi
