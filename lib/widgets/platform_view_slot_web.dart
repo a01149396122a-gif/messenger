@@ -33,6 +33,15 @@ void _pin() {
     for (var i = 0; i < length; i++) {
       final video = list.callMethod<JSObject?>('item'.toJS, i.toJS);
       if (video == null) continue;
+      // ١) العنصر نفسه يخرج من تخطيط الصفحة: في الـlight DOM جوه
+      // flt-glass-pane، وعرضه (٨٧٢ في معاينة الحالة) بيوسّع body لـ٢٥٦٠ في
+      // شاشة ١٢٨٠ — وده اللي بيزح طبقة اللمس عن الرسم.
+      final videoStyle = video.getProperty<JSObject?>('style'.toJS);
+      videoStyle?.setProperty('position'.toJS, 'absolute'.toJS);
+      videoStyle?.setProperty('left'.toJS, '0px'.toJS);
+      videoStyle?.setProperty('top'.toJS, '0px'.toJS);
+
+      // ٢) والـslot اللي المحرك بيحرّكه يتثبّت على أصل حاويته.
       final wrapper = _slotOf(video);
       if (wrapper == null) continue;
       final style = wrapper.getProperty<JSObject?>('style'.toJS);
