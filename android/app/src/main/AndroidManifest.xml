@@ -106,6 +106,18 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="messenger"/>
             </intent-filter>
+            <!-- App Link: رابط الويب https://a01149396122a-gif.github.io/messenger-web/#/chat/<id>
+                 بيفتح التطبيق لو متثبّت. التحقق محتاج assetlinks.json على أصل
+                 الدومين: https://a01149396122a-gif.github.io/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="a01149396122a-gif.github.io"
+                    android:pathPrefix="/messenger-web" />
+            </intent-filter>
         </activity>
         <!-- خدمة الخلفية: اسم الكلاس ثابت في الإضافة، مينفعش يتغير -->
         <service

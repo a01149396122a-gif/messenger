@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'media_service.dart';
+import 'web_link_parse.dart';
 
 /// حاجة جاية من بره التطبيق: مشاركة من تطبيق تاني، أو لينك بيفتح محادثة.
 class IncomingIntent {
@@ -75,12 +76,18 @@ class IncomingIntent {
     );
   }
 
-  /// id المحادثة من لينك `messenger://chat/<id>` (أو `messenger:///chat/<id>`).
+  /// id المحادثة من لينك `messenger://chat/<id>` (أو `messenger:///chat/<id>`)،
+  /// أو من رابط الويب `https://<الدومين>/#/chat/<id>` (App Link).
   String? get chatId {
     final raw = url;
     if (raw == null) return null;
     final uri = Uri.tryParse(raw);
-    if (uri == null || uri.scheme != 'messenger') return null;
+    if (uri == null) return null;
+    // رابط ويب: نفس تحليل روابط الويب عشان الشكل يبقى واحد في التطبيقين.
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      return chatIdFromWebUrl(raw);
+    }
+    if (uri.scheme != 'messenger') return null;
     final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
     if (uri.host == 'chat') return segments.isEmpty ? null : segments.first;
     if (segments.length >= 2 && segments.first == 'chat') return segments[1];
