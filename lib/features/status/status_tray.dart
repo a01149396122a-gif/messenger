@@ -120,29 +120,44 @@ class StatusTrayState extends State<StatusTray> {
     return (mine: built.mine, unread: unread, seen: seen, muted: muted);
   }
 
+  /// بيمنع فتح أكتر من شاشة نشر فوق بعضها لو المستخدم دوس مرتين.
+  bool _openingComposer = false;
+  bool _openingViewer = false;
+
   Future<void> _openComposer() async {
-    final published = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => StatusComposerScreen(repository: widget.repository),
-      ),
-    );
-    if (published == true) await _load(silent: true);
+    if (_openingComposer) return;
+    _openingComposer = true;
+    try {
+      final published = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => StatusComposerScreen(repository: widget.repository),
+        ),
+      );
+      if (published == true) await _load(silent: true);
+    } finally {
+      _openingComposer = false;
+    }
   }
 
   Future<void> _openViewer(List<StatusGroup> groups, int index) async {
-    if (groups.isEmpty) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => StatusViewerScreen(
-          groups: groups,
-          initialGroup: index,
-          repository: widget.repository,
-          meId: widget.me.id,
-          now: widget.now,
+    if (groups.isEmpty || _openingViewer) return;
+    _openingViewer = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => StatusViewerScreen(
+            groups: groups,
+            initialGroup: index,
+            repository: widget.repository,
+            meId: widget.me.id,
+            now: widget.now,
+          ),
         ),
-      ),
-    );
-    await _load(silent: true);
+      );
+      await _load(silent: true);
+    } finally {
+      _openingViewer = false;
+    }
   }
 
   Future<void> _toggleMute(StatusGroup group) async {
@@ -342,10 +357,10 @@ class _MineTile extends StatelessWidget {
 
     return SizedBox(
       width: 68,
-      // من غير حالة نشطة: أي لمسة على العنصر تفتح شاشة النشر.
+      // فيه حالة: أي لمسة على العنصر تفتح العارض. مفيش حالة: تفتح النشر.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: active ? null : onAdd,
+        onTap: active ? onOpen : onAdd,
         child: Column(
           children: <Widget>[
             SizedBox(
@@ -365,34 +380,36 @@ class _MineTile extends StatelessWidget {
                           : StatusRingStyle.muted,
                     ),
                   ),
-                  PositionedDirectional(
-                    bottom: 0,
-                    end: 0,
-                    child: GestureDetector(
-                      onTap: onAdd,
-                      behavior: HitTestBehavior.opaque,
-                      child: SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: Center(
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: t.brandPrimary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: t.surfaceBg, width: 2),
-                            ),
-                            child: Icon(
-                              Icons.add_rounded,
-                              size: 14,
-                              color: t.onBrandPrimary,
+                  if (active)
+                    PositionedDirectional(
+                      bottom: 0,
+                      end: 0,
+                      child: GestureDetector(
+                        onTap: onAdd,
+                        behavior: HitTestBehavior.opaque,
+                        child: SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Center(
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: t.brandPrimary,
+                                shape: BoxShape.circle,
+                                border:
+                                    Border.all(color: t.surfaceBg, width: 2),
+                              ),
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 14,
+                                color: t.onBrandPrimary,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
