@@ -1,48 +1,61 @@
 import 'package:flutter/services.dart';
 
+import 'auto_download_settings.dart';
 import 'models/privacy_settings.dart';
 
-/// Automatic downloads only. Explicit downloads and saved files bypass this.
+/// بوّابة التنزيل التلقائي: كل طلب ميديا بيحصل من غير ما المستخدم يدوس
+/// بيسأل هنا الأول.
+///
+/// القرار بيتاخد من [AutoDownloadSettings] (نوع الميديا → الشبكات المسموحة)،
+/// ونوع الشبكة الحالي بيتقري من أندرويد. التنزيل اليدوي (المستخدم دوس
+/// «نزّل» أو فتح فيديو أو شغّل فويس) **مش** بيمر من هنا — ده إذن صريح.
 class MediaDownloadPreferences {
   MediaDownloadPreferences({Future<String?> Function()? network})
       : _network = network ?? _androidNetwork;
 
   static final instance = MediaDownloadPreferences();
+
   final Future<String?> Function() _network;
-  Set<MediaNetwork>? _allowed;
   Future<String?>? _probe;
   DateTime? _checkedAt;
-  String? _user;
 
-  void useUser(String? uid) {
-    if (_user == uid) return;
-    _user = uid;
-    _allowed = null;
-  }
-
-  void apply(String uid, PrivacySettings settings) {
-    if (_user == uid) _allowed = Set.of(settings.mediaAutoDownload);
-  }
-
-  Future<bool> permitsPrefetch() async {
-    final allowed = _allowed;
-    // Preserve the prior behavior until a server preference is available.
-    if (allowed == null) return true;
+  /// هل نسمح بتنزيل [kind] لوحده على الشبكة اللي احنا عليها دلوقتي؟
+  Future<bool> permits(MediaKind kind) async {
+    final allowed = AutoDownloadSettings.instance.networksFor(kind);
+    // المستخدم قافل النوع ده: مفيش طلب شبكة خالص.
     if (allowed.isEmpty) return false;
+    // كل الشبكات: مفيش داعي نسأل عن نوع الشبكة أصلًا.
     if (allowed.length == MediaNetwork.values.length) return true;
-    final now = DateTime.now();
-    if (_probe == null ||
-        now.difference(_checkedAt!) > const Duration(seconds: 1)) { // design-lint: ok // design-lint: ok
-      _checkedAt = now;
-      _probe = _network();
-    }
-    final raw = await _probe;
-    final latest = _allowed;
-    // نوع الشبكة مش معروف (ويب، أو بلجن مش متاح): منمنعش التنزيل التلقائي.
-    // قبل كده كان بيرجع false، فكانت كل صور الشات بتظهر كزرار «نزّل» من
-    // غير أي محاولة تحميل — على الويب خصوصًا، حيث مفيش نوع شبكة أصلًا.
+    final raw = await _networkType();
+    // نوع الشبكة مش معروف (ويب، أو بلجن مش متاح): الاختيار نفسه هو الإذن،
+    // ومفيش حاجة نقيس عليها — مش بنمنع بعد ما المستخدم فعّل النوع.
     if (raw == null) return true;
-    return latest?.contains(mediaNetworkFromDb(raw)) ?? true;
+    final network = mediaNetworkFromDb(raw);
+    if (network == null) return true;
+    return allowed.contains(network);
+  }
+
+  /// فحص فوري من غير سؤال النظام: هل النوع ده مفعّل على أي شبكة؟
+  ///
+  /// بيستخدمه اللي بيتعرض في كل مكان (صور البروفايل): مفيش استنى لنداء
+  /// أصلي، والصور الصغيرة دي مش هي اللي بتاكل الباقة.
+  bool allowsKind(MediaKind kind) =>
+      AutoDownloadSettings.instance.networksFor(kind).isNotEmpty;
+
+  /// نوع الشبكة الحالي، مع كاش ثانية واحدة: فتح شات فيه ٥٠ صورة كان
+  /// بيسأل أندرويد ٥٠ مرة في نفس اللحظة.
+  Future<String?> _networkType() async {
+    final now = DateTime.now();
+    final probe = _probe;
+    if (probe != null &&
+        _checkedAt != null &&
+        now.difference(_checkedAt!) < const Duration(seconds: 1)) { // design-lint: ok
+      return probe;
+    }
+    _checkedAt = now;
+    final future = _network();
+    _probe = future;
+    return future;
   }
 
   static Future<String?> _androidNetwork() async {

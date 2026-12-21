@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'data/media_download_preferences.dart';
+import 'data/auto_download_settings.dart';
 import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
@@ -199,7 +199,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return;
     }
     _profileFuture = user == null ? null : _profileWithCache(user.id);
-    MediaDownloadPreferences.instance.useUser(user?.id);
+    unawaited(AutoDownloadSettings.instance.load());
     if (user == null) {
       _fastProfile = null;
     } else {

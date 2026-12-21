@@ -3,7 +3,9 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/auto_download_settings.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/data/models/privacy_settings.dart';
 import 'package:messenger/data/video_backfill.dart';
 import 'package:messenger/features/chat/cached_media_image.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
@@ -12,6 +14,14 @@ import 'package:messenger/theme/app_theme.dart';
 /// الرسالة ممكن توصل للواجهة ناقصة (كاش قديم أو بث ناقص) والصف في الداتابيز
 /// سليم. الفقاعة لازم تجيب المسار من الصف بدل ما تقول «جرّب تاني».
 void main() {
+  // مصغرة الفيديو بتتعمل من الفيديو نفسه، يعني تنزيل: الاختبار ده بيشتغل
+  // بإعداد «الفيديو» مفعّل (زي المستخدم اللي فعّله بنفسه).
+  setUp(() async {
+    AutoDownloadSettings.instance.resetForTest();
+    await AutoDownloadSettings.instance.setNetworks(
+        MediaKind.video, const <MediaNetwork>{...MediaNetwork.values});
+  });
+
   ChatMessage videoMessage({
     required String id,
     Map<String, dynamic>? metadata,

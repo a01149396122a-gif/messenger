@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
+import 'auto_download_settings.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
-import 'media_download_preferences.dart';
 import 'models/app_user.dart';
 import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
@@ -540,7 +540,10 @@ class SupabaseChatRepository implements ChatRepository {
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
     final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
     final settings = PrivacySettings.fromMap(row);
-    MediaDownloadPreferences.instance.apply(me, settings);
+    // العمود القديم كان بيحفظ شبكات تنزيل صور الشات بس. بنستخدمه مرة
+    // واحدة كبذرة لإعداد التنزيل التلقائي المحلي لو المستخدم غيّره بنفسه.
+    unawaited(AutoDownloadSettings.instance
+        .seedFromLegacy(settings.mediaAutoDownload));
     return settings;
 
   }
@@ -552,7 +555,8 @@ class SupabaseChatRepository implements ChatRepository {
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
-    MediaDownloadPreferences.instance.apply(me, PrivacySettings.fromMap(row));
+    unawaited(AutoDownloadSettings.instance
+        .seedFromLegacy(PrivacySettings.fromMap(row).mediaAutoDownload));
   }
 
   @override

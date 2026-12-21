@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
 import '../../data/video_backfill.dart';
@@ -148,6 +150,13 @@ class _VideoBubbleState extends State<VideoBubble> {
     _backfillTried = true;
     final path = _msg.attachmentPath;
     if (path == null || path.isEmpty) return;
+    // المصغرة بتتعمل من الفيديو نفسه، يعني تنزيل كامل من غير ما المستخدم
+    // يدوس. لو «الفيديو» مقفول في التنزيل التلقائي، بنسيب الفقاعة بمربع
+    // وشارة تشغيل، والفيديو بيتنزّل لما يدوس تشغيل (ده إذن صريح).
+    if (!await MediaDownloadPreferences.instance.permits(MediaKind.video)) {
+      return;
+    }
+    if (!mounted) return;
     // مؤشر من أول لحظة: التنزيل والفحص بياخدوا ثواني، ومن غير مؤشر الفقاعة
     // بتبان كأن التطبيق واقف.
     setState(() => _backfillLoading = true);
