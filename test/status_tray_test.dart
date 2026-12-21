@@ -98,16 +98,58 @@ void main() {
     expect(find.text('ب'), findsNothing);
   });
 
-  testWidgets('مصغّر حالتي مافيهوش نص جوه الدايرة — أيقونة شخص بس',
+  testWidgets('مصغّر حالة نصية: أول كلمتين بخط صغير جوه الدايرة',
       (tester) async {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
-    // «حالتي» بتظهر مرة واحدة بس: اللابل تحت الدايرة، مش نص جوه الدايرة.
-    expect(find.text('حالتي'), findsOneWidget);
-    // ونص الحالة نفسه مابيتعرضش جوه الدايرة.
-    expect(find.textContaining('بناء'), findsNothing);
-    expect(find.byIcon(Icons.person), findsWidgets);
+    // «حالتي» بتظهر مرتين: اللابل تحت الدايرة + معاينة الحالة النصية جواها.
+    final texts = tester
+        .widgetList<Text>(find.text('حالتي'))
+        .map((t) => t.style?.fontSize ?? 0)
+        .toList();
+    expect(texts.length, greaterThanOrEqualTo(2));
+    expect(texts.where((size) => size <= 12).isNotEmpty, isTrue);
+    // مفيش نص كبير جوه الدايرة.
+    expect(texts.every((size) => size <= 20), isTrue);
+  });
+
+  testWidgets('المعاينة النصية بتفضل صغيرة مع تكبير الخط 2.0', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repository = FakeStatusRepository(feed: feed());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(2)),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
+        home: Scaffold(
+          body: StatusTray(repository: repository, me: me, now: () => now),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(tester.takeException(), isNull);
+    final preview = tester
+        .widgetList<Text>(find.text('حالتي'))
+        .where((t) => (t.style?.fontSize ?? 0) <= 12);
+    expect(preview, isNotEmpty);
+    // نفس المقاس المقاس قبل التكبير: مفيش سكال جوه الدايرة.
+    expect(tester.getSize(find.text('حالتي').first).height, lessThan(40));
+  });
+
+  testWidgets('من غير حالة: رمادي وأيقونة شخص جوه الدايرة', (tester) async {
+    final repository = FakeStatusRepository();
+    await pumpTray(tester, repository);
+
+    expect(find.byIcon(Icons.person), findsOneWidget);
   });
 
   testWidgets('شارة + على حافة الدايرة مش فوق محتواها', (tester) async {

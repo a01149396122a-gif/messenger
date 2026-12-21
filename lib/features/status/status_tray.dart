@@ -464,7 +464,7 @@ class _MineRing extends StatelessWidget {
                   ? StatusImage(
                       path: item.mediaPath!,
                       fit: BoxFit.cover,
-                      errorWidget: _ThumbText(item: item),
+                      errorWidget: const _ThumbFallback(),
                     )
                   : _ThumbText(item: item),
             ),
@@ -475,10 +475,11 @@ class _MineRing extends StatelessWidget {
   }
 }
 
-/// بديل المصغّر لما مفيش صورة: دايرة رمادية وأيقونة شخص رمادية.
+/// معاينة حالة **نصية** جوه الدايرة: أول كلمتين بخط صغير على لون الحالة.
 ///
-/// ممنوع نص الحالة أو حروف الاسم أو لون مشتق من الاسم جوه الدايرة (قاعدة
-/// صاحب المشروع) — ده كان بيعرض نص الحالة كامل جوه دايرة «حالتي».
+/// زي واتساب: النص هو معاينة الحالة نفسها مش بديل أفاتار. المهم إنه يفضل
+/// صغير: بنلغي تكبير الخط جوه الدايرة عشان مع تكبير 2.0 ما يطلعش نص ضخم
+/// بيخرج من الدايرة.
 class _ThumbText extends StatelessWidget {
   const _ThumbText({required this.item});
 
@@ -486,15 +487,45 @@ class _ThumbText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final words =
+        item.displayText.trim().split(RegExp(r'\s+')).take(2).join(' ');
+    return ColoredBox(
+      color: Color(item.backgroundColor ?? statusBackgroundColors.first),
+      child: Center(
+        child: MediaQuery.withNoTextScaling(
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Text(
+              words,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textDirection: statusTextDirection(words),
+              style: const TextStyle(
+                fontSize: statusFont9,
+                height: 1.15,
+                color: statusMatWhite,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// بديل لما مفيش صورة أصلاً: دايرة رمادية وأيقونة شخص رمادية.
+class _ThumbFallback extends StatelessWidget {
+  const _ThumbFallback();
+
+  @override
+  Widget build(BuildContext context) {
     final t = statusTokensOf(context);
     return ColoredBox(
       color: t.surfaceSubtle,
       child: Center(
-        child: Icon(
-          Icons.person,
-          size: 28,
-          color: t.textSecondary,
-        ),
+        child: Icon(Icons.person, size: 28, color: t.textSecondary),
       ),
     );
   }
