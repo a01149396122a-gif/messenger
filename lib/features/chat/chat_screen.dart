@@ -221,6 +221,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;
+
+  /// التسجيل مش مدعوم على المنصة دي (متصفح من غير MediaRecorder مثلًا).
+  /// الزرار بيفضل ظاهر بس بيشرح السبب بدل ما يبان ميّت.
+  bool _voiceUnsupported = false;
   int _recSeconds = 0;
   Timer? _recTimer;
   bool _sendingVoice = false;
@@ -2485,33 +2489,47 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Icons.image_not_supported_outlined,
       );
     }
+    // مقاس الصندوق من الميتاداتا: الفقاعة بتحجز ارتفاعها الحقيقي من أول
+    // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل (كانت 35px فاضية
+    // وبعدين قفزة ~1100px على شات طويل).
+    final box = _imageBoxSize(message);
     final path = message.attachmentPath;
     if (path == null) {
-      return const SizedBox(
-        height: 80,
-        width: 220,
-        child: Center(child: Icon(Icons.broken_image_outlined)),
+      return SizedBox.fromSize(
+        size: box,
+        child: const Center(child: Icon(Icons.broken_image_outlined)),
       );
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: CachedMediaImage(
         path: path,
-        width: 220,
+        width: box.width,
+        height: box.height,
         fit: BoxFit.cover,
         onTap: () => unawaited(_showImage(path)),
-        placeholder: const SizedBox(
-          height: 150,
-          width: 220,
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        placeholder: SizedBox.fromSize(
+          size: box,
+          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
         ),
-        errorWidget: const SizedBox(
-          height: 80,
-          width: 220,
-          child: Center(child: Icon(Icons.broken_image_outlined)),
+        errorWidget: SizedBox.fromSize(
+          size: box,
+          child: const Center(child: Icon(Icons.broken_image_outlined)),
         ),
       ),
     );
+  }
+
+  /// مقاس فقاعة الصورة: العرض ثابت 220، والارتفاع من نسبة الصورة اللي
+  /// جاية في الميتاداتا. لو الميتاداتا ناقصة (رسالة قديمة) بنفترض 4:3.
+  /// السقف 320 عشان صورة طويلة ما تاخدش الشاشة كلها.
+  Size _imageBoxSize(ChatMessage message) {
+    const width = 220.0;
+    final w = (message.metadata?['width'] as num?)?.toDouble();
+    final h = (message.metadata?['height'] as num?)?.toDouble();
+    final ratio = (w != null && h != null && w > 0 && h > 0) ? h / w : 0.75;
+    final height = (width * ratio).clamp(60.0, 320.0);
+    return Size(width, height);
   }
 
   /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.
@@ -3819,6 +3837,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   padding: const EdgeInsets.only(top: 2),
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
+                    // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
+                    // ففقاعة صورة 220 كانت بتتفرّد 320 وفاضل 100px فاضي.
+                    widthFactor: 1,
                     child: _meta(message, mine: mine),
                   ),
                 ),
@@ -3892,12 +3913,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       return;
     }
-    final started = await VoiceService.instance.start();
+    final result = await VoiceService.instance.startDetailed();
     if (!mounted) return;
-    if (!started) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('محتاج إذن الميكروفون عشان تسجل')),
-      );
+    if (result != VoiceStartResult.ok) {
+      // أي ضغطة لازم يكون ليها رد فعل: قبل كده فشل getUserMedia (مفيش
+      // ميك / الإذن مرفوض / الميك مشغول) كان بيعدي من غير أي رسالة.
+      if (result == VoiceStartResult.unsupported) {
+        setState(() => _voiceUnsupported = true);
+      }
+      _voiceProblem(result);
       return;
     }
     setState(() {
@@ -3926,6 +3950,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recording = false;
       _recSeconds = 0;
     });
+  }
+
+  /// رسالة واضحة حسب سبب فشل بدء التسجيل.
+  void _voiceProblem(VoiceStartResult result) {
+    final message = switch (result) {
+      VoiceStartResult.noDevice => 'مفيش ميك متاح على الجهاز',
+      VoiceStartResult.denied =>
+        'الإذن مرفوض — افتح إعدادات المتصفح واسمح بالميك',
+      VoiceStartResult.busy => 'الميك مشغول بتطبيق تاني',
+      VoiceStartResult.unsupported => 'التسجيل مش مدعوم في المتصفح ده',
+      VoiceStartResult.failed => 'مش قادر أبدأ التسجيل — جرّب تاني',
+      VoiceStartResult.ok => '',
+    };
+    if (message.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: result == VoiceStartResult.denied && !kIsWeb
+            ? SnackBarAction(
+                label: 'الإعدادات',
+                onPressed: () => PermissionService.instance.openSettings(),
+              )
+            : null,
+      ),
+    );
   }
 
   Future<void> _finishRecording() async {
@@ -4429,7 +4478,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           Icons.mic_rounded,
                           key: const ValueKey<String>('mic'),
                           size: 24,
-                          color: c.sendBtnIcon,
+                          // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
+                          // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
+                          color: _voiceUnsupported
+                              ? c.sendBtnIcon.withValues(alpha: 0.45)
+                              : c.sendBtnIcon,
                         ),
                 ),
               ),

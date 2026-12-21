@@ -17,6 +17,7 @@ import '../permissions/permission_prompt.dart';
 import '../permissions/xiaomi_guide_screen.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
+import '../common/highlighted_text.dart';
 import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
@@ -934,11 +935,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           style: texts.labelMedium,
         ),
       ),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      // مجموعتين منفصلتين: النوع لوحده، والوقت لوحده. قبل كده كانوا في
+      // Wrap واحد فـ«صوت» وقع وسط فلاتر الوقت والمستخدم مش فاهم إن دول
+      // حاجتين مختلفين.
+      Padding(
         padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-        child: Row(
-          children: <Widget>[
+        child: _chipWrap(
+          context,
+          <Widget>[
             for (final entry in <String?, String>{
               null: 'الكل',
               'text': 'نص',
@@ -946,33 +950,39 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               'file': 'ملفات',
               'voice': 'صوت',
             }.entries)
-              Padding(
-                padding: EdgeInsetsDirectional.only(start: context.spacing.sm),
-                child: ChoiceChip(
-                  label: Text(entry.value, style: texts.labelMedium),
-                  selected: _hitsType == entry.key,
-                  onSelected: (_) {
-                    setState(() => _hitsType = entry.key);
-                    unawaited(_runSearch(_hitsQuery));
-                  },
-                ),
+              _hitChip(
+                context,
+                label: entry.value,
+                selected: _hitsType == entry.key,
+                onTap: () {
+                  setState(() => _hitsType = entry.key);
+                  unawaited(_runSearch(_hitsQuery));
+                },
               ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          context.spacing.lg, context.spacing.xs, context.spacing.lg, 0,
+        ),
+        child: _chipWrap(
+          context,
+          <Widget>[
             for (final entry in <int, String>{
               0: 'أي وقت',
               1: 'اليوم',
               7: 'أسبوع',
               30: 'شهر',
             }.entries)
-              Padding(
-                padding: EdgeInsetsDirectional.only(start: context.spacing.sm),
-                child: ChoiceChip(
-                  label: Text(entry.value, style: texts.labelMedium),
-                  selected: _hitsDays == entry.key,
-                  onSelected: (_) {
-                    setState(() => _hitsDays = entry.key);
-                    unawaited(_runSearch(_hitsQuery));
-                  },
-                ),
+              _hitChip(
+                context,
+                label: entry.value,
+                selected: _hitsDays == entry.key,
+                onTap: () {
+                  setState(() => _hitsDays = entry.key);
+                  unawaited(_runSearch(_hitsQuery));
+                },
               ),
           ],
         ),
@@ -1012,10 +1022,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
+        subtitle: HighlightedText(
           hit.senderName.isEmpty ? hit.snippet : '${hit.senderName}: ${hit.snippet}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          query: _hitsQuery,
           style: texts.bodyMedium,
         ),
         trailing: Text(
@@ -1028,6 +1037,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ));
     }
     return items;
+  }
+
+  Widget _chipWrap(BuildContext context, List<Widget> chips) {
+    return Wrap(
+      spacing: context.spacing.sm,
+      runSpacing: context.spacing.xs,
+      children: chips,
+    );
+  }
+
+  /// chip فلتر واحد. الـlabel من غير سطر جديد ولا قص: «أسبوع» كانت
+  /// بتطلع «أسوأ» لأن النص اتقص في الـchip.
+  Widget _hitChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ChoiceChip(
+      label: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        style: context.texts.labelMedium,
+      ),
+      labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
+      selected: selected,
+      onSelected: (_) => onTap(),
+    );
   }
 
   Widget _buildTile(ChatSummary chat) {
@@ -1145,6 +1183,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ? TextField(
                 controller: _searchQuery,
                 autofocus: true,
+                // الحقل كان بيلتزم اتجاه الـAppBar (ltr) فالنص العربي
+                // بيتقص من اليمين والمؤشر واقف على الشمال.
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
                 onChanged: (_) {
                   setState(() {});
                   _scheduleSearch();
