@@ -239,6 +239,10 @@ def main():
 
     time.sleep(2)
     step("chat_list", logged_in())
+    # التطبيق بيرمي بانر «خلّي رسايل تشتغل في الخلفية» فوق القايمة بعد الدخول،
+    # والدوسة على الصف بتقع على البانر (شوف 39-chat-open في run 50914698155).
+    E.dismiss_system_dialogs()
+    time.sleep(2)
     # محادثة معروفة من تاريخ الحساب على المحاكي، وإلا أول صف فيه نص تحت الهيدر.
     ns = E.nodes(E.ui("rows"))
     known = None
@@ -257,12 +261,22 @@ def main():
         return
     E.shell("input tap %d %d" % (known["x"], known["y"]))
     ready = False
-    t0 = time.time()
-    while time.time() - t0 < 25:
-        if E.composer_field():
-            ready = True
+    for attempt in range(2):
+        t0 = time.time()
+        while time.time() - t0 < 20:
+            if E.composer_field():
+                ready = True
+                break
+            time.sleep(1)
+        if ready:
             break
-        time.sleep(1)
+        E.dismiss_system_dialogs()
+        time.sleep(2)
+        ns2 = E.nodes(E.ui("rows2"))
+        row = E.find(ns2, known["t"]) if known["t"] else None
+        if row:
+            E.shell("input tap %d %d" % (row["x"], row["y"]))
+        print("CHAT_RETRY %d" % attempt, flush=True)
     E.screencap("chat-open")
     step("chat_opens", ready)
     if not ready:
