@@ -12,6 +12,7 @@ import '../../widgets/design/app_header.dart';
 import '../../widgets/design/pressable.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../data/models/app_user.dart';
+import '../../data/manual_unread_store.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/user_realtime.dart';
@@ -109,6 +110,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   String? _error;
   bool _loading = true;
   bool _busy = false;
+  /// محادثات علّمتها كغير مقروءة بإيدي (محلي، مش على السيرفر).
+  Set<String> _manualUnread = <String>{};
   StreamSubscription<String>? _pushOpenSub;
 
   /// محادثة اتفتحت من إشعار والتطبيق مقفول: بنستناها لحد ما القفل يتفتح.
@@ -320,7 +323,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!mounted) return;
     setState(() => _flashChatIds.add(chatId));
     _flashTimer?.cancel();
-    _flashTimer = Timer(context.motion.highlightHold, () {
+    // مهل العرض بقت في AppTiming ومش متأثرة بمفتاح الحركة.
+    _flashTimer = Timer(AppTiming.base.highlightHold, () {
       if (!mounted) return;
       setState(_flashChatIds.clear);
     });
@@ -595,19 +599,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// [forever] = كتم دائم: بنكتب تاريخ بعيد جدًا في نفس العمود، والسيرفر
   /// بيفهمه على إنه مكتوم (مفيش عمود جديد ومفيش تغيير في الداتابيز).
   /// «تحديد كغير مقروء»: الشارة بترجع عشان المحادثة تفضل في دماغك.
+  /// التعليم محلي بالكامل: تنزيل last_read_seq على السيرفر كان بيرجّع
+  /// علامة «تمت القراءة» عند الطرف التاني، وأنا شفت الرسالة فعلًا.
   Future<void> _markChatUnread(ChatSummary chat) async {
     if (chat.seq <= 0) return;
-    try {
-      await widget.repository.markUnread(chat.id);
-      if (!mounted) return;
-      _replaceChat(
-        chat.id,
-        (c) => c.copyWith(unreadCount: 1, myLastReadSeq: chat.seq - 1),
-      );
-      _toast('اتعلّمت كغير مقروءة');
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
-    }
+    setState(() => _manualUnread = <String>{..._manualUnread, chat.id});
+    await ManualUnreadStore.instance.mark(chat.id);
+    if (mounted) _toast('اتعلّمت كغير مقروءة');
   }
 
   Future<void> _muteChat(ChatSummary chat, Duration? period,
