@@ -1732,17 +1732,18 @@ class CallService {
             // البث بقى شايل الإشارة نفسها: بنطبقها فورًا من غير رحلة قراءة.
             // لو وصلت مش بالترتيب (أو مفيش payload لسه) بنرجع للجدول.
             final signalId = (map['signal_id'] as num?)?.toInt();
-            final payload = map['payload'];
+            // الاسم مختلف عن باراميتر الـcallback عشان مايحجبوش.
+            final signalPayload = map['payload'];
             final kind = map['kind'] as String?;
             if (signalId != null &&
                 kind != null &&
-                payload is Map &&
+                signalPayload is Map &&
                 signalId == _lastSignalId + 1 &&
                 _pc != null) {
               _enqueue(() => _applyBroadcastSignal(
                     signalId: signalId,
                     kind: kind,
-                    payload: Map<String, dynamic>.from(payload),
+                    payload: Map<String, dynamic>.from(signalPayload),
                   ));
               return;
             }
