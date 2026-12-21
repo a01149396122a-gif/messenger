@@ -252,12 +252,15 @@ class _PinDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // عدد النقط = عدد الأرقام المكتوبة (وفاضي = ٤ نقط رمادية كتلميح).
+    // مش بنعرض ٨ نقط على طول: المستخدم بيفتكر إنه لازم يكتب ٨ أرقام.
+    final slots = length == 0 ? 4 : length;
     return Semantics(
       label: 'الرقم السري: $length أرقام',
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          for (var i = 0; i < AppLockService.maxPinLength; i++)
+          for (var i = 0; i < slots; i++)
             Container(
               width: 12,
               height: 12,
