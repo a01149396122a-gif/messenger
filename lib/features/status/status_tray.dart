@@ -386,15 +386,19 @@ class _MineTile extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
-                  GestureDetector(
-                    onTap: onOpen,
-                    child: _MineRing(
-                      me: me,
-                      avatarImage: avatarImage,
-                      latest: latest,
-                      style: active
-                          ? StatusRingStyle.unseen
-                          : StatusRingStyle.muted,
+                  Semantics(
+                    button: true,
+                    label: active ? 'حالتي' : 'إضافة حالة',
+                    child: GestureDetector(
+                      onTap: onOpen,
+                      child: _MineRing(
+                        me: me,
+                        avatarImage: avatarImage,
+                        latest: latest,
+                        style: active
+                            ? StatusRingStyle.unseen
+                            : StatusRingStyle.muted,
+                      ),
                     ),
                   ),
                   // الشارة على حافة الدايرة (٤٥°) مش فوق محتواها: مركزها على
@@ -667,16 +671,20 @@ class _PersonTile extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
-                GestureDetector(
-                  onTap: onTap,
-                  onLongPress: onLongPress,
-                  child: StatusRing(
-                    initial: group.author.initial,
-                    seed: name,
-                    avatarUrl: group.author.avatarUrl,
-                    avatarImage: avatarImage,
-                    style: style,
-                    segmentCount: group.items.length,
+                Semantics(
+                  button: true,
+                  label: 'حالة $name',
+                  child: GestureDetector(
+                    onTap: onTap,
+                    onLongPress: onLongPress,
+                    child: StatusRing(
+                      initial: group.author.initial,
+                      seed: name,
+                      avatarUrl: group.author.avatarUrl,
+                      avatarImage: avatarImage,
+                      style: style,
+                      segmentCount: group.items.length,
+                    ),
                   ),
                 ),
                 if (style == StatusRingStyle.muted)

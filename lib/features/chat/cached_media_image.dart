@@ -26,6 +26,7 @@ class CachedMediaImage extends StatefulWidget {
     this.onTap,
     this.kind = MediaKind.images,
     this.alwaysLoad = false,
+    this.semanticLabel,
   });
 
   /// مسار الملف جوه باكت chat-media.
@@ -47,6 +48,9 @@ class CachedMediaImage extends StatefulWidget {
   /// المستخدم فتح الحاجة بنفسه (معرض الملصقات مثلًا): تحميل صريح،
   /// مش تنزيل تلقائي، فبيتعدّى الإعداد.
   final bool alwaysLoad;
+
+  /// اسم الصورة لقارئ الشاشة. null = صورة ديكور، مش بتتعلن.
+  final String? semanticLabel;
 
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
@@ -164,6 +168,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             );
         final Widget image = source is String
             ? Image.network(source,
+                semanticLabel: widget.semanticLabel,
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
@@ -184,6 +189,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                   return broken(context, error, stack);
                 })
             : Image.file(source as File,
+                semanticLabel: widget.semanticLabel,
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
