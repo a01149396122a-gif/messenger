@@ -395,6 +395,31 @@ void main() {
     expect(find.text('سارة'), findsOneWidget);
   });
 
+  testWidgets('بحث فاضي فيه طريق خروج', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'كلمة مش موجودة');
+    await tester.pumpAndSettle();
+    expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+
+    await tester.tap(find.text('امسح البحث'));
+    await tester.pumpAndSettle();
+    // البحث رجع فاضي والقايمة رجعت.
+    expect(find.text('مفيش محادثة بالاسم ده'), findsNothing);
+    expect(find.text('سارة'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+        isEmpty);
+  });
+
   testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {
     final repo = FakeRepository();
     await tester.pumpWidget(app(SettingsScreen(

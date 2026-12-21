@@ -287,7 +287,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SettingsTile(
                 icon: Icons.system_update_alt_rounded,
                 title: 'تحديث التطبيق',
-                subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
+                // نفس كلمة شاشة المساعدة لما الرقم مش مقروء: كلمتين
+                // مختلفين لنفس الحالة كانا بيخلّوا المستخدم يفتكرهم حاجتين.
+                subtitle: _version == null
+                    ? 'النسخة الحالية غير متاحة'
+                    : 'النسخة الحالية $_version',
                 value: _checkingUpdate ? 'بيفحص…' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
           ]),
