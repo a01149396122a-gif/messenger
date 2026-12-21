@@ -2711,7 +2711,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         media.size > VideoService.compressFloor &&
         !AppSettings.instance.videoOriginalQuality.value) {
       final result = await _compressVideoTo720p(media);
-      if (!mounted) return;
+      if (!mounted) {
+        // خرجنا من الشات أثناء الضغط: نمسح الناتج بدل ما يفضل في الكاش.
+        await VideoService.instance.discard(result?.file);
+        return;
+      }
       // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
       if (result != null && result.size > 0 && result.size < media.size) {
         compressed = result.file;
@@ -2724,11 +2728,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           size: result.size,
           isVideo: true,
         );
+      } else {
+        // الناتج مش أصغر من الأصل (أو فاضي): مش هنستخدمه — يبقى يتمسح،
+        // وإلا كل فيديو من النوع ده بيسيب ملف في كاش البلاجن للأبد.
+        await VideoService.instance.discard(result?.file);
       }
     }
     if (native && media.size > VideoMedia.maxBytes) {
       final result = await _compressVideo(media);
-      if (!mounted) return;
+      if (!mounted) {
+        await VideoService.instance.discard(result?.file);
+        return;
+      }
       if (result == null) {
         _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
         return;
