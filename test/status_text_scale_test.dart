@@ -102,6 +102,20 @@ void main() {
       final box = tester.getSize(field.first);
       expect(box.height, greaterThan(0));
       expect(box.height, lessThanOrEqualTo(640 * 0.4 + 1));
+      // الحقل لازم ياخد العرض المتاح (320 ناقص هوامش الشاشة والزر) مش يبقى
+      // شرايح ضيقة، وزر الإرسال لازم يبقى جنبه على نفس السطر.
+      expect(box.width, greaterThan(180));
+      final send = find.bySemanticsLabel('إرسال');
+      if (send.evaluate().isNotEmpty) {
+        final fieldRect = tester.getRect(field.first);
+        final sendRect = tester.getRect(send.first);
+        // RTL: الحقل على اليمين والزر على الشمال. المسافة بينهم لازم تبقى
+        // الهوامش بس (٨ + بادنج)، مش فجوة كبيرة.
+        final gap = (fieldRect.left - sendRect.right) < 0
+            ? (sendRect.left - fieldRect.right)
+            : (fieldRect.left - sendRect.right);
+        expect(gap.abs(), lessThan(30));
+      }
     }
   });
 

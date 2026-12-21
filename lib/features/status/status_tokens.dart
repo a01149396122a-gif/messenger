@@ -330,3 +330,17 @@ double statusWrapCap(BuildContext context) {
   if (width <= 56) return double.infinity;
   return width - 56;
 }
+
+/// اتجاه اسم من أول حرف قوي: عربي ⇒ rtl، لاتيني ⇒ ltr.
+///
+/// مهم للـellipsis: اسم لاتيني داخل فقرة RTL بيتقصّر من أوله («…webte») بدل
+/// آخره. لما الاتجاه يتبع النص نفسه، القص بيحصل في المكان المتوقع.
+TextDirection statusTextDirection(String text) {
+  for (final unit in text.codeUnits) {
+    if (unit >= 0x0590 && unit <= 0x08FF) return TextDirection.rtl;
+    if ((unit >= 0x41 && unit <= 0x5A) || (unit >= 0x61 && unit <= 0x7A)) {
+      return TextDirection.ltr;
+    }
+  }
+  return TextDirection.rtl;
+}

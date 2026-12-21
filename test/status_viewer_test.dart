@@ -202,6 +202,14 @@ void main() {
     expect(tester.getSize(find.byType(StatusViewerScreen)).width, 1600.0);
   });
 
+  testWidgets('زر الإرسال في شريط الرد مسمّى في شجرة الوصول', (tester) async {
+    final handle = tester.ensureSemantics();
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository);
+    expect(find.bySemanticsLabel('إرسال'), findsOneWidget);
+    handle.dispose();
+  });
+
   testWidgets('زر الإغلاق بيقفل العارض فعلًا', (tester) async {
     final repository = FakeStatusRepository();
     await tester.pumpWidget(

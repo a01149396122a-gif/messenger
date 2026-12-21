@@ -598,6 +598,8 @@ class _PersonTile extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textDirection: statusTextDirection(name),
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: statusFont12,
               height: 1.33,
