@@ -109,7 +109,8 @@ class OutboxFlusher {
             final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
             // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
             // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
-            // الحد بيتحسب من نوع الملف: الفيديو ٥٠ ميجا والباقي ١٠.
+            // الحد بيتحسب من نوع الملف: الفيديو ٥٠ ميجا والباقي ١٥٠
+            // (نفس حدود media-upload-url و media-verify).
             final size =
                 (metadata?['size'] as num?)?.toInt() ?? await file.length();
             if (size > MediaService.limitFor(mime: mime)) {
