@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/network_status.dart';
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/design/pressable.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
@@ -281,10 +282,24 @@ class CallView extends StatelessWidget {
                         style: typo.displayTitle.copyWith(color: c.onMedia),
                       ),
                       const SizedBox(height: Space.u8),
-                      Text(
-                        statusLine,
-                        textAlign: TextAlign.center,
-                        style: typo.subtitle.copyWith(color: c.onMediaDim),
+                      // نص الحالة بيدخل بـfade وحركة صغيرة لما المرحلة تتغير (صف ٣٣).
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey<CallPhase>(state.phase),
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: context.motion.normal,
+                        curve: context.motion.standardCurve,
+                        builder: (context, t, child) => Opacity(
+                          opacity: t,
+                          child: Transform.translate(
+                            offset: Offset(0, Space.u4 * (1 - t)),
+                            child: child,
+                          ),
+                        ),
+                        child: Text(
+                          statusLine,
+                          textAlign: TextAlign.center,
+                          style: typo.subtitle.copyWith(color: c.onMediaDim),
+                        ),
                       ),
                       if (isActive || (ended && state.duration > Duration.zero)) ...<Widget>[
                         const SizedBox(height: Space.u8),
@@ -809,7 +824,10 @@ class _CircleButton extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Semantics(
+        // ضغطة أزرار المكالمة أعمق من الأزرار العادية: 0.92 (صف ٣٥).
+        Pressable(
+          scale: 0.92,
+          child: Semantics(
           button: true,
           label: label,
           child: DecoratedBox(
@@ -835,6 +853,7 @@ class _CircleButton extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
         const SizedBox(height: Space.u8),
         // النص تحت الدايرة للعين بس: الاسم الوظيفي على الزرار نفسه.

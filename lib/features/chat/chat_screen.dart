@@ -68,7 +68,10 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
+import '../../widgets/design/collapsible_bar.dart';
+import '../../widgets/design/pulse_dot.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
@@ -646,6 +649,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         for (final m in cached) {
           _bySeq[m.seq] = m;
         }
+        // أول دفعة رسايل بتدخل بتدرّج 40ms لكل فقاعة (بحد أقصى 120ms)
+        // عشان الشاشة تحس إنها بتترتب، مش إنها ظهرت كلها مرة واحدة.
+        final newest = cached.toList()
+          ..sort((a, b) => b.seq.compareTo(a.seq));
+        final motion = context.motion;
+        for (var i = 0; i < newest.length && i < _staggerCount; i++) {
+          final step = motion.staggerStep * i;
+          _fresh[newest[i].id] = step > motion.fast ? motion.fast : step;
+        }
       });
       _repairMissingMedia(cached);
     }
@@ -736,6 +748,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             }
           }
           for (final m in incoming) {
+            // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
+            if (m.seq > _maxSeenSeq) _fresh[m.id] = Duration.zero;
             _bySeq[m.seq] = m;
             if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
           }
@@ -2096,13 +2110,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       localStatus: MessageStatus.sending,
     );
     setState(() {
+      _fresh[optimistic.id] = Duration.zero;
       _outgoing.insert(0, optimistic);
       _input.clear();
       _replyingTo = null;
     });
     _lastSavedDraft = '';
     unawaited(_drafts.clear(widget.chat.id));
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // التمرير لآخر رسالة بحركة 200ms بدل القفزة (صف ٨).
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: context.motion.normal,
+        curve: context.motion.decelerateCurve,
+      );
+    }
 
     try {
       // مفيش نت من وجهة نظر المتصفح: مش بنستنى محاولة شبكة معروفة النتيجة،
@@ -2398,6 +2420,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// الرسايل اللي بتتشال دلوقتي: بتفضل في القايمة لحد ما طيّها يخلص.
   final Set<String> _collapsing = <String>{};
+
+  /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
+  /// القيمة = تأخير الحركة (لتدرّج أول دفعة رسايل لما الشات يفتح).
+  final Map<String, Duration> _fresh = <String, Duration>{};
+
+  /// آخر رسالة اترد عليها: شريط الرد بيفضل يعرضها وهو بينطوي.
+  ChatMessage? _lastReplyTarget;
+
+  /// عدد الفقاعات اللي بتدخل بتدرّج أول ما الشات يفتح.
+  static const int _staggerCount = 6;
 
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
@@ -3078,7 +3110,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: false,
-        barrierColor: context.colors.shadowColor,
+        // الحاجز شفاف والعارض هو اللي بيرسم الكانفس الغامق: كده لما
+        // الصورة تتسحب لتحت الكانفس يبهت ويبان الشات اللي ورا (صف ٣١).
+        barrierColor: Colors.transparent,
         pageBuilder: (_, __, ___) => MediaViewer(
           items: items,
           initialIndex: index < 0 ? 0 : index,
@@ -3161,8 +3195,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _replyBar() {
-    final target = _replyingTo;
+  Widget _replyBar({ChatMessage? target}) {
+    target ??= _replyingTo;
     if (target == null) return const SizedBox.shrink();
     String text;
     if (target.isImage) {
@@ -4161,6 +4195,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       deliveredCeiling: _deliveredCeiling,
       readCeiling: _readCeiling,
     );
+    final mark = _tickMark(message, state, c);
+    // التكات بتنبض لما حالتها تتغير بس (صف ١١ و١٢): 0.8→1 في 120ms،
+    // وقراءة بتكبّر شوية مع popCurve في 200ms.
+    final read = state == DeliveryState.read;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<DeliveryState>(state),
+      tween: Tween<double>(begin: 0.8, end: 1),
+      duration: read ? context.motion.normal : context.motion.fast,
+      curve: read ? context.motion.popCurve : context.motion.emphasizedCurve,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: mark,
+    );
+  }
+
+  Widget _tickMark(
+    ChatMessage message,
+    DeliveryState state,
+    AppChatColors c,
+  ) {
     switch (state) {
       case DeliveryState.pending:
         return Icon(
@@ -4547,7 +4601,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       alignment: (mine == _ChatBubbleSide.outgoingAtStart)
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
-      child: SwipeToReply(
+      child: BubbleEnter(
+        key: ValueKey<String>('enter-${message.id}'),
+        fresh: _fresh.containsKey(message.id),
+        outgoing: mine,
+        delay: _fresh[message.id] ?? Duration.zero,
+        child: SwipeToReply(
         enabled: !message.isLocal && !_collapsing.contains(message.id),
         onReply: () => setState(() => _replyingTo = message),
         child: MaybeCollapseAway(
@@ -4784,6 +4843,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           ),
         ),
+      ),
       ),
       ),
       ),
@@ -5172,10 +5232,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.fiber_manual_record,
-                      size: 12,
-                      color: context.colors.danger,
+                    // النقطة بتنوّر وتطفي طول التسجيل (صف ١٨).
+                    PulseDot(
+                      child: Icon(
+                        Icons.fiber_manual_record,
+                        size: 12,
+                        color: context.colors.danger,
+                      ),
                     ),
                     SizedBox(width: context.spacing.sm),
                     Text(
@@ -5599,7 +5662,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
-    if (_recording) return _recordingBar();
+    if (_recording) {
+      // شريط التسجيل بيتمدّد من ناحية end مع fade (صف ١٧).
+      return TweenAnimationBuilder<double>(
+        key: const ValueKey<String>('recording-bar-in'),
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: context.motion.normal,
+        curve: context.motion.emphasizedCurve,
+        builder: (context, t, child) => Opacity(
+          opacity: t,
+          child: Transform.scale(
+            scaleX: 0.9 + 0.1 * t,
+            alignment: AlignmentDirectional.centerEnd,
+            child: child,
+          ),
+        ),
+        child: _recordingBar(),
+      );
+    }
 
     return Container(
       color: c.inputBarBg,
@@ -6037,6 +6117,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return PreferredSize(
       preferredSize: Size.fromHeight(_headerScale * Space.u64 + top),
       child: AppHeader(
+        // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
+        animateTitle: true,
         title: selecting ? '${_selection.length} محدد' : title,
         subtitle: selecting ? null : _headerSubtitle,
         isOnline: selecting ? false : _headerOnline,
@@ -6071,6 +6153,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
+    if (_replyingTo != null) _lastReplyTarget = _replyingTo;
     final messages = _visible();
     // الرسايل المؤقتة فوق الكل ومثبتة مكانها: ترتيبها بوقتها المحلي،
     // مش بالـ seq المزيف. من غير كده رسالة مستنية كانت بتقفز فوق رسالة
@@ -6090,50 +6174,62 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           : Padding(
               padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
               // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
-              child: Container(
-                width: Sizes.touchTargetMin,
-                height: Sizes.touchTargetMin,
-                decoration: BoxDecoration(
-                  color: context.colors.card,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: context.colors.border),
-                  boxShadow: context.shadows.floating,
+              // ظهور الزر بحركة (صف ٢٨): من 0.8 لـ1 مع fade في 120ms.
+              child: TweenAnimationBuilder<double>(
+                key: const ValueKey<String>('scroll-down-in'),
+                tween: Tween<double>(begin: 0.8, end: 1),
+                duration: context.motion.fast,
+                curve: context.motion.emphasizedCurve,
+                builder: (context, t, child) => Opacity(
+                  opacity: t,
+                  child: Transform.scale(scale: t, child: child),
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      setState(() => _missedWhileAway = 0);
-                      if (_scroll.hasClients) {
-                        _scroll.animateTo(
-                          0,
-                          duration: context.motion.normal,
-                          curve: context.motion.emphasizedCurve,
-                        );
-                      }
-                    },
-                    child: Center(
-                      child: _missedWhileAway > 0
-                          ? Badge.count(
-                              count: _missedWhileAway,
-                              backgroundColor: context.colors.primary,
-                              textColor: context.colors.onPrimary,
-                              child: const Icon(
+                // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
+                child: Container(
+                  width: Sizes.touchTargetMin,
+                  height: Sizes.touchTargetMin,
+                  decoration: BoxDecoration(
+                    color: context.colors.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.colors.border),
+                    boxShadow: context.shadows.floating,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _missedWhileAway = 0);
+                        if (_scroll.hasClients) {
+                          _scroll.animateTo(
+                            0,
+                            duration: context.motion.normal,
+                            curve: context.motion.emphasizedCurve,
+                          );
+                        }
+                      },
+                      child: Center(
+                        child: _missedWhileAway > 0
+                            ? Badge.count(
+                                count: _missedWhileAway,
+                                backgroundColor: context.colors.primary,
+                                textColor: context.colors.onPrimary,
+                                child: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: Sizes.iconMd,
+                                ),
+                              )
+                            : Icon(
                                 Icons.keyboard_arrow_down_rounded,
                                 size: Sizes.iconMd,
+                                color: context.colors.primary,
                               ),
-                            )
-                          : Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: Sizes.iconMd,
-                              color: context.colors.primary,
-                            ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+            ),
             ),
       appBar: _header(context),
       body: Column(
@@ -6245,11 +6341,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ],
                   ),
           ),
-          if (_replyingTo != null) _replyBar(),
+          CollapsibleBar(
+            visible: _replyingTo != null,
+            child: _replyBar(target: _replyingTo ?? _lastReplyTarget),
+          ),
           _videoJobBar(),
           _uploadBar(),
           _outboxBar(),
-          _typingBar(),
+          CollapsibleBar(visible: _typingNames.isNotEmpty, child: _typingBar()),
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
           KeyedSubtree(key: _composerKey, child: _composer()),
         ],
