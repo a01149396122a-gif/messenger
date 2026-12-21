@@ -365,9 +365,11 @@ class _MineTile extends StatelessWidget {
                           : StatusRingStyle.muted,
                     ),
                   ),
+                  // الشارة على حافة الدايرة (٤٥°) مش فوق محتواها: مركزها على
+                  // نصف قطر الحلقة (٦٤/٢) وقطرها ٢٢، فإزاحة ٦ برة الصندوق.
                   PositionedDirectional(
-                    bottom: 0,
-                    end: 0,
+                    bottom: -6,
+                    end: -6,
                     child: GestureDetector(
                       onTap: onAdd,
                       behavior: HitTestBehavior.opaque,
@@ -473,6 +475,10 @@ class _MineRing extends StatelessWidget {
   }
 }
 
+/// بديل المصغّر لما مفيش صورة: دايرة رمادية وأيقونة شخص رمادية.
+///
+/// ممنوع نص الحالة أو حروف الاسم أو لون مشتق من الاسم جوه الدايرة (قاعدة
+/// صاحب المشروع) — ده كان بيعرض نص الحالة كامل جوه دايرة «حالتي».
 class _ThumbText extends StatelessWidget {
   const _ThumbText({required this.item});
 
@@ -480,25 +486,14 @@ class _ThumbText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words =
-        item.displayText.trim().split(RegExp(r'\s+')).take(2).join(' ');
+    final t = statusTokensOf(context);
     return ColoredBox(
-      color: Color(item.backgroundColor ?? statusBackgroundColors.first),
+      color: t.surfaceSubtle,
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Text(
-            words,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: statusFont9,
-              height: 1.2,
-              color: statusMatWhite,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+        child: Icon(
+          Icons.person,
+          size: 28,
+          color: t.textSecondary,
         ),
       ),
     );

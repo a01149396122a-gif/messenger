@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../data/models/status.dart';
 import '../chat/cached_media_image.dart';
 import 'status_tokens.dart';
 import '../../theme/app_theme.dart';
@@ -80,8 +79,10 @@ class StatusRing extends StatelessWidget {
             height: _avatarSize,
             child: ClipOval(
               child: DecoratedBox(
+                // قاعدة صاحب المشروع: مفيش ألوان مشتقة من الاسم ولا حروف.
+                // أي دايرة بلا صورة = دايرة رمادية + أيقونة شخص رمادية.
                 decoration: BoxDecoration(
-                  color: Color(statusAvatarColorValue(seed)),
+                  color: t.surfaceSubtle,
                   shape: BoxShape.circle,
                 ),
                 child: _AvatarContent(
