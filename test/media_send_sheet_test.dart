@@ -151,7 +151,7 @@ void main() {
       ),
     );
     expect(find.text('ابعت زي ما هو'), findsOneWidget);
-    expect(find.text('مش هيصغر أكتر — هيتبعت زي ما هو'), findsOneWidget);
+    expect(find.text('مش هيصغر أكتر، هيتبعت زي ما هو'), findsOneWidget);
   });
 
   testWidgets('إلغاء بيرجع null', (tester) async {

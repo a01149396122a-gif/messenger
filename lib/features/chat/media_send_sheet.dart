@@ -156,7 +156,7 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                   title: Text('الجودة الأصلية', style: context.texts.bodyMedium),
                   subtitle: Text(
                     state.hasSmaller || state.busy
-                        ? 'من غير ضغط — الملف بيتبعت بحجمه الأصلي'
+                        ? 'من غير ضغط: الملف بيتبعت بحجمه الأصلي'
                         : 'الصورة أصغر من إنها تتحسن بالضغط',
                     style: context.texts.bodySmall,
                   ),
@@ -238,7 +238,7 @@ class _SizeRow extends StatelessWidget {
                 if (state.hasSmaller)
                   Text(
                     'هيتبعت ${AppSettings.formatBytes(state.compressedBytes!)}'
-                    ' — وفّرت ${(state.savedFraction * 100).round()}٪',
+                    '، وفّرت ${(state.savedFraction * 100).round()}٪',
                     style: context.texts.bodySmall?.copyWith(
                       color: colors.success,
                       fontWeight: FontWeight.w600,
@@ -248,7 +248,7 @@ class _SizeRow extends StatelessWidget {
                   Text(
                     state.busy
                         ? 'بنحسب الحجم بعد الضغط…'
-                        : 'مش هيصغر أكتر — هيتبعت زي ما هو',
+                        : 'مش هيصغر أكتر، هيتبعت زي ما هو',
                     style: context.texts.bodySmall
                         ?.copyWith(color: colors.textSecondary),
                   ),
