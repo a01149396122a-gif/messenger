@@ -78,6 +78,9 @@ class NotificationPrivacyPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
                 .setSmallIcon(smallIcon)
                 .setContentTitle(title)
                 .setContentText(body)
+                // نفس نية الدوس: من غيرها الإشعار اللي على شاشة القفل مش
+                // بيتداس عليه أصلًا، فالمستخدم بيدوس ومفيش حاجة بتحصل.
+                .setContentIntent(original.contentIntent)
                 .setAutoCancel(true)
                 .build()
 

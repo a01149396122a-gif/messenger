@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_settings.dart';
 import '../../data/app_lock_service.dart';
+import '../../data/app_route_observer.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
@@ -112,7 +113,8 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+class _ChatScreenState extends State<ChatScreen>
+    with WidgetsBindingObserver, RouteAware {
   final LocalMessageStore _store = LocalMessageStore();
 
   /// الرسايل اللي جرّبنا نصلّح مسارها مرة واحدة (ما نكررش النداء).
@@ -528,6 +530,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // بنتابع التنقل: لما شاشة تفتح فوق المحادثة أو تقفل، بنقول لخدمة
+    // الإشعارات مين قدام المستخدم دلوقتي. من غير كده كانت بتسكت عن شات
+    // مش مفتوح، وتنبّه عن شات مفتوح (بعد ما ترجع من شات فتحته من إشعار).
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) appRouteObserver.subscribe(this, route);
+  }
+
+  /// شاشة فوق المحادثة اتقفلت: المحادثة دي رجعت قدام المستخدم.
+  @override
+  void didPopNext() {
+    NotificationService.instance.setActiveChat(widget.chat.id);
+  }
+
+  /// شاشة تانية فتحت فوق المحادثة: المستخدم مش شايفها دلوقتي.
+  @override
+  void didPushNext() {
+    NotificationService.instance.setActiveChat(null);
+  }
+
+  @override
   void dispose() {
     PerfLog.channels('chat_closed');
     // الخروج من المحادثة = قراءة فورية: من غير كده العلامة بتستنى الدورة
@@ -540,7 +564,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (draft.trim() != _lastSavedDraft.trim()) {
       unawaited(_drafts.save(widget.chat.id, draft));
     }
-    NotificationService.instance.setActiveChat(null);
+    appRouteObserver.unsubscribe(this);
+    NotificationService.instance.releaseActiveChat(widget.chat.id);
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
     _readTimer?.cancel();

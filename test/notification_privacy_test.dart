@@ -13,33 +13,40 @@ void main() {
   const MethodChannel channel = MethodChannel('messenger/notification_privacy');
 
   group('قرار النسخة العامة', () {
-    test('معاينة مفعّلة والجهاز مفتوح: الجسم فيه نص، فلازم نسخة عامة', () {
+    // القاعدة: كل إشعار بياخد نسخة عامة، والجسم فيها هو اللي مسموح يبان على
+    // شاشة القفل. من غيرها أندرويد بيعرض «محتويات مخفية» — يعني ولا اسم
+    // المرسل أصلًا. وده كان بيحصل في الإعداد الافتراضي (المعاينة مقفولة)،
+    // لأن الشرط القديم كان بيمنع النسخة العامة لما الجسم يكون آمن أصلًا.
+    test('معاينة مقفولة: الجسم الآمن هو اللي بيتبعت', () {
       expect(
-        NotificationService.needsPublicVersion(
-          previewEnabled: true,
-          locked: false,
-        ),
-        isTrue,
-      );
-    });
-
-    test('معاينة مقفولة: مفيش نص أصلًا، فمفيش نسخة عامة', () {
-      expect(
-        NotificationService.needsPublicVersion(
+        NotificationService.visibleBody(
+          'أهلا بيك',
           previewEnabled: false,
           locked: false,
         ),
-        isFalse,
+        NotificationService.safeBody,
       );
     });
 
-    test('التطبيق مقفول: الجسم «رسالة جديدة» أصلًا', () {
+    test('معاينة مفعّلة والتطبيق مقفول: النص مخفي برضه', () {
       expect(
-        NotificationService.needsPublicVersion(
+        NotificationService.visibleBody(
+          'أهلا بيك',
           previewEnabled: true,
           locked: true,
         ),
-        isFalse,
+        NotificationService.safeBody,
+      );
+    });
+
+    test('معاينة مفعّلة والجهاز مفتوح: النص بيبان', () {
+      expect(
+        NotificationService.visibleBody(
+          'أهلا بيك',
+          previewEnabled: true,
+          locked: false,
+        ),
+        'أهلا بيك',
       );
     });
 

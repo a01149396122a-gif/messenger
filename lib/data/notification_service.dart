@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:notification_privacy/notification_privacy.dart';
@@ -13,6 +14,7 @@ import 'chat_repository.dart';
 import 'keep_alive_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
+import 'notification_counts.dart';
 import 'notified_log.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
@@ -38,8 +40,16 @@ class NotificationService with WidgetsBindingObserver {
   static const int _previewLimit = 90;
   /// مجموعة إشعارات المحادثات + ملخّصها، عشان المحادثات تتجمّع مع بعض.
   static const String _groupKey = 'messages';
-  /// عدّاد غير المقروء لكل محادثة — بيتحط على الإشعار كرقم (بادج).
-  final Map<String, int> _unread = <String, int>{};
+  /// معرّف إشعار المحادثة. ثابت مع الـtag: إشعار واحد لكل محادثة،
+  /// والجديد بيستبدل القديم بدل ما يتكدس.
+  static const int _chatNotificationId = 0;
+  /// معرّف الملخّص (إشعار واحد بيجمع المحادثات).
+  static const int _summaryNotificationId = 1;
+  static const String _summaryTag = 'msg_summary';
+  /// بادئة tag إشعار المحادثة — نفس اللي السيرفر بيبعته في مسار FCM القديم.
+  static const String _chatTagPrefix = 'chat_';
+
+  static String _chatTag(String chatId) => '$_chatTagPrefix$chatId';
   /// المحادثة المفتوحة وقت ما التطبيق راح للخلفية (بنرجّعها عند الرجوع).
   String? _pausedActiveChat;
 
@@ -64,8 +74,47 @@ class NotificationService with WidgetsBindingObserver {
     if (chatId == null) {
       _pausedActiveChat = null;
     } else {
-      // فتح المحادثة = اتقرأت: البادج بتاعها بيتصفّر
-      _unread.remove(chatId);
+      // فتح المحادثة = اتقرأت: إشعارها بيتشال من الدرج وعدّادها بيتصفّر.
+      // من غير كده الرسالة تتقرا والإشعار يفضل في الدرج بيقول «رسالة
+      // جديدة» والرقم اللي عليه بيفضل متجمّع.
+      unawaited(clearForChat(chatId));
+    }
+  }
+
+  /// المحادثة المفتوحة دلوقتي (null = مفيش). للقراءة بس.
+  String? get activeChatId => _activeChatId;
+
+  /// الشاشة اتقفلت: بنلغي المحادثة النشطة بس لو هي لسه هي. شاشة تانية
+  /// مفتوحة فوقها مش المفروض تتلغي لما اللي تحتها يتقفل.
+  void releaseActiveChat(String chatId) {
+    if (_activeChatId != chatId) return;
+    _activeChatId = null;
+    _pausedActiveChat = null;
+  }
+
+  /// إشعار المحادثة بيتشال من الدرج (اتقرأت أو الحساب خرج).
+  Future<void> clearForChat(String chatId) async {
+    if (chatId.isEmpty) return;
+    await NotificationCounts.instance.clearFor(chatId);
+    await _cancel(id: _chatNotificationId, tag: _chatTag(chatId));
+    await _syncSummary();
+  }
+
+  Future<void> _cancel({required int id, required String tag}) async {
+    if (!_pluginReady) return;
+    try {
+      await _plugin.cancel(id: id, tag: tag);
+    } catch (_) {
+      // الإشعار ممكن يكون اتشال خلاص — مفيش حاجة نعملها
+    }
+  }
+
+  Future<void> _cancelAll() async {
+    if (!_pluginReady) return;
+    try {
+      await _plugin.cancelAll();
+    } catch (_) {
+      // نفس الكلام: الإشعارات مش حرجة
     }
   }
 
@@ -176,6 +225,12 @@ class NotificationService with WidgetsBindingObserver {
     _activeChatId = null;
     _chats.clear();
     unawaited(NotifiedLog.instance.clear());
+    // إشعارات الحساب اللي خرج لازم تختفي: من غير كده الحساب التاني على نفس
+    // الجهاز بيشوف إشعارات مش بتاعته، والدوس عليها بيدوّر على محادثة هو مش
+    // عضو فيها فمفيش حاجة بتفتح.
+    await _cancelAll();
+    await NotificationCounts.instance.clear();
+    _alertTimes.clear();
     final messageSub = _messageSub;
     _messageSub = null;
     await messageSub?.cancel();
@@ -276,14 +331,17 @@ class NotificationService with WidgetsBindingObserver {
     // المعاينة بقت جاية مع الإشارة نفسها (patch_039): مفيش قراءة خالص في
     // الحالة العادية. لو المفتاح مش موجود (سيرفر لسه قديم) بنقرا الصف زي
     // الأول، ونرجّع الحجز لو القراءة فشلت عشان مسار FCM يقدر يعرض.
+    // السقف بيتحسب قبل العرض، وبنفس رقم السيرفر — سواء التطبيق فاتح أو لأ.
+    final silent = _silenceForCap(chatId);
     final preview = data['preview'];
-    if (preview is String) {
+    if (preview is String && preview.trim().isNotEmpty) {
       await _showSignalNotification(
         chatId: chatId,
         uid: uid,
         senderId: senderId,
         keys: keys,
         text: preview,
+        silent: silent,
       );
       return;
     }
@@ -316,7 +374,8 @@ class NotificationService with WidgetsBindingObserver {
       uid: uid,
       senderId: message.senderId,
       keys: keys,
-      text: message.content,
+      text: messagePreview(content: message.content, type: message.type),
+      silent: silent,
     );
   }
 
@@ -327,19 +386,49 @@ class NotificationService with WidgetsBindingObserver {
     required String? senderId,
     required List<String> keys,
     required String text,
+    bool silent = false,
   }) async {
     final chat = _chats[chatId];
     final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
-    final sender = name.isEmpty ? 'رسالة جديدة' : name;
-    final title = (chat != null && chat.isGroup) ? '${chat.titleFor(uid)} · $sender' : sender;
+    final title = notificationTitle(
+      senderName: name,
+      chatTitle: chat?.titleFor(uid) ?? '',
+      isGroup: chat?.isGroup ?? false,
+    );
 
     final shown = await _show(
       chatId: chatId,
       title: title,
       body: _preview(text),
+      silent: silent,
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
+  }
+
+  /// نص الإشعار لما الرسالة مش نص: صورة وفيديو وصوت وملصق وملف.
+  ///
+  /// ليه؟ الإشارة في الريل تايم بتبعت أول ١٦٠ حرف من المحتوى، والوسائط
+  /// محتواها فاضي — فالإشعار كان بيقول «رسالة جديدة» بدل «صورة»، مع إن
+  /// السيرفر في مسار البوش بيقولها صح. الاتنين بقوا بيقولوا نفس الحاجة.
+  @visibleForTesting
+  static String messagePreview({required String content, String? type}) {
+    final flat = content.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isNotEmpty) return flat;
+    switch (type) {
+      case 'image':
+        return 'صورة';
+      case 'video':
+        return 'فيديو';
+      case 'voice':
+        return 'رسالة صوتية';
+      case 'sticker':
+        return 'ملصق';
+      case 'file':
+        return 'ملف';
+      default:
+        return 'رسالة جديدة';
+    }
   }
 
   /// نص الإشعار اللي بيتعرض فعلاً.
@@ -349,15 +438,6 @@ class NotificationService with WidgetsBindingObserver {
   /// الاختبارات تتحقق من السلوك من غير بلجن إشعارات.
   /// النص اللي شاشة قفل الموبايل بتعرضه لما الجسم فيه نص حقيقي.
   static const String safeBody = 'رسالة جديدة';
-
-  /// هل الإشعار ده محتاج نسخة عامة؟ (جسمه فيه نص رسالة)
-  @visibleForTesting
-  static bool needsPublicVersion({
-    required bool previewEnabled,
-    required bool locked,
-  }) {
-    return previewEnabled && !locked;
-  }
 
   @visibleForTesting
   static String visibleBody(
@@ -380,6 +460,35 @@ class NotificationService with WidgetsBindingObserver {
     required bool locked,
   }) {
     return isActiveChat && !locked;
+  }
+
+  /// عنوان الإشعار: اسم المرسل، ومعه اسم الجروب لو دي جروب.
+  ///
+  /// جوّه التطبيق اسم الجروب معانا؛ في مسار البوش (التطبيق مقفول) مش معانا
+  /// قايمة محادثات، فالاسم لازم ييجي في الحمولة — وإلا إشعار الجروب يبقى اسم
+  /// المرسل بس ومش عارف ده أنهي جروب.
+  @visibleForTesting
+  static String notificationTitle({
+    String senderName = '',
+    String chatTitle = '',
+    bool isGroup = false,
+  }) {
+    final sender = senderName.trim();
+    final chat = chatTitle.trim();
+    if (sender.isEmpty) return chat.isEmpty ? 'رسايل' : chat;
+    if (isGroup && chat.isNotEmpty) return '$chat · $sender';
+    return sender;
+  }
+
+  /// للمختبارات: نفس مسار العرض الحقيقي من غير حساب ولا شبكة.
+  @visibleForTesting
+  Future<bool> debugShow({
+    required String chatId,
+    String title = 'مرسل',
+    String body = 'نص الرسالة',
+    bool silent = false,
+  }) {
+    return _show(chatId: chatId, title: title, body: body, silent: silent);
   }
 
   String _preview(String text) {
@@ -421,14 +530,15 @@ class NotificationService with WidgetsBindingObserver {
     );
     final channel = _channelIdFor(sound: sound, vibrate: vibrate);
     final displayBody = visible;
-    final unread = (_unread[chatId] ?? 0) + 1;
-    _unread[chatId] = unread;
+    // العدّاد من التخزين مش من الذاكرة: الإشعار بيفضل في الدرج بعد ما
+    // العملية تتقفل، فلازم الرقم يفضل صح بعد الفتح كمان.
+    final unread = await NotificationCounts.instance.bump(chatId);
     try {
       await _plugin.show(
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
         // بدل ما يتكدسوا، وبنفس الـ tag اللي FCM بيبعته (chat_<id>) عشان
         // المسارين يكتبوا فوق بعض مش جنب بعض.
-        id: 0,
+        id: _chatNotificationId,
         // العنوان دايمًا اسم المرسل (أو اسم الجروب · المرسل): اسم واحد
         // مش محتوى، وهو اللي بيخلي المستخدم يعرف مين كلّم من غير ما يفتح.
         title: title,
@@ -441,7 +551,7 @@ class NotificationService with WidgetsBindingObserver {
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
-            tag: 'chat_$chatId',
+            tag: _chatTag(chatId),
             // التجميع: كل المحادثات في مجموعة واحدة وملخّص واحد
             groupKey: _groupKey,
             groupAlertBehavior: GroupAlertBehavior.children,
@@ -455,34 +565,115 @@ class NotificationService with WidgetsBindingObserver {
           ),
         ),
       );
-      // شاشة قفل الموبايل: اسم المرسل و«رسالة جديدة» بس، والنص لما
-      // الجهاز يتفتح. لو الجسم أصلًا مفيهوش نص، مفيش حاجة نخفيها.
-      if (visible != safeBody) {
-        unawaited(NotificationPrivacy.addPublicVersion(
-          tag: 'chat_$chatId',
-          id: 0,
-          title: title,
-          body: safeBody,
-        ));
-      }
-      await _showSummary(sound: sound, vibrate: vibrate);
+      // شاشة قفل الموبايل: لازم نسخة عامة **دايمًا**.
+      //
+      // أندرويد بيبني لكل إشعار نسختين: كاملة، وعامة لشاشة القفل. لو مفيش
+      // نسخة عامة، الشاشة المقفولة بتعرض «محتويات مخفية» — يعني المستخدم مش
+      // شايف حتى اسم اللي كلّمه. وده كان بيحصل في الإعداد الافتراضي (المعاينة
+      // مقفولة): الجسم أصلًا «رسالة جديدة»، فالشرط القديم كان بيمنع النسخة
+      // العامة، والنتيجة عكس المطلوب بالظبط.
+      unawaited(NotificationPrivacy.addPublicVersion(
+        tag: _chatTag(chatId),
+        id: _chatNotificationId,
+        title: title,
+        body: visible,
+      ));
+      await _syncSummary(sound: sound, vibrate: vibrate);
       return true;
     } catch (_) {
-      // الإشعار مش حرج
+      // العرض فشل: بنرجّع العدّاد زي ما كان، وإلا الرقم بيكبر من غير إشعار
+      await NotificationCounts.instance.undoBump(chatId);
       return false;
     }
   }
 
-  /// ملخّص المجموعة: من غيره المحادثات بتفضل إشعارات منفصلة ومفيش تجميع.
-  Future<void> _showSummary({required bool sound, required bool vibrate}) async {
-    final chats = _unread.values.where((v) => v > 0).length;
-    if (chats < 2) return;
-    final total = _unread.values.fold<int>(0, (a, b) => a + b);
+  /// سقف الرنّات في الدقيقة للمحادثة الواحدة — نفس رقم السيرفر بالحرف
+  /// (ALERT_CAP_PER_CHAT_PER_MINUTE). من غيره السقف كان بيشتغل بس لما
+  /// التطبيق مقفول: مسار الريل تايم كان بيرنّ على كل رسالة، فجروب مشغول
+  /// والتطبيق مفتوح كان بيزنّ من غير سقف.
+  static const int alertCapPerChatPerMinute = 3;
+
+  /// أوقات الرنّات لكل محادثة (آخر دقيقة بس).
+  final Map<String, List<DateTime>> _alertTimes = <String, List<DateTime>>{};
+
+  /// هل الرسالة دي تعدّي السقف؟ (يعني تتحدّث صامتة من غير رنّة)
+  @visibleForTesting
+  static bool overAlertCap(List<DateTime> times, DateTime now) {
+    var recent = 0;
+    for (final at in times) {
+      if (now.difference(at).inSeconds < 60) recent++;
+    }
+    return recent >= alertCapPerChatPerMinute;
+  }
+
+  /// بيسجّل الرنّة ويرجّع هل لازم نسكتها.
+  bool _silenceForCap(String chatId) {
+    final now = DateTime.now();
+    final times = _alertTimes.putIfAbsent(chatId, () => <DateTime>[]);
+    final silent = overAlertCap(times, now);
+    times.add(now);
+    if (times.length > 20) {
+      times.removeWhere((at) => now.difference(at).inSeconds >= 60);
+    }
+    return silent;
+  }
+
+  /// صيغة الجمع بالعربي: واحد، اتنين، ٣–١٠، و١١ وأكتر. «3 محادثة» و«5 رسالة»
+  /// مش عربي — والمستخدم المصري بيلاحظ الحاجة دي في أول إشعار.
+  @visibleForTesting
+  static String arabicPlural(
+    int count, {
+    required String one,
+    required String two,
+    required String few,
+    required String many,
+  }) {
+    if (count == 1) return one;
+    if (count == 2) return two;
+    if (count >= 3 && count <= 10) return '$count $few';
+    return '$count $many';
+  }
+
+  /// جملة الملخّص: «محادثتين · رسالتين جديدتين» بدل «2 محادثة · 2 رسالة جديدة».
+  @visibleForTesting
+  static String summaryText({required int chats, required int messages}) {
+    final chatsText = arabicPlural(
+      chats,
+      one: 'محادثة واحدة',
+      two: 'محادثتين',
+      few: 'محادثات',
+      many: 'محادثة',
+    );
+    final messagesText = arabicPlural(
+      messages,
+      one: 'رسالة واحدة جديدة',
+      two: 'رسالتين جديدتين',
+      few: 'رسائل جديدة',
+      many: 'رسالة جديدة',
+    );
+    return '$chatsText · $messagesText';
+  }
+
+  /// الملخّص: بيتحسب من الإشعارات اللي فعلاً في الدرج، مش من عدّاد في الذاكرة.
+  ///
+  /// من غير كده الملخّص بيفضل في الدرج بأرقامه القديمة بعد ما المستخدم يقرا
+  /// المحادثات أو يمسح إشعارات بالإيد (كان بيظهر بس لما يبقوا محادثتين، ومفيش
+  /// أي مسار بيلغيه).
+  Future<void> _syncSummary({bool sound = true, bool vibrate = true}) async {
+    if (!_pluginReady) return;
+    final counts = await _liveCounts();
+    final chats = counts.length;
+    final total = counts.values.fold<int>(0, (sum, value) => sum + value);
+    if (chats < 2) {
+      // محادثة واحدة أو مفيش: الملخّص ملوش لازمة، ولو كان ظاهر بيتشال.
+      await _cancel(id: _summaryNotificationId, tag: _summaryTag);
+      return;
+    }
     try {
       await _plugin.show(
-        id: 1,
+        id: _summaryNotificationId,
         title: 'الرسائل',
-        body: '$chats محادثة · $total رسالة جديدة',
+        body: summaryText(chats: chats, messages: total),
         payload: '',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
@@ -491,7 +682,7 @@ class NotificationService with WidgetsBindingObserver {
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
-            tag: 'msg_summary',
+            tag: _summaryTag,
             groupKey: _groupKey,
             setAsGroupSummary: true,
             groupAlertBehavior: GroupAlertBehavior.children,
@@ -504,6 +695,29 @@ class NotificationService with WidgetsBindingObserver {
       );
     } catch (_) {
       // الملخّص تحسين، مش شرط
+    }
+  }
+
+  /// أرقام الدرج دلوقتي: من التخزين، بعد ما نشيل أي محادثة إشعارها بقى مش
+  /// موجود (المستخدم مسحه بالإيد). أندرويد بس هو اللي بيرجّع الإشعارات
+  /// الشغالة؛ براه بنستخدم التخزين زي ما هو.
+  Future<Map<String, int>> _liveCounts() async {
+    final stored = await NotificationCounts.instance.snapshot();
+    if (!_pluginReady || defaultTargetPlatform != TargetPlatform.android) {
+      return stored;
+    }
+    try {
+      final active = await _plugin.getActiveNotifications();
+      final present = <String>{};
+      for (final item in active) {
+        final tag = item.tag;
+        if (tag == null || !tag.startsWith(_chatTagPrefix)) continue;
+        present.add(tag.substring(_chatTagPrefix.length));
+      }
+      await NotificationCounts.instance.retainOnly(present);
+      return await NotificationCounts.instance.snapshot();
+    } catch (_) {
+      return stored;
     }
   }
 
@@ -520,6 +734,8 @@ class NotificationService with WidgetsBindingObserver {
     String senderName = '',
     String body = '',
     bool silent = false,
+    String chatTitle = '',
+    bool isGroup = false,
   }) async {
     if (suppressForActiveChat(
       isActiveChat: chatId == _activeChatId,
@@ -546,9 +762,14 @@ class NotificationService with WidgetsBindingObserver {
     ];
     if (!await NotifiedLog.instance.claimAny(keys)) return;
 
-    final title = senderName.isNotEmpty
-        ? senderName
-        : (_chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة');
+    // اسم الجروب من القايمة اللي معانا (أحدث)، وإلا من الحمولة — من غير
+    // كده إشعار الجروب بيبقى اسم المرسل بس ومش عارف ده أنهي جروب.
+    final chat = _chats[chatId];
+    final title = notificationTitle(
+      senderName: senderName,
+      chatTitle: chat?.titleFor(uid) ?? chatTitle,
+      isGroup: chat?.isGroup ?? isGroup,
+    );
     final shown = await _show(
       chatId: chatId,
       title: title,
@@ -596,7 +817,11 @@ class NotificationService with WidgetsBindingObserver {
     final body = '${data['body'] ?? ''}';
     final shown = await _show(
       chatId: chatId,
-      title: sender.isEmpty ? 'رسالة جديدة' : sender,
+      title: notificationTitle(
+        senderName: sender,
+        chatTitle: '${data['chat_title'] ?? ''}',
+        isGroup: '${data['is_group'] ?? ''}' == '1',
+      ),
       body: body.isEmpty ? 'رسالة جديدة' : body,
       silent: '${data['silent'] ?? ''}' == '1',
     );
