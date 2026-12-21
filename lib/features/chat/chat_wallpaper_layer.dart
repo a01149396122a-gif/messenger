@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,7 +7,6 @@ import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
-import '../../theme/design_tokens.dart';
 import 'chat_doodle_painter.dart';
 
 /// طبقة خلفية المحادثة.
@@ -42,9 +42,12 @@ class ChatWallpaperLayer extends StatelessWidget {
           fit: StackFit.expand,
           children: <Widget>[
             ColoredBox(color: chat.chatBackground),
-            CustomPaint(
-              painter: ChatDoodlePainter(
-                color: chat.incomingText.withValues(alpha: Opacities.a065),
+            // 8% في الفاتح و4% في الغامق، زي مواصفة النقش.
+            DoodleWallpaper(
+              color: chat.incomingText.withValues(
+                alpha: Theme.of(context).brightness == Brightness.dark
+                    ? Sizes.doodleAlphaDark
+                    : Sizes.doodleAlphaLight,
               ),
             ),
           ],
@@ -84,7 +87,7 @@ class ChatWallpaperLayer extends StatelessWidget {
         return _dimmed(
           context,
           CustomPaint(
-            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: Opacities.a065)),
+            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: Sizes.doodleAlphaCustom)),
             child: const SizedBox.expand(),
           ),
         );
@@ -118,7 +121,7 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return null;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return null;
-    return Color(0xFF000000 | value); // design-lint: ok (لون محسوب من قيمة المستخدم)
+    return Color(0xFF000000 | value); // design-lint: ok (بناء لون من HEX المستخدم) (بناء لون من HEX المستخدم)
   }
 
   static Color _parse(String? hex, Color fallback) {
@@ -127,7 +130,7 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return fallback;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return fallback;
-    return Color(0xFF000000 | value); // design-lint: ok (لون محسوب من قيمة المستخدم)
+    return Color(0xFF000000 | value); // design-lint: ok (بناء لون من HEX المستخدم)
   }
 }
 
@@ -211,4 +214,50 @@ class _DoodlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DoodlePainter oldDelegate) => oldDelegate.base != base;
+}
+
+/// بيرسم بلاطة النقش مرة واحدة لكل (لون، كثافة بكسلات) وبعدها بيكرّرها.
+/// الرسم نفسه بيحصل برة الـpaint، فالسكرول مش بيعيد بناء النقش.
+class DoodleWallpaper extends StatefulWidget {
+  const DoodleWallpaper({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  State<DoodleWallpaper> createState() => _DoodleWallpaperState();
+}
+
+class _DoodleWallpaperState extends State<DoodleWallpaper> {
+  ui.Image? _image;
+  double _dpr = 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ensureImage();
+  }
+
+  @override
+  void didUpdateWidget(DoodleWallpaper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.color != widget.color) _ensureImage();
+  }
+
+  void _ensureImage() {
+    final double dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
+    if (_image != null && dpr == _dpr) return;
+    _dpr = dpr;
+    final Color color = widget.color;
+    DoodleTile.image(color: color, devicePixelRatio: dpr).then((ui.Image img) {
+      if (!mounted || widget.color != color) return;
+      setState(() => _image = img);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: ChatDoodlePainter(image: _image, dpr: _dpr),
+    );
+  }
 }

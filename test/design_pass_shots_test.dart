@@ -36,6 +36,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show User;
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
 import 'fake_status_repository.dart';
+import 'record_channel_mock.dart';
 
 /// لقطات مراجعة التصميم: نفس الشاشات على المقاسات اللي بيشتكي منها
 /// المستخدم — 320 (أصغر موبايل)، 412 (موبايل عادي)، 820 (تابلت/ويب) —
@@ -313,6 +314,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_loadAppFonts);
+  setUp(mockRecordChannel);
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});

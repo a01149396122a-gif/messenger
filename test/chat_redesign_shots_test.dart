@@ -57,6 +57,18 @@ Future<void> _loadAppFonts() async {
     await iconLoader.load();
   }
 
+  // Cairo: خط الواجهة، بيترسم في الاختبار من أصول المشروع نفسه.
+  final cairoLoader = FontLoader('Cairo');
+  for (final String weight in <String>['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    final File f = File('assets/fonts/cairo/Cairo-$weight.ttf');
+    if (f.existsSync()) {
+      cairoLoader.addFont(
+        Future<ByteData>.value(ByteData.view(f.readAsBytesSync().buffer)),
+      );
+    }
+  }
+  await cairoLoader.load();
+
   final roboto = FontLoader('Roboto');
   for (final name in <String>['Regular', 'Medium', 'Bold']) {
     final file = File('$_sdkFonts/Roboto-$name.ttf');
@@ -271,6 +283,49 @@ FakeRepository _mockMediaConversation() {
   return repo;
 }
 
+/// نسخة «الفقاعة الفاتحة» من واتساب: صادر #D9FDD3 بنص غامق،
+/// والميتا #667781، والتك المقروء #34B7F1. الهيدر والزراير لسه على الزمردي.
+AppChatColors get paleOutgoing => AppChatColors.light.copyWith(
+      outgoingBubble: const Color(0xFFD9FDD3),
+      outgoingText: const Color(0xFF111B21),
+      outgoingTime: const Color(0xFF667781),
+      statusSent: const Color(0xFF667781),
+      statusDelivered: const Color(0xFF667781),
+      statusRead: const Color(0xFF34B7F1),
+    );
+
+/// مقارنة لون التك المقروء: الأزرق الغامق مقابل الأفتح شوية.
+AppChatColors tickBlue(String hex) => AppChatColors.light.copyWith(
+      statusRead: Color(int.parse(hex, radix: 16)),
+    );
+
+/// حالات ضغط للنص: كلمة واحدة، ونص عربي بينتهي بلينك إنجليزي.
+FakeRepository _mockStress(String secondText) {
+  final base = DateTime(2026, 12, 20, 10, 24);
+  ChatMessage msg(String id, int seq, String text, String sender, int minutes) =>
+      ChatMessage(
+        id: id,
+        chatId: 'chat-1',
+        seq: seq,
+        senderId: sender,
+        content: text,
+        createdAt: base.add(Duration(minutes: minutes)),
+      );
+  final repo = FakeRepository(
+    chats: <ChatSummary>[directChat()],
+    messages: <String, List<ChatMessage>>{
+      'chat-1': <ChatMessage>[
+        msg('s1', 1, 'تمام', 'friend', 0),
+        msg('s2', 2, 'أبعتلك اللينك؟', 'me', 1),
+        msg('s3', 3, secondText, 'friend', 2),
+      ],
+    },
+  );
+  repo.lastSeen['friend'] = DateTime(2020, 1, 2, 21, 42);
+  repo.readCeiling = 3;
+  return repo;
+}
+
 /// تلات رسايل مني بحالات مختلفة: اتقرت / وصلت / اتبعتت.
 FakeRepository _mockTickStates() {
   final base = DateTime(2026, 12, 20, 10, 24);
@@ -416,6 +471,49 @@ void main() {
     AppFonts.chatNaskhOverride = AppFonts.family;
     addTearDown(() => AppFonts.chatNaskhOverride = null);
     await shoot(tester, 'light_cairo', dark: false, palette: AppChatColors.light);
+  });
+
+  testWidgets('لقطة الفقاعة الفاتحة (اختيار)', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'pale_light', dark: false, palette: paleOutgoing);
+  });
+
+  testWidgets('ضغط: كلمة واحدة', skip: !_fontsReady, (tester) async {
+    await shootWith(tester, 'stress_one_word',
+        dark: false,
+        palette: AppChatColors.light,
+        repo: _mockStress('تمام'));
+  });
+
+  testWidgets('ضغط: كلمة واحدة «تم»', skip: !_fontsReady, (tester) async {
+    await shootWith(tester, 'stress_tam',
+        dark: false,
+        palette: AppChatColors.light,
+        repo: _mockStress('تم'));
+  });
+
+  testWidgets('ضغط: آخر سطر مليان فالميتا تنزل سطر', skip: !_fontsReady,
+      (tester) async {
+    // سطر طويل آخر كلمة فيه واصلة لآخر العرض، فمفيش مكان للوقت جنبه.
+    await shootWith(tester, 'stress_meta_wrap',
+        dark: false,
+        palette: AppChatColors.light,
+        repo: _mockStress(
+            'الكلام ده طويل خالص ومحتاج ياخد سطرين كاملين عشان نشوف الوقت بينزل تحت آخر كلمة لوحده'));
+  });
+
+  testWidgets('ضغط: نص بينتهي بلينك إنجليزي', skip: !_fontsReady, (tester) async {
+    await shootWith(tester, 'stress_url',
+        dark: false,
+        palette: AppChatColors.light,
+        repo: _mockStress('شوف التفاصيل هنا https://example.com/very/long/path?x=1'));
+  });
+
+  testWidgets('لون التك — 53BDEB', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'tick_53', dark: false, palette: tickBlue('FF53BDEB'));
+  });
+
+  testWidgets('لون التك — 6FD8F5', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'tick_6f', dark: false, palette: tickBlue('FF6FD8F5'));
   });
 
   testWidgets('هيدر — متصل الآن', skip: !_fontsReady, (tester) async {

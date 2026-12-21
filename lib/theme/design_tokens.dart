@@ -39,6 +39,10 @@ abstract final class AppFonts {
   /// أندرويد. مشحون في assets/fonts/noto_naskh، فالشكل واحد على كل جهاز.
   static const String chatNaskh = 'NotoNaskhArabic';
 
+  /// عيلة أيقونات ماتيريال: الرسم بالجليف محتاج العيلة صريحة، فبنجيبها من
+  /// هنا بدل ما تتكتب في الرسّام.
+  static const String iconFamily = 'MaterialIcons';
+
   /// خط بديل لشاشة المحادثة — للقطات المقارنة بس (Naskh مقابل Cairo).
   /// الإنتاج بيسيبه null، فالشاشة بتستخدم [chatNaskh].
   static String? chatNaskhOverride;
@@ -739,22 +743,27 @@ abstract final class Sizes {
   static const double tickIconState = 12;
 
   /// أصغر حجم لرسمة في نقش خلفية المحادثة (الرسومات كبيرة ومقروءة).
-  static const double doodleGlyphMin = 16;
+  static const double doodleGlyphMin = 18;
 
   /// مدى تغيّر حجم الرسمة (من الأصغر لفوق).
-  static const double doodleGlyphRange = 9;
+  static const double doodleGlyphRange = 10;
 
   /// مسافة شبكة الرسومات الكبيرة.
-  static const double doodleCell = 22;
+  static const double doodleCell = 38;
 
   /// مسافة شبكة اللمسات الصغيرة (نقط ونجوم) اللي بتملا الفراغات.
-  static const double doodleAccentCell = 10;
+  static const double doodleAccentCell = 19;
 
   /// نصف قطر النقطة الصغيرة.
   static const double doodleDotRadius = 1.3;
 
   /// حجم النجمة الصغيرة.
   static const double doodleAccentGlyph = 6;
+
+  /// شفافية النقش فوق خلفية الشات: فاتح وغامق، ونقش الخلفية المخصّصة.
+  static const double doodleAlphaLight = 0.08;
+  static const double doodleAlphaDark = 0.04;
+  static const double doodleAlphaCustom = 0.065;
 
   /// أفاتار هيدر المحادثة.
   static const double avatarChatHeader = 36;

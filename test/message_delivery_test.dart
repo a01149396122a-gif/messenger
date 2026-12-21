@@ -154,28 +154,35 @@ void main() {
       return repo;
     }
 
+    // العلامة بقت TickMark (CustomPaint) بدل أيقونة ماتيريال: الاختبار
+    // بيتابع نفس الحالة الحقيقية (seq + السقوف) من غير ما يهمّه الرسم.
+    final Finder _ticks1 =
+        find.byWidgetPredicate((Widget w) => w is TickMark && w.count == 1);
+    final Finder _ticks2 =
+        find.byWidgetPredicate((Widget w) => w is TickMark && w.count == 2);
+
     testWidgets('مفيش تسليم: ✓ واحدة على كل رسالة', (tester) async {
       final repo = repoWith();
       await pumpChat(tester, repo);
-      expect(find.byIcon(Icons.check_rounded), findsNWidgets(3));
-      expect(find.byIcon(Icons.done_all_rounded), findsNothing);
+      expect(_ticks1, findsNWidgets(3));
+      expect(_ticks2, findsNothing);
       expect(find.byIcon(Icons.schedule_rounded), findsNothing);
     });
 
     testWidgets('وصلت أول رسالتين: ✓✓ رمادي للاتنين، و✓ للتالتة', (tester) async {
       final repo = repoWith(delivered: 2);
       final c = await pumpChat(tester, repo);
-      expect(find.byIcon(Icons.done_all_rounded), findsNWidgets(2));
-      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-      final tick = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded).first);
+      expect(_ticks2, findsNWidgets(2));
+      expect(_ticks1, findsOneWidget);
+      final tick = tester.widget<TickMark>(_ticks2.first);
       expect(tick.color, c.statusDelivered);
     });
 
     testWidgets('اتقرت التلاتة: ✓✓ أزرق', (tester) async {
       final repo = repoWith(delivered: 3, read: 3);
       final c = await pumpChat(tester, repo);
-      expect(find.byIcon(Icons.done_all_rounded), findsNWidgets(3));
-      final tick = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded).first);
+      expect(_ticks2, findsNWidgets(3));
+      final tick = tester.widget<TickMark>(_ticks2.first);
       expect(tick.color, c.statusRead);
     });
 
@@ -189,22 +196,22 @@ void main() {
         'last_delivered_seq': 1,
       });
       await tester.pumpAndSettle();
-      final tick = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded).first);
+      final tick = tester.widget<TickMark>(_ticks2.first);
       expect(tick.color, c.statusRead);
     });
 
     testWidgets('إشارة تسليم حقيقية بتحوّل ✓ لـ ✓✓', (tester) async {
       final repo = repoWith();
       final c = await pumpChat(tester, repo);
-      expect(find.byIcon(Icons.done_all_rounded), findsNothing);
+      expect(_ticks2, findsNothing);
       repo.deliveryController.add(<String, dynamic>{
         'user_id': 'friend',
         'chat_id': 'chat-1',
         'last_delivered_seq': 2,
       });
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.done_all_rounded), findsNWidgets(2));
-      final tick = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded).first);
+      expect(_ticks2, findsNWidgets(2));
+      final tick = tester.widget<TickMark>(_ticks2.first);
       expect(tick.color, c.statusDelivered);
     });
   });

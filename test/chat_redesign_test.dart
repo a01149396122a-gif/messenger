@@ -200,7 +200,7 @@ void main() {
 
       // الشريط: 4dp جوه الصبغة، بحواف مستديرة خفيفة، ولونه من الباليت.
       final quoteCard = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r4),
       );
       final bar = find.descendant(
         of: quoteCard,
@@ -217,9 +217,9 @@ void main() {
       expect(barDecoration.color, AppChatColors.light.quoteOutBar);
       expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
 
-      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 8.
+      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 4.
       final clipped = tester.widgetList<ClipRRect>(find.byType(ClipRRect)).any(
-            (c) => c.borderRadius == BorderRadius.circular(Radii.r8),
+            (c) => c.borderRadius == BorderRadius.circular(Radii.r4),
           );
       expect(clipped, isTrue);
 
@@ -246,7 +246,7 @@ void main() {
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
       final card = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r4),
       );
       expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(card).dx));
     });
@@ -284,10 +284,10 @@ void main() {
       expect(decoration.color, AppChatColors.light.outgoingBubble);
       expect(decoration.border, isNull);
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
-      // استدارة موحّدة 10 على كل الحواف، والذيل بيتحط بـCustomPaint على
-      // الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
-      expect(radius.topEnd, const Radius.circular(Radii.r10));
-      expect(radius.topStart, const Radius.circular(Radii.r10));
+      // استدارة موحّدة 12 على كل الحواف، والذيل 8×10 بيتحط بـCustomPaint
+      // على الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
+      expect(radius.topEnd, const Radius.circular(Radii.r12));
+      expect(radius.topStart, const Radius.circular(Radii.r12));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 
@@ -306,10 +306,14 @@ void main() {
       final time = tester.widget<Text>(
         find.byWidgetPredicate(
           (w) =>
-              w is Text && RegExp(r'^\d{1,2}:\d{2}$').hasMatch(w.data ?? ''),
-        ),
+              w is Text &&
+              RegExp(r'^\u2066?[\u0660-\u0669]{1,2}:[\u0660-\u0669]{2}\u2069?$')
+                  .hasMatch(w.data ?? ''),
+        ).first,
       );
-      expect(time.style?.fontSize, ChatTypography.timeSize);
+      // مقاس الميتا اتقاس من واتساب العربي: 11–13sp، واتختار 13 عشان
+      // يفضل مقروء على الفقاعة الخضرا.
+      expect(time.style?.fontSize, 13);
       expect(time.style?.fontFeatures, contains(ChatTypography.tabular));
     });
   });
@@ -335,3 +339,4 @@ void main() {
     });
   });
 }
+
