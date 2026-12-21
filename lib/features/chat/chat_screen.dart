@@ -3183,6 +3183,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           IconButton(
             onPressed: () => setState(() => _replyingTo = null),
+            tooltip: 'إلغاء الرد',
             icon: const Icon(Icons.close, size: 18),
             color: c.secondaryText,
           ),
@@ -5533,12 +5534,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   child: hasText || sending
                       ? Icon(
                           Icons.send_rounded,
+                          semanticLabel: 'إرسال',
                           key: const ValueKey<String>('send'),
                           size: _scaled(context, 22, maxFactor: 1.2),
                           color: c.sendBtnIcon,
                         )
                       : Icon(
                           Icons.mic_rounded,
+                          semanticLabel: 'تسجيل صوتي',
                           key: const ValueKey<String>('mic'),
                           size: _scaled(context, 24, maxFactor: 1.2),
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط

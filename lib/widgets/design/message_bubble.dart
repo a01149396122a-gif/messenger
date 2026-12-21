@@ -391,12 +391,14 @@ class _Attachment extends StatelessWidget {
                   alignment: AlignmentDirectional.center,
                   child: Icon(
                     Icons.image_outlined,
+                    semanticLabel: 'صورة',
                     size: Sizes.iconXl,
                     color: tokens.textSecondary,
                   ),
                 )
               : Image(
                   image: attachment.image!,
+                  semanticLabel: 'صورة',
                   width: Space.u140 + Space.u40,
                   height: Space.u140,
                   fit: BoxFit.cover,

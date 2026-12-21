@@ -118,11 +118,14 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
           ),
           if (_error != null) ...<Widget>[
             SizedBox(height: context.spacing.sm),
-            Text(
-              _error!,
-              style: context.texts.labelMedium?.copyWith(
-                color: context.colors.danger,
-                height: 1.4,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: context.texts.labelMedium?.copyWith(
+                  color: context.colors.danger,
+                  height: 1.4,
+                ),
               ),
             ),
           ],

@@ -306,6 +306,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         children: <Widget>[
           IconButton(
             onPressed: _togglePlay,
+            tooltip: value.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
             iconSize: 26,
             color: colors.onMedia,
             icon: Icon(

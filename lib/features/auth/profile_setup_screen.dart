@@ -163,13 +163,16 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: Space.u14),
-                  Text(
-                    _error!,
-                    style: context.texts.labelMedium?.copyWith(
-                      color: context.colors.danger,
-                      height: 1.5,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: context.texts.labelMedium?.copyWith(
+                        color: context.colors.danger,
+                        height: 1.5,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
                 ],
                 const SizedBox(height: Space.u24),
