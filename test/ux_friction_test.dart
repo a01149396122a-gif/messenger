@@ -163,8 +163,9 @@ void main() {
     await tester.tap(find.text('اكتم ٨ ساعات'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatMute:chat-1'));
-    // علامة الكتم بانت في الصف على طول.
-    expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+    // علامة الكتم بانت في الصف على طول (الموجة الذهبية غيّرت الأيقونة
+    // لسماعة مشطوبة).
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
 
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
@@ -191,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.calls, contains('setChatMute:chat-1'));
     // العلامة بانت في الصف على طول، والكتم بيفضل مفتوح مش بيقفل بعد ٨ ساعات.
-    expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.text('شيل الكتم'), findsOneWidget);
