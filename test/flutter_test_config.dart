@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'record_channel_mock.dart';
+
 /// بيشتغل قبل كل اختبار في المشروع.
 ///
 /// اللقطات كانت بتترسم بمربعات فاضية: الثيم بيطلب عيلة الخط المشحونة
@@ -15,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
   await _loadAppFonts();
+  // شاشة المحادثة بتبني مسجّل الصوت وبلجنه مش موجود في بيئة الاختبار.
+  mockRecordChannel(inTest: false);
   await testMain();
 }
 

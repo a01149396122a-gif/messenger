@@ -116,6 +116,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onMediaDim,
     required this.dangerOnMedia,
     required this.mediaCanvas,
+    required this.callCanvas,
+    required this.pressedOverlay,
+    required this.hoverOverlay,
     required this.selectedRowBg,
     required this.unreadHighlightBg,
   });
@@ -199,11 +202,16 @@ class AppColors extends ThemeExtension<AppColors> {
   /// خلفية الصف اللي فيه رسائل لسه مقروءتش — أهدى من [selectedRowBg].
   final Color unreadHighlightBg;
 
-  /// اسم بديل لـ[mediaCanvas] في شاشات المكالمات.
+  /// كانفس شاشة المكالمة: غامق دايمًا، بلون الباليت (emerald أو ocean).
+  final Color callCanvas;
+
+  /// طبقة الضغط على الصفوف والكروت والأزرار: [textPrimary] بشفافية.
   ///
-  /// الكانفس الغامق واحد: المكالمة والعارض بيقعدوا على نفس اللون، فالalias
-  /// ده موثّق هنا بدل ما يتكرر رقم لون تاني في شاشة المكالمة.
-  Color get callCanvas => mediaCanvas;
+  /// لون جاهز للرسم فوق أي خلفية، مش رقم شفافية مكتوب في الشاشة.
+  final Color pressedOverlay;
+
+  /// طبقة التحويم بالماوس على الويب: [textPrimary] بشفافية أهدى.
+  final Color hoverOverlay;
 
   /// Canonical key-value snapshot used by automated parity & contrast tests.
   Map<String, Color> toMap() => <String, Color>{
@@ -255,6 +263,7 @@ class AppColors extends ThemeExtension<AppColors> {
         'onMediaDim': onMediaDim,
         'dangerOnMedia': dangerOnMedia,
         'mediaCanvas': mediaCanvas,
+        'callCanvas': callCanvas,
         'selectedRowBg': selectedRowBg,
         'unreadHighlightBg': unreadHighlightBg,
       };
@@ -309,6 +318,9 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onMediaDim,
     Color? dangerOnMedia,
     Color? mediaCanvas,
+    Color? callCanvas,
+    Color? pressedOverlay,
+    Color? hoverOverlay,
     Color? selectedRowBg,
     Color? unreadHighlightBg,
   }) {
@@ -362,6 +374,9 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: onMediaDim ?? this.onMediaDim,
       dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
       mediaCanvas: mediaCanvas ?? this.mediaCanvas,
+      callCanvas: callCanvas ?? this.callCanvas,
+      pressedOverlay: pressedOverlay ?? this.pressedOverlay,
+      hoverOverlay: hoverOverlay ?? this.hoverOverlay,
       selectedRowBg: selectedRowBg ?? this.selectedRowBg,
       unreadHighlightBg: unreadHighlightBg ?? this.unreadHighlightBg,
     );
@@ -433,6 +448,9 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
       dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
+      callCanvas: Color.lerp(callCanvas, other.callCanvas, t)!,
+      pressedOverlay: Color.lerp(pressedOverlay, other.pressedOverlay, t)!,
+      hoverOverlay: Color.lerp(hoverOverlay, other.hoverOverlay, t)!,
       selectedRowBg: Color.lerp(selectedRowBg, other.selectedRowBg, t)!,
       unreadHighlightBg:
           Color.lerp(unreadHighlightBg, other.unreadHighlightBg, t)!,
@@ -781,6 +799,39 @@ abstract final class Sizes {
   static const double bubbleTailHeight = 10;
   static const double messageMaxWidthFraction = 0.78;
   static const double borderWidth = 1;
+
+  /// حد حالة التركيز/الاختيار: أتخن من [borderWidth] عشان يبان.
+  static const double focusBorderWidth = 2;
+
+  /// أفاتار شاشة المكالمة الكبير في المنتصف.
+  static const double callAvatarSize = 120;
+
+  /// أدنى ارتفاع لشريط «رسالة مثبتة» أعلى المحادثة.
+  static const double pinnedBarMinHeight = 48;
+
+  /// ارتفاع شريط التقدم (حالة، ميديا، استيراد).
+  static const double progressBarHeight = 3;
+
+  /// قطر نقطة التسجيل الحمراء.
+  static const double recordingDotSize = 10;
+
+  /// مقبض الشيت السفلي: العرض × الارتفاع.
+  static const double sheetHandleWidth = 40;
+  static const double sheetHandleHeight = 4;
+
+  /// أدنى مقاس لخلية ملصق في شبكة الملصقات.
+  static const double stickerTileMin = 88;
+
+  /// ارتفاع عيّنة خلفية المحادثة في شيت الخلفيات.
+  static const double wallpaperPreviewHeight = 108;
+
+  /// عمود الموجة الصوتية: العرض والفراغ وأقصى ارتفاع.
+  static const double waveformBarWidth = 3;
+  static const double waveformBarGap = 2;
+  static const double waveformMaxHeight = 28;
+
+  /// قطر أزرار المكالمة الدائرية.
+  static const double callButtonSize = 64;
   static const double ringSpread = 2;
   static const double textShadowBlur = 6;
   static const Offset textShadowOffset = Offset(0, 2);
@@ -792,12 +843,14 @@ abstract final class Sizes {
 /// بيقول الشدة (a45 = 45%)، والخطوة بتتضاف هنا أول ما التصميم يحتاجها —
 /// مش قبل كده.
 abstract final class Opacities {
+  static const double a04 = 0.04;
   static const double a05 = 0.05;
   static const double a06 = 0.06;
 
   /// شفافية نقشة ورق الحائط في الشات (دودل خفيف فوق الخلفية).
   static const double a065 = 0.065;
   static const double a08 = 0.08;
+  static const double a10 = 0.10;
   static const double a12 = 0.12;
   static const double a14 = 0.14;
   static const double a16 = 0.16;
@@ -818,22 +871,34 @@ abstract final class Opacities {
 /// مستخدمة في الشاشات وفي أي ودجت جديد، ومفيش رقم عرض مكتوب في شاشة.
 abstract final class Layout {
   /// أقصى عرض لنموذج (تسجيل الدخول، إنشاء حساب).
-  static const double maxWidthForm = 420;
+  static const double maxWidthForm = 460;
 
   /// أقصى عرض لعمود قايمة (الإعدادات، جهات الاتصال).
-  static const double maxWidthList = 560;
+  static const double maxWidthList = 720;
 
   /// أقصى عرض لعمود المحادثة — الباقي فراغ على الجانبين.
-  static const double maxWidthChat = 800;
+  static const double maxWidthChat = 860;
 
   /// أقصى عرض لشيت سفلي أو حوار.
-  static const double maxWidthSheet = 400;
+  static const double maxWidthSheet = 560;
 
   /// سقف عرض فقاعة على الشاشات العريضة (الفقاعة نفسها نسبة من العرض).
-  static const double bubbleMaxWidthWide = 320;
+  static const double bubbleMaxWidthWide = 520;
+
+  /// فاصل الموبايل عن الشاشة المتوسطة (تابلت).
+  static const double webBreakpointMedium = 600;
+
+  /// فاصل الويب العريض (ديسكتوب).
+  static const double webBreakpointWide = 960;
 
   /// عروض الشاشة اللي عندها التخطيط بيتحول (تابلت، ديسكتوب).
-  static const List<double> webBreakpoints = <double>[600, 900, 1200];
+  static const List<double> webBreakpoints = <double>[
+    webBreakpointMedium,
+    webBreakpointWide,
+  ];
+
+  /// حد السحب اللي بيفعّل الرد على الرسالة.
+  static const double swipeReplyThreshold = 64;
 
   /// فوق نسبة التكبير دي التخطيط بيتحول للمقاس المضغوط.
   static const double textScaleCompactThreshold = 1.6;
@@ -1312,8 +1377,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.popCurve,
     required this.exitCurve,
     required this.pressedScale,
-    required this.pressedOverlay,
-    required this.hoverOverlay,
     this.enterCurve = Curves.easeOutCubic,
     this.stripHold = const Duration(milliseconds: 2500),
     this.locked = false,
@@ -1357,12 +1420,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
   /// نسبة تصغير العنصر وهو مضغوط.
   final double pressedScale;
 
-  /// شفافية طبقة الضغط فوق العنصر.
-  final double pressedOverlay;
-
-  /// شفافية طبقة المرور بالماوس فوق العنصر (ويب).
-  final double hoverOverlay;
-
   /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
   final Curve enterCurve;
 
@@ -1382,16 +1439,14 @@ class AppMotion extends ThemeExtension<AppMotion> {
     decelerateCurve: Curves.fastOutSlowIn,
     storyText: Duration(seconds: 5),
     storyImage: Duration(seconds: 7),
-    pulse: Duration(milliseconds: 1600),
-    callPulse: Duration(milliseconds: 2000),
-    highlightHold: Duration(milliseconds: 1200),
-    toastHold: Duration(milliseconds: 4000),
-    staggerStep: Duration(milliseconds: 40),
+    pulse: Duration(milliseconds: 900),
+    callPulse: Duration(milliseconds: 1600),
+    highlightHold: Duration(milliseconds: 600),
+    toastHold: Duration(milliseconds: 2500),
+    staggerStep: Duration(milliseconds: 20),
     popCurve: Cubic(0.34, 1.56, 0.64, 1.0),
     exitCurve: Cubic(0.4, 0, 1, 1),
     pressedScale: 0.97,
-    pressedOverlay: Opacities.a08,
-    hoverOverlay: Opacities.a06,
   );
 
   /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
@@ -1413,8 +1468,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
     popCurve: Curves.linear,
     exitCurve: Curves.linear,
     pressedScale: 1,
-    pressedOverlay: 0,
-    hoverOverlay: 0,
     enterCurve: Curves.linear,
     stripHold: Duration.zero,
     locked: true,
@@ -1460,8 +1513,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'popCurve': popCurve,
         'exitCurve': exitCurve,
         'pressedScale': pressedScale,
-        'pressedOverlay': pressedOverlay,
-        'hoverOverlay': hoverOverlay,
         'enterCurve': enterCurve,
         'stripHold': stripHold,
         'locked': locked,
@@ -1492,8 +1543,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? popCurve,
     Curve? exitCurve,
     double? pressedScale,
-    double? pressedOverlay,
-    double? hoverOverlay,
     Curve? enterCurve,
     Duration? stripHold,
     bool? locked,
@@ -1516,8 +1565,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
       popCurve: popCurve ?? this.popCurve,
       exitCurve: exitCurve ?? this.exitCurve,
       pressedScale: pressedScale ?? this.pressedScale,
-      pressedOverlay: pressedOverlay ?? this.pressedOverlay,
-      hoverOverlay: hoverOverlay ?? this.hoverOverlay,
       enterCurve: enterCurve ?? this.enterCurve,
       stripHold: stripHold ?? this.stripHold,
       locked: locked ?? this.locked,
@@ -1547,8 +1594,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
       popCurve: t < 0.5 ? popCurve : other.popCurve,
       exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
       pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
-      pressedOverlay: lerpDouble(pressedOverlay, other.pressedOverlay, t)!,
-      hoverOverlay: lerpDouble(hoverOverlay, other.hoverOverlay, t)!,
       enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
       stripHold: _lerpDuration(stripHold, other.stripHold, t),
       locked: t < 0.5 ? locked : other.locked,

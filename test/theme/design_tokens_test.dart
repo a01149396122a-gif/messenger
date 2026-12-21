@@ -136,8 +136,8 @@ void main() {
 
   group('lerp and copyWith correctness', () {
     test('AppColors.lerp interpolates endpoints, midpoint, and null', () {
-      const a = AppTheme.emeraldLight;
-      const b = AppTheme.emeraldDark;
+      final a = AppTheme.emeraldLight;
+      final b = AppTheme.emeraldDark;
 
       expect(a.lerp(null, 0.5).toMap(), equals(a.toMap()));
       expect(a.lerp(b, 0.0).toMap(), equals(a.toMap()));

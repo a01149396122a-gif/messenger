@@ -19,8 +19,8 @@ double contrast(Color a, Color b) {
 
 void main() {
   test('design tokens keep the agreed palette', () {
-    const dark = AppTheme.emeraldDark;
-    const light = AppTheme.emeraldLight;
+    final dark = AppTheme.emeraldDark;
+    final light = AppTheme.emeraldLight;
 
     // الليلي
     expect(dark.surface, const Color(0xFF0B141A));

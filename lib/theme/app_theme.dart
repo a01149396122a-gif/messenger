@@ -31,7 +31,7 @@ ThemeData chatTheme(BuildContext context) {
 class AppTheme {
   const AppTheme._();
 
-  static const AppColors emeraldLight = AppColors(
+  static const AppColors _emeraldLightBase = AppColors(
     surface: Color(0xFFF5F7F6),
     chatCanvas: Color(0xFFEAE6DF),
     card: Color(0xFFFFFFFF),
@@ -82,12 +82,20 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-    selectedRowBg: Color(0xFFD8E6E3),
-    unreadHighlightBg: Color(0xFFE1ECE9),
+    callCanvas: Color(0xFF0B141A),
+    // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
+    // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
+    pressedOverlay: Color(0x00000000),
+    hoverOverlay: Color(0x00000000),
+    selectedRowBg: Color(0x00000000),
+    unreadHighlightBg: Color(0x00000000),
 
   );
 
-  static const AppColors emeraldDark = AppColors(
+  static final AppColors emeraldLight =
+      _withTints(_emeraldLightBase, isDark: false);
+
+  static const AppColors _emeraldDarkBase = AppColors(
     surface: Color(0xFF0B141A),
     chatCanvas: Color(0xFF0D1820),
     card: Color(0xFF111B21),
@@ -136,12 +144,20 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-    selectedRowBg: Color(0xFF0E2B2C),
-    unreadHighlightBg: Color(0xFF0D2326),
+    callCanvas: Color(0xFF0B141A),
+    // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
+    // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
+    pressedOverlay: Color(0x00000000),
+    hoverOverlay: Color(0x00000000),
+    selectedRowBg: Color(0x00000000),
+    unreadHighlightBg: Color(0x00000000),
 
   );
 
-  static const AppColors oceanLight = AppColors(
+  static final AppColors emeraldDark =
+      _withTints(_emeraldDarkBase, isDark: true);
+
+  static const AppColors _oceanLightBase = AppColors(
     surface: Color(0xFFF4F7FB),
     chatCanvas: Color(0xFFE6EDF5),
     card: Color(0xFFFFFFFF),
@@ -190,11 +206,19 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-    selectedRowBg: Color(0xFFDAE3F7),
-    unreadHighlightBg: Color(0xFFE3E9F8),
+    callCanvas: Color(0xFF0B1220),
+    // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
+    // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
+    pressedOverlay: Color(0x00000000),
+    hoverOverlay: Color(0x00000000),
+    selectedRowBg: Color(0x00000000),
+    unreadHighlightBg: Color(0x00000000),
   );
 
-  static const AppColors oceanDark = AppColors(
+  static final AppColors oceanLight =
+      _withTints(_oceanLightBase, isDark: false);
+
+  static const AppColors _oceanDarkBase = AppColors(
     surface: Color(0xFF0B1220),
     chatCanvas: Color(0xFF0E172A),
     card: Color(0xFF111C30),
@@ -243,9 +267,43 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-    selectedRowBg: Color(0xFF15243A),
-    unreadHighlightBg: Color(0xFF121E31),
+    callCanvas: Color(0xFF0B1220),
+    // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
+    // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
+    pressedOverlay: Color(0x00000000),
+    hoverOverlay: Color(0x00000000),
+    selectedRowBg: Color(0x00000000),
+    unreadHighlightBg: Color(0x00000000),
   );
+
+  static final AppColors oceanDark =
+      _withTints(_oceanDarkBase, isDark: true);
+
+  /// الألوان المشتقة: مش قيم hex مكتوبة، لكن نسب شفافية من التوكنز نفسها
+  /// (جدول ٤ في المواصفة): selectedRowBg من primary فوق surface، وطبقات
+  /// الضغط/التحويم من textPrimary. لو الباليت اتغيّر لونها بيتغيّروا معاها.
+  static AppColors _withTints(AppColors base, {required bool isDark}) {
+    return base.copyWith(
+      // الصف المحدد: 8% فاتح / 14% غامق.
+      selectedRowBg: Color.alphaBlend(
+        base.primary.withValues(alpha: isDark ? Opacities.a14 : Opacities.a08),
+        base.surface,
+      ),
+      // ومضة غير المقروء: 10% فاتح / 16% غامق (أهدى من المحدد).
+      unreadHighlightBg: Color.alphaBlend(
+        base.primary.withValues(alpha: isDark ? Opacities.a16 : Opacities.a10),
+        base.surface,
+      ),
+      // طبقة الضغط: 6% فاتح / 10% غامق.
+      pressedOverlay: base.textPrimary.withValues(
+        alpha: isDark ? Opacities.a10 : Opacities.a06,
+      ),
+      // طبقة التحويم: 4% فاتح / 6% غامق.
+      hoverOverlay: base.textPrimary.withValues(
+        alpha: isDark ? Opacities.a06 : Opacities.a04,
+      ),
+    );
+  }
 
   static AppColors colorsFor({
     required ThemePreset preset,

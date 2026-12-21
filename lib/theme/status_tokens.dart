@@ -76,7 +76,9 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       dangerAccent: c.danger,
       dangerTintBg: c.danger.withValues(alpha: Opacities.a12),
       viewerCanvas: isDark ? c.shadowColor : c.textPrimary,
-      storyTextOnBright: c.mediaCanvas,
+      // ثابت #111B21 على الخلفيات الفاتحة للحالة النصية: الأبيض فوق
+      // #FFD166 أو #7BD1A6 أو #C9A7FF بيسقط تحت تباين 4.5:1.
+      storyTextOnBright: const Color(0xFF111B21),
     );
   }
 
