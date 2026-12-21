@@ -92,6 +92,13 @@ class _AppFieldState extends State<AppField> {
         ? Sizes.borderWidth + Sizes.borderWidth
         : Sizes.borderWidth;
 
+    // الاتجاه والمحاذاة بيتحددوا صريح من اتجاه الواجهة بدل ما نسيبهم
+    // null: النص العربي في حقل اتجاهه مش صريح كان بيتقص من اليمين في
+    // بعض الأماكن، والحقل لازم يفضل صح لو التطبيق بقى LTR يوم من الأيام.
+    final textDirection = Directionality.of(context);
+    final textAlign =
+        textDirection == TextDirection.rtl ? TextAlign.right : TextAlign.left;
+
     final field = Container(
       constraints: const BoxConstraints(minHeight: AppField.fieldHeight),
       decoration: BoxDecoration(
@@ -126,6 +133,8 @@ class _AppFieldState extends State<AppField> {
               onChanged: widget.onChanged,
               onSubmitted: widget.onSubmitted,
               cursorColor: tokens.primary,
+              textDirection: textDirection,
+              textAlign: textAlign,
               style: typography.body.copyWith(
                 color: widget.enabled ? tokens.textPrimary : tokens.textDisabled,
               ),

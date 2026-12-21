@@ -133,7 +133,12 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final double barHeight;
 
   @override
-  Size get preferredSize => Size.fromHeight(barHeight);
+  Size get preferredSize => Size.fromHeight(
+        // حقل البحث أطول من الشريط العادي: من غير المساحة الزيادة دي
+        // الحقل كان بيفيض ٢px جوه الـColumn بتاعه (overflow في الـlayout
+        // وحدود الحقل بتتقص). الشريط العادي بيفضل ٥٦ زي المواصفة.
+        search != null ? barHeight + Space.u4 : barHeight,
+      );
 
   @override
   Widget build(BuildContext context) {

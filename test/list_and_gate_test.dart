@@ -21,11 +21,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // مستخدم عادي مش أول فتح: حوار إعفاء البطارية (مرة واحدة في عمر
+    // التسطيب) ما بيفتحش فوق القايمة ويقفل اللمس.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'battery_exemption_prompt_v1': true,
+    });
   });
 
   testWidgets('قايمة المحادثات بتعرض المحادثة وبحثها يفلتر', (tester) async {
-    final repo = FakeRepository(chats: [directChat(), groupChat()]);
+    final repo =
+        FakeRepository(chats: [savedChatSummary(), directChat(), groupChat()]);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
       auth: AuthService(),
@@ -46,7 +51,7 @@ void main() {
   testWidgets('a message signal refreshes one row, reconnect refreshes the list', (tester) async {
     final changes = StreamController<Map<String, dynamic>>.broadcast();
     final reconnects = StreamController<String>.broadcast();
-    final rows = [groupChat()];
+    final rows = [groupChat(), savedChatSummary()];
     final repo = FakeRepository(chats: rows);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
@@ -59,7 +64,7 @@ void main() {
     expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
     await tester.pump(const Duration(seconds: 21));
     expect(repo.calls.where((call) => call.startsWith('loadChats:')), hasLength(1));
-    final before = rows.single;
+    final before = rows.first;
     rows[0] = ChatSummary(
       id: before.id,
       type: before.type,
@@ -86,7 +91,8 @@ void main() {
   });
 
   testWidgets('البحث في القايمة بكلمة مش موجودة بيقول مفيش', (tester) async {
-    final repo = FakeRepository(chats: [directChat(), groupChat()]);
+    final repo =
+        FakeRepository(chats: [savedChatSummary(), directChat(), groupChat()]);
     await tester.pumpWidget(app(ChatListScreen(
       repository: repo,
       auth: AuthService(),
