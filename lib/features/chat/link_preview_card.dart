@@ -79,20 +79,21 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
     final rawTitle = preview.title?.trim();
     final title = (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : url;
     final image = preview.image?.trim();
+    final description = preview.description?.trim();
     return Padding(
       padding: EdgeInsets.only(top: context.tokens.spacing.sm),
       child: Semantics(
         link: true,
         label: 'معاينة لينك: $title',
         child: InkWell(
-          borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => _open(url),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 260),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: context.tokens.surface,
-              borderRadius: BorderRadius.circular(context.tokens.radii.pill),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: context.tokens.border),
             ),
             child: Column(
@@ -100,7 +101,11 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 if (image != null && image.isNotEmpty) _thumb(image),
-                Padding(
+                // خلفية صريحة تحت النص: من غيرها النص كان بيبان فوق
+                // الصورة في اللقطات لما الصورة تتحمّل بعد النص.
+                ColoredBox(
+                  color: context.tokens.surface,
+                  child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: context.tokens.spacing.sm,
                     vertical: context.tokens.spacing.sm,
@@ -114,6 +119,10 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                           site,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          // اللينك/الدومين اتجاهه LTR دايماً: في RTL الشرطة
+                          // الأخيرة كانت بتتنقل لأول النص فيتقري مقلوب.
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.right,
                           style: context.texts.labelSmall!.copyWith(color: context.colors.primary),
                         ),
                       SizedBox(height: context.tokens.spacing.xs),
@@ -126,7 +135,19 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      if (description != null && description.isNotEmpty) ...<Widget>[
+                        SizedBox(height: context.tokens.spacing.xs),
+                        Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.labelSmall!.copyWith(
+                            color: context.tokens.textSecondary,
+                          ),
+                        ),
+                      ],
                     ],
+                  ),
                   ),
                 ),
               ],
