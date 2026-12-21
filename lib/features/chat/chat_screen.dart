@@ -5889,11 +5889,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return Theme(
-      data: Theme.of(context).copyWith(
-        textTheme: Theme.of(context)
-            .textTheme
-            .apply(fontFamily: AppFonts.chatNaskh), // design-lint: ok — الخط من AppFonts (توكن) مش اسم مكتوب
-      ),
+      data: chatTheme(context),
       child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.

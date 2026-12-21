@@ -17,6 +17,17 @@ enum ThemePreset {
   ocean,
 }
 
+/// ثيم شاشة المحادثة: نفس الثيم بس بخط Noto Naskh للعربي.
+///
+/// عيلة الخط بتتحدد في طبقة الثيم بس (قاعدة `no_custom_fonts_test`)،
+/// فالشاشة بتنادي الدالة دي بدل ما تكتب `fontFamily` بنفسها.
+ThemeData chatTheme(BuildContext context) {
+  final base = Theme.of(context);
+  return base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatNaskh),
+  );
+}
+
 class AppTheme {
   const AppTheme._();
 
