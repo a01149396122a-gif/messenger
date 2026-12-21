@@ -1381,16 +1381,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final trayCount = _searching ? 0 : 1;
     final count = trayCount + visible.length + hits.length + footer;
 
-    return RefreshIndicator(
-      onRefresh: () async {
-        if (mounted) setState(() => _statusTick++);
-        await _load(silent: true);
-      },
-      child: ListView.builder(
+    // المساحة السفلية للزر العائم بتتحط **حوالين** القايمة مش جواها:
+    // البادنج الداخلي بيحمي آخر صف بس لما تكون على أقصى سكرول، ولو
+    // القايمة أقصر من الشاشة آخر صف بيقع تحت الـFAB.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 88), // design-lint: ok
+      child: RefreshIndicator(
+        onRefresh: () async {
+          if (mounted) setState(() => _statusTick++);
+          await _load(silent: true);
+        },
+        child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        // مساحة سفلية بقدر الزر العائم (FAB) عشان ما يغطيش آخر صف —
-        // كان بيغطيه على 320/1.3 و1024 و2.0.
-        padding: const EdgeInsets.only(bottom: 88), // design-lint: ok
+        padding: EdgeInsets.zero,
         itemCount: count,
         itemBuilder: (_, index) {
           if (trayCount == 1 && index == 0) {
@@ -1426,6 +1429,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           }
           return const SizedBox.shrink();
         },
+        ),
       ),
     );
   }
