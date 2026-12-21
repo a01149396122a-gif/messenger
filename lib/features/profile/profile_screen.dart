@@ -852,7 +852,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ListTile(
                     leading: _rowIcon(context, Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
-                    subtitle: Text(_username, textDirection: TextDirection.ltr),
+                    // القيمة لاتينية (LTR) لكن مكانها عند start زي باقي
+                    // الصفوف: textDirection للاتيني، والمحاذاة لليمين.
+                    subtitle: Text(
+                      _username,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.right,
+                    ),
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editUsername,
                   ),
