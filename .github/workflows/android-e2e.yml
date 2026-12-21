@@ -51,6 +51,7 @@ jobs:
           cp tools/e2e/android_e2e.py /tmp/android_e2e.py
           cp tools/e2e/set_defer.py /tmp/set_defer.py || true
           cp tools/e2e/boot_measure.py /tmp/boot_measure.py || true
+          cp tools/e2e/call_demo.py /tmp/call_demo.py || true
           if [ -n "$E2E_REF" ] && [ "$E2E_REF" != "main" ]; then
             git fetch --depth=1 origin "$E2E_REF"
             git checkout -q FETCH_HEAD
@@ -171,8 +172,21 @@ jobs:
           adb shell wm size
           tail -5 /tmp/emulator.log || true
 
+      - name: Boot emulator 2 (dual device call)
+        if: env.E2E_MODE == 'call'
+        run: |
+          set -x
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e2 -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          nohup "$SDK/emulator/emulator" -avd e2e2 -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 2048 -camera-back none -camera-front none > /tmp/emulator2.log 2>&1 &
+          timeout 240 adb -s emulator-5556 wait-for-device || { echo NO_DEVICE2; tail -40 /tmp/emulator2.log; exit 1; }
+          for i in $(seq 1 150); do b=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "device2 booted after $((i*5))s"; break; fi; sleep 5; done
+          adb devices
+
       - name: Run E2E on emulator
-        if: env.E2E_MODE != 'boot'
+        if: env.E2E_MODE != 'boot' && env.E2E_MODE != 'call'
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
         run: |
@@ -180,6 +194,18 @@ jobs:
           adb devices
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           python3 /tmp/android_e2e.py
+
+      - name: Run call demo (two devices)
+        if: env.E2E_MODE == 'call'
+        env:
+          E2E_SECRETS_FILE: /tmp/e2e-secrets.json
+          DEV_A: emulator-5554
+          DEV_B: emulator-5556
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
+          adb -s emulator-5556 install -r build/app/outputs/flutter-apk/app-release.apk
+          python3 /tmp/call_demo.py
 
       - name: Boot measurement (variants x launches)
         if: env.E2E_MODE == 'boot'
