@@ -247,5 +247,77 @@ void main() {
       expect(muted.phase, CallPhase.active);
     });
   });
-}
 
+  group('كوتة TURN', () {
+    test('عدّاد الشهر اللي فات بيتصفّر مع الشهر الجديد', () {
+      final now = DateTime(2026, 12, 21, 8, 0);
+      expect(
+        CallService.turnBytesForMonth(
+          storedMonth: '2026-11',
+          storedBytes: 500 * 1024 * 1024,
+          now: now,
+        ),
+        0,
+      );
+      expect(
+        CallService.turnBytesForMonth(
+          storedMonth: '2026-12',
+          storedBytes: 1234,
+          now: now,
+        ),
+        1234,
+      );
+      // مفتاح ناقص (تحديث من نسخة قديمة) بيتعامل كشهر جديد.
+      expect(
+        CallService.turnBytesForMonth(
+          storedMonth: null,
+          storedBytes: 999,
+          now: now,
+        ),
+        0,
+      );
+      // نفس رقم الشهر في سنة تانية مش نفس الشهر.
+      expect(
+        CallService.turnBytesForMonth(
+          storedMonth: '2025-12',
+          storedBytes: 999,
+          now: now,
+        ),
+        0,
+      );
+    });
+
+    test('خلوص الكوتة مايقفلش TURN خالص', () {
+      // الكوتة مش من شروط الـescalation: فيه سيرفر وسيط = بنجربه بعد المباشر.
+      expect(
+        CallService.shouldEscalateToTurn(
+          usingTurn: false,
+          hasTurnServers: true,
+        ),
+        isTrue,
+      );
+      expect(
+        CallService.shouldEscalateToTurn(
+          usingTurn: false,
+          hasTurnServers: false,
+        ),
+        isFalse,
+      );
+      expect(
+        CallService.shouldEscalateToTurn(
+          usingTurn: true,
+          hasTurnServers: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('مهلة الـescalation أقصر من مهلة الاتصال الكاملة', () {
+      expect(CallService.turnEscalationDelay.inSeconds, 3);
+      expect(
+        CallService.turnEscalationDelay.inSeconds,
+        lessThan(CallService.connectTimeout.inSeconds),
+      );
+    });
+  });
+}
