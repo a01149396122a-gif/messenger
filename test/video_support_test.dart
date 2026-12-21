@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:messenger/data/media_service.dart';
+import 'package:messenger/data/media_storage.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/models/reply_snapshot.dart';
 import 'package:messenger/data/outbox.dart';
@@ -82,6 +83,20 @@ void main() {
     test('413 فشل دائم مش شبكة', () {
       expect(MediaService.isTooLargeError(const MediaTooLarge(999)), isTrue);
       expect(MediaService.isTooLargeError(const FormatException('x')), isFalse);
+    });
+
+    test('رسالة الفشل الدائم من غير رقم ثابت', () {
+      // الرسالة دي بتتعرض للمستخدم، والحدين مختلفين (١٥٠ للملفات و٥٠
+      // للفيديو)، فأي رقم مكتوب جوّاها هيبقى غلط في نص الحالات.
+      for (final error in <Object>[
+        const MediaTooLarge(999),
+        const MediaStorageFull(),
+      ]) {
+        final message = MediaService.permanentUploadMessage(error);
+        expect(message, isNotEmpty);
+        expect(RegExp(r'\d').hasMatch(message), isFalse,
+            reason: 'الرسالة فيها رقم ثابت: $message');
+      }
     });
 
     test('الحد بيتفرض على الكلاينت قبل أي رفع: ٥٠ ميجا بالظبط بيعدي', () {
