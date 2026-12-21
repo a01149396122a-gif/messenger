@@ -9,6 +9,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/pressable.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
@@ -325,7 +326,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!mounted) return;
     setState(() => _flashChatIds.add(chatId));
     _flashTimer?.cancel();
-    _flashTimer = Timer(context.motion.highlightHold, () {
+    // مهل العرض بقت في AppTiming ومش متأثرة بمفتاح الحركة.
+    _flashTimer = Timer(AppTiming.base.highlightHold, () {
       if (!mounted) return;
       setState(_flashChatIds.clear);
     });
