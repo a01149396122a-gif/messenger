@@ -198,19 +198,19 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     const Color darkEmeraldBar = Color(0xFF4FD1A5);
     const Color darkEmeraldName = Color(0xFF7FE3BF);
     return AppChatColors(
-      chatBackground: isDark ? darkCanvas : canvasTint,
-      incomingBubble: isDark ? darkSurface : const Color(0xFFFFFFFF),
-      outgoingBubble: isDark ? darkOutgoing : emerald,
-      incomingText: isDark ? darkInk : ink,
-      outgoingText: const Color(0xFFFFFFFF),
+      chatBackground: c.chatCanvas,
+      incomingBubble: c.bubbleIncomingBg,
+      outgoingBubble: c.bubbleOutgoingBg,
+      incomingText: c.bubbleIncomingText,
+      outgoingText: c.bubbleOutgoingText,
       secondaryText: isDark ? darkMuted : muted,
-      incomingTime: isDark ? darkMuted : muted,
-      outgoingTime: const Color(0xCCFFFFFF),
+      incomingTime: c.bubbleIncomingMeta,
+      outgoingTime: c.bubbleOutgoingMeta,
       // على الزمردي: تدرّج في السطوع بدل تغيير العائلة اللونية.
       // على الفقاعة الخضرا التكات بيضا، زي واتساب.
       statusSent: const Color(0xCCFFFFFF),
       statusDelivered: const Color(0xE6FFFFFF),
-      statusRead: const Color(0xFFFFFFFF),
+      statusRead: c.tickRead,
       dateChipBg: isDark ? darkQuote : dateTint,
       dateChipText: isDark ? darkInk : ink,
       // بلوك الاقتباس: صبغة فاتحة جوه الفقاعة، شريط زمردي على حرف البداية.
