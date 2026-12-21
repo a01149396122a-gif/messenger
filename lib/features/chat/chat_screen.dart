@@ -365,6 +365,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// رسايل مستنية، عشان ما يفضلش يصحي الجهاز على الفاضي.
   Timer? _outboxRetry;
   StreamSubscription<bool>? _networkSub;
+
+  /// رجوع الاشتراك الحيّ (قناة المستخدم) بعد انقطاع.
+  ///
+  /// على الموبايل `NetworkStatus` بيقول true على طول، فده الإشارة الوحيدة
+  /// اللي بتقول إن الشبكة رجعت فعلًا. من غيرها الرسالة المستنية كانت
+  /// بتستنى الباك أوف (لحد ١٠ دقايق) بعد رجوع الشبكة.
+  StreamSubscription<String>? _reconnectSub;
   String? _playingVoiceUrl;
 
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
@@ -434,7 +441,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
       setState(() => _online = online);
-      if (online) unawaited(_flushOutbox());
+      if (online) unawaited(_flushAfterReconnect());
+    });
+    _reconnectSub = UserRealtime.instance.reconnected.listen((uid) {
+      if (!mounted || uid != widget.me.id) return;
+      unawaited(_flushAfterReconnect());
     });
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
@@ -543,6 +554,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _readTimer?.cancel();
     _outboxRetry?.cancel();
     unawaited(_networkSub?.cancel());
+    unawaited(_reconnectSub?.cancel());
     _tickTimer?.cancel();
     _typingSweep?.cancel();
     _expiryTimer?.cancel();
@@ -2196,13 +2208,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ));
     if (!mounted) return;
     if (!queued) {
-      // الطابور مليان: منقولش "هتتبعت" وهي مش محفوظة أصلًا.
+      // الطابور مليان أو مش قادرين نحفظ على الجهاز: منقولش "هتتبعت"
+      // وهي مش محفوظة أصلًا.
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
-      _toast('الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
+      _toast(Outbox.instance.lastWriteError != null
+          ? 'مش قادر أحفظ الرسالة على الجهاز — المساحة خلصت؟'
+          : 'الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
       return;
     }
     setState(() => _outboxCount = _outboxCount + 1);
     _syncOutboxRetryTimer();
+    // الأعداد من الطابور نفسه: ممكن العنصر كان في الطابور كـfailed
+    // واتشال وأتضاف تاني، فالعدّاد اليدوي بيبقى غلط.
+    final pending = await Outbox.instance.forChat(widget.chat.id);
+    if (mounted) {
+      setState(() {
+        _outboxCount = pending.where((e) => !e.failed).length;
+        _outboxFailed = pending.where((e) => e.failed).length;
+      });
+    }
     _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
   }
 
@@ -2230,20 +2254,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     setState(() => _markOutgoing(clientId, MessageStatus.sending));
-    // الطابور على القرص ممكن يكون مش متاح — ده مش سبب يمنع إعادة
-    // المحاولة، فبنشيله في الخلفية من غير ما نستناه.
+    // بنشيلها من الطابور قبل المحاولة عشان لو رجعت للطابور تبقى نسخة
+    // نضيفة (مش `failed` — العنصر المرفوض مش بيتحاول لوحده).
     unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
 
     try {
-      final sent = await widget.repository.sendMessage(
-        chatId: widget.chat.id,
-        senderId: widget.me.id,
-        text: message.content,
-        clientMsgId: clientId,
-        type: message.type,
-        metadata: message.metadata,
-        replyTo: message.replyTo,
-      );
+      // مهلة: من غيرها الطلب على سوكت نص مفتوح بيفضل معلّق، والرسالة
+      // بتفضل "بتتبعت" للأبد.
+      final sent = await widget.repository
+          .sendMessage(
+            chatId: widget.chat.id,
+            senderId: widget.me.id,
+            text: message.content,
+            clientMsgId: clientId,
+            type: message.type,
+            metadata: message.metadata,
+            replyTo: message.replyTo,
+          )
+          .timeout(_sendTimeout);
       if (!mounted) return;
       setState(() {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
@@ -2251,6 +2279,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     } catch (e) {
       if (!mounted) return;
+      if (e is TimeoutException || isOfflineError(e)) {
+        // الشبكة قطعت في نص المحاولة: ترجع للطابور زي أي رسالة مستنية،
+        // مش "فشلت" — الفشل معناه إن حد لازم يتصرف.
+        await _queueOffline(
+          clientId,
+          message.content,
+          message,
+          message.replyTo,
+          message.metadata,
+        );
+        return;
+      }
       final rateLimit = SendRateLimit.from(e);
       if (rateLimit != null) {
         // بترجع للطابور بتأجيل، مش "فشلت".
@@ -2323,7 +2363,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ));
       if (!mounted) return;
       if (!queued) {
-        _toast('الطابور مليان — التعديل ما اتحفظش، جرّب تاني');
+        _toast(Outbox.instance.lastWriteError != null
+            ? 'مش قادر أحفظ التعديل على الجهاز — المساحة خلصت؟'
+            : 'الطابور مليان — التعديل ما اتحفظش، جرّب تاني');
         return;
       }
       setState(() {
@@ -3956,7 +3998,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       try {
         await File(stashed).delete();
       } catch (_) {}
-      _toast('الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
+      _toast(Outbox.instance.lastWriteError != null
+          ? 'مش قادر أحفظ الملف على الجهاز — المساحة خلصت؟'
+          : 'الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
       return;
     }
     setState(() {
@@ -5423,6 +5467,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _toast('لسه مفيش نت — أول ما يرجع هتتبعت لوحدها');
     }
     await Outbox.instance.makeDue(widget.chat.id);
+    await _flushOutbox();
+  }
+
+  /// بعد رجوع الشبكة: تصفير الباك أوف ثم محاولة فورية.
+  Future<void> _flushAfterReconnect() async {
+    await Outbox.instance.makeDue(widget.chat.id);
+    if (!mounted) return;
     await _flushOutbox();
   }
 

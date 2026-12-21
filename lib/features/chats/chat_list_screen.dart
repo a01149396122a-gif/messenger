@@ -148,7 +148,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _scheduleChatChanges();
     });
     _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected).listen((uid) {
-      if (uid == widget.me.id && _appActive) unawaited(_load(silent: true));
+      if (uid != widget.me.id || !_appActive) return;
+      unawaited(_load(silent: true));
+      // النت رجع: الباك أوف ممكن يكون وصل ١٠ دقايق، فمنستناش. بنصفّره
+      // وبنحاول على طول — الرسالة تطلع في نفس لحظة رجوع الشبكة.
+      unawaited(_flushAfterReconnect());
     });
     _load();
     // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
@@ -163,7 +167,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online) return;
-      unawaited(_flushOutbox());
+      unawaited(_flushAfterReconnect());
       // الشاشة كانت واقفة على خطأ شبكة: بنعيد التحميل لوحدنا بدل ما
       // المستخدم يدوس «جرّب تاني» ويلاقي رسايله المستنية اتبعتت.
       if (mounted && _error != null) unawaited(_load(silent: true));
@@ -299,6 +303,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (pending.isEmpty) return;
     await OutboxFlusher.flush(repository: widget.repository, uid: widget.me.id);
     // الرسائل اللي اتبعتت بتحدّث الصف بالقناة، مش بسحب القايمة كلها.
+  }
+
+  /// بعد رجوع الشبكة: بنصفّر الباك أوف الأول وبعدين بنفرّغ.
+  Future<void> _flushAfterReconnect() async {
+    await Outbox.instance.makeAllDue();
+    if (!mounted) return;
+    await _flushOutbox();
   }
 
   void _toggleSearch() {

@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
+import 'media_stalled.dart';
 import 'put_bytes_stub.dart' if (dart.library.html) 'put_bytes_web.dart';
 import 'video_media.dart';
 
@@ -179,6 +182,34 @@ class B2MediaStorage implements MediaStorage {
     return 'chat/$chatId/$uid/${stamp}_$safe';
   }
 
+  /// مدة السكوت اللي بعدها الرفع بيتلغى.
+  ///
+  /// على شبكة بتتنقل (واي فاي ← ٤G) السوكت بيفضل مفتوح والبايتات بتقف:
+  /// الطلب مش بيرجع خطأ ولا بيكمّل. من غير الحد ده الرفع بيعلّق للأبد،
+  /// والشريط بيقف عند نسبة، والطابور كله بيتقفل وراه.
+  static const Duration stallTimeout = Duration(seconds: 45); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  /// مهلة الرد بعد ما البايتات تخلص (السيرفر يستقبل ويأكد).
+  static const Duration responseTimeout = Duration(seconds: 60); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  /// مهلة نداءات الدوال (لينك الرفع والتحقق).
+  static const Duration functionTimeout = Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  /// بيحوّل ستريم الملف لستريم بيفشل لو مفيش بايت مشي [timeout].
+  ///
+  /// `Stream.timeout` بيقيس الوقت بين حدث وحدث، وده بالظبط اللي محتاجينه:
+  /// رفع بطيء بس شغال مش مشكلة، رفع واقف هو المشكلة.
+  @visibleForTesting
+  static Stream<List<int>> withStallTimeout(
+    Stream<List<int>> source,
+    Duration timeout,
+  ) =>
+      source.timeout(
+        timeout,
+        onTimeout: (EventSink<List<int>> sink) =>
+            sink.addError(MediaStalled(timeout.inSeconds)),
+      );
+
   @override
   Future<String> upload({
     required String chatId,
@@ -195,7 +226,7 @@ class B2MediaStorage implements MediaStorage {
         'size': media.size,
       },
       size: media.size,
-    );
+    ).timeout(functionTimeout);
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
       throw StateError('media-upload-url returned an invalid response');
@@ -222,15 +253,23 @@ class B2MediaStorage implements MediaStorage {
         _throwPutError(response.status, response.body, media.size);
       }
     } else {
-      final client = _sharedHttp;
+      // عميل مخصص للرفع ده: لما نلغيه (close(force: true)) السوكت
+      // بيتقفل فعلًا والبايتات بتبطل تتحوّل. العميل المشترك كان بيسيب
+      // الطلب معلّق على السوكت القديم.
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
       try {
         final request = await client.putUrl(url);
         headers.forEach(request.headers.set);
         request.headers.contentLength = media.size;
         await request.addStream(
-          _countingStream(media.file.openRead(), media.size, onProgress),
+          _countingStream(
+            withStallTimeout(media.file.openRead(), stallTimeout),
+            media.size,
+            onProgress,
+          ),
         );
-        final response = await request.close();
+        final response = await request.close().timeout(responseTimeout);
         if (response.statusCode < 200 || response.statusCode >= 300) {
           if (response.statusCode == 413) {
             await response.drain<void>();
@@ -248,6 +287,9 @@ class B2MediaStorage implements MediaStorage {
         }
         await response.drain<void>();
       } finally {
+        // إغلاق قسري: أي طلب لسه معلّق على العميل ده بيتقفل ومش بيفضل
+        // شغّال في الخلفية بعد ما رجعنا خطأ للمستخدم.
+        client.close(force: true);
       }
     }
     // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
@@ -256,7 +298,7 @@ class B2MediaStorage implements MediaStorage {
       'media-verify',
       <String, dynamic>{'path': path},
       size: media.size,
-    );
+    ).timeout(functionTimeout);
     final result = verified.data;
     if (verified.status != 200 || result is! Map || result['ok'] != true) {
       throw StateError('media-verify did not confirm the upload');

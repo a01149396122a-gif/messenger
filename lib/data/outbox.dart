@@ -142,6 +142,19 @@ class OutboxItem {
   /// إن المستخدم فاكر إن الصورة اتبعتت وهي ضاعت.
   final bool lostFile;
 
+  /// هل وقته جه إننا نحاول نبعته دلوقتي؟
+  ///
+  /// فيه استثناء واحد مقصود: تأجيل أبعد من [Outbox.clockSkewTolerance]
+  /// مستحيل يكون حقيقي (أقصى باك أوف ١٠ دقايق)، فمعناه إن ساعة الجهاز
+  /// اتغيرت لورا بعد ما التأجيل اتكتب. من غير الاستثناء ده، ساعة اتظبطت
+  /// غلط كانت بتخلي الرسالة تستنى ساعات من غير أي سبب.
+  bool isDue(DateTime now) {
+    final next = nextAttemptAt;
+    if (next == null) return true;
+    if (!next.isAfter(now)) return true;
+    return next.isAfter(now.add(Outbox.clockSkewTolerance));
+  }
+
   OutboxItem withAttempt({
     required int attempts,
     required DateTime nextAttemptAt,
@@ -257,6 +270,14 @@ class Outbox {
   Future<void> _writeLock = Future<void>.value();
   Future<void> _opLock = Future<void>.value();
 
+  /// آخر خطأ في الكتابة على الجهاز (مساحة خلصت مثلًا)، أو null.
+  ///
+  /// بيتقرأ في الشات عشان يقول للمستخدم إن الرسالة ما اتحفظتش فعلًا، بدل
+  /// «هتتبعت لما النت يرجع» وهي مش محفوظة أصلًا.
+  String? _lastWriteError;
+
+  String? get lastWriteError => _lastWriteError;
+
   /// أقصى عدد رسايل مستنية — حماية من طابور بيكبر للأبد لو الجهاز
   /// قعد أسبوع من غير نت.
   static const int _maxItems = 200;
@@ -264,6 +285,12 @@ class Outbox {
   /// عدد مرات الرفض من السيرفر بعدها العنصر بيبقى failed ومش بيتحاول
   /// لوحده تاني (المستخدم بيدوس "حاول تاني").
   static const int maxRejections = 3;
+
+  /// أقصى تأجيل حقيقي ممكن (الباك أوف بيقف عند ١٠ دقايق).
+  ///
+  /// أي تأجيل أبعد من كده مش من الشغل ده — ساعة الجهاز اتغيرت. بنستخدمه
+  /// عشان نتجاهل التأجيل ونحاول بدل ما نستنى ساعات.
+  static const Duration clockSkewTolerance = Duration(hours: 1); // design-lint: ok (حدّ انحراف ساعة، مش حركة)
 
   /// بيتنادى عند تسجيل الدخول/الخروج. تغيير المستخدم بيفرّغ الذاكرة
   /// عشان حساب تاني ما يبعتش طابور الأول.
@@ -325,17 +352,26 @@ class Outbox {
   }
 
   /// كتابة ذرّية: بنكتب ملف مؤقت وبعدين بنعمل rename عليه.
-  Future<void> _flushToDisk() async {
+  ///
+  /// بترجع `false` لو الكتابة فشلت (مساحة خلصت مثلًا). من غير ما نرجع
+  /// الفشل، الرسالة كانت بتفضل في الذاكرة بس والمستخدم فاكرها محفوظة،
+  /// وأول قفل للتطبيق بتضيع في صمت.
+  Future<bool> _flushToDisk() async {
     final snapshot = List<OutboxItem>.from(_items);
+    var ok = true;
     _writeLock = _writeLock.then((_) async {
       try {
         final store = await _resolveStore();
         await store.write(jsonEncode(snapshot.map((e) => e.toJson()).toList()));
-      } catch (_) {
+        _lastWriteError = null;
+      } catch (e) {
         // لو الكتابة فشلت، الرسالة لسه في الذاكرة والمحاولة الجاية هتكتب تاني
+        ok = false;
+        _lastWriteError = e.toString();
       }
     });
     await _writeLock;
+    return ok;
   }
 
   /// كل العمليات بتتصفّ: enqueue و remove مش بيتنافسوا على نفس الليستة.
@@ -358,7 +394,14 @@ class Outbox {
         if (_items.any((e) => e.clientMsgId == item.clientMsgId)) return true;
         if (_items.length >= _maxItems) return false;
         _items.add(item);
-        await _flushToDisk();
+        final saved = await _flushToDisk();
+        if (!saved) {
+          // مش قادرين نحفظها: منسيبش العنصر في الذاكرة كأنه محفوظ (كان
+          // هيضيع أول قفل للتطبيق من غير ما حد يعرف). بنشيله ونرجّع false
+          // عشان اللي بينادي يقول للمستخدم الحقيقة.
+          _items.removeWhere((e) => e.clientMsgId == item.clientMsgId);
+          return false;
+        }
         return true;
       });
 
@@ -526,6 +569,28 @@ class Outbox {
           final item = _items[i];
           if (item.chatId != chatId || item.failed || item.tooLarge) continue;
           if (item.nextAttemptAt == null) continue;
+          _items[i] = item.withAttempt(
+            attempts: item.attempts,
+            nextAttemptAt: DateTime.now(),
+          );
+          count++;
+        }
+        if (count > 0) await _flushToDisk();
+        return count;
+      });
+
+  /// بيصفّر الباك أوف لكل العناصر (بعد رجوع الشبكة أو الاشتراك الحيّ).
+  ///
+  /// الباك أوف بيوصل ١٠ دقايق بعد انقطاع طويل. من غير التصفير ده، الرسالة
+  /// بتفضل مستنية لحد ما الباك أوف يخلص حتى لو النت رجع بعد ثانية.
+  Future<int> makeAllDue() => _serialize(() async {
+        await load();
+        var count = 0;
+        for (var i = 0; i < _items.length; i++) {
+          final item = _items[i];
+          if (item.failed || item.tooLarge || item.nextAttemptAt == null) {
+            continue;
+          }
           _items[i] = item.withAttempt(
             attempts: item.attempts,
             nextAttemptAt: DateTime.now(),

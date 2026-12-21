@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'chat_repository.dart';
@@ -23,6 +24,36 @@ class OutboxFlusher {
   OutboxFlusher._();
 
   static bool _running = false;
+
+  /// عدّاد زمني (monotonic) لمحاولة التفريغ الشغالة.
+  ///
+  /// ليه: لو طلب علّق (سوكت نص مفتوح)، `_running` كان بيفضل true للأبد
+  /// وكل تفريغ بعده بيرجع على طول — يعني الرسائل مش بتتبعت خالص لحد ما
+  /// التطبيق يتقفل ويتفتح. العدّاد بيخلّينا نفكّ القفل بعد مهلة معقولة.
+  static final Stopwatch _runningFor = Stopwatch();
+
+  /// أقصى مدة نقبلها لمحاولة تفريغ واحدة قبل ما نعتبرها عالقة.
+  static const Duration maxFlushAge = Duration(minutes: 15); // design-lint: ok (مهلة، مش حركة)
+
+  /// مهلة الطلب الواحد (إرسال/تعديل).
+  ///
+  /// `Duration` مش `const` عشان الاختبارات تقدر تقصّرها من غير ما تستنى
+  /// ٣٠ ثانية حقيقية.
+  static Duration sendTimeout = const Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  /// ترتيب المحاولة: النص والتعديل الأول، والميديا بعديهم.
+  ///
+  /// ليه: رفع فيديو ١٥٠ ميجا على شبكة بطيئة بياخد دقايق، ولو كان في أول
+  /// الطابور الرسالة النصية اللي بعده بتستنى معاه بلا أي سبب.
+  @visibleForTesting
+  static List<OutboxItem> orderForFlush(List<OutboxItem> items) {
+    final quick = <OutboxItem>[];
+    final media = <OutboxItem>[];
+    for (final item in items) {
+      (item.localPath == null ? quick : media).add(item);
+    }
+    return <OutboxItem>[...quick, ...media];
+  }
 
   static Duration backoffFor(int attempts) {
     final seconds = 10 * pow(2, min(attempts, 6)).toInt();
@@ -64,19 +95,31 @@ class OutboxFlusher {
     required String uid,
     String? chatId,
   }) async {
-    if (_running) return;
+    if (_running) {
+      if (_runningFor.elapsed < maxFlushAge) return;
+      // محاولة سابقة عالقة: بنفكّها بدل ما الطابور يفضل مقفول للأبد.
+      CrashReporting.record(
+        StateError('outbox flush stuck for ${_runningFor.elapsed}'),
+        StackTrace.current,
+        reason: 'outbox:stuck',
+      );
+    }
     _running = true;
+    _runningFor
+      ..reset()
+      ..start();
     try {
-      final items = chatId == null
+      final rawItems = chatId == null
           ? await Outbox.instance.all()
           : await Outbox.instance.forChat(chatId);
+      // النص الأول والميديا بعده — رفع كبير مش بيحبس رسالة نصية وراه.
+      final items = orderForFlush(rawItems);
       final now = DateTime.now();
       for (final item in items) {
         // فشل دائم معروف: مش بنحاول تاني ولا بنأجّل.
         // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا).
         if (item.tooLarge || item.failed) continue;
-        final next = item.nextAttemptAt;
-        if (next != null && next.isAfter(now)) continue;
+        if (!item.isDue(now)) continue;
         try {
           if (item.kind == 'edit') {
             final id = item.messageId;
@@ -88,7 +131,7 @@ class OutboxFlusher {
               chatId: item.chatId,
               messageId: id,
               text: item.text,
-            );
+            ).timeout(sendTimeout);
             await Outbox.instance.remove(item.clientMsgId);
             continue;
           }
@@ -152,7 +195,7 @@ class OutboxFlusher {
             type: item.type,
             metadata: metadata,
             replyTo: item.replyTo,
-          );
+          ).timeout(sendTimeout);
           await Outbox.instance.remove(item.clientMsgId);
           if (localPath != null) {
             try {
@@ -224,19 +267,24 @@ class OutboxFlusher {
                 rejections: rejections,
               );
             }
-            break;
+            // مش بنوقف الطابور هنا: الرفض على محادثة واحدة (صلاحية،
+            // محادثة اتشالت) مش سبب يمنع رسالة محادثة تانية تتبعت.
+            continue;
           }
           await Outbox.instance.postpone(
             item.clientMsgId,
             attempts: attempts,
             nextAttemptAt: DateTime.now().add(backoffFor(attempts)),
           );
-          // وقفة عند أول فشل: لو النت قاطع، الباقي هيفشل برضه
+          // وقفة عند أول فشل شبكة: لو النت قاطع، الباقي هيفشل برضه.
           break;
         }
       }
     } finally {
       _running = false;
+      _runningFor
+        ..stop()
+        ..reset();
     }
   }
 }
