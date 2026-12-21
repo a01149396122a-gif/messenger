@@ -27,7 +27,16 @@ void main() {
       messages: {
         'chat-1': <ChatMessage>[
           for (var i = 1; i <= 60; i++)
-            message(id: 'm$i', chatId: 'chat-1', seq: i, content: 'رسالة $i'),
+            // رسالة واحدة قديمة بنص مميّز: البحث عنها بيرجّع نتيجة واحدة،
+            // فالتنقّل ليها بيبان في مكان القايمة. (لو النص فيه رقم زي
+            // «رسالة 5»، كلمة «5» بتطابق 50 و51 و59 كمان — نتايج كتير
+            // وأحدثها قريب من آخر الشات فمكان القايمة ما بيتغيّرش.)
+            message(
+              id: 'm$i',
+              chatId: 'chat-1',
+              seq: i,
+              content: i == 5 ? 'الاجتماع يوم الخميس' : 'رسالة $i',
+            ),
         ],
       },
     );
@@ -51,19 +60,20 @@ void main() {
         of: find.byType(SearchMessagesSheet),
         matching: find.byType(TextField),
       ),
-      'رسالة 5',
+      'الخميس',
     );
     // الشيت بيستنى شوية قبل ما يبعت الطلب (debounce).
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
-    expect(repo.calls, contains('searchMessages:رسالة 5'));
+    expect(repo.calls, contains('searchMessages:الخميس'));
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SearchMessagesSheet),
-        matching: find.byType(ListTile),
-      ).first,
+    // نتيجة واحدة قديمة (seq 5) — القايمة لازم تسيب آخر الشات وتروح لها.
+    final results = find.descendant(
+      of: find.byType(SearchMessagesSheet),
+      matching: find.byType(ListTile),
     );
+    expect(results, findsOneWidget);
+    await tester.tap(results);
     // الشيت بيقفل، والتنقّل بيستنى الفقاعة تتبني (فيه إعادة محاولة بمؤقت).
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 200));
