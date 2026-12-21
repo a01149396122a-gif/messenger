@@ -51,6 +51,20 @@ def clear_anr():
             time.sleep(2)
 
 
+def no_soft_keyboard():
+    """نقفل الكيبورد نهائي على المحاكي.
+
+    الكيبورد بيغطي زرار «دخول» وبيحرّك الشاشة، ومحاولة قفله بـBACK بتقفل
+    التطبيق نفسه لما الكيبورد مش ظاهر فعلاً (ده اللي خلّى الدخول يفشل في
+    run 50910990651: التطبيق رجع للانشر والخانهات فضيت). تعطيل الـIME بيمنع
+    الكيبورد من أصله، و«input text» بيكتب في الخانة النشطة من غيره.
+    """
+    ids = (E.shell("ime list -s").stdout or "").split()
+    for i in ids:
+        E.shell("ime disable %s" % i.strip())
+    print("IME_DISABLED %s" % (",".join(x.strip() for x in ids) or "none"), flush=True)
+
+
 def fg_pkg():
     out = E.shell(
         "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -3"
@@ -99,33 +113,47 @@ def login_direct():
     E.tap_xy(f[1]["x"], f[1]["y"], "password")
     E.clear_field()
     E.type_text(E.PASSWORD)
-    for _ in range(10):
-        if not E.kb_shown():
-            break
-        E.shell("input keyevent 4")
-        time.sleep(1)
-    time.sleep(2)
-    if not fg_pkg():
-        log_fg("after-typing")
-        E.launch()
+    # ١) لو الكيبورد ظاهر: ENTER الأول (بيسلّم النموذج في Flutter لو فيه
+    #    onSubmitted) بدل ما ندوس BACK اللي بيقفل التطبيق.
+    if E.kb_shown():
+        E.shell("input keyevent 66")
         time.sleep(3)
-        E.dismiss_system_dialogs()
+        if E.wait_logged(20):
+            return True
+        # ٢) بعدها BACK مرة واحدة بس، ومش بنكرّرها لو التطبيق خرج.
+        E.shell("input keyevent 4")
+        time.sleep(2)
+    time.sleep(1)
     for attempt in range(3):
+        if not fg_pkg():
+            log_fg("not-fg-%d" % attempt)
+            E.launch()
+            time.sleep(4)
+            E.dismiss_system_dialogs()
+            # بعد إعادة التشغيل الخانات بتفضى، فبنعيد الملء.
+            f = E.edit_fields_wait("refill-%d" % attempt, tries=6)
+            if len(f) >= 2:
+                E.tap_xy(f[0]["x"], f[0]["y"], "email-refill")
+                E.clear_field()
+                E.type_text(E.EMAIL)
+                f = E.edit_fields_wait("refill2-%d" % attempt, tries=4) or f
+                E.tap_xy(f[1]["x"], f[1]["y"], "password-refill")
+                E.clear_field()
+                E.type_text(E.PASSWORD)
+                if E.kb_shown():
+                    E.shell("input keyevent 66")
+                    time.sleep(3)
+                    if E.wait_logged(20):
+                        return True
+                    E.shell("input keyevent 4")
+                    time.sleep(2)
         E.screencap("login-pre-%d" % attempt)
         if not tap_login_button():
             log_fg("no-login-button")
             return False
-        t0 = time.time()
-        while time.time() - t0 < 20:
-            if E.at_chat_list():
-                return True
-            if E.redeem_invite():
-                return True
-            time.sleep(2)
+        if E.wait_logged(20):
+            return True
         print("LOGIN_RETRY %d" % attempt, flush=True)
-        if not fg_pkg():
-            E.launch()
-            time.sleep(4)
     texts = E.summary(E.nodes(E.ui("login-fail")))
     print("LOGIN_FAIL_SCREEN %s" % (texts or "")[-160:].replace("\n", " | "), flush=True)
     return False
@@ -147,6 +175,7 @@ def main():
     E.shell("wm dismiss-keyguard")
     E.shell("input keyevent 82")
     E.shell("pm grant %s android.permission.POST_NOTIFICATIONS" % E.PKG)
+    no_soft_keyboard()
 
     E.launch()
     time.sleep(4)

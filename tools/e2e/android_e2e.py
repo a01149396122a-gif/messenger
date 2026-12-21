@@ -1064,6 +1064,18 @@ def redeem_invite():
     return at_chat_list()
 
 
+def wait_logged(timeout=20):
+    """بينتظر لحد ما نسجّل دخول: قايمة المحادثات أو سور الدعوة."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if at_chat_list():
+            return True
+        if redeem_invite():
+            return True
+        time.sleep(2)
+    return False
+
+
 def login_or_signup(email, password, username, name, tag):
     if not wait_for("الإيميل", timeout=25, tag=tag + "-signin"):
         fail(tag, "شاشة الدخول مش ظاهرة")
