@@ -56,6 +56,49 @@ class ArabicMaterialLocalizations extends DefaultMaterialLocalizations {
   @override
   String get previousMonthTooltip => 'الشهر اللي فات';
 
+  // قائمة النسخ/اللصق: أطول قائمة بيشوفها المستخدم في التطبيق (دوسة طويلة
+  // على أي نص أو حقل)، وكانت كلها إنجليزي: Cut / Copy / Paste / Select all.
+  @override
+  String get cutButtonLabel => 'قص';
+
+  @override
+  String get copyButtonLabel => 'نسخ';
+
+  @override
+  String get pasteButtonLabel => 'لصق';
+
+  @override
+  String get selectAllButtonLabel => 'تحديد الكل';
+
+  // عناصر إضافية بيعلنها النظام أو بتظهر في الحوارات.
+  @override
+  String get refreshIndicatorSemanticLabel => 'بيحدّث';
+
+  @override
+  String get dialogLabel => 'حوار';
+
+  @override
+  String get alertDialogLabel => 'تنبيه';
+
+  @override
+  String get scrimLabel => 'طبقة التعتيم';
+
+  @override
+  String keyboardKeyLabel(int keysPressed) =>
+      'مفاتيح مضغوطة: ${_arabicDigits(keysPressed)}';
+
+  @override
+  String selectedRowCountTitle(int selectedRowCount) =>
+      '${_arabicDigits(selectedRowCount)} عناصر محددة';
+
+  static String _arabicDigits(int value) {
+    const digits = '٠١٢٣٤٥٦٧٨٩';
+    return value.toString().split('').map((d) {
+      final n = int.tryParse(d);
+      return n == null ? d : digits[n];
+    }).join();
+  }
+
   static const LocalizationsDelegate<MaterialLocalizations> delegate =
       _ArabicMaterialDelegate();
 }

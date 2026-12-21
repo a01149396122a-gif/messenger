@@ -6441,7 +6441,7 @@ class _ChatScreenState extends State<ChatScreen>
           const PopupMenuItem<String>(
               value: 'mute7', child: Text('اكتم أسبوع')),
           const PopupMenuItem<String>(
-              value: 'muteForever', child: Text('اكتم دائماً')),
+              value: 'muteForever', child: Text('اكتم دائمًا')),
         ] else
           const PopupMenuItem<String>(
               value: 'unmute', child: Text('شيل الكتم')),
