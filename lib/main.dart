@@ -17,6 +17,7 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   final coldStart = DateTime.now();
+  PerfLog.beginBoot(coldStart);
   WidgetsFlutterBinding.ensureInitialized();
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
   WidgetsBinding.instance.addPostFrameCallback((_) {
