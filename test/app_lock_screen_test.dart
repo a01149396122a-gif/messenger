@@ -77,6 +77,8 @@ void main() {
     lock.lockNow();
     await pumpLock(tester);
 
+    await tester.ensureVisible(find.text('نسيت الرقم السري؟'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('نسيت الرقم السري؟'));
     await tester.pumpAndSettle();
 

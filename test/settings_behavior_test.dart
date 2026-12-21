@@ -53,6 +53,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('آخر ظهور'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('محدش'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('محدش'));
     await tester.pumpAndSettle();
     expect(repo.privacy.lastSeen, PrivacyScope.nobody);
@@ -123,6 +125,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('١'), findsOneWidget);
     await tester.tap(find.text('المحظورون'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('إلغاء الحظر'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('إلغاء الحظر'));
     await tester.pumpAndSettle();
