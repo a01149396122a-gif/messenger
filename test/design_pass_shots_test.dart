@@ -327,6 +327,9 @@ void main() {
           repository: _chatsRepo(),
           auth: AuthService(),
           me: _me,
+          // الشريط محتاج ريبو حقيقي؛ من غير كده بيسقط على Supabase ويفشل
+          // في الاختبار، فكان بيطلع «تعذّر تحميل الحالات» في اللقطة.
+          statusRepository: FakeStatusRepository(feed: _feed()),
         ),
     'dp_chat': () => ChatScreen(
           repository: _chatRepo(),
@@ -414,6 +417,7 @@ void main() {
           repository: FakeRepository(me: _me),
           auth: AuthService(),
           me: _me,
+          statusRepository: FakeStatusRepository(),
         ),
   };
 

@@ -103,7 +103,13 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
                             child: Row(
                               children: <Widget>[
                                 Text(
-                                  'المشاهدون',
+                                  // النص بيوصف العدد بنفسه: «مشاهد واحد»،
+                                  // «مشاهدان»، «٥ مشاهدين». قبل كده كان
+                                  // «المشاهدون» + شارة رقم، فكان بيتقري
+                                  // «١ مشاهد واحد».
+                                  loading
+                                      ? 'المشاهدون'
+                                      : statusViewersLabel(viewers.length),
                                   style: TextStyle(
                                     fontSize: statusFont16,
                                     fontWeight: FontWeight.w700,
@@ -111,7 +117,9 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
                                   ),
                                 ),
                                 const SizedBox(width: Space.u8),
-                                if (!loading)
+                                // الشارة للعدد الكبير بس — الأرقام الصغيرة
+                                // النص بيقولها أصلاً.
+                                if (!loading && viewers.length > 2)
                                   Container(
                                     height: 22,
                                     padding: const EdgeInsets.symmetric(
