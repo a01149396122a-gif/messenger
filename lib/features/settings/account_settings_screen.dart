@@ -6,6 +6,7 @@ import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../profile/delete_account_screen.dart';
 import 'settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 
 /// Edit the account name and bio. Profile photos have a separate feature.
 class AccountSettingsScreen extends StatefulWidget {

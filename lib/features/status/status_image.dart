@@ -5,7 +5,8 @@ import '../../widgets/video_surface.dart';
 
 import '../../data/status_media.dart';
 import '../../widgets/platform_view_slot.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// صورة حالة من B2.
 ///
@@ -108,7 +109,7 @@ class _StatusImageState extends State<StatusImage> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
-          const SizedBox(height: 8),
+          const SizedBox(height: Space.u8),
           Text(
             message,
             textAlign: TextAlign.center,
@@ -323,7 +324,7 @@ class StatusMediaError extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
-            const SizedBox(height: 8),
+            const SizedBox(height: Space.u8),
             const Text(
               'مش قادر أحمّل الحالة',
               style: TextStyle(color: statusMatWhite, fontSize: statusFont14),

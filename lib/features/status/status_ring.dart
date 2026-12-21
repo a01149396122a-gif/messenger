@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../chat/cached_media_image.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';
 
 /// شكل حلقة الحالة.

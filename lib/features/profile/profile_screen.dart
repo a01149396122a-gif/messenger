@@ -28,6 +28,7 @@ import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
+import '../../theme/design_tokens.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -669,7 +670,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         child: _avatarBusy
                             ? Padding(
-                                padding: const EdgeInsets.all(8),
+                                padding: const EdgeInsets.all(Space.u8),
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: context.colors.onPrimary,
@@ -693,7 +694,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: context.texts.headlineSmall,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: Space.u4),
             Center(
               child: Text(
                 '@$_username',
@@ -701,7 +702,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: context.texts.bodySmall,
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: Space.u28),
             // بطاقة مجمّعة: الشكل كله جاي من cardTheme (سطح + حد 0.75 + 16).
             Card(
               child: Column(
@@ -851,7 +852,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: Space.u24),
             TextButton(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -863,7 +864,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Space.u8),
             OutlinedButton.icon(
               onPressed: _busy ? null : _signOut,
               icon: const Icon(Icons.logout),
@@ -875,7 +876,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 textStyle: context.texts.labelLarge,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: Space.u20),
             Text(
               'الرسايل بتتزامن لوحدها.',
               textAlign: TextAlign.center,

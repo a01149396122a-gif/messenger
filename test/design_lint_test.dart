@@ -10,8 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const allowedDirs = <String>[
     'lib/design/', // الإعداد نفسه
-    'lib/theme/', // تعريفات التوكنز والثيم
-    'lib/features/status/status_tokens.dart', // ملف توكنز الحالات (بيتولّد من AppColors)
+    'lib/theme/', // تعريفات التوكنز والثيم (بما فيها status_tokens)
   ];
 
 
@@ -25,6 +24,19 @@ void main() {
     'مدة حركة مثبتة': <RegExp>[
       RegExp(r'Duration\(milliseconds:\s*\d'),
       RegExp(r'Duration\(seconds:\s*\d'),
+    ],
+    // المسافات والاستدارات: أي رقم مكتوب جوه EdgeInsets أو SizedBox أو
+    // Radius أو ظل. `Space.u12` / `Radii.r16` مسموحين لأن الرقم ملزوق
+    // بحرف (مش قيمة مثبتة).
+    'مسافة مثبتة': <RegExp>[
+      RegExp(r'EdgeInsets\.(?:all|symmetric|only|fromLTRB)\([^)]*(?<![\w.])\d'),
+      RegExp(r'SizedBox\((?:height|width):\s*(?<![\w.])\d'),
+    ],
+    'استدارة مثبتة': <RegExp>[
+      RegExp(r'(?:Border)?Radius\.circular\(\s*(?<![\w.])\d'),
+    ],
+    'ظل مثبت': <RegExp>[
+      RegExp(r'(?:blurRadius|spreadRadius):\s*(?<![\w.])\d'),
     ],
   };
 

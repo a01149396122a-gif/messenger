@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
 import '../design/app_design.dart';
-import '../features/status/status_tokens.dart';
+import 'status_tokens.dart';
 import 'chat_colors.dart';
 
 export 'design_tokens.dart';

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// أسباب الإبلاغ المتاحة.
 const List<String> statusReportReasons = <String>[
@@ -64,7 +65,7 @@ class _ReportSheetState extends State<_ReportSheet> {
     final t = statusTokensOf(context);
     return Material(
       color: t.surfaceSheet,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.r24)),
       clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
@@ -74,14 +75,14 @@ class _ReportSheetState extends State<_ReportSheet> {
             Container(
               width: 36,
               height: 4,
-              margin: const EdgeInsets.only(top: 10, bottom: 8),
+              margin: const EdgeInsets.only(top: Space.u10, bottom: Space.u8),
               decoration: BoxDecoration(
                 color: t.dragHandle,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(Radii.r2),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: Space.u16),
               child: Row(
                 children: <Widget>[
                   Text(
@@ -127,7 +128,7 @@ class _ReportSheetState extends State<_ReportSheet> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(Space.u16),
               child: SizedBox(
                 width: double.infinity,
                 height: 48,

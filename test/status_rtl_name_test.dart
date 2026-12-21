@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:messenger/features/status/status_tokens.dart';
+import 'package:messenger/theme/status_tokens.dart';
 
 void main() {
   test('اتجاه الاسم بيتبع أول حرف قوي', () {

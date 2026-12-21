@@ -7,6 +7,7 @@ import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
+import '../../theme/design_tokens.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth});
@@ -144,7 +145,7 @@ class _SignInScreenState extends State<SignInScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(Space.u24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
@@ -159,19 +160,19 @@ class _SignInScreenState extends State<SignInScreen> {
                       color: context.colors.primary,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: Space.u16),
                   Text(
                     appBranding.appName,
                     textAlign: TextAlign.center,
                     style: context.texts.titleLarge,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.u8),
                   Text(
                     appBranding.tagline,
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: Space.u24),
                   OutlinedButton.icon(
                     onPressed: _googleBusy || _busy ? null : _google,
                     icon: _googleBusy
@@ -198,7 +199,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: Space.u20),
                   Row(
                     children: [
                       Expanded(child: Divider(color: context.colors.border)),
@@ -209,7 +210,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       Expanded(child: Divider(color: context.colors.border)),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: Space.u20),
 
                   if (_isSignUp) ...[
                     TextFormField(
@@ -222,7 +223,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.u12),
                     TextFormField(
                       controller: _username,
                       textInputAction: TextInputAction.next,
@@ -242,7 +243,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.u12),
                   ],
 
                   TextFormField(
@@ -258,7 +259,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: Space.u12),
 
                   TextFormField(
                     controller: _password,
@@ -288,7 +289,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
 
                   if (_error != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: Space.u16),
                     Text(
                       _error!,
                       style: context.texts.labelMedium?.copyWith(
@@ -299,7 +300,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
                   if (_info != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: Space.u16),
                     Text(
                       _info!,
                       style: context.texts.labelMedium?.copyWith(
@@ -310,7 +311,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: Space.u24),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
@@ -324,7 +325,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           )
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: Space.u4),
                   // مسار الاسترجاع: الكود (٦ أرقام) لو المفتاح بتاعه اتفتح،
                   // وإلا اللينك على الإيميل اللي بيرجع على نسخة الويب وبعدها
                   // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
@@ -349,7 +350,7 @@ class _SignInScreenState extends State<SignInScreen> {
                               : _sendResetLink),
                       child: const Text('نسيت كلمة السر؟'),
                     ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.u8),
                   TextButton(
                     onPressed: _busy
                         ? null
@@ -360,7 +361,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             }),
                     child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.u8),
                   Text(
                     'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
                     textAlign: TextAlign.center,

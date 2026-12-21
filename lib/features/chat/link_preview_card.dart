@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/link_preview_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// كارت معاينة اللينك تحت نص الرسالة: صورة مصغّرة + عنوان + اسم الموقع.
 ///
@@ -86,14 +87,14 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
         link: true,
         label: 'معاينة لينك: $title',
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Radii.r12),
           onTap: () => _open(url),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 260),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: context.colors.card,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(Radii.r12),
               border: Border.all(color: context.colors.border),
             ),
             child: Column(

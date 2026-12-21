@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import '../../theme/design_tokens.dart';
 
 /// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
 ///
@@ -81,7 +82,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
+      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
       // العنوان وسطر الترخيص بيلفّوا/يتقصّوا بدل ما يدفعوا زرار الاستيراد
       // برّه الشاشة على 320 بتكبير نص كبير.
       child: Row(

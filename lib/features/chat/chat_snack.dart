@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/design_tokens.dart';
 
 /// رسالة قصيرة فوق الكومبوزر.
 ///
@@ -23,7 +24,7 @@ void showChatSnack(
       // الشاشة للأبد — ده اللي كان بيحصل مع رسالة الميك.
       persist: false,
       duration: const Duration(seconds: 6), // design-lint: ok
-      margin: EdgeInsets.fromLTRB(12, 0, 12, bottomInset + 8),
+      margin: EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, bottomInset + Space.u8),
       action: SnackBarAction(
         label: actionLabel,
         onPressed: () {

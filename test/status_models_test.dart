@@ -3,7 +3,7 @@ import 'package:messenger/data/models/status.dart';
 import 'package:messenger/data/status_media.dart';
 import 'package:messenger/data/supabase_status_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:messenger/features/status/status_tokens.dart';
+import 'package:messenger/theme/status_tokens.dart';
 
 import 'fake_status_repository.dart';
 

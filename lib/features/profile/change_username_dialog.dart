@@ -5,6 +5,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 
 /// قاعدة اسم المستخدم: التغيير مرة كل أسبوعين.
 ///
@@ -176,7 +177,7 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
           'أسبوعين.',
           style: context.texts.bodySmall,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: Space.u12),
         ArabicCountedField(
           controller: _controller,
           autofocus: true,
@@ -192,7 +193,7 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
             if (_error != null) setState(() => _error = null);
           },
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: Space.u4),
         Text(
           'حروف إنجليزي وأرقام و _ بس، من '
           '${arabicDigits(kUsernameMinLength)} لـ '
@@ -202,7 +203,7 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
           ),
         ),
         if (_error != null) ...<Widget>[
-          const SizedBox(height: 8),
+          const SizedBox(height: Space.u8),
           Text(
             _error!,
             style: context.texts.bodySmall?.copyWith(color: context.colors.danger),

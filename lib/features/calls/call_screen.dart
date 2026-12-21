@@ -241,12 +241,12 @@ class CallView extends StatelessWidget {
         body: SafeArea(
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.symmetric(horizontal: Space.u32),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _Avatar(state: state, name: name),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: Space.u22),
                   Text(
                     name,
                     textAlign: TextAlign.center,
@@ -259,7 +259,7 @@ class CallView extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: Space.u10),
                   Text(
                     note,
                     textAlign: TextAlign.center,
@@ -267,7 +267,7 @@ class CallView extends StatelessWidget {
                       color: context.colors.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: Space.u22),
                   if (state.offersAction && onRetry != null)
                     FilledButton.icon(
                       onPressed: onRetry,
@@ -279,14 +279,14 @@ class CallView extends StatelessWidget {
                       ),
                     ),
                   if (state.canFallback && onOpenSettings != null) ...<Widget>[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: Space.u8),
                     TextButton(
                       onPressed: onOpenSettings,
                       child: const Text('افتح الإعدادات'),
                     ),
                   ],
                   if (state.canFallback) ...<Widget>[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.u12),
                     OutlinedButton.icon(
                       onPressed: onFallback ?? onHangUp,
                       icon: const Icon(Icons.mic_none, size: 18),
@@ -300,7 +300,7 @@ class CallView extends StatelessWidget {
                   // مفيش شاشة عالقة: زرار إغلاق ظاهر دايمًا، والشاشة بترجع
                   // لوحدها كمان لو مفيش قرار من المستخدم.
                   if (onClose != null) ...<Widget>[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: Space.u14),
                     TextButton(
                       onPressed: onClose,
                       child: const Text('إغلاق'),
@@ -325,11 +325,11 @@ class CallView extends StatelessWidget {
               child: SingleChildScrollView(
                 child: Column(
                   children: [
-                    const SizedBox(height: 28),
+                    const SizedBox(height: Space.u28),
                     _Avatar(state: state, name: name),
-            const SizedBox(height: 22),
+            const SizedBox(height: Space.u22),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.symmetric(horizontal: Space.u24),
               child: Text(
                 name,
                 textAlign: TextAlign.center,
@@ -341,7 +341,7 @@ class CallView extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: Space.u10),
             Text(
               isActive ? formatCallDuration(state.duration) : note,
               textAlign: TextAlign.center,
@@ -361,7 +361,7 @@ class CallView extends StatelessWidget {
                     ),
             ),
             if (isActive && state.quality != CallQuality.unknown) ...<Widget>[
-              const SizedBox(height: 8),
+              const SizedBox(height: Space.u8),
               _QualityBadge(quality: state.quality),
             ],
             // الرنين شغال بس المايك فشل: المكالمة مكمّلة، والمستخدم بيقرر
@@ -369,9 +369,9 @@ class CallView extends StatelessWidget {
             if (state.micError.isNotEmpty &&
                 (state.phase == CallPhase.outgoing ||
                     state.phase == CallPhase.connecting)) ...<Widget>[
-              const SizedBox(height: 14),
+              const SizedBox(height: Space.u14),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: Space.u24),
                 child: Text(
                   state.micError,
                   textAlign: TextAlign.center,
@@ -384,9 +384,9 @@ class CallView extends StatelessWidget {
             if (state.turnUnavailable &&
                 (state.phase == CallPhase.outgoing ||
                     state.phase == CallPhase.connecting)) ...<Widget>[
-              const SizedBox(height: 10),
+              const SizedBox(height: Space.u10),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
+                padding: const EdgeInsets.symmetric(horizontal: Space.u32),
                 child: Text(
                   'المكالمة ممكن تفشل على شبكات مقفولة',
                   textAlign: TextAlign.center,
@@ -406,7 +406,7 @@ class CallView extends StatelessWidget {
                 state.phase != CallPhase.ended &&
                 state.phase != CallPhase.idle) ...<Widget>[
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: Space.u16),
                 child: Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 10,
@@ -434,7 +434,7 @@ class CallView extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: Space.u16),
             ],
             _Buttons(
               state: state,
@@ -445,7 +445,7 @@ class CallView extends StatelessWidget {
               onMute: onMute,
               onSpeaker: onSpeaker,
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: Space.u28),
           ],
         ),
       ),
@@ -670,7 +670,7 @@ class _CircleButton extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: Space.u8),
         // النص تحت الدايرة للعين بس: الاسم الوظيفي على الزرار نفسه.
         ExcludeSemantics(
           child: Text(
@@ -710,7 +710,7 @@ class _QualityBadge extends StatelessWidget {
           height: 8,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: Space.u6),
         Text(
           label,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(

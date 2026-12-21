@@ -11,7 +11,8 @@ import '../../data/video_meta.dart';
 import '../../data/status_repository.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -274,7 +275,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             if (_error != null)
               Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: Space.u16, vertical: Space.u4),
                 child: Text(
                   _error!,
                   style:
@@ -311,7 +312,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
                 child: Padding(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                      const EdgeInsets.symmetric(horizontal: Space.u28, vertical: Space.u24),
                   child: TextField(
                     controller: _text,
                     focusNode: _textFocus,
@@ -382,7 +383,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(Space.u8),
                           child: Text(
                             'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
                             style: const TextStyle(
@@ -409,7 +410,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: const EdgeInsets.fromLTRB(Space.u12, Space.u8, Space.u12, Space.u12),
           child: Row(
             children: <Widget>[
               IconButton(
@@ -439,13 +440,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     filled: true,
                     fillColor: statusInk33FFFFFF,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
+                      borderRadius: BorderRadius.circular(Radii.r22),
                       borderSide: BorderSide.none,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: Space.u8),
               GestureDetector(
                 onTap: _canPublish ? _publish : null,
                 child: Container(
@@ -495,7 +496,7 @@ class _Header extends StatelessWidget {
     return SizedBox(
       height: 56,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: Space.u4),
         child: Row(
           children: <Widget>[
             SizedBox(
@@ -507,7 +508,7 @@ class _Header extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded, color: statusMatWhite),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: Space.u4),
             const Expanded(
               child: Text(
                 'حالة جديدة',
@@ -536,7 +537,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: Space.u4),
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 4),
               child: SizedBox(
@@ -548,7 +549,7 @@ class _Header extends StatelessWidget {
                     width: 72,
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(Radii.r20),
                     ),
                     child: TextButton(
                       onPressed: onPublish,
@@ -559,7 +560,7 @@ class _Header extends StatelessWidget {
                         minimumSize: const Size(72, 40),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(Radii.r20),
                         ),
                       ),
                       child: publishing
@@ -613,10 +614,10 @@ class _CounterCapsule extends StatelessWidget {
     }
     return Container(
       height: 26,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: Space.u10),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(Radii.r13),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -774,7 +775,7 @@ class _ColorSwatch extends StatelessWidget {
                       : null,
               boxShadow: selected
                   ? const <BoxShadow>[
-                      BoxShadow(color: statusMatWhite, spreadRadius: 2),
+                      BoxShadow(color: statusMatWhite, spreadRadius: Sizes.ringSpread),
                     ]
                   : null,
             ),
@@ -894,7 +895,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
             ),
             if (ms != null && ms > 0)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: Space.u6),
                 child: Text(
                   _durationLabel(ms),
                   style: const TextStyle(

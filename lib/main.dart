@@ -97,18 +97,18 @@ class SetupNeededApp extends StatelessWidget {
         child: Scaffold(
           body: Center(
             child: Padding(
-              padding: EdgeInsets.all(28),
+              padding: EdgeInsets.all(Space.u28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.settings_suggest, size: 56, color: AppTheme.seed),
-                  SizedBox(height: 18),
+                  SizedBox(height: Space.u18),
                   Text(
                     'محتاج بيانات Supabase الأول',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok
                     textAlign: TextAlign.center,
                   ),
-                  SizedBox(height: 12),
+                  SizedBox(height: Space.u12),
                   Text(
                     'افتح الملف lib/supabase_config.dart وحط فيه:\n'
                     'supabaseUrl و supabaseAnonKey\n'
