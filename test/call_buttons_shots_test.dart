@@ -81,7 +81,9 @@ void main() {
       final screen = Offset.zero & Size(w, h);
       for (final icon in <IconData>[
         Icons.mic_rounded,
-        Icons.hearing_rounded,
+        // زرار السماعة بقى الأيقونة القياسية volume_up_rounded في الموجة
+        // الجديدة (كان hearing_rounded) — نفس الزرار ونفس السلوك.
+        Icons.volume_up_rounded,
         Icons.call_end_rounded,
       ]) {
         final finder = find.byIcon(icon);
