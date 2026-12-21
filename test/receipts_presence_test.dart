@@ -69,7 +69,8 @@ void main() {
       );
       expect(
         presenceStatusOf(now.subtract(const Duration(days: 1)), now: now).label,
-        'آخر ظهور امبارح',
+        // الصياغة المعتمدة في الموجة: «أمس» مش «امبارح».
+        'آخر ظهور أمس',
       );
     });
 
