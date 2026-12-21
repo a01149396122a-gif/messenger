@@ -2163,10 +2163,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             color: context.colors.textPrimary,
           ),
         ),
+        // من غير alignment: الـContainer بـalignment بياخد أقصى عرض متاح،
+        // وListTile بترمي «trailing consumes the entire tile width».
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: Space.u6),
           constraints: const BoxConstraints(minHeight: Space.u22),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: context.colors.unreadBadgeMutedBg,
             borderRadius: BorderRadius.circular(Radii.pill),
