@@ -2,12 +2,16 @@
 """قياس سرعة التطبيق على محاكي أندرويد حقيقي.
 
 بيقيس بالأرقام:
-- الإقلاع البارد والدافئ (am start -W + سطر Displayed + علامات [perf] من جوه التطبيق)
-- تحميل قائمة المحادثات
-- فتح محادثة فيها تاريخ طويل
-- إرسال رسالة (من الدوسة لحد ما الرسالة تبان، ومنها لحد تأكيد السيرفر)
-- السكرول: معدل الإطارات والإطارات اللي فاتت الـvsync (SurfaceFlinger --latency)
-- الذاكرة بعد دقايق استخدام (dumpsys meminfo)
+- الإقلاع البارد والدافئ (am start -W + سطر Displayed + علامة cold_start من جوه التطبيق)
+- فتح محادثة: من الدوسة لحد ما مربع الكتابة يبقى جاهز + علامة chat_open
+- السكرول: فريمات Flutter الحقيقية من الـengine ([perf] frames: build/raster/janky)
+- الذاكرة: PSS من dumpsys meminfo + RSS من جوه التطبيق، عند 0 / 2 / 10 دقايق
+- الصحوات: عدّاد المؤقتات ([perf] wakeups) على القايمة وجوه المحادثة
+- حجم الـAPK (لو PERF_APK_BYTES متحدد)
+
+ليه الفريمات من جوه التطبيق؟ Flutter بيرسم على الـGPU من غير ViewRootImpl،
+فـ gfxinfo و SurfaceFlinger --latency مش شايفين فريماته. الـengine عنده
+build/raster لكل فريم، والتطبيق بيطبعها لما يتبني بـ PERF_TRACE.
 
 كل رقم بيتطبع كسطر PERF واحد، وبيتكتب في perf-artifacts/perf-summary.json.
 """
@@ -27,7 +31,8 @@ os.makedirs(OUT, exist_ok=True)
 PKG = E.PKG
 ACT = PKG + "/.MainActivity"
 LABEL = os.environ.get("PERF_LABEL", "run")
-RESULTS = {"label": LABEL}
+SEED = int(os.environ.get("PERF_SEED", "120"))
+RESULTS = {"label": LABEL, "seed_target": SEED}
 
 
 def log(*a):
@@ -45,22 +50,116 @@ def clear_logcat():
     E.shell("logcat -c")
 
 
+def logcat_text():
+    return E.shell("logcat -d -v brief").stdout or ""
+
+
+# ---------- علامات التطبيق ----------
 def perf_marks():
-    """علامات [perf] اللي التطبيق نفسه بيسجلها في logcat (PERF_TRACE)."""
-    out = E.shell("logcat -d -v brief").stdout or ""
+    """علامات [perf] name: Nms اللي التطبيق نفسه بيسجلها (PERF_TRACE)."""
     marks = {}
-    for m in re.finditer(r"\[perf\]\s+(\w+):\s*(\d+)ms", out):
+    for m in re.finditer(r"\[perf\]\s+(\w+):\s*(\d+)ms", logcat_text()):
         marks.setdefault(m.group(1), []).append(int(m.group(2)))
     return marks
 
 
 def last_marks():
-    m = perf_marks()
-    return {k: v[-1] for k, v in m.items()}
+    return {k: v[-1] for k, v in perf_marks().items()}
+
+
+FRAME_RE = re.compile(
+    r"\[perf\] frames win_ms=(\d+) n=(\d+) "
+    r"avg_build=([\d.]+) p90_build=([\d.]+) max_build=([\d.]+) "
+    r"avg_raster=([\d.]+) p90_raster=([\d.]+) max_raster=([\d.]+) "
+    r"janky=(\d+) janky_pct=([\d.]+) total_n=(\d+) total_janky=(\d+)"
+)
+
+RSS_RE = re.compile(r"\[perf\] rss kb=(\d+)")
+
+WAKE_RE = re.compile(r"\[perf\] wakeups win=(\d+)s total=(\d+)(.*)")
+
+
+def frame_lines():
+    out = []
+    for line in logcat_text().splitlines():
+        m = FRAME_RE.search(line)
+        if m:
+            g = m.groups()
+            out.append(
+                {
+                    "win_ms": int(g[0]),
+                    "n": int(g[1]),
+                    "avg_build": float(g[2]),
+                    "p90_build": float(g[3]),
+                    "max_build": float(g[4]),
+                    "avg_raster": float(g[5]),
+                    "p90_raster": float(g[6]),
+                    "max_raster": float(g[7]),
+                    "janky": int(g[8]),
+                    "janky_pct": float(g[9]),
+                    "total_n": int(g[10]),
+                    "total_janky": int(g[11]),
+                }
+            )
+    return out
+
+
+def frame_stats(rows):
+    """ملخص من نوافذ التطبيق: متوسط مرجّح بعدد الفريمات، وأسوأ فريم."""
+    frames = sum(r["n"] for r in rows)
+    if frames == 0:
+        return {"frames": 0, "windows": len(rows)}
+    def wavg(key):
+        return round(sum(r[key] * r["n"] for r in rows) / frames, 2)
+    janky = sum(r["janky"] for r in rows)
+    return {
+        "windows": len(rows),
+        "frames": frames,
+        "avg_build_ms": wavg("avg_build"),
+        "avg_raster_ms": wavg("avg_raster"),
+        "p90_build_ms": round(max(r["p90_build"] for r in rows), 2),
+        "p90_raster_ms": round(max(r["p90_raster"] for r in rows), 2),
+        "worst_build_ms": round(max(r["max_build"] for r in rows), 2),
+        "worst_raster_ms": round(max(r["max_raster"] for r in rows), 2),
+        "janky_frames": janky,
+        "janky_pct": round(100.0 * janky / frames, 1),
+        "fps": round(1000.0 * frames / sum(max(r["win_ms"], 1) for r in rows), 1),
+    }
+
+
+def rss_kb():
+    vals = [int(m.group(1)) for m in RSS_RE.finditer(logcat_text())]
+    return vals[-1] if vals else None
+
+
+def wakeups():
+    """آخر سطر صحوات: الإجمالي + تفصيل كل مؤقت."""
+    last = None
+    for m in WAKE_RE.finditer(logcat_text()):
+        detail = {}
+        for part in m.group(3).split():
+            if "=" in part:
+                k, v = part.split("=", 1)
+                try:
+                    detail[k] = int(v)
+                except ValueError:
+                    pass
+        last = {"window_s": int(m.group(1)), "total": int(m.group(2)), "by_timer": detail}
+    return last
+
+
+# ---------- الإقلاع ----------
+def am_start():
+    r = E.shell("am start -W -n " + ACT, timeout=120)
+    o = (r.stdout or "") + (r.stderr or "")
+    d = {"raw": o.strip()[-400:]}
+    for k in ("TotalTime", "WaitTime", "ThisTime"):
+        m = re.search(k + r":\s*(\d+)", o)
+        d[k.lower()] = int(m.group(1)) if m else None
+    return d
 
 
 def displayed_ms():
-    """سطر ActivityTaskManager: Displayed ... +1s234ms."""
     out = E.shell("logcat -d -v brief -s ActivityTaskManager:I").stdout or ""
     best = None
     for line in out.splitlines():
@@ -75,53 +174,40 @@ def displayed_ms():
     return best
 
 
-def am_start():
-    r = E.shell("am start -W -n " + ACT, timeout=120)
-    o = (r.stdout or "") + (r.stderr or "")
-    d = {}
-    for k in ("TotalTime", "WaitTime", "ThisTime"):
-        m = re.search(k + r":\s*(\d+)", o)
-        d[k.lower()] = int(m.group(1)) if m else None
-    return d
-
-
 def stats(values):
     vals = [v for v in values if isinstance(v, int)]
     if not vals:
         return {}
     vals.sort()
-    return {
-        "n": len(vals),
-        "median": vals[len(vals) // 2],
-        "min": vals[0],
-        "max": vals[-1],
-    }
+    return {"n": len(vals), "median": vals[len(vals) // 2], "min": vals[0], "max": vals[-1]}
 
 
-# ---------- الإقلاع ----------
 def measure_boot():
     log("== cold start")
     cold = []
-    cold_disp = []
+    disp = []
     for i in range(3):
         E.shell("am force-stop " + PKG)
         time.sleep(4)
         clear_logcat()
         d = am_start()
         time.sleep(2)
-        disp = displayed_ms()
+        dd = displayed_ms()
         marks = last_marks()
         log("PERF cold_start run=%d total=%s wait=%s displayed=%s marks=%s"
-            % (i + 1, d.get("total"), d.get("wait"), disp, marks))
+            % (i + 1, d.get("total"), d.get("wait"), dd, marks))
+        RESULTS.setdefault("cold_start_am", []).append(
+            {"total": d.get("total"), "wait": d.get("wait"), "raw": d.get("raw")}
+        )
         if d.get("total") is not None:
             cold.append(d["total"])
-        if disp:
-            cold_disp.append(disp)
+        if dd:
+            disp.append(dd)
         if "cold_start" in marks:
             RESULTS.setdefault("app_cold_start_ms", []).append(marks["cold_start"])
         time.sleep(3)
     RESULTS["cold_start_total_ms"] = stats(cold)
-    RESULTS["cold_start_displayed_ms"] = stats(cold_disp)
+    RESULTS["cold_start_displayed_ms"] = stats(disp)
 
     log("== warm start")
     warm = []
@@ -137,158 +223,21 @@ def measure_boot():
 
 
 # ---------- أدوات شاشة ----------
-def ui_dump_ms():
-    t0 = time.time()
-    ns = E.nodes(E.ui("poll"))
-    return ns, int((time.time() - t0) * 1000)
+def composer_ready(timeout=25.0):
+    """مربع الكتابة ظاهر؟ (حقل EditText جوه المحادثة).
 
-
-def wait_visible(needle, timeout=20.0):
-    """من لحظة النداء لحد أول dump فيه النص. بيرجّع (ms, dump_ms) أو (None, dump_ms)."""
+    مش بنستنى نص الـhint: uiautomator مش بيرجّع hint، فكان الفحص بيفشل
+    والمحادثة بتفتح سليمة.
+    """
     t0 = time.time()
-    last_dump = 0
     while time.time() - t0 < timeout:
-        ns, dump_ms = ui_dump_ms()
-        last_dump = dump_ms
-        if E.find(ns, needle):
-            return int((time.time() - t0) * 1000), last_dump
-    return None, last_dump
+        if E.edit_fields("composer-chk"):
+            return int((time.time() - t0) * 1000)
+        time.sleep(0.25)
+    return None
 
 
-# ---------- السكرول ----------
-def sf_layer():
-    out = E.shell("dumpsys SurfaceFlinger --list").stdout or ""
-    cands = [l.strip() for l in out.splitlines() if "messenger" in l.lower()]
-    for c in cands:
-        if "SurfaceView" in c:
-            return c
-    return cands[0] if cands else None
-
-
-def sf_frames(layer):
-    out = E.shell("dumpsys SurfaceFlinger --latency '%s'" % layer).stdout or ""
-    lines = [l for l in out.splitlines() if l.strip()]
-    if not lines:
-        return 0, []
-    period = int(lines[0].strip()) if lines[0].strip().isdigit() else 0
-    frames = []
-    for l in lines[1:]:
-        p = l.split()
-        if len(p) >= 3:
-            try:
-                d, a, r = int(p[0]), int(p[1]), int(p[2])
-            except ValueError:
-                continue
-            if a > 0:
-                frames.append(a)
-    return period, sorted(frames)
-
-
-def measure_scroll(rounds=8):
-    layer = sf_layer()
-    log("SF layer:", layer)
-    if not layer:
-        RESULTS["scroll"] = {"error": "no layer"}
-        return
-    period, before = sf_frames(layer)
-    RESULTS["scroll_refresh_ms"] = round(period / 1e6, 2) if period else None
-    w, h = E.screen_size()
-    t0 = time.time()
-    for _ in range(rounds):
-        E.shell("input swipe %d %d %d %d 220" % (w // 2, int(h * 0.75), w // 2, int(h * 0.30)))
-        time.sleep(0.15)
-    time.sleep(0.6)
-    period2, after = sf_frames(layer)
-    last_before = before[-1] if before else 0
-    new = [a for a in after if a > last_before]
-    if len(new) < 2:
-        RESULTS["scroll"] = {"error": "no frames captured", "frames": len(new)}
-        return
-    gaps = [(new[i + 1] - new[i]) / 1e6 for i in range(len(new) - 1)]
-    duration_ms = (new[-1] - new[0]) / 1e6
-    refresh = period2 / 1e6 if period2 else 16.7
-    janky = [g for g in gaps if g > refresh * 1.5]
-    RESULTS["scroll"] = {
-        "swipe_seconds": round(time.time() - t0, 2),
-        "frames": len(new),
-        "duration_ms": round(duration_ms),
-        "fps": round(len(new) / (duration_ms / 1000.0), 1) if duration_ms else None,
-        "median_frame_ms": round(statistics.median(gaps), 1),
-        "p90_frame_ms": round(sorted(gaps)[int(len(gaps) * 0.9)], 1),
-        "worst_frame_ms": round(max(gaps), 1),
-        "janky_frames": len(janky),
-        "janky_pct": round(100.0 * len(janky) / len(gaps), 1),
-        "refresh_ms": round(refresh, 2),
-    }
-    log("PERF scroll", json.dumps(RESULTS["scroll"]))
-
-
-# ---------- الذاكرة ----------
-def measure_memory():
-    out = E.shell("dumpsys meminfo " + PKG).stdout or ""
-    d = {}
-    m = re.search(r"TOTAL PSS:\s*(\d+)", out)
-    if m:
-        d["total_pss_kb"] = int(m.group(1))
-    m = re.search(r"TOTAL RSS:\s*(\d+)", out)
-    if m:
-        d["total_rss_kb"] = int(m.group(1))
-    if "total_pss_kb" not in d:
-        m = re.search(r"^\s*TOTAL\s+(\d+)", out, re.M)
-        if m:
-            d["total_pss_kb"] = int(m.group(1))
-    for key, pat in (
-        ("java_heap_kb", r"Java Heap:\s*(\d+)"),
-        ("native_heap_kb", r"Native Heap:\s*(\d+)"),
-        ("graphics_kb", r"Graphics:\s*(\d+)"),
-    ):
-        m = re.search(pat, out)
-        if m:
-            d[key] = int(m.group(1))
-    RESULTS["memory"] = d
-    log("PERF memory", json.dumps(d))
-    with open(os.path.join(OUT, "meminfo-%s.txt" % LABEL), "w") as f:
-        f.write(out)
-
-
-# ---------- استهلاك الشبكة (ميجابايت لكل جلسة) ----------
-def app_uid():
-    out = E.shell("dumpsys package " + PKG).stdout or ""
-    m = re.search(r"userId=(\d+)", out)
-    return m.group(1) if m else None
-
-
-def net_bytes():
-    """إجمالي البايت اللي التطبيق استقبلها/بعتها من أول ما الجهاز قام."""
-    uid = app_uid()
-    if not uid:
-        return {"uid": None, "rx": 0, "tx": 0}
-    out = E.shell("dumpsys netstats detail").stdout or ""
-    rx = tx = 0
-    for line in out.splitlines():
-        if ("uid=%s" % uid) not in line:
-            continue
-        for m in re.finditer(r"(?:rb|rxBytes)=(\d+)", line):
-            rx += int(m.group(1))
-        for m in re.finditer(r"(?:tb|txBytes)=(\d+)", line):
-            tx += int(m.group(1))
-    return {"uid": uid, "rx": rx, "tx": tx}
-
-
-def net_mark(name, before):
-    now = net_bytes()
-    delta = {
-        "rx_kb": round((now["rx"] - before["rx"]) / 1024.0, 1),
-        "tx_kb": round((now["tx"] - before["tx"]) / 1024.0, 1),
-    }
-    RESULTS.setdefault("net_kb", {})[name] = delta
-    log("PERF net %s %s" % (name, json.dumps(delta)))
-    return now
-
-
-# ---------- السيناريو ----------
-def _at_chat_list():
-    """القائمة ظاهرة؟ (البحث اسمه «دوّر» مش «دوّر على محادثة»)."""
+def at_chat_list():
     ns = E.nodes(E.ui("cl"))
     for n in ns:
         t = (n["t"] or "") + (n["d"] or "")
@@ -297,8 +246,19 @@ def _at_chat_list():
     return False
 
 
+def chat_rows():
+    ns = E.nodes(E.ui("rows"))
+    rows = []
+    for n in ns:
+        t = (n["t"] or "") + (n["d"] or "")
+        if not t:
+            continue
+        if 400 < n["y"] < 2100:
+            rows.append(n)
+    return rows
+
+
 def _login_direct(email, password):
-    """دخول من غير أي BACK: ESC يقفل الكيبورد، وبعدها دوسة على «دخول»."""
     f = E.edit_fields_wait("login-fields", tries=8)
     RESULTS["login_fields"] = len(f)
     if len(f) < 2:
@@ -320,23 +280,19 @@ def _login_direct(email, password):
     E.dismiss_system_dialogs()
     if E.redeem_invite():
         return True
-    if _at_chat_list():
+    if at_chat_list():
         return True
     E.screencap("login-after")
     RESULTS["after_login_text"] = E.summary(E.nodes(E.ui("after-login")))
     return False
 
 
-def ensure_thread(target=80):
-    """محادثة فيها تاريخ طويل: بنبعت [target] رسالة بسرعة قبل القياس.
-
-    السرعة هنا مقصودة: كل رسالة = كتابة + دوسة إرسال من غير أي انتظار
-    زايد، عشان التجهيز ما ياخدش دقايق.
-    """
+# ---------- تجهيز محادثة طويلة ----------
+def ensure_thread():
+    """محادثة فيها تاريخ طويل: بنبعت [SEED] رسالة بسرعة قبل القياس."""
     E.back_to_chat_list()
     time.sleep(1.5)
-    ns = E.nodes(E.ui("seed-list"))
-    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2000]
+    rows = chat_rows()
     if not rows:
         log("chat list empty -> creating one with peer")
         E.tap_fab()
@@ -345,27 +301,32 @@ def ensure_thread(target=80):
             E.fill(0, E.PEER_USER)
             E.hide_kb()
             E.tap("افتح", timeout=10, label="open")
-            E.wait_for("اكتب رسالة", timeout=25)
+            if composer_ready(25) is None:
+                log("seed: composer never showed after creating chat")
+                return False
     else:
         E.tap_xy(rows[0]["x"], rows[0]["y"], "open-for-seed")
-        E.wait_for("اكتب رسالة", timeout=25)
+        if composer_ready(25) is None:
+            E.screencap("seed-no-composer")
+            RESULTS["seed_fail_text"] = E.summary(E.nodes(E.ui("seed-fail")))
+            log("seed: composer never showed")
+            return False
 
     f = E.composer_field()
     if not f:
-        log("seed: no composer")
+        log("seed: no composer field")
         return False
     w, _ = E.screen_size()
     send_x = w - 60
     send_y = f["y"]
     E.tap_xy(f["x"], f["y"], "composer")
     t0 = time.time()
-    for i in range(target):
+    for i in range(SEED):
         E.shell("input text 'perf seed %03d'" % i)
         E.shell("input tap %d %d" % (send_x, send_y))
-        time.sleep(0.35)
-    log("seeded %d messages in %.0fs" % (target, time.time() - t0))
+        time.sleep(0.30)
+    log("seeded %d messages in %.0fs" % (SEED, time.time() - t0))
     time.sleep(3)
-    # عدد الرسايل الظاهرة (نص فيه وقت HH:MM) — للتأكد إن التاريخ اتبنى فعلًا
     ns = E.nodes(E.ui("seeded"))
     times = [n for n in ns if re.search(r"\d{1,2}:\d{2}", (n["t"] or "") + (n["d"] or ""))]
     RESULTS["seeded_messages_visible"] = len(times)
@@ -374,11 +335,11 @@ def ensure_thread(target=80):
     return True
 
 
+# ---------- فتح محادثة ----------
 def measure_chat_open():
     E.back_to_chat_list()
     time.sleep(2)
-    ns = E.nodes(E.ui("list"))
-    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2000]
+    rows = chat_rows()
     if not rows:
         RESULTS["chat_open_ms"] = {"error": "no chat rows"}
         return False
@@ -386,20 +347,109 @@ def measure_chat_open():
     clear_logcat()
     t0 = time.time()
     E.shell("input tap %d %d" % (row["x"], row["y"]))
-    ms, dump_ms = wait_visible("اكتب رسالة", timeout=20)
+    ready = composer_ready(20)
     wall = int((time.time() - t0) * 1000)
     marks = last_marks()
     RESULTS["chat_open_ms"] = {
-        "tap_to_visible": ms,
+        "tap_to_composer": ready,
         "wall_total": wall,
-        "dump_overhead_ms": dump_ms,
         "app_mark_chat_open": marks.get("chat_open"),
+        "app_mark_cold_start": marks.get("cold_start"),
     }
     log("PERF chat_open", json.dumps(RESULTS["chat_open_ms"]))
     E.screencap("chat-open")
-    return ms is not None
+    return ready is not None
 
 
+# ---------- السكرول ----------
+def measure_scroll(label, rounds=10, idle_after=1.2):
+    w, h = E.screen_size()
+    clear_logcat()
+    t0 = time.time()
+    for _ in range(rounds):
+        E.shell("input swipe %d %d %d %d 240"
+                % (w // 2, int(h * 0.72), w // 2, int(h * 0.28)))
+        time.sleep(0.2)
+    time.sleep(idle_after)
+    rows = frame_lines()
+    res = frame_stats(rows)
+    res["swipe_seconds"] = round(time.time() - t0, 2)
+    RESULTS[label] = res
+    log("PERF %s %s" % (label, json.dumps(res)))
+    return res
+
+
+def measure_idle_frames(label="idle_frames", seconds=6):
+    clear_logcat()
+    time.sleep(seconds)
+    rows = frame_lines()
+    res = frame_stats(rows)
+    res["seconds"] = seconds
+    RESULTS[label] = res
+    log("PERF %s %s" % (label, json.dumps(res)))
+
+
+# ---------- الصحوات ----------
+def measure_wakeups(label, seconds=65):
+    clear_logcat()
+    time.sleep(seconds)
+    w = wakeups()
+    RESULTS[label] = w or {"error": "no wakeup line"}
+    log("PERF %s %s" % (label, json.dumps(RESULTS[label])))
+
+
+# ---------- الذاكرة ----------
+def meminfo():
+    out = E.shell("dumpsys meminfo " + PKG).stdout or ""
+    d = {}
+    for key, pat in (
+        ("total_pss_kb", r"TOTAL PSS:\s*(\d+)"),
+        ("total_rss_kb", r"TOTAL RSS:\s*(\d+)"),
+        ("java_heap_kb", r"Java Heap:\s*(\d+)"),
+        ("native_heap_kb", r"Native Heap:\s*(\d+)"),
+        ("graphics_kb", r"Graphics:\s*(\d+)"),
+        ("activities", r"Activities:\s*(\d+)"),
+        ("views", r"Views:\s*(\d+)"),
+    ):
+        m = re.search(pat, out)
+        if m:
+            d[key] = int(m.group(1))
+    if "total_pss_kb" not in d:
+        m = re.search(r"^\s*TOTAL\s+(\d+)", out, re.M)
+        if m:
+            d["total_pss_kb"] = int(m.group(1))
+    d["app_rss_kb"] = rss_kb()
+    return d
+
+
+def sample_memory(tag):
+    d = meminfo()
+    RESULTS.setdefault("memory_samples", {})[tag] = d
+    log("PERF memory %s %s" % (tag, json.dumps(d)))
+    return d
+
+
+def usage_loop(seconds):
+    """استخدام حقيقي مصغّر: فتح/قفل محادثة، سكرول، رجوع للقايمة، بحث."""
+    w, h = E.screen_size()
+    end = time.time() + seconds
+    i = 0
+    while time.time() < end:
+        i += 1
+        rows = chat_rows()
+        if rows:
+            E.shell("input tap %d %d" % (rows[0]["x"], rows[0]["y"]))
+            time.sleep(2)
+            for _ in range(3):
+                E.shell("input swipe %d %d %d %d 200"
+                        % (w // 2, int(h * 0.7), w // 2, int(h * 0.35)))
+                time.sleep(0.2)
+            E.shell("input keyevent 4")
+            time.sleep(1.5)
+        log("usage loop %d" % i)
+
+
+# ---------- الإرسال ----------
 def measure_send():
     f = E.composer_field()
     if not f:
@@ -412,11 +462,16 @@ def measure_send():
     clear_logcat()
     t0 = time.time()
     E.tap_send()
-    ms, dump_ms = wait_visible(text, timeout=25)
+    ms = None
+    while time.time() - t0 < 25:
+        ns = E.nodes(E.ui("sent"))
+        if any(text in ((n["t"] or "") + (n["d"] or "")) for n in ns):
+            ms = int((time.time() - t0) * 1000)
+            break
+        time.sleep(0.3)
     marks = last_marks()
     RESULTS["send_ms"] = {
         "tap_to_visible": ms,
-        "dump_overhead_ms": dump_ms,
         "app_mark_send_ack": marks.get("send_ack"),
     }
     log("PERF send", json.dumps(RESULTS["send_ms"]))
@@ -433,73 +488,71 @@ def main():
     E.shell("input keyevent 82")
     E.shell("pm grant %s android.permission.POST_NOTIFICATIONS" % PKG)
     RESULTS["screen"] = list(E.screen_size())
+    apk = os.environ.get("PERF_APK_BYTES")
+    if apk:
+        try:
+            RESULTS["apk_bytes"] = int(apk)
+        except ValueError:
+            pass
 
     measure_boot()
 
-    # الدخول
     E.shell("monkey -p %s -c android.intent.category.LAUNCHER 1" % PKG)
     time.sleep(6)
     E.dismiss_system_dialogs()
     logged = False
-    # شاشة الدخول والتسجيل في نفس الملف: لو ظهر ٤ حقول يبقى إحنا على
-    # التسجيل (اسم، اسم مستخدم، إيميل، باسورد) — والحساب موجود أصلًا،
-    # فبنسجّل الدخول بحقلين بس بعد ما نرجع لشاشة الدخول.
     if E.wait_for("الإيميل", timeout=40, tag="signin"):
         E.screencap("signin")
         fields = E.edit_fields_wait("signin-fields", tries=6)
         RESULTS["signin_fields"] = len(fields)
         if len(fields) >= 4:
-            # على شاشة التسجيل: نضغط "معنديش حساب" لو موجودة، وإلا نكمّل
-            # بالتسجيل مباشرة (الحساب موجود فبيرجع لشاشة الدخول).
             E.tap("عندي حساب", timeout=6, label="to-signin")
             time.sleep(2)
-            fields = E.edit_fields_wait("signin-fields2", tries=6)
-            RESULTS["signin_fields_after_toggle"] = len(fields)
-        # الدخول بضغطات مباشرة بدل login_or_signup: دالة hide_kb جوه
-        # login_or_signup بتدوس BACK، وBACK على شاشة الدخول بيقفل التطبيق
-        # ويرجّع اللانشر (شوفناه في اللوج). ESC (111) بيقفل الكيبورد بس.
         logged = _login_direct(E.EMAIL, E.PASSWORD)
         if not logged:
             logged = E.login_or_signup(E.EMAIL, E.PASSWORD, E.ME_USER, E.ME_NAME, "perf")
-        if not logged:
-            E.screencap("login-failed")
-            RESULTS["login_screen_text"] = E.summary(E.nodes(E.ui("login-fail")))
     else:
-        logged = _at_chat_list()
+        logged = at_chat_list()
         RESULTS["login_screen_missing"] = True
-    if not logged and _at_chat_list():
+    if not logged and at_chat_list():
         logged = True
     RESULTS["logged_in"] = bool(logged)
     log("logged_in", logged)
-    if logged:
-        clear_logcat()
-        time.sleep(3)
-        marks = last_marks()
-        RESULTS["chat_list_marks"] = marks
-        log("PERF chat_list marks", marks)
+    if not logged:
+        save()
+        return
 
-        E.screencap("chat-list")
-        ensure_thread()
+    clear_logcat()
+    time.sleep(3)
+    E.screencap("chat-list")
+    RESULTS["chat_rows_on_list"] = len(chat_rows())
+
+    # ١) القايمة: سكرول + فريمات خاملة + صحوات
+    measure_scroll("list_scroll")
+    measure_idle_frames("list_idle_frames", seconds=6)
+    measure_wakeups("wakeups_list", seconds=65)
+    sample_memory("list_t0")
+
+    # ٢) محادثة طويلة
+    if ensure_thread():
         E.back_to_chat_list()
         time.sleep(2)
-        net = net_bytes()
-        RESULTS["net_start"] = net
-        measure_chat_open()
-        net = net_mark("open_chat", net)
-        measure_scroll()
-        net = net_mark("scroll", net)
-        measure_send()
-        net = net_mark("send", net)
-        # استخدام شوية قبل قياس الذاكرة
-        time.sleep(20)
-        E.back_to_chat_list()
-        time.sleep(5)
-        net_mark("back_to_list", net)
-        measure_memory()
-        marks = last_marks()
-        RESULTS["final_marks"] = marks
-        log("PERF final marks", marks)
+        if measure_chat_open():
+            measure_scroll("chat_scroll")
+            measure_idle_frames("chat_idle_frames", seconds=6)
+            measure_wakeups("wakeups_chat", seconds=65)
+            measure_send()
 
+    # ٣) الذاكرة مع الاستخدام
+    sample_memory("after_chat")
+    usage_loop(100)
+    sample_memory("after_2min")
+    usage_loop(420)
+    sample_memory("after_10min")
+
+    marks = last_marks()
+    RESULTS["final_marks"] = marks
+    log("PERF final marks", marks)
     save()
     log("=== PERF end")
     log("PERF SUMMARY " + json.dumps(RESULTS, ensure_ascii=False))

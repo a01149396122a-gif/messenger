@@ -397,6 +397,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
     _disappearingSeconds = widget.chat.disappearingSeconds;
     _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
+      PerfLog.tick('chat.expiry');
       _pruneExpired();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _pruneExpired());
@@ -441,6 +442,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
     // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
     _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      PerfLog.tick('chat.ceilings');
       unawaited(_refreshCeilings());
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
@@ -487,10 +489,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!widget.chat.isGroup) {
       unawaited(_refreshPresence());
       _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        PerfLog.tick('chat.presence');
         unawaited(_refreshPresence());
       });
     }
     _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      PerfLog.tick('chat.typing_sweep');
       if (_typers.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
       final stale = _typers.entries
@@ -789,6 +793,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _startChannelHealthCheck() {
     _healthTimer?.cancel();
     _healthTimer = Timer.periodic(const Duration(minutes: 5), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      PerfLog.tick('chat.health');
       unawaited(_checkChannelHealth());
     });
   }
@@ -818,6 +823,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _catchUpTimer = Timer.periodic(
       const Duration(seconds: 30), // design-lint: ok (مؤقت أو مهلة، مش حركة)
       (_) {
+        PerfLog.tick('chat.catchup');
         if (widget.repository.isChatChannelSubscribed(widget.chat.id)) return;
         unawaited(_catchUp());
       },
@@ -2211,6 +2217,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final need = _outboxCount > 0 || _outboxFailed > 0;
     if (need && _outboxRetry == null) {
       _outboxRetry = Timer.periodic(const Duration(seconds: 10), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        PerfLog.tick('chat.outbox_retry');
         unawaited(_flushOutbox());
       });
     } else if (!need && _outboxRetry != null) {
@@ -4834,6 +4841,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     _recTimer?.cancel();
     _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      PerfLog.tick('chat.rec');
       if (!mounted) return;
       setState(() => _recSeconds++);
       // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،

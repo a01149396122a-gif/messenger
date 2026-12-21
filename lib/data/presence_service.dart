@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'perf_log.dart';
+
 /// "أنا هنا دلوقتي" — بنقولها للسيرفر بانتظام طول ما التطبيق شغال.
 ///
 /// ليه ده مهم: دالة الإشعارات بتسيب المستخدم اللي `last_seen_at` بتاعه
@@ -33,7 +35,10 @@ class PresenceService {
       return;
     }
     unawaited(_pingOnce());
-    _timer = Timer.periodic(interval, (_) => unawaited(_pingOnce()));
+    _timer = Timer.periodic(interval, (_) {
+      PerfLog.tick('presence.ping');
+      unawaited(_pingOnce());
+    });
   }
 
   void stop() {

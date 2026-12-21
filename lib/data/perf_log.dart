@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -61,6 +62,37 @@ class PerfLog {
     } catch (_) {
       // القياس مش حرج
     }
+  }
+
+  /// عدّاد الصحوات: كل مؤقت دوري بيسجل ضربة باسمه، وكل دقيقة بنطبع
+  /// ملخص بعدد الصحوات. بيشتغل بس مع PERF_TRACE.
+  ///
+  /// ليه؟ عشان «التطبيق بياكل بطارية» تبقى رقم: مؤقت كل ٢ ثانية = ٣٠
+  /// صحوة في الدقيقة، ومؤقت كل ٦٠ ثانية = ١. الرقم ده هو اللي بنقيس بيه
+  /// قبل وبعد أي تقليل.
+  static final Map<String, int> _wakeups = <String, int>{};
+  static Timer? _wakeupFlush;
+
+  /// بيبدأ طباعة ملخص الصحوات كل دقيقة (PERF_TRACE بس).
+  static void startWakeupLog() {
+    if (!kPerfTrace || _wakeupFlush != null) return;
+    _wakeupFlush = Timer.periodic(
+      const Duration(seconds: 60), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      (_) => _flushWakeups(),
+    );
+  }
+
+  /// ضربة مؤقت. من غير PERF_TRACE بترجع فورًا (صفر تكلفة في نسخة المستخدم).
+  static void tick(String name) {
+    if (!kPerfTrace) return;
+    _wakeups[name] = (_wakeups[name] ?? 0) + 1;
+  }
+
+  static void _flushWakeups() {
+    final total = _wakeups.values.fold<int>(0, (a, b) => a + b);
+    final parts = _wakeups.entries.map((e) => '${e.key}=${e.value}').join(' ');
+    debugPrint('[perf] wakeups win=60s total=$total $parts');
+    _wakeups.clear();
   }
 
   /// عدد قنوات الـ realtime المفتوحة دلوقتي — بيتطبع في وضع القياس بس.

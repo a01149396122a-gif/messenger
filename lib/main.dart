@@ -11,6 +11,7 @@ import 'data/theme_mode_service.dart';
 import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
+import 'data/frame_metrics.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
 import 'firebase_options.dart';
@@ -91,6 +92,10 @@ Future<void> main() async {
   // التطبيق بيفتح على شاشة القفل من غير ما محتوى يبان لحظة.
   await AppLockService.instance.load();
   runApp(const MessengerApp());
+  // قياس الفريمات والذاكرة وعدّاد المؤقتات: بيشتغل بس لو البناء اتعمل بـ
+  // --dart-define=PERF_TRACE=true، وصفر تكلفة في نسخة المستخدم.
+  FrameMetrics.start();
+  PerfLog.startWakeupLog();
 }
 
 /// شاشة بتظهر لو بيانات Supabase لسه مكانها فاضي.

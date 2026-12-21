@@ -13,6 +13,8 @@ import 'call_ringer.dart';
 import 'call_repository.dart';
 import '../../data/user_realtime.dart';
 
+import '../../data/perf_log.dart';
+
 /// مراحل شاشة المكالمة.
 enum CallPhase { idle, outgoing, incoming, connecting, active, ended }
 
@@ -823,7 +825,10 @@ class CallService {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(
       interval,
-      (_) => unawaited(_pollCall()),
+      (_) {
+        PerfLog.tick('call.poll');
+        unawaited(_pollCall());
+      },
     );
   }
 
@@ -1727,10 +1732,14 @@ class CallService {
     _usageTimer?.cancel();
     _usageTimer = Timer.periodic(
       const Duration(seconds: 30), // design-lint: ok (مهلة شبكة، مش حركة)
-      (_) => unawaited(_sampleUsage()),
+      (_) {
+        PerfLog.tick('call.usage');
+        unawaited(_sampleUsage());
+      },
     );
     _durationTimer?.cancel();
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مهلة شبكة، مش حركة)
+      PerfLog.tick('call.duration');
       _setState(_state.copyWith(
         duration: _state.duration + const Duration(seconds: 1), // design-lint: ok (مهلة شبكة، مش حركة)
       ));
@@ -2210,7 +2219,10 @@ class CallService {
     unawaited(_repo.heartbeat(id));
     _heartbeatTimer = Timer.periodic(
       const Duration(seconds: 20), // design-lint: ok (مهلة شبكة، مش حركة)
-      (_) => unawaited(_repo.heartbeat(id)),
+      (_) {
+        PerfLog.tick('call.heartbeat');
+        unawaited(_repo.heartbeat(id));
+      },
     );
   }
 

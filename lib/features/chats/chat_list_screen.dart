@@ -227,6 +227,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void _startOutboxTimer() {
     _outboxTimer?.cancel();
     _outboxTimer = Timer.periodic(const Duration(minutes: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      PerfLog.tick('list.outbox');
       unawaited(_flushOutbox());
       // الشاشة واقفة على خطأ شبكة: بنحاول تاني كل دقيقة بدل ما تفضل
       // واقفة لحد ما المستخدم يدوس «جرّب تاني».
