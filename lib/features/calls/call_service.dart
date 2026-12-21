@@ -336,11 +336,18 @@ class CallService {
     if (_incomingSub != null) _startIncomingWatch();
   }
 
+  /// قراءة جدول الرنين شغالة دلوقتي؟ على شبكة بطيئة الاستعلام بياخد
+  /// أكتر من ٤ ثواني، فالمؤقت كان بيبدأ قراءة جديدة فوق اللي لسه ما ردّش
+  /// (نفس الاستعلام مرتين). واحدة في الطريق كفاية.
+  bool _pollingIncoming = false;
+
   /// مكالمة جاية من الجدول: نفس مسار البث بالظبط، بس من غير ما نعتمد عليه.
   Future<void> _pollIncoming() async {
+    if (_pollingIncoming) return;
     if (_state.isBusy) return;
     final me = _myUid;
     if (me == null) return;
+    _pollingIncoming = true;
     try {
       final call = await _repo.incomingRinging();
       if (call == null || call.calleeId != me) return;
@@ -355,6 +362,8 @@ class CallService {
       await handleIncoming(call);
     } catch (_) {
       // الشبكة وقعت لحظة: المحاولة الجاية بعد ٤ ثواني
+    } finally {
+      _pollingIncoming = false;
     }
   }
 
@@ -1850,3 +1859,4 @@ class CallService {
     return null;
   }
 }
+
