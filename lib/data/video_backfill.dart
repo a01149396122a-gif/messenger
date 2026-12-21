@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import 'media_cache.dart';
@@ -32,6 +32,19 @@ class VideoBackfillService {
 
   /// سقف التنزيل على الويب: نزّل فيديو ٤٠ ميجا عشان فريم واحد مرفوض.
   static const int maxDownloadBytes = 20 * 1024 * 1024;
+
+  /// خطّاف للاختبارات: بدل الشبكة والبلجن، بنسأل الدالة دي.
+  /// الإنتاج مبيلمسهوش أبدًا (بيفضل null).
+  @visibleForTesting
+  Future<VideoBackfill?> Function(String path, int sizeBytes)? debugLoader;
+
+  /// تصفير الحالة بين الاختبارات (الخدمة singleton).
+  @visibleForTesting
+  void debugReset() {
+    _done.clear();
+    _inflight.clear();
+    _queue = Future<void>.value();
+  }
 
   final Map<String, VideoBackfill> _done = <String, VideoBackfill>{};
   final Map<String, Future<VideoBackfill?>> _inflight =
@@ -69,6 +82,8 @@ class VideoBackfillService {
   }
 
   Future<VideoBackfill?> _load(String path, int sizeBytes) async {
+    final hook = debugLoader;
+    if (hook != null) return hook(path, sizeBytes);
     if (kIsWeb) {
       if (sizeBytes > maxDownloadBytes) return null;
       final url = await MediaService.instance.signedUrl(path);
