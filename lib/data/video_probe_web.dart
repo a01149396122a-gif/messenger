@@ -26,7 +26,7 @@ external JSObject get _url;
 Future<VideoProbeResult?> probeVideoBytes(
   Uint8List bytes, {
   required String mime,
-  double seekSeconds = 0.1,
+  double seekSeconds = 0.5,
   int maxWidth = 480,
 }) {
   final completer = Completer<VideoProbeResult?>();
