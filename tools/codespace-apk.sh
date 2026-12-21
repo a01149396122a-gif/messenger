@@ -11,6 +11,7 @@ API="https://api.github.com/repos/$REPO"
 REL_ID=""
 
 log() { echo "[apk] $*"; }
+brief() { tr -d '\r' < "$1" 2>/dev/null | tail -c 500 | tr '\n' '|' | sed 's/"/'"'"'/g'; }
 api() { curl -sS -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github+json' "$@"; }
 status() {
   if [ -n "$REL_ID" ]; then
@@ -65,9 +66,9 @@ yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
 
 cd "$(git rev-parse --show-toplevel)" || fail "repo root"
 status "5/6 building arm64 APK"
-flutter pub get > /tmp/pubget.txt 2>&1 || { status "FAILED: pub get"; tail -20 /tmp/pubget.txt; exit 1; }
+flutter pub get > /tmp/pubget.txt 2>&1 || { status "FAILED: pub get :: $(brief /tmp/pubget.txt)"; tail -20 /tmp/pubget.txt; exit 1; }
 if ! flutter build apk --release --target-platform android-arm64 > /tmp/build.txt 2>&1; then
-  status "FAILED: build (see tail)"
+  status "FAILED: build :: $(brief /tmp/build.txt)"
   tail -30 /tmp/build.txt || true
   exit 1
 fi
