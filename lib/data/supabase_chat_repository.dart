@@ -1031,6 +1031,43 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<bool> mergeMessageMetadata({
+    required String chatId,
+    required String messageId,
+    required Map<String, dynamic> values,
+  }) async {
+    if (values.isEmpty) return false;
+    try {
+      final row = await _db
+          .from('messages')
+          .select('metadata')
+          .eq('chat_id', chatId)
+          .eq('id', messageId)
+          .maybeSingle();
+      if (row == null) return false;
+      final current = row['metadata'];
+      // مفيش تغيير حقيقي؟ ما نعملش update ولا نبعت بث.
+      if (current is Map &&
+          values.entries.every((e) => current[e.key] == e.value)) {
+        return false;
+      }
+      final merged = <String, dynamic>{
+        if (current is Map) ...Map<String, dynamic>.from(current),
+        ...values,
+      };
+      final updated = await _db
+          .from('messages')
+          .update(<String, dynamic>{'metadata': merged})
+          .eq('chat_id', chatId)
+          .eq('id', messageId)
+          .select('id');
+      return updated.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<ChatMessage?> fetchMessage({
     required String chatId,
     required String messageId,

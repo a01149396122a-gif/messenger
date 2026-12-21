@@ -181,6 +181,23 @@ class FakeRepository implements ChatRepository {
   /// الصفوف اللي `fetchMessage` بيرجّعها (بتحاكي الداتابيز).
   final Map<String, ChatMessage> storedMessages = <String, ChatMessage>{};
 
+  /// المفاتيح اللي اتكتبت بـmergeMessageMetadata (بتحاكي الداتابيز).
+  final Map<String, Map<String, dynamic>> mergedMetadata =
+      <String, Map<String, dynamic>>{};
+
+  @override
+  Future<bool> mergeMessageMetadata({
+    required String chatId,
+    required String messageId,
+    required Map<String, dynamic> values,
+  }) async {
+    calls.add('mergeMessageMetadata:$messageId');
+    final bucket =
+        mergedMetadata.putIfAbsent(messageId, () => <String, dynamic>{});
+    bucket.addAll(values);
+    return true;
+  }
+
   @override
   Future<ChatMessage?> fetchMessage({
     required String chatId,

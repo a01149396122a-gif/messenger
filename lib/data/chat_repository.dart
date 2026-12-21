@@ -256,6 +256,16 @@ abstract class ChatRepository {
   /// ليه؟ الرسالة ممكن توصل للواجهة ناقصة (نسخة كاش قديمة أو بث ناقص)،
   /// وساعتها المرفق بيبان «مش قادر» رغم إن الصف سليم. الفقاعة بتستخدم ده
   /// عشان تجيب المسار الحقيقي بدل «جرّب تاني» على حاجة شغالة.
+  /// بيضيف مفاتيح لـ`metadata` بتاع رسالة موجودة (merge، مش استبدال).
+  ///
+  /// مستخدم حاليًا في ترقيع مصغرة/مدة فيديو قديم اتولّدت على الجهاز: بنكتبها
+  /// مرة واحدة عشان باقي الأجهزة تستفيد. بيرجع true لو الكتابة نجحت.
+  Future<bool> mergeMessageMetadata({
+    required String chatId,
+    required String messageId,
+    required Map<String, dynamic> values,
+  });
+
   Future<ChatMessage?> fetchMessage({
     required String chatId,
     required String messageId,
