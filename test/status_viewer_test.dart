@@ -362,4 +362,56 @@ void main() {
     expect(find.text('حالتي أنا'), findsOneWidget);
     expect(repository.deleted, isEmpty);
   });
+
+  testWidgets('بعد الحذف الحالة الممسوحة مابترجعش لما المستخدم يرجع لورا',
+      (tester) async {
+    final repository = FakeStatusRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusViewerScreen(
+          groups: <StatusGroup>[
+            StatusGroup(
+              author: fakeAuthor('me', 'أنا'),
+              items: <StatusItem>[
+                fakeTextStatus(id: 'm1', userId: 'me', text: 'الأولى', createdAt: now),
+                fakeTextStatus(id: 'm2', userId: 'me', text: 'التانية', createdAt: now),
+              ],
+              seenIds: const <String>{},
+            ),
+          ],
+          initialGroup: 0,
+          repository: repository,
+          meId: 'me',
+          now: () => now,
+          textDuration: const Duration(seconds: 5),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('حذف الحالة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('حذف'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(repository.deleted, <String>['m1']);
+    // العارض بينتقل للتانية.
+    expect(find.text('التانية'), findsOneWidget);
+
+    // الرجوع لورا (يمين الشاشة) مايفتحش الحالة الممسوحة تاني.
+    final size = tester.getSize(find.byType(StatusViewerScreen));
+    await tester.tapAt(Offset(size.width * 0.85, size.height * 0.55));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('الأولى'), findsNothing);
+    expect(find.text('التانية'), findsOneWidget);
+  });
 }

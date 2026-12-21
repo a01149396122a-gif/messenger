@@ -338,7 +338,45 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         content: Text('تم حذف الحالة'),
       ),
     );
-    _next();
+    _removeCurrentItem();
+  }
+
+  /// بعد الحذف: الحالة بتتشال من القائمة اللي في الذاكرة.
+  ///
+  /// قبل كده كان العارض بينتقل للحالة اللي بعدها بس الحالة المحذوفة بتفضل
+  /// في القائمة، فلو المستخدم رجع بالسحب (يمين) كانت بتظهر تاني وبتفشل في
+  /// تحميل ميدياها — حالة ممسوحة بترجع للشاشة.
+  void _removeCurrentItem() {
+    final group = _group;
+    final items = <StatusItem>[...group.items]..removeAt(_itemIndex);
+    if (items.isEmpty) {
+      _groups.removeAt(_groupIndex);
+      if (_groups.isEmpty) {
+        _close();
+        return;
+      }
+      if (_groupIndex >= _groups.length) _groupIndex = _groups.length - 1;
+      _itemIndex = 0;
+      setState(() {});
+      _startCurrent();
+      return;
+    }
+    _groups[_groupIndex] = StatusGroup(
+      author: group.author,
+      items: items,
+      seenIds: group.seenIds,
+    );
+    if (_itemIndex >= items.length) {
+      // مسح آخر حالة عند الشخص: نكمّل للي بعده، وإلا نفضل على اللي قبله.
+      if (_groupIndex + 1 < _groups.length) {
+        _groupIndex++;
+        _itemIndex = 0;
+      } else {
+        _itemIndex = items.length - 1;
+      }
+    }
+    setState(() {});
+    _startCurrent();
   }
 
   Future<void> _save() async {
