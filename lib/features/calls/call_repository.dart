@@ -134,7 +134,14 @@ class CallRepository {
       patch['ended_by'] = me;
       if (reason != null) patch['end_reason'] = reason;
     }
-    await _db.from('call_sessions').update(patch).eq('id', callId);
+    // select بعد التحديث: لو RLS منعت الصف (أو الصف مش موجود) PostgREST
+    // بيرجع نجاح من غير أي صف، والكود كان بيكمّل كأن القبول اتسجل. بنرمي
+    // استثناء بدل السكوت عشان الشاشة تقول للمستخدم إن الرد مش اتسجل.
+    final rows =
+        await _db.from('call_sessions').update(patch).eq('id', callId).select('id');
+    if ((rows as List).isEmpty) {
+      throw StateError('call_session_update_blocked');
+    }
   }
 
   /// آخر المكالمات بتاعتي (صادرة وواردة) من الأحدث.
