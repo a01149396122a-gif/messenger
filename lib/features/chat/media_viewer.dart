@@ -24,7 +24,7 @@ class MediaViewerItem {
 
 /// عارض الصور: تمرير بين صور المحادثة، تكبير بإصبعين، ودبل تاب 1↔2.5.
 ///
-/// الشريط العلوي فيه اسم المرسل والعداد «2 / 5»، والشريط السفلي فيه
+/// الشريط العلوي فيه اسم المرسل والعداد «2 من 5»، والشريط السفلي فيه
 /// «حفظ على الجهاز» و«مشاركة». الصورة الصغيرة بتتقري في النص من غير
 /// تكبير (مش بتتمدد لتملأ الشاشة).
 class MediaViewer extends StatefulWidget {
@@ -280,7 +280,7 @@ class _MediaViewerState extends State<MediaViewer>
                   ),
                 if (widget.items.length > 1)
                   Text(
-                    '${_safeIndex + 1} / ${widget.items.length}',
+                    '${_safeIndex + 1} من ${widget.items.length}',
                     style: context.typography.meta
                         .copyWith(color: c.onMedia.withValues(alpha: 0.8)),
                   ),

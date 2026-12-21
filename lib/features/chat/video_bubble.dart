@@ -558,7 +558,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                 ),
                 Expanded(
                   child: Text(
-                    '${_clock(value.position)} / ${_clock(value.duration)}',
+                    '${_clock(value.position)} من ${_clock(value.duration)}',
                     style: context.typography.meta.copyWith(color: colors.onMediaDim),
                   ),
                 ),
