@@ -521,6 +521,8 @@ class CallService {
     try {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed) return;
+      // «مشغول» تنفع بس لصف لسه بيرن.
+      if (call.status != CallStatus.ringing) return;
       await _repo.updateStatus(
         callId: callId,
         status: 'declined',
@@ -658,6 +660,9 @@ class CallService {
   }
 
   Future<void> declineIncoming() async {
+    // الرفض مالوش معنى بعد القبول: لو ضغطة رفض وصلت متأخرة (إشعار قديم،
+    // أو شاشة واردة اتكررت) مش بنقفل مكالمة شغالة بيها.
+    if (_state.phase != CallPhase.incoming) return;
     await _finish(status: 'declined', note: 'مرفوضة', reason: 'declined');
   }
 
@@ -704,6 +709,8 @@ class CallService {
     try {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed) return;
+      // رفض من إشعار لصف مش بيرن خلاص (اتقبل أو اتوصل): مش بنلمسه.
+      if (call.status != CallStatus.ringing) return;
       await _repo.updateStatus(
         callId: call.id,
         status: 'declined',
@@ -1417,8 +1424,17 @@ class CallService {
     final duration = _state.duration;
     final peerId = _state.peerId;
     final peerName = _state.peerName;
+    // مكالمة وصلت فعلًا وخلصت: «انتهت المكالمة» والمدة، مش «مرفوضة».
+    // أي رفض/فشل بيوصل بعد ما الطرفين اتوصلوا بيتقري كنهاية عادية، والصف
+    // بيتقفل ended، فالسجل والشاشة ما يقولوش إن حد رفض وهو رد.
+    if (wasConnected) {
+      status = 'ended';
+      note = 'انتهت المكالمة';
+      reason ??= 'hangup';
+    }
     // الإلغاء مش فشل: مفيش زرار «جرّب تاني»، والشاشة بتقفل لوحدها.
-    final retryable = reason != 'canceled' &&
+    final retryable = !wasConnected &&
+        reason != 'canceled' &&
         (canFallback ||
             status == 'declined' ||
             status == 'missed' ||
