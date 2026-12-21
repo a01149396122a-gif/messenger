@@ -145,8 +145,12 @@ class _SignInScreenState extends State<SignInScreen> {
             _isSignUp = false;
           });
         }
+        // بعد النجاح الحقول بتفضل في الشجرة (وفي DOM على الويب) بقيمها —
+        // بما فيها الباسورد كنص صريح. بنفضّيها على طول.
+        _clearCredentials();
       } else {
         await widget.auth.signIn(_email.text.trim(), _password.text);
+        _clearCredentials();
       }
     } catch (e) {
       if (mounted) {
