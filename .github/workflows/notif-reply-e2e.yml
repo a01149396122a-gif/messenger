@@ -4,6 +4,10 @@ name: notif-reply-e2e
 # البناء في جوب والمحاكي في جوب تاني (زي android-e2e) عشان الـrunner ما يتخنقش.
 on:
   workflow_dispatch:
+  # التشغيل من غير صلاحية dispatch: تغيير ملف الزناد بيبدأ الجوب.
+  push:
+    paths:
+      - 'e2e/inline-reply.json'
 
 jobs:
   build:
