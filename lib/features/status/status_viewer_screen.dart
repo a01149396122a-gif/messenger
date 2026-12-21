@@ -776,6 +776,11 @@ class _StatusCanvas extends StatelessWidget {
     }
 
     final color = Color(item.backgroundColor ?? statusBackgroundColors.first);
+    // النص لازم يفضل مقروء على أي خلفية: الأبيض على الخلفيات الغامقة
+    // المعتمدة، و`storyTextOnBright` على أي خلفية فاتحة. الحالات القديمة
+    // اتحفظت بخلفيات فاتحة (#FFD166 وغيرها) والأبيض عليها بين 1.4 و2.5:1
+    // — يعني نص مش مقروء. الاختيار بالتباين الفعلي مش باللون بس.
+    final ink = _readableInk(color, statusMatWhite, t.storyTextOnBright);
     // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
     // بينزل بمقاسه من statusTextStyleFor عشان ما يتقطعش، والارتفاع ثابت.
     // المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45، بمقاس واحد لكل
@@ -804,7 +809,7 @@ class _StatusCanvas extends StatelessWidget {
               // حجم الخط زي المحادثات بالظبط.
               textScaler: MediaQuery.textScalerOf(context),
               style: style.copyWith(
-                color: statusMatWhite,
+                color: ink,
                 shadows: const <Shadow>[
                   Shadow(
                     color: statusInk33000000,
@@ -819,6 +824,23 @@ class _StatusCanvas extends StatelessWidget {
       ),
     );
   }
+}
+
+/// لون نص الحالة فوق خلفيتها: الأعلى تباينًا بين الأبيض والنص الغامق.
+///
+/// الخلفيات الثمانية المعتمدة كلها غامقة فبتاخد الأبيض، لكن الحالات
+/// القديمة ممكن تكون بخلفية فاتحة، وساعتها الأبيض بيسقط تحت 4.5:1.
+Color _readableInk(Color background, Color onDark, Color onBright) {
+  final bg = background.computeLuminance();
+  double ratio(Color ink) {
+    final lum = ink.computeLuminance();
+    final hi = lum > bg ? lum : bg;
+    final lo = lum > bg ? bg : lum;
+    // الثابت ده جزء من معادلة التباين (WCAG)، مش قيمة تصميم.
+    return (hi + 0.05) / (lo + 0.05); // design-lint: ok (ثابت معادلة التباين)
+  }
+
+  return ratio(onDark) >= ratio(onBright) ? onDark : onBright;
 }
 
 class _Scrims extends StatelessWidget {

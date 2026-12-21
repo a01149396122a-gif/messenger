@@ -17,17 +17,21 @@ class SwipeToReply extends StatefulWidget {
     required this.child,
     required this.onReply,
     this.enabled = true,
+    this.threshold = Layout.swipeReplyThreshold,
   });
 
   final Widget child;
   final VoidCallback onReply;
   final bool enabled;
 
+  /// بعد المسافة دي الرد بيتنفّذ لو المستخدم ساب.
+  ///
+  /// الافتراضي من التوكنز ([Layout.swipeReplyThreshold] = 64)؛ أي شاشة
+  /// محتاجة حد مختلف تعدّي قيمتها هنا.
+  final double threshold;
+
   /// أقصى مسافة سحب (u64 من المواصفة).
   static const double maxDrag = Space.u64;
-
-  /// بعد المسافة دي الرد بيتنفّذ لو المستخدم ساب.
-  static const double threshold = Space.u48;
 
   @override
   State<SwipeToReply> createState() => _SwipeToReplyState();
@@ -36,7 +40,7 @@ class SwipeToReply extends StatefulWidget {
 class _SwipeToReplyState extends State<SwipeToReply>
     with SingleTickerProviderStateMixin {
   static const double maxDrag = SwipeToReply.maxDrag;
-  static const double threshold = SwipeToReply.threshold;
+  double get threshold => widget.threshold;
 
   late final AnimationController _return = AnimationController(
     vsync: this,

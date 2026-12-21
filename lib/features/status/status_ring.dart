@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/cached_media_image.dart';
 import '../../theme/status_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../theme/app_theme.dart';
 
 /// شكل حلقة الحالة.
@@ -179,7 +180,11 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final stroke = style == StatusRingStyle.unseen ? 2.5 : 1.5;
+    // سُمك الحلقة من التوكنز: ٢٫٥ للحالة اللي فيها جديد، وأرفع بحد (1)
+    // للحلقة المتشافة عشان «اتشافت» تبان أهدى.
+    final stroke = style == StatusRingStyle.unseen
+        ? Sizes.storyRingWidth
+        : Sizes.storyRingWidth - Sizes.borderWidth;
     final radius = (size.width - stroke) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
@@ -194,7 +199,7 @@ class _RingPainter extends CustomPainter {
         canvas.drawCircle(center, radius, paint);
         break;
       case StatusRingStyle.muted:
-        _paintDashed(canvas, rect, paint, dash: 4, gap: 3);
+        _paintDashed(canvas, rect, paint, dash: Space.u4, gap: Space.u3);
         break;
       case StatusRingStyle.unseen:
         final count = segments.clamp(1, 8);

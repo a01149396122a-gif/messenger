@@ -678,7 +678,7 @@ class _ThumbFallback extends StatelessWidget {
     return ColoredBox(
       color: t.surfaceSubtle,
       child: Center(
-        child: Icon(Icons.person, size: 28, color: t.textSecondary),
+        child: Icon(Icons.person, size: Sizes.iconXl, color: t.textSecondary),
       ),
     );
   }
@@ -693,11 +693,11 @@ class _ThumbRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
+      ..strokeWidth = Sizes.storyRingWidth
       ..color = color;
     canvas.drawCircle(
       Offset(size.width / 2, size.height / 2),
-      (size.width - 2.5) / 2,
+      (size.width - Sizes.storyRingWidth) / 2,
       paint,
     );
   }

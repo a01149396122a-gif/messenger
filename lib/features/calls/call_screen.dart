@@ -457,16 +457,10 @@ class CallView extends StatelessWidget {
 
 /// مدة المكالمة بصيغة mm:ss (وبتزيد ساعات لو المكالمة طالت).
 String formatCallDuration(Duration duration) {
-  final total = duration.inSeconds;
-  final hours = total ~/ 3600;
-  final minutes = (total % 3600) ~/ 60;
-  final seconds = total % 60;
-  final mm = minutes.toString().padLeft(2, '0');
-  final ss = seconds.toString().padLeft(2, '0');
-  if (hours > 0) {
-    return Ar.digits('${hours.toString().padLeft(2, '0')}:$mm:$ss');
-  }
-  return Ar.digits('$mm:$ss');
+  // نفس المنسّق المركزي: «٠١:٠٥» أو «١:٠٢:٠٣» بأرقام عربية-هندية. قبل كده
+  // كانت الشاشة بتكوّن الأرقام بنفسها، فأي تعديل في شكل المدة كان لازم
+  // يتعمل في مكانين.
+  return Ar.duration(duration);
 }
 
 /// أفاتار المتصل محاط بحلقتين رفيعتين، بيتوسّعوا أثناء الرنين بس.
@@ -886,8 +880,9 @@ class _CircleButton extends StatelessWidget {
                 customBorder: const CircleBorder(),
                 onTap: onTap,
                 child: SizedBox(
-                  width: Space.u64,
-                  height: Space.u64,
+                  // مقاس زرار المكالمة من التوكنز (٦٤) مش رقم فراغ.
+                  width: Sizes.callButtonSize,
+                  height: Sizes.callButtonSize,
                   child: Icon(icon, color: fg, size: Sizes.iconXl),
                 ),
               ),
