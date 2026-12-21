@@ -193,18 +193,46 @@ def sf_frames(layer):
     return period, sorted(frames)
 
 
-def gfx_summary():
-    """إجمالي الفريمات والـjanky من dumpsys gfxinfo (بيشتغل على release)."""
-    out = E.shell("dumpsys gfxinfo " + PKG).stdout or ""
-    total = None
-    janky = None
-    m = re.search(r"Total frames rendered:\s*(\d+)", out)
-    if m:
-        total = int(m.group(1))
-    m = re.search(r"Janky frames:\s*(\d+)", out)
-    if m:
-        janky = int(m.group(1))
-    return total, janky
+def gfx_raw():
+    """نص dumpsys gfxinfo كامل (بنحتفظ بأوله للتشخيص)."""
+    r = E.shell("dumpsys gfxinfo " + PKG, timeout=120)
+    return (r.stdout or "") + (r.stderr or "")
+
+
+def gfx_stats(tag):
+    """عدادات gfxinfo: إجمالي الفريمات، الـjanky، والنسب المئوية.
+
+    بيعيد المحاولة ٤ مرات: على محاكي مشغول الأمر بيرجع فاضي أحيانًا
+    (شفنا "no frames captured" في رن كامل)، والمحاولة التانية بتنجح.
+    """
+    for attempt in range(4):
+        out = gfx_raw()
+        total = janky = None
+        m = re.search(r"Total frames rendered:\s*(\d+)", out)
+        if m:
+            total = int(m.group(1))
+        m = re.search(r"Janky frames:\s*(\d+)", out)
+        if m:
+            janky = int(m.group(1))
+        if total is not None:
+            pcts = {}
+            for p in ("50th", "90th", "95th", "99th"):
+                m = re.search(p + r" percentile:\s*(\d+)ms", out)
+                if m:
+                    pcts[p] = int(m.group(1))
+            return {
+                "total": total,
+                "janky": janky,
+                "percentiles_ms": pcts,
+                "head": [l.strip() for l in out.splitlines()[:6] if l.strip()],
+            }
+        RESULTS.setdefault("gfx_debug", {})["%s_attempt%d" % (tag, attempt)] = {
+            "len": len(out),
+            "head": [l.strip() for l in out.splitlines()[:6] if l.strip()],
+        }
+        log("gfxinfo read %s attempt %d empty (len=%d)" % (tag, attempt, len(out)))
+        time.sleep(1.5)
+    return None
 
 
 def open_first_chat():
@@ -222,11 +250,11 @@ def open_first_chat():
 
 
 def measure_scroll(rounds=8):
-    """سكرول قائمة المحادثات.
+    """سكرول الثريد الطويل، والـjank من gfxinfo.
 
-    المصدر الأساسي gfxinfo (reset → سحب → فرق العدادات): بيشتغل على نسخة
-    release ومن غير أي اعتماد على اسم طبقة SurfaceFlinger (اللي اتغيّر
-    على أندرويد 14 وخلّى القياس يرجع "no layer").
+    الطريقة: reset للعدادات قبل السحب، وبعد السحب بنقرا من غير أي reset في
+    النص — فالعدادات اللي بتطلع هي اللي اترسم في السحب بالظبط، مش تراكمي
+    من أول ما التطبيق قام.
     """
     ensure_foreground()
     # السكرول جوه الثريد الطويل (١٢٠ رسالة): القايمة عندها ٩ صفوف بس
@@ -234,29 +262,35 @@ def measure_scroll(rounds=8):
     RESULTS["scroll_in_thread"] = open_first_chat()
     time.sleep(1.0)
     w, h = E.screen_size()
-    # من غير reset: العدادات تراكمية، والفرق بين قبل وبعد السحب هو اللي
-    # اترسم في النافذة. (reset كان بيصفّرها في نص القياس فالفرق يطلع غلط.)
-    before_total, before_janky = gfx_summary()
+    E.shell("dumpsys gfxinfo %s reset" % PKG, timeout=120)
+    time.sleep(0.5)
+    before = gfx_stats("before")
+    RESULTS["gfx_before_reset"] = before
     t0 = time.time()
     for _ in range(rounds):
         E.shell("input swipe %d %d %d %d 220" % (w // 2, int(h * 0.75), w // 2, int(h * 0.30)))
         time.sleep(0.15)
     time.sleep(0.6)
-    after_total, after_janky = gfx_summary()
     elapsed = time.time() - t0
-    if before_total is not None and after_total is not None and after_total > before_total:
-        frames = after_total - before_total
-        janky = max(0, (after_janky or 0) - (before_janky or 0))
-        RESULTS["scroll"] = {
-            "source": "gfxinfo-summary",
-            "frames": frames,
-            "seconds": round(elapsed, 2),
-            "fps": round(frames / elapsed, 1) if elapsed else None,
-            "janky_frames": janky,
-            "janky_pct": round(100.0 * janky / frames, 1) if frames else None,
-        }
-        log("PERF scroll", json.dumps(RESULTS["scroll"]))
-        return
+    after = gfx_stats("after")
+    RESULTS["gfx_after"] = after
+    if after:
+        base_total = (before or {}).get("total") or 0
+        base_janky = (before or {}).get("janky") or 0
+        frames = after["total"] - base_total
+        janky = (after["janky"] or 0) - base_janky
+        if frames > 0:
+            RESULTS["scroll"] = {
+                "source": "gfxinfo-reset",
+                "frames": frames,
+                "seconds": round(elapsed, 2),
+                "fps": round(frames / elapsed, 1) if elapsed else None,
+                "janky_frames": janky,
+                "janky_pct": round(100.0 * janky / frames, 1) if frames else None,
+                "percentiles_ms": after.get("percentiles_ms"),
+            }
+            log("PERF scroll", json.dumps(RESULTS["scroll"]))
+            return
 
     # احتياطي: SurfaceFlinger (لو gfxinfo مطلعش أرقام)
     layer = sf_layer()
@@ -613,6 +647,111 @@ def measure_send():
     log("PERF send", json.dumps(RESULTS["send_ms"]))
 
 
+# ---------- طابور الإرسال أوف لاين ----------
+def dev_ms():
+    """ساعة الجهاز بالمللي (كل الفروق بتتحسب من نفس الساعة)."""
+    out = (E.shell("date +%s%3N").stdout or "").strip()
+    return int(out) if out.isdigit() else None
+
+
+def net_up():
+    r = E.shell("ping -c 1 -W 2 8.8.8.8", timeout=40)
+    txt = (r.stdout or "") + (r.stderr or "")
+    return ("1 received" in txt) or ("1 packets received" in txt)
+
+
+def net_switch(on):
+    """قطع/إرجاع الشبكة. الطيران بيقطع كل حاجة، وsvc زيادة تأمين."""
+    if on:
+        E.shell("cmd connectivity airplane-mode disable", timeout=60)
+        E.shell("svc wifi enable", timeout=60)
+        E.shell("svc data enable", timeout=60)
+    else:
+        E.shell("cmd connectivity airplane-mode enable", timeout=60)
+        time.sleep(1.5)
+        E.shell("svc wifi disable", timeout=60)
+        E.shell("svc data disable", timeout=60)
+
+
+def measure_offline_queue():
+    """الرسالة أوف لاين: تتحفظ على الجهاز (ساعة)، وتتبعت لوحدها لما النت يرجع.
+
+    القياس: بنقطع الشبكة، بنبعت، بنتأكد إن الرسالة ظاهرة في الثريد،
+    بنرجّع الشبكة، وبنسيب لقطات على فترات عشان علامة الحالة (ساعة → صح)
+    تبان بالعين، وآخر حاجة بنشوف معاينة القايمة (اللي بتيجي من السيرفر).
+    """
+    res = {}
+    RESULTS["offline"] = res
+    ensure_foreground()
+    if not E.composer_field() and not open_first_chat():
+        res["error"] = "no composer"
+        return
+    tok = "offlineq%d" % (int(time.time()) % 100000)
+    res["token"] = tok
+    clear_logcat()
+
+    net_switch(False)
+    time.sleep(3)
+    res["online_after_cut"] = net_up()
+    if res["online_after_cut"]:
+        E.shell("svc wifi disable", timeout=60)
+        E.shell("svc data disable", timeout=60)
+        time.sleep(3)
+        res["online_after_cut"] = net_up()
+    E.screencap("offline-cut")
+    log("PERF offline cut online=", res["online_after_cut"])
+
+    f = E.composer_field()
+    if not f:
+        res["error"] = "no composer after cut"
+        return
+    E.tap_xy(f["x"], f["y"], "composer-offline")
+    E.type_text(tok)
+    E.hide_kb()
+    t_send = dev_ms()
+    E.tap_send()
+    time.sleep(8)
+
+    ns = E.nodes(E.ui("offline-pending"))
+    hits = [n for n in ns if tok in ((n["t"] or "") + " " + (n["d"] or ""))]
+    res["pending_visible"] = bool(hits)
+    res["pending_nodes"] = len(hits)
+    res["send_ack_while_offline"] = last_marks().get("send_ack")
+    res["app_alive_offline"] = bool((E.shell("pidof " + PKG).stdout or "").strip())
+    E.screencap("offline-pending")
+    log("PERF offline pending visible=%s nodes=%d" % (res["pending_visible"], res["pending_nodes"]))
+
+    net_switch(True)
+    t_on = dev_ms()
+    for _ in range(20):
+        if net_up():
+            break
+        time.sleep(1.5)
+    res["online_restored"] = net_up()
+    res["seconds_cut_to_restore"] = round((t_on - t_send) / 1000.0, 1) if (t_on and t_send) else None
+    for delay in (6, 12, 22):
+        time.sleep(6 if delay < 22 else 10)
+        E.screencap("offline-after-%ds" % delay)
+
+    # معاينة القايمة بتيجي من السيرفر: لو ظهرت يبقى الرسالة وصلت السيرفر
+    goto_chat_list()
+    seen = False
+    for _ in range(15):
+        ns = E.nodes(E.ui("offline-list"))
+        if any(tok in ((n["t"] or "") + " " + (n["d"] or "")) for n in ns):
+            seen = True
+            break
+        time.sleep(2)
+    now = dev_ms()
+    res["server_visible_in_list"] = seen
+    res["seconds_restore_to_server"] = (
+        round((now - t_on) / 1000.0, 1) if (now and t_on) else None)
+    res["send_ack_after_restore"] = last_marks().get("send_ack")
+    E.screencap("offline-list")
+    dump_crash_log("offline")
+    log("PERF offline done", json.dumps(res, ensure_ascii=False))
+
+
 def main():
     log("=== PERF start", time.strftime("%F %T"), "label", LABEL)
     E.adb("wait-for-device", timeout=300)
@@ -686,6 +825,12 @@ def main():
         # الرام والتطبيق لسه شغال جوه الشات (قبل ما نقفل الشات).
         RESULTS["memory_in_chat"] = measure_memory()
         net = net_mark("send", net)
+        # طابور أوف لاين: بيقطع الشبكة ويرجّعها، فبعد كل قياسات النت.
+        try:
+            measure_offline_queue()
+        except Exception as exc:  # noqa: BLE001
+            RESULTS["offline"] = {"error": str(exc)}
+            log("PERF offline failed:", exc)
         # استخدام شوية قبل قياس الذاكرة
         time.sleep(20)
         E.back_to_chat_list()
