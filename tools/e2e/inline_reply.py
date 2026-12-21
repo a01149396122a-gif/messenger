@@ -526,21 +526,18 @@ def main():
             fail("A", f"عدد الردود {len(rows)} بدل 1")
     collapse_shade()
     launch()
-    time.sleep(6)
-    if wait_for(MSG_1, timeout=20, tag="A-chat"):
-        if wait_for(REPLY_TEXT, timeout=20, tag="A-chat-reply"):
-            ok("A-visible-in-chat")
-            screencap("A-chat-with-reply")
-        else:
-            fail("A", "الرد مش ظاهر في المحادثة")
-    else:
+    time.sleep(8)
+    # لازم نفتح المحادثة نفسها: القايمة بتوري معاينة الرسالة، والرد لازم
+    # يبان جوه الشات.
+    if wait_for(MSG_1, timeout=25, tag="A-list"):
         tap(MSG_1, timeout=10, label="open-chat")
-        time.sleep(4)
-        if wait_for(REPLY_TEXT, timeout=20, tag="A-chat-reply2"):
-            ok("A-visible-in-chat")
-            screencap("A-chat-with-reply")
-        else:
-            fail("A", "الرد مش ظاهر في المحادثة بعد الفتح")
+        time.sleep(5)
+    screencap("A-chat-open")
+    if wait_for(REPLY_TEXT, timeout=25, tag="A-chat-reply"):
+        ok("A-visible-in-chat")
+        screencap("A-chat-with-reply")
+    else:
+        fail("A", "الرد مش ظاهر في المحادثة: " + summary(nodes(ui("A-chat-miss"))))
 
     # ===== B) الرد والتطبيق مقفول =====
     back()
