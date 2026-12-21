@@ -8,6 +8,7 @@ import 'data/app_route_observer.dart';
 import 'data/auto_download_settings.dart';
 import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
+import 'data/backup/backup.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
@@ -274,6 +275,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       unawaited(LocalMessageStore.clearAllUsers());
     } else {
       LocalMessageStore.currentUser = user.id;
+      // النسخة التلقائية: بتتفحص مرة عند الدخول ومرة عند الرجوع للتطبيق،
+      // والخدمة نفسها بتقرر إذا كان اليوم عدّى ولا لأ.
+      unawaited(BackupAutoService().maybeRun());
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
@@ -338,6 +342,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       PresenceService.instance.start(() => _repository.touchLastSeen());
       unawaited(PushService.instance.retryIfNeeded());
+      unawaited(BackupAutoService().maybeRun());
     }
   }
 
@@ -530,5 +535,4 @@ class _ErrorScreen extends StatelessWidget {
     );
   }
 }
-
 
