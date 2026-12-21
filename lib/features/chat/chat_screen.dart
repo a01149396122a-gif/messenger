@@ -3927,6 +3927,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return '$m:${sec.toString().padLeft(2, '0')}';
   }
 
+  /// امتدادات الصوت المعروفة. رسالة نوعها voice ومسارها مش صوت = صف
+  /// خربان، ومكانه مش زرار تشغيل بيرجع 400.
+  static const Set<String> _audioExtensions = <String>{
+    'mp3',
+    'm4a',
+    'aac',
+    'ogg',
+    'opus',
+    'wav',
+    'webm',
+  };
+
+  static bool _looksLikeAudio(String path) {
+    final clean = path.split('?').first;
+    final dot = clean.lastIndexOf('.');
+    if (dot < 0 || dot == clean.length - 1) return false;
+    return _audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
+  }
+
   Widget _voiceBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -3935,8 +3954,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     final path = message.attachmentPath;
+    // نوع الرسالة في الداتابيز 'voice' بس الملف مش صوت (ملصق أو صورة
+    // اتحفظوا بالنوع الغلط). زرار التشغيل هنا كنترول مالوش وجود — بياخد
+    // 400 NoSuchKey ويفضل صامت.
+    if (path == null || !_looksLikeAudio(path)) {
+      return _expiredMedia(
+        'المرفق ده مش صوت — مفيش حاجة تتشغّل',
+        Icons.volume_off_outlined,
+      );
+    }
     final playing = _playingVoiceUrl != null &&
-        path != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
     final total = message.voiceSeconds > 0
         ? Duration(seconds: message.voiceSeconds)
