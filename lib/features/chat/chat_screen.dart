@@ -1687,6 +1687,19 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// تحديد كل الرسايل الظاهرة مرة واحدة.
+  ///
+  /// مع تحديد عشرات الرسايل بالدوس واحدة واحدة (حذف/نسخ/حفظ)، الحل
+  /// الوحيد كان الدوس المتكرر. دلوقتي زر واحد بيحدد اللي على الشاشة.
+  /// رسايل النظام مستبعدة: مالهاش نسخ ولا حذف من عندي.
+  void _selectAll() {
+    setState(() {
+      for (final m in _visible()) {
+        if (m.type != 'system') _selection.add(m.id);
+      }
+    });
+  }
+
   Future<void> _starSelection() async {
     final ids = List<String>.from(_selection);
     var failed = 0;
@@ -6735,6 +6748,10 @@ class _ChatScreenState extends State<ChatScreen>
 
   List<AppHeaderAction> _selectionActions(AppChatColors c) {
     return <AppHeaderAction>[
+      AppHeaderAction(
+          icon: Icons.select_all_rounded,
+          tooltip: 'تحديد الكل',
+          onPressed: _selectAll),
       AppHeaderAction(
           icon: Icons.copy_all_outlined, tooltip: 'نسخ', onPressed: _copySelection),
       AppHeaderAction(
