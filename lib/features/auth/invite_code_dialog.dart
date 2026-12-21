@@ -88,7 +88,39 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
   Widget build(BuildContext context) {
     return AlertDialog(
       scrollable: true,
-      title: Text('عندك كود دعوة؟'),
+      // حوار 460 بـr20 وحد ذهبي وظل عائم.
+      backgroundColor: context.colors.card,
+      // متناظر أفقيًا فمش محتاج نسخة اتجاهية.
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u24,
+      ),
+      contentPadding: const EdgeInsets.all(Space.u20),
+      titlePadding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u20,
+        Space.u20,
+        Space.u20,
+        Space.u8,
+      ),
+      actionsPadding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u20,
+        0,
+        Space.u20,
+        Space.u20,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r20),
+        side: BorderSide(
+          color: context.colors.accentGoldBorder,
+          width: Sizes.borderWidth,
+        ),
+      ),
+      title: Text(
+        'عندك كود دعوة؟',
+        style: context.typography.dialogTitle.copyWith(
+          color: context.colors.textPrimary,
+        ),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,9 +128,8 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
           Text(
             widget.subtitle ??
                 'التطبيق للأصحاب بس دلوقتي. اكتب الكود اللي وصلك وهتقدر تبدأ محادثات.',
-            style: context.texts.bodyMedium?.copyWith(
+            style: context.typography.subtitle.copyWith(
               color: context.colors.textSecondary,
-              height: 1.5,
             ),
           ),
           SizedBox(height: context.spacing.md),
@@ -112,9 +143,13 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
               LengthLimitingTextInputFormatter(8),
             ],
             onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
+            style: context.typography.chatTitle.copyWith(
+              color: context.colors.textPrimary,
+            ),
+            decoration: settingsFieldDecoration(
+              context,
               labelText: 'الكود',
-              hintText: settingsHintText(context, 'ABCD2345'),
+              hintText: 'ABCD2345',
             ),
           ),
           SizedBox(height: context.spacing.sm),
@@ -130,33 +165,24 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
           ),
           if (_error != null) ...<Widget>[
             SizedBox(height: context.spacing.sm),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                _error!,
-                style: context.texts.labelMedium?.copyWith(
-                  color: context.colors.danger,
-                  height: 1.4,
-                ),
-              ),
-            ),
+            settingsErrorBar(context, _error!),
           ],
         ],
       ),
       actions: <Widget>[
         TextButton(
           onPressed: _busy ? null : () => widget.onDone(false),
-          child: Text('بعدين'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+            foregroundColor: context.colors.primary,
+          ),
+          child: const Text('بعدين'),
         ),
-        FilledButton(
-          onPressed: _busy ? null : _submit,
-          child: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('تفعيل'),
+        settingsPrimaryButton(
+          context,
+          label: 'تفعيل',
+          loading: _busy,
+          onPressed: _submit,
         ),
       ],
     );

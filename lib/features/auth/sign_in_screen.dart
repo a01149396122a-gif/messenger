@@ -474,6 +474,11 @@ class _SignInScreenState extends State<SignInScreen> {
                                       // جديدة)، فبيتسكرول جوّاه عشان آخر
                                       // خطوة ما تتقطعش مع تكبير الخط.
                                       scrollBody: true,
+                                      backgroundColor: context.colors.card,
+                                      constraints: const BoxConstraints(
+                                        maxWidth: Layout.maxWidthSheet,
+                                        maxHeight: double.infinity,
+                                      ),
                                       builder: (_) => ForgotPasswordSheet(
                                         auth: widget.auth,
                                         initialEmail: _email.text,

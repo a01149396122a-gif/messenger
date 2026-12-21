@@ -66,8 +66,23 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(Space.u24),
-              child: Form(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u20,
+                vertical: Space.u20,
+              ),
+              // كارت النموذج: r16 بحد border وظل card.
+              child: Container(
+                padding: const EdgeInsets.all(Space.u16),
+                decoration: BoxDecoration(
+                  color: context.colors.card,
+                  borderRadius: BorderRadius.circular(Radii.r16),
+                  border: Border.all(
+                    color: context.colors.border,
+                    width: Sizes.borderWidth,
+                  ),
+                  boxShadow: context.shadows.card,
+                ),
+                child: Form(
                 key: _formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -82,22 +97,30 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       controller: _password,
                       obscureText: !_showPassword,
                       textDirection: TextDirection.ltr,
-                      decoration: InputDecoration(
+                      style: context.typography.body,
+                      decoration: settingsFieldDecoration(
+                        context,
                         labelText: 'كلمة السر الجديدة',
-                        suffixIcon: IconButton(
-                          tooltip: _showPassword
-                              ? 'إخفاء كلمة السر'
-                              : 'إظهار كلمة السر',
-                          icon: Icon(
-                            _showPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            size: 20,
+                        // زر العين 48×48 جوه الحقل.
+                        suffixIcon: SizedBox(
+                          width: Sizes.touchTargetMin,
+                          height: Sizes.touchTargetMin,
+                          child: IconButton(
+                            tooltip: _showPassword
+                                ? 'إخفاء كلمة السر'
+                                : 'إظهار كلمة السر',
+                            icon: Icon(
+                              _showPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: Sizes.iconMd,
+                              color: context.colors.textSecondary,
+                            ),
+                            onPressed: _busy
+                                ? null
+                                : () => setState(
+                                    () => _showPassword = !_showPassword),
                           ),
-                          onPressed: _busy
-                              ? null
-                              : () => setState(
-                                  () => _showPassword = !_showPassword),
                         ),
                       ),
                       validator: (value) {
@@ -110,7 +133,9 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       controller: _confirm,
                       obscureText: !_showPassword,
                       textDirection: TextDirection.ltr,
-                      decoration: const InputDecoration(
+                      style: context.typography.body,
+                      decoration: settingsFieldDecoration(
+                        context,
                         labelText: 'تأكيد كلمة السر',
                       ),
                       validator: (value) {
@@ -123,28 +148,17 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     ),
                     if (_error != null) ...<Widget>[
                       const SizedBox(height: Space.u12),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _error!,
-                          style: context.texts.bodySmall
-                              ?.copyWith(color: context.colors.danger),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                      settingsErrorBar(context, _error!),
                     ],
                     const SizedBox(height: Space.u20),
-                    FilledButton(
-                      onPressed: _busy ? null : _save,
-                      child: _busy
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('احفظ'),
+                    settingsPrimaryButton(
+                      context,
+                      label: 'احفظ',
+                      loading: _busy,
+                      onPressed: _save,
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

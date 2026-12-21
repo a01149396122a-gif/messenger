@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/pressable.dart';
 import '../../design/numerals.dart';
 
 bool settingsDark(BuildContext context) =>
@@ -23,6 +24,129 @@ String? settingsHintText(BuildContext context, String? hint) =>
             Layout.textScaleCompactThreshold
         ? null
         : hint;
+
+/// ديكور الحقل الموحّد في شاشات الدخول والإعدادات: حشو H14 V12،
+/// استدارة r12، حد 1 border (وتركيز 2 accentGoldBorder)، وارتفاع أدنى 48.
+InputDecoration settingsFieldDecoration(
+  BuildContext context, {
+  String? labelText,
+  String? hintText,
+  String? prefixText,
+  String? helperText,
+  Widget? suffixIcon,
+  String? errorText,
+}) {
+  final radius = BorderRadius.circular(Radii.r12);
+  OutlineInputBorder edge(Color color, double width) => OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    labelText: labelText,
+    hintText: settingsHintText(context, hintText),
+    prefixText: prefixText,
+    helperText: helperText,
+    suffixIcon: suffixIcon,
+    errorText: errorText,
+    contentPadding: const EdgeInsetsDirectional.symmetric(
+      horizontal: Space.u14,
+      vertical: Space.u12,
+    ),
+    constraints: const BoxConstraints(minHeight: Sizes.touchTargetMin),
+    border: edge(context.colors.border, Sizes.borderWidth),
+    enabledBorder: edge(context.colors.border, Sizes.borderWidth),
+    focusedBorder:
+        edge(context.colors.accentGoldBorder, Sizes.focusBorderWidth),
+    errorBorder: edge(context.colors.danger, Sizes.borderWidth),
+    focusedErrorBorder:
+        edge(context.colors.danger, Sizes.focusBorderWidth),
+  );
+}
+
+/// الزر الأساسي الموحّد: ارتفاع 48، استدارة r12، خلفية accentGold ونص
+/// onAccentGold، وضغط 0.97 في fast (Pressable).
+Widget settingsPrimaryButton(
+  BuildContext context, {
+  required String label,
+  VoidCallback? onPressed,
+  bool loading = false,
+}) {
+  final enabled = onPressed != null && !loading;
+  return Pressable(
+    enabled: enabled,
+    child: FilledButton(
+      onPressed: enabled ? onPressed : null,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+        backgroundColor: context.colors.accentGold,
+        foregroundColor: context.colors.onAccentGold,
+        disabledBackgroundColor: context.colors.card,
+        disabledForegroundColor: context.colors.textDisabled,
+        // نمط الزرار من التوكنز، وعيلة الخط من TextTheme (اللي الثيم
+        // بيلزق فيها Cairo) — من غير كده الزر بيطلع بحروف مربعة في التست
+        // وبخط النظام على الجهاز.
+        textStyle: context.texts.labelLarge?.merge(context.typography.button),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+      ),
+      child: loading
+          ? SizedBox(
+              width: Sizes.iconMd,
+              height: Sizes.iconMd,
+              child: CircularProgressIndicator(
+                strokeWidth: Sizes.focusBorderWidth,
+                color: context.colors.onAccentGold,
+              ),
+            )
+          : Text(label),
+    ),
+  );
+}
+
+/// شريط خطأ داخل الكارت: استدارة r10، شريط 3 عند start بلون الخطر، ونص
+/// caption بلون الخطر.
+Widget settingsErrorBar(BuildContext context, String message) {
+  return Semantics(
+    liveRegion: true,
+    child: Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(Radii.r10),
+        border: Border.all(
+          color: context.colors.danger,
+          width: Sizes.borderWidth,
+        ),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Container(
+              width: Sizes.progressBarHeight,
+              color: context.colors.danger,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u12,
+                  vertical: Space.u8,
+                ),
+                child: Text(
+                  message,
+                  style: context.typography.caption.copyWith(
+                    color: context.colors.danger,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 /// زرار إجراء هدّام: لون ووزن مختلفين عن «إلغاء» عشان ميبقوش شبه بعض.
 TextButton destructiveTextButton(
