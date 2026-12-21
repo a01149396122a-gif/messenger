@@ -241,7 +241,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      final waiting = find.text('ابعت تاني بعد 60 ثانية');
+      final waiting = find.text('ابعت تاني بعد ٦٠ ثانية');
       expect(waiting, findsOneWidget);
       final waitingButton = tester.widget<TextButton>(
         find.ancestor(of: waiting, matching: find.byType(TextButton)),
