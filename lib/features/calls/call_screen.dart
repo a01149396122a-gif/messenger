@@ -243,7 +243,9 @@ class CallView extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      color: context.colors.onMedia,
+                      // لون نص الشاشة من الثيم. قبل كده كان أبيض ثابت
+                      // (onMedia) فبقى غير مقروء في الوضع الفاتح.
+                      color: context.colors.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -318,7 +320,7 @@ class CallView extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: context.colors.onMedia,
+                  color: context.colors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -466,12 +468,14 @@ class _Buttons extends StatelessWidget {
               icon: Icons.call_end,
               label: 'رفض',
               color: context.colors.danger,
+              foreground: context.colors.onDanger,
               onTap: onDecline,
             ),
             _CircleButton(
               icon: Icons.call,
               label: 'قبول',
               color: context.colors.primary,
+              foreground: context.colors.onPrimary,
               onTap: onAccept,
             ),
           ],
@@ -484,7 +488,8 @@ class _Buttons extends StatelessWidget {
             _CircleButton(
               icon: state.muted ? Icons.mic_off : Icons.mic,
               label: state.muted ? 'إلغاء الكتم' : 'كتم',
-              color: context.colors.card,
+              color: context.colors.border,
+              foreground: context.colors.textPrimary,
               active: state.muted,
               onTap: onMute,
             ),
@@ -492,6 +497,7 @@ class _Buttons extends StatelessWidget {
               icon: Icons.call_end,
               label: 'إلغاء',
               color: context.colors.danger,
+              foreground: context.colors.onDanger,
               onTap: onHangUp,
             ),
           ],
@@ -503,7 +509,8 @@ class _Buttons extends StatelessWidget {
             _CircleButton(
               icon: state.muted ? Icons.mic_off : Icons.mic,
               label: state.muted ? 'إلغاء الكتم' : 'كتم',
-              color: context.colors.card,
+              color: context.colors.border,
+              foreground: context.colors.textPrimary,
               active: state.muted,
               onTap: onMute,
             ),
@@ -511,7 +518,8 @@ class _Buttons extends StatelessWidget {
               _CircleButton(
                 icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
                 label: 'مكبر الصوت',
-                color: context.colors.card,
+                color: context.colors.border,
+                foreground: context.colors.textPrimary,
                 active: state.speakerOn,
                 onTap: onSpeaker,
               ),
@@ -519,6 +527,7 @@ class _Buttons extends StatelessWidget {
               icon: Icons.call_end,
               label: 'إنهاء',
               color: context.colors.danger,
+              foreground: context.colors.onDanger,
               onTap: onHangUp,
             ),
           ],
@@ -535,13 +544,20 @@ class _CircleButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.color,
+    required this.foreground,
     required this.onTap,
     this.active = false,
   });
 
   final IconData icon;
   final String label;
+
+  /// خلفية الدايرة.
   final Color color;
+
+  /// لون الأيقونة فوق [color]. بيتحدد مع كل خلفية بدل ما يكون أبيض
+  /// ثابت: الأبيض على دايرة بيضا (الوضع الفاتح) كان بيختفي.
+  final Color foreground;
   final VoidCallback onTap;
   final bool active;
 
@@ -561,7 +577,7 @@ class _CircleButton extends StatelessWidget {
               height: 72,
               child: Icon(
                 icon,
-                color: active ? context.colors.mediaScrim : context.colors.onMedia,
+                color: active ? context.colors.onPrimary : foreground,
                 size: 30,
               ),
             ),
