@@ -19,6 +19,7 @@ class AppSettings {
   static const String _textScaleKey = 'chat_text_scale_v1';
   static const String _networkKey = 'net_bytes_v1';
   static const String _videoOriginalKey = 'video_original_v1';
+  static const String _imageOriginalKey = 'image_original_v1';
 
   /// نغمة الإشعار.
   final ValueNotifier<bool> notificationSound = ValueNotifier<bool>(true);
@@ -38,6 +39,10 @@ class AppSettings {
   /// بعت الفيديو بجودته الأصلية بدل ما يتضغط لـ720p قبل الرفع.
   /// الافتراضي مقفول: الضغط بيوفّر نت ومساحة بفرق مش ملحوظ على الموبايل.
   final ValueNotifier<bool> videoOriginalQuality = ValueNotifier<bool>(false);
+
+  /// نفس الحاجة للصور: الافتراضي إن الصورة بتتصغّر وتتحول WebP قبل الرفع،
+  /// والمفتاح ده بيبدأ شيت الإرسال على «الجودة الأصلية».
+  final ValueNotifier<bool> imageOriginalQuality = ValueNotifier<bool>(false);
 
   /// الأحجام المتاحة في الإعدادات.
   static const List<double> textScaleOptions = <double>[0.9, 1.0, 1.15, 1.3];
@@ -62,6 +67,7 @@ class AppSettings {
       textScale.value = _clampScale(prefs.getDouble(_textScaleKey) ?? 1.0);
       networkBytes.value = prefs.getInt(_networkKey) ?? 0;
       videoOriginalQuality.value = prefs.getBool(_videoOriginalKey) ?? false;
+      imageOriginalQuality.value = prefs.getBool(_imageOriginalKey) ?? false;
     } catch (_) {
       // مفيش تخزين: الافتراضيات فوق كفاية.
     }
@@ -85,6 +91,11 @@ class AppSettings {
   Future<void> setVideoOriginalQuality(bool value) async {
     videoOriginalQuality.value = value;
     await _saveBool(_videoOriginalKey, value);
+  }
+
+  Future<void> setImageOriginalQuality(bool value) async {
+    imageOriginalQuality.value = value;
+    await _saveBool(_imageOriginalKey, value);
   }
 
   Future<void> setTextScale(double value) async {

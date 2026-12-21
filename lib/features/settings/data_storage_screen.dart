@@ -158,6 +158,35 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   style: context.texts.bodySmall,
                 )),
           ),
+          const SettingsSectionLabel('جودة الوسائط المرسلة'),
+          SettingsCard(
+            children: <Widget>[
+              ValueListenableBuilder<bool>(
+                valueListenable: AppSettings.instance.imageOriginalQuality,
+                builder: (context, value, _) => SettingsSwitchTile(
+                  icon: Icons.photo_outlined,
+                  title: 'ابعت الصور بالجودة الأصلية',
+                  subtitle: 'مقفول: الصورة بتتصغّر وتتحول WebP قبل الرفع — '
+                      'أقل نت ومساحة. المفتاح ده بيبدأ شيت الإرسال على الأصل.',
+                  value: value,
+                  onChanged: (next) =>
+                      AppSettings.instance.setImageOriginalQuality(next),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: AppSettings.instance.videoOriginalQuality,
+                builder: (context, value, _) => SettingsSwitchTile(
+                  icon: Icons.videocam_outlined,
+                  title: 'ابعت الفيديو بالجودة الأصلية',
+                  subtitle: 'مقفول: الفيديو بيتضغط لـ720p قبل الرفع. '
+                      'المفتاح ده بيبدأ شيت الإرسال على الأصل.',
+                  value: value,
+                  onChanged: (next) =>
+                      AppSettings.instance.setVideoOriginalQuality(next),
+                ),
+              ),
+            ],
+          ),
           const SettingsSectionLabel('الاستهلاك'),
           SettingsCard(
             children: <Widget>[
