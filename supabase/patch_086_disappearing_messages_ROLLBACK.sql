@@ -71,6 +71,39 @@ select c.id, c.type, c.title, c.photo_url, c.direct_key, c.seq,
 revoke all on public.chat_list from anon;
 grant select on public.chat_list to authenticated;
 
+-- ٤-ب) رجّع حارس 'system' لنسخته الأصلية (patch_004)
+create or replace function public.tg_guard_message_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_reply_chat uuid;
+begin
+  if new.type = 'system' then
+    raise exception 'system messages are server-only';
+  end if;
+
+  if new.reply_to is not null then
+    select chat_id into v_reply_chat
+      from public.messages
+     where id = new.reply_to;
+
+    if v_reply_chat is null then
+      raise exception 'reply target not found';
+    end if;
+    if v_reply_chat <> new.chat_id then
+      raise exception 'reply target is in another chat';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.tg_guard_message_insert() from public, anon, authenticated;
+
 -- ٥) الطابور والأعمدة
 drop table if exists public.media_deletion_queue;
 

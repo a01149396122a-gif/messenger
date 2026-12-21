@@ -128,7 +128,7 @@ create policy messages_soft_delete_moderator on public.messages
 create or replace view public.chat_list with (security_invoker = true) as
 select c.id, c.type, c.title, c.photo_url, c.direct_key, c.seq,
        case
-         when c.seq <= coalesce(m.cleared_seq, 0) then ''::text
+         when c.seq <= coalesce(m.cleared_seq, 0::bigint) then ''::text
          when exists (
            select 1 from public.messages lm
             where lm.chat_id = c.id
@@ -140,22 +140,68 @@ select c.id, c.type, c.title, c.photo_url, c.direct_key, c.seq,
        end as last_message_text,
        c.last_message_at, c.last_sender_id, m.role as my_role,
        (select coalesce(json_agg(json_build_object(
-         'user_id', cm.user_id, 'role', cm.role, 'username', p.username,
-         'display_name', p.display_name, 'avatar_url', p.avatar_url,
-         'last_read_seq', case when c.type = 'direct' then public.settings_visible_receipt(c.id,cm.user_id) end
+         'user_id', cm.user_id,
+         'role', cm.role,
+         'username', p.username,
+         'display_name', p.display_name,
+         'avatar_url', p.avatar_url,
+         'last_read_seq', case when c.type = 'direct'::text then cm.last_read_seq else null::bigint end
        )), '[]'::json)
-        from public.chat_members cm left join public.profiles_public p on p.id = cm.user_id
+        from public.chat_members cm
+        left join public.profiles p on p.id = cm.user_id
         where cm.chat_id = c.id) as members,
-       progress.seq as my_last_read_seq,
-       greatest(c.seq - coalesce(progress.seq,0),0) as unread_count,
-       (select min(coalesce(public.settings_visible_receipt(c.id,cm2.user_id),0))
-          from public.chat_members cm2 where cm2.chat_id = c.id and cm2.user_id <> (select auth.uid())) as group_min_read_seq,
+       m.last_read_seq as my_last_read_seq,
+       greatest(c.seq - coalesce(m.last_read_seq, 0::bigint), 0::bigint) as unread_count,
+       (select min(cm2.last_read_seq)
+          from public.chat_members cm2
+         where cm2.chat_id = c.id and cm2.user_id <> (select auth.uid())) as group_min_read_seq,
        c.disappearing_seconds
-  from public.chats c join public.chat_members m on m.chat_id = c.id and m.user_id = (select auth.uid())
- cross join lateral (select public.settings_own_read_progress(c.id) as seq) progress;
+  from public.chats c
+  join public.chat_members m on m.chat_id = c.id and m.user_id = (select auth.uid());
 
 revoke all on public.chat_list from anon;
 grant select on public.chat_list to authenticated;
+
+-- ============================================================
+-- ٤-ب) حارس نوع 'system': نفس الحارس القديم، بس بيسمح لمسار السيرفر
+-- ============================================================
+-- العميل ما يقدرش يبعت نوع 'system' (انتحال إشعارات النظام) — الشرط لسه
+-- قايم زي ما هو. اللي اتغيّر إن دالة set_chat_disappearing (SECURITY
+-- DEFINER) بتعلّم المعاملة بمفتاح محلي قبل الإدراج. المفتاح ده مش
+-- باراميتر ومفيش أي طريق للعميل يضبطه: set_config بـis_local = true
+-- بيتصفّر مع نهاية المعاملة، ومفيش دالة عمومية بتقبله من العميل.
+create or replace function public.tg_guard_message_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_reply_chat uuid;
+begin
+  if new.type = 'system'
+     and coalesce(current_setting('app.system_message', true), '') <> 'on' then
+    raise exception 'system messages are server-only';
+  end if;
+
+  if new.reply_to is not null then
+    select chat_id into v_reply_chat
+      from public.messages
+     where id = new.reply_to;
+
+    if v_reply_chat is null then
+      raise exception 'reply target not found';
+    end if;
+    if v_reply_chat <> new.chat_id then
+      raise exception 'reply target is in another chat';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.tg_guard_message_insert() from public, anon, authenticated;
 
 -- ============================================================
 -- ٥) تغيير الإعداد من التطبيق
@@ -207,8 +253,14 @@ begin
 
   -- إشعار داخل المحادثة: الرسالة النظامية بتظهر للكل، وبتاخد expires_at
   -- زي أي رسالة تانية (لو الإعداد اتفعّل) لأن التريجر بيحسبها وقت الإدراج.
+  --
+  -- الحارس بيرفض 'system' من أي عميل. إحنا هنا جوه SECURITY DEFINER،
+  -- فبنعلّم المعاملة بمفتاح محلي قبل الإدراج ونشيله بعده. العميل ما يقدرش
+  -- يضبط المفتاح ده: مفيش باراميتر ليه ولا دالة عمومية بتقبله.
+  perform set_config('app.system_message', 'on', true);
   insert into public.messages (chat_id, sender_id, content, type)
   values (p_chat, v_me, v_text, 'system');
+  perform set_config('app.system_message', 'off', true);
 
   perform realtime.send(
     jsonb_build_object(
@@ -370,7 +422,7 @@ begin
   --    معروف ومتتبع. مسار واحد = صف واحد.
   if v_paths is not null and array_length(v_paths, 1) > 0 then
     insert into public.media_deletion_queue (path, chat_id, reason)
-    select p.path, min(p.chat_id), 'disappearing'
+    select p.path, (array_agg(p.chat_id))[1], 'disappearing'
       from (
         select (e ->> 'chat_id')::uuid as chat_id, e ->> 'path' as path
           from jsonb_array_elements(v_rows) as e
