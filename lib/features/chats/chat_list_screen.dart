@@ -466,6 +466,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       unawaited(ChatListCache.instance.save(widget.me.id, chats));
       if (!_bootMarked) {
         _bootMarked = true;
+        PerfLog.channels('list');
         unawaited(PerfLog.mark('boot_list'));
       }
       setState(() {

@@ -412,6 +412,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    PerfLog.channels('chat_closed');
     // الخروج من المحادثة = قراءة فورية: من غير كده العلامة بتستنى الدورة
     // الجاية والطرف التاني بيشوف ✓ رمادي دقايق بعد ما الرسالة اتقرأت.
     unawaited(_flushRead());
@@ -536,6 +537,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _scheduleRead();
     });
     unawaited(_loadReactions());
+    PerfLog.channels('chat_open');
     unawaited(PerfLog.record(
       'chat_open',
       DateTime.now().difference(bootStarted).inMilliseconds,

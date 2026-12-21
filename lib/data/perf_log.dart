@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// قياسات بسيطة للسرعة: إقلاع بارد، فتح شات، ومن الإرسال لحد التأكيد.
 ///
@@ -59,6 +60,21 @@ class PerfLog {
       await prefs.setString(_key, jsonEncode(trimmed));
     } catch (_) {
       // القياس مش حرج
+    }
+  }
+
+  /// عدد قنوات الـ realtime المفتوحة دلوقتي — بيتطبع في وضع القياس بس.
+  ///
+  /// الباقة المجانية في Supabase ليها سقف اتصالات متزامنة، وكل قناة
+  /// زيادة على المستخدم بتقرّبنا منه. الرقم ده بيخلّينا نشوف الكمون
+  /// الحقيقي بدل التخمين.
+  static void channels(String tag) {
+    if (!kPerfTrace) return;
+    try {
+      final n = Supabase.instance.client.getChannels().length;
+      debugPrint('[perf] channels_$tag: ${n}ms');
+    } catch (_) {
+      // مش حرج
     }
   }
 

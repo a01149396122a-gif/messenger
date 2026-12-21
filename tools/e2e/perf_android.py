@@ -251,13 +251,53 @@ def measure_memory():
         f.write(out)
 
 
+# ---------- استهلاك الشبكة (ميجابايت لكل جلسة) ----------
+def app_uid():
+    out = E.shell("dumpsys package " + PKG).stdout or ""
+    m = re.search(r"userId=(\d+)", out)
+    return m.group(1) if m else None
+
+
+def net_bytes():
+    """إجمالي البايت اللي التطبيق استقبلها/بعتها من أول ما الجهاز قام."""
+    uid = app_uid()
+    if not uid:
+        return {"uid": None, "rx": 0, "tx": 0}
+    out = E.shell("dumpsys netstats detail").stdout or ""
+    rx = tx = 0
+    for line in out.splitlines():
+        if ("uid=%s" % uid) not in line:
+            continue
+        for m in re.finditer(r"(?:rb|rxBytes)=(\d+)", line):
+            rx += int(m.group(1))
+        for m in re.finditer(r"(?:tb|txBytes)=(\d+)", line):
+            tx += int(m.group(1))
+    return {"uid": uid, "rx": rx, "tx": tx}
+
+
+def net_mark(name, before):
+    now = net_bytes()
+    delta = {
+        "rx_kb": round((now["rx"] - before["rx"]) / 1024.0, 1),
+        "tx_kb": round((now["tx"] - before["tx"]) / 1024.0, 1),
+    }
+    RESULTS.setdefault("net_kb", {})[name] = delta
+    log("PERF net %s %s" % (name, json.dumps(delta)))
+    return now
+
+
 # ---------- السيناريو ----------
-def ensure_thread():
-    """محادثة فيها تاريخ طويل: نبعت 60 رسالة لو المحادثة فاضية."""
-    ns = E.nodes(E.ui("chk"))
-    if E.find(ns, "دوّر على محادثة") and not any(
-        n["t"] or n["d"] for n in ns if 300 < n["y"] < 1500
-    ):
+def ensure_thread(target=80):
+    """محادثة فيها تاريخ طويل: بنبعت [target] رسالة بسرعة قبل القياس.
+
+    السرعة هنا مقصودة: كل رسالة = كتابة + دوسة إرسال من غير أي انتظار
+    زايد، عشان التجهيز ما ياخدش دقايق.
+    """
+    E.back_to_chat_list()
+    time.sleep(1.5)
+    ns = E.nodes(E.ui("seed-list"))
+    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2000]
+    if not rows:
         log("chat list empty -> creating one with peer")
         E.tap_fab()
         E.tap("محادثة جديدة", timeout=12, label="newchat")
@@ -266,15 +306,31 @@ def ensure_thread():
             E.hide_kb()
             E.tap("افتح", timeout=10, label="open")
             E.wait_for("اكتب رسالة", timeout=25)
+    else:
+        E.tap_xy(rows[0]["x"], rows[0]["y"], "open-for-seed")
+        E.wait_for("اكتب رسالة", timeout=25)
+
     f = E.composer_field()
     if not f:
+        log("seed: no composer")
         return False
-    for i in range(60):
-        E.tap_xy(f["x"], f["y"], "composer")
-        E.type_text("perf seed %03d" % i)
-        E.tap_send()
-        f = E.composer_field() or f
-    log("seeded 60 messages")
+    w, _ = E.screen_size()
+    send_x = w - 60
+    send_y = f["y"]
+    E.tap_xy(f["x"], f["y"], "composer")
+    t0 = time.time()
+    for i in range(target):
+        E.shell("input text 'perf seed %03d'" % i)
+        E.shell("input tap %d %d" % (send_x, send_y))
+        time.sleep(0.35)
+    log("seeded %d messages in %.0fs" % (target, time.time() - t0))
+    time.sleep(3)
+    # عدد الرسايل الظاهرة (نص فيه وقت HH:MM) — للتأكد إن التاريخ اتبنى فعلًا
+    ns = E.nodes(E.ui("seeded"))
+    times = [n for n in ns if re.search(r"\d{1,2}:\d{2}", (n["t"] or "") + (n["d"] or ""))]
+    RESULTS["seeded_messages_visible"] = len(times)
+    log("visible message rows after seed:", len(times))
+    E.screencap("seeded")
     return True
 
 
@@ -359,13 +415,22 @@ def main():
         log("PERF chat_list marks", marks)
 
         E.screencap("chat-list")
+        ensure_thread()
+        E.back_to_chat_list()
+        time.sleep(2)
+        net = net_bytes()
+        RESULTS["net_start"] = net
         measure_chat_open()
+        net = net_mark("open_chat", net)
         measure_scroll()
+        net = net_mark("scroll", net)
         measure_send()
+        net = net_mark("send", net)
         # استخدام شوية قبل قياس الذاكرة
         time.sleep(20)
         E.back_to_chat_list()
         time.sleep(5)
+        net_mark("back_to_list", net)
         measure_memory()
         marks = last_marks()
         RESULTS["final_marks"] = marks
