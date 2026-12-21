@@ -86,6 +86,7 @@ import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
+import 'message_info_sheet.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 
@@ -2789,6 +2790,30 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// تفاصيل الرسالة: الوقت، الحالة، التعديل، الاختفاء، المرفق.
+  ///
+  /// كل الحاجات دي كانت موجودة في الداتا ومش معروضة: المستخدم كان عنده
+  /// ساعة وحالة وبس. مفيش أي طلب شبكة جديد — بنقرا الرسالة والحالة
+  /// اللي الشاشة حسباها أصلًا.
+  Future<void> _openMessageInfo(ChatMessage message) async {
+    final state = deliveryStateOf(
+      localStatus: message.localStatus,
+      seq: message.seq,
+      deliveredCeiling: _deliveredCeiling,
+      readCeiling: _readCeiling,
+    );
+    await showMessageInfo(
+      context,
+      message: message,
+      state: state,
+      isGroup: widget.chat.isGroup,
+      membersCount: widget.chat.members.length,
+      senderName: message.senderId == widget.me.id
+          ? null
+          : widget.chat.nameOf(message.senderId),
+    );
+  }
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
       context: context,
@@ -3042,6 +3067,15 @@ class _ChatScreenState extends State<ChatScreen>
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _editMessage(message);
+                  },
+                ),
+              if (!message.isLocal)
+                ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('معلومات الرسالة'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_openMessageInfo(message));
                   },
                 ),
               if (mine || widget.chat.isAdmin)
