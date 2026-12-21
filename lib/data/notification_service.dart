@@ -19,7 +19,6 @@ import 'notified_log.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
 import 'profile_cache.dart';
-import '../design/numerals.dart';
 import '../features/chat/mention_text.dart';
 import 'tab_title.dart';
 import 'web_notifications_stub.dart'
@@ -536,10 +535,8 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   String _channelTitle({required bool sound, required bool vibrate}) {
-    if (sound && vibrate) return '$_channelName (بصوت واهتزاز)';
-    if (!sound && !vibrate) return '$_channelName (صامت)';
-    if (sound) return '$_channelName (بصوت، بدون اهتزاز)';
-    return '$_channelName (صامت، باهتزاز)';
+    if (sound && vibrate) return _channelName;
+    return '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})';
   }
 
   /// إشعار الويب: العدّاد في عنوان التبويب دايمًا (حتى لو الإذن مرفوض،
@@ -691,8 +688,8 @@ class NotificationService with WidgetsBindingObserver {
   }) {
     if (count == 1) return one;
     if (count == 2) return two;
-    if (count >= 3 && count <= 10) return '${Ar.number(count)} $few';
-    return '${Ar.number(count)} $many';
+    if (count >= 3 && count <= 10) return '$count $few';
+    return '$count $many';
   }
 
   /// جملة الملخّص: «محادثتين · رسالتين جديدتين» بدل «2 محادثة · 2 رسالة جديدة».
@@ -707,7 +704,7 @@ class NotificationService with WidgetsBindingObserver {
     );
     final messagesText = arabicPlural(
       messages,
-      one: 'رسالة جديدة',
+      one: 'رسالة واحدة جديدة',
       two: 'رسالتين جديدتين',
       few: 'رسايل جديدة',
       many: 'رسالة جديدة',
@@ -733,7 +730,7 @@ class NotificationService with WidgetsBindingObserver {
     try {
       await _plugin.show(
         id: _summaryNotificationId,
-        title: 'رسايل',
+        title: 'الرسائل',
         body: summaryText(chats: chats, messages: total),
         payload: '',
         notificationDetails: NotificationDetails(

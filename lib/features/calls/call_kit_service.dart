@@ -71,7 +71,7 @@ class CallKitService {
     try {
       await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
         id: callId,
-        nameCaller: callerName.isEmpty ? 'مستخدم' : callerName,
+        nameCaller: callerName.isEmpty ? 'مكالمة صوتية' : callerName,
         appName: _appName,
         handle: 'مكالمة صوتية',
         type: 0,

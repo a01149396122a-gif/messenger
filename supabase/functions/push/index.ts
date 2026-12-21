@@ -164,7 +164,7 @@ async function sendFcm(
     : {
         token,
         // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل في الإشعار نفسه.
-        notification: { title: "رسالة جديدة", body: "افتح التطبيق عشان تشوف الرسالة" },
+        notification: { title: "رسالة جديدة", body: "افتح التطبيق" },
         data,
         android: {
           priority: "HIGH",
@@ -210,7 +210,7 @@ function previewOf(message: {
 }): string {
   const content = (message.content ?? "").toString().trim();
   if (content.length > 0) {
-    return content.length > 90 ? content.slice(0, 90) + "…" : content;
+    return content.length > 180 ? content.slice(0, 180) + "…" : content;
   }
   switch ((message.type ?? "").toString()) {
     case "image":
@@ -338,7 +338,7 @@ async function sendIncomingCall(callId: string): Promise<Response> {
   const callerName =
     (caller?.display_name && String(caller.display_name).trim()) ||
     (caller?.username && String(caller.username).trim()) ||
-    "مستخدم";
+    "مكالمة";
 
   const { data: tokens } = await admin
     .from("device_tokens")

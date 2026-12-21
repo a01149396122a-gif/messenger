@@ -38,7 +38,7 @@ class KeepAliveService {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'messenger_background',
-        channelName: 'الرسايل في الخلفية',
+        channelName: 'الرسائل في الخلفية',
         channelDescription:
             'إشعار ثابت بيبان وقت ما التطبيق شغال في الخلفية عشان الرسايل توصل.',
         channelImportance: NotificationChannelImportance.LOW,
@@ -73,8 +73,8 @@ class KeepAliveService {
       if (await FlutterForegroundTask.isRunningService) return true;
       final result = await FlutterForegroundTask.startService(
         serviceId: _serviceId,
-        notificationTitle: 'رسايل شغال في الخلفية',
-        notificationText: 'بيستقبل الرسايل الجديدة',
+        notificationTitle: 'رسايل شغال',
+        notificationText: 'بيستقبل الرسايل الجديدة في الخلفية',
         notificationInitialRoute: '/',
         callback: keepAliveStartCallback,
       );
