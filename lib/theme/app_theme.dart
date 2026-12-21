@@ -545,13 +545,6 @@ class AppTheme {
         color: colors.textSecondary,
         size: sizes.iconLg,
       ),
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: colors.primary,
-        foregroundColor: colors.onPrimary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radii.lg),
-        ),
-      ),
       // حقول الكتابة: تسمية عائمة بتقعد فوق الحد وفيها خلفية بتقطع الخط،
       // ومسافات متساوية فوق وتحت عشان التسمية ما تتقصش عند الفوكس.
       inputDecorationTheme: InputDecorationTheme(

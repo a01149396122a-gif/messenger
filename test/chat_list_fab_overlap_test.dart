@@ -66,7 +66,7 @@ void main() {
         if (after.pixels >= after.maxScrollExtent) break;
       }
 
-      final fab = tester.getRect(find.byType(FloatingActionButton));
+      final fab = tester.getRect(find.byKey(const Key('new_chat_fab')));
       // آخر صف مبني في القايمة (القايمة lazy، فاللي تحت خالص هو المهم).
       final lastTile = tester.getRect(find.byType(ListTile).last);
       expect(lastTile.overlaps(fab), isFalse,
