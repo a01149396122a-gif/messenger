@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/models/app_user.dart';
@@ -49,12 +50,60 @@ class StatusTrayState extends State<StatusTray> {
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
+  RealtimeChannel? _channel;
+  Timer? _reloadDebounce;
+
   @override
   void initState() {
     super.initState();
     // التنظيف مسؤولية السيرفر (pg_cron كل ساعة) — العميل بيعرض الشغال بس
     // وبيفلتر المنتهي بنفسه لو السيرفر اتأخر لحظة.
     unawaited(_load());
+    _subscribeRealtime();
+  }
+
+  /// حالة جديدة من أي حد لازم تبان من غير ما المستخدم يعمل pull-to-refresh.
+  ///
+  /// الاشتراك على `statuses` بس (الإنشاء والحذف)؛ RLS بتتحكم في اللي
+  /// بيوصل للمشترك، فمفيش صفوف مش مسموح له بيها بتتبعت. أي حدث بيجمّع
+  /// إعادة قراءة واحدة بعد لحظة قصيرة بدل قراءة لكل حدث.
+  void _subscribeRealtime() {
+    try {
+      // اسم القناة فريد لكل شريط: نفس الاسم في نفس اللحظة (شريط بيتبني
+      // وشريط قديم لسه بيقفل) بيرجع «tried to subscribe multiple times».
+      final topic = 'statuses-live-${DateTime.now().microsecondsSinceEpoch}';
+      _channel = Supabase.instance.client
+          .channel(topic)
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'statuses',
+            callback: (_) => _scheduleReload(),
+          )
+          .subscribe();
+    } catch (_) {
+      // من غير Supabase (اختبار) أو لو realtime مش متاح: التحديث اليدوي
+      // والـrefreshTick زي ما هما.
+    }
+  }
+
+  void _scheduleReload() {
+    if (!mounted) return;
+    _reloadDebounce?.cancel();
+    _reloadDebounce = Timer(const Duration(milliseconds: 600), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      if (mounted) unawaited(_load(silent: true));
+    });
+  }
+
+  @override
+  void dispose() {
+    _reloadDebounce?.cancel();
+    final channel = _channel;
+    _channel = null;
+    if (channel != null) {
+      unawaited(channel.unsubscribe());
+    }
+    super.dispose();
   }
 
   @override

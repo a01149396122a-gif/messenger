@@ -414,4 +414,42 @@ void main() {
     expect(find.text('الأولى'), findsNothing);
     expect(find.text('التانية'), findsOneWidget);
   });
+
+  testWidgets('الهيدر بيوري عمر الحالة والمتبقي مش الساعة بس', (tester) async {
+    final repository = FakeStatusRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusViewerScreen(
+          groups: <StatusGroup>[
+            StatusGroup(
+              author: fakeAuthor('b', 'باسم'),
+              items: <StatusItem>[
+                fakeTextStatus(
+                  id: 'b1',
+                  userId: 'b',
+                  text: 'حالة',
+                  createdAt: now.subtract(const Duration(hours: 3)),
+                ),
+              ],
+              seenIds: const <String>{},
+            ),
+          ],
+          initialGroup: 0,
+          repository: repository,
+          meId: 'me',
+          now: () => now,
+          textDuration: const Duration(seconds: 5),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('قبل 3 س'), findsOneWidget);
+    expect(find.textContaining('متبقي 21 س'), findsOneWidget);
+  });
 }

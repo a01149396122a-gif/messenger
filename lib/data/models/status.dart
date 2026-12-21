@@ -134,8 +134,6 @@ class StatusGroup {
   /// ids الحالات اللي أنا شفتها من المجموعة دي.
   final Set<String> seenIds;
 
-  bool get isMine => false;
-
   int get unseenCount =>
       items.where((item) => !seenIds.contains(item.id)).length;
 

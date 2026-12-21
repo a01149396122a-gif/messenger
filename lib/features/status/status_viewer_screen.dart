@@ -309,6 +309,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       repository: widget.repository,
       statusId: _item.id,
       now: widget.now,
+      avatarImages: widget.avatarImages,
     );
     _setPaused(false);
   }
@@ -912,11 +913,16 @@ class _Header extends StatelessWidget {
                     style: name,
                   ),
                   Text(
-                    statusClockLabel(item.createdAt),
+                    // العمر والمتبقي في سطر واحد («قبل 3 س · متبقي 21 س»):
+                    // الساعة لوحدها مش بتقول للمستخدم الحالة هتخلص امتى.
+                    statusTimeLabel(
+                      createdAt: item.createdAt,
+                      expiresAt: item.expiresAt,
+                      now: now,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    // الوقت بس هو اللي ltr؛ الاسم جانبه عربي.
-                    textDirection: TextDirection.ltr,
+                    textDirection: TextDirection.rtl,
                     style: time,
                   ),
                 ],
