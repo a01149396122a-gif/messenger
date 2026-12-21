@@ -129,13 +129,28 @@ class BackupService {
         }, data);
         entries++;
       }
+      // الميديا بتتقرا وتتكتب في قطع، مش دفعة واحدة: فيديو ٢٠٠ ميجا
+      // كان بيتقرا كله في الذاكرة قبل التشفير، وده بيكسر التطبيق على
+      // موبايل متوسط.
       for (final file in media) {
-        final data = await file.readAsBytes();
-        digestSink.add(data);
-        await _writeFrame(writer, <String, dynamic>{
+        final size = mediaSizes[file] ?? 0;
+        await _writeFrameHeader(writer, <String, dynamic>{
           'p': 'media/${file.uri.pathSegments.last}',
-          's': data.length,
-        }, data);
+          's': size,
+        });
+        var written = 0;
+        await for (final chunk in file.openRead()) {
+          if (isCanceled?.call() ?? false) {
+            throw const BackupCanceledException();
+          }
+          digestSink.add(chunk);
+          await writer.addBytes(chunk);
+          written += chunk.length;
+        }
+        if (written != size) {
+          // الملف اتغيّر في نص النسخ: نسخة ناقصة أسوأ من رسالة خطأ.
+          throw const BackupException('ملف ميديا اتغيّر أثناء النسخ');
+        }
         entries++;
       }
       final endJson = utf8.encode(jsonEncode(<String, dynamic>{
@@ -146,6 +161,9 @@ class BackupService {
       }));
       await writer.addBytes(_frame(endJson, Uint8List(0)));
       await writer.close();
+      // نسبة أخيرة ١٠٠٪: بايتات الإطارات مش محسوبة في الإجمالي، فمن غير
+      // السطر ده الشريط بيفضل عند ٩٩٪ والنسخة ناجحة.
+      onProgress?.call(BackupProgress(total, total));
       writer = null;
       if (await target.exists()) await target.delete();
       await temp.rename(target.path);
@@ -161,7 +179,7 @@ class BackupService {
       );
     } catch (error) {
       try {
-        await writer?.close();
+        await writer?.abort();
       } catch (_) {
         // الملف الجزئي بيتشال تحت
       }
@@ -280,6 +298,9 @@ class BackupService {
     for (final entry in incoming.entries) {
       final key = entry.key;
       final value = entry.value;
+      // فلتر أمان: ملف نسخة متلاعب بيه ممكن يحقن جلسة حساب أو إعدادات
+      // القفل. النسخة بتاعتنا ما بتكتبهمش، والاستعادة ما بتقبلهمش.
+      if (!BackupSource.isIncluded(key)) continue;
       if (key.startsWith('msgs_v2_') && value is String) {
         final current = prefs.getString(key);
         if (current == null) {
@@ -349,6 +370,39 @@ class BackupService {
     List<int> data,
   ) async {
     await writer.addBytes(_frame(utf8.encode(jsonEncode(meta)), data));
+  }
+
+  /// هيدر إطار بدون بيانات: البيانات بتتكتب بعده في قطع.
+  Future<void> _writeFrameHeader(
+    BackupWriter writer,
+    Map<String, dynamic> meta,
+  ) async {
+    final metaBytes = utf8.encode(jsonEncode(meta));
+    final header = ByteData(4)..setUint32(0, metaBytes.length);
+    await writer.addBytes(
+      Uint8List.fromList(<int>[...header.buffer.asUint8List(), ...metaBytes]),
+    );
+  }
+
+  /// مسار ملف النسخة: لو المكان اللي المستخدم اختاره مش قابل للكتابة
+  /// (مثلاً SAF على أندرويد بيرجّع مسار مش حقيقي)، بنرجع لمجلد التطبيق
+  /// بدل ما النسخة تفشل بعد ما المستخدم يستنى.
+  Future<String> resolveTarget(String preferred, String fileName) async {
+    if (preferred.isNotEmpty) {
+      try {
+        final probe = File(preferred);
+        await probe.parent.create(recursive: true);
+        final raf = await probe.open(mode: FileMode.append);
+        await raf.close();
+        return preferred;
+      } catch (_) {
+        // بنكمل للبديل
+      }
+    }
+    final dir = await getApplicationSupportDirectory();
+    final backups = Directory('${dir.path}/backups');
+    if (!await backups.exists()) await backups.create(recursive: true);
+    return '${backups.path}/$fileName';
   }
 
   Future<_Frame?> _readFrame(BackupReader reader) async {
