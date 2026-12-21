@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../widgets/video_surface.dart';
 
+import '../../data/auto_download_settings.dart';
+import '../../data/media_download_preferences.dart';
 import '../../data/status_media.dart';
 import '../../widgets/platform_view_slot.dart';
 import 'status_tokens.dart';
@@ -35,10 +39,32 @@ class _StatusImageState extends State<StatusImage> {
   late Future<String?> _future;
   late final StatusMedia _media = widget.media ?? StatusMedia();
 
+  /// التنزيل التلقائي للحالات بيتحكم فيه إعداد «الحالات» في البيانات
+  /// والتخزين. مقفول افتراضيًا: بنعرض زر «نزّل» بدل ما نستهلك نت من
+  /// غير إذن. (اختبارات بتمرّر [StatusImage.media] فمش محتاجة الشبكة.)
+  bool _permitted = false;
+  bool _checked = false;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_gate());
+  }
+
+  Future<void> _gate() async {
+    if (widget.media != null) {
+      if (mounted) setState(() { _permitted = true; _checked = true; });
+      _load();
+      return;
+    }
+    final ok =
+        await MediaDownloadPreferences.instance.permits(MediaKind.statuses);
+    if (!mounted) return;
+    setState(() {
+      _permitted = ok;
+      _checked = true;
+    });
+    if (ok) _load();
   }
 
   void _load() {
@@ -57,6 +83,30 @@ class _StatusImageState extends State<StatusImage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_checked) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (!_permitted) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: () {
+            setState(() => _permitted = true);
+            _load();
+          },
+          icon: const Icon(Icons.download_outlined, color: statusMatWhite),
+          label: const Text(
+            'نزّل',
+            style: TextStyle(color: statusMatWhite, fontSize: statusFont14),
+          ),
+        ),
+      );
+    }
     return FutureBuilder<String?>(
       future: _future,
       builder: (context, snapshot) {
@@ -159,10 +209,35 @@ class _StatusVideoState extends State<StatusVideo> {
   bool _failed = false;
   bool _needsTap = false;
 
+  /// فيديو الحالة بيتنزّل عشان يتشغّل: بيحترم إعداد «الحالات» زي الصور.
+  bool _permitted = false;
+  bool _checked = false;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_gate());
+  }
+
+  Future<void> _gate() async {
+    if (widget.media != null) {
+      if (mounted) {
+        setState(() {
+          _permitted = true;
+          _checked = true;
+        });
+      }
+      unawaited(_load());
+      return;
+    }
+    final ok =
+        await MediaDownloadPreferences.instance.permits(MediaKind.statuses);
+    if (!mounted) return;
+    setState(() {
+      _permitted = ok;
+      _checked = true;
+    });
+    if (ok) unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -211,6 +286,30 @@ class _StatusVideoState extends State<StatusVideo> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_checked) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (!_permitted) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: () {
+            setState(() => _permitted = true);
+            unawaited(_load());
+          },
+          icon: const Icon(Icons.download_outlined, color: statusMatWhite),
+          label: const Text(
+            'نزّل الفيديو',
+            style: TextStyle(color: statusMatWhite, fontSize: statusFont14),
+          ),
+        ),
+      );
+    }
     if (_failed) {
       return const StatusMediaError();
     }

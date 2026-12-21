@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../../data/auto_download_settings.dart';
 import '../../data/avatar_store.dart';
 import '../../data/media_cache.dart';
+import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -86,6 +88,7 @@ class _UserAvatarState extends State<UserAvatar> {
   void initState() {
     super.initState();
     _store.version.addListener(_onStoreChanged);
+    AutoDownloadSettings.instance.revision.addListener(_onStoreChanged);
     unawaited(_resolve());
   }
 
@@ -103,6 +106,7 @@ class _UserAvatarState extends State<UserAvatar> {
   @override
   void dispose() {
     _store.version.removeListener(_onStoreChanged);
+    AutoDownloadSettings.instance.revision.removeListener(_onStoreChanged);
     super.dispose();
   }
 
@@ -149,6 +153,13 @@ class _UserAvatarState extends State<UserAvatar> {
       _path = next;
     });
     if (next == null) return;
+    // صور البروفايل صور: بتتحمّل لوحدها مع كل رسالة، فبتخضع لإعداد
+    // التنزيل التلقائي. مقفول = بنعرض الأيقونة الافتراضية بدل ما نستهلك
+    // نت من غير إذن، ولما المستخدم يفعّل الصور الصورة بتيجي لوحدها.
+    if (!await MediaDownloadPreferences.instance.permits(MediaKind.images)) {
+      return;
+    }
+    if (!mounted || token != _loadToken) return;
     final source = kIsWeb
         ? await MediaService.instance.signedUrl(next)
         : await MediaCache.instance.get(next);

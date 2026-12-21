@@ -1,8 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/app_settings.dart';
-import '../../data/auth_service.dart';
+import '../../data/auto_download_settings.dart';
 import '../../data/chat_repository.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/privacy_settings.dart';
@@ -10,6 +12,10 @@ import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
 /// البيانات والتخزين: التحميل التلقائي للميديا، استهلاك الشبكة، الكاش.
+///
+/// التحميل التلقائي محلي على الجهاز (زي نغمة الإشعار): بيخص الشبكة اللي
+/// الجهاز عليها، ومحتاج يشتغل من غير نت. كل نوع ميديا ليه شبكاته،
+/// والافتراضي مقفول — مفيش ميديا بتنزل لوحدها غير لما المستخدم يفعّلها.
 class DataStorageScreen extends StatefulWidget {
   const DataStorageScreen({
     super.key,
@@ -24,7 +30,6 @@ class DataStorageScreen extends StatefulWidget {
 
 class _DataStorageScreenState extends State<DataStorageScreen> {
   PrivacySettings? _privacy;
-  bool _saving = false;
   int _cacheBytes = 0;
   bool _busy = false;
 
@@ -33,7 +38,8 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     super.initState();
     _loadCache();
     _loadPrivacy();
-    AppSettings.instance.load();
+    unawaited(AppSettings.instance.load());
+    unawaited(AutoDownloadSettings.instance.load());
   }
 
   Future<void> _loadCache() async {
@@ -54,29 +60,92 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     }
   }
 
-  Future<void> _toggleNetwork(MediaNetwork network, bool enabled) async {
-    final previous = _privacy;
-    if (previous == null || _saving) return;
-    final next = {...previous.mediaAutoDownload};
-    if (enabled) {
-      next.add(network);
-    } else {
-      next.remove(network);
+  /// حفظ شبكات نوع واحد. الصور بتتنسخ كمان على السيرفر، لأن العمود
+  /// `media_auto_download` القديم لسه بيقراه أي جهاز على نسخة قديمة —
+  /// من غير النسخة دي الجهاز القديم هيفضل ينزّل صور على كل الشبكات.
+  Future<void> _setNetworks(MediaKind kind, Set<MediaNetwork> networks) async {
+    await AutoDownloadSettings.instance.setNetworks(kind, networks);
+    if (kind != MediaKind.images) return;
+    final privacy = _privacy;
+    if (privacy == null) return;
+    if (privacy.mediaAutoDownload.length == networks.length &&
+        privacy.mediaAutoDownload.containsAll(networks)) {
+      return;
     }
-    final updated = previous.copyWith(mediaAutoDownload: next);
-    setState(() => _saving = true);
     try {
+      final updated = privacy.copyWith(mediaAutoDownload: networks);
       await widget.repository
           .savePrivacySettings(updated, only: {'media_auto_download'});
       if (mounted) setState(() => _privacy = updated);
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthService.arabicError(error))),
-        );
-    } finally {
-      if (mounted) setState(() => _saving = false);
+    } catch (_) {
+      // الشبكة وقعت: الاختيار محفوظ على الجهاز والشاشة شغالة بيه.
     }
+  }
+
+  Future<void> _pickNetworks(MediaKind kind) async {
+    await AutoDownloadSettings.instance.load();
+    if (!mounted) return;
+    var current = AutoDownloadSettings.instance.networksFor(kind);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: context.colors.surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  sheetContext.spacing.xl,
+                  0,
+                  sheetContext.spacing.xl,
+                  sheetContext.spacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('تنزيل ${mediaKindLabel(kind)} لوحده',
+                        style: sheetContext.texts.titleMedium),
+                    SizedBox(height: sheetContext.spacing.xs),
+                    Text(
+                      'اختار الشبكات اللي مسموح فيها بالتنزيل التلقائي. '
+                      'لو قفلت الكل، الحاجة بتنزل لما تدوس عليها بس.',
+                      style: sheetContext.texts.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              for (final network in MediaNetwork.values)
+                SettingsSwitchTile(
+                  icon: switch (network) {
+                    MediaNetwork.wifi => Icons.wifi,
+                    MediaNetwork.mobile => Icons.network_cell,
+                    MediaNetwork.roaming => Icons.public,
+                  },
+                  title: mediaNetworkLabel(network),
+                  subtitle: network == MediaNetwork.mobile
+                      ? 'بيستهلك من باقة النت'
+                      : null,
+                  value: current.contains(network),
+                  onChanged: (value) {
+                    final next = <MediaNetwork>{...current};
+                    if (value) {
+                      next.add(network);
+                    } else {
+                      next.remove(network);
+                    }
+                    setSheetState(() => current = next);
+                    unawaited(_setNetworks(kind, next));
+                  },
+                ),
+              SizedBox(height: sheetContext.spacing.md),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _clearCache() async {
@@ -118,100 +187,111 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     return Scaffold(
       appBar: const SettingsAppBar('البيانات والتخزين'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          const SettingsSectionLabel('التحميل التلقائي للميديا'),
-          SettingsCard(
+        child: SettingsScrollFade(
+            child: ValueListenableBuilder<int>(
+          valueListenable: AutoDownloadSettings.instance.revision,
+          builder: (context, _, __) => ListView(
+            padding: EdgeInsets.only(bottom: context.spacing.xxl),
             children: <Widget>[
-              for (final network in MediaNetwork.values)
-                SettingsSwitchTile(
-                  icon: switch (network) {
-                    MediaNetwork.wifi => Icons.wifi,
-                    MediaNetwork.mobile => Icons.network_cell,
-                    MediaNetwork.roaming => Icons.public,
-                  },
-                  title: mediaNetworkLabel(network),
-                  subtitle: network == MediaNetwork.mobile
-                      ? 'بيستهلك من باقة النت'
-                      : null,
-                  value: _privacy?.mediaAutoDownload.contains(network) ?? false,
-                  onChanged: _privacy == null || _saving
-                      ? null
-                      : (value) => _toggleNetwork(network, value),
+              const SettingsSectionLabel('التحميل التلقائي للميديا'),
+              SettingsCard(
+                children: <Widget>[
+                  for (final kind in MediaKind.values)
+                    SettingsTile(
+                      icon: switch (kind) {
+                        MediaKind.images => Icons.image_outlined,
+                        MediaKind.video => Icons.videocam_outlined,
+                        MediaKind.statuses => Icons.trip_origin,
+                      },
+                      title: mediaKindLabel(kind),
+                      subtitle: mediaKindHint(kind),
+                      privacyValue: true,
+                      value: _networksLabel(
+                          AutoDownloadSettings.instance.networksFor(kind)),
+                      onTap: () => _pickNetworks(kind),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  context.spacing.xl,
+                  context.spacing.sm,
+                  context.spacing.xl,
+                  0,
                 ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.xl,
-              context.spacing.sm,
-              context.spacing.xl,
-              0,
-            ),
-            child: InkWell(
-                onTap: _privacy == null ? _loadPrivacy : null,
                 child: Text(
-                  _privacy == null
-                      ? 'اضغط هنا لإعادة قراءة الإعداد.'
-                      : 'تنزيل معاينات الصور في الشات على: ${_privacy!.autoDownloadLabel}. الفيديو والفويس بيتنزّلوا لما تشغّلهم.',
+                  'مقفول افتراضيًا: مفيش صور ولا فيديو ولا حالات بتتنزّل لوحدها '
+                  'غير لما تختار الشبكة هنا. المستندات والرسايل الصوتية مش '
+                  'بتتنزّل غير لما تدوس عليها.',
                   style: context.texts.bodySmall,
-                )),
-          ),
-          const SettingsSectionLabel('الاستهلاك'),
-          SettingsCard(
-            children: <Widget>[
-              ValueListenableBuilder<int>(
-                valueListenable: AppSettings.instance.networkBytes,
-                builder: (context, bytes, _) => SettingsTile(
-                  icon: Icons.swap_vert,
-                  title: 'استهلاك الشبكة',
-                  subtitle: kIsWeb
-                      ? 'المتصفح هو اللي بينزّل الميديا على الويب'
-                      : 'ميديا نزلت على الجهاز ده',
-                  // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
-                  // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
-                  value: kIsWeb
-                      ? 'بيتحسب على الموبايل'
-                      : AppSettings.formatBytes(bytes),
-                  showChevron: false,
-                  trailing: kIsWeb
-                      ? null
-                      : Row(mainAxisSize: MainAxisSize.min, children: [
-                          Text(AppSettings.formatBytes(bytes)),
-                          TextButton(
-                            onPressed: bytes == 0
-                                ? null
-                                : () => AppSettings.instance
-                                    .resetNetworkBytes(),
-                            child: const Text('تصفير'),
-                          )
-                        ]),
                 ),
               ),
-              SettingsTile(
-                icon: Icons.sd_storage_outlined,
-                title: 'حجم الكاش',
-                subtitle: kIsWeb
-                    ? 'المتصفح بيدير كاش الصور والفيديو بنفسه'
-                    : 'صور وفويس محفوظة على الجهاز',
-                value: kIsWeb ? 'يديره المتصفح' : AppSettings.formatBytes(_cacheBytes),
-                showChevron: false,
-                trailing: kIsWeb
-                    ? null
-                    : Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(AppSettings.formatBytes(_cacheBytes)),
-                        TextButton(
-                          onPressed: _busy ? null : _clearCache,
-                          child: const Text('امسح'),
-                        )
-                      ]),
+              const SettingsSectionLabel('الاستهلاك'),
+              SettingsCard(
+                children: <Widget>[
+                  ValueListenableBuilder<int>(
+                    valueListenable: AppSettings.instance.networkBytes,
+                    builder: (context, bytes, _) => SettingsTile(
+                      icon: Icons.swap_vert,
+                      title: 'استهلاك الشبكة',
+                      subtitle: kIsWeb
+                          ? 'المتصفح هو اللي بينزّل الميديا على الويب'
+                          : 'ميديا نزلت على الجهاز ده',
+                      // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
+                      // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
+                      value: kIsWeb
+                          ? 'بيتحسب على الموبايل'
+                          : AppSettings.formatBytes(bytes),
+                      showChevron: false,
+                      trailing: kIsWeb
+                          ? null
+                          : Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(AppSettings.formatBytes(bytes)),
+                              TextButton(
+                                onPressed: bytes == 0
+                                    ? null
+                                    : () => AppSettings.instance
+                                        .resetNetworkBytes(),
+                                child: const Text('تصفير'),
+                              )
+                            ]),
+                    ),
+                  ),
+                  SettingsTile(
+                    icon: Icons.sd_storage_outlined,
+                    title: 'حجم الكاش',
+                    subtitle: kIsWeb
+                        ? 'المتصفح بيدير كاش الصور والفيديو بنفسه'
+                        : 'صور وفويس محفوظة على الجهاز',
+                    value: kIsWeb
+                        ? 'يديره المتصفح'
+                        : AppSettings.formatBytes(_cacheBytes),
+                    showChevron: false,
+                    trailing: kIsWeb
+                        ? null
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(AppSettings.formatBytes(_cacheBytes)),
+                            TextButton(
+                              onPressed: _busy ? null : _clearCache,
+                              child: const Text('امسح'),
+                            )
+                          ]),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      )),
+        )),
       ),
     );
+  }
+
+  /// "مقفول" / "واي فاي" / "واي فاي وبيانات الموبايل".
+  String _networksLabel(Set<MediaNetwork> networks) {
+    if (networks.isEmpty) return 'مقفول';
+    return <MediaNetwork>[
+      for (final network in MediaNetwork.values)
+        if (networks.contains(network)) network,
+    ].map(mediaNetworkLabel).join(' و');
   }
 }

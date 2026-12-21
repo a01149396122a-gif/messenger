@@ -180,6 +180,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                         width: 72,
                                         height: 72,
                                         fit: BoxFit.contain,
+                                        // المستخدم فتح معرض الملصقات بنفسه:
+                                        // ده تحميل صريح، مش تنزيل تلقائي.
+                                        alwaysLoad: true,
                                         errorWidget: Icon(
                                           Icons.emoji_emotions_outlined,
                                           color: context.colors.textSecondary,

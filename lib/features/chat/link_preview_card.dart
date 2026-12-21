@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../data/auto_download_settings.dart';
 import '../../data/link_preview_service.dart';
+import '../../data/media_download_preferences.dart';
 import '../../theme/app_theme.dart';
 
 /// كارت معاينة اللينك تحت نص الرسالة: صورة مصغّرة + عنوان + اسم الموقع.
@@ -159,9 +161,64 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
   }
 
   /// الصورة المصغّرة: لو مش راضية تتحمّل بنشيلها بدل ما نسيب مربع مكسور.
+  ///
+  /// الصورة دي بتتحمّل لوحدها أول ما الرسالة تظهر، فبتخضع لإعداد التنزيل
+  /// التلقائي للصور: لو المستخدم قافله، بنعرض الكارت من غير صورة بدل ما
+  /// نستهلك من نت من غير إذنه.
+  Future<void> _open(String url) async {
+    final handler = widget.onOpen;
+    if (handler != null) {
+      await handler(url);
+      return;
+    }
+    try {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // لينك مكسور أو مفيش تطبيق يفتحه — مش بنكسر الشات عشانه.
+    }
+  }
+
   Widget _thumb(String image) {
+    return _PreviewThumb(image: image);
+  }
+}
+
+/// صورة الكارت: بتتحمّل لوحدها أول ما الرسالة تظهر، فبتسأل إعداد التنزيل
+/// التلقائي الأول. مقفول = مفيش صورة (العنوان والوصف بيفضلوا زي ما هما).
+class _PreviewThumb extends StatefulWidget {
+  const _PreviewThumb({required this.image});
+
+  final String image;
+
+  @override
+  State<_PreviewThumb> createState() => _PreviewThumbState();
+}
+
+class _PreviewThumbState extends State<_PreviewThumb> {
+  bool _allowed = false;
+  bool _checked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    final ok =
+        await MediaDownloadPreferences.instance.permits(MediaKind.images);
+    if (!mounted) return;
+    setState(() {
+      _allowed = ok;
+      _checked = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_checked || !_allowed) return const SizedBox.shrink();
     return Image.network(
-      image,
+      widget.image,
       height: 110,
       width: double.infinity,
       fit: BoxFit.cover,
@@ -180,18 +237,5 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
         );
       },
     );
-  }
-
-  Future<void> _open(String url) async {
-    final handler = widget.onOpen;
-    if (handler != null) {
-      await handler(url);
-      return;
-    }
-    try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {
-      // لينك مكسور أو مفيش تطبيق يفتحه — مش بنكسر الشات عشانه.
-    }
   }
 }

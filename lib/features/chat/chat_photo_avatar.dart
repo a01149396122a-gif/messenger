@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'dart:io';
 
+import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/media_download_preferences.dart';
 import '../../theme/app_theme.dart';
 
 /// صورة مجموعة/محادثة: بتقرا المسار من المحادثة، بتجيب لينك موقّع،
@@ -31,7 +33,18 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
   @override
   void initState() {
     super.initState();
+    AutoDownloadSettings.instance.revision.addListener(_onSettingsChanged);
     _load();
+  }
+
+  void _onSettingsChanged() {
+    if (mounted) _load();
+  }
+
+  @override
+  void dispose() {
+    AutoDownloadSettings.instance.revision.removeListener(_onSettingsChanged);
+    super.dispose();
   }
 
   @override
@@ -50,6 +63,16 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
       return;
     }
     if (_forPath == path && _file != null) return;
+    // صورة المحادثة بتتحمّل لوحدها: بتخضع لإعداد تنزيل الصور.
+    if (!await MediaDownloadPreferences.instance.permits(MediaKind.images)) {
+      if (mounted) {
+        setState(() {
+          _file = null;
+          _forPath = null;
+        });
+      }
+      return;
+    }
     // من الكاش على القرص: الصورة بتتنزّل مرة واحدة في عمر الجهاز.
     final file = await MediaCache.instance.get(path);
     if (!mounted) return;
