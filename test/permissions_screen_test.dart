@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/features/permissions/permission_prompt.dart';
 import 'package:messenger/data/permission_service.dart';
 import 'package:messenger/features/permissions/permissions_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -123,7 +124,7 @@ void main() {
     await tester.tap(find.text('الإشعارات'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(PermissionDialog), findsOneWidget);
     expect(find.text('تمام'), findsOneWidget);
   });
 
@@ -144,7 +145,7 @@ void main() {
     await tester.tap(find.text('الإشعارات'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(PermissionDialog), findsOneWidget);
     expect(find.text('افتح الإعدادات'), findsOneWidget);
   });
 }

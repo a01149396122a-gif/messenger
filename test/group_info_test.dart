@@ -62,6 +62,11 @@ void main() {
     await tester.tap(find.text('الشلة'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('خروج من المجموعة'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('خروج من المجموعة'), findsOneWidget);
     expect(find.text('أضف عضو'), findsNothing);
   });

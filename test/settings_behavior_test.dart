@@ -49,6 +49,8 @@ void main() {
         find.text(
             'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.'),
         findsOneWidget);
+    await tester.ensureVisible(find.text('آخر ظهور'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('آخر ظهور'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('محدش'));
@@ -119,7 +121,7 @@ void main() {
     final repo = FakeRepository()..blocked.add('me');
     await tester.pumpWidget(app(PrivacySettingsScreen(repository: repo)));
     await tester.pumpAndSettle();
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('١'), findsOneWidget);
     await tester.tap(find.text('المحظورون'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('إلغاء الحظر'));

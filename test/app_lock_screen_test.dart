@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/design/numerals.dart';
 import 'package:messenger/data/app_lock_service.dart';
 import 'package:messenger/features/lock/app_lock_gate.dart';
 import 'package:messenger/features/lock/lock_screen.dart';
@@ -45,7 +46,7 @@ void main() {
     await pumpLock(tester);
 
     for (final digit in <String>['4', '8', '2', '1']) {
-      await tester.tap(find.widgetWithText(InkWell, digit).first);
+      await tester.tap(find.widgetWithText(InkWell, Ar.digits(digit)).first);
       await tester.pump();
     }
     await tester.tap(find.byIcon(Icons.check));
@@ -60,7 +61,7 @@ void main() {
     await pumpLock(tester);
 
     for (final digit in <String>['1', '1', '1', '1']) {
-      await tester.tap(find.widgetWithText(InkWell, digit).first);
+      await tester.tap(find.widgetWithText(InkWell, Ar.digits(digit)).first);
       await tester.pump();
     }
     await tester.tap(find.byIcon(Icons.check));
