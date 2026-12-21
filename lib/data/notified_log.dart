@@ -28,14 +28,26 @@ class NotifiedLog {
   /// والمسار المحلي عنده نفس الـ id، فالمفتاح ده بيوحّد الاتنين.
   static String keyForMessage(String messageId) => 'msg:$messageId';
 
-  Future<List<String>> _load() async {
+  Future<List<String>> _load({bool fresh = false}) async {
     final cached = _ids;
-    if (cached != null) return cached;
+    if (cached != null && !fresh) return cached;
     try {
       final prefs = await SharedPreferences.getInstance();
+      // السجل ده بيتكتب من أكتر من isolate: معالج إشعارات الخلفية
+      // (FCM والتطبيق مقفول) بيكتب على الديسك في isolate تاني. الكاش في
+      // الذاكرة مش هيشوف اللي اتكتب هناك، ولما التطبيق يرجع للمقدمة
+      // مسار الريل تايم يقدر يعرض نفس الرسالة تاني — إشعار مكرر. عشان
+      // كده بنعيد القراءة من الديسك قبل أي حجز.
+      if (fresh) {
+        try {
+          await prefs.reload();
+        } catch (_) {
+          // reload مش مدعوم في بعض البيئات — بنكمل باللي في الديسك
+        }
+      }
       _ids = prefs.getStringList(_key) ?? <String>[];
     } catch (_) {
-      _ids = <String>[];
+      _ids ??= <String>[];
     }
     return _ids!;
   }
@@ -54,7 +66,7 @@ class NotifiedLog {
         if (key.isNotEmpty) key,
     }.toList();
     if (wanted.isEmpty) return false;
-    final ids = await _load();
+    final ids = await _load(fresh: true);
     if (wanted.any(ids.contains)) return false;
     ids.addAll(wanted);
     if (ids.length > _cap) {
@@ -68,7 +80,7 @@ class NotifiedLog {
   Future<void> release(String key) => releaseAll(<String>[key]);
 
   Future<void> releaseAll(List<String> keys) async {
-    final ids = await _load();
+    final ids = await _load(fresh: true);
     var changed = false;
     for (final key in keys) {
       if (ids.remove(key)) changed = true;

@@ -66,7 +66,27 @@ class NotificationService with WidgetsBindingObserver {
 
   /// بيتنادى لما المستخدم يدوس على إشعار محلي — بنوصّله لنفس مسار
   /// الدوس على إشعار FCM (يفتح المحادثة).
-  void Function(String chatId)? onOpenChat;
+  ///
+  /// المحادثة اللي جاية من إشعار فتح التطبيق نفسه (التطبيق كان مقفول) بتوصل
+  /// قبل ما حد يظبّط الـhandler (الإقلاع بيعمل init قبل ما يوصّل المسار)،
+  /// فبتتخزّن هنا وتتسلّم أول ما الـhandler يتظبّط.
+  String? _launchChatId;
+  void Function(String chatId)? _openChatHandler;
+
+  void Function(String chatId)? get onOpenChat => _openChatHandler;
+
+  set onOpenChat(void Function(String chatId)? handler) {
+    _openChatHandler = handler;
+    _flushLaunchChat();
+  }
+
+  void _flushLaunchChat() {
+    final pending = _launchChatId;
+    final handler = _openChatHandler;
+    if (pending == null || handler == null) return;
+    _launchChatId = null;
+    handler(pending);
+  }
 
   bool _pluginReady = false;
 
@@ -179,9 +199,44 @@ class NotificationService with WidgetsBindingObserver {
         }
       }
       _pluginReady = true;
+      await _readLaunchNotification();
     } catch (_) {
       // من غير إشعارات التطبيق بيكمل شغله عادي
     }
+  }
+
+  /// الإشعار اللي فتح التطبيق: التطبيق كان مقفول خالص والمستخدم داس على
+  /// إشعار، والنظام فتح التطبيق بيه.
+  ///
+  /// ليه دي مطلوبة؟ `onDidReceiveNotificationResponse` بتتنادى للإشعارات
+  /// اللي بتتداس والتطبيق شغال أو في الخلفية بس. الإشعار اللي **بيفتح**
+  /// التطبيق مبيوصلش من المسار ده خالص — flutter_local_notifications
+  /// بتحفظه وبتديه في `getNotificationAppLaunchDetails` مرة واحدة عند
+  /// الإقلاع. من غيرها الدوس على إشعار والتطبيق مقفول كان بيفتح قايمة
+  /// المحادثات مش المحادثة نفسها.
+  Future<void> _readLaunchNotification() async {
+    try {
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      if (details == null || details.didNotificationLaunchApp != true) return;
+      final payload = details.notificationResponse?.payload;
+      if (payload == null || payload.isEmpty) return;
+      _launchChatId = payload;
+      _flushLaunchChat();
+    } catch (_) {
+      // مفيش تفاصيل إقلاع (منصة مش بتدعمها): مفيش حاجة نعملها
+    }
+  }
+
+  /// للمختبارات: قراءة «الإشعار اللي فتح التطبيق» من غير init كامل
+  /// (init بيتنادى مرة واحدة في عمر الـisolate).
+  @visibleForTesting
+  Future<void> debugReadLaunchNotification() => _readLaunchNotification();
+
+  /// للمختبارات: نفس مسار «إشعار فتح التطبيق» من غير بلجن.
+  @visibleForTesting
+  void debugLaunchFrom(String chatId) {
+    _launchChatId = chatId;
+    _flushLaunchChat();
   }
 
   /// الويب: إشعار المتصفح مش محتاج بلجن، بس محتاج إذن من المستخدم.
