@@ -174,8 +174,8 @@ void main() {
           matching: find.byType(SizedBox),
         ).first,
       );
-      expect(size.width, Sizes.sendButton);
-      expect(size.height, Sizes.sendButton);
+      expect(size.width, Sizes.touchTargetMin);
+      expect(size.height, Sizes.touchTargetMin);
     });
   });
 
@@ -200,7 +200,7 @@ void main() {
 
       // الشريط: 4dp جوه الصبغة، بحواف مستديرة خفيفة، ولونه من الباليت.
       final quoteCard = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r4),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r10),
       );
       final bar = find.descendant(
         of: quoteCard,
@@ -219,7 +219,7 @@ void main() {
 
       // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 4.
       final clipped = tester.widgetList<ClipRRect>(find.byType(ClipRRect)).any(
-            (c) => c.borderRadius == BorderRadius.circular(Radii.r4),
+            (c) => c.borderRadius == BorderRadius.circular(Radii.r10),
           );
       expect(clipped, isTrue);
 
@@ -246,7 +246,7 @@ void main() {
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
       final card = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r4),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r10),
       );
       expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(card).dx));
     });
@@ -286,8 +286,10 @@ void main() {
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
       // استدارة موحّدة 12 على كل الحواف، والذيل 8×10 بيتحط بـCustomPaint
       // على الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
-      expect(radius.topEnd, const Radius.circular(Radii.r12));
-      expect(radius.topStart, const Radius.circular(Radii.r12));
+      // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية المرسل 4.
+      expect(radius.topEnd, const Radius.circular(Radii.r18));
+      expect(radius.topStart, const Radius.circular(Radii.r18));
+      expect(radius.bottomStart, const Radius.circular(Radii.r4));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 

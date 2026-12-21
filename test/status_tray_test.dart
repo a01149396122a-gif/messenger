@@ -7,6 +7,7 @@ import 'package:messenger/features/status/status_ring.dart';
 import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/design_tokens.dart';
 
 import 'fake_status_repository.dart';
 
@@ -159,19 +160,23 @@ void main() {
     final addIcon = find.byIcon(Icons.add_rounded);
     expect(addIcon, findsOneWidget);
     final badgeCenter = tester.getCenter(addIcon);
-    // مركز الدايرة = مركز صندوق 64×64 اللي جواه الشارة.
+    // مركز الدايرة = مركز صندوق الأفاتار اللي جواه الشارة (مقاس المواصفة
+    // avatarMd).
     final circleBox = find.ancestor(
       of: addIcon,
       matching: find.byWidgetPredicate(
-        (w) => w is SizedBox && w.width == 64 && w.height == 64,
+        (w) =>
+            w is SizedBox &&
+            w.width == Sizes.avatarMd &&
+            w.height == Sizes.avatarMd,
       ),
     );
     expect(circleBox, findsWidgets);
     final mineCenter = tester.getRect(circleBox.first).center;
     final distance = (badgeCenter - mineCenter).distance;
-    // نصف قطر الحلقة 32: الشارة لازم تبقى على الحافة (>= 26) ومش برة أوي.
-    expect(distance, greaterThanOrEqualTo(24));
-    expect(distance, lessThan(40));
+    // الشارة على حافة الحلقة (نصف قطر avatarMd/2) مش فوق المحتوى ولا برة أوي.
+    expect(distance, greaterThanOrEqualTo(Sizes.avatarMd / 2 - 6));
+    expect(distance, lessThan(Sizes.avatarMd / 2 + 10));
   });
 
   for (final size in const <Size>[

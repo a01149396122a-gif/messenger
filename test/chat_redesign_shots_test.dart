@@ -203,7 +203,11 @@ ChatSummary _chatWithPhoto() {
   );
 }
 
-Widget _app({required bool dark, required AppChatColors palette}) {
+Widget _app({
+  required bool dark,
+  required AppChatColors palette,
+  AppColors? colors,
+}) {
   final base = dark ? AppTheme.dark() : AppTheme.light();
   // التطبيق نفسه بياخد خط النظام (fontFamily = null). في بيئة الاختبار
   // مفيش خط نظام عربي، فبنرسم بخط عربي محمّل عشان اللقطة تبان زي الجهاز.
@@ -211,6 +215,7 @@ Widget _app({required bool dark, required AppChatColors palette}) {
     textTheme: base.textTheme.apply(fontFamily: AppFonts.chatNaskh),
     extensions: <ThemeExtension<dynamic>>[
       palette,
+      if (colors != null) colors,
     ],
   );
   final repo = _mockConversation();
@@ -282,6 +287,35 @@ FakeRepository _mockMediaConversation() {
   repo.readCeiling = 6;
   return repo;
 }
+
+/// نسخة العرض الزمردي (ستايل جيمناي): نفس التخطيط والتوكنز بالظبط،
+/// الباليتة بس هي اللي بتتغيّر — فقاعة صادرة زمردي غامق بنص فاتح.
+AppColors emeraldColors(bool dark) {
+  final AppColors base = dark ? AppTheme.emeraldDark : AppTheme.emeraldLight;
+  return base.copyWith(
+    bubbleOutgoingBg: const Color(0xFF007F5F),
+    bubbleOutgoingText: const Color(0xFFFFFFFF),
+    bubbleOutgoingMeta: const Color(0xE6FFFFFF),
+    bubbleOutgoingLink: const Color(0xFFA7F3D0),
+    bubbleIncomingBg: dark ? const Color(0xFF1B2320) : const Color(0xFFFFFFFF),
+    bubbleIncomingText: dark ? const Color(0xFFE8EDEA) : const Color(0xFF12201B),
+    bubbleIncomingMeta: dark ? const Color(0xFF9BA8A2) : const Color(0xFF4A5A54),
+    tickSent: const Color(0xD9FFFFFF),
+    tickDelivered: const Color(0xD9FFFFFF),
+    tickRead: const Color(0xFF6FD8F5),
+  );
+}
+
+/// نفس الباليتة الزمردية بس للـAppChatColors (الوقت والتكات).
+AppChatColors emeraldPalette(bool dark) =>
+    (dark ? AppChatColors.dark : AppChatColors.light).copyWith(
+      outgoingBubble: const Color(0xFF007F5F),
+      outgoingText: const Color(0xFFFFFFFF),
+      outgoingTime: const Color(0xE6FFFFFF),
+      statusSent: const Color(0xD9FFFFFF),
+      statusDelivered: const Color(0xD9FFFFFF),
+      statusRead: const Color(0xFF6FD8F5),
+    );
 
 /// نسخة «الفقاعة الفاتحة» من واتساب: صادر #D9FDD3 بنص غامق،
 /// والميتا #667781، والتك المقروء #34B7F1. الهيدر والزراير لسه على الزمردي.
@@ -396,12 +430,19 @@ void main() {
     String name, {
     required bool dark,
     required AppChatColors palette,
+    AppColors? colors,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await preloadAvatarImages(tester);
-    await tester.pumpWidget(_app(dark: dark, palette: palette));
+    await tester.pumpWidget(_app(dark: dark, palette: palette, colors: colors));
+    await tester.pumpAndSettle();
+    // نقش الخلفية بيتولد كصورة غير متزامنة (toImage) وبتتخزن لكل لون؛
+    // لازم فرصة زمن حقيقية قبل اللقطة وإلا اللقطة تطلع من غير نقش.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 60)),
+    );
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -415,6 +456,21 @@ void main() {
 
   testWidgets('لقطة ليلي', skip: !_fontsReady, (tester) async {
     await shoot(tester, 'dark', dark: true, palette: AppChatColors.dark);
+  });
+
+  // نسخة العرض الزمردي — مش تعديل على التصميم، نفس الشاشة بباليتة تانية.
+  testWidgets('لقطة نهاري زمردي', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'emerald_light',
+        dark: false,
+        palette: emeraldPalette(false),
+        colors: emeraldColors(false));
+  });
+
+  testWidgets('لقطة ليلي زمردي', skip: !_fontsReady, (tester) async {
+    await shoot(tester, 'emerald_dark',
+        dark: true,
+        palette: emeraldPalette(true),
+        colors: emeraldColors(true));
   });
 
   Future<void> shootWith(

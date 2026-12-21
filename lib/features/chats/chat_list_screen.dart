@@ -1269,12 +1269,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         actions: <AppHeaderAction>[
           if (!_searching)
             AppHeaderAction(
-              icon: Icons.search,
+              icon: Icons.search_rounded,
               tooltip: 'دوّر',
               onPressed: _toggleSearch,
             ),
           AppHeaderAction(
-            icon: Icons.star_border,
+            icon: Icons.star_outline_rounded,
             tooltip: 'المحفوظات',
             onPressed: () {
               Navigator.of(context).push(
@@ -1285,7 +1285,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             },
           ),
           AppHeaderAction(
-            icon: Icons.person_outline,
+            icon: Icons.person_outline_rounded,
             tooltip: 'بروفايلك',
             onPressed: () {
               Navigator.of(context).push(
@@ -1301,10 +1301,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ],
       ),
+      // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.
       floatingActionButton: FloatingActionButton(
         onPressed: _busy ? null : _showNewChatSheet,
         tooltip: 'محادثة جديدة',
-        child: const Icon(Icons.chat_bubble_outline),
+        backgroundColor: context.colors.primary,
+        foregroundColor: context.colors.onPrimary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.r16),
+        ),
+        child: const Icon(Icons.chat_rounded),
       ),
       body: Column(
         children: <Widget>[

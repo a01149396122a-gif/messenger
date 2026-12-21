@@ -6,11 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/calls/call_screen.dart';
 import 'package:messenger/features/calls/call_service.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/features/profile/blocked_users_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -19,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
+import 'fake_status_repository.dart';
 import 'record_channel_mock.dart';
 
 /// لقطات كل الشاشات الموجودة في البناء الحالي، نهاري وليلي، بصور حقيقية.
@@ -341,7 +345,11 @@ void main() {
   setUpAll(_loadAppFonts);
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      // طلب إعفاء البطارية بيظهر مرة واحدة أول فتح وبيفتح حوار فوق الشاشة
+      // في اللقطات؛ بنعلّمه كإنه اتعرض.
+      'battery_exemption_prompt_v1': true,
+    });
     resetAvatars();
     useLocalAvatarFiles();
   });
@@ -373,8 +381,46 @@ void main() {
 
   final animated = <String>{};
 
+  /// حالات حقيقية للشريط: ٣ أشخاص، واحدة فيهم مشاهدة — عشان اللقطة تبان
+  /// بالشريط بدل باندل خطأ.
+  StatusFeed statusFeed() {
+    final DateTime now = DateTime.now();
+    StatusItem item(String id, String user, String text, int minutes) =>
+        StatusItem(
+          id: id,
+          userId: user,
+          kind: 'text',
+          text: text,
+          backgroundColor: 0xFF007F5F,
+          createdAt: now.subtract(Duration(minutes: minutes)),
+          expiresAt: now.add(const Duration(hours: 20)),
+        );
+    return StatusFeed(
+      items: <StatusItem>[
+        item('st1', 'sara', 'صباح الخير', 30),
+        item('st2', 'friend', 'شغل النهاردة', 120),
+        item('st3', 'khaled', 'قهوة؟', 200),
+        item('st4', 'shoug', 'وصلت', 400),
+      ],
+      authors: const <String, StatusAuthor>{
+        'sara': StatusAuthor(id: 'sara', displayName: 'سارة'),
+        'friend': StatusAuthor(id: 'friend', displayName: 'عمرو'),
+        'khaled': StatusAuthor(id: 'khaled', displayName: 'خالد'),
+        'shoug': StatusAuthor(id: 'shoug', displayName: 'شوق'),
+      },
+      // شوق مشاهدة، والباقي لأ.
+      mySeenIds: <String>{'st4'},
+    );
+  }
+
   final screens = <String, Widget Function()>{
     's_chats': () => ChatListScreen(
+          repository: _chatsRepo(),
+          auth: AuthService(),
+          me: _me,
+          statusRepository: FakeStatusRepository(feed: statusFeed()),
+        ),
+    's_settings': () => SettingsScreen(
           repository: _chatsRepo(),
           auth: AuthService(),
           me: _me,
@@ -405,6 +451,33 @@ void main() {
         ),
     's_blocked': () => BlockedUsersScreen(repository: FakeRepository(me: _me)),
   };
+
+  for (final dark in <bool>[false, true]) {
+    final String suffixB = dark ? 'dark' : 'light';
+    testWidgets('s_settings_bottom $suffixB', skip: !_fontsReady,
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await preloadAvatarImages(tester);
+      await tester.pumpWidget(_wrap(
+        dark: dark,
+        home: SettingsScreen(
+          repository: _chatsRepo(),
+          auth: AuthService(),
+          me: _me,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      // ننزل لآخر القائمة عشان التذييل وزر الخروج يبانوا.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('shots/s_settings_bottom_$suffixB.png'),
+      );
+    });
+  }
 
   for (final dark in <bool>[false, true]) {
     final suffix = dark ? 'dark' : 'light';

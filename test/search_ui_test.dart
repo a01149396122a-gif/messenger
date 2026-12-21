@@ -39,7 +39,7 @@ void main() {
 
   testWidgets('حقل البحث rtl ومحاذاته يمين', (tester) async {
     await pump(tester);
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
 
     final field = tester.widget<TextField>(find.byType(TextField).first);
@@ -49,7 +49,7 @@ void main() {
 
   testWidgets('كل chips البحث ظاهرة على 360', (tester) async {
     await pump(tester);
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'حمل');
     // البحث بيستنى 400ms (debounce) قبل ما يطلب.
@@ -67,7 +67,7 @@ void main() {
 
   testWidgets('الكلمة المطابقة متظللة في نتيجة البحث', (tester) async {
     await pump(tester);
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'حمل');
     // البحث بيستنى 400ms (debounce) قبل ما يطلب.

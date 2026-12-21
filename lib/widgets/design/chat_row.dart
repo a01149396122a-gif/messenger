@@ -69,10 +69,11 @@ class ChatRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: Container(
-          constraints: const BoxConstraints(minHeight: Space.u72),
-          padding: const EdgeInsets.symmetric(
+          // المواصفة: صف بارتفاع listTileMinHeight (76) وحشوة lg/u10.
+          constraints: const BoxConstraints(minHeight: Sizes.listTileMinHeight),
+          padding: const EdgeInsetsDirectional.symmetric(
             horizontal: Space.u16,
-            vertical: Space.u12,
+            vertical: Space.u10,
           ),
           child: Row(
             children: <Widget>[

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/calls/call_screen.dart';
 import 'package:messenger/features/calls/call_service.dart';
+import 'package:messenger/features/common/user_avatar.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 /// اختبار واجهة شاشة المكالمة في حالاتها الأربعة.
@@ -277,23 +278,26 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('زرار الكتم: الأيقونة باينة والخلفية متباينة', (tester) async {
+    testWidgets('زرار الكتم: الأيقونة باينة وحلقة الزرار متباينة', (tester) async {
       const state = CallUiState(phase: CallPhase.active, peerName: 'سارة');
       await pumpLight(tester, state);
       final bg = scaffoldBg(tester);
-      final icon = tester.widget<Icon>(find.byIcon(Icons.mic));
+      final icon = tester.widget<Icon>(find.byIcon(Icons.mic_rounded));
       final material = tester.widget<Material>(
-        find.ancestor(of: find.byIcon(Icons.mic), matching: find.byType(Material)).first,
+        find.ancestor(of: find.byIcon(Icons.mic_rounded), matching: find.byType(Material)).first,
       );
+      // المواصفة: الزرار غير المفعّل دايرة شفافة بحد onMediaBorder، فالتباين
+      // المقيس هو الأيقونة على الكانفس والحد على الكانفس.
+      final ring = (material.shape! as CircleBorder).side.color;
       expect(
-        _contrast(icon.color!, material.color!),
+        _contrast(icon.color!, bg),
         greaterThanOrEqualTo(4.5),
-        reason: 'أيقونة الكتم ${_contrast(icon.color!, material.color!).toStringAsFixed(2)}:1',
+        reason: 'أيقونة الكتم ${_contrast(icon.color!, bg).toStringAsFixed(2)}:1',
       );
       expect(
-        _contrast(material.color!, bg),
+        _contrast(ring, bg),
         greaterThanOrEqualTo(3.0),
-        reason: 'دايرة الكتم ${_contrast(material.color!, bg).toStringAsFixed(2)}:1',
+        reason: 'حلقة الكتم ${_contrast(ring, bg).toStringAsFixed(2)}:1',
       );
     });
 
@@ -318,8 +322,8 @@ void main() {
       const state = CallUiState(phase: CallPhase.incoming, peerName: 'سارة');
       await pumpLight(tester, state);
       for (final entry in <IconData, String>{
-        Icons.call_end: 'رفض',
-        Icons.call: 'قبول',
+        Icons.call_end_rounded: 'رفض',
+        Icons.call_rounded: 'قبول',
       }.entries) {
         final icon = tester.widget<Icon>(find.byIcon(entry.key));
         final material = tester.widget<Material>(
@@ -409,6 +413,12 @@ void main() {
             final icon = element.widget as Icon;
             final color = icon.color;
             if (color == null) continue;
+            // أيقونة الأفاتار الافتراضية جوه دايرة بتاعة المكوّن المشترك
+            // (UserAvatar) وليها خلفيتها الخاصة، وتباينها متغطي في
+            // user_avatar_test — مش على الكانفس.
+            if (element.findAncestorWidgetOfExactType<UserAvatar>() != null) {
+              continue;
+            }
             final ratio = _contrast(color, bgBehind(tester, element, page));
             expect(
               ratio,

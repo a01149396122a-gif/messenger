@@ -735,6 +735,14 @@ abstract final class Radii {
   static const double pill = 999;
 }
 
+/// لون حلقة أفاتار المكالمة.
+///
+/// زمردي العلامة نفسه في الوضعين: `primary` في الوضع الغامق بيطلع فاتح
+/// (نيون) على كانفس المكالمة الغامق، والحلقة المفروض تفضل بنفس سطوع
+/// زمردي التطبيق. توكن واحد للحلقة الثابتة وللحلقة اللي بتتمدّد أثناء
+/// الرنين، عشان نفس العنصر ما يطلعش بلونين.
+const Color callRingColor = Color(0xFF007F5F);
+
 /// Component sizes: icons, avatars, touch targets, borders, ring widths.
 abstract final class Sizes {
   static const double iconXs = 16;
@@ -749,6 +757,12 @@ abstract final class Sizes {
   static const double avatarMd = 52;
   static const double avatarLg = 64;
   static const double listTileMinHeight = 76;
+
+  /// قطر أفاتار المكالمة (شاشة ١٢ في المواصفة).
+  static const double callAvatarSize = 120;
+
+  /// ارتفاع شريط التقدم في عارض الحالة (شاشة ١١ في المواصفة).
+  static const double progressBarHeight = 3;
   static const double unreadBadgeMin = 22;
   static const double storyRingWidth = 2.5;
   static const double storyRingGap = 2;
@@ -803,14 +817,8 @@ abstract final class Sizes {
   /// حد حالة التركيز/الاختيار: أتخن من [borderWidth] عشان يبان.
   static const double focusBorderWidth = 2;
 
-  /// أفاتار شاشة المكالمة الكبير في المنتصف.
-  static const double callAvatarSize = 120;
-
   /// أدنى ارتفاع لشريط «رسالة مثبتة» أعلى المحادثة.
   static const double pinnedBarMinHeight = 48;
-
-  /// ارتفاع شريط التقدم (حالة، ميديا، استيراد).
-  static const double progressBarHeight = 3;
 
   /// قطر نقطة التسجيل الحمراء.
   static const double recordingDotSize = 10;

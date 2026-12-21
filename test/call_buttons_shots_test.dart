@@ -80,9 +80,9 @@ void main() {
 
       final screen = Offset.zero & Size(w, h);
       for (final icon in <IconData>[
-        Icons.mic,
-        Icons.volume_down,
-        Icons.call_end,
+        Icons.mic_rounded,
+        Icons.hearing_rounded,
+        Icons.call_end_rounded,
       ]) {
         final finder = find.byIcon(icon);
         expect(finder, findsOneWidget, reason: 'أيقونة $icon مش موجودة');
@@ -146,7 +146,7 @@ void main() {
       expect(find.text('بيرن…'), findsOneWidget);
       expect(find.text('جرّب المايك تاني'), findsOneWidget);
       expect(find.text('استمر بدون مايك'), findsOneWidget);
-      for (final icon in <IconData>[Icons.mic, Icons.call_end]) {
+      for (final icon in <IconData>[Icons.mic_rounded, Icons.call_end_rounded]) {
         final rect = tester.getRect(find.byIcon(icon));
         expect(rect.width, greaterThan(0));
         expect((Offset.zero & Size(w, h)).contains(rect.center), isTrue,

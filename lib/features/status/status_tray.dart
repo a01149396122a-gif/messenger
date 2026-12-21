@@ -322,10 +322,14 @@ class StatusTrayState extends State<StatusTray> {
     ];
 
     // ارتفاع الشريط من التوكنز: مسافة فوق + حلقة الحالة + فراغ + سطر
-    // الاسم (بيكبر مع تكبير الخط) + مسافة تحت.
-    final nameHeight = MediaQuery.textScalerOf(context).scale(16) * 1.35;
+    //
+    // سطر الاسم بيكبر مع إعداد حجم الخط، فالارتفاع يزيد بنفس الزيادة بدل ما
+    // يفضل ثابت والاسم يتقص (كان بيفضل u108 فبيطلع overflow ٢px على 2.0).
+    final extra =
+        MediaQuery.textScalerOf(context).scale(Space.u16) - Space.u16;
     return SizedBox(
-      height: spacing.md + 64 + spacing.xs + nameHeight + spacing.sm,
+      // المواصفة: شريط الحالات u108 (أفاتار 52 + الحلقة + الاسم).
+      height: Space.u108 + extra,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.only(
@@ -374,8 +378,8 @@ class _MineTile extends StatelessWidget {
         child: Column(
           children: <Widget>[
             SizedBox(
-              width: 64,
-              height: 64,
+              width: Sizes.avatarMd,
+              height: Sizes.avatarMd,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
