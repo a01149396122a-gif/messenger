@@ -69,6 +69,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.scale = 1,
     this.search,
     this.showDivider = false,
+    this.animateTitle = false,
   });
 
   final String title;
@@ -118,6 +119,10 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
 
   /// فاصل تحت الهيدر؛ واتساب من غيره، فده مقفول افتراضيًا.
   final bool showDivider;
+
+  /// العنوان والحالة بيدخلوا بحركة لما الشاشة تتفتح (صف ٦). مقفول
+  /// افتراضيًا عشان باقي الشاشات ما تتغيرش من غير سبب.
+  final bool animateTitle;
 
   /// ارتفاع الشريط: 48 + 8 = 56.
   static const double height = Space.u48 + Space.u8;
@@ -233,7 +238,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                       SizedBox(width: Space.u4),
                                     ],
                                     Flexible(
-                                      child: Text(
+                                      child: _TitleIn(
+                                        animate: animateTitle,
+                                        child: Text(
                                         title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -241,19 +248,23 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                           color: tokens.textPrimary,
                                           fontWeight: FontWeight.w600,
                                         ),
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                                 if (subtitle != null)
-                                  Text(
-                                    subtitle!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: typography.meta.copyWith(
-                                      color: isOnline
-                                          ? tokens.success
-                                          : tokens.textSecondary,
+                                  _TitleIn(
+                                    animate: animateTitle,
+                                    child: Text(
+                                      subtitle!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: typography.meta.copyWith(
+                                        color: isOnline
+                                            ? tokens.success
+                                            : tokens.textSecondary,
+                                      ),
                                     ),
                                   ),
                               ],
@@ -425,6 +436,33 @@ class _SearchBar extends StatelessWidget {
         ),
         SizedBox(width: Space.u4),
       ],
+    );
+  }
+}
+
+/// العنوان/الحالة في الهيدر: بيدخلوا بـfade وحركة أفقية u8 لما الشاشة
+/// تتفتح (صف ٦). الارتفاع وزر الرجوع ثابتين — اللي بيتحرك هو النص بس.
+class _TitleIn extends StatelessWidget {
+  const _TitleIn({required this.animate, required this.child});
+
+  final bool animate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!animate) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: context.motion.normal,
+      curve: context.motion.emphasizedCurve,
+      builder: (context, t, inner) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(-Space.u8 * (1 - t), 0),
+          child: inner,
+        ),
+      ),
+      child: child,
     );
   }
 }

@@ -49,8 +49,14 @@ class MediaViewer extends StatefulWidget {
   State<MediaViewer> createState() => _MediaViewerState();
 }
 
+/// صف ٣١: مقدار التصغير عند العتبة (1.0 → 0.85) وقد إيه المحتوى يبهت،
+/// وسرعة الرمية اللي بتقفل من غير ما توصل العتبة.
+const double _kDragScaleDrop = 0.15;
+const double _kCanvasFade = 0.9;
+const double _dismissFling = 700;
+
 class _MediaViewerState extends State<MediaViewer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   // أي index برّه المدى بيتقص: PageController بـinitialPage أكبر من
   // عدد الصور بيدي شاشة سودة، والعداد كان بيطلع «9 / 8».
   late final int _start = widget.initialIndex.clamp(0, widget.items.length - 1);
@@ -65,6 +71,15 @@ class _MediaViewerState extends State<MediaViewer>
     duration: AppMotion.base.normal,
   );
   final Map<int, String?> _urls = <int, String?>{};
+
+  /// السحب الرأسي لإغلاق العارض (صف ٣١): الإزاحة الحالية وحدّ الإغلاق.
+  /// تتبع الإصبع لحظي (مفيش أنيميشن أثناء السحب)، والأنيميشن بس في
+  /// الرجوع (normal = 200ms) أو الإغلاق (fast = 120ms).
+  double _dragY = 0;
+  static const double _dismissThreshold = Space.u120;
+  late final AnimationController _dragAnim = AnimationController(vsync: this);
+  double _animFrom = 0;
+  double _animTo = 0;
 
   /// أي index برّه المدى بيتقص عند القراءة كمان، مش عند التعيين بس:
   /// العارض بيتبني تاني لو قايمة الصور اتغيّرت (صور بتتشال/بتتحمّل)،
@@ -104,6 +119,7 @@ class _MediaViewerState extends State<MediaViewer>
   @override
   void initState() {
     super.initState();
+    _dragAnim.addListener(_onDragTick);
     _warmUrls();
   }
 
@@ -114,8 +130,34 @@ class _MediaViewerState extends State<MediaViewer>
     if (n > 0 && _index > n - 1) _index = n - 1;
   }
 
+  /// تقدّم السحب من 0 لـ1 عند العتبة: عليه بيتحسب التصغير والشفافية.
+  double get _dragProgress => (_dragY.abs() / _dismissThreshold).clamp(0.0, 1.0);
+
+  void _onDragTick() {
+    if (!mounted) return;
+    setState(() => _dragY = _animFrom + (_animTo - _animFrom) * _dragAnim.value);
+  }
+
+  /// سايب الصباع: تحت العتبة نرجع مكاننا في 200ms، وفوقها نقفل في 120ms.
+  void _settleDrag({required bool close}) {
+    _animFrom = _dragY;
+    _animTo = close
+        ? MediaQuery.sizeOf(context).height * (_dragY < 0 ? -1 : 1)
+        : 0;
+    _dragAnim.duration = close ? context.motion.fast : context.motion.normal;
+    _dragAnim.forward(from: 0).whenComplete(() {
+      if (!mounted) return;
+      if (close) {
+        Navigator.of(context).maybePop();
+      } else {
+        setState(() => _dragY = 0);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _dragAnim.dispose();
     for (final c in _zoom.values) {
       c.dispose();
     }
@@ -224,8 +266,14 @@ class _MediaViewerState extends State<MediaViewer>
     final backKey =
         _rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
     return Scaffold(
-      backgroundColor: c.shadowColor,
-      body: SafeArea(
+      // الخلفية نفسها هي الكانفس (mediaCanvas): بتبهت مع السحب فيبان
+      // الشات اللي ورا. السكافولد نفسه شفاف عشان ده يبان.
+      backgroundColor: Colors.transparent,
+      body: Opacity(
+        opacity: 1 - _kCanvasFade * _dragProgress,
+        child: Container(
+          color: c.shadowColor,
+          child: SafeArea(
         // CallbackShortcuts برّه الـFocus: مفاتيح الكيبورد بتطلع من الـfocus
         // node اللي عليه التركيز لفوق، فلو كان جوه ماكانش هيشوفها.
         child: CallbackShortcuts(
@@ -237,7 +285,29 @@ class _MediaViewerState extends State<MediaViewer>
             autofocus: true,
             child: Stack(
               children: <Widget>[
-                PageView.builder(
+                // سحب رأسي لإغلاق العارض (صف ٣١): الصورة بتتبع الصباع
+                // لحظي وتصغر لحد 0.85، والخلفية شفافيتها بتقل. إفلات قبل
+                // العتبة = رجوع 200ms، وبعدها = إغلاق 120ms.
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onVerticalDragUpdate: (details) {
+                    // اللمس أثناء أنيميشن رجوع بيلغيه وياخد مكانه.
+                    if (_dragAnim.isAnimating) _dragAnim.stop();
+                    setState(() => _dragY += details.delta.dy);
+                  },
+                  onVerticalDragEnd: (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    final far = _dragY.abs() > _dismissThreshold;
+                    // رمية سريعة لتحت/فوق بتقفل من غير ما توصل العتبة.
+                    final flung = velocity.abs() > _dismissFling;
+                    _settleDrag(close: far || flung);
+                  },
+                  onVerticalDragCancel: () => _settleDrag(close: false),
+                  child: Transform.translate(
+                    offset: Offset(0, _dragY),
+                    child: Transform.scale(
+                      scale: 1 - _kDragScaleDrop * _dragProgress,
+                      child: PageView.builder(
                   controller: _pages,
                   // الماوس مش من أجهزة السحب الافتراضية في PageView، فالسحب
                   // على الديسكتوب ما كانش بيعمل حاجة خالص.
@@ -301,6 +371,9 @@ class _MediaViewerState extends State<MediaViewer>
                     );
                   },
                 ),
+                    ),
+                  ),
+                ),
                 Positioned(
                   top: 0,
                   left: 0,
@@ -353,6 +426,8 @@ class _MediaViewerState extends State<MediaViewer>
               ],
             ),
           ),
+        ),
+        ),
         ),
       ),
     );
