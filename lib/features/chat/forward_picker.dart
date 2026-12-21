@@ -101,6 +101,19 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                       final checked = _picked.contains(chat.id);
                       return CheckboxListTile(
                         value: checked,
+                        // المواصفة: صف 76، المحدد selectedRowBg.
+                        selected: checked,
+                        selectedTileColor: context.colors.selectedRowBg,
+                        contentPadding:
+                            const EdgeInsetsDirectional.fromSTEB(
+                          Space.u16,
+                          Space.u10,
+                          Space.u16,
+                          Space.u10,
+                        ),
+                        constraints: const BoxConstraints(
+                          minHeight: Sizes.listTileMinHeight,
+                        ),
                         onChanged: (value) => setState(() {
                           if (value == true) {
                             _picked.add(chat.id);
@@ -109,6 +122,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                           }
                         }),
                         secondary: CircleAvatar(
+                          radius: Sizes.avatarMd / 2,
                           backgroundColor: context.colors.primary
                               .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
                           child: Icon(
@@ -139,13 +153,36 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
           ),
           SafeArea(
             top: false,
-            child: Padding(
+            // المواصفة: شريط تأكيد سفلي 64، card، حد علوي ذهبي، ظل عائم.
+            child: Container(
+              constraints: const BoxConstraints(minHeight: Space.u64),
+              decoration: BoxDecoration(
+                color: context.colors.card,
+                border: Border(
+                  top: BorderSide(
+                    color: context.colors.accentGoldBorder,
+                    width: Sizes.dividerThickness,
+                  ),
+                ),
+                boxShadow: context.shadows.floating,
+              ),
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(
                   Space.u16, Space.u8, Space.u16, Space.u12),
               child: Row(
                 children: <Widget>[
                   Expanded(
                     child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.colors.accentGold,
+                        foregroundColor: context.colors.onAccentGold,
+                        minimumSize: const Size.fromHeight(
+                          Sizes.touchTargetMin,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Radii.r12),
+                        ),
+                      ),
                       onPressed: _picked.isEmpty
                           ? null
                           : () => Navigator.of(context).pop(_picked.toSet()),
@@ -160,6 +197,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ],

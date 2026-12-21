@@ -88,7 +88,19 @@ class _ShareTargetSheetState extends State<_ShareTargetSheet> {
                     itemBuilder: (BuildContext context, int index) {
                       final chat = chats[index];
                       return ListTile(
+                        // المواصفة: صف 76 بحشوة H16 V10 وأفاتار 52.
+                        contentPadding:
+                            const EdgeInsetsDirectional.fromSTEB(
+                          Space.u16,
+                          Space.u10,
+                          Space.u16,
+                          Space.u10,
+                        ),
+                        constraints: const BoxConstraints(
+                          minHeight: Sizes.listTileMinHeight,
+                        ),
                         leading: CircleAvatar(
+                          radius: Sizes.avatarMd / 2,
                           backgroundColor: context.colors.primary
                               .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
                           child: Icon(
