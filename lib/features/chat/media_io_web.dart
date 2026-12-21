@@ -57,7 +57,27 @@ Future<bool> shareMedia({
       await (result as JSPromise).toDart;
     }
     return true;
-  } catch (_) {
+  } catch (error) {
+    // إلغاء المستخدم (AbortError) مش فشل. أي حاجة تانية — المتصفح رفض
+    // المشاركة — فشل حقيقي، ولازم يبان للمستخدم بدل ما الشاشة تسكت.
+    return error.toString().contains('AbortError');
+  }
+}
+
+/// الويب: مشاركة نص/لينك عبر `navigator.share`، بنفس قاعدة `shareMedia`.
+Future<bool> shareText(String text) async {
+  final navigator = web.window.navigator;
+  if (!navigator.has('share')) return false;
+  final body = text.trim();
+  if (body.isEmpty) return false;
+  try {
+    final data = <String, String>{'text': body}.jsify();
+    final result = navigator.callMethod<JSAny?>('share'.toJS, data);
+    if (result.isA<JSPromise>()) {
+      await (result as JSPromise).toDart;
+    }
     return true;
+  } catch (error) {
+    return error.toString().contains('AbortError');
   }
 }

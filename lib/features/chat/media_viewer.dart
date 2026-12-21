@@ -6,10 +6,12 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
+import '../../data/media_cache.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
-import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart'
-    as media_io;
+import 'media_io_stub.dart'
+    if (dart.library.html) 'media_io_web.dart'
+    if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../design/numerals.dart';
 
 /// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
@@ -41,6 +43,9 @@ class MediaViewer extends StatefulWidget {
     required this.items,
     this.initialIndex = 0,
     this.resolveUrl,
+    this.resolveFile,
+    this.onSave,
+    this.onShare,
   });
 
   final List<MediaViewerItem> items;
@@ -48,6 +53,17 @@ class MediaViewer extends StatefulWidget {
 
   /// على الويب مفيش ملف على القرص: بنجيب لينك موقّع وقت الحاجة.
   final Future<String?> Function(String path)? resolveUrl;
+
+  /// على الموبايل `path` ده مسار التخزين جوه الباكت، مش ملف على الجهاز.
+  /// الدالة دي بتحوّله لملف محلي (من الكاش أو بتنزّله) قبل العرض والحفظ
+  /// والمشاركة. قبل كده العارض كان بيفتح `File(path)` على المسار الخام
+  /// فالصورة ماكانتش بتظهر أصلًا على أندرويد، والحفظ/المشاركة بياخدوا
+  /// مسار مش موجود.
+  final Future<File?> Function(String path)? resolveFile;
+
+  /// خطّافات للاختبارات: بديل الحفظ/المشاركة من غير قناة النظام.
+  final Future<bool> Function(File file, String fileName)? onSave;
+  final Future<bool> Function(File file, String fileName)? onShare;
 
   @override
   State<MediaViewer> createState() => _MediaViewerState();
@@ -76,6 +92,18 @@ class _MediaViewerState extends State<MediaViewer>
   );
   final Map<int, String?> _urls = <int, String?>{};
 
+  /// ملفات الصور على الجهاز: مسار التخزين ← الملف. بيتحسب مرة لكل مسار،
+  /// فالتقليب بين الصور مش بيعمل تنزيل تاني.
+  final Map<String, Future<File?>> _files = <String, Future<File?>>{};
+
+  Future<File?> _fileFor(String path) => _files.putIfAbsent(
+        path,
+        () => (widget.resolveFile ?? _cachedFile)(path),
+      );
+
+  static Future<File?> _cachedFile(String path) =>
+      MediaCache.instance.get(path);
+
   /// السحب الرأسي لإغلاق العارض (صف ٣١): الإزاحة الحالية وحدّ الإغلاق.
   /// تتبع الإصبع لحظي (مفيش أنيميشن أثناء السحب)، والأنيميشن بس في
   /// الرجوع (normal = 200ms) أو الإغلاق (fast = 120ms).
@@ -84,7 +112,6 @@ class _MediaViewerState extends State<MediaViewer>
   late final AnimationController _dragAnim = AnimationController(vsync: this);
   double _animFrom = 0;
   double _animTo = 0;
-
   /// أي index برّه المدى بيتقص عند القراءة كمان، مش عند التعيين بس:
   /// العارض بيتبني تاني لو قايمة الصور اتغيّرت (صور بتتشال/بتتحمّل)،
   /// وساعتها `_index` القديم ممكن يبقى أكبر من الطول الجديد والعدّاد
@@ -227,34 +254,79 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   Future<void> _save() async {
-    var url = kIsWeb ? _urls[_safeIndex] : null;
-    if (kIsWeb && (url == null || url.isEmpty) && widget.resolveUrl != null) {
-      // ممكن اللينك الموقّع ما يكونش اتحلّ لسه — بنجيبه قبل الحفظ.
-      url = await widget.resolveUrl!(_current.path);
-      if (mounted && url != null) setState(() => _urls[_safeIndex] = url);
+    final item = _current;
+    final fileName = _fileNameFor(item.path);
+    if (kIsWeb) {
+      var url = _urls[_safeIndex];
+      if ((url == null || url.isEmpty) && widget.resolveUrl != null) {
+        // ممكن اللينك الموقّع ما يكونش اتحلّ لسه — بنجيبه قبل الحفظ.
+        url = await widget.resolveUrl!(item.path);
+        if (mounted && url != null) setState(() => _urls[_safeIndex] = url);
+      }
+      final ok = await media_io.saveMediaToDevice(
+        url: url,
+        filePath: null,
+        fileName: fileName,
+      );
+      if (!mounted || ok) return;
+      _toast('مش قادر أنزّل الصورة — جرّب تفتحها في تاب جديد');
+      return;
     }
-    final ok = await media_io.saveMediaToDevice(
-      url: url,
-      filePath: kIsWeb ? null : _current.path,
-      fileName: _current.path.split('/').last,
-    );
+    final file = await _fileFor(item.path);
+    if (!mounted) return;
+    if (file == null) {
+      _toast('مش قادر أجهّز الصورة — اتأكد إنها اتحمّلت وجرّب تاني');
+      return;
+    }
+    final handler = widget.onSave;
+    final ok = handler != null
+        ? await handler(file, fileName)
+        : await media_io.saveMediaToDevice(
+            url: null,
+            filePath: file.path,
+            fileName: fileName,
+          );
     if (!mounted || ok) return;
-    _toast(kIsWeb
-        ? 'مش قادر أنزّل الصورة — جرّب تفتحها في تاب جديد'
-        : 'الحفظ على الجهاز محتاج تحديث التطبيق — هيتاح قريب');
+    _toast('مش قادر أحفظ الصورة في المعرض');
   }
 
   Future<void> _share() async {
-    final url = kIsWeb ? _urls[_safeIndex] : null;
-    final ok = await media_io.shareMedia(
-      url: url,
-      filePath: kIsWeb ? null : _current.path,
-      fileName: _current.path.split('/').last,
-    );
+    final item = _current;
+    final fileName = _fileNameFor(item.path);
+    if (kIsWeb) {
+      final url = _urls[_safeIndex];
+      final ok = await media_io.shareMedia(
+        url: url,
+        filePath: null,
+        fileName: fileName,
+      );
+      if (!mounted || ok) return;
+      _toast('المتصفح ده مش بيدعم المشاركة');
+      return;
+    }
+    final file = await _fileFor(item.path);
+    if (!mounted) return;
+    if (file == null) {
+      _toast('مش قادر أجهّز الصورة — اتأكد إنها اتحمّلت وجرّب تاني');
+      return;
+    }
+    final handler = widget.onShare;
+    final ok = handler != null
+        ? await handler(file, fileName)
+        : await media_io.shareMedia(
+            url: null,
+            filePath: file.path,
+            fileName: fileName,
+          );
     if (!mounted || ok) return;
-    _toast(kIsWeb
-        ? 'المتصفح ده مش بيدعم المشاركة'
-        : 'المشاركة محتاجة تحديث التطبيق — هتتاح قريب');
+    _toast('مش قادر أشارك الصورة');
+  }
+
+  /// اسم الملف اللي بيتعرض في شيت المشاركة وفي المعرض.
+  String _fileNameFor(String path) {
+    final raw = path.split('/').last;
+    if (raw.contains('.')) return raw;
+    return '$raw.jpg';
   }
 
   void _toast(String text) {
@@ -562,13 +634,26 @@ class _MediaViewerState extends State<MediaViewer>
         errorBuilder: (_, __, ___) => _broken(context),
       );
     }
-    return Image.file(
-      File(item.path),
-      fit: BoxFit.scaleDown,
-      // نفس سبب المعاينة: فك ترميز كامل لصورة كبيرة بيوقع التطبيق. ٤٠٩٦
-      // كفاية للتكبير على شاشة موبايل.
-      cacheWidth: viewerDecodeWidth,
-      errorBuilder: (_, __, ___) => _broken(context),
+    // `item.path` مسار تخزين جوه الباكت، مش ملف على الجهاز: لازم يتحوّل
+    // لملف محلي الأول. من غير كده كل صورة بتفتح مكسورة على أندرويد.
+    return FutureBuilder<File?>(
+      future: _fileFor(item.path),
+      builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
+        final file = snapshot.data;
+        if (file == null) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return _broken(context);
+        }
+        return Image.file(
+          file,
+          fit: BoxFit.scaleDown,
+          // نفس سبب المعاينة: فك ترميز كامل لصورة كبيرة بيوقع التطبيق.
+          cacheWidth: viewerDecodeWidth,
+          errorBuilder: (_, __, ___) => _broken(context),
+        );
+      },
     );
   }
 

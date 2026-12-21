@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -13,6 +14,9 @@ import '../../theme/design_tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'video_bubble.dart' show VideoPlayback;
+import 'media_io_stub.dart'
+    if (dart.library.html) 'media_io_web.dart'
+    if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../design/numerals.dart';
 
 /// مشغّل فيديو كامل الشاشة.
@@ -45,6 +49,11 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
   bool _loading = true;
   bool _failed = false;
   bool _muted = false;
+
+  /// الملف اللي الفيديو بيتشغّل منه على الجهاز، واللينك الموقّع على الويب.
+  /// الحفظ والمشاركة بيستخدموا نفس الحاجة اللي اتشغّلت، مفيش تنزيل تاني.
+  File? _file;
+  String? _url;
 
   String get _id => widget.message.id;
 
@@ -108,6 +117,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           });
           return;
         }
+        _url = url;
         controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
         final file = await MediaCache.instance.getStreamed(path);
@@ -119,6 +129,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           });
           return;
         }
+        _file = file;
         controller = VideoPlayerController.file(file);
       }
       await controller.initialize();
@@ -215,6 +226,26 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
               ),
             ),
           ),
+          PositionedDirectional(
+            top: 8,
+            end: 8,
+            child: SafeArea(
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    tooltip: 'مشاركة',
+                    onPressed: _share,
+                    icon: Icon(Icons.ios_share_rounded, color: colors.onMedia),
+                  ),
+                  IconButton(
+                    tooltip: 'حفظ على الجهاز',
+                    onPressed: _save,
+                    icon: Icon(Icons.download_rounded, color: colors.onMedia),
+                  ),
+                ],
+              ),
+            ),
+          ),
           if (_controller != null)
             Positioned(
               left: 0,
@@ -225,6 +256,43 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         ],
       ),
     );
+  }
+
+  /// حفظ الفيديو على الجهاز.
+  Future<void> _save() async {
+    final ok = await media_io.saveMediaToDevice(
+      url: kIsWeb ? _url : null,
+      filePath: kIsWeb ? null : _file?.path,
+      fileName: _fileName(),
+    );
+    if (!mounted || ok) return;
+    _toast(kIsWeb
+        ? 'مش قادر أنزّل الفيديو — جرّب تفتحه في تاب جديد'
+        : 'مش قادر أحفظ الفيديو في المعرض');
+  }
+
+  /// مشاركة الفيديو عبر شيت النظام.
+  Future<void> _share() async {
+    final ok = await media_io.shareMedia(
+      url: kIsWeb ? _url : null,
+      filePath: kIsWeb ? null : _file?.path,
+      fileName: _fileName(),
+    );
+    if (!mounted || ok) return;
+    _toast(kIsWeb ? 'المتصفح ده مش بيدعم المشاركة' : 'مش قادر أشارك الفيديو');
+  }
+
+  String _fileName() {
+    final path = widget.message.attachmentPath ?? '';
+    final raw = path.split('/').last;
+    if (raw.isEmpty) return 'video.mp4';
+    return raw.contains('.') ? raw : '$raw.mp4';
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(text)));
   }
 
   Widget _stage() {

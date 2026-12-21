@@ -32,6 +32,10 @@ import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
+import '../../data/incoming_intent.dart';
+import '../../data/web_links_stub.dart'
+    if (dart.library.html) '../../data/web_links.dart' as web_links;
+import '../chat/share_target_picker.dart';
 import '../../data/saved_chat.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
@@ -109,6 +113,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// من غير كده المحادثة كانت بتتفتح ورا شاشة القفل، وعلامات القراءة
   /// كانت بتتبعت لصاحبها قبل ما المستخدم يشوف حاجة.
   String? _lockedPendingChat;
+
+  /// مشاركة/لينك جاي من بره والتطبيق مقفول: بيتأجّل لحد ما القفل يتفتح،
+  /// وإلا محتوى المشاركة يبان فوق شاشة القفل.
+  IncomingIntent? _lockedPendingIntent;
+  StreamSubscription<IncomingIntent>? _incomingSub;
+  StreamSubscription<String>? _webLinksSub;
   Timer? _outboxTimer;
 
   /// الشبكة: أول ما النت يرجع بنحاول نبعت المستني فورًا، مش نستنى المؤقت.
@@ -185,6 +195,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
     // أو مقفول خالص (getInitialMessage بترجّعها مرة واحدة عند الفتح).
     _pushOpenSub = PushService.instance.chatOpens.listen(_openFromPush);
+    // مشاركة من تطبيق تاني أو لينك محادثة: أندرويد بيبعتهم على القناة.
+    _incomingSub = IncomingIntentService.instance.events.listen(
+      (IncomingIntent intent) => unawaited(_handleIncoming(intent)),
+    );
+    unawaited(IncomingIntentService.instance.bind());
+    // روابط المحادثة على الويب: /#/chat/<id> بيفتح المحادثة زي الإشعار.
+    _webLinksSub = web_links.WebLinks.instance.opens.listen(
+      (String chatId) => unawaited(_openFromPush(chatId)),
+    );
+    web_links.WebLinks.instance.start();
     AppLockService.instance.locked.addListener(_onLockChanged);
     // إشعار اتفتح والتطبيق كان مقفول خالص: الحدث بييجي قبل ما الشاشة
     // تكون مستمعة، فبناخد المحادثة المستنية من PushService.
@@ -232,6 +252,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_messageChanges?.cancel());
     unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
+    unawaited(_incomingSub?.cancel());
+    unawaited(_webLinksSub?.cancel());
     AppLockService.instance.locked.removeListener(_onLockChanged);
     super.dispose();
   }
@@ -752,9 +774,111 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void _onLockChanged() {
     if (AppLockService.instance.isLocked) return;
     final pending = _lockedPendingChat;
-    if (pending == null) return;
-    _lockedPendingChat = null;
-    unawaited(_openFromPush(pending));
+    if (pending != null) {
+      _lockedPendingChat = null;
+      unawaited(_openFromPush(pending));
+    }
+    final shared = _lockedPendingIntent;
+    if (shared != null) {
+      _lockedPendingIntent = null;
+      unawaited(_handleIncoming(shared));
+    }
+  }
+
+  /// حاجة جاية من بره التطبيق: لينك محادثة، أو مشاركة من تطبيق تاني.
+  Future<void> _handleIncoming(IncomingIntent intent) async {
+    if (!mounted) return;
+    if (AppLockService.instance.isLocked) {
+      _lockedPendingIntent = intent;
+      return;
+    }
+    if (intent.error == 'too_large') {
+      _toast('الملف كبير أوي — الحد ١٠٠ ميجا');
+      return;
+    }
+    if (intent.error == 'copy_failed') {
+      _toast('مش قادر أقرا الملف اللي جاي من التطبيق التاني');
+      return;
+    }
+    if (intent.kind == IncomingIntent.linkKind) {
+      final chatId = intent.chatId;
+      if (chatId == null || chatId.isEmpty) {
+        _toast('اللينك ده مش لينك محادثة');
+        return;
+      }
+      await _openChatLink(chatId);
+      return;
+    }
+    // القايمة ممكن تكون لسه بتتحمّل (التطبيق اتفتح من المشاركة نفسها):
+    // بنستناها شوية بدل ما نضيّع اللي المستخدم شاركه.
+    var chats = _chats;
+    for (var attempt = 0;
+        attempt < 20 && (chats == null || chats.isEmpty);
+        attempt++) {
+      await Future<void>.delayed(
+          const Duration(milliseconds: 250)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      if (!mounted) return;
+      chats = _chats;
+    }
+    if (chats == null || chats.isEmpty) {
+      _toast('مش لاقي محادثات — افتح التطبيق وجرّب تاني');
+      return;
+    }
+    // القايمة كلها مش المفلترة: بحث المستخدم في القايمة مش المفروض يخبّي
+    // محادثات من شيت المشاركة.
+    final chat = await showShareTargetPicker(
+      context,
+      chats: chats,
+      meId: widget.me.id,
+    );
+    if (chat == null || !mounted) return;
+    final media = intent.asPickedMediaList();
+    if (media.isEmpty && intent.text == null) {
+      _toast('مفيش حاجة تتبعت من المشاركة دي');
+      return;
+    }
+    if (intent.partial) {
+      _toast('بعض الملفات كانت كبيرة أوي واتخطّت');
+    }
+    await Navigator.of(context).push(
+      appChatPageRoute<void>(
+        (_) => ChatScreen(
+          repository: widget.repository,
+          me: widget.me,
+          chat: chat,
+          initialText: intent.text,
+          initialShares: media,
+        ),
+      ),
+    );
+    if (mounted) _load(silent: true);
+  }
+
+  /// فتح محادثة من لينك. لو مش موجودة أو المستخدم مش عضو فيها، بنقول له
+  /// بدل ما اللينك يبان كأنه مش شغال.
+  Future<void> _openChatLink(String chatId) async {
+    final chats = _chats;
+    if (chats != null) {
+      for (final chat in chats) {
+        if (chat.id == chatId) {
+          if (!mounted) return;
+          await _open(chat);
+          return;
+        }
+      }
+    }
+    ChatSummary? chat;
+    try {
+      chat = await widget.repository.loadChat(chatId);
+    } catch (_) {
+      chat = null;
+    }
+    if (!mounted) return;
+    if (chat == null) {
+      _toast('المحادثة دي مش موجودة أو مش من محادثاتك');
+      return;
+    }
+    await _open(chat);
   }
 
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.

@@ -1,0 +1,176 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/services.dart';
+
+import 'media_service.dart';
+
+/// حاجة جاية من بره التطبيق: مشاركة من تطبيق تاني، أو لينك بيفتح محادثة.
+class IncomingIntent {
+  const IncomingIntent({
+    required this.kind,
+    this.text,
+    this.path,
+    this.mime,
+    this.name,
+    this.url,
+    this.paths = const <String>[],
+    this.names = const <String>[],
+    this.error,
+    this.partial = false,
+  });
+
+  static const String shareKind = 'share';
+  static const String linkKind = 'link';
+
+  final String kind;
+  final String? text;
+  final String? path;
+  final String? mime;
+  final String? name;
+  final String? url;
+
+  /// ملفات المشاركة الواحدة (أكتر من صورة في نفس المشاركة).
+  final List<String> paths;
+  final List<String> names;
+
+  /// حاجة منعت المشاركة (ملف كبير، أو النسخ فشل) — بتتعرض للمستخدم.
+  final String? error;
+
+  /// جزء من الملفات اتخطّى (كان أكبر من الحد) والباقي وصل.
+  final bool partial;
+
+  /// أندرويد بيبعت خريطة والقيم بتيجي Object?.
+  static IncomingIntent? fromMap(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, Object?>.from(raw);
+    final kind = map['kind']?.toString();
+    if (kind != shareKind && kind != linkKind) return null;
+    String? str(String key) {
+      final value = map[key]?.toString().trim();
+      return (value == null || value.isEmpty) ? null : value;
+    }
+
+    List<String> list(String key) {
+      final value = map[key];
+      if (value is! List) return const <String>[];
+      return value
+          .map((Object? item) => item?.toString() ?? '')
+          .where((String item) => item.isNotEmpty)
+          .toList();
+    }
+
+    return IncomingIntent(
+      kind: kind!,
+      text: str('text'),
+      path: str('path'),
+      mime: str('mime'),
+      name: str('name'),
+      url: str('url'),
+      paths: list('paths'),
+      names: list('names'),
+      error: str('error'),
+      partial: map['partial'] == true,
+    );
+  }
+
+  /// id المحادثة من لينك `messenger://chat/<id>` (أو `messenger:///chat/<id>`).
+  String? get chatId {
+    final raw = url;
+    if (raw == null) return null;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'messenger') return null;
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (uri.host == 'chat') return segments.isEmpty ? null : segments.first;
+    if (segments.length >= 2 && segments.first == 'chat') return segments[1];
+    return null;
+  }
+
+  /// كل ملفات المشاركة كميديا جاهزة للإرسال.
+  List<PickedMedia> asPickedMediaList() {
+    final single = asPickedMedia();
+    if (single != null) return <PickedMedia>[single];
+    final result = <PickedMedia>[];
+    for (var i = 0; i < paths.length; i++) {
+      final file = File(paths[i]);
+      if (!file.existsSync()) continue;
+      final type = mime ?? 'application/octet-stream';
+      final fallback = paths[i].split('/').last;
+      result.add(PickedMedia(
+        file: file,
+        name: i < names.length && names[i].isNotEmpty ? names[i] : fallback,
+        mime: type,
+        size: file.lengthSync(),
+        isImage: type.startsWith('image/'),
+        isVideo: type.startsWith('video/'),
+      ));
+    }
+    return result;
+  }
+
+  /// الملف المرفق كميديا جاهزة للإرسال. null لو مفيش ملف أو اتمسح.
+  PickedMedia? asPickedMedia() {
+    final filePath = path;
+    if (filePath == null) return null;
+    final file = File(filePath);
+    if (!file.existsSync()) return null;
+    final type = mime ?? 'application/octet-stream';
+    return PickedMedia(
+      file: file,
+      name: name ?? filePath.split('/').last,
+      mime: type,
+      size: file.lengthSync(),
+      isImage: type.startsWith('image/'),
+      isVideo: type.startsWith('video/'),
+    );
+  }
+}
+
+/// القناة اللي أندرويد بيبلّغ عليها بالمشاركات واللينكات الجاية.
+class IncomingIntentService {
+  IncomingIntentService({MethodChannel? channel})
+      : _channel = channel ?? const MethodChannel(channelName);
+
+  static const String channelName = 'messenger/incoming';
+
+  static final IncomingIntentService instance = IncomingIntentService();
+
+  /// الاختبارات بتشتغل على لينكس: بتتخطى فحص النظام من غير ما تغيّر
+  /// أي حاجة في الإنتاج.
+  @visibleForTesting
+  static bool debugForceAndroid = false;
+
+  static bool get _supported => Platform.isAndroid || debugForceAndroid;
+
+  final MethodChannel _channel;
+  final StreamController<IncomingIntent> _events =
+      StreamController<IncomingIntent>.broadcast();
+
+  Stream<IncomingIntent> get events => _events.stream;
+
+  bool _bound = false;
+
+  /// بيربط القناة وبياخد أي طلب كان مستني من وقت فتح التطبيق.
+  Future<void> bind() async {
+    if (_bound || !_supported) return;
+    _bound = true;
+    _channel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'incoming') _emit(call.arguments);
+      return null;
+    });
+    try {
+      _emit(await _channel.invokeMethod<Object?>('take'));
+    } catch (_) {
+      // القناة مش موجودة (ويب أو نسخة قديمة): مفيش حاجة تتعمل.
+    }
+  }
+
+  void _emit(Object? raw) {
+    final intent = IncomingIntent.fromMap(raw);
+    if (intent != null) _events.add(intent);
+  }
+
+  @visibleForTesting
+  void emitForTest(IncomingIntent intent) => _events.add(intent);
+}

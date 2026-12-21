@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:notification_privacy/notification_privacy.dart';
@@ -18,6 +18,9 @@ import 'notification_counts.dart';
 import 'notified_log.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
+import 'tab_title.dart';
+import 'web_notifications_stub.dart'
+    if (dart.library.html) 'web_notifications.dart' as web_notify;
 
 /// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
 ///
@@ -63,6 +66,9 @@ class NotificationService with WidgetsBindingObserver {
   void Function(String chatId)? onOpenChat;
 
   bool _pluginReady = false;
+
+  /// الويب: إذن إشعارات المتصفح ممنوح؟ (مفيش بلجن، الإشعار من الـAPI نفسه)
+  bool _webReady = false;
   bool _observing = false;
   String? _uid;
   String? _activeChatId;
@@ -78,6 +84,7 @@ class NotificationService with WidgetsBindingObserver {
       // من غير كده الرسالة تتقرا والإشعار يفضل في الدرج بيقول «رسالة
       // جديدة» والرقم اللي عليه بيفضل متجمّع.
       unawaited(clearForChat(chatId));
+      unawaited(_refreshTabTitle());
     }
   }
 
@@ -127,6 +134,10 @@ class NotificationService with WidgetsBindingObserver {
 
   Future<void> init() async {
     if (_pluginReady) return;
+    if (kIsWeb) {
+      await _initWeb();
+      return;
+    }
     try {
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -170,9 +181,39 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// الويب: إشعار المتصفح مش محتاج بلجن، بس محتاج إذن من المستخدم.
+  /// بنطلب مرة كل فتحة لو الإذن لسه ما اتقررش (المتصفح نفسه مش بيعرض
+  /// الحوار تاني بعد الرفض).
+  Future<void> _initWeb() async {
+    try {
+      if (!web_notify.supported) return;
+      var state = web_notify.permission;
+      if (state == 'default') {
+        state = await web_notify.requestPermission();
+      }
+      _webReady = state == 'granted';
+      _refreshTabTitle();
+    } catch (_) {
+      // من غير إشعارات الويب التطبيق بيكمل شغله عادي
+    }
+  }
+
+  /// عدّاد غير المقروء في عنوان التبويب. على غير الويب مفيش تبويب.
+  Future<void> _refreshTabTitle() async {
+    if (!kIsWeb) return;
+    try {
+      final counts = await NotificationCounts.instance.snapshot();
+      final total =
+          counts.values.fold<int>(0, (int sum, int count) => sum + count);
+      web_notify.setTitle(tabTitleFor(total));
+    } catch (_) {
+      // العدّاد رفاهية: فشله مش بيمنع الإشعار.
+    }
+  }
+
   /// هل البلجن جاهز على الجهاز ده؟ في الاختبارات (من غير منصة) بيكون false،
   /// فبنستخدمها عشان ما نطلبش إذن ولا نعرض حوارات في بيئة مش حقيقية.
-  bool get available => _pluginReady;
+  bool get available => _pluginReady || _webReady;
 
   /// هل الإشعارات مفعّلة من إعدادات النظام؟
   Future<bool> notificationsEnabled() async {
@@ -510,12 +551,41 @@ class NotificationService with WidgetsBindingObserver {
     return '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})';
   }
 
+  /// إشعار الويب: العدّاد في عنوان التبويب دايمًا (حتى لو الإذن مرفوض،
+  /// فالمستخدم عنده مؤشر)، وإشعار نظام لما الإذن ممنوح.
+  Future<bool> _showOnWeb({
+    required String chatId,
+    required String title,
+    required String body,
+  }) async {
+    await NotificationCounts.instance.bump(chatId);
+    await _refreshTabTitle();
+    if (!_webReady) return false;
+    final options = AppSettings.instance;
+    final visible = visibleBody(
+      body,
+      previewEnabled: options.notificationPreview.value,
+      locked: AppLockService.instance.isLocked,
+    );
+    return web_notify.show(
+      title: title,
+      body: visible,
+      tag: 'chat_$chatId',
+      onClick: () {
+        if (chatId.isNotEmpty) onOpenChat?.call(chatId);
+      },
+    );
+  }
+
   Future<bool> _show({
     required String chatId,
     required String title,
     required String body,
     bool silent = false,
   }) async {
+    // الويب: مفيش flutter_local_notifications، فالإشعار بيطلع من
+    // Notification API بتاع المتصفح، والعدّاد من عنوان التبويب.
+    if (kIsWeb) return _showOnWeb(chatId: chatId, title: title, body: body);
     if (!_pluginReady) return false;
     final options = AppSettings.instance;
     // silent: الرسالة عدّت سقف الإشعارات في الدقيقة — بتتحدّث في نفس الإشعار

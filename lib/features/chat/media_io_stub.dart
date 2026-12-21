@@ -14,3 +14,5 @@ Future<bool> shareMedia({
   String? text,
 }) async =>
     false;
+
+Future<bool> shareText(String text) async => false;

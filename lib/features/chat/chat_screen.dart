@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../config/oauth.dart';
 import '../../data/app_settings.dart';
 import '../../data/app_lock_service.dart';
 import '../../data/app_route_observer.dart';
@@ -28,6 +29,9 @@ import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
 import 'media_send_sheet.dart';
 import 'media_size_note.dart';
+import 'media_io_stub.dart'
+    if (dart.library.html) 'media_io_web.dart'
+    if (dart.library.io) 'media_io_android.dart' as media_io;
 import '../../data/media_storage.dart';
 import '../../data/message_delivery.dart';
 import '../../data/presence_status.dart';
@@ -44,6 +48,9 @@ import '../../data/sticker_store.dart';
 import '../../data/sync_limits.dart';
 import '../../data/video_media.dart';
 import '../../data/video_meta.dart';
+import '../../data/web_file_intake_stub.dart'
+    if (dart.library.html) '../../data/web_file_intake.dart' as web_intake;
+import '../../data/web_link_parse.dart';
 import '../../data/video_probe.dart';
 import '../../data/video_service.dart';
 import '../../data/voice_service.dart';
@@ -93,6 +100,9 @@ class ChatScreen extends StatefulWidget {
     required this.chat,
     this.initialMessageId,
     this.enterSends = kIsWeb,
+    this.initialText,
+    this.initialShare,
+    this.initialShares,
   });
 
   final ChatRepository repository;
@@ -108,6 +118,17 @@ class ChatScreen extends StatefulWidget {
   /// معامل مش ثابت على kIsWeb عشان الاختبار يقدر يشغّل نفس المسار على
   /// الآلة (اختبار الويب في CI مش بيشتغل أصلًا).
   final bool enterSends;
+
+  /// نص جاي من بره التطبيق (مشاركة من تطبيق تاني، أو لينك): بيتحط في مربع
+  /// الكتابة والمستخدم بيراجعه ويبعته بنفسه.
+  final String? initialText;
+
+  /// ملف جاي من «شارك مع رسايل»: بيفتح شاشة المعاينة والتعليق زي ما لو
+  /// المستخدم اختاره من الجهاز.
+  final PickedMedia? initialShare;
+
+  /// أكتر من ملف في مشاركة واحدة (اختيار كذا صورة من الجاليري).
+  final List<PickedMedia>? initialShares;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -144,6 +165,9 @@ class _ChatScreenState extends State<ChatScreen>
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
+
+  /// الويب: لصق صورة أو سحب ملف على المحادثة.
+  StreamSubscription<PickedMedia>? _webFiles;
 
   StreamSubscription<List<ChatMessage>>? _sub;
   Timer? _catchUpTimer;
@@ -401,7 +425,32 @@ class _ChatScreenState extends State<ChatScreen>
     if (widget.chat.unreadCount > 0 && widget.chat.myLastReadSeq > 0) {
       _firstUnreadSeq = widget.chat.myLastReadSeq + 1;
     }
-    unawaited(_restoreDraft());
+    final incoming = widget.initialText?.trim();
+    if (incoming != null && incoming.isNotEmpty) {
+      // نص جاي من بره: بيفضل في المربع للمراجعة، والمسودة القديمة ما تمسحوش.
+      _input.text = incoming;
+      _input.selection = TextSelection.collapsed(offset: incoming.length);
+    } else {
+      unawaited(_restoreDraft());
+    }
+    final incomingShares = <PickedMedia>[
+      if (widget.initialShare != null) widget.initialShare!,
+      ...?widget.initialShares,
+    ];
+    if (incomingShares.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_stageIncomingShares(incomingShares));
+      });
+    }
+    if (kIsWeb) {
+      // لصق صورة (Ctrl+V) أو سحب ملف على المحادثة: نفس مسار الملف الجاي
+      // من «شارك مع رسايل» — معاينة، تعليق، وبعدها إرسال.
+      final intake = web_intake.WebFileIntake.instance;
+      _webFiles = intake.files.listen(
+        (PickedMedia media) => unawaited(_stageIncomingShare(media)),
+      );
+      intake.start();
+    }
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
     _boot();
@@ -582,6 +631,7 @@ class _ChatScreenState extends State<ChatScreen>
     _readTimer?.cancel();
     _outboxRetry?.cancel();
     unawaited(_networkSub?.cancel());
+    unawaited(_webFiles?.cancel());
     unawaited(_reconnectSub?.cancel());
     _tickTimer?.cancel();
     _typingSweep?.cancel();
@@ -1548,6 +1598,9 @@ class _ChatScreenState extends State<ChatScreen>
           return;
         case 'block':
           await _toggleBlock();
+          return;
+        case 'copyLink':
+          await _copyChatLink();
           return;
         case 'clear':
           await _clearChat();
@@ -2731,6 +2784,17 @@ class _ChatScreenState extends State<ChatScreen>
                     _toast('اتنسخ');
                   },
                 ),
+              // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
+              // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
+              if (!message.isDeleted && message.content.trim().isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.ios_share_rounded),
+                  title: const Text('مشاركة'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_shareMessage(message));
+                  },
+                ),
               if (!message.isDeleted)
                 ListTile(
                   leading: Icon(
@@ -2823,6 +2887,15 @@ class _ChatScreenState extends State<ChatScreen>
       expiresAt: now.add(const Duration(minutes: 55)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
     );
     return url;
+  }
+
+  /// مشاركة نص الرسالة (أو اللينك اللي جواها) لتطبيق تاني عبر شيت النظام.
+  Future<void> _shareMessage(ChatMessage message) async {
+    final text = message.content.trim();
+    if (text.isEmpty) return;
+    final ok = await media_io.shareText(text);
+    if (!mounted || ok) return;
+    _toast('مش قادر أشارك — انسخ النص وانشره');
   }
 
   Future<void> _openUrl(String url) async {
@@ -3582,6 +3655,33 @@ class _ChatScreenState extends State<ChatScreen>
       duration: choice.duration,
       caption: caption,
     );
+  }
+
+  /// كل ملفات المشاركة الواحدة: كل ملف بياخد معاينته وتعليقه، والمستخدم
+  /// هو اللي بيأكد كل واحد — مفيش إرسال تلقائي.
+  Future<void> _stageIncomingShares(List<PickedMedia> media) async {
+    for (final item in media) {
+      if (!mounted) return;
+      await _stageIncomingShare(item);
+    }
+  }
+
+  /// ملف جاي من «شارك مع رسايل»: نفس مسار الاختيار من الجهاز — معاينة،
+  /// تعليق، وبعدها إرسال. المستخدم هو اللي بيأكد، مفيش إرسال تلقائي.
+  Future<void> _stageIncomingShare(PickedMedia media) async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    var prepared = media;
+    if (media.isImage) {
+      final compressed = await _compressImageForSend(media);
+      if (compressed == null || !mounted) return;
+      prepared = compressed;
+    }
+    final caption = await _previewMedia(prepared);
+    if (caption == null || !mounted) return;
+    await _sendMedia(prepared, caption: caption);
   }
 
   Future<String?> _previewMedia(
@@ -6117,6 +6217,12 @@ class _ChatScreenState extends State<ChatScreen>
             value: 'leave',
             child: Text('اخرج من المجموعة'),
           ),
+        // لينك المحادثة: messenger://chat/<id> — بيفتحها على أي جهاز فيه
+        // التطبيق من غير ما يدوّر عليها في القايمة.
+        const PopupMenuItem<String>(
+          value: 'copyLink',
+          child: Text('انسخ رابط المحادثة'),
+        ),
         const PopupMenuItem<String>(
           value: 'clear',
           child: Text('امسح المحادثة عندي'),
@@ -6125,6 +6231,16 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// قائمة خيارات المحادثة من هيدر AppHeader: الأزرار هناك أيقونة + دالة،
   /// فبنفتح نفس القائمة برمجيًا تحت الزرار.
+  /// رابط المحادثة: على الموبايل سكيم بيفتح التطبيق، وعلى الويب رابط
+  /// https بيفتح المحادثة في المتصفح.
+  Future<void> _copyChatLink() async {
+    final link = kIsWeb
+        ? webChatLink(kWebAppUrl, widget.chat.id)
+        : 'messenger://chat/${widget.chat.id}';
+    await Clipboard.setData(ClipboardData(text: link));
+    if (mounted) _toast('اتنسخ رابط المحادثة');
+  }
+
   Future<void> _openChatMenu() async {
     final OverlayState overlay = Overlay.of(context);
     final RenderBox box = overlay.context.findRenderObject()! as RenderBox;

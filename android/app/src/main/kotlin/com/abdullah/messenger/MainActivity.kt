@@ -24,12 +24,22 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermission: String? = null
 
+    // مشاركة أو لينك جاي من بره التطبيق ولسه ما اتقراش من Dart.
+    private var pendingIncoming: Map<String, Any?>? = null
+    private var incomingChannel: MethodChannel? = null
+
     // قناة الاستيراد من الموبايل: طلب إذن التخزين على أندرويد 9 وأقدم.
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createNotificationChannel()
+        // التطبيق اتفتح من «شارك مع رسايل» أو من لينك: بنحتفظ بالطلب لحد
+        // ما الواجهة تجهز وتطلبه. على إعادة البناء (دوران الشاشة) مبنقراهوش
+        // تاني، وإلا نفس المشاركة تتفتح مرتين.
+        if (savedInstanceState == null) {
+            pendingIncoming = IncomingIntent.read(this, intent)
+        }
         // صورة التطبيق في «التطبيقات الحديثة» بتفضح المحادثات لو حد شاف
         // الشاشة. أندرويد 13+ فيه مفتاح رسمي بيخلي النظام يحتفظ بلقطة
         // محايدة؛ وقبله بنغطي الشاشة بـ FLAG_SECURE وقت ما التطبيق في
@@ -38,6 +48,15 @@ class MainActivity : FlutterFragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val payload = IncomingIntent.read(this, intent) ?: return
+        pendingIncoming = payload
+        // التطبيق شغال بالفعل: بنبلّغ الواجهة على طول بدل ما نستنى إعادة فتح.
+        incomingChannel?.invokeMethod("incoming", payload)
     }
 
     override fun onPause() {
@@ -90,6 +109,48 @@ class MainActivity : FlutterFragmentActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> handleCall(call, result) }
+
+        // اللي جاي من بره: مشاركة من تطبيق تاني أو لينك محادثة.
+        val incoming = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, INCOMING_CHANNEL)
+        incomingChannel = incoming
+        incoming.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "take" -> {
+                    val payload = pendingIncoming
+                    pendingIncoming = null
+                    result.success(payload)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // حفظ الصورة/الفيديو في المعرض، ومشاركتها عبر شيت النظام.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_IO_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "saveMedia" -> result.success(
+                        MediaIo.save(
+                            this,
+                            call.argument<String>("path"),
+                            call.argument<String>("name"),
+                            call.argument<String>("mime"),
+                        )
+                    )
+                    "shareMedia" -> result.success(
+                        MediaIo.share(
+                            this,
+                            call.argument<String>("path"),
+                            call.argument<String>("name"),
+                            call.argument<String>("mime"),
+                            call.argument<String>("text"),
+                        )
+                    )
+                    "shareText" -> result.success(
+                        MediaIo.shareText(this, call.argument<String>("text"))
+                    )
+                    else -> result.notImplemented()
+                }
+            }
 
         // قناة التحديث: التطبيق بينزّل الـAPK بنفسه، وهنا بنسلّمه للمثبّت.
         // الفصل ده مقصود: التنزيل والتحقق في Dart، والـIntent والـFileProvider
@@ -433,6 +494,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val UPDATE_CHANNEL = "messenger/update"
+        private const val MEDIA_IO_CHANNEL = "messenger/media_io"
+        private const val INCOMING_CHANNEL = "messenger/incoming"
         private const val CHANNEL = "messenger/permissions"
         private const val REQUEST_CODE = 4310
         // قناة الاستيراد من الموبايل (أندرويد 9 وأقدم)
