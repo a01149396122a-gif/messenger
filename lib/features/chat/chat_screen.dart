@@ -2421,6 +2421,9 @@ class _ChatScreenState extends State<ChatScreen>
           );
           if (!mounted) return;
           setState(() => _outboxCount = _outboxCount + 1);
+          // مؤقت المحاولة لازم يتأرّم هنا كمان: الرسالة المؤجلة مش فشل،
+          // فمن غير السطر ده كانت تقعد «بتتبعت» من غير محاولة تانية.
+          _syncOutboxRetryTimer();
           _toast(rateLimit.message);
           return;
         }
@@ -2509,6 +2512,16 @@ class _ChatScreenState extends State<ChatScreen>
       // للمستخدم إنها محفوظة وهي مش.
       if (!queued) return;
       await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
+      // العدّادات من الطابور نفسه: من غير كده شريط «رسايل فشلت» كان
+      // بيستنى أول flush تاني عشان يظهر.
+      if (!mounted) return;
+      final pending = await Outbox.instance.forChat(widget.chat.id);
+      if (!mounted) return;
+      setState(() {
+        _outboxCount = pending.where((e) => !e.failed).length;
+        _outboxFailed = pending.where((e) => e.failed).length;
+      });
+      _syncOutboxRetryTimer();
     } catch (_) {
       // الطابور مش متاح: أسوأ حالة إن الفقاعة تعيش لحد ما الشات يتقفل.
     }
