@@ -12,10 +12,10 @@ OUT=audit-out
 mkdir -p "$OUT"
 CHAT_1TO1=a4bca8ff-8e5b-4dfc-a016-e95684b6c329
 CHAT_GROUP=2dd51768-77bb-4551-99a2-a6eeb211b044
-SHA=$(git rev-parse HEAD)
+SHA=${GITHUB_SHA:-$(git rev-parse HEAD)}
 
 say() { echo "@@@ $*"; }
-signal() { gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$SHA" >/dev/null 2>&1 || true; }
+signal() { if ! gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$SHA" >/dev/null 2>&1; then echo "SIGNAL_FAILED $1"; fi; }
 wait_ref() {
   local n=$1 end=$((SECONDS + $2))
   while [ $SECONDS -lt $end ]; do
@@ -24,9 +24,9 @@ wait_ref() {
   done
   echo "MISS $n"; return 1
 }
-dump_notif() { adb shell dumpsys notification --noredact 2>/dev/null > "$OUT/$1"; }
-snap() { adb exec-out screencap -p > "$OUT/$1" 2>/dev/null || true; }
-dump_ui() { adb shell uiautomator dump /sdcard/dump.xml >/dev/null 2>&1 || true; adb pull /sdcard/dump.xml "$OUT/$1" >/dev/null 2>&1 || true; }
+dump_notif() { timeout 25 adb shell dumpsys notification --noredact 2>/dev/null > "$OUT/$1"; }
+snap() { timeout 25 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null || true; }
+dump_ui() { timeout 40 adb shell uiautomator dump /sdcard/dump.xml >/dev/null 2>&1 || true; timeout 15 adb pull /sdcard/dump.xml "$OUT/$1" >/dev/null 2>&1 || true; }
 tap_xy() { adb shell input tap "$1" "$2" || true; }
 tap_text_if() { # tap_text_if <xml> <text...>
   local xml=$1; shift
@@ -72,7 +72,7 @@ case_send() { # case_send <case> <expect> <seconds>
   local name=$1 expect=$2 secs=${3:-90}
   say "WANT $name"
   signal "want-$name-$RUN_ID"
-  if wait_ref "go-$name-$RUN_ID" 180; then
+  if wait_ref "go-$name-$RUN_ID" 120; then
     measure "$name" "M-$name-$RUN_ID" "$expect" "$secs"
   else
     echo "CASE=$name SKIPPED_NO_GO" >> "$OUT/results.txt"
