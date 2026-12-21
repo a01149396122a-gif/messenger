@@ -15,6 +15,7 @@ import 'data/push_service.dart';
 import 'data/offline_error.dart';
 import 'data/network_status.dart';
 import 'data/outbox.dart';
+import 'data/perf_log.dart';
 import 'data/profile_cache.dart';
 import 'data/presence_service.dart';
 import 'data/theme_mode_service.dart';
@@ -89,6 +90,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<AppUser?>? _profileFuture;
   Future<bool?>? _inviteFuture;
   String? _invitePromptHandledFor;
+
+  /// آخر بروفايل محفوظ على الجهاز. بيتعرض لحد ما السيرفر يرد، عشان
+  /// الشاشة تفتح على المحادثات بدل حلقة انتظار.
+  AppUser? _fastProfile;
   StreamSubscription<AuthState>? _sub;
   StreamSubscription<bool>? _networkSub;
   StreamSubscription<AuthState>? _recoverySub;
@@ -109,12 +114,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     });
     _sub = _auth.authStateChanges.listen((state) {
       if (!mounted) return;
+      final nextUser = state.session?.user;
+      // أول حدث في الستريم هو الجلسة الحالية نفسها (بيوصل لحظة الاشتراك).
+      // لو نفس المستخدم، البروفايل وكود التفعيل اللي اتطلبوا في initState
+      // كفاية — الطلب التاني كان بيضاعف أول حاجات الإقلاع ببلاش.
+      if (nextUser?.id == _user?.id) return;
       setState(() {
-        final nextUser = state.session?.user;
-        if (_user?.id != nextUser?.id) {
-          _invitePromptHandledFor = null;
-          _inviteFuture = null;
-        }
+        _invitePromptHandledFor = null;
+        _inviteFuture = null;
         _user = nextUser;
         _profileFuture = null;
       });
@@ -144,6 +151,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<AppUser?> _profileWithCache(String uid) async {
     try {
       final profile = await _repository.getProfile(uid);
+      unawaited(PerfLog.mark('boot_profile'));
       if (profile != null) unawaited(ProfileCache.instance.save(profile));
       return profile;
     } catch (e) {
@@ -154,17 +162,32 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
+  /// بتقرا البروفايل المحفوظ على الجهاز وبتعرضه فورًا. لو مفيش نسخة
+  /// محفوظة (أول تشغيل) مفيش حاجة بتحصل، والشاشة بتستنى السيرفر.
+  Future<void> _primeProfileCache(String uid) async {
+    if (_fastProfile?.id == uid) return;
+    final cached = await ProfileCache.instance.load(uid);
+    if (!mounted || _user?.id != uid) return;
+    if (cached == null || !cached.onboarded) return;
+    setState(() => _fastProfile = cached);
+  }
+
   void _loadProfile() {
     final user = _user;
     _profileFuture = user == null ? null : _profileWithCache(user.id);
     MediaDownloadPreferences.instance.useUser(user?.id);
+    if (user == null) {
+      _fastProfile = null;
+    } else {
+      unawaited(_primeProfileCache(user.id));
+    }
     if (user != null) {
       // الكود لسه ما اتفعّلش؟ لو السؤال نفسه فشل بسبب الشبكة، مش بنقفل
       // التطبيق: بنكمّل ونعيد السؤال أول ما النت يرجع.
       _inviteFuture ??= _auth.inviteActivated().catchError((Object e) {
         if (isOfflineError(e)) return true;
         throw e;
-      });
+      }).whenComplete(() => unawaited(PerfLog.mark('boot_invite')));
       unawaited(_loadDownloadSettings());
     }
 
@@ -274,10 +297,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     return FutureBuilder<AppUser?>(
       future: _profileFuture,
       builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const _LoadingScreen();
-        }
-        if (snap.hasError) {
+        final loaded = snap.connectionState == ConnectionState.done;
+        if (loaded && snap.hasError) {
           return _ErrorScreen(
             message: isOfflineError(snap.error!)
                 ? 'مفيش نت — مش قادرين نحمّل بيانات حسابك. جرّب تاني أول ما الشبكة ترجع.'
@@ -285,37 +306,43 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             onRetry: () => setState(_loadProfile),
           );
         }
-        final profile = snap.data;
-        if (profile == null || !profile.onboarded) {
+        final profile = loaded ? snap.data : null;
+        if (loaded && (profile == null || !profile.onboarded)) {
           return ProfileSetupScreen(
             repository: _repository,
             authUser: user,
             onCreated: () => setState(_loadProfile),
           );
         }
+
+        // البروفايل لسه في السكة: لو فيه نسخة محفوظة على الجهاز بنفتح
+        // القايمة بيها على طول. القايمة في نفس مكان الشجرة في الحالتين،
+        // فحالتها (وسكرولها) ما بتتبنيش من الأول لما البيانات توصل.
+        final me = profile ?? _fastProfile;
+        if (me == null || me.id != user.id) {
+          return const _LoadingScreen();
+        }
+
         return FutureBuilder<bool?>(
           future: _inviteFuture,
           builder: (context, invite) {
-            if (_invitePromptHandledFor != user.id) {
-              if (invite.connectionState != ConnectionState.done) {
-                return const _LoadingScreen();
-              }
-              if (invite.data == false) {
-                return Scaffold(
-                  body: SafeArea(
-                    child: InviteCodePrompt(
-                      repository: _repository,
-                      subtitle: 'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
-                      onDone: (_) => setState(() => _invitePromptHandledFor = user.id),
-                    ),
+            if (_invitePromptHandledFor != user.id &&
+                invite.connectionState == ConnectionState.done &&
+                invite.data == false) {
+              return Scaffold(
+                body: SafeArea(
+                  child: InviteCodePrompt(
+                    repository: _repository,
+                    subtitle: 'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
+                    onDone: (_) => setState(() => _invitePromptHandledFor = user.id),
                   ),
-                );
-              }
+                ),
+              );
             }
             return ChatListScreen(
               repository: _repository,
               auth: _auth,
-              me: profile,
+              me: me,
             );
           },
         );
@@ -324,12 +351,74 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 }
 
-class _LoadingScreen extends StatelessWidget {
+/// شاشة الانتظار.
+///
+/// كانت حلقة تحميل صغيرة على شاشة فاضية: أول ما غلاف HTML (اللي فيه
+/// اللوجو والاسم) بيختفي عند أول إطار من Flutter، المستخدم كان بيشوف
+/// شاشة سودا بلا أي هوية لحد ما البروفايل يرجع من السيرفر. الشكل هنا
+/// نسخة طبق الأصل من الغلاف اللي في web/index.html، فمفيش أي فرق بيبان
+/// في التسليم بين الاتنين.
+class _LoadingScreen extends StatefulWidget {
   const _LoadingScreen();
 
   @override
+  State<_LoadingScreen> createState() => _LoadingScreenState();
+}
+
+class _LoadingScreenState extends State<_LoadingScreen> {
+  Timer? _slowTimer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // مش حركة: ده نص بيظهر لو الانتظار طال، عشان المستخدم يعرف إن فيه
+    // حاجة بتحصل ببطء بدل ما يفضل قاعد على شاشة ساكتة.
+    _slowTimer = Timer(const Duration(seconds: 10), () { // design-lint: ok
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.spacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppLogo(size: 64, color: context.colors.primary),
+              SizedBox(height: context.spacing.sm),
+              Text(appBranding.appName, style: context.texts.titleLarge),
+              SizedBox(height: context.spacing.xl),
+              SizedBox(
+                width: 38,
+                height: 38,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: context.colors.primary,
+                ),
+              ),
+              SizedBox(height: context.spacing.lg),
+              Text(
+                _slow
+                    ? 'بنجهّز التطبيق… التحميل بياخد وقت أطول من المعتاد.'
+                    : 'بنجهّز التطبيق…',
+                textAlign: TextAlign.center,
+                style: context.texts.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

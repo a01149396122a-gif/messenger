@@ -26,6 +26,7 @@ import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
 import '../../data/chat_list_cache.dart';
+import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
 import 'starred_screen.dart';
@@ -99,6 +100,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   int _fullLoadGeneration = 0;
   bool _fullLoadInFlight = false;
 
+  /// اتسجل قياس «القايمة وصلت» مرة واحدة في التشغيل ده.
+  bool _bootMarked = false;
+
   /// حجم صفحة قايمة المحادثات. القايمة مش مسقوفة: بتيجي صفحة صفحة مع
   /// التمرير، عشان صاحب 300 محادثة يشوفهم كلهم.
   static const int _pageSize = 50;
@@ -130,6 +134,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (uid == widget.me.id && _appActive) unawaited(_load(silent: true));
     });
     _load();
+    // آخر نسخة محفوظة بتتعرض في نفس لحظة الفتح، قبل ما السيرفر يرد.
+    unawaited(_primeFromCache());
     unawaited(_loadDrafts());
     unawaited(_loadBlocked());
     _startOutboxTimer();
@@ -443,7 +449,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// القايمة من الكاش المحفوظ على الجهاز.
+  ///
+  /// ليه: الإقلاع كان بيقف على هيكل تحميل لحد ما أول استعلام يرجع،
+  /// والاستعلام الواحد بياخد ثانيتين وأكتر على شبكة بطيئة. بالكاش
+  /// الشاشة بتفتح على محادثات المستخدم فورًا، والبيانات الحقيقية بتحل
+  /// مكانها أول ما توصل.
+  Future<void> _primeFromCache() async {
+    try {
+      final cached = await ChatListCache.instance.load(widget.me.id);
+      if (!mounted || cached.isEmpty || _chats != null) return;
+      setState(() {
+        _chats = cached;
+        _sortChats(cached);
+        _loading = false;
+      });
+      unawaited(PerfLog.mark('boot_list_cached'));
+    } catch (_) {
+      // الكاش رفاهية: فشله مش بيمنع التحميل من السيرفر
+    }
+  }
+
   Future<void> _load({bool silent = false}) async {
+    // نداء صامت والتحميل لسه شغال = نفس الاستعلام مرتين على السيرفر.
+    if (silent && _fullLoadInFlight) return;
     final generation = ++_fullLoadGeneration;
     _fullLoadInFlight = true;
     if (!silent && mounted) setState(() => _loading = true);
@@ -466,6 +495,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _sortChats(chats);
       unawaited(_flushOutbox());
       unawaited(ChatListCache.instance.save(widget.me.id, chats));
+      if (!_bootMarked) {
+        _bootMarked = true;
+        unawaited(PerfLog.mark('boot_list'));
+      }
       setState(() {
         _chats = chats;
         _flags = flags;
