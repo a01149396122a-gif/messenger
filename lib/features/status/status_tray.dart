@@ -468,7 +468,9 @@ class _MineRing extends StatelessWidget {
                           fit: BoxFit.cover,
                           errorWidget: const _ThumbFallback(),
                         )
-                      : _ThumbText(item: item),
+                      : item.isText
+                          ? _ThumbText(item: item)
+                          : const _ThumbFallback(),
             ),
           ),
         ],
