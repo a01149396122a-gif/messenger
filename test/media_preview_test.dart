@@ -55,7 +55,7 @@ void main() {
     await pump(tester);
     expect(find.text('صورة_1.jpg'), findsOneWidget);
     expect(find.textContaining('ك.ب'), findsOneWidget);
-    expect(find.text('اكتب تعليق...'), findsOneWidget);
+    expect(find.text('اكتب تعليق…'), findsOneWidget);
     expect(find.byTooltip('إلغاء'), findsOneWidget);
   });
 
@@ -134,6 +134,6 @@ void main() {
   testWidgets('الفيديو بيتكتب عليه فيديو', (tester) async {
     await pump(tester, isVideo: true, size: 3 * 1024 * 1024);
     expect(find.textContaining('فيديو'), findsWidgets);
-    expect(find.textContaining('ميجا'), findsOneWidget);
+    expect(find.textContaining('م.ب'), findsOneWidget);
   });
 }

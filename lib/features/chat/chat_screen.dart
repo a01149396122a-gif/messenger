@@ -505,6 +505,7 @@ class _ChatScreenState extends State<ChatScreen>
     });
     unawaited(_flushOutbox());
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
+    // design-lint: ok (زمن استقرار بصري بعد التحديث اللايف)
     _settleTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _settled = true);
     });

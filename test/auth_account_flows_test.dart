@@ -183,7 +183,7 @@ void main() {
         AuthService.arabicError(
           AuthException('Invalid login credentials'),
         ),
-        'الإيميل أو الباسورد غلط.',
+        'الإيميل أو كلمة السر غلط.',
       );
     });
   });
@@ -200,7 +200,7 @@ void main() {
 
       expect(auth.sendCodeCalls, 1);
       expect(auth.codesSentTo.single, 'a@b.com');
-      expect(find.text('غيّر الباسورد'), findsOneWidget);
+      expect(find.text('غيّر كلمة السر'), findsOneWidget);
     });
 
     testWidgets('الكود الغلط بيفضل في نفس الخطوة وبرسالة عربية', (tester) async {
@@ -214,10 +214,10 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextField, 'الكود'), '123456');
       await tester.enterText(
-        find.widgetWithText(TextField, 'الباسورد الجديد'),
+        find.widgetWithText(TextField, 'كلمة السر الجديدة'),
         'newpass1',
       );
-      await tester.tap(find.text('غيّر الباسورد'));
+      await tester.tap(find.text('غيّر كلمة السر'));
       await tester.pumpAndSettle();
 
       expect(
@@ -225,7 +225,7 @@ void main() {
         findsOneWidget,
       );
       // لسه في خطوة الكود — مش رجع لخطوة الإيميل ولا قال إنه نجح
-      expect(find.text('غيّر الباسورد'), findsOneWidget);
+      expect(find.text('غيّر كلمة السر'), findsOneWidget);
       expect(find.text('تمام'), findsNothing);
     });
 
@@ -269,10 +269,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'الكود'), '123456');
       await tester.enterText(
-        find.widgetWithText(TextField, 'الباسورد الجديد'),
+        find.widgetWithText(TextField, 'كلمة السر الجديدة'),
         'newpass1',
       );
-      await tester.tap(find.text('غيّر الباسورد'));
+      await tester.tap(find.text('غيّر كلمة السر'));
       await tester.pumpAndSettle();
 
       expect(find.text('اتغيرت، وانت داخل على حسابك دلوقتي.'), findsOneWidget);
@@ -291,7 +291,7 @@ void main() {
         find.text('بعتنا رسايل كتير على الإيميل ده. استنى شوية وجرّب تاني.'),
         findsOneWidget,
       );
-      expect(find.text('غيّر الباسورد'), findsNothing);
+      expect(find.text('غيّر كلمة السر'), findsNothing);
     });
   });
 
@@ -578,7 +578,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(auth.signOutCalls, 1);
-      expect(find.textContaining('network is down'), findsOneWidget);
+      // الرسالة بقت عربي: «الخروج مكملش. جرّب تاني.»
+      expect(find.textContaining('الخروج مكملش'), findsOneWidget);
     });
   });
 
@@ -665,7 +666,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(auth.signOutEverywhereCalls, 1);
-      expect(find.textContaining('network is down'), findsOneWidget);
+      // خطأ الشبكة بيوصف نفسه: «مفيش نت — جرّب تاني لما الشبكة ترجع.»
+      expect(find.textContaining('مفيش نت'), findsOneWidget);
     });
   });
 

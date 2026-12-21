@@ -243,7 +243,7 @@ void main() {
     );
     expect(
       NotificationService.summaryText(chats: 3, messages: 5),
-      '3 محادثات · 5 رسائل جديدة',
+      '٣ محادثات · ٥ رسايل جديدة',
     );
     expect(
       NotificationService.summaryText(chats: 11, messages: 11),

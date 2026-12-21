@@ -200,7 +200,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('سارة بيكتب...'), findsOneWidget);
+    expect(find.text('سارة بيكتب…'), findsOneWidget);
   });
 
   testWidgets('القناة السليمة: فحص الصحة مش بيعمل أي نداء', (tester) async {

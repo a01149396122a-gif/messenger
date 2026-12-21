@@ -54,7 +54,8 @@ void main() {
 
     final field = tester.widget<TextField>(find.byType(TextField).first);
     expect(field.textDirection, TextDirection.rtl);
-    expect(field.textAlign, TextAlign.right);
+    // في RTL المحاذاة الصح start، وهي اللي بتقع يمين.
+    expect(field.textAlign, TextAlign.start);
   });
 
   testWidgets('كل chips البحث ظاهرة على ٣٦٠', (tester) async {

@@ -144,7 +144,7 @@ void main() {
       await tester.pumpWidget(chatApp(repo, chat));
       await tester.pumpAndSettle();
 
-      expect(find.text('الرسائل بتختفي بعد ٢٤ ساعة'), findsOneWidget);
+      expect(find.text('الرسايل بتختفي بعد ٢٤ ساعة'), findsOneWidget);
     });
 
     testWidgets('المحادثة المقفولة مفيش فيها شريط', (tester) async {
@@ -153,7 +153,7 @@ void main() {
       await tester.pumpWidget(chatApp(repo, chat));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('الرسائل بتختفي بعد'), findsNothing);
+      expect(find.textContaining('الرسايل بتختفي بعد'), findsNothing);
     });
 
     testWidgets('من الشريط: اختيار ٧ أيام بينادي الريبو ويحدّث الشريط',
@@ -163,7 +163,7 @@ void main() {
       await tester.pumpWidget(chatApp(repo, chat));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('الرسائل بتختفي بعد ٢٤ ساعة'));
+      await tester.tap(find.text('الرسايل بتختفي بعد ٢٤ ساعة'));
       await tester.pumpAndSettle();
 
       expect(find.text('مقفولة'), findsOneWidget);
@@ -171,7 +171,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repo.calls, contains('setChatDisappearing:chat-1:604800'));
-      expect(find.text('الرسائل بتختفي بعد ٧ أيام'), findsOneWidget);
+      expect(find.text('الرسايل بتختفي بعد ٧ أيام'), findsOneWidget);
     });
 
     testWidgets('اختيار نفس القيمة الحالية مابيبعتش نداء', (tester) async {
@@ -180,7 +180,7 @@ void main() {
       await tester.pumpWidget(chatApp(repo, chat));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('الرسائل بتختفي بعد ٢٤ ساعة'));
+      await tester.tap(find.text('الرسايل بتختفي بعد ٢٤ ساعة'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('٢٤ ساعة'));
       await tester.pumpAndSettle();
