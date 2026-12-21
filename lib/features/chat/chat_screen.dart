@@ -4652,17 +4652,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _headerAvatar(c, online: online),
       const SizedBox(width: 8),
       Expanded(
-        child: GestureDetector(
-          // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
-          // بالأعضاء وإضافة/إزالة/خروج — قبل كده الضغط على الهيدر مكانش
-          // بيعمل أي حاجة، وإدارة الأعضاء كانت مخفية ورا أيقونة.
-          onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
+        // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
+        // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
+        // بتتقص — وأول لمسة كانت بتروح للعنوان. هنا بنحسب المساحة
+        // المتاحة ونسيب الاسم دايماً، ونسقط سطر الحالة لو مش كفاية.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scaler = MediaQuery.textScalerOf(context);
+            final titleHeight =
+                scaler.scale(ChatTypography.titleSize) * 1.2;
+            final statusHeight =
+                scaler.scale(ChatTypography.statusSize) * 1.2 + 2;
+            final roomForStatus =
+                subtitle.isNotEmpty && constraints.maxHeight >= titleHeight + statusHeight;
+            return GestureDetector(
+              // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
+              // بالأعضاء وإضافة/إزالة/خروج.
+              onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
+              // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
+              behavior: HitTestBehavior.translucent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
               Text(
                 title,
                 maxLines: 1,
@@ -4674,21 +4687,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   color: c.incomingText,
                 ),
               ),
-              if (subtitle.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: ChatTypography.statusSize, // design-lint: ok
-                    height: 1.2,
-                    color: online ? c.online : c.secondaryText,
-                  ),
-                ),
-              ],
-            ],
-          ),
+                  if (roomForStatus) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: ChatTypography.statusSize, // design-lint: ok
+                        height: 1.2,
+                        color: online ? c.online : c.secondaryText,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+
         ),
       ),
       // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
