@@ -1,0 +1,223 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../../theme/design_tokens.dart';
+
+/// معاينة قبل الإرسال — زي واتساب.
+///
+/// قبل كده أي صورة أو فيديو كان بيتبعت أول ما تختاره، من غير فرصة تشوفه
+/// ولا تكتب عليه تعليق. الشاشة دي بتعرض الملف، وفيها خانة تعليق، وزرار
+/// إرسال. بترجّع التعليق (ممكن يكون فاضي) عند الإرسال، وnull لو المستخدم
+/// قفل الشاشة أو رجع.
+class MediaPreviewScreen extends StatefulWidget {
+  const MediaPreviewScreen({
+    super.key,
+    required this.preview,
+    required this.name,
+    required this.size,
+    this.isVideo = false,
+  });
+
+  /// الصورة أو مصغّرة الفيديو أو أيقونة الملف — جاهزة من الشات.
+  final Widget preview;
+
+  /// اسم الملف اللي بيتعرض تحت المعاينة.
+  final String name;
+
+  /// الحجم بالبايت — بيتعرض للناس عشان تعرف هي بتبعت إيه.
+  final int size;
+
+  final bool isVideo;
+
+  @override
+  State<MediaPreviewScreen> createState() => _MediaPreviewScreenState();
+}
+
+class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
+  final TextEditingController _caption = TextEditingController();
+
+  @override
+  void dispose() {
+    _caption.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    Navigator.of(context).pop<String>(_caption.text.trim());
+  }
+
+  String get _sizeLabel {
+    final bytes = widget.size;
+    if (bytes <= 0) return '';
+    if (bytes >= 1024 * 1024) {
+      final mb = bytes / (1024 * 1024);
+      return '${mb.toStringAsFixed(mb >= 10 ? 0 : 1)} ميجا';
+    }
+    return '${(bytes / 1024).round()} ك.ب';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final meta = <String>[
+      if (_sizeLabel.isNotEmpty) _sizeLabel,
+      if (widget.isVideo) 'فيديو',
+    ].join(' · ');
+    return Scaffold(
+      // خلفية داكنة زي العارض: الصورة هي الموضوع مش الواجهة.
+      backgroundColor: c.shadowColor,
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.sm,
+                vertical: context.spacing.xs,
+              ),
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    tooltip: 'إلغاء',
+                    onPressed: () => Navigator.of(context).pop<String>(),
+                    icon: Icon(Icons.close_rounded, color: c.onMedia),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          widget.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.typography.body
+                              .copyWith(color: c.onMedia),
+                        ),
+                        if (meta.isNotEmpty)
+                          Text(
+                            meta,
+                            style: context.typography.meta.copyWith(
+                              color: c.onMedia.withValues(alpha: 0.8),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.sm,
+                ),
+                child: Center(child: widget.preview),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(context.spacing.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      controller: _caption,
+                      minLines: 1,
+                      maxLines: 4,
+                      textAlign: TextAlign.right,
+                      textInputAction: TextInputAction.newline,
+                      style: context.typography.body
+                          .copyWith(color: c.textPrimary),
+                      decoration: InputDecoration(
+                        hintText: 'اكتب تعليق...',
+                        hintStyle: context.typography.body
+                            .copyWith(color: c.textSecondary),
+                        filled: true,
+                        fillColor: c.surface,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: context.spacing.md,
+                          vertical: context.spacing.sm,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(context.radii.lg),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.sm),
+                  SizedBox(
+                    height: 48,
+                    width: 48,
+                    child: ElevatedButton(
+                      onPressed: _send,
+                      style: ElevatedButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        shape: const CircleBorder(),
+                        minimumSize: const Size(48, 48),
+                      ),
+                      child: Icon(
+                        Icons.send_rounded,
+                        size: 22,
+                        color: c.onPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// بيبني معاينة للصورة: من الذاكرة على الويب، ومن الملف على الموبايل.
+Widget previewForImage({Uint8List? bytes, String? path}) {
+  if (bytes != null) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 520),
+      child: Image.memory(bytes, fit: BoxFit.contain),
+    );
+  }
+  if (path != null) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 520),
+      child: Image.file(
+        File(path),
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) =>
+            const _PreviewFallback(icon: Icons.image_outlined),
+      ),
+    );
+  }
+  return const _PreviewFallback(icon: Icons.image_outlined);
+}
+
+/// بديل هادي لما المصغرة مش متاحة (فيديو لسه بيتقرأ، ملف غريب).
+Widget previewFallback({bool isVideo = false}) => _PreviewFallback(
+      icon: isVideo ? Icons.movie_outlined : Icons.insert_drive_file_outlined,
+    );
+
+class _PreviewFallback extends StatelessWidget {
+  const _PreviewFallback({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      height: 220,
+      width: 220,
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+      ),
+      child: Icon(icon, size: 64, color: c.textSecondary),
+    );
+  }
+}

@@ -51,6 +51,7 @@ import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'media_preview_screen.dart';
 import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
@@ -193,6 +194,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Map<String, _SignedMedia> _signedUrls = <String, _SignedMedia>{};
 
   bool _sendingMedia = false;
+
+  /// تقدّم رفع المرفق الحالي (0..1) — null يعني مفيش رفع شغال.
+  ///
+  /// قبل كده كان سبينر بس: المستخدم ما كانش عارف الملف بيتحرّك ولا واقف،
+  /// وما كانش قادر يجرّب تاني من غير ما يختار الملف من الأول. النسبة دي
+  /// حقيقية: بايتات اتبعتت ÷ حجم الملف.
+  double? _uploadProgress;
+
+  /// اسم اللي بيترفع: «الصورة» / «الفيديو» / «الملف» / «الرسالة الصوتية».
+  String _uploadLabel = '';
+
+  /// آخر خطأ رفع — بيظهر معاه زرار «إعادة المحاولة».
+  String? _uploadError;
+
+  /// إعادة المحاولة: بتعيد نفس الرفع بنفس الملف ونفس التعليق.
+  Future<void> Function()? _uploadRetry;
 
   /// أعلى رقم قرأه الطرف التاني — علامة القراءة (✓✓ سماوي) بتتحدد بيه.
   int _readCeiling = 0;
@@ -2927,8 +2944,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _toast('مش قادر أفتح الملفات');
       return;
     }
-    if (media == null) return;
-    await _sendMedia(media);
+    if (media == null || !mounted) return;
+    // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
+    final caption = await _previewMedia(media);
+    if (caption == null || !mounted) return;
+    await _sendMedia(media, caption: caption);
+  }
+
+  /// معاينة المرفق قبل الإرسال. بترجّع التعليق (ممكن يكون فاضي)، أو null
+  /// لو المستخدم قفل المعاينة أو رجع.
+  Future<String?> _previewMedia(
+    PickedMedia media, {
+    bool isVideo = false,
+  }) async {
+    if (!mounted) return null;
+    final Widget preview;
+    if (media.isImage) {
+      preview =
+          previewForImage(bytes: media.bytes, path: media.localFile?.path);
+    } else {
+      preview = previewFallback(isVideo: isVideo || media.isVideo);
+    }
+    return Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => MediaPreviewScreen(
+          preview: preview,
+          name: media.name,
+          size: media.size,
+          isVideo: isVideo || media.isVideo,
+        ),
+      ),
+    );
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
@@ -2971,6 +3017,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (media == null || !mounted) return;
+
+    // معاينة قبل الإرسال. الفيديو لسه مااتضغطش هنا، فالمعاينة بتعرض
+    // المصغّرة/أيقونة الفيديو — الضغط بيحصل بعد ما المستخدم يوافق.
+    final caption = await _previewMedia(media, isVideo: true);
+    if (caption == null || !mounted) return;
 
     // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
     // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
@@ -3049,6 +3100,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       original: original,
       compressed: compressed,
       duration: duration,
+      caption: caption,
     );
   }
 
@@ -3128,10 +3180,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     File? original,
     File? compressed,
     Duration? duration,
+    String? caption,
   }) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
+    _beginUpload(
+      'الفيديو',
+      () => _sendVideo(
+        media,
+        original: original,
+        compressed: compressed,
+        duration: duration,
+        caption: caption,
+      ),
+    );
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
     //
     // الموبايل: المصغرة والمدة من بلجن الفيديو. الويب: البلجن مش موجود
@@ -3172,6 +3235,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: _onUploadProgress,
       );
       // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
       final thumbPath = thumbBytes != null
@@ -3190,8 +3254,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         replyTo: replyTo,
         clientId: clientId,
         duration: duration,
+        caption: caption,
       );
       if (!mounted) return;
+      _endUpload();
       if (sent != null) {
         setState(() {
           _bySeq[sent.seq] = sent;
@@ -3202,13 +3268,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
       if (MediaService.isTooLargeError(e)) {
+        _dismissUpload();
         _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
         // على الويب مفيش طابور ملفات على القرص.
+        _dismissUpload();
         _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
       } else if (isOfflineError(e)) {
+        _dismissUpload();
         await _queueVideo(
           media: media,
           thumb: thumb,
@@ -3216,7 +3285,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           duration: duration,
         );
       } else {
-        _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
+        _failUpload('فشل رفع الفيديو — ${AuthService.arabicError(e)}');
       }
     } finally {
       // المؤقتات (المصغرة وناتج الضغط) خلص دورها في كل الحالات: الطابور
@@ -3239,8 +3308,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     required String? replyTo,
     required String clientId,
     Duration? duration,
+    String? caption,
   }) async {
     final durationMs = duration?.inMilliseconds ?? 0;
+    final typed = caption?.trim() ?? '';
     Map<String, dynamic> metadata() => <String, dynamic>{
           ...media.toMetadata(path),
           if (thumbPath != null) 'thumb': thumbPath,
@@ -3251,7 +3322,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
           chatId: widget.chat.id,
           senderId: widget.me.id,
-          text: VideoMedia.displayName(media.name),
+          text: typed.isNotEmpty ? typed : VideoMedia.displayName(media.name),
           clientMsgId: clientId,
           type: type,
           metadata: metadata(),
@@ -3480,20 +3551,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendSticker(picked, BuiltinStickers.packIdForPath(picked.path));
   }
 
-  Future<void> _sendMedia(PickedMedia media) async {
+  Future<void> _sendMedia(PickedMedia media, {String? caption}) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
+    final label = media.isImage ? 'الصورة' : 'الملف';
     setState(() => _sendingMedia = true);
+    // إعادة المحاولة بتعيد نفس الملف بنفس التعليق: الشبكة تقطع في النص
+    // فالمستخدم ما يبقاش مضطر يختار الملف ويكتب التعليق من الأول.
+    _beginUpload(label, () => _sendMedia(media, caption: caption));
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: _onUploadProgress,
       );
+      final typed = caption?.trim() ?? '';
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
         senderId: widget.me.id,
-        text: media.isImage ? 'صورة' : media.name,
+        text: typed.isNotEmpty ? typed : (media.isImage ? 'صورة' : media.name),
         clientMsgId: newClientMessageId(),
         type: media.isImage ? 'image' : 'file',
         metadata: <String, dynamic>{
@@ -3503,6 +3580,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         replyTo: replyTo,
       );
       if (!mounted) return;
+      _endUpload();
       if (sent != null) {
         setState(() {
           _bySeq[sent.seq] = sent;
@@ -3514,6 +3592,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
       if (MediaService.isPermanentUploadError(e)) {
+        _dismissUpload();
         if (e is MediaStorageFull) {
           _toast(MediaService.permanentUploadMessage(e));
         } else {
@@ -3530,25 +3609,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
+        _dismissUpload();
         _toast('مفيش نت — جرّب تبعت الملف تاني لما الشبكة ترجع.');
       } else if (isOfflineError(e)) {
+        _dismissUpload();
         await _queueMedia(
           file: media.localFile!,
           name: media.name,
           mime: media.mime,
           size: media.size,
           isImage: media.isImage,
-          text: media.isImage ? 'صورة' : media.name,
+          text: _typedOrName(caption, media),
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
           extra: _replyMetadata(replyTo),
         );
       } else {
-        _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
+        // فشل عابر (سيرفر/شبكة): الشريط بيفضل بزرار إعادة المحاولة بدل
+        // ما الملف يضيع والمستخدم يبدأ من الأول.
+        _failUpload('فشل رفع $label — ${AuthService.arabicError(e)}');
       }
     } finally {
       if (mounted) setState(() => _sendingMedia = false);
     }
+  }
+
+  /// نص الرسالة: التعليق لو المستخدم كتبه، وإلا الاسم الافتراضي.
+  String _typedOrName(String? caption, PickedMedia media) {
+    final typed = caption?.trim() ?? '';
+    if (typed.isNotEmpty) return typed;
+    return media.isImage ? 'صورة' : media.name;
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -4112,17 +4202,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _sendVoice(RecordedVoice clip) async {
     if (_sendingVoice) return;
     setState(() => _sendingVoice = true);
+    _beginUpload('الرسالة الصوتية', () => _sendVoice(clip));
+    // على الويب التسجيل بيبقى بايتس في الذاكرة (مفيش ملف)، وعلى الموبايل
+    // ملف في الكاش. الاتنين بيروحوا لنفس مسار الرفع.
+    final bytes = clip.bytes;
+    final file = clip.file;
+    final media = bytes != null
+        ? PickedMedia.fromBytes(
+            bytes: bytes,
+            name: clip.name,
+            mime: clip.mime,
+          )
+        : PickedMedia(
+            file: file!,
+            name: clip.name,
+            mime: clip.mime,
+            size: clip.size,
+          );
     try {
-      final media = PickedMedia(
-        file: clip.file,
-        name: clip.name,
-        mime: clip.mime,
-        size: clip.size,
-      );
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: _onUploadProgress,
       );
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
@@ -4135,23 +4237,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         },
         replyTo: _replyingTo?.id,
       );
-      if (sent != null && mounted) {
+      if (!mounted) return;
+      _endUpload();
+      if (sent != null) {
         setState(() {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
         unawaited(_refreshReadCeiling());
-        await _discardTempAfterSend(clip.file);
+        await _discardTempAfterSend(file);
       }
     } catch (e) {
       if (!mounted) return;
       if (MediaService.isPermanentUploadError(e)) {
+        _dismissUpload();
         _toast(MediaService.permanentUploadMessage(e));
         return;
       }
-      if (isOfflineError(e)) {
+      if (isOfflineError(e) && file != null) {
+        _dismissUpload();
         await _queueMedia(
-          file: clip.file,
+          file: file,
           name: clip.name,
           mime: clip.mime,
           size: clip.size,
@@ -4162,16 +4268,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           extra: <String, dynamic>{'duration': clip.duration.inSeconds},
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthService.arabicError(e))),
-        );
+        // على الويب مفيش ملف يتحفظ في الطابور، فبنعرض إعادة المحاولة.
+        _failUpload('فشل رفع الرسالة الصوتية — ${AuthService.arabicError(e)}');
       }
     } finally {
       if (mounted) setState(() => _sendingVoice = false);
     }
   }
 
-  /// زر التشغيل في فقاعة الرسالة الصوتية.
   Future<void> _toggleVoice(ChatMessage message) async {
     final path = message.attachmentPath;
     if (path == null) return;
@@ -4448,6 +4552,133 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   AlwaysStoppedAnimation<Color>(context.colors.primary),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// بداية رفع: نسبة صفر، مفيش خطأ، وإعادة المحاولة متسجّلة.
+  void _beginUpload(String label, Future<void> Function() retry) {
+    if (!mounted) return;
+    setState(() {
+      _uploadLabel = label;
+      _uploadProgress = 0;
+      _uploadError = null;
+      _uploadRetry = retry;
+    });
+  }
+
+  /// رفع ناجح: الشريط يختفي.
+  void _endUpload() {
+    if (!mounted) return;
+    setState(() {
+      _uploadLabel = '';
+      _uploadProgress = null;
+      _uploadError = null;
+      _uploadRetry = null;
+    });
+  }
+
+  /// فشل رفع: الشريط بيفضل مكانه بزرار «إعادة المحاولة».
+  void _failUpload(String message) {
+    if (!mounted) return;
+    setState(() {
+      _uploadProgress = null;
+      _uploadError = message;
+    });
+  }
+
+  /// إغلاق شريط الرفع الفاشل من غير إعادة محاولة.
+  void _dismissUpload() {
+    if (!mounted) return;
+    setState(() {
+      _uploadLabel = '';
+      _uploadProgress = null;
+      _uploadError = null;
+      _uploadRetry = null;
+    });
+  }
+
+  void _onUploadProgress(double value) {
+    if (!mounted) return;
+    setState(() => _uploadProgress = value.clamp(0.0, 1.0));
+  }
+
+  Future<void> _retryUpload() async {
+    final retry = _uploadRetry;
+    if (retry == null) return;
+    setState(() {
+      _uploadError = null;
+      _uploadProgress = 0;
+    });
+    await retry();
+  }
+
+  /// شريط الرفع: نسبة مئوية حقيقية، وعند الفشل زرار «إعادة المحاولة».
+  ///
+  /// السبينر القديم كان بيلف من غير ما يقول أي حاجة: مش عارف الملف بيتحرّك
+  /// ولا واقف، وما كانش فيه طريق يجرّب تاني غير إنك تختار الملف من الأول.
+  Widget _uploadBar() {
+    final error = _uploadError;
+    final progress = _uploadProgress;
+    if (error == null && progress == null) return const SizedBox.shrink();
+    final percent = ((progress ?? 0) * 100).clamp(0, 100).round();
+    final failed = error != null;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                failed ? Icons.error_outline : Icons.cloud_upload_outlined,
+                size: 14,
+                color: failed ? context.colors.danger : context.colors.primary,
+              ),
+              const SizedBox(width: 6.0),
+              Expanded(
+                child: Text(
+                  failed ? error : 'بنرفع $_uploadLabel… $percent٪',
+                  style: context.typography.meta.copyWith(
+                    color: failed
+                        ? context.colors.danger
+                        : context.colors.textSecondary,
+                  ),
+                ),
+              ),
+              if (failed && _uploadRetry != null)
+                TextButton(
+                  onPressed: _retryUpload,
+                  child: const Text('إعادة المحاولة'),
+                ),
+              if (failed)
+                IconButton(
+                  tooltip: 'إغلاق',
+                  iconSize: 18,
+                  onPressed: _dismissUpload,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+            ],
+          ),
+          if (!failed) ...<Widget>[
+            SizedBox(height: context.spacing.xs),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(context.radii.pill),
+              child: LinearProgressIndicator(
+                value: (progress ?? 0) <= 0 ? null : progress,
+                minHeight: 3,
+                backgroundColor: context.colors.card,
+                valueColor:
+                    AlwaysStoppedAnimation<Color>(context.colors.primary),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -5236,6 +5467,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           if (_replyingTo != null) _replyBar(),
           _videoJobBar(),
+          _uploadBar(),
           _outboxBar(),
           _typingBar(),
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
