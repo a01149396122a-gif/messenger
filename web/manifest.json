@@ -2,7 +2,7 @@
   "id": "/messenger-web/",
   "name": "رسايل — تطبيق مراسلة",
   "short_name": "رسايل",
-  "description": "تطبيق مراسلة بسيط: شات، حالات، ومكالمات صوتية",
+  "description": "تطبيق مراسلة بسيط: محادثات، حالات، ومكالمات صوتية",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

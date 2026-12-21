@@ -830,7 +830,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     if (intent.error == 'too_large') {
-      _toast('الملف كبير أوي — الحد ١٠٠ ميجا');
+      _toast('الملف كبير أوي — الحد ١٥٠ ميجا');
       return;
     }
     if (intent.error == 'copy_failed') {

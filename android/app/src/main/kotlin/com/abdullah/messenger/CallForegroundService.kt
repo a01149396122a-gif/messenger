@@ -78,7 +78,7 @@ class CallForegroundService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setContentTitle("مكالمة شغّالة")
+            .setContentTitle("مكالمة جارية")
             .setContentText("التطبيق شغّال عشان المكالمة متقطعش")
             .setSmallIcon(android.R.drawable.ic_menu_call)
             .setOngoing(true)

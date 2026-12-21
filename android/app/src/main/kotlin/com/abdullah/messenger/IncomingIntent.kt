@@ -14,7 +14,7 @@ import java.io.FileOutputStream
 /// الملفات بتتنسخ هنا مش في Dart: اللي بييجي من تطبيق تاني بيبقى
 /// `content://` ومش مضمون إنه يفضل متاح بعد ما الـIntent يخلص.
 object IncomingIntent {
-    private const val MAX_SHARED_BYTES = 100L * 1024L * 1024L
+    private const val MAX_SHARED_BYTES = 150L * 1024L * 1024L
 
     fun read(context: Context, intent: Intent?): Map<String, Any?>? {
         if (intent == null) return null

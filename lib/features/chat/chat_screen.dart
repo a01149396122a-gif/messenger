@@ -3630,7 +3630,7 @@ class _ChatScreenState extends State<ChatScreen>
               option(
                 icon: Icons.image_outlined,
                 label: 'صورة من المعرض',
-                hint: 'أقصى ٥٠ ميجا',
+                hint: 'أقصى ١٥٠ ميجا',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _pickAndSend(image: true);
@@ -3639,7 +3639,7 @@ class _ChatScreenState extends State<ChatScreen>
               option(
                 icon: Icons.video_library_outlined,
                 label: 'فيديو من المعرض',
-                hint: 'أقصى ٥٠ ميجا',
+                hint: 'أقصى ١٥٠ ميجا',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(_pickAndSendVideo(camera: false));
@@ -3648,7 +3648,7 @@ class _ChatScreenState extends State<ChatScreen>
               option(
                 icon: Icons.videocam_outlined,
                 label: 'تصوير فيديو',
-                hint: 'أقصى ٥٠ ميجا',
+                hint: 'أقصى ١٥٠ ميجا',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(_pickAndSendVideo(camera: true));
