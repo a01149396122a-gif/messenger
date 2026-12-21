@@ -380,6 +380,53 @@ void main() {
     });
   });
 
+  group('تغيير الاسم', () {
+    testWidgets('الاسم بيتقص عند 40 حرف زي شاشة الحساب', (tester) async {
+      final auth = FakeAuth();
+      final repo = FakeRepository();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: ProfileScreen(repository: repo, auth: auth, me: repo.me),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الاسم الظاهر'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'الاسم الظاهر'),
+        'ا' * 60,
+      );
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+
+      expect(repo.savedDisplayName, isNotNull);
+      expect(repo.savedDisplayName!.length, 40);
+    });
+
+    testWidgets('اسم فاضي بيقول للمستخدم اكتب اسمك بدل ما يفضل ساكت',
+        (tester) async {
+      final auth = FakeAuth();
+      final repo = FakeRepository();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: ProfileScreen(repository: repo, auth: auth, me: repo.me),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الاسم الظاهر'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'الاسم الظاهر'),
+        '   ',
+      );
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('اكتب اسمك'), findsOneWidget);
+      expect(repo.savedDisplayName, isNull);
+    });
+  });
+
   group('تسجيل الخروج', () {
     testWidgets('الخروج بيكمل حتى لو إلغاء توكن الإشعارات فشل',
         (tester) async {

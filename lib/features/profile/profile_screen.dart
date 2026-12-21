@@ -303,6 +303,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         content: TextField(
           controller: controller,
           autofocus: true,
+          // نفس حد الاسم في شاشة الحساب (40). من غير الحد ده كان ممكن
+          // اسم 500 حرف يتسجل ويقصّ في قوايم المحادثات.
+          inputFormatters: <TextInputFormatter>[
+            LengthLimitingTextInputFormatter(40),
+          ],
           decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
         ),
         actions: [
@@ -318,7 +323,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
 
-    if (result == null || result.isEmpty || result == _displayName) return;
+    if (result == null) return;
+    if (result.isEmpty) {
+      // قبل كده: المستخدم بيمسح الاسم ويدوس حفظ، ومفيش أي حاجة بتحصل.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اكتب اسمك')),
+        );
+      }
+      return;
+    }
+    if (result == _displayName) return;
 
     setState(() => _busy = true);
     try {
