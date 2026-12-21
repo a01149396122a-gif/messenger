@@ -6,6 +6,7 @@ import '../../data/sticker_store.dart';
 import '../../theme/app_theme.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import '../../theme/design_tokens.dart';
 
 /// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
 ///
@@ -80,7 +81,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
+      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
       child: Row(
         children: <Widget>[
           Text('الملصقات', style: context.texts.labelMedium!),

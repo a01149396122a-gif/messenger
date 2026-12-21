@@ -12,6 +12,7 @@ import 'status_report_sheet.dart';
 import 'status_ring.dart';
 import 'status_tokens.dart';
 import 'status_viewers_sheet.dart';
+import '../../theme/design_tokens.dart';
 
 /// عارض الحالات.
 ///
@@ -475,17 +476,17 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                         duration: statusDur150ms,
                         child: Column(
                           children: <Widget>[
-                            const SizedBox(height: 8),
+                            const SizedBox(height: Space.u8),
                             Padding(
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
+                                  const EdgeInsets.symmetric(horizontal: Space.u12),
                               child: _ProgressBars(
                                 count: _group.items.length,
                                 index: _itemIndex,
                                 progress: _progress,
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: Space.u8),
                             _Header(
                               avatarImage:
                                   widget.avatarImages?[_group.author.id],
@@ -507,7 +508,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                       const Spacer(),
                       if (_isMine)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                          padding: const EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, Space.u10),
                           child: _ViewersCapsule(
                             repository: widget.repository,
                             statusId: item.id,
@@ -584,7 +585,7 @@ class _StatusCanvas extends StatelessWidget {
           // على الويب ويزح الـglass pane.
           constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u28, vertical: Space.u24),
             child: Text(
               item.displayText,
               textAlign: TextAlign.center,
@@ -628,7 +629,7 @@ class _Scrims extends StatelessWidget {
                 colors: <Color>[statusInkA6000000, statusInk00000000],
               ),
             ),
-            child: SizedBox(height: 120, width: double.infinity),
+            child: SizedBox(height: Space.u120, width: double.infinity),
           ),
           Spacer(),
           DecoratedBox(
@@ -639,7 +640,7 @@ class _Scrims extends StatelessWidget {
                 colors: <Color>[statusInkB3000000, statusInk00000000],
               ),
             ),
-            child: SizedBox(height: 140, width: double.infinity),
+            child: SizedBox(height: Space.u140, width: double.infinity),
           ),
         ],
       ),
@@ -667,7 +668,7 @@ class _ProgressBars extends StatelessWidget {
             child: Padding(
               padding: EdgeInsetsDirectional.only(end: i == count - 1 ? 0 : 4),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(1.5),
+                borderRadius: BorderRadius.circular(Radii.r1_5),
                 child: SizedBox(
                   height: 3,
                   child: Stack(
@@ -744,7 +745,7 @@ class _Header extends StatelessWidget {
       // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
       height: MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 140.0),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: Space.u12),
         child: Row(
           children: <Widget>[
             Container(
@@ -767,7 +768,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: Space.u10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -800,7 +801,7 @@ class _Header extends StatelessWidget {
                   color: statusInkFFFFB3B3,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: Space.u8),
               _MoreButton(
                 isMine: true,
                 onSave: onSave,
@@ -945,10 +946,10 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
         child: Container(
           height: 44,
           constraints: const BoxConstraints(minWidth: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: Space.u16),
           decoration: BoxDecoration(
             color: statusInk29FFFFFF,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(Radii.r22),
             border: Border.all(color: statusInk4DFFFFFF),
           ),
           child: Row(
@@ -964,7 +965,7 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
                 size: 18,
                 color: statusMatWhite,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: Space.u6),
               Text(
                 label,
                 style: const TextStyle(
@@ -1012,13 +1013,13 @@ class _ReplyBar extends StatelessWidget {
     final hintColor = isDark ? statusInkFFA8B5AE : statusInkFF525D57;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      padding: const EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, Space.u10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (focusNode.hasFocus)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: Space.u8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
@@ -1059,10 +1060,10 @@ class _ReplyBar extends StatelessWidget {
                         .clamp(44.0, 320.0),
                   ),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: Space.u14, vertical: Space.u10),
                   decoration: BoxDecoration(
                     color: fill,
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(Radii.r22),
                     border:
                         isDark ? Border.all(color: statusInkFF6E7D76) : null,
                   ),
@@ -1088,7 +1089,7 @@ class _ReplyBar extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: Space.u8),
               Semantics(
                 button: true,
                 label: 'إرسال',
@@ -1103,7 +1104,7 @@ class _ReplyBar extends StatelessWidget {
                     ),
                     child: sending
                         ? Padding(
-                            padding: const EdgeInsets.all(12),
+                            padding: const EdgeInsets.all(Space.u12),
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: t.onBrandPrimary,

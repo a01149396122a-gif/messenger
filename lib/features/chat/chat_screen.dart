@@ -2204,7 +2204,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           SizedBox(width: context.spacing.sm),
                           Text('${entry.value}', style: context.typography.button),
                           if (summary.mine == entry.key) ...[
-                            const SizedBox(width: 6.0),
+                            const SizedBox(width: Space.u6),
                             Text('(انت)', style: context.typography.meta),
                           ],
                         ],
@@ -2212,7 +2212,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       SizedBox(height: context.spacing.xs),
                       for (final uid in summary.reactorsFor(entry.key))
                         Padding(
-                          padding: const EdgeInsets.only(top: 2.0),
+                          padding: const EdgeInsets.only(top: Space.u2),
                           child: Text(
                             uid == widget.me.id
                                 ? 'انت'
@@ -2437,9 +2437,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       },
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.only(bottom: Space.u6),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Radii.r10),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
@@ -2475,7 +2475,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               color: mine ? c.quoteOutSender : c.quoteInSender,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: Space.u2),
                           Text(
                             text,
                             maxLines: 1,
@@ -2547,7 +2547,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // نحشرها في صندوق 4:3 وتسيب فراغ حواليها — مربعة 64×64 كانت بتترسم
       // 196 جوه صندوق 262.
       return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.r10),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 262),
           child: CachedMediaImage(
@@ -2576,7 +2576,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(Radii.r10),
       child: CachedMediaImage(
         path: path,
         width: box.width,
@@ -2758,7 +2758,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ? AppChatColors.of(context).quoteOutBar
                 : AppChatColors.of(context).quoteInBar,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: Space.u8),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2810,11 +2810,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Container(
       width: double.infinity,
       color: c.inputBarBg,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      padding: const EdgeInsets.fromLTRB(Space.u12, Space.u6, Space.u12, Space.u0),
       child: Row(
         children: [
           Icon(Icons.reply_outlined, size: 18, color: c.inputIcon),
-          const SizedBox(width: 6),
+          const SizedBox(width: Space.u6),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -3573,11 +3573,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       label = '${local.day}/${local.month}/${local.year}';
     }
     return Container(
-      margin: const EdgeInsets.only(top: 14, bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      margin: const EdgeInsets.only(top: Space.u14, bottom: Space.u12),
+      padding: const EdgeInsets.symmetric(horizontal: Space.u12, vertical: Space.u4),
       decoration: BoxDecoration(
         color: c.dateChipBg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.r10),
       ),
       child: Text(
         label,
@@ -3660,7 +3660,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       constraints: const BoxConstraints(maxWidth: 400),
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.all(Space.u20),
           child: SizedBox(
             width: double.infinity,
             child: Column(
@@ -3747,7 +3747,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             children: <Widget>[
               if (mine) ...<Widget>[
                 _tick(message),
-                const SizedBox(width: 4),
+                const SizedBox(width: Space.u4),
               ],
               Text(
                 _clock(message.createdAt),
@@ -3807,7 +3807,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             }
           }),
           child: Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: const EdgeInsets.only(top: Space.u2),
             child: Text(
               expanded ? 'اقرأ أقل' : 'اقرأ المزيد',
               style: TextStyle(
@@ -3879,7 +3879,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             end: 12,
             top: gapBefore,
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          padding: const EdgeInsets.fromLTRB(Space.u12, Space.u8, Space.u12, Space.u6),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
@@ -3892,8 +3892,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             borderRadius: BorderRadiusDirectional.only(
               topStart: Radius.circular(mine ? 16 : tail),
               topEnd: Radius.circular(mine ? tail : 16),
-              bottomStart: const Radius.circular(16),
-              bottomEnd: const Radius.circular(16),
+              bottomStart: const Radius.circular(Radii.r16),
+              bottomEnd: const Radius.circular(Radii.r16),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
             boxShadow: highlighted
@@ -3908,7 +3908,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             children: <Widget>[
               if (showName)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
+                  padding: const EdgeInsets.only(bottom: Space.u3),
                   child: Text(
                     widget.chat.nameOf(message.senderId),
                     style: TextStyle(
@@ -3946,7 +3946,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ],
               if (isMedia)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: Space.u2),
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
                     // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
@@ -3957,7 +3957,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               if (hasReactions)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.only(top: Space.u4),
                   child: Wrap(
                     spacing: 4,
                     children: _reactions[message.id]!.counts.entries.map((e) {
@@ -3973,7 +3973,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           decoration: BoxDecoration(
                             color:
                                 selected ? c.reactionSelectedBg : c.reactionBg,
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(Radii.pill),
                             border: Border.all(
                               color: selected
                                   ? c.reactionSelectedBorder
@@ -4252,7 +4252,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onTap: () => _toggleVoice(message),
       borderRadius: BorderRadius.circular(context.radii.pill),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2.0),
+        padding: const EdgeInsets.symmetric(vertical: Space.u2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4269,7 +4269,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 color: context.colors.primary,
               ),
             ),
-            const SizedBox(width: 10.0),
+            const SizedBox(width: Space.u10),
             if (playing && _playingVoiceUrl != null)
               StreamBuilder<Duration>(
                 stream: VoiceService.instance.positionStream,
@@ -4289,7 +4289,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 size: 18,
                 color: context.colors.textSecondary,
               ),
-            const SizedBox(width: 6.0),
+            const SizedBox(width: Space.u6),
             Text(
               playing
                   ? _durationLabel(VoiceService.instance.position.inSeconds)
@@ -4333,7 +4333,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final c = AppChatColors.of(context);
     return Container(
       color: c.inputBarBg,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      padding: const EdgeInsets.fromLTRB(Space.u8, Space.u6, Space.u8, Space.u8),
       child: SafeArea(
         top: false,
         child: Row(
@@ -4428,7 +4428,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             children: <Widget>[
               Icon(Icons.movie_filter_outlined,
                   size: 14, color: context.colors.primary),
-              const SizedBox(width: 6.0),
+              const SizedBox(width: Space.u6),
               Expanded(
                 child: Text(
                   '$label $percent٪',
@@ -4502,7 +4502,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           Expanded(
               child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10.0),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u10),
             child: Text(
               'رسايل جديدة',
               style: context.typography.meta.copyWith(color: context.colors.primary),
@@ -4656,10 +4656,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
                 decoration: BoxDecoration(
                   color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(Radii.r24),
                   border: Border.all(color: c.inputFieldBorder),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: Space.u6),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
@@ -4720,7 +4720,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           focusedBorder: InputBorder.none,
                           isDense: true,
                           contentPadding:
-                              const EdgeInsets.symmetric(vertical: 13),
+                              const EdgeInsets.symmetric(vertical: Space.u13),
                         ),
                         ),
                       ),
@@ -4735,7 +4735,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: Space.u8),
             _composerAction(c),
           ],
         ),
@@ -4951,9 +4951,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final compact = _compactHeader(context);
     return <Widget>[
       _backButton(c),
-      const SizedBox(width: 6),
+      const SizedBox(width: Space.u6),
       _headerAvatar(c, online: online),
-      const SizedBox(width: 8),
+      const SizedBox(width: Space.u8),
       Expanded(
         // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
         // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
@@ -4991,7 +4991,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ),
                   if (roomForStatus) ...<Widget>[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: Space.u2),
                     Text(
                       subtitle,
                       maxLines: 1,
@@ -5018,7 +5018,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!compact && !widget.chat.isGroup)
         _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
       if (!compact) _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
-      const SizedBox(width: 8),
+      const SizedBox(width: Space.u8),
       _moreButton(c),
     ];
   }
@@ -5032,7 +5032,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         constraints: const BoxConstraints.tightFor(width: 32, height: 40),
         icon: Icon(Icons.close, size: 24, color: c.topBarIcon),
       ),
-      const SizedBox(width: 8),
+      const SizedBox(width: Space.u8),
       Expanded(
         child: Text(
           '${_selection.length} محدد',
@@ -5077,7 +5077,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: SizedBox(
                   height: 60,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: Space.u12),
                     child: Row(
                       children: _selection.isNotEmpty
                           ? _selectionHeader(c)
@@ -5110,7 +5110,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       floatingActionButton: !_farFromBottom
           ? null
           : Padding(
-              padding: const EdgeInsets.only(bottom: 72), // design-lint: ok
+              padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
               child: FloatingActionButton.small(
               onPressed: () {
                 setState(() => _missedWhileAway = 0);
@@ -5141,7 +5141,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             Container(
               width: double.infinity,
               color: context.colors.danger.withValues(alpha: 0.14),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: Space.u16, vertical: Space.u8),
               child: Text(
                 _error!,
                 style: TextStyle(fontSize: 12, color: context.colors.danger), // design-lint: ok
@@ -5423,7 +5423,7 @@ class OutboxBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6.0),
+          const SizedBox(width: Space.u6),
           Flexible(
             child: Text(
               label,

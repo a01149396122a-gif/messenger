@@ -396,7 +396,7 @@ class _VideoBubbleState extends State<VideoBubble> {
     // على الويب مفيش قص: ClipRRect حوالين عنصر الفيديو بيكسر مكانه.
     if (kIsWeb) return body;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(Radii.r10),
       child: body,
     );
   }
@@ -413,7 +413,7 @@ class _VideoBubbleState extends State<VideoBubble> {
           Icon(Icons.play_arrow_rounded, color: colors.onMedia, size: 36),
           if (loading)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: Space.u6),
               child: SizedBox(
                 height: 16,
                 width: 16,
@@ -505,10 +505,10 @@ class _VideoBubbleState extends State<VideoBubble> {
                 bottom: 6,
                 start: 6,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: Space.u6, vertical: Space.u2),
                   decoration: BoxDecoration(
                     color: colors.mediaScrimStrong,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(Radii.r4),
                   ),
                   child: Text(
                     _clock(Duration(seconds: seconds)),
@@ -577,7 +577,7 @@ class _VideoBubbleState extends State<VideoBubble> {
             ),
           Container(
             color: colors.mediaScrim,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u4),
             child: Row(
               children: <Widget>[
                 IconButton(
@@ -650,12 +650,12 @@ class _VideoBubbleState extends State<VideoBubble> {
       label: 'تكبير الفيديو',
       child: InkWell(
         onTap: () => showVideoPlayer(context, _msg),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.r6),
         child: Container(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(Space.u4),
           decoration: BoxDecoration(
             color: colors.mediaScrim,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(Radii.r6),
           ),
           child: Icon(
             Icons.open_in_full_rounded,

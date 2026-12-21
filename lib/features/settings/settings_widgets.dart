@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -299,7 +300,7 @@ class SettingsCard extends StatelessWidget {
       child: Card(
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(Radii.r16),
             side: BorderSide(color: border)),
         clipBehavior: Clip.antiAlias,
         child: Column(children: rows),

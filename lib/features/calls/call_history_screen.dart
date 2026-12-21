@@ -138,7 +138,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ? Center(
               child: _failed
                   ? const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(Space.u24),
                       child: Text(
                         'مش قادر أجيب سجل المكالمات دلوقتي',
                         textAlign: TextAlign.center,

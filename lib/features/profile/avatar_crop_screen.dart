@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// الجزء المربع اللي هيتقص من الصورة الأصلية.
 ///
@@ -231,7 +232,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
         ),
       ),
       bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        padding: const EdgeInsets.fromLTRB(Space.u20, Space.u12, Space.u20, Space.u20),
         child: Text(
           'كبّر أو اسحب لحد ما الصورة تبان جوه المربع',
           textAlign: TextAlign.center,

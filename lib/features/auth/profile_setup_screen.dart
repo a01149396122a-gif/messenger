@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// أول مرة يدخل بعد التسجيل: يختار username فريد.
 class ProfileSetupScreen extends StatefulWidget {
@@ -94,7 +95,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       appBar: AppBar(title: const Text('بروفايلك'), automaticallyImplyLeading: false),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(Space.u24),
           child: Form(
             key: _formKey,
             child: Column(
@@ -104,7 +105,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   'اختار اسم مستخدم، أصحابك هيلاقوك بيه.',
                   style: context.texts.bodyLarge,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: Space.u24),
                 TextFormField(
                   controller: _username,
                   textDirection: TextDirection.ltr,
@@ -127,7 +128,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: Space.u14),
                 TextFormField(
                   controller: _invite,
                   textDirection: TextDirection.ltr,
@@ -142,7 +143,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     helperText: 'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: Space.u14),
                 TextFormField(
                   controller: _displayName,
                   decoration: const InputDecoration(
@@ -156,7 +157,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   },
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: Space.u14),
                   Text(
                     _error!,
                     style: context.texts.labelMedium?.copyWith(
@@ -166,7 +167,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     textAlign: TextAlign.center,
                   ),
                 ],
-                const SizedBox(height: 24),
+                const SizedBox(height: Space.u24),
                 FilledButton(
                   onPressed: _busy ? null : _save,
                   child: _busy
@@ -180,7 +181,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                         )
                       : const Text('يلا نبدأ'),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: Space.u12),
                 TextButton(
                   onPressed: _busy ? null : _signOut,
                   child: const Text('تسجيل خروج'),

@@ -10,6 +10,7 @@ import 'status_image.dart';
 import 'status_ring.dart';
 import 'status_tokens.dart';
 import 'status_viewer_screen.dart';
+import '../../theme/design_tokens.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -247,7 +248,7 @@ class StatusTrayState extends State<StatusTray> {
     }
 
     if (_loading && _feed.isEmpty) {
-      return SizedBox(height: 108, child: _StripSkeleton(tokens: t));
+      return SizedBox(height: Space.u108, child: _StripSkeleton(tokens: t));
     }
 
     final children = <Widget>[
@@ -284,7 +285,7 @@ class StatusTrayState extends State<StatusTray> {
         Container(
           width: 1,
           height: 48,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
+          margin: const EdgeInsets.symmetric(horizontal: Space.u4),
           color: t.divider,
         ),
       for (final group in arranged.muted)
@@ -310,7 +311,7 @@ class StatusTrayState extends State<StatusTray> {
           right: 16,
         ),
         itemCount: children.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, __) => const SizedBox(width: Space.u12),
         itemBuilder: (context, index) => children[index],
       ),
     );
@@ -398,7 +399,7 @@ class _MineTile extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: Space.u6),
             Text(
               active ? 'حالتي' : 'إضافة حالة',
               maxLines: 1,
@@ -498,7 +499,7 @@ class _ThumbText extends StatelessWidget {
       child: Center(
         child: MediaQuery.withNoTextScaling(
           child: Padding(
-            padding: const EdgeInsets.all(3),
+            padding: const EdgeInsets.all(Space.u3),
             child: Text(
               words,
               textAlign: TextAlign.center,
@@ -666,7 +667,7 @@ class _PersonTile extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: Space.u6),
           Text(
             name,
             maxLines: 1,
@@ -700,9 +701,9 @@ class _StripSkeleton extends StatelessWidget {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 12, bottom: 10, left: 16, right: 16),
+      padding: const EdgeInsets.only(top: Space.u12, bottom: Space.u10, left: Space.u16, right: Space.u16),
       itemCount: 4,
-      separatorBuilder: (_, __) => const SizedBox(width: 12),
+      separatorBuilder: (_, __) => const SizedBox(width: Space.u12),
       itemBuilder: (context, index) => Column(
         children: <Widget>[
           Container(
@@ -713,13 +714,13 @@ class _StripSkeleton extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: Space.u6),
           Container(
             width: 44,
             height: 10,
             decoration: BoxDecoration(
               color: tokens.surfaceSubtle,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(Radii.r4),
             ),
           ),
         ],

@@ -32,6 +32,7 @@ import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
+import '../../theme/design_tokens.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({
@@ -1354,7 +1355,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // البادنج الداخلي بيحمي آخر صف بس لما تكون على أقصى سكرول، ولو
     // القايمة أقصر من الشاشة آخر صف بيقع تحت الـFAB.
     return Padding(
-      padding: const EdgeInsets.only(bottom: 88), // design-lint: ok
+      padding: const EdgeInsets.only(bottom: Space.u88), // design-lint: ok
       child: RefreshIndicator(
         onRefresh: () async {
           if (mounted) setState(() => _statusTick++);
@@ -1392,7 +1393,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               unawaited(_loadMoreChats());
             });
             return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
+              padding: EdgeInsets.symmetric(vertical: Space.u16),
               child: Center(child: CircularProgressIndicator()),
             );
           }
@@ -1494,7 +1495,7 @@ class _GroupDialogState extends State<_GroupDialog> {
             controller: _title,
             decoration: const InputDecoration(labelText: 'اسم المجموعة'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: Space.u10),
           TextField(
             controller: _names,
             textDirection: TextDirection.ltr,

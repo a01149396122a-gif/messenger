@@ -6,6 +6,7 @@ import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../profile/delete_account_screen.dart';
 import 'settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 
 /// Edit the account name and bio. Profile photos have a separate feature.
 class AccountSettingsScreen extends StatefulWidget {
@@ -227,7 +228,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
           SizedBox(height: context.spacing.xl),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
             child: OutlinedButton.icon(
               icon: const Icon(Icons.delete_outline, size: 20),
               label: const Text('حذف حسابي'),
@@ -236,7 +237,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 foregroundColor: danger,
                 side: BorderSide(color: danger),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(Radii.r16)),
               ),
               onPressed: _busy
                   ? null

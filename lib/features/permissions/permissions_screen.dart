@@ -96,7 +96,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : ListView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(Space.u20),
                 children: <Widget>[
                   Text(
                     'كل إذن بنطلبه في لحظته: الإشعارات بعد أول دخول، '
@@ -104,7 +104,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                     'تقدر تقفل أي إذن من إعدادات النظام في أي وقت.',
                     style: context.typography.meta,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: Space.u16),
                   Card(
                     elevation: 0,
                     color: context.colors.card,

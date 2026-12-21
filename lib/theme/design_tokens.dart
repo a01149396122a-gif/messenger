@@ -567,6 +567,94 @@ class AppTypography extends ThemeExtension<AppTypography> {
   }
 }
 
+/// ============================================================================
+/// Spacing, radii and component sizes: the const design values.
+///
+/// Screens never write a raw number for a gap, a radius, an icon size or a
+/// block height: they use `Space.u12`, `Radii.r16`, `Sizes.iconMd`. Change a
+/// value here and every screen follows, const widgets included.
+///
+/// The theme extensions below (AppSpacing / AppRadii / AppSizes) are built from
+/// these same constants, so a widget reading `context.spacing.md` and a widget
+/// using `Space.u12` can never disagree.
+/// ============================================================================
+
+/// Spacing scale: every gap, padding, margin and fixed block height.
+/// 2pt grid; steps above 32 are layout blocks (skeletons, media placeholders).
+abstract final class Space {
+  static const double u0 = 0;
+  static const double u1 = 1;
+  static const double u2 = 2;
+  static const double u3 = 3;
+  static const double u4 = 4;
+  static const double u6 = 6;
+  static const double u8 = 8;
+  static const double u10 = 10;
+  static const double u12 = 12;
+  static const double u13 = 13;
+  static const double u14 = 14;
+  static const double u16 = 16;
+  static const double u20 = 20;
+  static const double u22 = 22;
+  static const double u24 = 24;
+  static const double u28 = 28;
+  static const double u32 = 32;
+  static const double u40 = 40;
+  static const double u48 = 48;
+  static const double u64 = 64;
+  static const double u72 = 72;
+  static const double u88 = 88;
+  static const double u108 = 108;
+  static const double u120 = 120;
+  static const double u140 = 140;
+}
+
+/// Corner radii scale, including the pill radius.
+abstract final class Radii {
+  static const double r1_5 = 1.5;
+  static const double r2 = 2;
+  static const double r4 = 4;
+  static const double r6 = 6;
+  static const double r8 = 8;
+  static const double r10 = 10;
+  static const double r11 = 11;
+  static const double r12 = 12;
+  static const double r13 = 13;
+  static const double r16 = 16;
+  static const double r20 = 20;
+  static const double r22 = 22;
+  static const double r24 = 24;
+  static const double r28 = 28;
+  static const double r32 = 32;
+  /// دائرة كاملة (شارات، أقراص، أفاتار).
+  static const double pill = 999;
+}
+
+/// Component sizes: icons, avatars, touch targets, borders, ring widths.
+abstract final class Sizes {
+  static const double iconXs = 16;
+  static const double iconSm = 18;
+  static const double iconMd = 20;
+  static const double iconLg = 24;
+  static const double iconXl = 28;
+  static const double iconXxl = 32;
+  static const double tickIcon = 16;
+  static const double touchTargetMin = 48;
+  static const double avatarSm = 40;
+  static const double avatarMd = 52;
+  static const double avatarLg = 64;
+  static const double listTileMinHeight = 72;
+  static const double unreadBadgeMin = 22;
+  static const double storyRingWidth = 2.5;
+  static const double storyRingGap = 2;
+  static const double dividerThickness = 0.8;
+  static const double bubbleTailWidth = 8;
+  static const double bubbleTailHeight = 10;
+  static const double messageMaxWidthFraction = 0.78;
+  static const double borderWidth = 1;
+  static const double ringSpread = 2;
+}
+
 /// Strict 4/8/12/16/24/32 spacing scale.
 @immutable
 class AppSpacing extends ThemeExtension<AppSpacing> {
@@ -587,12 +675,12 @@ class AppSpacing extends ThemeExtension<AppSpacing> {
   final double xxl;
 
   static const AppSpacing base = AppSpacing(
-    xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 24,
-    xxl: 32,
+    xs: Space.u4,
+    sm: Space.u8,
+    md: Space.u12,
+    lg: Space.u16,
+    xl: Space.u24,
+    xxl: Space.u32,
   );
 
   Map<String, double> toMap() => <String, double>{
@@ -663,14 +751,14 @@ class AppRadii extends ThemeExtension<AppRadii> {
   final double pill;
 
   static const AppRadii base = AppRadii(
-    xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 20,
-    bubble: 16,
-    bubbleTail: 4,
-    pill: 999,
+    xs: Radii.r4,
+    sm: Radii.r8,
+    md: Radii.r12,
+    lg: Radii.r16,
+    xl: Radii.r20,
+    bubble: Radii.r16,
+    bubbleTail: Radii.r4,
+    pill: Radii.pill,
   );
 
   Map<String, double> toMap() => <String, double>{
@@ -851,25 +939,25 @@ class AppSizes extends ThemeExtension<AppSizes> {
   final double borderWidth;
 
   static const AppSizes base = AppSizes(
-    iconXs: 16,
-    iconSm: 18,
-    iconMd: 20,
-    iconLg: 24,
-    iconXl: 28,
-    tickIcon: 16,
-    touchTargetMin: 48,
-    avatarSm: 40,
-    avatarMd: 52,
-    avatarLg: 64,
-    listTileMinHeight: 72,
-    unreadBadgeMin: 22,
-    storyRingWidth: 2.5,
-    storyRingGap: 2.0,
-    dividerThickness: 0.8,
-    bubbleTailWidth: 8,
-    bubbleTailHeight: 10,
-    messageMaxWidthFraction: 0.78,
-    borderWidth: 1.0,
+    iconXs: Sizes.iconXs,
+    iconSm: Sizes.iconSm,
+    iconMd: Sizes.iconMd,
+    iconLg: Sizes.iconLg,
+    iconXl: Sizes.iconXl,
+    tickIcon: Sizes.tickIcon,
+    touchTargetMin: Sizes.touchTargetMin,
+    avatarSm: Sizes.avatarSm,
+    avatarMd: Sizes.avatarMd,
+    avatarLg: Sizes.avatarLg,
+    listTileMinHeight: Sizes.listTileMinHeight,
+    unreadBadgeMin: Sizes.unreadBadgeMin,
+    storyRingWidth: Sizes.storyRingWidth,
+    storyRingGap: Sizes.storyRingGap,
+    dividerThickness: Sizes.dividerThickness,
+    bubbleTailWidth: Sizes.bubbleTailWidth,
+    bubbleTailHeight: Sizes.bubbleTailHeight,
+    messageMaxWidthFraction: Sizes.messageMaxWidthFraction,
+    borderWidth: Sizes.borderWidth,
   );
 
   Map<String, double> toMap() => <String, double>{

@@ -232,12 +232,12 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(Icons.videocam_off_outlined, color: colors.onMediaDim, size: 40),
-          const SizedBox(height: 8),
+          const SizedBox(height: Space.u8),
           Text(
             'الفيديو مش متاح دلوقتي',
             style: TextStyle(color: colors.onMediaDim),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: Space.u8),
           TextButton(
             onPressed: () => unawaited(_load()),
             child: Text('جرّب تاني', style: TextStyle(color: colors.onMedia)),
@@ -255,7 +255,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             width: 32,
             child: CircularProgressIndicator(strokeWidth: 2, color: colors.onMedia),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: Space.u12),
           Text('بنجهّز الفيديو…', style: TextStyle(color: colors.onMediaDim)),
         ],
       );
@@ -299,7 +299,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         .toDouble();
     return Container(
       color: colors.mediaScrimStrong,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: Space.u8, vertical: Space.u4),
       child: Row(
         children: <Widget>[
           IconButton(

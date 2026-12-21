@@ -9,6 +9,7 @@ import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import 'settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 
 class PrivacyContactsScreen extends StatefulWidget {
   const PrivacyContactsScreen({super.key, required this.repository});
@@ -116,7 +117,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                     label: const Text('ضيف باسم المستخدم')),
                 if (contacts.isEmpty)
                   const Padding(
-                      padding: EdgeInsets.all(16),
+                      padding: EdgeInsets.all(Space.u16),
                       child: Text('لسه مفيش حد في القائمة.')),
                 for (final contact in contacts)
                   ListTile(
