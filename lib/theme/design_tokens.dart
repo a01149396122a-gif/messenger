@@ -58,6 +58,10 @@ abstract final class AppFonts {
   static const List<String> fallback = <String>[
     'Noto Sans Arabic',
     'Noto Naskh Arabic',
+    // إيموجي: على الويب Cairo مفيهوش رموز الإيموجي، فبتطلع مربعات فاضية.
+    'Noto Color Emoji',
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
     'Segoe UI',
     'Arial',
     'sans-serif',

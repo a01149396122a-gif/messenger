@@ -161,11 +161,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                             Expanded(
                               child: GridView.builder(
                                 padding: EdgeInsets.all(context.spacing.md),
+                                // حد أقصى لعرض الخانة: على شاشة عريضة
+                                // (أو شيت بقى scroll-controlled) الأربع
+                                // خانات كانوا بيتوسّعوا لـ٣٥٠ بكسل للملصق.
                                 gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 4,
-                                  mainAxisSpacing: context.spacing.sm,
-                                  crossAxisSpacing: context.spacing.sm,
+                                    const SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 96,
+                                  mainAxisSpacing: Space.u8,
+                                  crossAxisSpacing: Space.u8,
                                 ),
                                 itemCount: packs[_tab].stickers.length,
                                 itemBuilder: (context, index) {
