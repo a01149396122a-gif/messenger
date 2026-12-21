@@ -67,7 +67,7 @@ String _hours(int n) {
 }
 
 String _days(int n) {
-  if (n <= 1) return 'امبارح';
+  if (n <= 1) return 'أمس';
   if (n == 2) return 'قبل يومين';
   if (n <= 10) return 'قبل ${Ar.number(n)} أيام';
   return 'قبل ${Ar.number(n)} يوم';
