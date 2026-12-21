@@ -2,7 +2,69 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// مكان تخزين الطابور.
+///
+/// على الموبايل: ملف JSON على الجهاز. على الويب: SharedPreferences
+/// (localStorage) — لأن `dart:io` و`path_provider` مش موجودين في المتصفح،
+/// وكانت الكتابة بترمي والخطأ بيتبلع، فالطابور كان بيعيش في الذاكرة بس
+/// وبيضيع مع أول reload أو قفل تاب.
+abstract class OutboxStore {
+  Future<String?> read();
+  Future<void> write(String data);
+  Future<void> clear();
+}
+
+/// تخزين على المتصفح (localStorage تحت الغطا).
+class OutboxPrefsStore implements OutboxStore {
+  OutboxPrefsStore(this.key);
+
+  final String key;
+
+  Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
+
+  @override
+  Future<String?> read() async => (await _prefs).getString(key);
+
+  @override
+  Future<void> write(String data) async {
+    final ok = await (await _prefs).setString(key, data);
+    // بنرمي بدل ما نبلع: اللي بينادي بيسجّل الفشل، ومفيش رسالة بتضيع
+    // من غير ما حد يعرف.
+    if (!ok) throw StateError('outbox: تعذّر حفظ الطابور في المتصفح');
+  }
+
+  @override
+  Future<void> clear() async => (await _prefs).remove(key);
+}
+
+/// تخزين في ملف على الجهاز — كتابة ذرّية (ملف مؤقت + rename).
+class OutboxFileStore implements OutboxStore {
+  OutboxFileStore(this.file);
+
+  final File file;
+
+  @override
+  Future<String?> read() async {
+    if (!await file.exists()) return null;
+    return file.readAsString();
+  }
+
+  @override
+  Future<void> write(String data) async {
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(data, flush: true);
+    await tmp.rename(file.path);
+  }
+
+  @override
+  Future<void> clear() async {
+    if (await file.exists()) await file.delete();
+  }
+}
 
 /// رسالة مستنية النت — متخزنة على الجهاز لحد ما تتبعت.
 ///
@@ -191,7 +253,7 @@ class Outbox {
   List<OutboxItem> _items = <OutboxItem>[];
   bool _loaded = false;
   String? _uid;
-  File? _file;
+  OutboxStore? _store;
   Future<void> _writeLock = Future<void>.value();
   Future<void> _opLock = Future<void>.value();
 
@@ -208,29 +270,43 @@ class Outbox {
   Future<void> useUser(String? uid) async {
     if (_uid == uid) return;
     _uid = uid;
-    _file = null;
+    _store = null;
     _loaded = false;
     _items = <OutboxItem>[];
     if (uid != null) await load();
   }
 
-  Future<File> _resolveFile() async {
-    final existing = _file;
+  /// للاختبارات بس: مكان تخزين بديل (في الذاكرة أو Prefs) من غير
+  /// `path_provider` اللي بيقع في بيئة الاختبار.
+  @visibleForTesting
+  void useStoreForTest(OutboxStore? store) {
+    _store = store;
+    _loaded = false;
+    _items = <OutboxItem>[];
+  }
+
+  String get _storageKey => 'outbox_v1_${_uid ?? 'anon'}';// design-lint: ok
+
+  Future<OutboxStore> _resolveStore() async {
+    final existing = _store;
     if (existing != null) return existing;
+    if (kIsWeb) {
+      final store = OutboxPrefsStore(_storageKey);
+      _store = store;
+      return store;
+    }
     final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/outbox_${_uid ?? 'anon'}.json');
-    _file = file;
-    return file;
+    final store = OutboxFileStore(File('${dir.path}/$_storageKey.json'));
+    _store = store;
+    return store;
   }
 
   Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
     try {
-      final file = await _resolveFile();
-      if (!await file.exists()) return;
-      final raw = await file.readAsString();
-      if (raw.trim().isEmpty) return;
+      final raw = await (await _resolveStore()).read();
+      if (raw == null || raw.trim().isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! List) return;
       _items = decoded
@@ -249,13 +325,8 @@ class Outbox {
     final snapshot = List<OutboxItem>.from(_items);
     _writeLock = _writeLock.then((_) async {
       try {
-        final file = await _resolveFile();
-        final tmp = File('${file.path}.tmp');
-        await tmp.writeAsString(
-          jsonEncode(snapshot.map((e) => e.toJson()).toList()),
-          flush: true,
-        );
-        await tmp.rename(file.path);
+        final store = await _resolveStore();
+        await store.write(jsonEncode(snapshot.map((e) => e.toJson()).toList()));
       } catch (_) {
         // لو الكتابة فشلت، الرسالة لسه في الذاكرة والمحاولة الجاية هتكتب تاني
       }
@@ -442,12 +513,30 @@ class Outbox {
     return _items.length;
   }
 
+  /// بيصفّر الباك أوف لعناصر المحادثة دي عشان المحاولة اليدوية تبقى
+  /// محاولة فعلية، مش "لسه بدري" من غير أي حاجة تحصل.
+  Future<int> makeDue(String chatId) => _serialize(() async {
+        await load();
+        var count = 0;
+        for (var i = 0; i < _items.length; i++) {
+          final item = _items[i];
+          if (item.chatId != chatId || item.failed || item.tooLarge) continue;
+          if (item.nextAttemptAt == null) continue;
+          _items[i] = item.withAttempt(
+            attempts: item.attempts,
+            nextAttemptAt: DateTime.now(),
+          );
+          count++;
+        }
+        if (count > 0) await _flushToDisk();
+        return count;
+      });
+
   /// تسجيل الخروج: الطابور بتاع المستخدم ده بيتشال من الذاكرة والقرص.
   Future<void> clearAll() async {
     _items = <OutboxItem>[];
     try {
-      final file = await _resolveFile();
-      if (await file.exists()) await file.delete();
+      await (await _resolveStore()).clear();
     } catch (_) {
       // مفيش ملف
     }
