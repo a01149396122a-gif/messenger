@@ -99,8 +99,11 @@ void main() {
         matching: find.text('ملفات'),
       ),
     );
+    // تبديل التاب أنيميشن (300ms): قبل ما يخلص الصفحة الجديدة بتكون
+    // offstage وfind.text الافتراضي بيتخطاها.
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
 
     expect(repository.calls, contains('loadGallery:file:0'));
     expect(find.text('عقد.pdf'), findsOneWidget);
