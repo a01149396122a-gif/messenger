@@ -150,8 +150,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // لو نفس المستخدم، البروفايل وكود التفعيل اللي اتطلبوا في initState
       // كفاية — الطلب التاني كان بيضاعف أول حاجات الإقلاع ببلاش.
       if (nextUser?.id == _user?.id) return;
-      final endedOnItsOwn =
-          nextUser == null && _user != null && !AuthService.signingOutManually;
+      // خروج يدوي (زرار، حذف حساب، استرجاع قفل) مش «جلسة خلصت»: بنشوف
+      // الوقت كمان لأن حدث الخروج في الستريم بيوصل بعد ما signOut ترجع.
+      final endedOnItsOwn = nextUser == null &&
+          _user != null &&
+          !AuthService.signingOutManually &&
+          !AuthService.signOutWasManualRecently;
       setState(() {
         _invitePromptHandledFor = null;
         _inviteFuture = null;

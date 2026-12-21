@@ -170,10 +170,23 @@ class AuthService {
 
   /// خروج المستخدم بنفسه (زرار) — عشان شاشة الدخول تفرّق بينه وبين
   /// جلسة خلصت لوحدها، وتقول للمستخدم الحقيقة في الحالة التانية.
+  ///
+  /// بنسجّل الوقت مش بول قيمة واحدة: حدث الخروج في الستريم بيوصل بعد
+  /// `signOut` ما ترجع (توصيل غير متزامن)، فبول بيتصفّر في `finally`
+  /// كان بيخلّي الخروج اليدوي يبان كأنه جلسة خلصت لوحدها.
   static bool signingOutManually = false;
+  static DateTime? lastManualSignOutAt;
+
+  /// هل فيه خروج يدوي حصل قريب؟ (نافذة قصيرة تغطي وصول الحدث.)
+  static bool get signOutWasManualRecently {
+    final at = lastManualSignOutAt;
+    if (at == null) return false;
+    return DateTime.now().difference(at) < const Duration(seconds: 20);
+  }
 
   Future<void> signOut() async {
     signingOutManually = true;
+    lastManualSignOutAt = DateTime.now();
     // على الويب مفيش GoogleSignIn شغّال (شوف signInWithGoogle)، فبنحاول
     // نقفله على الموبايل بس بدل ما نرمي استثناء كل خروج.
     if (!kIsWeb) {
