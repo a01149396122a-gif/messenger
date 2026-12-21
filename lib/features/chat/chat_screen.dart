@@ -6972,6 +6972,8 @@ class MediaViewerCloseButton extends StatelessWidget {
       label: 'إغلاق الصورة',
       child: Tooltip(
         message: 'إغلاق',
+        // الاسم من الـSemantics فوق؛ من غير كده بيتقرا مرتين.
+        excludeFromSemantics: true,
         child: SizedBox(
           width: 48,
           height: 48,

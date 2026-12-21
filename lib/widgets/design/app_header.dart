@@ -420,7 +420,13 @@ class _HeaderButton extends StatelessWidget {
     );
 
     if (tooltip == null) return button;
-    return Tooltip(message: tooltip!, child: button);
+    // excludeFromSemantics: الاسم بيتقرا من Semantics اللي فوق. من غيرها
+    // قارئ الشاشة بيقول «رجوع رجوع» — مرة من الـlabel ومرة من الـtooltip.
+    return Tooltip(
+      message: tooltip!,
+      excludeFromSemantics: true,
+      child: button,
+    );
   }
 }
 
