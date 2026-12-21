@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
 
 /// أسباب الإبلاغ المتاحة.

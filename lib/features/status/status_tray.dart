@@ -8,7 +8,7 @@ import '../../data/status_repository.dart';
 import 'status_composer_screen.dart';
 import 'status_image.dart';
 import 'status_ring.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../../theme/design_tokens.dart';
 

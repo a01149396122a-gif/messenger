@@ -3898,7 +3898,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
             boxShadow: highlighted
                 ? <BoxShadow>[
-                    BoxShadow(color: c.statusRead, spreadRadius: 2),
+                    BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
                   ]
                 : c.bubbleShadow,
           ),

@@ -102,7 +102,7 @@ class SetupNeededApp extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.settings_suggest, size: 56, color: AppTheme.seed),
-                  SizedBox(height: 18),
+                  SizedBox(height: Space.u18),
                   Text(
                     'محتاج بيانات Supabase الأول',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok

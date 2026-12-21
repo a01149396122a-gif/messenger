@@ -594,6 +594,7 @@ abstract final class Space {
   static const double u13 = 13;
   static const double u14 = 14;
   static const double u16 = 16;
+  static const double u18 = 18;
   static const double u20 = 20;
   static const double u22 = 22;
   static const double u24 = 24;
@@ -653,6 +654,8 @@ abstract final class Sizes {
   static const double messageMaxWidthFraction = 0.78;
   static const double borderWidth = 1;
   static const double ringSpread = 2;
+  static const double textShadowBlur = 6;
+  static const Offset textShadowOffset = Offset(0, 2);
 }
 
 /// Strict 4/8/12/16/24/32 spacing scale.

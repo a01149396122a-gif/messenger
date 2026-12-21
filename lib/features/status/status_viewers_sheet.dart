@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 

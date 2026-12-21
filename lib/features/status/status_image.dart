@@ -5,7 +5,7 @@ import '../../widgets/video_surface.dart';
 
 import '../../data/status_media.dart';
 import '../../widgets/platform_view_slot.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
 
 /// صورة حالة من B2.

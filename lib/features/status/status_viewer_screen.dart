@@ -10,7 +10,7 @@ import 'status_delete_dialog.dart';
 import 'status_image.dart';
 import 'status_report_sheet.dart';
 import 'status_ring.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import 'status_viewers_sheet.dart';
 import '../../theme/design_tokens.dart';
 
@@ -600,8 +600,8 @@ class _StatusCanvas extends StatelessWidget {
                 shadows: const <Shadow>[
                   Shadow(
                     color: statusInk33000000,
-                    blurRadius: 6,
-                    offset: Offset(0, 2),
+                    blurRadius: Sizes.textShadowBlur,
+                    offset: Sizes.textShadowOffset,
                   ),
                 ],
               ),

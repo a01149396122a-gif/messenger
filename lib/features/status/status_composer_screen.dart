@@ -11,7 +11,7 @@ import '../../data/video_meta.dart';
 import '../../data/status_repository.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
@@ -775,7 +775,7 @@ class _ColorSwatch extends StatelessWidget {
                       : null,
               boxShadow: selected
                   ? const <BoxShadow>[
-                      BoxShadow(color: statusMatWhite, spreadRadius: 2),
+                      BoxShadow(color: statusMatWhite, spreadRadius: Sizes.ringSpread),
                     ]
                   : null,
             ),
