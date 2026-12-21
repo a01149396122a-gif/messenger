@@ -519,8 +519,10 @@ class CallService {
     _mediaFailed = false;
     _setState(_state.copyWith(
       note: answered ? 'بيتوصل…' : 'بيرن…',
-      micError: '',
-      canRetry: false,
+      // لو جاي من مسار القبول بنسيب التحذير ظاهر من أول لحظة: الخيارين
+      // مش مربوطين بنجاح الاتصال، والمستخدم لازم يشوفهم فورًا.
+      micError: keepWarning ?? '',
+      canRetry: keepWarning != null,
       canFallback: false,
     ));
     try {

@@ -400,9 +400,11 @@ class CallView extends StatelessWidget {
                 ),
               ),
             ),
+            // الخيارين مش مربوطين بنجاح الاتصال: بيظهروا في أي مرحلة
+            // فيها مكالمة لسه مفتوحة (بيرن/بيتوصل/جارية).
             if (state.micError.isNotEmpty &&
-                (state.phase == CallPhase.outgoing ||
-                    state.phase == CallPhase.connecting)) ...<Widget>[
+                state.phase != CallPhase.ended &&
+                state.phase != CallPhase.idle) ...<Widget>[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Wrap(

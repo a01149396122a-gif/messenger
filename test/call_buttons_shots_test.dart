@@ -98,6 +98,32 @@ void main() {
       await _shot(tester, key, 'call-buttons-${w.toInt()}-active');
     });
 
+    testWidgets('قبول والمايك فشل: الخيارين ظاهرين قبل الاتصال (${w.toInt()})',
+        (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final key = await _pump(
+        tester,
+        const CallUiState(
+          phase: CallPhase.connecting,
+          peerName: 'سارة',
+          note: 'بيتوصل…',
+          micError: 'مفيش ميكروفون متاح على الجهاز',
+          canRetry: true,
+        ),
+        width: w,
+        height: h,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('جرّب المايك تاني'), findsOneWidget);
+      expect(find.text('استمر بدون مايك'), findsOneWidget);
+      final rect = tester.getRect(find.text('استمر بدون مايك'));
+      expect((Offset.zero & Size(w, h)).contains(rect.center), isTrue,
+          reason: 'زرار «استمر بدون مايك» بره الشاشة');
+      await _shot(tester, key, 'call-buttons-${w.toInt()}-accepted-nomic');
+    });
+
     testWidgets('المايك فشل: الرنين شغال والخيارين مرسومين على ${w.toInt()}',
         (tester) async {
       addTearDown(tester.view.resetPhysicalSize);
