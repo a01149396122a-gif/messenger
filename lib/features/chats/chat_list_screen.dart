@@ -1110,7 +1110,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           Text(
             _timeLabel(chat.lastMessageAt),
             style: texts.labelSmall?.copyWith(
-              color: unread > 0 ? scheme.primary : context.colors.textSecondary,
+              // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
+              // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
+              // الخلفية الفاتحة، وغير المقروء بيفضل بلون العلامة.
+              color: unread > 0
+                  ? scheme.primary
+                  : (Theme.of(context).brightness == Brightness.dark
+                      ? context.colors.textSecondary
+                      : const Color(0xFF5F6B66)), // design-lint: ok
               fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
