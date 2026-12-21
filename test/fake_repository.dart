@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:messenger/data/chat_repository.dart';
+import 'package:messenger/data/message_delivery.dart';
 import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/avatar_update.dart';
@@ -102,6 +103,14 @@ class FakeRepository implements ChatRepository {
   @override
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
       receiptController.stream;
+
+  /// إشارات التسليم — الاختبار بيحط فيها أرقام وبيشوف العلامة.
+  final StreamController<Map<String, dynamic>> deliveryController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId) =>
+      deliveryController.stream;
 
   @override
   Future<void> sendTypingSignal(String chatId) async {
@@ -255,6 +264,20 @@ class FakeRepository implements ChatRepository {
 
   @override
   Future<int> fetchReadCeiling(String chatId) async => readCeiling;
+
+  /// آخر رقم وصل جهاز الطرف التاني.
+  int deliveredCeiling = 0;
+
+  @override
+  Future<int> markDelivered({required String chatId, required int seq}) async {
+    calls.add('markDelivered:$seq');
+    if (seq > deliveredCeiling) deliveredCeiling = seq;
+    return seq;
+  }
+
+  @override
+  Future<ReceiptCeilings> fetchCeilings(String chatId) async =>
+      ReceiptCeilings(delivered: deliveredCeiling, read: readCeiling);
 
   @override
   Future<List<ChatMessage>> searchMessages({

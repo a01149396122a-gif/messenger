@@ -30,8 +30,10 @@ class TypingService {
 
   StreamController<TypingEvent>? _controller;
   StreamController<int>? _receipts;
+  StreamController<int>? _deliveries;
   StreamSubscription<Map<String, dynamic>>? _typingSub;
   StreamSubscription<Map<String, dynamic>>? _receiptSub;
+  StreamSubscription<Map<String, dynamic>>? _deliverySub;
   String? _chatId;
 
   /// بنسمع إشارات الكتابة في المحادثة دي. الـ stream بيقفل مع dispose.
@@ -42,6 +44,8 @@ class TypingService {
     _controller = controller;
     final receipts = StreamController<int>.broadcast();
     _receipts = receipts;
+    final deliveries = StreamController<int>.broadcast();
+    _deliveries = deliveries;
 
     _typingSub = repository.typingSignals(chatId).listen((map) {
       final uid = map['user_id'] as String?;
@@ -61,11 +65,23 @@ class TypingService {
       if (seq <= 0 || receipts.isClosed) return;
       receipts.add(seq);
     });
+    _deliverySub = repository.deliveryReceiptSignals(chatId).listen((map) {
+      // {user_id, chat_id, last_delivered_seq} — جهاز العضو ده استلم لحد الرقم ده.
+      final uid = map['user_id'] as String?;
+      if (uid != null && uid == myUserId) return;
+      final seq = (map['last_delivered_seq'] as num?)?.toInt() ?? 0;
+      if (seq <= 0 || deliveries.isClosed) return;
+      deliveries.add(seq);
+    });
     return controller.stream;
   }
 
   /// إشارات القراءة الجاية من الداتابيز (رقم آخر رسالة قرأها الطرف التاني).
   Stream<int> get receipts => _receipts?.stream ?? const Stream<int>.empty();
+
+  /// إشارات التسليم: رقم آخر رسالة وصلت جهاز الطرف التاني (أو جهاز عضو).
+  Stream<int> get deliveries =>
+      _deliveries?.stream ?? const Stream<int>.empty();
 
   /// بنبعت "بيكتب". أي فشل بيتجاهل بهدوء — المؤشر مش مستاهل رسالة خطأ.
   Future<void> send() async {
@@ -81,10 +97,15 @@ class TypingService {
     final receipts = _receipts;
     _receipts = null;
     if (receipts != null && !receipts.isClosed) await receipts.close();
+    final deliveries = _deliveries;
+    _deliveries = null;
+    if (deliveries != null && !deliveries.isClosed) await deliveries.close();
     await _typingSub?.cancel();
     _typingSub = null;
     await _receiptSub?.cancel();
     _receiptSub = null;
+    await _deliverySub?.cancel();
+    _deliverySub = null;
     _chatId = null;
   }
 }
