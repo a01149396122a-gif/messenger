@@ -163,13 +163,20 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
               tween: Tween<double>(begin: 0, end: 1),
               duration: context.motion.normal,
               curve: context.motion.emphasizedCurve,
-              builder: (context, t, child) => Opacity(
-                opacity: t,
-                child: Transform.scale(
-                  scale: 0.96 + 0.04 * t,
-                  child: child,
-                ),
-              ),
+              builder: (context, t, child) {
+                // إزاحة صغيرة من ناحية البداية (u12) مع الـfade: المحتوى
+                // بيدخل من ناحية العنوان اللي كان قاعد مكانه.
+                final bool rtl =
+                    Directionality.of(context) == TextDirection.rtl;
+                final double dx = (rtl ? -Space.u12 : Space.u12) * (1 - t);
+                return Opacity(
+                  opacity: t,
+                  child: Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: child,
+                  ),
+                );
+              },
               child: search != null
                 ? _SearchBar(
                     key: const ValueKey<String>('header-search'),

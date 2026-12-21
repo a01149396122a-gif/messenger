@@ -66,6 +66,7 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
@@ -4498,21 +4499,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         message.isVoice ||
         message.isSticker;
 
-    // سحب لليمين على الرسالة = رد عليها، زي واتساب.
-    double dragDx = 0;
+    // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
+    // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
     return Align(
       // direction-aware: في العربي بيتقلب لوحده
       alignment: mine
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
-      child: GestureDetector(
-        onHorizontalDragStart: (_) => dragDx = 0,
-        onHorizontalDragUpdate: (details) => dragDx += details.delta.dx,
-        onHorizontalDragEnd: (_) {
-          if (dragDx.abs() < 56 || message.isLocal) return;
-          HapticFeedback.selectionClick();
-          setState(() => _replyingTo = message);
-        },
+      child: SwipeToReply(
+        enabled: !message.isLocal,
+        onReply: () => setState(() => _replyingTo = message),
+        child: GestureDetector(
         // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
@@ -4713,6 +4710,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           ),
         ),
+      ),
       ),
     );
   }
