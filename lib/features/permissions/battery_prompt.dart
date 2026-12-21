@@ -134,7 +134,7 @@ class BatteryExemptionCard extends StatelessWidget {
                 TextButton(
                   onPressed: onDismiss,
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+                    minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
                     foregroundColor: colors.textSecondary,
                   ),
                   child: const Text('مش دلوقتي'),
@@ -143,7 +143,7 @@ class BatteryExemptionCard extends StatelessWidget {
                 FilledButton(
                   onPressed: onAllow,
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+                    minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
                     backgroundColor: colors.accentGold,
                     foregroundColor: colors.onAccentGold,
                     shape: RoundedRectangleBorder(

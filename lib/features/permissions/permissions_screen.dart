@@ -256,7 +256,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
             child: FilledButton(
               onPressed: () => _open(permission),
               style: FilledButton.styleFrom(
-                minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+                minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
                 backgroundColor:
                     granted ? colors.accentGoldSubtle : colors.accentGold,
                 foregroundColor:

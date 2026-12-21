@@ -67,7 +67,7 @@ class OfflineStrip extends StatelessWidget {
             TextButton(
               onPressed: onRetry,
               style: TextButton.styleFrom(
-                minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+                minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
                 foregroundColor: colors.primary,
               ),
               child: Text(retryLabel),

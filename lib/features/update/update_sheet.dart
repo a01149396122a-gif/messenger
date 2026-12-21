@@ -416,7 +416,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
 
   /// زر التحديث الأساسي: ذهبي بارتفاع لمس كامل وزوايا ١٢.
   ButtonStyle _goldStyle(BuildContext context) => FilledButton.styleFrom(
-        minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+        minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
         backgroundColor: context.colors.accentGold,
         foregroundColor: context.colors.onAccentGold,
         shape: RoundedRectangleBorder(

@@ -169,6 +169,14 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         SizedBox(height: context.spacing.xl),
+                        Text(
+                          'رسايل',
+                          style: context.typography.meta.copyWith(
+                            color: context.colors.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: context.spacing.sm),
                         Container(
                           width: Space.u64,
                           height: Space.u64,
@@ -238,8 +246,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                               onPressed: () => _tryBiometrics(),
                               style: TextButton.styleFrom(
                                 foregroundColor: context.colors.accentGold,
-                                minimumSize: const Size(
-                                  Sizes.touchTargetMin,
+                                minimumSize: const Size.fromHeight(
                                   Sizes.touchTargetMin,
                                 ),
                               ),
