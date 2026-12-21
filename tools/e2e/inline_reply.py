@@ -233,9 +233,19 @@ def type_text(s):
     time.sleep(0.8)
 
 
+def kb_shown():
+    out = shell("dumpsys input_method").stdout or ""
+    return ("mInputShown=true" in out) or ("mIsInputViewShown=true" in out)
+
+
 def hide_kb():
-    shell("input keyevent 4")
-    time.sleep(0.6)
+    """يقفل الكيبورد بس لو مفتوح فعلاً.
+
+    BACK من غير كيبورد بيرجع لشاشة تانية — وده اللي كان بيودّي لصفحة جوجل.
+    """
+    if kb_shown():
+        shell("input keyevent 4")
+        time.sleep(1.0)
 
 
 def back():
@@ -252,15 +262,60 @@ def edit_fields():
     return sorted([n for n in ns if "EditText" in n["c"]], key=lambda n: (n["y1"], n["x1"]))
 
 
+def edit_fields_wait(tries=8):
+    for _ in range(tries):
+        f = edit_fields()
+        if f:
+            return f
+        time.sleep(1.0)
+    return []
+
+
+def clear_field():
+    shell("input keyevent KEYCODE_MOVE_END")
+    for _ in range(60):
+        shell("input keyevent KEYCODE_DEL")
+    time.sleep(0.4)
+
+
 def fill_all(values):
-    fields = edit_fields()
-    if len(fields) < len(values):
-        log("WARN fields", len(fields), "values", len(values))
-        return False
-    for field, value in zip(fields, values):
-        tap_xy(field["x"], field["y"], "field")
+    """يملأ الحقول بالترتيب، ويعيد قراءة الشجرة قبل كل دوسة.
+
+    الكيبورد بيزحزح الشاشة، فإحداثيات اتقاست قبل الدوس بتبقى قديمة.
+    """
+    for i, value in enumerate(values):
+        if i > 0:
+            hide_kb()
+            time.sleep(0.6)
+        fields = edit_fields_wait()
+        if i >= len(fields):
+            log("WARN fields", len(fields), "wanted index", i)
+            return False
+        tap_xy(fields[i]["x"], fields[i]["y"], f"field{i}")
+        clear_field()
         type_text(value)
+    hide_kb()
+    time.sleep(0.6)
     return True
+
+
+def tap_lowest(needle, timeout=15):
+    """يدوس على أعمق عنصر نصه/وصفه هو الـ needle بالظبط.
+
+    زرار "دخول" و"الدخول بجوجل" الاتنين فيهم "دخول"، وزرار الإيميل هو اللي
+    تحت الحقول — الدوس على أول تطابق بيودّي لصفحة جوجل.
+    """
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui("taplow"))
+        exact = [n for n in ns if n["t"] == needle or n["d"] == needle]
+        if exact:
+            n = max(exact, key=lambda x: x["y"])
+            tap_xy(n["x"], n["y"], "lowest:" + needle)
+            return True
+        time.sleep(1.5)
+    log(f'MISS lowest "{needle}": {summary(nodes(ui("taplow-miss")))}')
+    return False
 
 
 def login(email, password):
@@ -271,8 +326,10 @@ def login(email, password):
         fail("login", "ملء حقول الدخول فشل")
         return False
     hide_kb()
-    tap("دخول", timeout=10, label="login")
-    time.sleep(10)
+    if not tap_lowest("دخول", timeout=15):
+        fail("login", "زرار الدخول مش موجود")
+        return False
+    time.sleep(12)
     shell("wm dismiss-keyguard")
     screencap("after-login")
     if wait_for("دوّر على محادثة", timeout=30, tag="chatlist"):
@@ -518,3 +575,4 @@ if __name__ == "__main__":
         fail("main", f"استثناء: {e}")
         screencap("exception")
         log("=== RESULT FAIL exception")
+    sys.exit(1 if FAILS else 0)
