@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_settings.dart';
+import '../../data/self_setup_channel.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
@@ -49,6 +50,15 @@ class _NotificationsSettingsScreenState
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('افتح إشعارات رسايل من إعدادات الجهاز.')));
     }
+  }
+
+  /// البند الوحيد اللي المستخدم بيدوسه بنفسه: بيفتح حوار النظام بتاع
+  /// إعفاء البطارية على طول. مفيش أي طلب تلقائي، ومفيش أي كارت في التطبيق.
+  Future<void> _openBatteryExemption() async {
+    final opened = await SelfSetupChannel.requestIgnoreBatteryOptimizations();
+    if (opened || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('افتح إعدادات البطارية من إعدادات الجهاز.')));
   }
 
   @override
@@ -99,6 +109,14 @@ class _NotificationsSettingsScreenState
               ),
             ],
           ),
+          const SettingsSectionLabel('مش بتوصلك إشعارات؟'),
+          SettingsCard(children: [
+            SettingsTile(
+                icon: Icons.battery_saver_outlined,
+                title: 'مش بتوصلك إشعارات؟',
+                subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
+                onTap: _openBatteryExemption),
+          ]),
           const SettingsSectionLabel('التطبيق مقفول'),
           SettingsCard(children: [
             SettingsTile(
