@@ -35,6 +35,13 @@ class MediaDownloadPreferences {
     return allowed.contains(network);
   }
 
+  /// فحص فوري من غير سؤال النظام: هل النوع ده مفعّل على أي شبكة؟
+  ///
+  /// بيستخدمه اللي بيتعرض في كل مكان (صور البروفايل): مفيش استنى لنداء
+  /// أصلي، والصور الصغيرة دي مش هي اللي بتاكل الباقة.
+  bool allowsKind(MediaKind kind) =>
+      AutoDownloadSettings.instance.networksFor(kind).isNotEmpty;
+
   /// نوع الشبكة الحالي، مع كاش ثانية واحدة: فتح شات فيه ٥٠ صورة كان
   /// بيسأل أندرويد ٥٠ مرة في نفس اللحظة.
   Future<String?> _networkType() async {

@@ -156,10 +156,9 @@ class _UserAvatarState extends State<UserAvatar> {
     // صور البروفايل صور: بتتحمّل لوحدها مع كل رسالة، فبتخضع لإعداد
     // التنزيل التلقائي. مقفول = بنعرض الأيقونة الافتراضية بدل ما نستهلك
     // نت من غير إذن، ولما المستخدم يفعّل الصور الصورة بتيجي لوحدها.
-    if (!await MediaDownloadPreferences.instance.permits(MediaKind.images)) {
+    if (!MediaDownloadPreferences.instance.allowsKind(MediaKind.images)) {
       return;
     }
-    if (!mounted || token != _loadToken) return;
     final source = kIsWeb
         ? await MediaService.instance.signedUrl(next)
         : await MediaCache.instance.get(next);

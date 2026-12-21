@@ -64,7 +64,7 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     }
     if (_forPath == path && _file != null) return;
     // صورة المحادثة بتتحمّل لوحدها: بتخضع لإعداد تنزيل الصور.
-    if (!await MediaDownloadPreferences.instance.permits(MediaKind.images)) {
+    if (!MediaDownloadPreferences.instance.allowsKind(MediaKind.images)) {
       if (mounted) {
         setState(() {
           _file = null;
