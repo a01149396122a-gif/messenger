@@ -50,6 +50,7 @@ import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
+import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
@@ -1298,6 +1299,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       switch (action) {
         case 'search':
           _openSearch();
+        case 'call':
+          _startVoiceCall();
         case 'mute8':
           await widget.repository.setChatMute(
             widget.chat.id,
@@ -2507,11 +2510,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // مقاس الصندوق من الميتاداتا: الفقاعة بتحجز ارتفاعها الحقيقي من أول
     // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل (كانت 35px فاضية
     // وبعدين قفزة ~1100px على شات طويل).
-    final box = _imageBoxSize(message);
+    final box = _imageBox(message);
     final path = message.attachmentPath;
     if (path == null) {
-      return SizedBox.fromSize(
-        size: box,
+      return SizedBox(
+        width: box.width,
+        height: box.height,
         child: const Center(child: Icon(Icons.broken_image_outlined)),
       );
     }
@@ -2521,30 +2525,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         path: path,
         width: box.width,
         height: box.height,
-        fit: BoxFit.cover,
+        fit: box.fit,
         onTap: () => unawaited(_showImage(path)),
-        placeholder: SizedBox.fromSize(
-          size: box,
+        placeholder: SizedBox(
+          width: box.width,
+          height: box.height,
           child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
         ),
-        errorWidget: SizedBox.fromSize(
-          size: box,
+        errorWidget: SizedBox(
+          width: box.width,
+          height: box.height,
           child: const Center(child: Icon(Icons.broken_image_outlined)),
         ),
       ),
     );
   }
 
-  /// مقاس فقاعة الصورة: العرض ثابت 220، والارتفاع من نسبة الصورة اللي
-  /// جاية في الميتاداتا. لو الميتاداتا ناقصة (رسالة قديمة) بنفترض 4:3.
-  /// السقف 320 عشان صورة طويلة ما تاخدش الشاشة كلها.
-  Size _imageBoxSize(ChatMessage message) {
-    const width = 220.0;
+  /// مقاس فقاعة الصورة + طريقة الرسم.
+  ///
+  /// - العرض = عرض الصورة الفعلي بسقف 262 (فقاعة 262 لجواها صورة 220 كانت
+  ///   بتسيب شريط فاضي 42px على الجنب).
+  /// - الارتفاع من نسبة الصورة: العرض ÷ النسبة. صورة 1400×500 على 262
+  ///   تطلع 94px، مش 165 مقصوصة.
+  /// - القص مسموح في حالة واحدة: صورة طويلة تعدّي سقف 320 — دي بتتقص
+  ///   عند 320 بـcover.
+  /// - ميتاداتا ناقصة (رسالة قديمة): 4:3 وcontain — بنعرض الصورة كاملة
+  ///   بدل ما نقصّها وإحنا مش عارفين نسبتها.
+  ({double width, double height, BoxFit fit}) _imageBox(ChatMessage message) {
+    const maxWidth = 262.0;
+    const maxHeight = 320.0;
+    final natural = (message.metadata?['width'] as num?)?.toDouble();
     final w = (message.metadata?['width'] as num?)?.toDouble();
     final h = (message.metadata?['height'] as num?)?.toDouble();
-    final ratio = (w != null && h != null && w > 0 && h > 0) ? h / w : 0.75;
-    final height = (width * ratio).clamp(60.0, 320.0);
-    return Size(width, height);
+    final known = w != null && h != null && w > 0 && h > 0;
+
+    final boxWidth =
+        natural != null && natural > 0 ? natural.clamp(120.0, maxWidth) : maxWidth;
+    if (!known) {
+      return (width: boxWidth, height: boxWidth * 0.75, fit: BoxFit.contain);
+    }
+    final raw = boxWidth * (h / w);
+    if (raw > maxHeight) {
+      return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);
+    }
+    return (width: boxWidth, height: raw, fit: BoxFit.contain);
   }
 
   /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.
@@ -2606,38 +2630,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// عرض الصورة بالحجم الكامل جوه التطبيق — من الملف المحلي، مش لينك.
+  /// عارض الصور: كل صور المحادثة في تمرير واحد، مع عدّاد واسم المرسل
+  /// وحفظ/مشاركة.
   Future<void> _showImage(String path) async {
-    // على الويب مفيش ملف على القرص: بنعرض من لينك موقّع.
-    final String? url =
-        kIsWeb ? await MediaService.instance.signedUrl(path) : null;
-    final file = kIsWeb ? null : await MediaCache.instance.get(path);
-    if (!mounted) return;
-    if (kIsWeb && (url == null || url.isEmpty)) return;
-    if (!kIsWeb && file == null) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: context.colors.shadowColor,
-        insetPadding: const EdgeInsets.all(8),
-        child: Stack(
-          children: [
-            InteractiveViewer(
-              minScale: 1,
-              maxScale: 4,
-              child: Center(
-                child: kIsWeb ? Image.network(url!) : Image.file(file!),
-              ),
-            ),
-            Positioned(
-              top: 4,
-              left: 4,
-              child: IconButton(
-                icon: Icon(Icons.close, color: context.colors.onMedia),
-                onPressed: () => Navigator.of(dialogContext).pop(),
-              ),
-            ),
-          ],
+    final images = _visible()
+        .where((m) => m.isImage && (m.attachmentPath ?? '').isNotEmpty)
+        .toList();
+    final items = <MediaViewerItem>[
+      for (final m in images)
+        MediaViewerItem(
+          path: m.attachmentPath!,
+          senderName: m.senderId == widget.me.id
+              ? 'انت'
+              : widget.chat.nameOf(m.senderId),
+          width: (m.metadata?['width'] as num?)?.toDouble(),
+          height: (m.metadata?['height'] as num?)?.toDouble(),
+        ),
+    ];
+    if (items.isEmpty) return;
+    final index = items.indexWhere((i) => i.path == path).clamp(0, items.length - 1);
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: context.colors.shadowColor,
+        pageBuilder: (_, __, ___) => MediaViewer(
+          items: items,
+          initialIndex: index < 0 ? 0 : index,
+          resolveUrl: kIsWeb ? MediaService.instance.signedUrl : null,
         ),
       ),
     );
@@ -3906,6 +3925,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// الفراغ الجانبي اللي بيوسّط عمود المحادثة على الشاشات العريضة.
+  /// أقصى عرض للعمود 800؛ أقل من كده مفيش فراغ.
+  double _sideInset(BuildContext context) {
+    const maxColumn = 800.0;
+    final width = MediaQuery.sizeOf(context).width;
+    return width <= maxColumn ? 0 : (width - maxColumn) / 2;
+  }
+
   Future<void> _startRecording() async {
     // إذن الميكروفون بيتطلب لحظة التسجيل، ومعاه شرح قصير أول مرة.
     final permission = await askForPermission(
@@ -4448,8 +4475,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       tooltip: tooltip,
       onPressed: onTap,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 34, height: 46),
-      icon: Icon(icon, size: 22, color: c.inputIcon),
+      constraints: BoxConstraints.tightFor(
+        width: _scaled(context, 34, maxFactor: 1.2),
+        height: _scaled(context, 46, maxFactor: 1.2),
+      ),
+      icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.2), color: c.inputIcon),
     );
   }
 
@@ -4465,8 +4495,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
         return SizedBox(
-          width: 46,
-          height: 46,
+          width: _scaled(context, 46, maxFactor: 1.2),
+          height: _scaled(context, 46, maxFactor: 1.2),
           child: Material(
             color: sending ? c.sendBtnBg.withValues(alpha: 0.6) : c.sendBtnBg,
             shape: const CircleBorder(),
@@ -4486,13 +4516,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ? Icon(
                           Icons.send_rounded,
                           key: const ValueKey<String>('send'),
-                          size: 22,
+                          size: _scaled(context, 22, maxFactor: 1.2),
                           color: c.sendBtnIcon,
                         )
                       : Icon(
                           Icons.mic_rounded,
                           key: const ValueKey<String>('mic'),
-                          size: 24,
+                          size: _scaled(context, 24, maxFactor: 1.2),
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
                           // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
                           color: _voiceUnsupported
@@ -4516,7 +4546,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return Container(
         width: double.infinity,
         color: c.inputBarBg,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16 + _sideInset(context),
+          vertical: 14,
+        ),
         child: SafeArea(
           top: false,
           child: Text(
@@ -4532,7 +4565,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     return Container(
       color: c.inputBarBg,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
+      // فوقه متوسّطة في النص.
+      padding: EdgeInsets.symmetric(
+        horizontal: 8 + _sideInset(context),
+        vertical: 10,
+      ),
       child: SafeArea(
         top: false,
         child: Row(
@@ -4540,7 +4578,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           children: <Widget>[
             Expanded(
               child: Container(
-                constraints: const BoxConstraints(minHeight: 46),
+                constraints: BoxConstraints(
+                  minHeight: _scaled(context, 46, maxFactor: 1.2),
+                ),
                 decoration: BoxDecoration(
                   color: c.inputFieldBg,
                   borderRadius: BorderRadius.circular(24),
@@ -4588,7 +4628,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'اكتب رسالة...',
+                          // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
+                          // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف من
+                          // كلمة مقطوعة.
+                          hintText:
+                              MediaQuery.textScalerOf(context).scale(1) > 1.6
+                                  ? null
+                                  : 'اكتب رسالة...',
+                          hintMaxLines: 1,
                           hintStyle: TextStyle(
                             fontSize: ChatTypography.messageSize, // design-lint: ok
                             height: 1.3,
@@ -4662,6 +4709,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (left == true && mounted) Navigator.of(context).maybePop();
   }
 
+  /// قياس بيكبر مع إعداد «حجم الخط» زي باقي الشات.
+  ///
+  /// الهيدر والكومبوزر كانوا بيقروا قياسات ثابتة (22px أيقونة، 46px زر،
+  /// 40px أفاتار)، فالتكبير 2.0 كان بيكبّر الرسايل وبس.
+  /// الهيدر مضغوط؟ بنحسب العرض الفعلي بعد التكبير: 412 مع تكبير 2.0
+  /// محتاجة نفس مساحة 206، فبتتعامل زي شاشة ضيقة. لازم الهيدر والقايمة
+  /// يستخدموا نفس الشرط، وإلا أزرار بتختفي من غير ما تظهر في القايمة.
+  bool _compactHeader(BuildContext context) =>
+      MediaQuery.sizeOf(context).width /
+          MediaQuery.textScalerOf(context).scale(1) <
+      400;
+
+  double _scaled(BuildContext context, double value, {double maxFactor = 2}) =>
+      MediaQuery.textScalerOf(context)
+          .scale(value)
+          .clamp(value, value * maxFactor);
+
   Widget _headerAction(
     AppChatColors c,
     IconData icon,
@@ -4672,8 +4736,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       tooltip: tooltip,
       onPressed: onTap,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-      icon: Icon(icon, size: 22, color: c.topBarIcon),
+      constraints: BoxConstraints.tightFor(
+        width: _scaled(context, 36, maxFactor: 1.5),
+        height: _scaled(context, 40, maxFactor: 1.5),
+      ),
+      icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.5), color: c.topBarIcon),
     );
   }
 
@@ -4683,8 +4750,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       tooltip: 'رجوع',
       onPressed: () => Navigator.of(context).maybePop(),
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 28, height: 40),
-      icon: Icon(Icons.arrow_back_rounded, size: 24, color: c.topBarIcon),
+      constraints: BoxConstraints.tightFor(
+        width: _scaled(context, 28, maxFactor: 1.5),
+        height: _scaled(context, 40, maxFactor: 1.5),
+      ),
+      icon: Icon(Icons.arrow_back_rounded,
+          size: _scaled(context, 24, maxFactor: 1.5), color: c.topBarIcon),
     );
   }
 
@@ -4695,8 +4766,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
         : widget.chat.otherAvatar(widget.me.id);
     return SizedBox(
-      width: 40,
-      height: 40,
+      width: _scaled(context, 40, maxFactor: 1.2),
+      height: _scaled(context, 40, maxFactor: 1.2),
       child: UserAvatar(
         uid: widget.chat.isGroup ? null : uid,
         chatId: widget.chat.isGroup ? widget.chat.id : null,
@@ -4718,7 +4789,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onSelected: _chatMenu,
       icon: Icon(
         _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
-        size: 22,
+        size: _scaled(context, 22, maxFactor: 1.5),
         color: _flags.muted ? c.online : c.topBarIcon,
       ),
       itemBuilder: (_) => [
@@ -4748,12 +4819,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
         // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
         // عشان الوظايف تفضل موجودة مش مخفية.
-        if (MediaQuery.sizeOf(context).width < 400)
+        if (_compactHeader(context))
           const PopupMenuItem<String>(
             value: 'search',
             child: Text('دوّر في الشات'),
           ),
-        if (MediaQuery.sizeOf(context).width < 400 && !widget.chat.isGroup)
+        if (_compactHeader(context) && !widget.chat.isGroup)
+          const PopupMenuItem<String>(
+            value: 'call',
+            child: Text('مكالمة صوتية'),
+          ),
+        if (_compactHeader(context) && !widget.chat.isGroup)
           const PopupMenuItem<String>(
             value: 'callHistory',
             child: Text('سجل المكالمات'),
@@ -4797,7 +4873,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // على عرض ضيق (320) الهيدر بيزحم العنوان: زر الرجوع + الأفاتار + 4
     // أزرار على اليمين بيسيبوا ~25px للاسم. فبنلمّ الأزرار الثانوية جوه
     // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
-    final compact = MediaQuery.sizeOf(context).width < 400;
+    // العرض «الفعلي» بعد التكبير: على 412 مع تكبير 2.0 الهيدر محتاج نفس
+    // المساحة اللي محتاجها على 206، فبيبقى مضغوط زي شاشة ضيقة.
+    final compact = _compactHeader(context);
     return <Widget>[
       _backButton(c),
       const SizedBox(width: 6),
@@ -4862,7 +4940,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
       // السجل والبحث بينتقلوا لقائمة الخيارات عشان الاسم ياخد مساحته.
-      if (!widget.chat.isGroup)
+      if (!compact && !widget.chat.isGroup)
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
       if (!compact && !widget.chat.isGroup)
         _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
@@ -5029,7 +5107,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         reverse: true,
                         // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
                         // الكتابة، والمساحة الزايدة بتبقى فوق مش تحت.
-                        padding: const EdgeInsets.only(top: 10, bottom: 6),
+                        //
+                        // على الشاشات العريضة (1280) الرسايل كانت بتلزق في
+                        // جنب وتسيب ~1050px فراغ. عمود المحادثة محصور في
+                        // 800px ومتوسّط، والخلفية بتفضل بعرض الشاشة.
+                        padding: EdgeInsets.only(
+                          top: 10,
+                          bottom: 6,
+                          left: _sideInset(context),
+                          right: _sideInset(context),
+                        ),
                         itemCount: reversed.length,
                         itemBuilder: (_, index) {
                           final message = reversed[index];
@@ -5269,6 +5356,41 @@ class OutboxBar extends StatelessWidget {
             action,
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// زر إغلاق عارض الصور.
+///
+/// قبل كده كان IconButton عريان: من غير tooltip ولا Semantics، ومقاسه
+/// أصغر من 48×48 (قارئ الشاشة كان بيسميه «زر» من غير وظيفة، والضغطة
+/// كانت صعبة على الموبايل).
+class MediaViewerCloseButton extends StatelessWidget {
+  const MediaViewerCloseButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'إغلاق الصورة',
+      child: Tooltip(
+        message: 'إغلاق',
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: IconButton(
+            icon: Icon(Icons.close, color: context.colors.onMedia),
+            onPressed: onPressed,
+            style: IconButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              padding: EdgeInsets.zero,
+            ),
+          ),
+        ),
       ),
     );
   }

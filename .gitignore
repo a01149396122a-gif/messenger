@@ -5,3 +5,6 @@ android/app/upload-keystore.jks
 android/app/google-services.json
 *.iml
 .idea/
+
+# مخرجات فشل الجولدن (بتتولد تلقائيًا مع كل تشغيل)
+test/failures/

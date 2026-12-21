@@ -126,7 +126,10 @@ FakeRepository _mockConversation() {
       ],
     },
   );
-  repo.lastSeen['friend'] = DateTime.now();
+  // تاريخ ثابت وقديم أكتر من 6 أيام: ساعتها التسمية بتطلع تاريخ
+  // (dd/MM/yyyy) مش وقت نسبي، فاللقطة مستقرة مهما كان تاريخ تشغيل الـCI.
+  // قبل كده كانت DateTime.now() فاللقطة بتتغير مع كل دقيقة.
+  repo.lastSeen['friend'] = DateTime(2020, 1, 2, 21, 42);
   repo.readCeiling = 6;
   return repo;
 }
