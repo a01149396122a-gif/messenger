@@ -1324,7 +1324,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(AppTiming.base.highlightHold, () {
+        Future<void>.delayed(context.motion.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -3299,10 +3299,18 @@ class _ChatScreenState extends State<ChatScreen>
     if (text == null) return null;
     final c = AppChatColors.of(context);
     return Padding(
-      // مسافة 8 تحت الصورة: 2 كانت بتلزق السطر في الصورة وفوق الوقت.
-      padding: const EdgeInsets.only(top: Space.u8),
+      // حشوة أفقية 8: النص كان بيلمس حدود الفقاعة على الشاشات الضيقة.
+      padding: const EdgeInsetsDirectional.only(
+        start: Space.u8,
+        end: Space.u8,
+        top: Space.u4,
+        bottom: Space.u2,
+      ),
       child: Text(
         text,
+        // سطرين بحد أقصى: النص الطويل كان بيعمل ٢–٣ سطور ويكسر الفقاعة.
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: ChatTypography.timeSize, // design-lint: ok
           color: c.secondaryText,

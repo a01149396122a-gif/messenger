@@ -188,6 +188,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           _user != null &&
           !AuthService.signingOutManually &&
           !AuthService.signOutWasManualRecently;
+      final signedOut = nextUser == null && _user != null;
       setState(() {
         _invitePromptHandledFor = null;
         _inviteFuture = null;
@@ -196,6 +197,19 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         if (endedOnItsOwn) _sessionEnded = true;
         if (nextUser != null) _sessionEnded = false;
       });
+      // الخروج بيغيّر شاشة الجذر، لكن المسارات اللي اتعملها push (الإعدادات،
+      // البروفايل، الحوارات) بتفضل فوقها في الـNavigator — وده اللي كان
+      // بيسيب حقول الدخول (والباسورد) في الشجرة وبيكدّس عقد في DOM على الويب.
+      // بنرجّع الستاك للجذر بعد الفريم اللي شال الجلسة.
+      if (signedOut) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final navigator = Navigator.of(context);
+          if (navigator.canPop()) {
+            navigator.popUntil((route) => route.isFirst);
+          }
+        });
+      }
       _loadProfile();
     });
 
