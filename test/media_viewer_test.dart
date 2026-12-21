@@ -82,6 +82,25 @@ void main() {
     expect(find.text('8 / 8'), findsOneWidget);
   });
 
+  testWidgets('السحب على الصورة بيتقفل عند 1.0 ويفتح بعد التكبير', (tester) async {
+    await pump(tester, 3);
+    InteractiveViewer viewer() => tester.widget<InteractiveViewer>(
+          find.byType(InteractiveViewer).first,
+        );
+    expect(viewer().panEnabled, isFalse,
+        reason: 'عند 1.0 السحب لازم يروح للـPageView');
+
+    // دبل تاب ⇒ تكبير ⇒ السحب جوه الصورة.
+    final target = find.byType(InteractiveViewer).first;
+    await tester.tap(target);
+    await tester.pump(const Duration(milliseconds: 10)); // design-lint: ok
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+
+    expect(viewer().panEnabled, isTrue,
+        reason: 'بعد التكبير السحب لازم يتحكم في الصورة');
+  });
+
   testWidgets('حدود التكبير 1..4', (tester) async {
     await pump(tester, 2);
     final viewer = tester.widget<InteractiveViewer>(

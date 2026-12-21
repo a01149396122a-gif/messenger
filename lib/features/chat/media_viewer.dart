@@ -200,12 +200,22 @@ class _MediaViewerState extends State<MediaViewer>
                     event.position,
                     MediaQuery.of(context),
                   ),
-                  child: InteractiveViewer(
-                    transformationController: _controllerFor(index),
-                    minScale: 1,
-                    maxScale: 4,
-                    boundaryMargin: const EdgeInsets.all(double.infinity),
-                    child: Center(child: _image(context, index, item)),
+                  child: ValueListenableBuilder<Matrix4>(
+                    valueListenable: _controllerFor(index),
+                    builder: (context, matrix, _) {
+                      // السحب بيمشي على الصورة بس لما تكون مكبّرة؛ عند 1.0
+                      // الـPageView ياخده عشان يقلّب. من غير كده السحب كان
+                      // بيزح الصورة برّه الشاشة والعداد ما بيتحركش.
+                      final zoomed = matrix.getMaxScaleOnAxis() > 1.01;
+                      return InteractiveViewer(
+                        transformationController: _controllerFor(index),
+                        minScale: 1,
+                        maxScale: 4,
+                        panEnabled: zoomed,
+                        boundaryMargin: const EdgeInsets.all(double.infinity),
+                        child: Center(child: _image(context, index, item)),
+                      );
+                    },
                   ),
                 );
               },
@@ -302,6 +312,21 @@ class _MediaViewerState extends State<MediaViewer>
       return Image.network(
         url,
         fit: BoxFit.scaleDown,
+        // ممنوع شاشة سودة: سبينر لحد ما الصورة توصل، وبعدها fade قصير.
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return const Center(child: CircularProgressIndicator());
+        },
+        frameBuilder: (context, child, frame, wasSyncLoaded) {
+          if (wasSyncLoaded || frame != null) {
+            return AnimatedOpacity(
+              opacity: 1,
+              duration: context.motion.fast,
+              child: child,
+            );
+          }
+          return const Center(child: CircularProgressIndicator());
+        },
         errorBuilder: (_, __, ___) => _broken(context),
       );
     }
