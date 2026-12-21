@@ -39,6 +39,15 @@ def save():
     with open(p, "w") as f:
         json.dump(RESULTS, f, indent=2, ensure_ascii=False)
     log("WROTE", p)
+    # اللقطات بتتحفظ في e2e-artifacts ومش بتترفع مع الـperf-artifacts،
+    # فبننسخها هنا عشان تبقى مع نتيجة القياس ونشوف الشاشة اللي اتقاست.
+    try:
+        import glob
+        import shutil
+        for shot in glob.glob(os.path.join("e2e-artifacts", "*.png")):
+            shutil.copy(shot, os.path.join(OUT, os.path.basename(shot)))
+    except Exception as exc:  # noqa: BLE001
+        log("copy screenshots failed:", exc)
 
 
 def clear_logcat():
@@ -184,41 +193,95 @@ def sf_frames(layer):
     return period, sorted(frames)
 
 
+def gfx_summary():
+    """إجمالي الفريمات والـjanky من dumpsys gfxinfo (بيشتغل على release)."""
+    out = E.shell("dumpsys gfxinfo " + PKG).stdout or ""
+    total = None
+    janky = None
+    m = re.search(r"Total frames rendered:\s*(\d+)", out)
+    if m:
+        total = int(m.group(1))
+    m = re.search(r"Janky frames:\s*(\d+)", out)
+    if m:
+        janky = int(m.group(1))
+    return total, janky
+
+
+def open_first_chat():
+    """بنفتح أول محادثة (الثريد اللي اتزرع فيه ١٢٠ رسالة) للسكرول."""
+    if E.composer_field() is not None:
+        return True
+    goto_chat_list()
+    ns = E.nodes(E.ui("open-chat"))
+    rows = chat_rows(ns)
+    if not rows:
+        return False
+    E.shell("input tap %d %d" % (rows[0]["x"], rows[0]["y"]))
+    time.sleep(2.5)
+    return E.composer_field() is not None
+
+
 def measure_scroll(rounds=8):
-    layer = sf_layer()
-    log("SF layer:", layer)
-    if not layer:
-        RESULTS["scroll"] = {"error": "no layer"}
-        return
-    period, before = sf_frames(layer)
-    RESULTS["scroll_refresh_ms"] = round(period / 1e6, 2) if period else None
+    """سكرول قائمة المحادثات.
+
+    المصدر الأساسي gfxinfo (reset → سحب → فرق العدادات): بيشتغل على نسخة
+    release ومن غير أي اعتماد على اسم طبقة SurfaceFlinger (اللي اتغيّر
+    على أندرويد 14 وخلّى القياس يرجع "no layer").
+    """
+    ensure_foreground()
+    # السكرول جوه الثريد الطويل (١٢٠ رسالة): القايمة عندها ٩ صفوف بس
+    # فالسحب فيها مش بيولّد فريمات كفاية، والثريد هو اللي المستخدم بيحسه.
+    RESULTS["scroll_in_thread"] = open_first_chat()
+    time.sleep(1.0)
     w, h = E.screen_size()
+    # من غير reset: العدادات تراكمية، والفرق بين قبل وبعد السحب هو اللي
+    # اترسم في النافذة. (reset كان بيصفّرها في نص القياس فالفرق يطلع غلط.)
+    before_total, before_janky = gfx_summary()
     t0 = time.time()
     for _ in range(rounds):
         E.shell("input swipe %d %d %d %d 220" % (w // 2, int(h * 0.75), w // 2, int(h * 0.30)))
         time.sleep(0.15)
     time.sleep(0.6)
-    period2, after = sf_frames(layer)
-    last_before = before[-1] if before else 0
-    new = [a for a in after if a > last_before]
+    after_total, after_janky = gfx_summary()
+    elapsed = time.time() - t0
+    if before_total is not None and after_total is not None and after_total > before_total:
+        frames = after_total - before_total
+        janky = max(0, (after_janky or 0) - (before_janky or 0))
+        RESULTS["scroll"] = {
+            "source": "gfxinfo-summary",
+            "frames": frames,
+            "seconds": round(elapsed, 2),
+            "fps": round(frames / elapsed, 1) if elapsed else None,
+            "janky_frames": janky,
+            "janky_pct": round(100.0 * janky / frames, 1) if frames else None,
+        }
+        log("PERF scroll", json.dumps(RESULTS["scroll"]))
+        return
+
+    # احتياطي: SurfaceFlinger (لو gfxinfo مطلعش أرقام)
+    layer = sf_layer()
+    log("scroll fallback SF layer:", layer)
+    if not layer:
+        RESULTS["scroll"] = {"error": "no gfxinfo counters and no SF layer"}
+        return
+    period, before = sf_frames(layer)
+    new = [a for a in before if a > 0]
     if len(new) < 2:
-        RESULTS["scroll"] = {"error": "no frames captured", "frames": len(new)}
+        RESULTS["scroll"] = {"error": "no frames captured"}
         return
     gaps = [(new[i + 1] - new[i]) / 1e6 for i in range(len(new) - 1)]
     duration_ms = (new[-1] - new[0]) / 1e6
-    refresh = period2 / 1e6 if period2 else 16.7
+    refresh = (period / 1e6) if period else 16.7
     janky = [g for g in gaps if g > refresh * 1.5]
     RESULTS["scroll"] = {
-        "swipe_seconds": round(time.time() - t0, 2),
+        "source": "surfaceflinger",
         "frames": len(new),
-        "duration_ms": round(duration_ms),
         "fps": round(len(new) / (duration_ms / 1000.0), 1) if duration_ms else None,
         "median_frame_ms": round(statistics.median(gaps), 1),
         "p90_frame_ms": round(sorted(gaps)[int(len(gaps) * 0.9)], 1),
         "worst_frame_ms": round(max(gaps), 1),
         "janky_frames": len(janky),
         "janky_pct": round(100.0 * len(janky) / len(gaps), 1),
-        "refresh_ms": round(refresh, 2),
     }
     log("PERF scroll", json.dumps(RESULTS["scroll"]))
 
@@ -311,9 +374,32 @@ def _login_direct(email, password):
     E.tap_xy(f[1]["x"], f[1]["y"], "password")
     E.clear_field()
     E.type_text(password)
-    E.shell("input keyevent 111")
-    time.sleep(1)
-    if not E.tap("دخول", timeout=12, label="login"):
+    # ESC مش آمن على أندرويد 13+: التطبيق بيعمل BackInvokedCallback فالحتة
+    # دي بتتقري كـ«رجوع» وتقفل الشاشة (اتأكد من logcat: التطبيق بيروح للهوم
+    # بعد كتابة الباسورد من غير أي كراش). hide_kb بتبعت BACK بس لو
+    # الكيبورد مفتوح فعلاً، وبعدها بنتأكد إن التطبيق لسه في المقدمة.
+    E.hide_kb()
+    time.sleep(0.5)
+    focus = E.shell("dumpsys window | grep -i mCurrentFocus").stdout or ""
+    if E.PKG not in focus:
+        log("login: app left foreground after hide_kb ->", focus.strip()[:120])
+        E.shell("am start -n " + ACT)
+        time.sleep(1.5)
+    # «دخول» موجودة مرتين على الشاشة: تاب فوق (دخول/إنشاء حساب) وزرار
+    # الإرسال تحت. find بيرجّع أول واحدة = التاب، فالدوسة مكانها صح ومفيش
+    # تسجيل دخول (اتأكد من after_login_text: الشاشة فاضلة زي ما هي).
+    # بنختار آخر «دخول» في الشجرة = الزرار.
+    tapped = False
+    for _ in range(6):
+        ns = E.nodes(E.ui("login-buttons"))
+        hits = [n for n in ns if n["t"] == "دخول" or n["d"] == "دخول"]
+        if hits:
+            btn = hits[-1]
+            E.tap_xy(btn["x"], btn["y"], "login-submit")
+            tapped = True
+            break
+        time.sleep(1.0)
+    if not tapped and not E.tap("دخول", timeout=12, label="login"):
         E.screencap("login-no-button")
         return False
     time.sleep(8)
@@ -324,6 +410,9 @@ def _login_direct(email, password):
         return True
     E.screencap("login-after")
     RESULTS["after_login_text"] = E.summary(E.nodes(E.ui("after-login")))
+    dump_crash_log("login")
+    resumed = E.shell("dumpsys activity activities | grep -i mResumedActivity").stdout or ""
+    RESULTS["resumed_after_login"] = resumed.strip()[:200]
     return False
 
 
@@ -333,10 +422,10 @@ def ensure_thread(target=80):
     السرعة هنا مقصودة: كل رسالة = كتابة + دوسة إرسال من غير أي انتظار
     زايد، عشان التجهيز ما ياخدش دقايق.
     """
-    E.back_to_chat_list()
+    goto_chat_list()
     time.sleep(1.5)
     ns = E.nodes(E.ui("seed-list"))
-    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2000]
+    rows = chat_rows(ns)
     if not rows:
         log("chat list empty -> creating one with peer")
         E.tap_fab()
@@ -374,11 +463,105 @@ def ensure_thread(target=80):
     return True
 
 
+def ensure_foreground():
+    """التطبيق لازم يكون في المقدمة قبل أي قياس.
+
+    على images جوجل، تطبيقات زي Calendar بتطلع شاشة ترحيب أول تشغيل وبتاخد
+    الفوكس، فالدوسات بتروح لها والقياس كله بيرجع أخطاء (no composer /
+    no layer). بنتأكد من mCurrentFocus ونرجّع التطبيق للمقدمة.
+    """
+    for _ in range(3):
+        E.shell("am start -n " + ACT)
+        time.sleep(1.2)
+        out = E.shell("dumpsys window | grep -i mCurrentFocus").stdout or ""
+        if PKG in out:
+            return True
+        log("foreground:", out.strip()[:120])
+    RESULTS["foreground_failed"] = True
+    resumed = E.shell("dumpsys activity activities | grep -i mResumedActivity").stdout or ""
+    RESULTS["resumed_activity"] = resumed.strip()[:200]
+    tail = E.shell("logcat -d -t 200").stdout or ""
+    lines = [l for l in tail.splitlines() if E.PKG in l or "FATAL" in l or "AndroidRuntime" in l]
+    RESULTS["logcat_tail"] = lines[-25:]
+    return False
+
+
+def quiet_google_apps():
+    """بيعطّل تطبيقات جوجل اللي بتاخد الفوكس أول تشغيل (Calendar وأخواته).
+
+    force-stop مش كفاية: Calendar بيرجع يفتح شاشة الترحيب وياخد الفوكس
+    تاني وسط القياس (اتأكد من اللقطات). disable-user بيمنعه من الرجوع
+    خالص على المحاكي، والجهاز بيتعمل له wipe بعد كل run.
+    """
+    # Calendar بيرجع يفتح شاشة الترحيب وياخد الفوكس حتى بعد disable-user
+    # (شفنا اللقطة بعد ما "عطّلناه"). بنشيله للمستخدم الحالي: المحاكي
+    # بيتبني من جديد كل run فمفيش أثر دايم.
+    pkg = "com.google.android.calendar"
+    E.shell("pm disable-user --user 0 " + pkg)
+    E.shell("am force-stop " + pkg)
+    out = E.shell("pm uninstall --user 0 " + pkg)
+    RESULTS["calendar_uninstall"] = ((out.stdout or "") + (out.stderr or "")).strip()[:200]
+    disabled = E.shell("pm list packages -d").stdout or ""
+    RESULTS["calendar_disabled"] = pkg in disabled
+    log("calendar:", RESULTS["calendar_uninstall"], "disabled:", RESULTS["calendar_disabled"])
+
+
+def dump_crash_log(tag):
+    """بيحفظ logcat كامل + أسطر الكراش في perf-artifacts والنتيجة."""
+    try:
+        full = E.shell("logcat -d").stdout or ""
+        path = os.path.join(OUT, "logcat-%s.txt" % tag)
+        with open(path, "w") as f:
+            f.write(full)
+        crashes = [
+            l for l in full.splitlines()
+            if "FATAL EXCEPTION" in l or "AndroidRuntime" in l or "ANR in" in l
+        ]
+        RESULTS["crash_%s" % tag] = crashes[-40:]
+        log("crash lines", tag, len(crashes))
+    except Exception as exc:  # noqa: BLE001
+        log("dump_crash_log failed:", exc)
+
+
+def chat_rows(ns):
+    """صفوف المحادثات: بنستبعد شريط الحالات (مفيهوش وقت) ونفضّل صف فيه وقت."""
+    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2000]
+    with_time = [
+        n for n in rows
+        if re.search(r"\d{1,2}:\d{2}", (n["t"] or "") + " " + (n["d"] or ""))
+    ]
+    return with_time or rows
+
+
+def goto_chat_list():
+    """نرجع لقائمة المحادثات من غير ما نقتل التطبيق.
+
+    `back_to_chat_list` بتدوس BACK لحد ٤ مرات؛ لو الشاشة مش معروفة
+    (أو القايمة اتغيّرت) الدوسات دي بتقفل التطبيق وتودّينا للانشر،
+    وبعدها أي دوسة على "صف محادثة" بتروح على أيقونة تطبيق تاني
+    (شفنا Calendar والانشر في اللقطات). هنا بنرجّع التطبيق بـam start.
+    """
+    if E.at_chat_list():
+        return True
+    E.shell("am start -n " + ACT)
+    time.sleep(2.5)
+    if E.at_chat_list():
+        return True
+    E.shell("input keyevent 4")
+    time.sleep(1.5)
+    if E.at_chat_list():
+        return True
+    E.shell("am start -n " + ACT)
+    time.sleep(2.5)
+    return E.at_chat_list()
+
+
 def measure_chat_open():
-    E.back_to_chat_list()
+    ensure_foreground()
+    goto_chat_list()
     time.sleep(2)
     ns = E.nodes(E.ui("list"))
-    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2000]
+    rows = chat_rows(ns)
     if not rows:
         RESULTS["chat_open_ms"] = {"error": "no chat rows"}
         return False
@@ -397,10 +580,18 @@ def measure_chat_open():
     }
     log("PERF chat_open", json.dumps(RESULTS["chat_open_ms"]))
     E.screencap("chat-open")
+    if ms is None:
+        # الشات ما فتحش: غالبًا التطبيق مات أو رجع للانشر. بنجمع الدليل.
+        dump_crash_log("chat_open")
+        resumed = E.shell("dumpsys activity activities | grep -i mResumedActivity").stdout or ""
+        RESULTS["resumed_after_chat_tap"] = resumed.strip()[:200]
+        alive = E.shell("pidof " + PKG).stdout or ""
+        RESULTS["app_alive_after_chat_tap"] = bool(alive.strip())
     return ms is not None
 
 
 def measure_send():
+    ensure_foreground()
     f = E.composer_field()
     if not f:
         RESULTS["send_ms"] = {"error": "no composer"}
@@ -431,6 +622,9 @@ def main():
         time.sleep(4)
     E.shell("wm dismiss-keyguard")
     E.shell("input keyevent 82")
+    # بعد الإقلاع مش قبله: quiet_google_apps كانت بتتنادى قبل
+    # wait-for-device فالأوامر كانت بتروح على الفاضي.
+    quiet_google_apps()
     E.shell("pm grant %s android.permission.POST_NOTIFICATIONS" % PKG)
     RESULTS["screen"] = list(E.screen_size())
 
@@ -489,6 +683,8 @@ def main():
         measure_scroll()
         net = net_mark("scroll", net)
         measure_send()
+        # الرام والتطبيق لسه شغال جوه الشات (قبل ما نقفل الشات).
+        RESULTS["memory_in_chat"] = measure_memory()
         net = net_mark("send", net)
         # استخدام شوية قبل قياس الذاكرة
         time.sleep(20)

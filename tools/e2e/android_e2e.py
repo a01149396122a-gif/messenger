@@ -54,7 +54,15 @@ def ok(where):
 # ---------- adb ----------
 def adb(*args, timeout=180):
     try:
-        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=timeout)
+        # errors="replace": logcat فيه بايتات مش UTF-8 (0xc0) وPython 3.14
+        # بيرمي UnicodeDecodeError ويكسر الهارنس كله في نص القياس.
+        return subprocess.run(
+            ["adb", *args],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+        )
     except subprocess.TimeoutExpired:
         log("WARN adb timeout", args)
         return subprocess.CompletedProcess(args, 1, "", "timeout")
