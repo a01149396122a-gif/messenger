@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+"""الرد من الإشعار على محاكي أندرويد حقيقي.
+
+السيناريو:
+  A) التطبيق مفتوح → رسالة من حساب تاني → الإشعار بيطلع وفيه "رد" →
+     التطبيق يتصغّر → الرد من الإشعار → الرسالة تتبعت مرة واحدة بس →
+     فتح التطبيق وإظهار الرد في المحادثة.
+  B) نفس الإشعار، بس بعد قتل عملية التطبيق (am kill) → الرد لسه شغال،
+     ودا إثبات إن مسار الرد مش معتمد على الواجهة.
+  C) الكتم من الإشعار: المحادثة تتكتم على السيرفر، والإشعار يتشال،
+     ورسالة جديدة بعدها ما تعملش إشعار.
+
+كل خطوة بتسجّل لقطة شاشة، وملف log.txt في e2e-artifacts.
+الحسابات بتتعمل وقت التشغيل (مفيش أسرار متخزنة في الريبو).
+"""
+import json
+import os
+import re
+import secrets
+import shlex
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+BASE = "https://mgfjceiordojeptwtspy.supabase.co"
+ANON = "sb_publishable_N0OiMXBGYePzn5Cnnzc_Rg_ZSLh6qGP"
+INVITE = (os.environ.get("E2E_INVITE") or "E2EANDROID").strip().upper()
+OUT = os.environ.get("E2E_OUT", "e2e-artifacts")
+PKG = "com.abdullah.messenger"
+REPLY_TEXT = "رد من الإشعار"
+REPLY_TEXT_B = "رد والتطبيق مقفول"
+MSG_1 = "رسالة تجربة أولى"
+MSG_2 = "رسالة تانية بعد الرد"
+MSG_3 = "رسالة بعد الكتم"
+
+os.makedirs(OUT, exist_ok=True)
+LOG = open(os.path.join(OUT, "log.txt"), "a", buffering=1)
+N = 0
+FAILS = []
+
+
+def log(*a):
+    s = " ".join(str(x) for x in a)
+    print(s, flush=True)
+    LOG.write(s + "\n")
+
+
+def fail(where, why):
+    FAILS.append((where, why))
+    log(f"RESULT FAIL [{where}] {why}")
+
+
+def ok(where):
+    log(f"RESULT PASS [{where}]")
+
+
+# ---------------- REST ----------------
+def api(path, method="GET", token=None, body=None, prefer=None):
+    headers = {"apikey": ANON, "Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    if prefer:
+        headers["Prefer"] = prefer
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=40) as resp:
+            raw = resp.read().decode()
+            return json.loads(raw) if raw.strip() else None
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode()[:300]
+        raise RuntimeError(f"{method} {path} -> {e.code}: {detail}") from None
+
+
+def new_account(tag):
+    stamp = int(time.time() * 1000)
+    email = f"inline{tag}{stamp}@example.com"
+    password = "Ir!" + secrets.token_urlsafe(12)
+    out = api("/auth/v1/signup", "POST", body={
+        "email": email,
+        "password": password,
+        "data": {"username": f"inline{tag}{stamp}", "display_name": f"Inline {tag}"},
+    })
+    token = out["access_token"]
+    api("/rest/v1/rpc/redeem_invite", "POST", token=token, body={"p_code": INVITE})
+    allowed = api("/rest/v1/rpc/is_allowed", "POST", token=token, body={})
+    if allowed is not True:
+        raise RuntimeError(f"account {email} not allowed")
+    log("ACCOUNT", tag, email, out["user"]["id"][:8])
+    return {"email": email, "password": password, "token": token, "uid": out["user"]["id"]}
+
+
+def send_message(sender, chat_id, text):
+    stamp = int(time.time() * 1000)
+    row = api("/rest/v1/messages", "POST", token=sender["token"], prefer="return=representation", body={
+        "chat_id": chat_id,
+        "sender_id": sender["uid"],
+        "content": text,
+        "type": "text",
+        "client_msg_id": f"1111{stamp:08d}-2222-4333-8444-{stamp:012d}"[-36:],
+    })
+    log("SENT", text, "seq", row[0].get("seq") if row else "?")
+    return row
+
+
+def messages_with(reader, chat_id, text):
+    rows = api(
+        f"/rest/v1/messages?chat_id=eq.{chat_id}&content=eq.{urllib.parse.quote(text)}&select=id,content,client_msg_id,sender_id",
+        "GET", token=reader["token"])
+    return rows or []
+
+
+# ---------------- adb ----------------
+def adb(*args, timeout=180):
+    try:
+        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        log("WARN adb timeout", args)
+        return subprocess.CompletedProcess(args, 1, "", "timeout")
+
+
+def shell(cmd, timeout=180):
+    return adb("shell", cmd, timeout=timeout)
+
+
+def screencap(name):
+    global N
+    N += 1
+    p = f"{OUT}/{N:02d}-{name}.png"
+    with open(p, "wb") as f:
+        try:
+            subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=120)
+        except subprocess.TimeoutExpired:
+            log("WARN screencap timeout")
+    log("SCREENSHOT", p)
+    return p
+
+
+def ui(tag="ui"):
+    global N
+    for _ in range(5):
+        r = shell("uiautomator dump /sdcard/ui.xml", timeout=90)
+        if "dumped" in (r.stdout + r.stderr).lower():
+            N += 1
+            local = f"{OUT}/{N:02d}-{tag}.xml"
+            adb("pull", "/sdcard/ui.xml", local, timeout=90)
+            return local
+        time.sleep(1.5)
+    log("WARN uiautomator dump failed")
+    return None
+
+
+def nodes(path):
+    out = []
+    if not path or not os.path.exists(path):
+        return out
+    try:
+        root = ET.parse(path).getroot()
+    except Exception as e:  # noqa: BLE001
+        log("WARN xml parse", e)
+        return out
+    for n in root.iter("node"):
+        m = re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", n.get("bounds") or "")
+        if not m:
+            continue
+        x1, y1, x2, y2 = map(int, m.groups())
+        out.append({
+            "t": n.get("text") or "",
+            "d": n.get("content-desc") or "",
+            "c": n.get("class") or "",
+            "x": (x1 + x2) // 2,
+            "y": (y1 + y2) // 2,
+            "y1": y1,
+            "x1": x1,
+        })
+    return out
+
+
+def find(ns, needle):
+    for n in ns:
+        if n["t"] == needle or n["d"] == needle:
+            return n
+    for n in ns:
+        if needle in n["t"] or needle in n["d"]:
+            return n
+    return None
+
+
+def summary(ns):
+    return " | ".join((n["t"] or n["d"])[:40] for n in ns if (n["t"] or n["d"]))[:1200]
+
+
+def wait_for(needle, timeout=25, tag="wait"):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui(tag))
+        if find(ns, needle):
+            log(f'SEEN "{needle}"')
+            return True
+        time.sleep(1.5)
+    log(f'MISS "{needle}" after {timeout}s; screen: {summary(nodes(ui("miss")))}')
+    return False
+
+
+def tap(needle, timeout=25, label=""):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui("tap"))
+        n = find(ns, needle)
+        if n:
+            shell(f"input tap {n['x']} {n['y']}")
+            log(f'TAP "{needle}" @ {n["x"]},{n["y"]}')
+            time.sleep(1.5)
+            return True
+        time.sleep(1.5)
+    log(f'FAIL TAP "{needle}" not on screen: {summary(nodes(ui("tapfail")))}')
+    screencap("tapfail-" + (label or re.sub(r"\W+", "_", needle)[:20]))
+    return False
+
+
+def tap_xy(x, y, why=""):
+    shell(f"input tap {x} {y}")
+    log(f"TAP_XY {x},{y} {why}")
+    time.sleep(1.2)
+
+
+def type_text(s):
+    shell("input text " + shlex.quote(s))
+    time.sleep(0.8)
+
+
+def hide_kb():
+    shell("input keyevent 4")
+    time.sleep(0.6)
+
+
+def back():
+    shell("input keyevent 4")
+    time.sleep(1.2)
+
+
+def launch():
+    shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+
+
+def edit_fields():
+    ns = nodes(ui("fields"))
+    return sorted([n for n in ns if "EditText" in n["c"]], key=lambda n: (n["y1"], n["x1"]))
+
+
+def fill_all(values):
+    fields = edit_fields()
+    if len(fields) < len(values):
+        log("WARN fields", len(fields), "values", len(values))
+        return False
+    for field, value in zip(fields, values):
+        tap_xy(field["x"], field["y"], "field")
+        type_text(value)
+    return True
+
+
+def login(email, password):
+    if not wait_for("الإيميل", timeout=30, tag="signin"):
+        fail("login", "شاشة الدخول مش ظاهرة")
+        return False
+    if not fill_all([email, password]):
+        fail("login", "ملء حقول الدخول فشل")
+        return False
+    hide_kb()
+    tap("دخول", timeout=10, label="login")
+    time.sleep(10)
+    shell("wm dismiss-keyguard")
+    screencap("after-login")
+    if wait_for("دوّر على محادثة", timeout=30, tag="chatlist"):
+        ok("login")
+        return True
+    # ممكن يظهر حوار إذن الإشعارات أو البطارية
+    for label in ("السماح", "مش دلوقتي", "موافق", "تمام"):
+        tap(label, timeout=3, label="dialog-" + label)
+    if wait_for("دوّر على محادثة", timeout=25, tag="chatlist2"):
+        ok("login")
+        return True
+    fail("login", "ماوصلش لقايمة المحادثات: " + summary(nodes(ui("login-stuck"))))
+    return False
+
+
+# ---------------- الإشعار ----------------
+def notifications_raw():
+    return shell("dumpsys notification --noredact", timeout=120).stdout or ""
+
+
+def our_notifications(raw):
+    """عدد إشعاراتنا في اللوحة (بند pkg=...)."""
+    return len(re.findall(r"pkg=com\.abdullah\.messenger", raw))
+
+
+def has_reply_action(raw):
+    return ("رد" in raw) and ("reply" in raw or "mute" in raw)
+
+
+def wait_notification(before, timeout=120):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        raw = notifications_raw()
+        count = our_notifications(raw)
+        if count > before:
+            log("NOTIF_ARRIVED count", before, "->", count)
+            return raw
+        time.sleep(3)
+    log("NOTIF_MISS after", timeout, "s")
+    return None
+
+
+def open_shade():
+    shell("cmd statusbar expand-notifications")
+    time.sleep(3)
+    screencap("shade")
+
+
+def reply_from_notification(text, tag):
+    """يفتح لوحة الإشعارات، يدوس "رد"، يكتب، يبعت."""
+    open_shade()
+    if not tap("رد", timeout=25, label=tag + "-reply-action"):
+        fail(tag, "زرار الرد مش موجود على الإشعار")
+        return False
+    time.sleep(2)
+    screencap(tag + "-reply-open")
+    ns = nodes(ui(tag + "-reply-open"))
+    fields = [n for n in ns if "EditText" in n["c"]]
+    if not fields:
+        fail(tag, "حقل الرد مش ظاهر: " + summary(ns))
+        return False
+    tap_xy(fields[0]["x"], fields[0]["y"], "reply-field")
+    type_text(text)
+    screencap(tag + "-reply-typed")
+    ns = nodes(ui(tag + "-reply-typed"))
+    send = find(ns, "Send") or find(ns, "إرسال") or find(ns, "send")
+    if send:
+        tap_xy(send["x"], send["y"], "reply-send")
+    else:
+        # زرار الإرسال في الرد المضمّن ساعات بيبقى أيقونة من غير نص
+        cands = [n for n in ns if "ImageButton" in n["c"] or "Button" in n["c"]]
+        if cands:
+            tap_xy(cands[-1]["x"], cands[-1]["y"], "reply-send-fallback")
+        else:
+            shell("input keyevent 66")
+            log("ENTER for reply send")
+    time.sleep(6)
+    screencap(tag + "-after-send")
+    return True
+
+
+def collapse_shade():
+    shell("cmd statusbar collapse")
+    time.sleep(1.5)
+
+
+def app_pid():
+    out = shell(f"pidof {PKG}").stdout.strip()
+    return out
+
+
+# ---------------- main ----------------
+def main():
+    log("=== start", time.strftime("%F %T"))
+    adb("wait-for-device", timeout=300)
+    for _ in range(90):
+        if "1" in (shell("getprop sys.boot_completed").stdout or ""):
+            break
+        time.sleep(4)
+    shell("wm dismiss-keyguard")
+    shell("input keyevent 82")
+    for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        shell(f"settings put global {k} 0")
+    shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    shell(f"appops set {PKG} POST_NOTIFICATION allow")
+    # المحاكي بينام بسرعة وده بيأخر FCM
+    shell("dumpsys deviceidle disable")
+    shell(f"cmd deviceidle whitelist +{PKG}")
+
+    me = new_account("a")
+    peer = new_account("b")
+    chat = api("/rest/v1/rpc/create_direct_chat", "POST", token=peer["token"],
+               body={"p_other": me["uid"]})
+    log("CHAT", chat)
+
+    launch()
+    time.sleep(12)
+    screencap("launch")
+    if not login(me["email"], me["password"]):
+        log("=== RESULT FAIL login")
+        return
+    time.sleep(3)
+    screencap("chat-list")
+
+    # ===== A) إشعار والتطبيق في المقدمة، بعدين الرد والتطبيق متصغّر =====
+    before = our_notifications(notifications_raw())
+    send_message(peer, chat, MSG_1)
+    raw = wait_notification(before)
+    if not raw:
+        fail("A", "الإشعار مجاش والتطبيق في المقدمة")
+    else:
+        screencap("A-notification")
+        log("A has reply action:", has_reply_action(raw))
+    shell("input keyevent 3")  # home
+    time.sleep(4)
+    pid_before = app_pid()
+    log("A app pid (background):", pid_before or "none")
+    if not reply_from_notification(REPLY_TEXT, "A"):
+        fail("A", "الرد من الإشعار فشل")
+    else:
+        time.sleep(4)
+        rows = messages_with(peer, chat, REPLY_TEXT)
+        log("A reply rows:", len(rows))
+        if len(rows) == 1:
+            ok("A-reply-sent-once")
+        else:
+            fail("A", f"عدد الردود {len(rows)} بدل 1")
+    collapse_shade()
+    launch()
+    time.sleep(6)
+    if wait_for(MSG_1, timeout=20, tag="A-chat"):
+        if wait_for(REPLY_TEXT, timeout=20, tag="A-chat-reply"):
+            ok("A-visible-in-chat")
+            screencap("A-chat-with-reply")
+        else:
+            fail("A", "الرد مش ظاهر في المحادثة")
+    else:
+        tap(MSG_1, timeout=10, label="open-chat")
+        time.sleep(4)
+        if wait_for(REPLY_TEXT, timeout=20, tag="A-chat-reply2"):
+            ok("A-visible-in-chat")
+            screencap("A-chat-with-reply")
+        else:
+            fail("A", "الرد مش ظاهر في المحادثة بعد الفتح")
+
+    # ===== B) الرد والتطبيق مقفول =====
+    back()
+    time.sleep(2)
+    before = our_notifications(notifications_raw())
+    send_message(peer, chat, MSG_2)
+    raw = wait_notification(before)
+    if not raw:
+        fail("B", "الإشعار التاني مجاش")
+    else:
+        screencap("B-notification")
+    shell(f"am kill {PKG}")
+    time.sleep(3)
+    pid = app_pid()
+    log("B app pid after kill:", pid or "none")
+    if pid:
+        fail("B", "التطبيق لسه شغال بعد am kill")
+    if not reply_from_notification(REPLY_TEXT_B, "B"):
+        fail("B", "الرد والتطبيق مقفول فشل")
+    else:
+        time.sleep(5)
+        rows = messages_with(peer, chat, REPLY_TEXT_B)
+        log("B reply rows:", len(rows))
+        if len(rows) == 1:
+            ok("B-reply-killed-once")
+        else:
+            fail("B", f"عدد الردود {len(rows)} بدل 1")
+    collapse_shade()
+
+    # ===== C) الكتم من الإشعار =====
+    launch()
+    time.sleep(6)
+    before = our_notifications(notifications_raw())
+    send_message(peer, chat, MSG_3)
+    raw = wait_notification(before)
+    if not raw:
+        fail("C", "إشعار الكتم مجاش")
+    else:
+        open_shade()
+        if tap("كتم", timeout=20, label="C-mute"):
+            time.sleep(5)
+            screencap("C-muted")
+            flags = api(f"/rest/v1/chats?id=eq.{chat}&select=id", "GET", token=me["token"])
+            muted = api("/rest/v1/rpc/my_chat_flags", "POST", token=me["token"], body={})
+            entry = None
+            if isinstance(muted, list):
+                for row in muted:
+                    if str(row.get("chat_id")) == chat or str(row.get("id")) == chat:
+                        entry = row
+            log("C mute flags:", json.dumps(entry, ensure_ascii=False) if entry else "no row")
+            if entry and entry.get("muted_until"):
+                ok("C-mute-saved")
+            else:
+                fail("C", "الكتم مااتحفظش على السيرفر")
+            collapse_shade()
+            time.sleep(2)
+            before = our_notifications(notifications_raw())
+            send_message(peer, chat, "رسالة رابعة بعد الكتم")
+            time.sleep(45)
+            after = our_notifications(notifications_raw())
+            log("C notifications before/after muted message:", before, after)
+            if after <= before:
+                ok("C-muted-silent")
+            else:
+                fail("C", "المحادثة المكتومة عملت إشعار")
+        else:
+            fail("C", "زرار الكتم مش موجود")
+    screencap("final")
+    log("=== RESULT", "FAIL" if FAILS else "PASS", len(FAILS), "fails")
+    for where, why in FAILS:
+        log("  -", where, ":", why)
+    log("=== end", time.strftime("%F %T"))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001
+        fail("main", f"استثناء: {e}")
+        screencap("exception")
+        log("=== RESULT FAIL exception")

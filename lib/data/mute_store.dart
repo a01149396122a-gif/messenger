@@ -16,6 +16,11 @@ class MuteStore {
     final stamp = now ?? DateTime.now();
     try {
       final prefs = await SharedPreferences.getInstance();
+      // الكتم ممكن يكون اتكتب من محرك تاني (الرد/الكتم من الإشعار).
+      // كاش الـ prefs لكل isolate لوحده، فبنقرا النسخة الحقيقية.
+      try {
+        await prefs.reload();
+      } catch (_) {}
       final raw = prefs.getString(_key);
       if (raw == null || raw.isEmpty) return <String, DateTime>{};
       final decoded = jsonDecode(raw);

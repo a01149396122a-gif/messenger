@@ -166,7 +166,10 @@ class NotificationService with WidgetsBindingObserver {
 
   Future<void> _onSignal(String chatId, Map<String, dynamic> payload) async {
     if (chatId == _activeChatId) return;
+    // الكتم ممكن يكون اتعمل من الإشعار (محرك تاني) والقايمة المحلية هنا
+    // لسه قديمة، فبنسأل الكاش المحفوظ كمان.
     if (_mutedChats.contains(chatId)) return;
+    if (await MuteStore.isMuted(chatId)) return;
 
     final inner = payload['payload'];
     final data = inner is Map ? Map<String, dynamic>.from(inner) : payload;
@@ -306,6 +309,7 @@ class NotificationService with WidgetsBindingObserver {
   }) async {
     if (chatId == _activeChatId) return;
     if (_mutedChats.contains(chatId)) return;
+    if (await MuteStore.isMuted(chatId)) return;
     final uid = _uid;
     if (uid == null) return;
 
