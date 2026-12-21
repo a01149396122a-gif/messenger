@@ -218,3 +218,70 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(networkFirst(req));
 });
+
+// ── إشعارات الويب ────────────────────────────────────────────────────
+//
+// الـservice worker ده هو اللي بيعرض إشعار الويب، مش التطبيق: التطبيق
+// (Flutter) مش بيقدر يعرض إشعار والمتصفح مقفول. القاعدتين اللي تحت هما
+// اللي بيخلوا الإشعار يظهر أصلًا، والدوس عليه يفتح المحادثة الصح.
+
+// push: السيرفر بيبعت {notification:{title,body}, data:{chat_id,...}}.
+// إشعار واحد لكل محادثة (tag) زي أندرويد بالظبط: رسالة جديدة بتستبدل
+// القديمة بدل ما الدرج يتكدس.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (e) {
+    payload = {};
+  }
+  const notification = payload.notification || {};
+  const data = payload.data || {};
+  const chatId = String(data.chat_id || data.conversation_id || '');
+  const silent = String(data.silent || '') === '1';
+  const title = notification.title || data.sender_name || 'رسالة جديدة';
+  const body = notification.body || data.body || 'رسالة جديدة';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      tag: chatId ? 'chat_' + chatId : 'chat',
+      // نفس الرسالة في نفس المحادثة بتحدّث الإشعار من غير رنّة تانية
+      renotify: false,
+      silent,
+      icon: 'icons/Icon-192.png',
+      badge: 'icons/Icon-192.png',
+      data: {
+        chatId,
+        messageId: String(data.message_id || ''),
+        seq: String(data.seq || ''),
+      },
+    })
+  );
+});
+
+// notificationclick: بيفتح المحادثة الصح.
+//   - التطبيق مفتوح في تاب: بنركّز عليه ونبعتله المحادثة (أسرع من إعادة تحميل).
+//   - التطبيق مقفول: بنفتحه على ?chat=<id> والتطبيق بيقراها عند الإقلاع.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const payload = event.notification.data || {};
+  const chatId = String(payload.chatId || '');
+
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      for (const client of windows) {
+        if (client.url.indexOf(self.location.origin) !== 0) continue;
+        client.postMessage({ type: 'open-chat', chatId });
+        if ('focus' in client) return client.focus();
+      }
+      const url = new URL('./', self.location.href);
+      if (chatId) url.searchParams.set('chat', chatId);
+      return self.clients.openWindow(url.href);
+    })()
+  );
+});
