@@ -211,7 +211,10 @@ Future<String?> _askPin(BuildContext context, {required String title}) {
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(AppLockService.maxPinLength),
         ],
-        decoration: const InputDecoration(hintText: '••••'),
+        decoration: InputDecoration(
+          // فوق تكبير 1.6 نقط الرقم السري بتتقص، فبنشيل الكلمة الإرشادية.
+          hintText: settingsHintText(context, '••••'),
+        ),
         onSubmitted: (value) => Navigator.of(context).pop(value),
       ),
       actions: <Widget>[

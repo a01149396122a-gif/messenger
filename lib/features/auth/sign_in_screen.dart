@@ -10,6 +10,7 @@ import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
+import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -342,7 +343,11 @@ class _SignInScreenState extends State<SignInScreen> {
                     TextFormField(
                       controller: _displayName,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'اسمك', hintText: 'الاسم اللي هيشوفوه'),
+                      decoration: InputDecoration(
+                        labelText: 'اسمك',
+                        hintText:
+                            settingsHintText(context, 'الاسم اللي هيشوفوه'),
+                      ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) return 'اكتب اسمك';
                         if (v.trim().length > 40) return 'الاسم طويل أوي';
@@ -354,9 +359,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       controller: _username,
                       textInputAction: TextInputAction.next,
                       textDirection: TextDirection.ltr,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'اسم المستخدم',
-                        hintText: 'abdullah_99',
+                        hintText: settingsHintText(context, 'abdullah_99'),
                         prefixText: '@',
                         helperText:
                             'من ٣ لـ ٢٠ حرف: حروف إنجليزي صغيرة وأرقام و _ بس',
@@ -388,7 +393,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.deny(RegExp(r'\s')),
                     ],
-                    decoration: const InputDecoration(labelText: 'الإيميل', hintText: 'you@example.com'),
+                    decoration: InputDecoration(
+                      labelText: 'الإيميل',
+                      hintText: settingsHintText(context, 'you@example.com'),
+                    ),
                     validator: (v) {
                       final value = (v ?? '').trim();
                       if (value.isEmpty) return 'اكتب الإيميل';
@@ -410,7 +418,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
                       labelText: 'كلمة السر',
-                      hintText: '٦ حروف على الأقل',
+                      // فوق تكبير 1.6 الكلمة الإرشادية بتتقص، فبنشيلها.
+                      hintText: settingsHintText(context, '٦ حروف على الأقل'),
                       suffixIcon: IconButton(
                         tooltip: _showPassword
                             ? 'إخفاء كلمة السر'
@@ -461,6 +470,10 @@ class _SignInScreenState extends State<SignInScreen> {
                                 ? () => showAppSheet<void>(
                                       context: context,
                                       isScrollControlled: true,
+                                      // الشيت خطوتين (إيميل ← كود وكلمة سر
+                                      // جديدة)، فبيتسكرول جوّاه عشان آخر
+                                      // خطوة ما تتقطعش مع تكبير الخط.
+                                      scrollBody: true,
                                       builder: (_) => ForgotPasswordSheet(
                                         auth: widget.auth,
                                         initialEmail: _email.text,

@@ -335,9 +335,6 @@ class _ChatScreenState extends State<ChatScreen>
   /// ارتفاع شريط الرسالة المثبتة (المواصفة: pinnedBarMinHeight 48).
   static const double _pinnedBarMinHeight = 48;
 
-  /// سقف عرض الفقاعة على الشاشات العريضة (المواصفة: 520).
-  static const double _bubbleMaxWidthWide = 520;
-
   static const double _fabHideWithin = 240;
 
   /// المسافة اللي بنقصّر بيها القايمة من تحت وقت ما زر «النزول لآخر
@@ -505,7 +502,7 @@ class _ChatScreenState extends State<ChatScreen>
     });
     unawaited(_flushOutbox());
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
-    _settleTimer = Timer(const Duration(milliseconds: 900), () { // design-lint: ok (زمن استقرار بصري بعد التحديث اللايف)
+    _settleTimer = Timer(const Duration(milliseconds: 900), () { // design-lint: ok (مهلة استقرار العرض، مش حركة)
       if (mounted) setState(() => _settled = true);
     });
     // الشبكة: أول ما المتصفح يقول إن النت رجع، بنحاول نبعت فورًا بدل ما
@@ -1291,7 +1288,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(const Duration(milliseconds: 1400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        Future<void>.delayed(context.motion.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -2892,6 +2889,9 @@ class _ChatScreenState extends State<ChatScreen>
         // القائمة بقت أطول بعد ردود الفعل — لازم تتسحب، وإلا بتفيض
         // على الشاشات الصغيرة أو لما حجم الخط يكبر.
         child: SingleChildScrollView(
+          // منطقة الأمان جاية من SafeArea فوق، والمسافة دي بتخلي آخر
+          // عنصر («حذف») بعيد عن حرف الشيت مش ملزوق فيه.
+          padding: EdgeInsetsDirectional.only(bottom: context.spacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -4549,14 +4549,14 @@ class _ChatScreenState extends State<ChatScreen>
       readCeiling: _readCeiling,
     );
     final mark = _tickMark(message, state, c);
-    // التكات بتنبض لما حالتها تتغير بس (صف ١١ و١٢): 0.8→1 في 120ms،
-    // وقراءة بتكبّر شوية مع popCurve في 200ms.
+    // التكات بتنبض مرة واحدة لما حالتها تتغير بس (صف ١١ و١٢):
+    // 0.8→1 في 120ms بـ popCurve، والقراءة بتاخد 200ms.
     final read = state == DeliveryState.read;
     return TweenAnimationBuilder<double>(
       key: ValueKey<DeliveryState>(state),
       tween: Tween<double>(begin: 0.8, end: 1),
       duration: read ? context.motion.normal : context.motion.fast,
-      curve: read ? context.motion.popCurve : context.motion.emphasizedCurve,
+      curve: context.motion.popCurve,
       builder: (context, scale, child) =>
           Transform.scale(scale: scale, child: child),
       child: mark,
@@ -5010,11 +5010,9 @@ class _ChatScreenState extends State<ChatScreen>
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
             // المواصفة: نسبة 0.78 وبسقف bubbleMaxWidthWide 520 على الويب.
-            // التوكنز عندها السقف 320، والمواصفة 520 — فالسقف هنا محلي
-            // ومذكور في التقرير لحد ما جدول ٤ يتحدّث.
             maxWidth: (MediaQuery.of(context).size.width *
                     Sizes.messageMaxWidthFraction)
-                .clamp(0.0, _bubbleMaxWidthWide),
+                .clamp(0.0, Layout.bubbleMaxWidthWide),
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
@@ -5972,14 +5970,23 @@ class _ChatScreenState extends State<ChatScreen>
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: hasText
-                  ? _send
+                  ? () {
+                      HapticFeedback.selectionClick();
+                      _send();
+                    }
                   : (sending || _sendingVoice ? null : _startRecording),
               child: Center(
                 child: AnimatedSwitcher(
                   duration: context.motion.fast,
+                  switchInCurve: context.motion.emphasizedCurve,
+                  switchOutCurve: context.motion.exitCurve,
+                  // المواصفة: الأيقونة بتكبر من 0.70 لـ1 وهي بتبدّل (صف ٢٠).
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
-                    child: ScaleTransition(scale: anim, child: child),
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.70, end: 1).animate(anim),
+                      child: child,
+                    ),
                   ),
                   child: hasText || sending
                       ? Icon(

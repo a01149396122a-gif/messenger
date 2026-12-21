@@ -118,9 +118,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9_]')),
                     LengthLimitingTextInputFormatter(20),
                   ],
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'اسم المستخدم',
-                    hintText: 'abdullah_k',
+                    hintText: settingsHintText(context, 'abdullah_k'),
                     prefixText: '@',
                     helperText: 'حروف إنجليزي صغيرة وأرقام و _ (٣ لـ ٢٠ حرف)',
                   ),
@@ -142,18 +142,18 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
                     LengthLimitingTextInputFormatter(8),
                   ],
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'كود الدعوة',
-                    hintText: 'ABCD2345',
+                    hintText: settingsHintText(context, 'ABCD2345'),
                     helperText: 'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
                   ),
                 ),
                 const SizedBox(height: Space.u14),
                 TextFormField(
                   controller: _displayName,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'الاسم الظاهر',
-                    hintText: 'عبدالله خالد',
+                    hintText: settingsHintText(context, 'عبدالله خالد'),
                   ),
                   validator: (v) {
                     if ((v ?? '').trim().isEmpty) return 'اكتب اسمك';

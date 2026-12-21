@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
+import '../settings/settings_widgets.dart';
 
 /// خانة كود الدعوة.
 ///
@@ -113,7 +114,7 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
               labelText: 'الكود',
-              hintText: 'ABCD2345',
+              hintText: settingsHintText(context, 'ABCD2345'),
             ),
           ),
           SizedBox(height: context.spacing.sm),

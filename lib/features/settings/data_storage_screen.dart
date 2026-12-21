@@ -91,6 +91,9 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
       context: context,
       showDragHandle: true,
       backgroundColor: context.colors.surface,
+      // الشيت فيه عنوان وشرح و٥ شبكات: بيتسكرول جوّاه عشان آخر شبكة ما تتقطعش
+      // مع تكبير الخط.
+      scrollBody: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, setSheetState) => SafeArea(
           child: Column(

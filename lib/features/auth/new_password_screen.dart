@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../settings/settings_widgets.dart';
 
 /// شاشة كلمة السر الجديدة — آخر خطوة في مسار استرجاع كلمة السر على الويب.
 ///
@@ -56,89 +57,95 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('كلمة سر جديدة')),
+      appBar: const SettingsAppBar('كلمة سر جديدة'),
+      // شاشة نموذج: نفس سقف عرض `Layout.maxWidthForm` زي شاشة الدخول،
+      // فالحقول ما تتمددش على الويب أكتر من الطول المقروء.
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(Space.u24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    'اكتب كلمة السر الجديدة مرتين.',
-                    style: context.texts.bodyMedium,
-                  ),
-                  const SizedBox(height: Space.u16),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: !_showPassword,
-                    textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
-                      labelText: 'كلمة السر الجديدة',
-                      suffixIcon: IconButton(
-                        tooltip: _showPassword
-                            ? 'إخفاء كلمة السر'
-                            : 'إظهار كلمة السر',
-                        icon: Icon(
-                          _showPassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          size: 20,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(Space.u24),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'اكتب كلمة السر الجديدة مرتين.',
+                      style: context.texts.bodyMedium,
+                    ),
+                    const SizedBox(height: Space.u16),
+                    TextFormField(
+                      controller: _password,
+                      obscureText: !_showPassword,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'كلمة السر الجديدة',
+                        suffixIcon: IconButton(
+                          tooltip: _showPassword
+                              ? 'إخفاء كلمة السر'
+                              : 'إظهار كلمة السر',
+                          icon: Icon(
+                            _showPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 20,
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(
+                                  () => _showPassword = !_showPassword),
                         ),
-                        onPressed: _busy
-                            ? null
-                            : () => setState(
-                                () => _showPassword = !_showPassword),
                       ),
+                      validator: (value) {
+                        if ((value ?? '').length < 6) return 'كلمة السر قصيرة';
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if ((value ?? '').length < 6) return 'كلمة السر قصيرة';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: Space.u12),
-                  TextFormField(
-                    controller: _confirm,
-                    obscureText: !_showPassword,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      labelText: 'تأكيد كلمة السر',
-                    ),
-                    validator: (value) {
-                      if ((value ?? '') != _password.text) {
-                        return 'الكلمتين مش زي بعض';
-                      }
-                      return null;
-                    },
-                    onFieldSubmitted: (_) => _busy ? null : _save(),
-                  ),
-                  if (_error != null) ...<Widget>[
                     const SizedBox(height: Space.u12),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _error!,
-                        style: context.texts.bodySmall
-                            ?.copyWith(color: context.colors.danger),
-                        textAlign: TextAlign.center,
+                    TextFormField(
+                      controller: _confirm,
+                      obscureText: !_showPassword,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(
+                        labelText: 'تأكيد كلمة السر',
                       ),
+                      validator: (value) {
+                        if ((value ?? '') != _password.text) {
+                          return 'الكلمتين مش زي بعض';
+                        }
+                        return null;
+                      },
+                      onFieldSubmitted: (_) => _busy ? null : _save(),
+                    ),
+                    if (_error != null) ...<Widget>[
+                      const SizedBox(height: Space.u12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          style: context.texts.bodySmall
+                              ?.copyWith(color: context.colors.danger),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: Space.u20),
+                    FilledButton(
+                      onPressed: _busy ? null : _save,
+                      child: _busy
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('احفظ'),
                     ),
                   ],
-                  const SizedBox(height: Space.u20),
-                  FilledButton(
-                    onPressed: _busy ? null : _save,
-                    child: _busy
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('احفظ'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

@@ -147,6 +147,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (_avatarBusy) return;
     final action = await showAppSheet<String>(
       context: context,
+      // الشيت بيسكرول جوّاه: ٤ خيارات بتطول مع تكبير الخط وممكن تقطع آخر واحد.
+      scrollBody: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -531,9 +533,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               autofocus: true,
               keyboardType: TextInputType.phone,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'رقم الموبايل',
-                hintText: '01012345678',
+                // فوق تكبير 1.6 الـhint بيتقص جوّه الحقل، فبنشيله.
+                hintText: settingsHintText(context, '01012345678'), // numerals-lint: ok (مثال رقم موبايل)
               ),
             ),
             SizedBox(height: context.spacing.md),
@@ -693,8 +696,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('بروفايلك'),
+      appBar: SettingsAppBar(
+        'بروفايلك',
         actions: <Widget>[
           IconButton(
             tooltip: 'الإعدادات',

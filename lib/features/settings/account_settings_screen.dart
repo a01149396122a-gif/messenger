@@ -124,17 +124,18 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('النبذة'),
-        content: SizedBox(
-          width: 300,
-          height: 190,
+        content: ConstrainedBox(
+          // الحوار كان بمقاس ثابت (300×190) فالحقل بيتقص مع تكبير الخط؛
+          // دلوقتي بيسيب الحقل ياخد طوله وبيسقّفه بس على عرض النموذج.
+          constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
           child: ArabicCountedField(
-          initialValue: draft,
-          autofocus: true,
-          maxLength: AccountSettingsScreen.aboutMaxLength,
-          maxLines: 3,
-          hintText: 'اكتب حاجة عنك',
-          onChanged: (value) => draft = value,
-        ),
+            initialValue: draft,
+            autofocus: true,
+            maxLength: AccountSettingsScreen.aboutMaxLength,
+            maxLines: 3,
+            hintText: 'اكتب حاجة عنك',
+            onChanged: (value) => draft = value,
+          ),
         ),
         actions: <Widget>[
           TextButton(

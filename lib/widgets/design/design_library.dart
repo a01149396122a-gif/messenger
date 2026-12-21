@@ -12,3 +12,4 @@ export 'chat_row.dart';
 export 'empty_state.dart';
 export 'list_section.dart';
 export 'message_bubble.dart';
+export 'notice_card.dart';

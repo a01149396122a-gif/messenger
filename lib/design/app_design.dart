@@ -161,7 +161,10 @@ const AppBranding appBranding = AppBranding(
 /// ألوان دوائر الحروف الأولى في الأفاتار. اللون بيتحسب من الاسم نفسه،
 /// فالفهرس ثابت لكل اسم على كل الأجهزة.
 
-/// خلفيات الحالة النصية اللي المستخدم بيختار منها في المحرّر.
+/// خلفيات فاتحة (خمسة) — دي مش اللي محرّر الحالة بيقراها: المحرّر بيقرا
+/// `statusBackgroundColors` الثمانية الغامقة في `theme/status_tokens.dart`.
+/// أي نص فوق الألوان الفاتحة دي لازم يكون `StatusTokens.storyTextOnBright`
+/// (غامق)، مش أبيض — الأبيض عليها بينزل لحد 1.4:1.
 const List<Color> appStatusBackgrounds = <Color>[
   Color(0xFFFF7B7B),
   Color(0xFFFFD166),

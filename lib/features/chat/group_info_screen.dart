@@ -121,8 +121,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           autofocus: true,
           maxLines: 4,
           maxLength: 512,
-          decoration: const InputDecoration(
-            hintText: 'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
+          decoration: InputDecoration(
+            hintText: settingsHintText(
+              context,
+              'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
+            ),
           ),
         ),
         actions: <Widget>[

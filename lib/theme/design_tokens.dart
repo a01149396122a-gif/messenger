@@ -1391,6 +1391,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.pressedScale,
     this.enterCurve = Curves.easeOutCubic,
     this.stripHold = const Duration(milliseconds: 2500),
+    this.settleHold = const Duration(milliseconds: 900),
     this.locked = false,
   });
 
@@ -1438,6 +1439,11 @@ class AppMotion extends ThemeExtension<AppMotion> {
   /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
   final Duration stripHold;
 
+  /// زمن الاستقرار البصري بعد تحديث لايف (رسالة اتغيرت في مكانها، زي
+  /// «رسالة محذوفة»): المحادثة بتستنى قد ده قبل ما تعرض الحالة النهائية،
+  /// عشان الفقاعة ما ترفرفش بين شكلين. مش حركة — مهلة.
+  final Duration settleHold;
+
   /// مفتاح قفل الحركة: true يعني كل المدد صفر وكل المنحنيات linear.
   final bool locked;
 
@@ -1455,6 +1461,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     callPulse: Duration(milliseconds: 1600),
     highlightHold: Duration(milliseconds: 600),
     toastHold: Duration(milliseconds: 2500),
+    settleHold: Duration(milliseconds: 900),
     staggerStep: Duration(milliseconds: 20),
     popCurve: Cubic(0.34, 1.56, 0.64, 1.0),
     exitCurve: Cubic(0.4, 0, 1, 1),
@@ -1482,6 +1489,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     pressedScale: 1,
     enterCurve: Curves.linear,
     stripHold: Duration.zero,
+    settleHold: Duration.zero,
     locked: true,
   );
 
@@ -1494,6 +1502,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
         storyText,
         storyImage,
         stripHold,
+        settleHold,
         staggerStep,
       ];
 
@@ -1527,6 +1536,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'pressedScale': pressedScale,
         'enterCurve': enterCurve,
         'stripHold': stripHold,
+        'settleHold': settleHold,
         'locked': locked,
       };
 
@@ -1557,6 +1567,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     double? pressedScale,
     Curve? enterCurve,
     Duration? stripHold,
+    Duration? settleHold,
     bool? locked,
   }) {
     return AppMotion(
@@ -1579,6 +1590,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
       pressedScale: pressedScale ?? this.pressedScale,
       enterCurve: enterCurve ?? this.enterCurve,
       stripHold: stripHold ?? this.stripHold,
+      settleHold: settleHold ?? this.settleHold,
       locked: locked ?? this.locked,
     );
   }
@@ -1608,6 +1620,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
       pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
       enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
       stripHold: _lerpDuration(stripHold, other.stripHold, t),
+      settleHold: _lerpDuration(settleHold, other.settleHold, t),
       locked: t < 0.5 ? locked : other.locked,
     );
   }

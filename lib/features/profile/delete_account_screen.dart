@@ -6,6 +6,7 @@ import '../../data/local_message_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/outbox.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/design/app_card.dart';
 import '../settings/settings_widgets.dart';
 
 /// حذف الحساب — مقصود إنه صعب.
@@ -82,13 +83,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       body: DesktopSettingsBody(child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.all(context.spacing.xl),
         children: <Widget>[
-          Container(
-            padding: EdgeInsets.all(context.spacing.lg),
-            decoration: BoxDecoration(
-              color: context.colors.card,
-              borderRadius: BorderRadius.circular(context.radii.lg),
-              border: Border.all(color: context.colors.danger.withValues(alpha: Opacities.a40)),
-            ),
+          // تحذير واحد في كارت التطبيق: نفس استدارة/حد/ظل أي كارت تاني،
+          // بحد خطر بدل الحد العادي عشان يبان إنه إجراء مش رجوع.
+          AppCard(
+            accent: context.colors.danger.withValues(alpha: Opacities.a40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -131,9 +129,11 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           TextField(
             controller: _confirm,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'كلمة التأكيد',
-              hintText: DeleteAccountScreen.confirmWord,
+              // فوق تكبير 1.6 الكلمة الإرشادية بتتقص جوّه الحقل، فبنشيلها.
+              hintText:
+                  settingsHintText(context, DeleteAccountScreen.confirmWord),
             ),
           ),
           if (_error != null) ...<Widget>[

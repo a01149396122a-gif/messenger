@@ -15,6 +15,15 @@ Color settingsDanger(BuildContext context) => settingsDark(context)
     ? const Color(0xFFFF8A94) // design-lint: ok — لون إجراء هدّام مقاس على خلفية الشاشة
     : const Color(0xFFA31515); // design-lint: ok — نفس اللون في الوضع الفاتح
 
+/// الـhintText فوق تكبير 1.6 بيتقص جوّه الحقل (النص بيدخل تحت الكلمة
+/// الإرشادية فبتطلع مقطوعة)، فبنشيله ونسيب الحقل فاضي — نفس قاعدة كومبوزر
+/// المحادثة. الحقل نفسه بيفضل زي ما هو، اللي بيتشال الكلمة الإرشادية بس.
+String? settingsHintText(BuildContext context, String? hint) =>
+    MediaQuery.textScalerOf(context).scale(1) >
+            Layout.textScaleCompactThreshold
+        ? null
+        : hint;
+
 /// زرار إجراء هدّام: لون ووزن مختلفين عن «إلغاء» عشان ميبقوش شبه بعض.
 TextButton destructiveTextButton(
   BuildContext context, {
@@ -133,7 +142,7 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
               null,
           decoration: InputDecoration(
             labelText: widget.labelText,
-            hintText: widget.hintText,
+            hintText: settingsHintText(context, widget.hintText),
             prefixText: widget.prefixText,
             helperText:
                 '${Ar.number(count)} من ${Ar.number(widget.maxLength)} حرف',
@@ -211,7 +220,11 @@ class _SettingsScrollFadeState extends State<SettingsScrollFade> {
 /// على سطح المكتب الشاشات بتفضل بعرض مقروء في النص بدل ما تتمدد.
 class DesktopSettingsBody extends StatelessWidget {
   const DesktopSettingsBody({super.key, required this.child});
-  static const double maxWidth = 640;
+
+  /// سقف عرض عمود الإعدادات على الويب: توكن `Layout.maxWidthList` نفسه
+  /// اللي القوايم بتستخدمه، بدل رقم مكتوب هنا — الشاشات كلها على نفس
+  /// الشبكة (نموذج 460 / قايمة 720 / شيت 560).
+  static const double maxWidth = Layout.maxWidthList;
   final Widget child;
 
   @override

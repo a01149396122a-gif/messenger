@@ -156,6 +156,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بيتغيّر مع كل سحب للتحديث عشان الشريط يعيد قراءة الحالات.
   int _statusTick = 0;
 
+  /// المحادثات اللي وصلها رسالة دلوقتي: صفها بيتلوّن بـ unreadHighlightBg
+  /// ويرجع لطبيعته لوحده بعد highlightHold.
+  final Set<String> _flashChatIds = <String>{};
+  Timer? _flashTimer;
+
   @override
   void initState() {
     super.initState();
@@ -164,6 +169,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       final chatId = event['chat_id'];
       if (chatId is! String || chatId.isEmpty || !_appActive) return;
       _changedChatIds.add(chatId);
+      _flashRow(chatId);
       _scheduleChatChanges();
     });
     _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected).listen((uid) {
@@ -245,6 +251,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _flashTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _outboxTimer?.cancel();
     unawaited(_networkSub?.cancel());
@@ -305,6 +312,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _applyingChanges = false;
       if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
     }
+  }
+
+  /// إبراز صف وصلته رسالة: بيقفل لوحده، ومفيش أنيميشن متكرر.
+  void _flashRow(String chatId) {
+    if (!mounted) return;
+    setState(() => _flashChatIds.add(chatId));
+    _flashTimer?.cancel();
+    _flashTimer = Timer(context.motion.highlightHold, () {
+      if (!mounted) return;
+      setState(_flashChatIds.clear);
+    });
   }
 
   @override
@@ -525,7 +543,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               title: const Text('امسح المحادثة عندي'),
               onTap: () => Navigator.of(sheetContext).pop('clear'),
             ),
-            SizedBox(height: sheetContext.spacing.sm),
+            // آخر بند ما يبقاش ملزوق في حرف الشيت على الشاشات القصيرة.
+            SizedBox(height: sheetContext.spacing.lg),
           ],
           ),
         ),
@@ -1731,14 +1750,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     return ListTile(
       onTap: () => _open(chat),
+      // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
+      tileColor: _flashChatIds.contains(chat.id)
+          ? context.colors.unreadHighlightBg
+          : null,
       // الضغطة المطولة بتفتح خيارات المحادثة من غير ما تفتحها.
       onLongPress: () => _showChatActions(chat),
-      // صف ثابت: 52dp أفاتار + حشوة رأسية 12.
       minVerticalPadding: 0,
       horizontalTitleGap: context.spacing.md,
+      // ارتفاع الصف 76 على الأقل (Sizes.listTileMinHeight): 52 أفاتار +
+      // 2 x 12 حشوة رأسية.
       contentPadding: EdgeInsetsDirectional.symmetric(
         horizontal: context.spacing.lg,
-        vertical: context.spacing.sm,
+        vertical: context.spacing.md,
       ),
       // صورة حقيقية للطرف التاني أو للجروب، والافتراضي زي واتساب:
       // أيقونة شخص على سطح الثيم (والجروب: حرفين بلون الاسم).
@@ -1810,14 +1834,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: context.colors.unreadBadgeBg,
+                  // المحادثة المكتومة شارة أهدى: نفس المقاس بلون مختلف.
+                  color: isMuted
+                      ? context.colors.unreadBadgeMutedBg
+                      : context.colors.unreadBadgeBg,
                   borderRadius: BorderRadius.circular(context.radii.pill),
                 ),
                 child: Text(
                   unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
                   textAlign: TextAlign.center,
                   style: texts.labelSmall?.copyWith(
-                    color: context.colors.unreadBadgeText,
+                    color: isMuted
+                        ? context.colors.unreadBadgeMutedText
+                        : context.colors.unreadBadgeText,
                     fontWeight: FontWeight.w600,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
