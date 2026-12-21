@@ -767,6 +767,9 @@ class _Header extends StatelessWidget {
                     isMine ? 'حالتي' : group.author.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textDirection: statusTextDirection(
+                      isMine ? 'حالتي' : group.author.displayName,
+                    ),
                     style: name,
                   ),
                   Text(
@@ -1046,7 +1049,7 @@ class _ReplyBar extends StatelessWidget {
                         .clamp(44.0, 320.0),
                   ),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: fill,
                     borderRadius: BorderRadius.circular(22),
@@ -1062,10 +1065,13 @@ class _ReplyBar extends StatelessWidget {
                     style: TextStyle(fontSize: statusFont14, color: textColor),
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => onSend(),
+                    // النص الإرشادي على سطر واحد بـellipsis: مع تكبير الخط
+                    // 2.0 على شاشة 320 كان بيلف سطرين ويقصّر الحقل.
                     decoration: InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
                       hintText: 'رد على حالة $authorName...',
+                      hintMaxLines: 1,
                       hintStyle:
                           TextStyle(fontSize: statusFont14, color: hintColor),
                     ),
@@ -1073,29 +1079,33 @@ class _ReplyBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              GestureDetector(
-                onTap: sending ? null : () => onSend(),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: t.brandPrimary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: sending
-                      ? Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
+              Semantics(
+                button: true,
+                label: 'إرسال',
+                child: GestureDetector(
+                  onTap: sending ? null : () => onSend(),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: t.brandPrimary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: sending
+                        ? Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: t.onBrandPrimary,
+                            ),
+                          )
+                        : Icon(
+                            Icons.send_rounded,
+                            size: 20,
                             color: t.onBrandPrimary,
+                            textDirection: TextDirection.rtl,
                           ),
-                        )
-                      : Icon(
-                          Icons.send_rounded,
-                          size: 20,
-                          color: t.onBrandPrimary,
-                          textDirection: TextDirection.rtl,
-                        ),
+                  ),
                 ),
               ),
             ],
