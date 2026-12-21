@@ -125,6 +125,11 @@ void main() {
     await tester.pumpWidget(app(PrivacySettingsScreen(repository: repo)));
     await tester.pumpAndSettle();
     expect(find.text('١'), findsOneWidget);
+    // صف «المحظورون» آخر الصفحة، فبيقع تحت حدود ٦٠٠px في تست فيوبورت؛
+    // لازم يتظبط في الشاشة قبل الدوس وإلا الدوس بيقع بره الشجرة.
+    await tester.scrollUntilVisible(find.text('المحظورون'), 160);
+    await tester.ensureVisible(find.text('المحظورون'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('المحظورون'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('إلغاء الحظر'));
@@ -134,7 +139,8 @@ void main() {
     expect(repo.blocked, isEmpty);
     await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
-    expect(find.text('0'), findsOneWidget);
+    // العدّاد بيمر على Ar.number فالصفر بيظهر «٠» مش «0».
+    expect(find.text('٠'), findsOneWidget);
   });
 
   test('default wallpaper keeps existing personal chat background', () async {
