@@ -83,8 +83,21 @@ void main() {
 
     // ترتيب التاريخ للقارئ المصري: يوم/شهر، والساعة ٢٤ ساعة. الاتنين
     // متأكدين هنا مش من اللقطة بس، عشان ما يتغيروش من غير ما حد ياخد باله.
-    expect(find.textContaining('21/12 13:04'), findsOneWidget);
-    expect(find.textContaining('21/12 10:04'), findsOneWidget);
+    // أرقام عربية-هندية من Ar: يوم/شهر ثم ساعة ٢٤.
+    expect(find.textContaining('٢١/١٢ ١٣:٠٤'), findsOneWidget);
+    expect(find.textContaining('٢١/١٢ ١٠:٠٤'), findsOneWidget);
+    // مفيش أي رقم لاتيني في أي سطر على الشاشة.
+    final texts = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data ?? '')
+        .toList();
+    for (final line in texts) {
+      expect(
+        RegExp(r'[0-9]').hasMatch(line),
+        isFalse,
+        reason: 'سطر فيه أرقام لاتينية: $line',
+      );
+    }
     // ١٢ ساعة صباحًا/مساءً مش مقبول: مفيش AM/PM ولا ساعة أكبر من ٢٣.
     expect(find.textContaining('AM'), findsNothing);
     expect(find.textContaining('PM'), findsNothing);

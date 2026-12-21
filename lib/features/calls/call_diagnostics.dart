@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'call_network.dart';
+import '../../design/numerals.dart';
 
 /// تشخيص مكالمة واحدة: وقت كل مرحلة + نوع مسار الاتصال + أرقام الشبكة.
 ///
@@ -166,22 +167,29 @@ class CallDiagnostics {
   }
 
   /// السطور اللي بتتعرض في شاشة التشخيص.
+  ///
+  /// كل الأرقام بتمر على `Ar` عشان تطلع عربية-هندية زي باقي الشاشات.
   List<String> get linesAr {
-    String ms(int? value) =>
-        value == null ? '—' : '${(value / 1000).toStringAsFixed(1)} ث';
+    String ms(int? value) => value == null
+        ? '—'
+        : '${Ar.digits((value / 1000).toStringAsFixed(1))} ث';
     final pair = candidatePairType.isEmpty ? '—' : candidatePairType;
+    final network = switch (networkKind ?? CallNetworkKind.unknown) {
+      CallNetworkKind.cellular => 'بيانات موبايل',
+      CallNetworkKind.wifi => 'واي فاي',
+      CallNetworkKind.unknown => 'غير معروفة',
+    };
     return <String>[
-      'الشبكة: ${(networkKind ?? CallNetworkKind.unknown).name == 'cellular' ? 'بيانات موبايل' : networkKind == CallNetworkKind.wifi ? 'واي فاي' : 'غير معروفة'}'
-          '${relayOnly ? ' (سيرفر وسيط إجباري)' : ''}',
+      'الشبكة: $network${relayOnly ? ' (سيرفر وسيط إجباري)' : ''}',
       'مسار الاتصال: $pair'
           '${localCandidateType.isEmpty ? '' : ' (محلي: $localCandidateType، بعيد: ${remoteCandidateType.isEmpty ? '—' : remoteCandidateType})'}',
       'وقت الاتصال: ${ms(connectMs)}',
       'وقت الرنين: ${ms(ringMs)}',
       'زمن الإشارات (offer→answer): ${ms(signalMs)}',
-      'زمن الذهاب والعودة: \u2066${rttMs.round()}\u2069 مللي',
-      'التذبذب (jitter): \u2066${jitterMs.round()}\u2069 مللي',
-      'فقد الباكت: \u2066${lossPercent.toStringAsFixed(1)}%\u2069',
-      'محاولات إعادة ICE: \u2066$iceRetries\u2069',
+      'زمن الذهاب والعودة: ${Ar.digits(rttMs.round().toString())} مللي',
+      'التذبذب (jitter): ${Ar.digits(jitterMs.round().toString())} مللي',
+      'فقد الباكت: ${Ar.digits(lossPercent.toStringAsFixed(1))}%',
+      'محاولات إعادة ICE: ${Ar.digits('$iceRetries')}',
       if (endReason.isNotEmpty) 'سبب النهاية: $endReason',
     ];
   }

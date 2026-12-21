@@ -124,7 +124,7 @@ void main() {
       final text = diag.linesAr.join('\n');
       expect(text, contains('بيانات موبايل'));
       expect(text, contains('relay'));
-      expect(text, contains('2.0'));
+      expect(text, contains('٢.٠'));
     });
   });
 }
