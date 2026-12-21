@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -128,10 +129,14 @@ class AuthService {
   }
 
   Future<void> signOut() async {
-    try {
-      await GoogleSignIn().signOut();
-    } catch (_) {
-      // مش مسجل بجوجل أصلاً — مش مشكلة
+    // على الويب مفيش GoogleSignIn شغّال (شوف signInWithGoogle)، فبنحاول
+    // نقفله على الموبايل بس بدل ما نرمي استثناء كل خروج.
+    if (!kIsWeb) {
+      try {
+        await GoogleSignIn().signOut();
+      } catch (_) {
+        // مش مسجل بجوجل أصلاً — مش مشكلة
+      }
     }
     await _clientOrThrow.auth.signOut();
   }
@@ -140,9 +145,22 @@ class AuthService {
   ///
   /// مفيش باسورد بيتخزن في أي مكان، ولو المستخدم قفل النافذة بنرجع
   /// من غير أي خطأ.
+  ///
+  /// على الويب المسار مختلف: google_sign_in محتاج `clientId` (مش
+  /// `serverClientId`) و`signIn()` نفسه مش بيرجّع idToken بشكل موثوق،
+  /// فبدل ما نضرب في حيطة بنحوّل المستخدم لصفحة جوجل عن طريق Supabase،
+  /// وبعد الرجوع Supabase بيعمل الجلسة من الرابط (authStateChanges).
   Future<AuthResponse?> signInWithGoogle() async {
     if (!googleSignInConfigured) {
       throw const GoogleNotConfigured();
+    }
+    if (kIsWeb) {
+      final launched = await _clientOrThrow.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kGoogleWebRedirectUrl,
+      );
+      if (!launched) throw const GoogleLaunchFailed();
+      return null; // الصفحة بتتحوّل، والجلسة بتيجي بعد الرجوع
     }
     final google = GoogleSignIn(
       scopes: const ['email', 'profile'],
@@ -160,6 +178,21 @@ class AuthService {
       provider: OAuthProvider.google,
       idToken: idToken,
     );
+  }
+
+  static const String unexpectedError = 'حصل خطأ غير متوقع، جرب تاني.';
+
+  /// نفس [arabicError] بس لزرار جوجل: لو الخطأ مش معروف نقول حاجة
+  /// مفهومة عن جوجل بدل الرسالة العامة اللي مش بتفيد المستخدم.
+  static String googleError(Object error) {
+    if (error is GoogleLaunchFailed) {
+      return 'مفتدرناش نفتح صفحة جوجل. جرب تاني، أو ادخل بالإيميل.';
+    }
+    final msg = arabicError(error);
+    if (msg == unexpectedError) {
+      return 'الدخول بجوجل مكملش. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+    }
+    return msg;
   }
 
   static String arabicError(Object error) {
@@ -228,13 +261,18 @@ class AuthService {
       }
       return 'خطأ في الداتابيز: ${error.message}';
     }
-    return 'حصل خطأ غير متوقع، جرب تاني.';
+    return unexpectedError;
   }
 }
 
 /// الإعداد لسه ما اكتملش (الـ Web client id مش موجود).
 class GoogleNotConfigured implements Exception {
   const GoogleNotConfigured();
+}
+
+/// المتصفح رفض يفتح صفحة جوجل (الويب).
+class GoogleLaunchFailed implements Exception {
+  const GoogleLaunchFailed();
 }
 
 /// جوجل رجّع حساب من غير idToken — نادر، بس بيحصل لو الـ client غلط.
