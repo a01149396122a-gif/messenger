@@ -82,6 +82,35 @@ void main() {
     expect(find.text('8 / 8'), findsOneWidget);
   });
 
+  testWidgets('العداد ما يعديش المدى لو القايمة قصرت والعارض اتبنى تاني',
+      (tester) async {
+    // اللي بيحصل في التطبيق: العارض بيتبني تاني بقايمة صور أقصر، والـindex
+    // القديم بيفضل زي ما هو — العدّاد كان بيطلع «9 / 5».
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    List<MediaViewerItem> items(int count) => <MediaViewerItem>[
+          for (var i = 0; i < count; i++)
+            MediaViewerItem(path: '${dir.path}/q$i.jpg', senderName: 'عمر'),
+        ];
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: MediaViewer(items: items(9), initialIndex: 8),
+    ));
+    await tester.pump();
+    expect(find.text('9 / 9'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: MediaViewer(items: items(5), initialIndex: 8),
+    ));
+    await tester.pump();
+    expect(find.text('9 / 5'), findsNothing);
+    expect(find.text('5 / 5'), findsOneWidget);
+  });
+
   testWidgets('السحب على الصورة بيتقفل عند 1.0 ويفتح بعد التكبير', (tester) async {
     await pump(tester, 3);
     InteractiveViewer viewer() => tester.widget<InteractiveViewer>(
