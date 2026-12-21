@@ -13,20 +13,6 @@ import 'package:messenger/data/models/profile_card.dart';
 /// من غير أي شبكة. الهدف إن الاختبار يشغّل الشاشات الحقيقية، مش نسخة
 /// منها.
 class FakeRepository implements ChatRepository {
-  /// آخر مسار صورة اتخزن لكل مستخدم (للاختبارات).
-  final Map<String, String?> avatars = <String, String?>{};
-
-  @override
-  Future<void> updateAvatarPath(String? path) async {
-    calls.add('updateAvatarPath:${path ?? 'null'}');
-    avatars[me.id] = path;
-  }
-
-  @override
-  Future<String?> publicAvatarPath(String uid) async => avatars[uid];
-
-  @override
-  Stream<AvatarUpdate> watchAvatarUpdates() => const Stream<AvatarUpdate>.empty();
 
   FakeRepository({
     List<ChatSummary>? chats,
@@ -538,6 +524,30 @@ class FakeRepository implements ChatRepository {
     calls.add('lastSeenOf:$uid');
     return lastSeen[uid];
   }
+
+  /// صور البروفايل في الريبو الوهمي: uid → مسار.
+  final Map<String, String?> avatars = <String, String?>{};
+
+  /// التغييرات اللحظية اللي الاختبار بيبعتّها.
+  final StreamController<AvatarUpdate> avatarUpdates =
+      StreamController<AvatarUpdate>.broadcast();
+
+  void emitAvatar(AvatarUpdate update) => avatarUpdates.add(update);
+
+  @override
+  Future<String?> publicAvatarPath(String uid) async {
+    calls.add('publicAvatarPath:$uid');
+    return avatars[uid];
+  }
+
+  @override
+  Future<void> updateAvatarPath(String? path) async {
+    calls.add('updateAvatarPath:$path');
+    avatars[me.id] = path;
+  }
+
+  @override
+  Stream<AvatarUpdate> watchAvatarUpdates() => avatarUpdates.stream;
 
   @override
   Future<bool?> usernameAvailable(String username) async {
