@@ -861,7 +861,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (picked == null || !mounted) return;
 
     setState(() => _bySeq[picked.seq] = picked);
-    _scrollToBubble(picked.id);
+    // نتيجة البحث: نمرّر الـseq كمان عشان `_jumpToSeq` تعرف تحمّل حوالين
+    // الرسالة وتقرّب المكان قبل ensureVisible (القايمة lazy).
+    unawaited(_jumpToSeq(seq: picked.seq, messageId: picked.id));
   }
 
   /// بيفتح النافذة حوالين رسالة مش محمّلة، وبعدين بيروح لها.
