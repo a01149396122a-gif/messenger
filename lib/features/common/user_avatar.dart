@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import '../../data/avatar_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
-import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 
 /// هل القيمة دي مسار تخزين حقيقي (avatar/<uid>/<file> أو chat/...)؟
