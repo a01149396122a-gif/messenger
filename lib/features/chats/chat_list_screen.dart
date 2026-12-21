@@ -7,6 +7,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/offline_strip.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
@@ -1322,6 +1323,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               UpdateNotice.clear();
             },
           ),
+          // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
+          const OfflineStrip(),
           Expanded(child: _buildBody(chats)),
         ],
       ),

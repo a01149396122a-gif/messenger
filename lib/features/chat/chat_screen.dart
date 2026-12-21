@@ -66,6 +66,7 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
@@ -6048,6 +6049,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       appBar: _header(context),
       body: Column(
         children: [
+          // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
+          const OfflineStrip(),
           if (_error != null)
             Container(
               width: double.infinity,

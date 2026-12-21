@@ -349,7 +349,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     return Stack(
       children: <Widget>[
         Positioned.fill(
-          child: DecoratedBox(
+          // لون الكانفس بينتقل بسلاسة لما المستخدم يختار لون (صف ٤٦).
+          child: AnimatedContainer(
+            duration: context.motion.slow,
+            curve: context.motion.standardCurve,
             decoration:
                 BoxDecoration(gradient: statusBackgroundGradient(background)),
             child: Center(
@@ -809,7 +812,15 @@ class _ColorSwatch extends StatelessWidget {
         width: slot,
         height: 48,
         child: Center(
-          child: Container(
+          // حلقة الاختيار بتكبر من 0.85 لـ1 لما الدائرة تتختار.
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey<bool>(selected),
+            tween: Tween<double>(begin: selected ? 0.85 : 1, end: 1),
+            duration: context.motion.normal,
+            curve: context.motion.emphasizedCurve,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
             width: circle,
             height: circle,
             decoration: BoxDecoration(
@@ -830,6 +841,7 @@ class _ColorSwatch extends StatelessWidget {
                 ? const Icon(Icons.check_rounded,
                     size: 16, color: statusMatWhite)
                 : null,
+          ),
           ),
         ),
       ),

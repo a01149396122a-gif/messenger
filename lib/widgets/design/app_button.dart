@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
+import 'pressable.dart';
 
 /// شكل الزرار.
 enum AppButtonVariant {
@@ -135,8 +136,10 @@ class AppButton extends StatelessWidget {
       ),
     );
 
+    // استجابة الضغط: scale 0.97 في 120ms (صف ٤٧). الـoverlay من الـInkWell.
+    final pressable = Pressable(enabled: _enabled, child: button);
     return expanded
-        ? SizedBox(width: double.infinity, child: button)
-        : button;
+        ? SizedBox(width: double.infinity, child: pressable)
+        : pressable;
   }
 }

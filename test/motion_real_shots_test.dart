@@ -13,6 +13,7 @@ import 'package:messenger/theme/design_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'fake_status_repository.dart';
 import 'record_channel_mock.dart';
 
 /// لقطات حركة على الشاشات الحقيقية: قايمة المحادثات → المحادثة، والشيت
@@ -93,6 +94,8 @@ Widget _app(FakeRepository repo) => MaterialApp(
         repository: repo,
         auth: AuthService(),
         me: repo.me,
+        // حالات فاضية من fake بدل السيرفر: الشريط بيطلع بحالة خطأ من غيرها.
+        statusRepository: FakeStatusRepository(),
       ),
     );
 
