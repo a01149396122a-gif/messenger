@@ -1,14 +1,23 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+import '../../data/media_cache.dart';
+import '../../data/media_service.dart';
 import '../../data/models/message.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
+import '../../widgets/platform_view_slot.dart';
+import '../../widgets/video_surface.dart';
 import 'cached_media_image.dart';
 import 'video_player_screen.dart';
 
 /// مشغل الفيديو النشط — واحد بس في الوقت نفسه.
 ///
-/// الشاشة الكاملة هي اللي بتفتحه وتقفله، فالضمان هنا بسيط: لو اتحاول فتح
-/// تاني، الأول بيتقفل (الشاشة نفسها بتتمسح).
+/// لما المستخدم يشغّل فيديو تاني، الأول بيقف ويتشال من الذاكرة (المتحكم
+/// بيتعمله dispose، فالجهاز مش بيفضل ماسك ديكودر مش مستخدم). وقفل الشات
+/// بينضّف الكل.
 class VideoPlayback {
   VideoPlayback._();
 
@@ -30,123 +39,155 @@ class VideoPlayback {
   }
 }
 
-/// فقاعة فيديو: صورة مصغرة + شارة تشغيل، والضغط في أي مكان فيها بيفتح
-/// المشغّل كامل الشاشة.
+/// فقاعة فيديو: صورة مصغرة وشارة تشغيل، والضغط بيشغّل الفيديو **جوّه
+/// الفقاعة**. زرار التوسيع في الركن بيفتح مشغّل كامل الشاشة.
 ///
-/// المشغّل نفسه مش جوّه الفقاعة عن قصد: عنصر الفيديو على الويب بيتحط في
-/// الـDOM بإحداثيات مطلقة، وأي حاجة حواليه (قص، اسكرول، RTL) بتعرّضه
-/// للانزلاق بره مكانه. شاشة كاملة = حاوية واحدة ثابتة وأزرار واضحة.
-class VideoBubble extends StatelessWidget {
+/// الصورة المصغرة ملف منفصل اترفع مع الفيديو، فبتظهر فورًا من الكاش من غير
+/// ما الفيديو نفسه ينزل. أول ما المستخدم يدوس، الفيديو بيتنزّل بتيار على
+/// القرص (كاش الميديا) وبعدين بيتشغل من الملف — يعني إعادة التشغيل بعد كده
+/// من غير نت.
+class VideoBubble extends StatefulWidget {
   const VideoBubble({super.key, required this.message, this.maxWidth = 220});
 
   final ChatMessage message;
   final double maxWidth;
 
   @override
-  Widget build(BuildContext context) {
-    if (message.mediaExpired) {
-      return Container(
-        width: maxWidth,
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.md,
-          vertical: context.spacing.md,
-        ),
-        decoration: BoxDecoration(
-          color: context.colors.card,
-          borderRadius: BorderRadius.circular(context.radii.lg),
-          border: Border.all(color: context.colors.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(Icons.videocam_off_outlined, size: 18, color: context.colors.textSecondary),
-            SizedBox(width: context.spacing.sm),
-            Flexible(
-              child: Text(
-                'الفيديو ده اتشال لتوفير المساحة',
-                style: context.typography.meta.copyWith(color: context.colors.textSecondary),
-              ),
-            ),
-          ],
-        ),
-      );
+  State<VideoBubble> createState() => _VideoBubbleState();
+}
+
+class _VideoBubbleState extends State<VideoBubble> {
+  VideoPlayerController? _controller;
+  bool _loading = false;
+  bool _failed = false;
+  bool _muted = false;
+  String? _activeId;
+
+  String get _id => widget.message.id;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeId = VideoPlayback.instance.active.value;
+    VideoPlayback.instance.active.addListener(_onActiveChanged);
+    if (_activeId == _id) unawaited(_start());
+  }
+
+  @override
+  void dispose() {
+    VideoPlayback.instance.active.removeListener(_onActiveChanged);
+    // الفقاعة خرجت من الشاشة (سكرول أو قفل الشات): الفيديو يقف.
+    VideoPlayback.instance.stop(_id);
+    _disposeController();
+    super.dispose();
+  }
+
+  void _onActiveChanged() {
+    final active = VideoPlayback.instance.active.value;
+    if (active == _activeId) return;
+    _activeId = active;
+    if (!mounted) return;
+    if (active == _id) {
+      unawaited(_start());
+    } else {
+      _disposeController();
+      if (mounted) setState(() {});
     }
+  }
 
-    final height = maxWidth * 9 / 16;
-    final thumb = message.thumbnailPath;
-    final seconds = message.videoSeconds;
+  void _disposeController() {
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      controller.removeListener(_onTick);
+      unawaited(controller.dispose());
+    }
+    _loading = false;
+  }
 
-    return Semantics(
-      button: true,
-      label: 'فيديو${seconds > 0 ? '، الطول $seconds ثانية' : ''}',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showVideoPlayer(context, message),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            width: maxWidth,
-            height: height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                if (thumb != null && thumb.isNotEmpty)
-                  CachedMediaImage(
-                    path: thumb,
-                    fit: BoxFit.cover,
-                    placeholder: Container(color: context.colors.mediaScrimSoft),
-                    errorWidget: Container(color: context.colors.mediaScrim),
-                  )
-                else
-                  Container(
-                    color: context.colors.mediaScrim,
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.movie_outlined,
-                      color: context.colors.onMediaDim,
-                      size: 28,
-                    ),
-                  ),
-                Center(
-                  child: Container(
-                    height: 44,
-                    width: 44,
-                    decoration: BoxDecoration(
-                      color: context.colors.mediaScrimStrong,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.play_arrow_rounded,
-                      color: context.colors.onMedia,
-                      size: 28,
-                    ),
-                  ),
-                ),
-                if (seconds > 0)
-                  PositionedDirectional(
-                    bottom: 6,
-                    end: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: context.colors.mediaScrimStrong,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        _clock(Duration(seconds: seconds)),
-                        style: TextStyle(
-                          fontSize: 11, // design-lint: ok
-                          color: context.colors.onMedia,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+  void _onTick() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _start() async {
+    if (_controller != null || _loading) return;
+    final path = widget.message.attachmentPath;
+    if (path == null || path.isEmpty) {
+      setState(() => _failed = true);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final VideoPlayerController controller;
+      if (kIsWeb) {
+        // الويب: مفيش كاش على القرص، بنشغّل من لينك موقّع.
+        final url = await MediaService.instance.signedUrl(path);
+        if (url == null || url.isEmpty) {
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _failed = true;
+          });
+          return;
+        }
+        controller = VideoPlayerController.networkUrl(Uri.parse(url));
+      } else {
+        final file = await MediaCache.instance.getStreamed(path);
+        if (file == null || !await file.exists()) {
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _failed = true;
+          });
+          return;
+        }
+        controller = VideoPlayerController.file(file);
+      }
+      await controller.initialize();
+      await controller.setLooping(false);
+      await controller.setVolume(_muted ? 0 : 1);
+      if (!mounted || _activeId != _id) {
+        await controller.dispose();
+        return;
+      }
+      controller.addListener(_onTick);
+      setState(() {
+        _controller = controller;
+        _loading = false;
+      });
+      // على الويب بنثبّت مكان الـslot بعد ما العنصر يترسم.
+      WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
+      await controller.play();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  void _togglePlay() {
+    final controller = _controller;
+    if (controller == null) return;
+    if (controller.value.isPlaying) {
+      unawaited(controller.pause());
+    } else {
+      if (controller.value.position >= controller.value.duration) {
+        unawaited(controller.seekTo(Duration.zero));
+      }
+      unawaited(controller.play());
+    }
+    setState(() {});
+  }
+
+  void _retry() {
+    _disposeController();
+    setState(() => _failed = false);
+    unawaited(_start());
   }
 
   String _clock(Duration value) {
@@ -154,5 +195,295 @@ class VideoBubble extends StatelessWidget {
     final minutes = (total ~/ 60).toString();
     final seconds = (total % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final width = widget.maxWidth;
+    final height = width * 9 / 16;
+
+    if (widget.message.mediaExpired) {
+      return Container(
+        width: width,
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.md,
+          vertical: context.spacing.md,
+        ),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(context.radii.lg),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.videocam_off_outlined, size: 18, color: colors.textSecondary),
+            SizedBox(width: context.spacing.sm),
+            Flexible(
+              child: Text(
+                'الفيديو ده اتشال لتوفير المساحة',
+                style: context.typography.meta.copyWith(color: colors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final controller = _controller;
+    final Widget body;
+    if (controller != null && controller.value.isInitialized) {
+      body = _playing(controller, width);
+    } else if (_loading) {
+      body = _placeholder(
+        width,
+        height,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              height: 26,
+              width: 26,
+              child: CircularProgressIndicator(strokeWidth: 2, color: colors.onMedia),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'بنجهّز الفيديو…',
+              style: context.typography.meta.copyWith(color: colors.onMediaDim),
+            ),
+          ],
+        ),
+      );
+    } else if (_failed) {
+      body = _placeholder(
+        width,
+        height,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(Icons.videocam_off_outlined, size: 24, color: colors.onMediaDim),
+            TextButton(
+              onPressed: _retry,
+              child: Text(
+                'جرّب تاني',
+                style: context.typography.meta.copyWith(color: colors.onMedia),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      body = _idle(width, height);
+    }
+
+    // على الويب مفيش قص: ClipRRect حوالين عنصر الفيديو بيكسر مكانه.
+    if (kIsWeb) return body;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: body,
+    );
+  }
+
+  /// صورة مصغرة + شارة تشغيل + المدة + زرار توسيع.
+  Widget _idle(double width, double height) {
+    final colors = context.colors;
+    final thumb = widget.message.thumbnailPath;
+    final seconds = widget.message.videoSeconds;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => VideoPlayback.instance.play(_id),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (thumb != null && thumb.isNotEmpty)
+              CachedMediaImage(
+                path: thumb,
+                fit: BoxFit.cover,
+                placeholder: Container(color: colors.mediaScrimSoft),
+                errorWidget: Container(color: colors.mediaScrim),
+              )
+            else
+              Container(
+                color: colors.mediaScrim,
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.movie_outlined,
+                  color: colors.onMediaDim,
+                  size: 28,
+                ),
+              ),
+            Center(
+              child: Container(
+                height: 44,
+                width: 44,
+                decoration: BoxDecoration(
+                  color: colors.mediaScrimStrong,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  color: colors.onMedia,
+                  size: 28,
+                ),
+              ),
+            ),
+            if (seconds > 0)
+              PositionedDirectional(
+                bottom: 6,
+                start: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: colors.mediaScrimStrong,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    _clock(Duration(seconds: seconds)),
+                    style: context.typography.meta.copyWith(color: colors.onMedia),
+                  ),
+                ),
+              ),
+            PositionedDirectional(
+              top: 4,
+              end: 4,
+              child: _expandButton(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// الفيديو شغال جوّه الفقاعة: صورة + شريط تحكم بسيط.
+  Widget _playing(VideoPlayerController controller, double width) {
+    final colors = context.colors;
+    final value = controller.value;
+    final ratio = value.aspectRatio == 0 ? 16 / 9 : value.aspectRatio;
+    const maxHeight = 320.0;
+    final videoWidth = maxHeight * ratio < width ? maxHeight * ratio : width;
+    final videoHeight = videoWidth / ratio;
+    return SizedBox(
+      width: width,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (kIsWeb)
+            VideoSurface(
+              controller: controller,
+              width: videoWidth,
+              height: videoHeight,
+            )
+          else
+            GestureDetector(
+              onTap: _togglePlay,
+              child: AspectRatio(
+                aspectRatio: ratio,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    VideoPlayer(controller),
+                    if (!value.isPlaying)
+                      Center(
+                        child: Container(
+                          height: 44,
+                          width: 44,
+                          decoration: BoxDecoration(
+                            color: colors.mediaScrim,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: colors.onMedia,
+                            size: 28,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          Container(
+            color: colors.mediaScrim,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  onPressed: _togglePlay,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  iconSize: 20,
+                  color: colors.onMedia,
+                  tooltip: value.isPlaying ? 'إيقاف' : 'تشغيل',
+                  icon: Icon(
+                    value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    '${_clock(value.position)} / ${_clock(value.duration)}',
+                    style: context.typography.meta.copyWith(color: colors.onMediaDim),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    _muted = !_muted;
+                    unawaited(controller.setVolume(_muted ? 0 : 1));
+                    setState(() {});
+                  },
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  iconSize: 18,
+                  color: colors.onMedia,
+                  tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
+                  icon: Icon(
+                    _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                  ),
+                ),
+                _expandButton(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _expandButton() {
+    final colors = context.colors;
+    return Semantics(
+      button: true,
+      label: 'تكبير الفيديو',
+      child: InkWell(
+        onTap: () => showVideoPlayer(context, widget.message),
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: colors.mediaScrim,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Icon(
+            Icons.open_in_full_rounded,
+            size: 16,
+            color: colors.onMedia,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder(double width, double height, {required Widget child}) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: context.colors.mediaScrim),
+        child: Center(child: child),
+      ),
+    );
   }
 }
