@@ -1,4 +1,4 @@
--- patch_106_search_messages_fast.sql
+-- patch_108_search_messages_fast.sql
 -- نفس دالة البحث العامة (search_messages) بشرط أسرع: كلمة واحدة = LIKE واحد
 -- على النص المطبَّع (بيستخدم فهرس trigram من patch_105)، وأكتر من كلمة =
 -- tsquery زي الأول.
