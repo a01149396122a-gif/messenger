@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/design/pressable.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
@@ -652,7 +653,10 @@ class _CircleButton extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
+        // ضغطة أزرار المكالمة أعمق من الأزرار العادية: 0.92 (صف ٣٥).
+        Pressable(
+          scale: 0.92,
+          child: Semantics(
           button: true,
           label: label,
           child: Material(
@@ -672,6 +676,7 @@ class _CircleButton extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
         const SizedBox(height: Space.u8),
         // النص تحت الدايرة للعين بس: الاسم الوظيفي على الزرار نفسه.
