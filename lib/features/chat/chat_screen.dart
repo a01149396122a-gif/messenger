@@ -68,6 +68,7 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
@@ -736,6 +737,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             }
           }
           for (final m in incoming) {
+            // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
+            if (m.seq > _maxSeenSeq) _fresh.add(m.id);
             _bySeq[m.seq] = m;
             if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
           }
@@ -2096,6 +2099,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       localStatus: MessageStatus.sending,
     );
     setState(() {
+      _fresh.add(optimistic.id);
       _outgoing.insert(0, optimistic);
       _input.clear();
       _replyingTo = null;
@@ -2398,6 +2402,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// الرسايل اللي بتتشال دلوقتي: بتفضل في القايمة لحد ما طيّها يخلص.
   final Set<String> _collapsing = <String>{};
+
+  /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
+  final Set<String> _fresh = <String>{};
 
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
@@ -4161,6 +4168,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       deliveredCeiling: _deliveredCeiling,
       readCeiling: _readCeiling,
     );
+    final mark = _tickMark(message, state, c);
+    // التكات بتنبض لما حالتها تتغير بس (صف ١١ و١٢): 0.8→1 في 120ms،
+    // وقراءة بتكبّر شوية مع popCurve في 200ms.
+    final read = state == DeliveryState.read;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<DeliveryState>(state),
+      tween: Tween<double>(begin: 0.8, end: 1),
+      duration: read ? context.motion.normal : context.motion.fast,
+      curve: read ? context.motion.popCurve : context.motion.emphasizedCurve,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: mark,
+    );
+  }
+
+  Widget _tickMark(
+    ChatMessage message,
+    DeliveryState state,
+    AppChatColors c,
+  ) {
     switch (state) {
       case DeliveryState.pending:
         return Icon(
@@ -4547,7 +4574,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       alignment: (mine == _ChatBubbleSide.outgoingAtStart)
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
-      child: SwipeToReply(
+      child: BubbleEnter(
+        key: ValueKey<String>('enter-${message.id}'),
+        fresh: _fresh.contains(message.id),
+        outgoing: mine,
+        child: SwipeToReply(
         enabled: !message.isLocal && !_collapsing.contains(message.id),
         onReply: () => setState(() => _replyingTo = message),
         child: MaybeCollapseAway(
@@ -4784,6 +4815,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           ),
         ),
+      ),
       ),
       ),
       ),
