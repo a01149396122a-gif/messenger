@@ -201,7 +201,11 @@ class _CallRow extends StatelessWidget {
   String _statusLabel(bool outgoing) {
     switch (call.status) {
       case CallStatus.missed:
-        return outgoing ? 'مكالمة صادرة بدون رد' : 'مكالمة فائتة';
+        if (!outgoing) return 'مكالمة فائتة';
+        // المتصل اللي لغى قبل الرد مش "من غير رد" — هو اللي قفل.
+        return call.endReason == 'canceled'
+            ? 'ألغيتها'
+            : 'مكالمة صادرة بدون رد';
       case CallStatus.declined:
         return outgoing ? 'اترفضت' : 'مرفوضة';
       case CallStatus.failed:
