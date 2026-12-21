@@ -53,7 +53,7 @@ void main() {
     );
 
     final badge = tester.widget<Container>(
-      find.ancestor(of: find.text('2'), matching: find.byType(Container)).first,
+      find.ancestor(of: find.text('٢'), matching: find.byType(Container)).first,
     );
     final decoration = badge.decoration! as BoxDecoration;
     final context = tester.element(find.byType(ChatRow));
