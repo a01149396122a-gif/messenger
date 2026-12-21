@@ -70,8 +70,8 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       setState(() => _error = 'الكود 6 أرقام');
       return;
     }
-    if (password.length < 6) {
-      setState(() => _error = 'الباسورد الجديد 6 حروف على الأقل');
+    if (password.length < 8) {
+      setState(() => _error = 'الباسورد الجديد 8 حروف على الأقل');
       return;
     }
     setState(() {

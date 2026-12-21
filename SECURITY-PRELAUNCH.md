@@ -345,3 +345,51 @@ calls are unaffected (they were already private). Install the build from this br
 **State on 2026-12-21 14:42 EET:** public access is ON. The switch was found already on when checked
 again at 14:41 (full reload, twice), so it was not left off by this task. Flip it off only after the
 build from this branch is installed on the owner's device.
+
+## 13. Owner decisions, 2026-12-21 15:55
+
+### Minimum password length: 6 → 8 (done)
+
+Set in Auth → Sign In / Providers → Email and verified after a reload (`PASSWORD_MIN_LENGTH = 8`).
+The client enforced 6 in two places, so both were raised to 8 on this branch
+(`lib/features/auth/forgot_password_sheet.dart`, `lib/features/auth/new_password_screen.dart`);
+without that, anyone on an older build who typed 7 characters would get a raw server error instead
+of a clear message. Existing passwords are unaffected; the rule applies to new passwords only.
+
+### Leaked-password protection: NOT POSSIBLE on this plan
+
+Turning it on and saving returns, verbatim:
+`Failed to update auth configuration: Configuring leaked password protection via HaveIBeenPwned.org
+is available on Pro Plans and up.`
+It is a Pro feature. Options: upgrade the project to Pro, or accept the gap. Nothing to configure on
+Free.
+
+### Confirm email: stays off until one day before public launch
+
+Two reasons, both from the owner: the test team keeps creating throwaway accounts, and password-reset
+mail currently lands in spam through the project SMTP. Turn it on at most one day before opening
+signup to the public, and not before email delivery is fixed.
+
+### Realtime public access: flip only after the new build is proven on a real device
+
+The switch stays ON until a build that opens `avatars` as a private channel is installed and avatar
+updates are seen working on a real phone. Then flip it off and confirm it stays off.
+
+### Keystore password rotation: what it takes
+
+The keystore file `android/app/upload-keystore.jks` and its passwords are in git history
+(`c3ae35d` added it, `9fe4cf2` still has it, `dca9d6b` removed it). Two different fixes:
+
+1. **Rotate the password only.** Re-wrap the same key with a new password
+   (`keytool -storepasswd` + `keytool -keypasswd`), store the new `.jks` as
+   `ANDROID_KEYSTORE_BASE64` and the new password as `ANDROID_STORE_PASSWORD` /
+   `ANDROID_KEY_PASSWORD`. Cheap, no reinstall. But anyone who already has the old `.jks` plus the
+   old password (both in history) can still sign updates, because the key pair is unchanged.
+2. **New key pair.** Generate a fresh keystore, update the three secrets, and everyone installs the
+   new APK once (Android refuses an update signed with a different key, so the old app must be
+   uninstalled first). This is the only option that actually revokes the exposure. It is cheap now
+   (34 accounts, mostly testers, no store listing) and painful after a store launch.
+
+What is needed from the owner: a decision between (1) and (2). For (1) we also need his tap to let
+the keystore entry's current passwords be read in the sandbox so `keytool` can re-wrap the file.
+Nothing else; the CI secrets and the vault backup are ours to update.
