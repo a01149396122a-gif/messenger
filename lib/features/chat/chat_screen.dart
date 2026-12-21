@@ -22,6 +22,7 @@ import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
 import 'media_send_sheet.dart';
+import 'media_size_note.dart';
 import '../../data/media_storage.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
@@ -2534,23 +2535,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// «٢٨١ ك.ب بدل ٤.٦ م.ب · وفّرت ٩٤٪» — من الحجمين المحفوظين مع الرسالة.
   ///
-  /// بيرجع null في أغلب الصور: السطر بيظهر بس لما التوفير يعدّي ٥٠٪،
-  /// ولون رمادي هادي. سطر تحت كل صورة بيبقى زحمة واللي بيتقرأ إزعاج،
-  /// فالرسالة اللي التوفير فيها عادي بتبان زي أي صورة.
+  /// السطر بيظهر بس لما التوفير يعدّي ٥٠٪ (انظر [imageSizeNote])، وبخط
+  /// رمادي صغير. سطر تحت كل صورة بيبقى زحمة، فالرسالة اللي التوفير فيها
+  /// عادي بتبان زي أي صورة.
   Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
     if (!message.isImage) return null;
     final meta = message.metadata;
     final size = (meta?['size'] as num?)?.toInt() ?? 0;
     final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
-    if (size <= 0 || original <= size) return null;
-    final saved = ((1 - size / original) * 100).round();
-    if (saved <= 50) return null;
+    final text = imageSizeNote(size: size, originalSize: original);
+    if (text == null) return null;
     final c = AppChatColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Text(
-        '${AppSettings.formatBytes(size)} بدل ${AppSettings.formatBytes(original)}'
-        ' · وفّرت $saved٪',
+        text,
         style: TextStyle(
           fontSize: ChatTypography.timeSize, // design-lint: ok
           color: c.secondaryText,
