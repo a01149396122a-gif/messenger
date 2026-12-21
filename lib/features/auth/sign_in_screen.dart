@@ -39,10 +39,15 @@ class _SignInScreenState extends State<SignInScreen> {
 
   bool _busy = false;
   bool _googleBusy = false;
+
+  /// التحقق التلقائي بيتفتح بعد أول محاولة إرسال بس: قبل كده الفورم ساكت،
+  /// وبعد كده الخطأ بيختفي أول ما الحقل يبقى صالح بدل ما يفضل معلّق تحته.
+  bool _autovalidate = false;
   bool _isSignUp = false;
   bool _showPassword = false;
   String? _error;
   String? _info;
+
   /// مفتاح شريط الخطأ: بنسكرول له لما رسالة جديدة تظهر، عشان المستخدم
   /// اللي واقف عند الزرار تحت يشوف الرسالة بدل ما تطلع فوق الشاشة.
   final GlobalKey _errorKey = GlobalKey();
@@ -100,6 +105,9 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _submit() async {
+    // من أول محاولة إرسال، التحقق بيمشي مع الكتابة: الرسالة الحمرا بتختفي
+    // بمجرد ما الحقل يبقى صالح.
+    if (!_autovalidate) setState(() => _autovalidate = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() {
@@ -137,7 +145,8 @@ class _SignInScreenState extends State<SignInScreen> {
         if (identities != null && identities.isEmpty) {
           if (mounted) {
             setState(() {
-              _error = 'الإيميل ده متسجل قبل كده. ادخل بيه، أو استرجع كلمة السر لو نسيتها.';
+              _error =
+                  'الإيميل ده متسجل قبل كده. ادخل بيه، أو استرجع كلمة السر لو نسيتها.';
               _isSignUp = false;
               _busy = false;
             });
@@ -146,14 +155,13 @@ class _SignInScreenState extends State<SignInScreen> {
         }
         if (res.session == null && mounted) {
           setState(() {
-            _info = 'اتعمل الحساب. لو الإيميل محتاج تأكيد، افتح اللينك اللي اتبعتلك وبعدين ادخل.';
+            _info =
+                'اتعمل الحساب. لو الإيميل محتاج تأكيد، افتح اللينك اللي اتبعتلك وبعدين ادخل.';
             _isSignUp = false;
           });
         }
-        _clearCredentials();
       } else {
         await widget.auth.signIn(_email.text.trim(), _password.text);
-        _clearCredentials();
       }
     } catch (e) {
       if (mounted) {
@@ -168,15 +176,6 @@ class _SignInScreenState extends State<SignInScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  /// بيفضّي بيانات الدخول من الحقول بعد النجاح: الشاشة بتفضل في الشجرة
-  /// (وفي DOM على الويب) لحد ما التنقّل يخلص، ومفيش سبب إن الباسورد يفضل
-  /// مخزّن فيها.
-  void _clearCredentials() {
-    _password.clear();
-    _confirm.clear();
-    _email.clear();
   }
 
   /// إعادة إرسال لينك تأكيد الإيميل.
@@ -195,7 +194,8 @@ class _SignInScreenState extends State<SignInScreen> {
       await widget.auth.resendConfirmation(email);
       if (!mounted) return;
       setState(() {
-        _info = 'بعتنا لينك تأكيد جديد على $email. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.';
+        _info =
+            'بعتنا لينك تأكيد جديد على $email. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.';
         _needsConfirm = false;
       });
     } catch (e) {
@@ -204,6 +204,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
   ///
   /// على الويب: نفس عنوان الصفحة (لازم يكون مسجّل في Redirect URLs).
   /// على الموبايل: عنوان نسخة الويب، لأن اللينك بيفتح المتصفح — التطبيق
@@ -309,7 +310,8 @@ class _SignInScreenState extends State<SignInScreen> {
         if (errorContext != null && errorContext.mounted) {
           Scrollable.ensureVisible(
             errorContext,
-            alignment: 0.1, // design-lint: ok (نسبة محاذاة سكرول، مش قيمة بصرية)
+            alignment:
+                0.1, // design-lint: ok (نسبة محاذاة سكرول، مش قيمة بصرية)
             duration: context.motion.normal,
             curve: context.motion.standardCurve,
           );
@@ -324,434 +326,456 @@ class _SignInScreenState extends State<SignInScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
               child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // الشعار 64 داخل حاوية card بحد ذهبي وr20، والأيقونة 32.
-                  Center(
-                    child: Container(
-                      width: Space.u64,
-                      height: Space.u64,
+                key: _formKey,
+                autovalidateMode: _autovalidate
+                    ? AutovalidateMode.onUserInteraction
+                    : AutovalidateMode.disabled,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // الشعار 64 داخل حاوية card بحد ذهبي وr20، والأيقونة 32.
+                    Center(
+                      child: Container(
+                        width: Space.u64,
+                        height: Space.u64,
+                        decoration: BoxDecoration(
+                          color: context.colors.card,
+                          borderRadius: BorderRadius.circular(Radii.r20),
+                          border: Border.all(
+                            color: context.colors.accentGoldBorder,
+                            width: Sizes.borderWidth,
+                          ),
+                        ),
+                        child: AppLogo(
+                          size: Sizes.iconXxl,
+                          color: context.colors.accentGold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.u16),
+                    Text(
+                      appBranding.appName,
+                      textAlign: TextAlign.center,
+                      style: context.typography.displayTitle.copyWith(
+                        color: context.colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: Space.u8),
+                    Text(
+                      appBranding.tagline,
+                      textAlign: TextAlign.center,
+                      style: context.typography.subtitle.copyWith(
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: Space.u24),
+                    OutlinedButton.icon(
+                      onPressed: _googleBusy || _busy ? null : _google,
+                      icon: _googleBusy
+                          ? SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: context.colors.primary,
+                              ),
+                            )
+                          : const Icon(Icons.account_circle_outlined, size: 22),
+                      label: Text(
+                        googleSignInConfigured
+                            ? 'الدخول بجوجل'
+                            : 'الدخول بجوجل (هيتظبط قريب)',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        foregroundColor: context.colors.primary,
+                        side: BorderSide(color: context.colors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(context.radii.md),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.u20),
+                    Row(
+                      children: [
+                        Expanded(child: Divider(color: context.colors.border)),
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: context.spacing.md),
+                          child: Text('أو بالإيميل',
+                              style: context.texts.bodySmall),
+                        ),
+                        Expanded(child: Divider(color: context.colors.border)),
+                      ],
+                    ),
+                    const SizedBox(height: Space.u24),
+
+                    // كارت النموذج: card + r16 + حد ذهبي + ظل card.
+                    Container(
+                      padding: const EdgeInsets.all(Space.u16),
                       decoration: BoxDecoration(
                         color: context.colors.card,
-                        borderRadius: BorderRadius.circular(Radii.r20),
+                        borderRadius: BorderRadius.circular(Radii.r16),
                         border: Border.all(
                           color: context.colors.accentGoldBorder,
                           width: Sizes.borderWidth,
                         ),
+                        boxShadow: context.shadows.card,
                       ),
-                      child: AppLogo(
-                        size: Sizes.iconXxl,
-                        color: context.colors.accentGold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: Space.u16),
-                  Text(
-                    appBranding.appName,
-                    textAlign: TextAlign.center,
-                    style: context.typography.displayTitle.copyWith(
-                      color: context.colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: Space.u8),
-                  Text(
-                    appBranding.tagline,
-                    textAlign: TextAlign.center,
-                    style: context.typography.subtitle.copyWith(
-                      color: context.colors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: Space.u24),
-                  OutlinedButton.icon(
-                    onPressed: _googleBusy || _busy ? null : _google,
-                    icon: _googleBusy
-                        ? SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: context.colors.primary,
-                            ),
-                          )
-                        : const Icon(Icons.account_circle_outlined, size: 22),
-                    label: Text(
-                      googleSignInConfigured
-                          ? 'الدخول بجوجل'
-                          : 'الدخول بجوجل (هيتظبط قريب)',
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      foregroundColor: context.colors.primary,
-                      side: BorderSide(color: context.colors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(context.radii.md),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: Space.u20),
-                  Row(
-                    children: [
-                      Expanded(child: Divider(color: context.colors.border)),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: context.spacing.md),
-                        child: Text('أو بالإيميل', style: context.texts.bodySmall),
-                      ),
-                      Expanded(child: Divider(color: context.colors.border)),
-                    ],
-                  ),
-                  const SizedBox(height: Space.u24),
-
-                  // كارت النموذج: card + r16 + حد ذهبي + ظل card.
-                  Container(
-                    padding: const EdgeInsets.all(Space.u16),
-                    decoration: BoxDecoration(
-                      color: context.colors.card,
-                      borderRadius: BorderRadius.circular(Radii.r16),
-                      border: Border.all(
-                        color: context.colors.accentGoldBorder,
-                        width: Sizes.borderWidth,
-                      ),
-                      boxShadow: context.shadows.card,
-                    ),
-                    child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                  // شريط التاب: حاوية واحدة surface بـr12، والتاب النشط
-                  // لوحده اللي عليه حد ذهبي.
-                  Container(
-                    padding: const EdgeInsets.all(Space.u4),
-                    decoration: BoxDecoration(
-                      color: context.colors.surface,
-                      borderRadius: BorderRadius.circular(Radii.r12),
-                    ),
-                    child: Row(
-                    children: <Widget>[
-                      for (final signUp in <bool>[false, true])
-                        Expanded(
-                          child: Padding(
-                            padding: EdgeInsetsDirectional.only(
-                              start: signUp ? Space.u4 : 0,
-                              end: signUp ? 0 : Space.u4,
-                            ),
-                            child: InkWell(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          // شريط التاب: حاوية واحدة surface بـr12، والتاب النشط
+                          // لوحده اللي عليه حد ذهبي.
+                          Container(
+                            padding: const EdgeInsets.all(Space.u4),
+                            decoration: BoxDecoration(
+                              color: context.colors.surface,
                               borderRadius: BorderRadius.circular(Radii.r12),
-                              onTap: _busy || _isSignUp == signUp
-                                  ? null
-                                  : () => setState(() {
-                                        _isSignUp = signUp;
-                                        _error = null;
-                                        _info = null;
-                                        _needsConfirm = false;
-                                        _formKey = GlobalKey<FormState>();
-                                      }),
-                              child: Container(
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                for (final signUp in <bool>[false, true])
+                                  Expanded(
+                                    child: Padding(
+                                      padding: EdgeInsetsDirectional.only(
+                                        start: signUp ? Space.u4 : 0,
+                                        end: signUp ? 0 : Space.u4,
+                                      ),
+                                      child: InkWell(
+                                        borderRadius:
+                                            BorderRadius.circular(Radii.r12),
+                                        onTap: _busy || _isSignUp == signUp
+                                            ? null
+                                            : () => setState(() {
+                                                  _isSignUp = signUp;
+                                                  _error = null;
+                                                  _info = null;
+                                                  _needsConfirm = false;
+                                                  _formKey =
+                                                      GlobalKey<FormState>();
+                                                }),
+                                        child: Container(
+                                          height: Sizes.touchTargetMin,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: _isSignUp == signUp
+                                                ? context
+                                                    .colors.accentGoldSubtle
+                                                : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(
+                                                Radii.r12),
+                                            border: Border.all(
+                                              color: _isSignUp == signUp
+                                                  ? context
+                                                      .colors.accentGoldBorder
+                                                  : Colors.transparent,
+                                              width: Sizes.borderWidth,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            signUp ? 'إنشاء حساب' : 'دخول',
+                                            style: context.typography.button
+                                                .copyWith(
+                                              color: _isSignUp == signUp
+                                                  ? context.colors.accentGold
+                                                  : context
+                                                      .colors.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: Space.u16),
+
+                          if (_isSignUp) ...[
+                            TextFormField(
+                              controller: _displayName,
+                              textInputAction: TextInputAction.next,
+                              style: context.typography.body,
+                              decoration: settingsFieldDecoration(
+                                context,
+                                labelText: 'اسمك',
+                                hintText: 'الاسم اللي هيشوفوه',
+                              ),
+                              validator: (v) {
+                                if (v == null || v.trim().isEmpty)
+                                  return 'اكتب اسمك';
+                                if (v.trim().length > 40)
+                                  return 'الاسم طويل أوي';
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: Space.u12),
+                            TextFormField(
+                              controller: _username,
+                              textInputAction: TextInputAction.next,
+                              textDirection: TextDirection.ltr,
+                              style: context.typography.body,
+                              decoration: settingsFieldDecoration(
+                                context,
+                                labelText: 'اسم المستخدم',
+                                hintText: 'abdullah_99',
+                                prefixText: '@',
+                                helperText:
+                                    'من ٣ لـ ٢٠ حرف: حروف إنجليزي صغيرة وأرقام و _ بس',
+                              ),
+                              validator: (v) {
+                                final value = (v ?? '').trim().toLowerCase();
+                                if (value.isEmpty) return 'اختار اسم مستخدم';
+                                if (value.length < 3 || value.length > 20)
+                                  return 'اسم المستخدم من ٣ لـ ٢٠ حرف';
+                                if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
+                                  return 'حروف إنجليزي صغيرة وأرقام و _ بس';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: Space.u12),
+                          ],
+
+                          TextFormField(
+                            controller: _email,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            textDirection: TextDirection.ltr,
+                            // ملء تلقائي من المتصفح/النظام، ومن غير تصحيح تلقائي
+                            // أو مسافات: المسافة جوه الإيميل كانت بتخليه «مش
+                            // صحيح» من غير ما المستخدم يشوفها.
+                            autofillHints: const <String>[AutofillHints.email],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            inputFormatters: <TextInputFormatter>[
+                              FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                            ],
+                            style: context.typography.body,
+                            decoration: settingsFieldDecoration(
+                              context,
+                              labelText: 'الإيميل',
+                              hintText: 'you@example.com',
+                            ),
+                            validator: (v) {
+                              final value = (v ?? '').trim();
+                              if (value.isEmpty) return 'اكتب الإيميل';
+                              if (!value.contains('@') || !value.contains('.'))
+                                return 'الإيميل مش صحيح';
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: Space.u12),
+
+                          TextFormField(
+                            controller: _password,
+                            obscureText: !_showPassword,
+                            autofillHints: <String>[
+                              _isSignUp
+                                  ? AutofillHints.newPassword
+                                  : AutofillHints.password,
+                            ],
+                            textInputAction: TextInputAction.done,
+                            textDirection: TextDirection.ltr,
+                            style: context.typography.body,
+                            decoration: settingsFieldDecoration(
+                              context,
+                              labelText: 'كلمة السر',
+                              hintText: '٦ حروف على الأقل',
+                              // زر العين 48×48 أيقونة 20.
+                              suffixIcon: SizedBox(
+                                width: Sizes.touchTargetMin,
                                 height: Sizes.touchTargetMin,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: _isSignUp == signUp
-                                      ? context.colors.accentGoldSubtle
-                                      : Colors.transparent,
-                                  borderRadius:
-                                      BorderRadius.circular(Radii.r12),
-                                  border: Border.all(
-                                    color: _isSignUp == signUp
-                                        ? context.colors.accentGoldBorder
-                                        : Colors.transparent,
-                                    width: Sizes.borderWidth,
+                                child: IconButton(
+                                  tooltip: _showPassword
+                                      ? 'إخفاء كلمة السر'
+                                      : 'إظهار كلمة السر',
+                                  icon: Icon(
+                                    _showPassword
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    size: Sizes.iconMd,
+                                    color: context.colors.textSecondary,
                                   ),
-                                ),
-                                child: Text(
-                                  signUp ? 'إنشاء حساب' : 'دخول',
-                                  style: context.typography.button.copyWith(
-                                    color: _isSignUp == signUp
-                                        ? context.colors.accentGold
-                                        : context.colors.textSecondary,
-                                  ),
+                                  onPressed: () => setState(
+                                      () => _showPassword = !_showPassword),
                                 ),
                               ),
                             ),
+                            onFieldSubmitted: (_) => _busy ? null : _submit(),
+                            validator: (v) {
+                              if ((v ?? '').isEmpty) return 'اكتب كلمة السر';
+                              if ((v ?? '').length < 6)
+                                return 'كلمة السر قصيرة';
+                              return null;
+                            },
                           ),
-                        ),
-                    ],
-                    ),
-                  ),
-                  const SizedBox(height: Space.u16),
 
-                  if (_isSignUp) ...[
-                    TextFormField(
-                      controller: _displayName,
-                      textInputAction: TextInputAction.next,
-                      style: context.typography.body,
-                      decoration: settingsFieldDecoration(
-                        context,
-                        labelText: 'اسمك',
-                        hintText: 'الاسم اللي هيشوفوه',
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return 'اكتب اسمك';
-                        if (v.trim().length > 40) return 'الاسم طويل أوي';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: Space.u12),
-                    TextFormField(
-                      controller: _username,
-                      textInputAction: TextInputAction.next,
-                      textDirection: TextDirection.ltr,
-                      style: context.typography.body,
-                      decoration: settingsFieldDecoration(
-                        context,
-                        labelText: 'اسم المستخدم',
-                        hintText: 'abdullah_99',
-                        prefixText: '@',
-                        helperText:
-                            'من ٣ لـ ٢٠ حرف: حروف إنجليزي صغيرة وأرقام و _ بس',
-                      ),
-                      validator: (v) {
-                        final value = (v ?? '').trim().toLowerCase();
-                        if (value.isEmpty) return 'اختار اسم مستخدم';
-                        if (value.length < 3 || value.length > 20) return 'اسم المستخدم من ٣ لـ ٢٠ حرف';
-                        if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
-                          return 'حروف إنجليزي صغيرة وأرقام و _ بس';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: Space.u12),
-                  ],
+                          if (_isSignUp) ...[
+                            const SizedBox(height: Space.u12),
+                            TextFormField(
+                              controller: _confirm,
+                              obscureText: !_showPassword,
+                              textInputAction: TextInputAction.done,
+                              textDirection: TextDirection.ltr,
+                              style: context.typography.body,
+                              decoration: settingsFieldDecoration(
+                                context,
+                                labelText: 'أكد كلمة السر',
+                              ),
+                              validator: (v) {
+                                if ((v ?? '').isEmpty) return 'أكد كلمة السر';
+                                if (v != _password.text) {
+                                  return 'الكلمتين مش زي بعض';
+                                }
+                                return null;
+                              },
+                            ),
+                          ],
+                          // استرجاع كلمة السر مكانه تحت حقل الباسورد مباشرة — ده
+                          // اللي بيدوّر عليه اللي نسيها، مش تحت زرار الدخول.
+                          if (!_isSignUp &&
+                              (passwordResetWithCode || passwordResetWithLink))
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : (passwordResetWithCode
+                                        ? () => showAppSheet<void>(
+                                              context: context,
+                                              isScrollControlled: true,
+                                              // الشيت خطوتين (إيميل ← كود وكلمة سر
+                                              // جديدة)، فبيتسكرول جوّاه عشان آخر
+                                              // خطوة ما تتقطعش مع تكبير الخط.
+                                              scrollBody: true,
+                                              backgroundColor:
+                                                  context.colors.card,
+                                              constraints: const BoxConstraints(
+                                                maxWidth: Layout.maxWidthSheet,
+                                                maxHeight: double.infinity,
+                                              ),
+                                              builder: (_) =>
+                                                  ForgotPasswordSheet(
+                                                auth: widget.auth,
+                                                initialEmail: _email.text,
+                                              ),
+                                            )
+                                        : _sendResetLink),
+                                child: const Text('نسيت كلمة السر؟'),
+                              ),
+                            ),
 
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    textDirection: TextDirection.ltr,
-                    // ملء تلقائي من المتصفح/النظام، ومن غير تصحيح تلقائي
-                    // أو مسافات: المسافة جوه الإيميل كانت بتخليه «مش
-                    // صحيح» من غير ما المستخدم يشوفها.
-                    autofillHints: const <String>[AutofillHints.email],
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                    ],
-                    style: context.typography.body,
-                    decoration: settingsFieldDecoration(
-                      context,
-                      labelText: 'الإيميل',
-                      hintText: 'you@example.com',
-                    ),
-                    validator: (v) {
-                      final value = (v ?? '').trim();
-                      if (value.isEmpty) return 'اكتب الإيميل';
-                      if (!value.contains('@') || !value.contains('.')) return 'الإيميل مش صحيح';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: Space.u12),
+                          if (_error != null) ...[
+                            const SizedBox(height: Space.u16),
+                            KeyedSubtree(
+                              key: _errorKey,
+                              child: settingsErrorBar(context, _error!),
+                            ),
+                          ],
+                          if (_info != null) ...[
+                            const SizedBox(height: Space.u16),
+                            Text(
+                              _info!,
+                              style: context.texts.labelMedium?.copyWith(
+                                color: context.colors.primary,
+                                height: 1.5,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
 
-                  TextFormField(
-                    controller: _password,
-                    obscureText: !_showPassword,
-                    autofillHints: <String>[
-                      _isSignUp
-                          ? AutofillHints.newPassword
-                          : AutofillHints.password,
-                    ],
-                    textInputAction: TextInputAction.done,
-                    textDirection: TextDirection.ltr,
-                    style: context.typography.body,
-                    decoration: settingsFieldDecoration(
-                      context,
-                      labelText: 'كلمة السر',
-                      hintText: '٦ حروف على الأقل',
-                      // زر العين 48×48 أيقونة 20.
-                      suffixIcon: SizedBox(
-                        width: Sizes.touchTargetMin,
-                        height: Sizes.touchTargetMin,
-                        child: IconButton(
-                          tooltip: _showPassword
-                              ? 'إخفاء كلمة السر'
-                              : 'إظهار كلمة السر',
-                          icon: Icon(
-                            _showPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            size: Sizes.iconMd,
-                            color: context.colors.textSecondary,
-                          ),
-                          onPressed: () =>
-                              setState(() => _showPassword = !_showPassword),
-                        ),
-                      ),
-                    ),
-                    onFieldSubmitted: (_) => _busy ? null : _submit(),
-                    validator: (v) {
-                      if ((v ?? '').isEmpty) return 'اكتب كلمة السر';
-                      if ((v ?? '').length < 6) return 'كلمة السر قصيرة';
-                      return null;
-                    },
-                  ),
-
-                  if (_isSignUp) ...[
-                    const SizedBox(height: Space.u12),
-                    TextFormField(
-                      controller: _confirm,
-                      obscureText: !_showPassword,
-                      textInputAction: TextInputAction.done,
-                      textDirection: TextDirection.ltr,
-                      style: context.typography.body,
-                      decoration: settingsFieldDecoration(
-                        context,
-                        labelText: 'أكد كلمة السر',
-                      ),
-                      validator: (v) {
-                        if ((v ?? '').isEmpty) return 'أكد كلمة السر';
-                        if (v != _password.text) {
-                          return 'الكلمتين مش زي بعض';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                  // استرجاع كلمة السر مكانه تحت حقل الباسورد مباشرة — ده
-                  // اللي بيدوّر عليه اللي نسيها، مش تحت زرار الدخول.
-                  if (!_isSignUp &&
-                      (passwordResetWithCode || passwordResetWithLink))
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton(
-                        onPressed: _busy
-                            ? null
-                            : (passwordResetWithCode
-                                ? () => showAppSheet<void>(
-                                      context: context,
-                                      isScrollControlled: true,
-                                      // الشيت خطوتين (إيميل ← كود وكلمة سر
-                                      // جديدة)، فبيتسكرول جوّاه عشان آخر
-                                      // خطوة ما تتقطعش مع تكبير الخط.
-                                      scrollBody: true,
-                                      backgroundColor: context.colors.card,
-                                      constraints: const BoxConstraints(
-                                        maxWidth: Layout.maxWidthSheet,
-                                        maxHeight: double.infinity,
-                                      ),
-                                      builder: (_) => ForgotPasswordSheet(
-                                        auth: widget.auth,
-                                        initialEmail: _email.text,
-                                      ),
-                                    )
-                                : _sendResetLink),
-                        child: const Text('نسيت كلمة السر؟'),
-                      ),
-                    ),
-
-                  if (_error != null) ...[
-                    const SizedBox(height: Space.u16),
-                    KeyedSubtree(
-                      key: _errorKey,
-                      child: settingsErrorBar(context, _error!),
-                    ),
-                  ],
-                  if (_info != null) ...[
-                    const SizedBox(height: Space.u16),
-                    Text(
-                      _info!,
-                      style: context.texts.labelMedium?.copyWith(
-                        color: context.colors.primary,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-
-                  if (_needsConfirm) ...[
-                    TextButton(
-                      onPressed: _busy ? null : _resendConfirm,
-                      child: const Text('ابعت لينك التأكيد تاني'),
-                    ),
-                  ],
-                  if (_isSignUp) ...[
-                    const SizedBox(height: Space.u16),
-                    Center(
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          Text('بإنشائك حساب، أنت موافق على',
-                              style: context.texts.bodySmall),
-                          TextButton(
-                            onPressed: _showRules,
-                            child: const Text('قواعد الاستخدام'),
+                          if (_needsConfirm) ...[
+                            TextButton(
+                              onPressed: _busy ? null : _resendConfirm,
+                              child: const Text('ابعت لينك التأكيد تاني'),
+                            ),
+                          ],
+                          if (_isSignUp) ...[
+                            const SizedBox(height: Space.u16),
+                            Center(
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: <Widget>[
+                                  Text('بإنشائك حساب، أنت موافق على',
+                                      style: context.texts.bodySmall),
+                                  TextButton(
+                                    onPressed: _showRules,
+                                    child: const Text('قواعد الاستخدام'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: Space.u24),
+                          settingsPrimaryButton(
+                            context,
+                            label: _isSignUp ? 'إنشاء حساب' : 'دخول',
+                            loading: _busy,
+                            onPressed: _submit,
                           ),
                         ],
                       ),
                     ),
-                  ],
-                  const SizedBox(height: Space.u24),
-                  settingsPrimaryButton(
-                    context,
-                    label: _isSignUp ? 'إنشاء حساب' : 'دخول',
-                    loading: _busy,
-                    onPressed: _submit,
-                  ),
+                    const SizedBox(height: Space.u4),
+                    const SizedBox(height: Space.u8),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _isSignUp = !_isSignUp;
+                                _error = null;
+                                _info = null;
+                                _needsConfirm = false;
+                                // فورم جديد = مفيش رسايل خطأ معلّقة من
+                                // الشاشة التانية، والقيم المكتوبة بتفضل.
+                                _formKey = GlobalKey<FormState>();
+                                // والفورم الجديد بيرجع ساكت لحد أول إرسال.
+                                _autovalidate = false;
+                              }),
+                      child: Text(_isSignUp
+                          ? 'عندي حساب بالفعل — دخول'
+                          : 'معنديش حساب — أعمل واحد'),
+                    ),
+                    const SizedBox(height: Space.u8),
+                    Text(
+                      'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
+                      textAlign: TextAlign.center,
+                      style: context.texts.bodySmall,
+                    ),
+                    // رقم البناء: المختبر بيتأكد إنه على النسخة الجديدة قبل
+                    // ما يسجّل دخول، بدل ما يدوّر في الإعدادات.
+                    if (version != null) ...[
+                      SizedBox(height: context.spacing.xs),
+                      // الجزء اللاتيني في مقطع LTR لوحده: من غيره الـbidi
+                      // بيقلب «0.3.57+77» في سياق عربي.
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            'نسخة',
+                            style: context.typography.caption.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
+                          ),
+                          SizedBox(width: Space.u4),
+                          // الرقم في مقطع LTR لوحده عشان الـbidi ميعكسوش.
+                          Text(
+                            version,
+                            textDirection: TextDirection.ltr,
+                            style: context.typography.caption.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
-                    ),
-                  ),
-                  const SizedBox(height: Space.u4),
-                  const SizedBox(height: Space.u8),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                              _isSignUp = !_isSignUp;
-                              _error = null;
-                              _info = null;
-                              _needsConfirm = false;
-                              // فورم جديد = مفيش رسايل خطأ معلّقة من
-                              // الشاشة التانية، والقيم المكتوبة بتفضل.
-                              _formKey = GlobalKey<FormState>();
-                            }),
-                    child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
-                  ),
-                  const SizedBox(height: Space.u8),
-                  Text(
-                    'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
-                    textAlign: TextAlign.center,
-                    style: context.texts.bodySmall,
-                  ),
-                  // رقم البناء: المختبر بيتأكد إنه على النسخة الجديدة قبل
-                  // ما يسجّل دخول، بدل ما يدوّر في الإعدادات.
-                  if (version != null) ...[
-                    SizedBox(height: context.spacing.xs),
-                    // الجزء اللاتيني في مقطع LTR لوحده: من غيره الـbidi
-                    // بيقلب «0.3.57+77» في سياق عربي.
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Text(
-                          'نسخة',
-                          style: context.typography.caption.copyWith(
-                            color: context.colors.textSecondary,
-                          ),
-                        ),
-                        SizedBox(width: Space.u4),
-                        // الرقم في مقطع LTR لوحده عشان الـbidi ميعكسوش.
-                        Text(
-                          version,
-                          textDirection: TextDirection.ltr,
-                          style: context.typography.caption.copyWith(
-                            color: context.colors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
             ),
           ),
         ),

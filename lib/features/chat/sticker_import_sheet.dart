@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
@@ -21,6 +22,9 @@ class StickerFileAccess {
   static const MethodChannel _channel = MethodChannel('messenger/app_settings');
 
   static Future<bool> ensure(BuildContext context) async {
+    // الويب مالوش أذونات تخزين وقت تشغيل، والنداء الأصلي ملوش تنفيذ ويب:
+    // كان بيستنى المهلة (٣ ثواني) قبل ما شيت الملصقات يفتح.
+    if (kIsWeb) return true;
     final needs = await _call<bool>('needsStoragePermission') ?? false;
     if (!needs) return true;
 

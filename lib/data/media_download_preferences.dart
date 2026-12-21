@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import 'auto_download_settings.dart';
@@ -21,6 +22,10 @@ class MediaDownloadPreferences {
 
   /// هل نسمح بتنزيل [kind] لوحده على الشبكة اللي احنا عليها دلوقتي؟
   Future<bool> permits(MediaKind kind) async {
+    // على الويب مفيش نوع شبكة نقيس عليه: الإعداد ده بيحمي باقة المستخدم
+    // على الموبايل، والويب اللي بيحمّل هو المتصفح. وكمان النداء الأصلي
+    // (MethodChannel) ملوش تنفيذ ويب، فكان بيعلّق المصغّرات كلها.
+    if (kIsWeb) return true;
     final allowed = AutoDownloadSettings.instance.networksFor(kind);
     // المستخدم قافل النوع ده: مفيش طلب شبكة خالص.
     if (allowed.isEmpty) return false;
@@ -69,3 +74,4 @@ class MediaDownloadPreferences {
     }
   }
 }
+

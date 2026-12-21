@@ -15,6 +15,11 @@ import '../../theme/design_tokens.dart';
 /// الصورة بأبعادها الأصلية (4000px مثلًا = 48 ميجا للصورة الواحدة).
 /// null معناها: المقاس مش معروف، فسيب Flutter يفك بأبعاده.
 int? decodeCachePixels(BuildContext context, double? logical) {
+  // على الويب ممنوع cacheWidth/cacheHeight: وجودهم بيجبر Flutter يقرا
+  // بايتات الصورة بـfetch (ومحتاج CORS من B2)، بينما من غيرهم المتصفح
+  // بيرسم <img> عادي ومش محتاج CORS. ده كان سبب إن المصغّرات ما بتظهرش
+  // على الويب خالص.
+  if (kIsWeb) return null;
   if (logical == null || !logical.isFinite || logical <= 0) return null;
   return (logical * MediaQuery.devicePixelRatioOf(context)).round();
 }
@@ -190,7 +195,6 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 // راجع `Access-Control-Allow-Origin`، فالقراءة بتفشل
                 // والمصغرة بتقع على errorWidget رغم إن الرابط 200. الاستراتيجية
                 // دي بترسم <img> عادي (مش محتاج CORS) لما الفشل ده يحصل.
-                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 errorBuilder: (context, error, stack) {
                   // بنسجّل السبب بدل ما الفشل يعدي صامت.
                   debugPrint(
@@ -235,3 +239,4 @@ class _WebUrl {
   final String url;
   final DateTime expiresAt;
 }
+

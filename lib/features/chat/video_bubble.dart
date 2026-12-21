@@ -464,7 +464,21 @@ class _VideoBubbleState extends State<VideoBubble>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.play_arrow_rounded, color: colors.onMedia, size: 36),
+          // بدج دائري واضح بدل أيقونة عايمة: على الويب (ومن غير مصغّرة)
+          // الفقاعة كانت بتبان مربع فاضي.
+          Container(
+            width: context.sizes.touchTargetMin,
+            height: context.sizes.touchTargetMin,
+            decoration: BoxDecoration(
+              color: colors.shadowColor.withValues(alpha: Opacities.a35),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.play_arrow_rounded,
+              color: colors.onMedia,
+              size: context.sizes.iconLg,
+            ),
+          ),
           if (loading)
             Padding(
               padding: const EdgeInsets.only(top: Space.u6),
