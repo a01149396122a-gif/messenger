@@ -2534,8 +2534,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// «٢٨١ ك.ب بدل ٤.٦ م.ب · وفّرت ٩٤٪» — من الحجمين المحفوظين مع الرسالة.
   ///
-  /// بيرجع null لو الرسالة مش صورة مضغوطة، فمافيش سطر أصلاً في الرسايل
-  /// القديمة أو اللي اتبعتت بالأصل.
+  /// بيرجع null في أغلب الصور: السطر بيظهر بس لما التوفير يعدّي ٥٠٪،
+  /// ولون رمادي هادي. سطر تحت كل صورة بيبقى زحمة واللي بيتقرأ إزعاج،
+  /// فالرسالة اللي التوفير فيها عادي بتبان زي أي صورة.
   Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
     if (!message.isImage) return null;
     final meta = message.metadata;
@@ -2543,7 +2544,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
     if (size <= 0 || original <= size) return null;
     final saved = ((1 - size / original) * 100).round();
-    if (saved < 5) return null;
+    if (saved <= 50) return null;
     final c = AppChatColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 2),
@@ -2552,7 +2553,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ' · وفّرت $saved٪',
         style: TextStyle(
           fontSize: ChatTypography.timeSize, // design-lint: ok
-          color: mine ? c.outgoingTime : c.incomingTime,
+          color: c.secondaryText,
         ),
       ),
     );
@@ -3792,7 +3793,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               'معدّلة',
               style: TextStyle(
                 fontSize: 10, // design-lint: ok
-                color: mine ? c.outgoingTime : c.incomingTime,
+                color: c.secondaryText,
               ),
             ),
           ),
@@ -3815,7 +3816,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   height: 1.15,
                   letterSpacing: 0.1,
                   fontFeatures: const <FontFeature>[ChatTypography.tabular],
-                  color: mine ? c.outgoingTime : c.incomingTime,
+                  color: c.secondaryText,
                 ),
               ),
             ],
