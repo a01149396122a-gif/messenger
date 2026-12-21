@@ -359,6 +359,26 @@ class _VideoBubbleState extends State<VideoBubble> {
     );
   }
 
+  /// بديل الفقاعة لما مفيش مصغرة (أو فشلت): شغّل + المدة على خلفية الميديا.
+  Widget _noThumbFallback(int seconds) {
+    final colors = context.colors;
+    return Container(
+      color: colors.mediaScrim,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.play_arrow_rounded, color: colors.onMedia, size: 36),
+          if (seconds > 0)
+            Text(
+              _clock(Duration(seconds: seconds)),
+              style: context.typography.meta.copyWith(color: colors.onMedia),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// صورة مصغرة + شارة تشغيل + المدة + زرار توسيع.
   ///
   /// لو مفيش مصغرة (رسالة قديمة اترفعت قبل ما المصغرة تتولد) بنعرض
@@ -382,29 +402,11 @@ class _VideoBubbleState extends State<VideoBubble> {
                 path: thumb,
                 fit: BoxFit.cover,
                 placeholder: Container(color: colors.mediaScrimSoft),
-                errorWidget: Container(color: colors.mediaScrim),
+                // مصغرة مش قادرة تتحمّل: بديل نظيف بدل مربع مسطّح فاضي.
+                errorWidget: _noThumbFallback(seconds),
               )
             else
-              Container(
-                color: colors.mediaScrim,
-                alignment: Alignment.center,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
-                      Icons.play_arrow_rounded,
-                      color: colors.onMedia,
-                      size: 36,
-                    ),
-                    if (seconds > 0)
-                      Text(
-                        _clock(Duration(seconds: seconds)),
-                        style: context.typography.meta
-                            .copyWith(color: colors.onMedia),
-                      ),
-                  ],
-                ),
-              ),
+              _noThumbFallback(seconds),
             if (hasThumb)
               Center(
                 child: Container(
