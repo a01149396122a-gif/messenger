@@ -71,7 +71,11 @@ login_once() {
   tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
   sleep 4
   dump_ui "ui-after-login.xml"
-  if grep -q "دوّر على محادثة" "$OUT/ui-after-login.xml" 2>/dev/null || grep -q "calltest2" "$OUT/ui-after-login.xml" 2>/dev/null; then
+  # الدخول نجح لما شاشة الدخول تختفي (زر «الدخول بجوجل» مش موجود) والقايمة
+  # تبان. التحقق القديم كان بيدوّر على نص حقل البحث، وهو مش دايمًا في شجرة
+  # الواجهة — فكان بيعتبر الدخول فاشل بعد ما ينجح، والمحاولة التانية كانت
+  # بتقلب الشاشة على حوارات جوجل.
+  if ! grep -q "الدخول بجوجل" "$OUT/ui-after-login.xml" 2>/dev/null; then
     say "LOGIN_OK"
     return 0
   fi
@@ -124,7 +128,7 @@ adb logcat -v epoch > "$OUT/logcat.log" 2>&1 &
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
 sleep 15
-login_once a || login_once b || say "LOGIN_FAILED"
+login_once a || say "LOGIN_FAILED"
 
 # ===== case A: foreground, the chat itself open =====
 tap_text_if "$OUT/ui-after-login.xml" "calltest2"

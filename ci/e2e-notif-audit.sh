@@ -84,7 +84,11 @@ login_once() {
   tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
   sleep 4
   dump_ui "ui-after-login.xml"
-  if grep -q "دوّر على محادثة" "$OUT/ui-after-login.xml" 2>/dev/null || grep -q "calltest2" "$OUT/ui-after-login.xml" 2>/dev/null; then
+  # الدخول نجح لما شاشة الدخول تختفي (زر «الدخول بجوجل» مش موجود) والقايمة
+  # تبان. التحقق القديم كان بيدوّر على نص حقل البحث، وهو مش دايمًا في شجرة
+  # الواجهة — فكان بيعتبر الدخول فاشل بعد ما ينجح، والمحاولة التانية كانت
+  # بتقلب الشاشة على حوارات جوجل.
+  if ! grep -q "الدخول بجوجل" "$OUT/ui-after-login.xml" 2>/dev/null; then
     say "LOGIN_OK"
     return 0
   fi
