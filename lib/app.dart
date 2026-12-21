@@ -17,7 +17,9 @@ import 'data/presence_service.dart';
 import 'data/theme_mode_service.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
+import 'config/features.dart';
 import 'features/auth/invite_code_dialog.dart';
+import 'features/auth/new_password_screen.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/calls/call_navigator.dart';
@@ -85,6 +87,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<bool?>? _inviteFuture;
   String? _invitePromptHandledFor;
   StreamSubscription<AuthState>? _sub;
+  StreamSubscription<AuthState>? _recoverySub;
 
   @override
   void initState() {
@@ -105,6 +108,22 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       });
       _loadProfile();
     });
+
+    // رجوع المستخدم من لينك استرجاع كلمة السر: جلسة مؤقتة بتسمح بتغيير
+    // الباسورد بس، فبنفتح شاشة كلمة سر جديدة. مقفول بالمفتاح لحد ما SMTP
+    // يشتغل (شوف passwordResetWithLink).
+    if (passwordResetWithLink) {
+      _recoverySub = _auth.recoveryEvents.listen((_) => _openNewPassword());
+    }
+  }
+
+  /// شاشة كلمة سر جديدة بعد اللينك (الويب).
+  void _openNewPassword() {
+    final navigator = callNavigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.push(MaterialPageRoute<void>(
+      builder: (_) => NewPasswordScreen(auth: _auth),
+    ));
   }
 
   void _loadProfile() {
@@ -166,6 +185,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void dispose() {
     _sub?.cancel();
+    _recoverySub?.cancel();
     PresenceService.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
