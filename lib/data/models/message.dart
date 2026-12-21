@@ -120,6 +120,13 @@ class ChatMessage {
   /// باكت الملصق (لو رسالة ملصق).
   String? get stickerPackId => metadata?['pack_id'] as String?;
 
+  /// رسالة محوّلة من محادثة تانية.
+  ///
+  /// العلامة بتتخزن في الـ metadata (`forwarded: true`) — مفيش عمود جديد،
+  /// والرسالة المحوّلة هي رسالة عادية بنفس المحتوى ونفس مسار المرفق،
+  /// فالملف ما بيتكررش في التخزين لما نفس الصورة تتحوّل عشر مرات.
+  bool get isForwarded => metadata?['forwarded'] == true;
+
   /// طول الرسالة الصوتية بالثواني (من الـ metadata).
   int get voiceSeconds =>
       ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();

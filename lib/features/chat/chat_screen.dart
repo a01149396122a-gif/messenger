@@ -51,6 +51,7 @@ import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'forward_picker.dart';
 import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
@@ -312,6 +313,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
+    unawaited(VoiceService.instance.bindUser(widget.me.id));
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
@@ -2036,69 +2039,62 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// تحويل رسالة نصية لمحادثة تانية.
+  /// تحويل رسالة (نص أو ميديا) لمحادثة واحدة أو أكتر.
   ///
-  /// النص بس هو اللي بيتحول. الصور والصوت مش بتتحول لأن الملف متخزن
-  /// في مسار تابع للمحادثة الأصلية، ونقل ملكية ملف لمحادثة تانية قرار
-  /// تاني مش حابب أعمله من غير ما نتكلم فيه.
+  /// الميديا مش بتترفع تاني: نفس مسار التخزين بيتحفظ في الرسالة الجديدة،
+  /// فالملف واحد على السيرفر مهما اتحوّل لناس كتير. العلامة `forwarded`
+  /// في الـ metadata هي اللي بتخلي الفقاعة تقول «تم التحويل».
   Future<void> _forwardMessage(ChatMessage message) async {
     List<ChatSummary> chats;
     try {
-      chats = await widget.repository.loadChats();
+      chats = await widget.repository.loadChats(limit: 200);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
       return;
     }
-    chats = chats.where((c) => c.id != widget.chat.id).toList();
+    chats = chats.where((c) => c.id != widget.chat.id && c.canWrite).toList();
     if (!mounted) return;
     if (chats.isEmpty) {
       _toast('مفيش محادثة تانية تحوّلها');
       return;
     }
 
-    final target = await showDialog<ChatSummary>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('حوّلها لمين؟'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: chats.length,
-            itemBuilder: (_, index) {
-              final chat = chats[index];
-              return ListTile(
-                title: Text(chat.titleFor(widget.me.id), style: context.typography.body),
-                subtitle: Text(
-                  chat.lastMessageText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.typography.meta,
-                ),
-                onTap: () => Navigator.of(dialogContext).pop(chat),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-        ],
-      ),
+    final targets = await showForwardPicker(
+      context,
+      chats: chats,
+      meId: widget.me.id,
     );
-    if (target == null) return;
+    if (targets == null || targets.isEmpty) return;
 
-    try {
-      await widget.repository.sendMessage(
-        chatId: target.id,
-        senderId: widget.me.id,
-        text: message.content,
-      );
-      if (mounted) _toast('اتحوّلت');
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+    // الميتاداتا كلها زي ما هي (path/name/mime/size/thumb) + علامة التحويل.
+    final metadata = <String, dynamic>{
+      ...?message.metadata,
+      'forwarded': true,
+    };
+    final type = message.type == 'system' ? 'text' : message.type;
+    var sent = 0;
+    var failed = 0;
+    for (final chatId in targets) {
+      try {
+        await widget.repository.sendMessage(
+          chatId: chatId,
+          senderId: widget.me.id,
+          text: message.content,
+          type: type,
+          metadata: metadata,
+        );
+        sent++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    if (failed == 0) {
+      _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sent محادثة');
+    } else if (sent == 0) {
+      _toast('التحويل فشل — جرّب تاني');
+    } else {
+      _toast('اتحوّلت لـ$sent وفشلت في $failed');
     }
   }
 
@@ -2309,10 +2305,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _toggleStar(message);
                   },
                 ),
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
+              if (!message.isDeleted)
                 ListTile(
                   leading: const Icon(Icons.forward_outlined),
-                  title: const Text('حوّلها لمحادثة تانية'),
+                  title: const Text('تحويل'),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _forwardMessage(message);
@@ -3919,6 +3915,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
+              if (message.isForwarded)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.forward_rounded,
+                        size: 13,
+                        color: context.colors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'تم التحويل',
+                        style: TextStyle(
+                          fontSize: 11, // design-lint: ok
+                          fontStyle: FontStyle.italic,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
               // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
               if (message.isSticker || message.stickerPackId != null)

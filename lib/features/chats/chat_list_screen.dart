@@ -21,6 +21,7 @@ import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
+import '../../data/saved_chat.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
@@ -475,6 +476,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _error = null;
         _loading = false;
       });
+      unawaited(_ensureSavedChat(chats));
+      unawaited(_loadDrafts());
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;
       // مفيش نت: بنعرض آخر قايمة محفوظة بدل شاشة خطأ فاضية، ومعاها
@@ -500,6 +503,33 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _fullLoadInFlight = false;
         if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
       }
+    }
+  }
+
+  /// «الرسائل المحفوظة» موجودة دايمًا.
+  ///
+  /// أول فتحة بعد التثبيت بتنشئها، ولو المستخدم مسحها بترجع تاني في
+  /// الفتحة اللي بعدها. المحاولة مرة واحدة في كل فتحة — لو النت وقع
+  /// مش هنكرر الطلب مع كل تحديث للقايمة.
+  bool _savedChatEnsured = false;
+
+  Future<void> _ensureSavedChat(List<ChatSummary> chats) async {
+    if (_savedChatEnsured) return;
+    if (SavedChat.find(chats, widget.me.id) != null) {
+      _savedChatEnsured = true;
+      return;
+    }
+    _savedChatEnsured = true;
+    try {
+      await widget.repository.createGroupChat(
+        SavedChat.title,
+        <String>[widget.me.id],
+      );
+      if (!mounted) return;
+      unawaited(_load(silent: true));
+    } catch (_) {
+      // مفيش نت أو الحساب لسه مش مفعّل — نحاول تاني في الفتحة الجاية
+      _savedChatEnsured = false;
     }
   }
 
@@ -536,6 +566,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// ضم الصفحات الجديدة.
   void _sortChats(List<ChatSummary> chats) {
     chats.sort((a, b) {
+      // المحفوظات فوق كل حاجة — مش محتاجة تثبيت من المستخدم.
+      final as = SavedChat.isSaved(a, widget.me.id);
+      final bs = SavedChat.isSaved(b, widget.me.id);
+      if (as != bs) return as ? -1 : 1;
       final ap = _flags[a.id]?.pinned ?? false;
       final bp = _flags[b.id]?.pinned ?? false;
       if (ap != bp) return ap ? -1 : 1;
@@ -1078,10 +1112,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final preview = chat.lastMessageText.trim();
     final mine = chat.lastSenderId == widget.me.id;
     final draft = (_drafts[chat.id] ?? '').trim();
+    final saved = SavedChat.isSaved(chat, widget.me.id);
     final subtitle = draft.isNotEmpty
         ? 'مسودة: $draft'
         : preview.isEmpty
-            ? (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام')
+            ? (saved
+                ? 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك'
+                : (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام'))
             : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
     final unread = chat.unreadCount;
@@ -1097,14 +1134,25 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
       // صورة حقيقية للطرف التاني أو للجروب، والافتراضي زي واتساب:
       // أيقونة شخص على سطح الثيم (والجروب: حرفين بلون الاسم).
-      leading: UserAvatar(
-        uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
-        chatId: chat.isGroup ? chat.id : null,
-        isGroup: chat.isGroup,
-        name: title,
-        path: chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
-        radius: 26,
-      ),
+      leading: saved
+          ? CircleAvatar(
+              radius: 26,
+              backgroundColor:
+                  context.colors.primary.withValues(alpha: 0.12),
+              child: Icon(
+                Icons.bookmark_rounded,
+                color: context.colors.primary,
+                size: 26,
+              ),
+            )
+          : UserAvatar(
+              uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
+              chatId: chat.isGroup ? chat.id : null,
+              isGroup: chat.isGroup,
+              name: title,
+              path: chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
+              radius: 26,
+            ),
       title: Row(
         children: [
           Expanded(
