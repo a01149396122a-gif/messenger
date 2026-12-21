@@ -18,6 +18,12 @@ abstract final class CallTokens {
 
   static const Color callTextPrimary = Color(0xFFEDF3F1);
   static const Color callTextSecondary = Color(0xFFB2C2BE);
+
+  /// نص حالة المكالمة تحت الاسم («جارية» / «بيتوصل…» / «انتهت المكالمة»).
+  ///
+  /// أفتح من [callTextSecondary] عن قصد: النص ده 14px على خلفية غامقة،
+  /// والتباين المقاس على callCanvas (#071210) بقى **13.9:1** بدل 10.3:1.
+  static const Color callStatusText = Color(0xFFD3DFDB);
   static const Color callTextDisabled = Color(0xFF849994);
 
   /// خلفية الزرار العادي، وخلفية زرار الإنهاء.

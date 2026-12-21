@@ -339,7 +339,7 @@ class CallView extends StatelessWidget {
                           statusLine,
                           textAlign: TextAlign.center,
                           style: typo.subtitle
-                              .copyWith(color: CallTokens.callTextSecondary),
+                              .copyWith(color: CallTokens.callStatusText),
                         ),
                       ),
                       if (isActive || (ended && state.duration > Duration.zero)) ...<Widget>[
