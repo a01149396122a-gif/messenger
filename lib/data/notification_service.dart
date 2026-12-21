@@ -186,20 +186,6 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
-  /// إذن الإشعارات (أندرويد 13+) — بيتطلب **بعد** تسجيل الدخول ومعاه
-  /// شرح بالعربي، مش قبل أول إطار. الطلب في main() كان بيطلع على شاشة
-  /// فاضية من غير نافذة جاهزة، وبيرجع مرفوض بصمت على بعض الأجهزة.
-  Future<void> requestPermission() async {
-    try {
-      await init();
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      await android?.requestNotificationsPermission();
-    } catch (_) {
-      // لو رفض، التطبيق شغال عادي — بس مفيش إشعارات
-    }
-  }
-
   /// بيتنادى بعد ما المستخدم يسجّل دخوله ويبقى عنده بروفايل.
   Future<void> start({required String uid, required ChatRepository repository}) async {
     _repository = repository;

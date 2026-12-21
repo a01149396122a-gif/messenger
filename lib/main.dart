@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'data/app_lock_service.dart';
+import 'features/calls/call_kit_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
 import 'data/web_notification_open.dart';
@@ -70,6 +73,10 @@ Future<void> main() async {
   await NotificationService.instance.init();
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
+  // مكالمات: من غير الاشتراك ده، شاشة المكالمة الواردة بتظهر على القفل
+  // والمستخدم بيدوس «قبول» أو «رفض» ومفيش حاجة بتحصل — المكالمة كانت
+  // بتفضل ترنّ لحد ما الوقت يخلص. الاشتراك كان مكتوب بس محدش بينادي عليه.
+  unawaited(CallKitService.instance.init());
   // الويب: الإشعار بيطلع من الـservice worker، والدوس عليه بيوصل هنا
   // (لينك ?chat=<id> أو رسالة من الـSW). على الموبايل دي دالة فاضية.
   listenForNotificationClicks();

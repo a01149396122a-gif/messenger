@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/notification_open_link.dart';
 import 'package:messenger/data/notification_service.dart';
 import 'package:messenger/data/permission_service.dart';
+import 'package:messenger/features/calls/call_kit_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// حاجات المنصة اللي الإشعارات بتقف عليها:
@@ -107,5 +108,14 @@ void main() {
       isNull,
       reason: 'أي قيمة مش معرّف محادثة مش بتفتح حاجة',
     );
+  });
+
+  test('المكالمات: الاشتراك في أحداث CallKit بيتعمل مرة واحدة ومش بيرمي', () async {
+    // من غير الاشتراك ده، شاشة المكالمة الواردة بتظهر على القفل والدوس على
+    // «قبول»/«رفض» مبيعملش حاجة. الاختبار بيتأكد إن النداء آمن ومتكرر
+    // من غير بلجن (زي بيئة الاختبار) — الاشتراك نفسه بيتنادى من main.
+    await CallKitService.instance.init();
+    await CallKitService.instance.init();
+    await CallKitService.instance.dispose();
   });
 }
