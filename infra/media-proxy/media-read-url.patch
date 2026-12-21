@@ -1,0 +1,35 @@
+--- media-read-url.orig.ts	2026-12-21 10:19:37.199802614 +0200
++++ media-read-url.patched.ts	2026-12-21 10:19:37.207802656 +0200
+@@ -12,6 +12,13 @@
+ };
+ const TTL_SECONDS = 900;
+ 
++// CDN (2026-12-21): when MEDIA_CDN_BASE is set, the URL handed to the client points at the
++// Cloudflare proxy instead of straight at B2. The proxy verifies this signature window, then
++// serves from Cloudflare's cache; a cache miss goes to B2 from Cloudflare's network, which the
++// Bandwidth Alliance does not bill as egress. Unset = exactly the old behaviour, so rollback is
++// deleting the variable.
++const CDN_BASE = (Deno.env.get("MEDIA_CDN_BASE") ?? "").replace(/\/+$/, "");
++
+ // ===== حسابات التخزين (توزيع الرفع على أكتر من حساب B2) =====
+ // كل حساب له مفاتيحه ودلوه وبكته. الحساب الأول بيقرا الأسماء القديمة
+ // (B2_KEY_ID … ) عشان مفيش سر قايم يتغير؛ التاني والتالت بزيادة `_2` و`_3`.
+@@ -129,11 +136,17 @@
+     aws: { signQuery: true },
+   });
+ 
++  // المسار على البروكسي: /<b2-host>/<bucket>/<key>?<نفس توقيع B2 كما هو>
++  const host = creds.endpoint.replace(/^https?:\/\//, "");
++  const url = CDN_BASE
++    ? `${CDN_BASE}/${host}/${creds.bucket}/${path}?${new URL(signed.url).searchParams.toString()}`
++    : signed.url;
++
+   return json({
+     provider: "b2",
+     method: "GET",
+     key: path,
+-    url: signed.url,
++    url,
+     expires_at: new Date(Date.now() + TTL_SECONDS * 1000).toISOString(),
+   });
+ });
