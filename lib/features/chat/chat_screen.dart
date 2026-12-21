@@ -64,7 +64,6 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../common/user_avatar.dart';
-import '../../widgets/inner_strip.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
 import 'group_info_screen.dart';
@@ -5117,55 +5116,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// فاصل "رسايل جديدة" — زي واتساب.
-  Widget _unreadDivider(ChatMessage at) {
+  Widget _unreadDivider() {
     return Padding(
-      padding: EdgeInsets.symmetric(
-        vertical: context.spacing.sm,
-        horizontal: context.spacing.md,
-      ),
-      child: InnerStrip(
-        data: InnerStripData(
-          kind: InnerStripKind.message,
-          preview: 'رسايل جديدة',
-          time: _clock(at.createdAt),
-          semanticLabel: 'رسايل جديدة',
-        ),
+      padding: EdgeInsets.symmetric(vertical: context.spacing.sm),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+              child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.u10),
+            child: Text(
+              'رسايل جديدة',
+              style: context.typography.meta.copyWith(color: context.colors.primary),
+            ),
+          ),
+          Expanded(
+              child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
+        ],
       ),
     );
   }
 
   Widget _typingBar() {
+    final c = AppChatColors.of(context);
     final names = _typingNames;
     if (names.isEmpty) return const SizedBox.shrink();
     final text = names.length == 1
         ? '${names.first} بيكتب...'
         : '${names.length} بيكتبوا...';
-    // أول واحد بيكتب هو اللي صورته بتتعرض في الشريط.
-    final cutoff = DateTime.now().subtract(_typingLifetime);
-    String? firstUid;
-    for (final e in _typers.entries) {
-      if (e.value.isAfter(cutoff) && !_blockedIds.contains(e.key)) {
-        firstUid = e.key;
-        break;
-      }
-    }
-    final name = firstUid == null ? '' : widget.chat.nameOf(firstUid);
-    return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xs),
-      child: InnerStrip(
-        data: InnerStripData(
-          kind: InnerStripKind.signal,
-          preview: text,
-          time: 'الآن',
-          avatar: firstUid == null
-              ? null
-              : UserAvatar(
-                  name: name.isEmpty ? 'حد' : name,
-                  uid: firstUid,
-                  radius: context.sizes.avatarSm / 2,
-                ),
-          semanticLabel: text,
-        ),
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12, color: c.online), // design-lint: ok
       ),
     );
   }
@@ -5906,7 +5896,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               ),
                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                               // مقروءة، يعني فوق أول رسالة جديدة.
-                              if (showUnreadDivider) _unreadDivider(message),
+                              if (showUnreadDivider) _unreadDivider(),
                             ],
                           );
                         },
@@ -6038,14 +6028,21 @@ class OutboxBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xs),
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (failed > 0)
             _row(
               context,
+              icon: Icons.error_outline_rounded,
+              color: context.colors.danger,
               label: failed == 1
                   ? 'رسالة السيرفر رفضها'
                   : '$failed رسايل السيرفر رفضها',
@@ -6053,18 +6050,17 @@ class OutboxBar extends StatelessWidget {
                 onPressed: onRetry,
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                  minimumSize: Size(
-                    context.sizes.touchTargetMin,
-                    context.sizes.touchTargetMin,
-                  ),
+                  minimumSize: const Size(0, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text('حاول تاني', style: context.typography.meta),
+                child: Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
               ),
             ),
           if (pending > 0)
             _row(
               context,
+              icon: Icons.cloud_off,
+              color: context.colors.warning,
               label: pending == 1
                   ? 'رسالة مستنية النت'
                   : '$pending رسايل مستنية النت',
@@ -6075,13 +6071,10 @@ class OutboxBar extends StatelessWidget {
                 onPressed: onRetryPending,
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                  minimumSize: Size(
-                    context.sizes.touchTargetMin,
-                    context.sizes.touchTargetMin,
-                  ),
+                  minimumSize: const Size(0, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text('جرّب تاني', style: context.typography.meta),
+                child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
               ),
             ),
         ],
@@ -6089,22 +6082,32 @@ class OutboxBar extends StatelessWidget {
     );
   }
 
-  /// كل صف بقى شريط داخلي واحد: نفس السطح لكل التنبيهات.
   Widget _row(
     BuildContext context, {
+    required IconData icon,
+    required Color color,
     required String label,
     Widget? action,
   }) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: Space.u2),
-      child: InnerStrip(
-        data: InnerStripData(
-          kind: InnerStripKind.queue,
-          preview: label,
-          time: 'الآن',
-          action: action,
-          semanticLabel: label,
-        ),
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: Space.u6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.meta.copyWith(color: color),
+            ),
+          ),
+          if (action != null) ...<Widget>[
+            SizedBox(width: context.spacing.sm),
+            action,
+          ],
+        ],
       ),
     );
   }

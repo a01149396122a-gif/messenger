@@ -158,15 +158,6 @@ const AppBranding appBranding = AppBranding(
   logoIcon: Icons.chat_bubble_rounded,
 );
 
-/// بصمة المطوّر.
-///
-/// مكانها الوحيد في التطبيق هو بند «تواصل مع المطور» في الإعدادات،
-/// وجوّه Directionality.ltr مع [developerPhone].
-const String developerSignature = '❄✪✦الإمبراطور✦✪❄';
-
-/// رقم الدعم اللي بيتنسخ من نفس البند.
-const String developerPhone = '+201120269070';
-
 /// ألوان دوائر الحروف الأولى في الأفاتار. اللون بيتحسب من الاسم نفسه،
 /// فالفهرس ثابت لكل اسم على كل الأجهزة.
 

@@ -1,13 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/app_version.dart';
-import '../../data/auth_service.dart';import '../../data/chat_repository.dart';
+import '../../data/auth_service.dart';
+import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
-import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../common/user_avatar.dart';
 import 'help_screen.dart';
@@ -100,16 +99,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// بينسخ رقم الدعم من بند «تواصل مع المطور».
-  Future<void> _copyDeveloperPhone() async {
-    await Clipboard.setData(const ClipboardData(text: developerPhone));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('اتنسخ رقم الدعم')),
-    );
-  }
-
-  Future<void> _open(Widget screen) async {    await Navigator.of(context).push(
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => screen),
     );
     if (mounted) unawaited(_load());
@@ -190,37 +181,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'إصدار التطبيق',
                 value: _version ?? 'غير متاح',
                 showChevron: false),
-            // البند الوحيد اللي فيه بصمة المطوّر ورقم الدعم — في مكان
-            // واحد بس في التطبيق كله، والاتنين جوه Directionality.ltr
-            // عشان الأرقام والرموز تترتب صح وسط واجهة عربية.
-            SettingsTile(
-                compact: true,
-                icon: Icons.support_agent,
-                title: 'تواصل مع المطور',
-                showChevron: false,
-                trailing: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        developerSignature,
-                        maxLines: 1,
-                        style: context.typography.meta
-                            .copyWith(color: context.colors.textPrimary),
-                      ),
-                      SizedBox(height: context.spacing.xs),
-                      Text(
-                        developerPhone,
-                        maxLines: 1,
-                        style: context.typography.meta
-                            .copyWith(color: context.colors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                onTap: _copyDeveloperPhone),
             SettingsTile(
                 compact: true,
                 icon: Icons.logout,
