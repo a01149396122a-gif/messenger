@@ -30,6 +30,7 @@ import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../fake_repository.dart';
 import '../fake_status_repository.dart';
@@ -143,6 +144,10 @@ Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 40));
   }
+  // مؤقتات الشاشات (سبينر فحص التحديث، تأخير حوار الإذن، تنبيهات) لازم
+  // تتشرب هنا: الأداة بتشيل الشجرة بعد كل عنصر، ومؤقت شغال وقتها كان
+  // بيفشّل الاختبار بحجة إن فيه Timer لسه شغال — مش عيب في الشاشة.
+  await tester.pump(const Duration(seconds: 2));
   tester.takeException();
 }
 
@@ -218,10 +223,29 @@ Future<void> _audit(
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   }
+  // أطول مؤقت في الشاشات دي ٥ ثواني (قراءة حالة الأذونات بمهلة). بنشربه
+  // مرة واحدة بعد آخر عنصر بدل ما نبطّئ كل دوسة.
+  await tester.pump(const Duration(seconds: 6));
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    // التطبيق الحقيقي بيعمل Supabase.initialize في main؛ الأداة بتفتح
+    // الشاشات على طول، فزرار المكالمة كان بيرمي «initialize الأول».
+    // عميل وهمي بعنوان غير حقيقي — مفيش أي شبكة بتتفتح منه.
+    // التخزين المحلي لازم يبقى وهمي قبل التهيئة (GoTrue بيقراه).
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    try {
+      await Supabase.initialize(
+        url: 'https://audit.supabase.co',
+        anonKey: 'audit-anon-key',
+      );
+    } catch (_) {
+      // لو الفشل حصل، الأداة تكمل — الشاشات بتتعامل مع غياب العميل.
+    }
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
