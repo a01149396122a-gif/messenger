@@ -799,6 +799,17 @@ class CallService {
       if (call == null || call.isClosed) return;
       // رفض من إشعار لصف مش بيرن خلاص (اتقبل أو اتوصل): مش بنلمسه.
       if (call.status != CallStatus.ringing) return;
+      // أنا المتصل في الصف ده: إشعار «رفض» جالي متأخر مش معناه إني رفضت.
+      // دي إلغاء من المتصل، ولو مايكي فشل تبقى فشلت.
+      if (call.callerId == _myUid) {
+        await _repo.updateStatus(
+          callId: call.id,
+          status: _mediaFailed ? 'failed' : 'ended',
+          reason: _mediaFailed ? 'mic_failed' : 'canceled',
+        );
+        await _repo.sendSignal(callId: call.id, kind: 'bye');
+        return;
+      }
       await _repo.updateStatus(
         callId: call.id,
         status: 'declined',
@@ -1130,6 +1141,10 @@ class CallService {
   }
 
   void _startConnectTimer() {
+    // مفيش مايك: إحنا مستنيين المستخدم يختار «جرّب تاني» أو «استمر بدون
+    // مايك»، مش مستنيين اتصال. مؤقت الاتصال هنا كان بيقفل المكالمة قبل ما
+    // ياخد قراره.
+    if (_mediaFailed) return;
     _connectTimer?.cancel();
     _connectTimer = Timer(connectTimeout, () {
       if (_state.phase != CallPhase.connecting) return;
@@ -1401,7 +1416,11 @@ class CallService {
         await _finish(status: 'missed', note: 'مفيش رد', reason: 'no_answer');
         break;
       case CallStatus.failed:
-        await _finish(status: 'failed', note: 'الاتصال فشل', reason: 'failed');
+        await _finish(
+          status: 'failed',
+          note: 'فشلت المكالمة',
+          reason: 'failed',
+        );
         break;
       case CallStatus.ended:
         if (_state.phase != CallPhase.ended) {
@@ -1543,6 +1562,11 @@ class CallService {
       status = 'ended';
       note = 'انتهت المكالمة';
       reason ??= 'hangup';
+    } else if (_mediaFailed && status != 'failed') {
+      // المايك هو اللي فشل: مفيش حد رفض ومفيش حد فاته حاجة. الطرف التاني
+      // لازم يشوف «فشلت المكالمة»، مش «مرفوضة».
+      status = 'failed';
+      reason = 'mic_failed';
     }
     // الإلغاء مش فشل: مفيش زرار «جرّب تاني»، والشاشة بتقفل لوحدها.
     final retryable = !wasConnected &&
