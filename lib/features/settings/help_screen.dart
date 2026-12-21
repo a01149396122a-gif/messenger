@@ -66,14 +66,8 @@ class _HelpScreenState extends State<HelpScreen> {
   }
 
   Future<void> _loadVersion() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      if (mounted && info.version.isNotEmpty) {
-        setState(() => _version = '${info.version}+${info.buildNumber}');
-      }
-    } catch (_) {
-      // من غير بيانات المنصة: «غير متاح» بدل رقم مخترع.
-    }
+    final label = await AppVersion.label();
+    if (mounted && label != null) setState(() => _version = label);
   }
 
   Future<void> _loadPermissions() async {
