@@ -86,6 +86,9 @@ class BackupHeader {
     if (chunk < 1024 ||
         chunk > 4 * 1024 * 1024 ||
         iter <= 0 ||
+        // ملف بيقول مليوني دورة بيخلّي الاستعادة تعلّق الجهاز — ده تلاعب،
+        // مش نسخة قديمة.
+        iter > 2000000 ||
         salt == null ||
         salt.isEmpty ||
         check == null ||
@@ -186,6 +189,19 @@ class BackupWriter {
     _onProgress?.call(_plainWritten);
   }
 
+  /// إغلاق بدون تفريغ البافر: لما النسخة تتلغي، مش عايزين نكتب آخر جزء
+  /// ناقص ولا نسيب الملف مفتوح. من غيرها كان الملف بيفضل مفتوح بعد الإلغاء.
+  Future<void> abort() async {
+    if (_closed) return;
+    _closed = true;
+    _buffer.clear();
+    try {
+      await _raf.close();
+    } catch (_) {
+      // مقفول أصلًا
+    }
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -265,9 +281,15 @@ class BackupReader {
         throw const CorruptBackupException('هيدر الملف تالف');
       }
       final header = BackupHeader.fromJson(json);
+      final Uint8List salt;
+      try {
+        salt = base64Decode(header.salt);
+      } catch (_) {
+        throw const CorruptBackupException('ملح التشفير في الملف تالف');
+      }
       final key = BackupCrypto.deriveKey(
         password,
-        base64Decode(header.salt),
+        salt,
         iterations: header.iterations,
       );
       if (BackupCrypto.keyCheck(key) != header.check) {
