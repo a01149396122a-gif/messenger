@@ -30,15 +30,13 @@ import 'fake_repository.dart';
 /// بتتحفظ في test/shots.
 ///
 /// بيتشغل بـ: flutter test test/settings_shots_test.dart --update-goldens
-const _previewFamily = 'Settings preview Arabic';
-final _previewFont = Platform.environment['SETTINGS_PREVIEW_FONT'];
-String? get _skipGolden => _previewFont == null
-    ? 'Set SETTINGS_PREVIEW_FONT to the reference Arabic font.'
-    : null;
-
 Future<void> _loadAppFonts() async {
-  final previewFont = _previewFont;
-  if (previewFont == null) return;
+  const weights = <String>[
+    'assets/fonts/IBMPlexSansArabic-400.ttf',
+    'assets/fonts/IBMPlexSansArabic-500.ttf',
+    'assets/fonts/IBMPlexSansArabic-600.ttf',
+    'assets/fonts/IBMPlexSansArabic-700.ttf',
+  ];
   final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
       File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
   final iconFile = File(
@@ -52,10 +50,17 @@ Future<void> _loadAppFonts() async {
     await iconLoader.load();
   }
 
-  final loader = FontLoader(_previewFamily);
-  final bytes = File(previewFont).readAsBytesSync();
-  loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
-  await loader.load();
+  final loader = FontLoader('IBMPlexSansArabic');
+  var loaded = 0;
+  for (final path in weights) {
+    // الخطوط اتشالت من الريبو (التطبيق بياخد خط النظام)، فلو الملف مش
+    // موجود بنكمّل بخط الاختبار الافتراضي بدل ما الاختبار يقع.
+    final file = File(path);
+    if (!file.existsSync()) continue;
+    loader.addFont(Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)));
+    loaded++;
+  }
+  if (loaded > 0) await loader.load();
 }
 
 const AppUser _me = AppUser(
@@ -82,27 +87,7 @@ FakeRepository _repository() {
 }
 
 Widget _wrap({required bool dark, required Widget child}) {
-  final base = dark ? AppTheme.dark() : AppTheme.light();
-  final text = base.textTheme.apply(fontFamily: _previewFamily);
-  final theme = base.copyWith(
-    textTheme: text,
-    primaryTextTheme: base.primaryTextTheme.apply(fontFamily: _previewFamily),
-    appBarTheme: base.appBarTheme.copyWith(titleTextStyle: text.titleLarge),
-    dialogTheme: base.dialogTheme.copyWith(titleTextStyle: text.titleLarge),
-    filledButtonTheme: FilledButtonThemeData(
-        style: base.filledButtonTheme.style
-            ?.copyWith(textStyle: WidgetStatePropertyAll(text.labelLarge))),
-    textButtonTheme: TextButtonThemeData(
-        style: base.textButtonTheme.style
-            ?.copyWith(textStyle: WidgetStatePropertyAll(text.labelLarge))),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-        style: base.outlinedButtonTheme.style
-            ?.copyWith(textStyle: WidgetStatePropertyAll(text.labelLarge))),
-    listTileTheme: base.listTileTheme.copyWith(
-        titleTextStyle: text.bodyLarge, subtitleTextStyle: text.bodySmall),
-    extensions: <ThemeExtension<dynamic>>[
-    ],
-  );
+  final theme = dark ? AppTheme.dark() : AppTheme.light();
   return MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: theme,
@@ -164,7 +149,7 @@ void main() {
     }
   }
 
-  testWidgets('الإعدادات', skip: _skipGolden != null, (tester) async {
+  testWidgets('الإعدادات', (tester) async {
     await shootBoth(
       tester,
       'main',
@@ -177,7 +162,7 @@ void main() {
     );
   });
 
-  testWidgets('الحساب', skip: _skipGolden != null, (tester) async {
+  testWidgets('الحساب', (tester) async {
     await shootBoth(
       tester,
       'account',
@@ -190,7 +175,7 @@ void main() {
     );
   });
 
-  testWidgets('الخصوصية', skip: _skipGolden != null, (tester) async {
+  testWidgets('الخصوصية', (tester) async {
     await shootBoth(
       tester,
       'privacy',
@@ -198,8 +183,7 @@ void main() {
     );
   });
 
-  testWidgets('الخصوصية — اختيار مين يشوف', skip: _skipGolden != null,
-      (tester) async {
+  testWidgets('الخصوصية — اختيار مين يشوف', (tester) async {
     await shootBoth(
       tester,
       'privacy_scope',
@@ -212,7 +196,7 @@ void main() {
     );
   });
 
-  testWidgets('الإشعارات', skip: _skipGolden != null, (tester) async {
+  testWidgets('الإشعارات', (tester) async {
     await shootBoth(
       tester,
       'notifications',
@@ -220,7 +204,7 @@ void main() {
     );
   });
 
-  testWidgets('البيانات والتخزين', skip: _skipGolden != null, (tester) async {
+  testWidgets('البيانات والتخزين', (tester) async {
     await shootBoth(
       tester,
       'data',
@@ -230,48 +214,46 @@ void main() {
     );
   });
 
-  testWidgets('المظهر', skip: _skipGolden != null, (tester) async {
-    await shootBoth(tester, 'appearance', (repo) => AppearanceScreen());
+  testWidgets('المظهر', (tester) async {
+    await shootBoth(tester, 'appearance', (repo) => const AppearanceScreen());
   });
 
-  testWidgets('المحادثات', skip: _skipGolden != null, (tester) async {
+  testWidgets('المحادثات', (tester) async {
     await shootBoth(
       tester,
       'chats',
       (repo) => ChatsSettingsScreen(repository: repo),
     );
   });
-  testWidgets('جهات اتصال الخصوصية', skip: _skipGolden != null, (tester) async {
+  testWidgets('جهات اتصال الخصوصية', (tester) async {
     await shootBoth(
         tester, 'contacts', (repo) => PrivacyContactsScreen(repository: repo));
   });
 
-  testWidgets('المحظورون', skip: _skipGolden != null, (tester) async {
+  testWidgets('المحظورون', (tester) async {
     await shootBoth(
         tester, 'blocked', (repo) => BlockedUsersScreen(repository: repo));
   });
 
-  testWidgets('حذف حسابي', skip: _skipGolden != null, (tester) async {
+  testWidgets('حذف حسابي', (tester) async {
     await shootBoth(
         tester, 'delete', (_) => DeleteAccountScreen(auth: AuthService()));
   });
-
-  testWidgets('اللغة', skip: _skipGolden != null, (tester) async {
+  testWidgets('اللغة', (tester) async {
     await shootBoth(
-      tester,
-      'language',
-      (repo) => SettingsScreen(repository: repo, auth: AuthService(), me: _me),
-      afterPump: (tester) async {
-        await tester.ensureVisible(find.text('اللغة'));
-        await tester.tap(find.text('اللغة'));
-        await tester.pumpAndSettle();
-        expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsOneWidget);
-      },
-    );
+        tester,
+        'language',
+        (repo) =>
+            SettingsScreen(repository: repo, auth: AuthService(), me: _me),
+        afterPump: (tester) async {
+      await tester.ensureVisible(find.text('اللغة'));
+      await tester.tap(find.text('اللغة'));
+      await tester.pumpAndSettle();
+      expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsOneWidget);
+    });
   });
 
-  testWidgets('الخصوصية وعلامات القراءة شغالة', skip: _skipGolden != null,
-      (tester) async {
+  testWidgets('الخصوصية وعلامات القراءة شغالة', (tester) async {
     await shootBoth(tester, 'privacy_receipts_on', (repo) {
       repo.privacy = repo.privacy.copyWith(readReceipts: true);
       return PrivacySettingsScreen(repository: repo);

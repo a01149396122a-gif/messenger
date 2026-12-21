@@ -6,8 +6,12 @@ bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
 
 class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const SettingsAppBar(this.title, {super.key});
+  const SettingsAppBar(this.title, {super.key, this.actions, this.back = true});
   final String title;
+  final List<Widget>? actions;
+
+  /// الشاشة الرئيسية مش بيتحط عليها سهم رجوع عقيم.
+  final bool back;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -15,20 +19,200 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) => AppBar(
         automaticallyImplyLeading: false,
-        leadingWidth: 48,
+        leadingWidth: back ? 48 : 0,
         titleSpacing: 4,
-        leading: Center(
-          child: SizedBox.square(
-            dimension: 48,
-            child: IconButton(
-              tooltip: 'رجوع',
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_forward,
-                  textDirection: TextDirection.ltr),
-            ),
+        leading: back
+            ? Center(
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: IconButton(
+                    tooltip: 'رجوع',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_forward,
+                        textDirection: TextDirection.ltr),
+                  ),
+                ),
+              )
+            : null,
+        title: Text(title),
+        actions: actions,
+      );
+}
+
+String arabicDigits(int value) => value
+    .toString()
+    .split('')
+    .map((digit) => '٠١٢٣٤٥٦٧٨٩'[int.parse(digit)])
+    .join();
+
+/// حقل نص بعدّاد عربي تحت الحقل. عدّاد Flutter الافتراضي إنجليزي
+/// وبيتزحم على حدود الحقل، فبنحطه سطر لوحده.
+class ArabicCountedField extends StatefulWidget {
+  const ArabicCountedField({
+    super.key,
+    required this.maxLength,
+    this.controller,
+    this.initialValue,
+    this.autofocus = false,
+    this.maxLines = 1,
+    this.labelText,
+    this.hintText,
+    this.prefixText,
+    this.textDirection,
+    this.validator,
+    this.onChanged,
+    this.enableSuggestions = true,
+    this.keyboardType,
+  });
+
+  final int maxLength;
+  final TextEditingController? controller;
+  final String? initialValue;
+  final bool autofocus;
+  final int maxLines;
+  final String? labelText;
+  final String? hintText;
+  final String? prefixText;
+  final TextDirection? textDirection;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final bool enableSuggestions;
+  final TextInputType? keyboardType;
+
+  @override
+  State<ArabicCountedField> createState() => _ArabicCountedFieldState();
+}
+
+class _ArabicCountedFieldState extends State<ArabicCountedField> {
+  late final TextEditingController _controller = widget.controller ??
+      TextEditingController(text: widget.initialValue ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_refresh);
+    if (widget.controller == null) _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = _controller.text.length;
+    return TextFormField(
+          controller: _controller,
+          autofocus: widget.autofocus,
+          maxLength: widget.maxLength,
+          maxLines: widget.maxLines,
+          keyboardType: widget.keyboardType,
+          textDirection: widget.textDirection,
+          enableSuggestions: widget.enableSuggestions,
+          autocorrect: widget.enableSuggestions,
+          validator: widget.validator,
+          onChanged: widget.onChanged,
+          buildCounter: (context,
+                  {required int currentLength,
+                  required bool isFocused,
+                  required int? maxLength}) =>
+              null,
+          decoration: InputDecoration(
+            labelText: widget.labelText,
+            hintText: widget.hintText,
+            prefixText: widget.prefixText,
+            helperText:
+                '${arabicDigits(count)} من ${arabicDigits(widget.maxLength)} حرف',
+            helperMaxLines: 1,
+          ),
+        );
+  }
+}
+
+/// بيفتح تلاشي بسيط تحت القايمة لما يبقى فيه محتوى مستخبي تحت،
+/// عشان الكارت المقطوع ما يبانش كأنه آخر حاجة.
+class SettingsScrollFade extends StatefulWidget {
+  const SettingsScrollFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SettingsScrollFade> createState() => _SettingsScrollFadeState();
+}
+
+class _SettingsScrollFadeState extends State<SettingsScrollFade> {
+  bool _show = false;
+
+
+
+  bool _update(ScrollMetrics metrics) {
+    final show =
+        metrics.maxScrollExtent > 0 && metrics.pixels < metrics.maxScrollExtent - 1;
+    if (show == _show) return false;
+    // جاي من الـlayout، فالتحديث بعد الفريم.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && show != _show) setState(() => _show = show);
+    });
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    return Stack(
+      children: <Widget>[
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) => _update(notification.metrics),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) => _update(notification.metrics),
+            child: widget.child,
           ),
         ),
-        title: Text(title),
+        if (_show)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Container(
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      background.withValues(alpha: 0),
+                      background,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// على سطح المكتب الشاشات بتفضل بعرض مقروء في النص بدل ما تتمدد.
+class DesktopSettingsBody extends StatelessWidget {
+  const DesktopSettingsBody({super.key, required this.child});
+  static const double maxWidth = 640;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: maxWidth),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
       );
 }
 
@@ -51,7 +235,7 @@ class SettingsSectionLabel extends StatelessWidget {
         text,
         style: context.texts.labelMedium?.copyWith(
           color: context.colors.textDisabled,
-          fontSize: context.typography.subtitle.fontSize,
+          fontSize: 13, // design-lint: ok
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -68,7 +252,9 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
-    final border = context.colors.border;
+    final border = settingsDark(context)
+        ? const Color(0xFF232D36) // design-lint: ok
+        : const Color(0xFFE3E7EA); // design-lint: ok
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
@@ -143,27 +329,38 @@ class SettingsTile extends StatelessWidget {
       title: Text(
         title,
         style: context.texts.bodyLarge?.copyWith(color: titleColor),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
       subtitle: subtitle == null
           ? null
-          : Text(subtitle!, style: context.texts.bodySmall),
+          : Text(subtitle!,
+              style: context.texts.bodySmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis),
       trailing: trailing ??
           Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (value != null)
-                Text(
+                Flexible(
+                  child: Text(
                   value!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: context.texts.bodySmall?.copyWith(
-                    fontSize: privacyValue ? context.typography.button.fontSize : null,
+                    fontSize: privacyValue ? 14 : null,
                     color: privacyValue
-                        ? context.colors.textSecondary
+                        ? (settingsDark(context)
+                            ? const Color(0xFF9EAAB1) // design-lint: ok
+                            : const Color(0xFF54656F)) // design-lint: ok
                         : context.colors.textDisabled,
                   ),
                 ),
+                ),
               if (showChevron) ...<Widget>[
                 SizedBox(width: context.spacing.xs),
-                Icon(Icons.chevron_left,
+                Icon(Icons.chevron_right,
                     size: 20, color: context.colors.textDisabled),
               ],
             ],
@@ -195,10 +392,10 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = context.colors.onPrimary;
-      final thumbOff = context.colors.card;
-      final trackOn = context.colors.primary;
-      final trackOff = context.colors.border;
+      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white; // design-lint: ok
+      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white; // design-lint: ok
+      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069); // design-lint: ok
+      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
@@ -233,6 +430,7 @@ class SettingsSwitchTile extends StatelessWidget {
           ? null
           : Text(subtitle!, style: context.texts.bodySmall),
       value: value,
+      activeThumbColor: context.colors.primary,
       onChanged: onChanged,
     );
   }
@@ -297,7 +495,7 @@ Future<void> showScopeSheet({
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    backgroundColor: context.colors.card,
+    backgroundColor: context.colors.surface,
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,

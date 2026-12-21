@@ -1,12 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import 'media_storage.dart';
 
 import 'local_message_store.dart';
 import 'sticker_import.dart';
@@ -40,19 +37,15 @@ class MediaCache {
   /// وشيت الملصقات بيمرّر الباكت ده صريح. أي حد تاني (فقاعة الملصق في
   /// الشات مثلاً) مش عارف الباكت، فبنجرّب الاتنين بالترتيب.
   static const String stickerBucket = 'stickers';
+  /// خطّاف للاختبارات بس: بدل ما نقرا من الكاش/الشبكة، بنسأل الدالة دي
+  /// عن ملف محلي. الإنتاج مبيلمسهوش أبدًا (بيفضل null).
+  static Future<File?> Function(String path, String? bucketId)? debugResolver;
+
   static const int maxBytes = 250 * 1024 * 1024;
   static const int trimToBytes = 200 * 1024 * 1024;
 
   Directory? _dir;
   final Map<String, Future<File?>> _inFlight = <String, Future<File?>>{};
-
-  /// خطّاف للاختبارات (مش جزء من التطبيق): بيمنع أي شبكة ويرجّع ملف
-  /// محلي بدل التنزيل.
-  ///
-  /// اللقطات (golden tests) لازم ترسم صور حقيقية من `test/assets/avatars/`،
-  /// ومفيش شبكة في اختبار الودجت. الخطّاف ده هو الطريقة الوحيدة، وبيتسطّب
-  /// على null في التطبيق الحقيقي فمفيش أي أثر على الإنتاج.
-  static Future<File?> Function(String path, String? bucketId)? debugResolver;
 
   Future<Directory> _ensureDir() async {
     final existing = _dir;
@@ -95,14 +88,8 @@ class MediaCache {
   /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
   Future<File?> lookup(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
-    final hook = debugResolver;
-    if (hook != null) {
-      try {
-        return await hook(path, bucketId);
-      } catch (_) {
-        return null;
-      }
-    }
+    final override = debugResolver;
+    if (override != null) return override(path, bucketId);
     try {
       final file = await _fileFor(path, bucketId);
       if (!await file.exists()) return null;
@@ -174,56 +161,24 @@ class MediaCache {
     }
   }
 
-  /// لينك قراءة للمسار: B2 الأول (عن طريق `media-read-url`)، وبعده
-  /// سوبابيز (`createSignedUrl`).
-  ///
-  /// الباكت الوحيد اللي لسه على سوبابيز هو باكت الملصقات. كل مرفقات
-  /// المحادثات (وصور البروفايل) بقت على B2، فأي قراءة بتمر من هنا.
-  Future<MediaUrl?> _mint(String path, String bucketId) async {
-    if (bucketId == MediaCache.bucket) {
-      try {
-        return await activeMediaStorage.readUrl(path);
-      } catch (_) {
-        return null;
-      }
-    }
-    try {
-      final signed = await Supabase.instance.client.storage
-          .from(bucketId)
-          .createSignedUrl(path, 900);
-      if (signed.isEmpty) return null;
-      return MediaUrl(
-        url: signed,
-        provider: 'supabase',
-        expiresAt: DateTime.now().add(const Duration(minutes: 15)),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// تنزيل بتيار: اللينك بيتجاب طازة في كل محاولة، فاللينك اللي مات
-  /// (٤٠٣) بيتصلح بمحاولة تانية بدل ما الصورة تطلع فاضية.
   Future<File?> _downloadStreamed(String path, String bucketId) async {
-    final file = await _fileFor(path, bucketId);
+    // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     for (var attempt = 0; attempt < 2; attempt++) {
-      final media = await _mint(path, bucketId);
-      if (media == null) return null;
       final client = HttpClient();
       File? tmp;
       try {
-        final request = await client.getUrl(Uri.parse(media.url));
+        final url = await Supabase.instance.client.storage
+            .from(bucketId)
+            .createSignedUrl(path, 900);
+        final file = await _fileFor(path, bucketId);
+        tmp = File('${file.path}.tmp');
+
+        final request = await client.getUrl(Uri.parse(url));
         final response = await request.close();
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          // اللينك مات — محاولة تانية بلينك جديد
+        if (response.statusCode < 200 || response.statusCode >= 300) {
           await response.drain<void>();
           continue;
         }
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          await response.drain<void>();
-          return null;
-        }
-        tmp = File('${file.path}.tmp');
         final sink = tmp.openWrite();
         await response.pipe(sink);
 
@@ -264,12 +219,13 @@ class MediaCache {
     // بتجيب لينك جديد بدل ما نعرض خطأ.
     //
     // من غير باكت صريح: بندوّر في باكت المحادثات الأول، وبعدين باكت
-    // الملصقات. المسار نفسه هو المفتاح، فملف واحد بيتنزّل مرة.
+    // الملصقات مرة واحدة. المسار نفسه هو المفتاح، فملف واحد بيتنزّل مرة.
     final candidates = bucketId == null
         ? const <String>[bucket, stickerBucket]
         : <String>[bucketId];
     for (final name in candidates) {
-      for (var attempt = 0; attempt < 2; attempt++) {
+      final attempts = bucketId == null ? 1 : 2;
+      for (var attempt = 0; attempt < attempts; attempt++) {
         final file = await _downloadOnce(path, name);
         if (file != null) return file;
       }
@@ -297,50 +253,23 @@ class MediaCache {
 
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
-      final media = await _mint(path, bucketId);
-      if (media == null) return null;
-      final client = HttpClient();
-      try {
-        final request = await client.getUrl(Uri.parse(media.url));
-        final response = await request.close();
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          await response.drain<void>();
-          return null;
-        }
-        final raw = await response.fold<List<int>>(
-          <int>[],
-          (acc, chunk) => acc..addAll(chunk),
-        );
-        if (raw.isEmpty) return null;
-        final bytes = Uint8List.fromList(raw);
-        // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
-        if (path.toLowerCase().endsWith('.webp') &&
-            parseWebpHeader(bytes) == null) {
-          return null;
-        }
-        final file = await _fileFor(path, bucketId);
-        final tmp = File('${file.path}.tmp');
-        await tmp.writeAsBytes(bytes, flush: true);
-        await tmp.rename(file.path);
-        unawaited(AppSettings.instance.addNetworkBytes(bytes.length));
-        unawaited(_evictIfNeeded());
-        return file;
-      } finally {
-        client.close();
+      final bytes =
+          await Supabase.instance.client.storage.from(bucketId).download(path);
+      // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
+      if (path.toLowerCase().endsWith('.webp') &&
+          parseWebpHeader(bytes) == null) {
+        return null;
       }
+      final file = await _fileFor(path, bucketId);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(file.path);
+      unawaited(AppSettings.instance.addNetworkBytes(bytes.length));
+      unawaited(_evictIfNeeded());
+      return file;
     } catch (_) {
       // شبكة أو صلاحيات: مش بنكسر الواجهة، بترجع null والمحاولة الجاية
       return null;
-    }
-  }
-
-  /// شيل ملف واحد من الكاش على القرص (بعد حذف الصورة من السيرفر).
-  Future<void> evict(String path, {String? bucketId}) async {
-    try {
-      final file = await _fileFor(path, bucketId);
-      if (await file.exists()) await file.delete();
-    } catch (_) {
-      // مش موجود أو مقفول — مش حرج
     }
   }
 
