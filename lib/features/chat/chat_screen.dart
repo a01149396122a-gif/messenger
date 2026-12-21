@@ -903,14 +903,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// من غيرها: نتيجة بحث أو إشعار أو رد على رسالة قديمة كان بيقول
   /// "اسحب لفوق" — وده مش حل.
   Future<void> _jumpToSeq({int? seq, String? messageId}) async {
+    // المسار السريع مسموح بس لو الفقاعة **مبنية فعلًا**. وجود الرسالة في
+    // `_bySeq` مش كفاية: القايمة lazy، والفقاعة البعيدة مش موجودة،
+    // فـ`_scrollToBubble` كانت بتدور عليها 12 مرة وتستسلم — وده اللي كان
+    // بيخلي نتيجة البحث تقفل الشيت وتفضل القايمة مكانها.
+    bool built(int targetSeq) =>
+        _bubbleKeys[_bySeq[targetSeq]?.id]?.currentContext != null;
     if (seq != null && _bySeq.containsKey(seq)) {
-      _scrollToBubble(_bySeq[seq]!.id);
+      if (built(seq)) {
+        _scrollToBubble(_bySeq[seq]!.id);
+      } else {
+        _approximateJump(seq);
+        _scrollToBubble(_bySeq[seq]!.id);
+      }
       return;
     }
+    // الرسالة موجودة في الذاكرة بس الفقاعة مش مبنية (قايمة lazy): بنقرّب
+    // المكان بالـseq، وبعدها `_scrollToBubble` بتظبّط بدقة.
     if (seq == null && messageId != null) {
       for (final m in _bySeq.values) {
         if (m.id == messageId) {
-          _scrollToBubble(m.id);
+          if (_bubbleKeys[m.id]?.currentContext != null) {
+            _scrollToBubble(m.id);
+          } else {
+            _approximateJump(m.seq);
+            _scrollToBubble(m.id);
+          }
           return;
         }
       }
@@ -937,20 +955,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             (m) => messageId == null || m.id == messageId,
             orElse: () => window.first,
           );
-      // القايمة lazy: الفقاعة البعيدة مش مبنية، و`ensureVisible` محتاجة
-      // الودجت موجود. فبنقرّب المكان أولًا بحسبة تقريبية على الفهرس
-      // (القايمة معكوسة: الفهرس من تحت)، وبعدين `_scrollToBubble` بتظبّط
-      // المكان بدقة لما الفقاعة تتبني.
-      if (_scroll.hasClients) {
-        final ordered = _visible();
-        final index = ordered.indexWhere((m) => m.id == target.id);
-        if (index >= 0) {
-          final fromBottom = ordered.length - 1 - index;
-          final estimate = (fromBottom * 64.0)
-              .clamp(0.0, _scroll.position.maxScrollExtent);
-          _scroll.jumpTo(estimate);
-        }
-      }
+      _approximateJump(target.seq);
       _scrollToBubble(target.id);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -959,6 +964,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// سكرول لرسالة معروضة. الفقاعة ممكن تكون لسه ما اتبنتش، فبنحاول
   /// تاني بعد فريم بدل ما نقول "مش موجودة".
+  /// تقريب مكان رسالة مش مبنية: القايمة معكوسة، فالفهرس من تحت × ارتفاع
+  /// تقديري. الغرض إن الفقاعة تدخل نطاق البناء فيقدر `ensureVisible` يظبّطها.
+  void _approximateJump(int seq) {
+    if (!_scroll.hasClients) return;
+    final ordered = _visible();
+    final index = ordered.indexWhere((m) => m.seq == seq);
+    if (index < 0) return;
+    final fromBottom = ordered.length - 1 - index;
+    final estimate = (fromBottom * 64.0)
+        .clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.jumpTo(estimate);
+  }
+
   void _scrollToBubble(String messageId, {int attempt = 0}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
