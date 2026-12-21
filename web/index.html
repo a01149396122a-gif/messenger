@@ -30,6 +30,12 @@
     :root { color-scheme: dark; }
     html, body {
       margin: 0; padding: 0; height: 100%;
+      /* التطبيق كله جوه كانفس واحد، والصفحة نفسها مش محتاجة تسكرول. ولما
+         عنصر الفيديو (platform view) بيقف في الفلو العادي، عرضه بيوسّع
+         الصفحة فيبقى فيه سكرول أفقي — والمتصفح بيسكرولها في RTL (scrollLeft
+         سالب) فكل حاجة بتظهر متزحلقة وطبقة اللمس بتقيس على إحداثيات تانية.
+         overflow: hidden لوحدها بتخلي scrollLeft صفر دايمًا. */
+      overflow: hidden;
     }
     #boot {
       position: fixed; inset: 0;
