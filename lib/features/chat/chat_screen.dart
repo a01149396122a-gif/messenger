@@ -188,6 +188,10 @@ class _ChatScreenState extends State<ChatScreen>
   Timer? _healthTimer;
   Timer? _readTimer;
   bool _loadingOlder = false;
+
+  /// أول لحظة في الشاشة: القايمة فاضية لحد ما الرسايل توصل، فبنعرض تحميل
+  /// مش «مفيش رسايل لسه». من غيره المستخدم بيشوف رسالة فراغ كاذبة ٢-٥ ثواني.
+  bool _settled = false;
   bool _hasMore = true;
 
   /// آخر revision محفوظ للمحادثة — بيتقرأ من الكاش وبيتبعت للمزامنة.
@@ -497,6 +501,10 @@ class _ChatScreenState extends State<ChatScreen>
       });
     });
     unawaited(_flushOutbox());
+    // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
+    Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _settled = true);
+    });
     // الشبكة: أول ما المتصفح يقول إن النت رجع، بنحاول نبعت فورًا بدل ما
     // نستنى المستخدم يقفل الشات ويفتحه تاني.
     NetworkStatus.instance.start();
@@ -6654,10 +6662,14 @@ class _ChatScreenState extends State<ChatScreen>
                         store: _wallpapers,
                       ),
                       Center(
-                        child: Text(
-                          'مفيش رسايل لسه — ابدأ الكلام',
-                          style: TextStyle(color: context.colors.textDisabled),
-                        ),
+                        child: _settled
+                            ? Text(
+                                'مفيش رسايل لسه — ابدأ الكلام',
+                                style: TextStyle(
+                                  color: context.colors.textDisabled,
+                                ),
+                              )
+                            : const CircularProgressIndicator(),
                       ),
                     ],
                   )
