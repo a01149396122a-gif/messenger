@@ -100,6 +100,10 @@ class ChatWallpaperLayer extends StatelessWidget {
   /// تخلّي النص غير مقروء.
   Widget _dimmed(BuildContext context, Widget child) {
     if (wallpaper.dim <= 0) return child;
+    // التعتيم للوضع الغامق بس. في الفاتح كان بيترسم فوق كل خلفية ويحوّل
+    // أي لون باستيل لرمادي غامق (٢٢٨،٢٣٤،٢٢٦ → ١٢٧،١٢٨،١٢٤ يعني ×٠.٥٥)،
+    // والفقاعات في الفاتح فاتحة أصلًا فمش محتاجة تعتيم.
+    if (Theme.of(context).brightness != Brightness.dark) return child;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[

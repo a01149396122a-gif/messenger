@@ -97,7 +97,9 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                   title: 'مفيش حد محظور',
                   description:
                       'لو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
-                  actionLabel: 'ارجع للبروفايل',
+                  // الشاشة بتتفتح من الخصوصية كمان مش من البروفايل بس،
+                  // فالنص بقى «رجوع» بدل ما يسمّي شاشة غلط.
+                  actionLabel: 'رجوع',
                   onAction: () => Navigator.of(context).maybePop(),
                 )
               : ListView.separated(
