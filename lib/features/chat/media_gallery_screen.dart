@@ -160,9 +160,13 @@ class _GalleryTabState extends State<_GalleryTab>
     with AutomaticKeepAliveClientMixin {
   static const int _pageSize = 60;
 
-  /// مسافة التحميل المسبق قبل آخر العنصر — صفحة جديدة بتيجي قبل ما
-  /// المستخدم يوصل للآخر، فمفيش فراغ بيبان.
-  static const double _prefetchExtent = Space.u140;
+  /// التحميل المسبق: بندور الصفحة اللي بعدها لما يفضل في الشاشة أقل من
+  /// شاشتين تمرير، ولو المستخدم وصل لآخر ٦ عناصر محمّلة. المقاسين مع
+  /// بعض عشان الترقيم ما يعلقش على فيزياء تمرير مختلفة (أندرويد/آيفون/ويب).
+  static const double _prefetchScreens = 2;
+
+  /// عدد العناصر الأخيرة اللي بتفعّل طلب الصفحة الجاية من غير انتظار التمرير.
+  static const int _prefetchItems = 6;
 
   final ScrollController _scroll = ScrollController();
   final List<ChatMessage> _items = <ChatMessage>[];
@@ -193,9 +197,22 @@ class _GalleryTabState extends State<_GalleryTab>
     if (!_scroll.hasClients || _loading) return;
     if (_items.length >= _total) return;
     final position = _scroll.position;
-    if (position.pixels >= position.maxScrollExtent - _prefetchExtent) {
+    if (position.extentAfter <= position.viewportDimension * _prefetchScreens) {
       _load(reset: false);
     }
+  }
+
+  /// نفس الطلب بس من مكان العنصر نفسه: أول ما آخر [_prefetchItems] عنصر
+  /// يتبني، بنطلب الصفحة اللي بعدها. ده بيمسك الحالة اللي فيزياء التمرير
+  /// فيها بتوقف قبل آخر نقطة (أو التمرير بيحصل بزرار مش بسحب).
+  void _prefetchFromIndex(int index) {
+    if (index < _items.length - _prefetchItems) return;
+    if (_loading || _items.length >= _total) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _loading) return;
+      if (_items.length >= _total) return;
+      _load(reset: false);
+    });
   }
 
   Future<void> _load({required bool reset}) async {
@@ -262,6 +279,7 @@ class _GalleryTabState extends State<_GalleryTab>
         if (index >= _items.length) {
           return const Center(child: CircularProgressIndicator());
         }
+        _prefetchFromIndex(index);
         final message = _items[index];
         final thumbPath = message.isVideo
             ? (message.thumbnailPath ?? message.attachmentPath)
@@ -311,6 +329,7 @@ class _GalleryTabState extends State<_GalleryTab>
             child: const Center(child: CircularProgressIndicator()),
           );
         }
+        _prefetchFromIndex(index);
         final message = _items[index];
         return ListTile(
           leading: Icon(_iconFor(widget.kind), color: context.colors.textSecondary),
