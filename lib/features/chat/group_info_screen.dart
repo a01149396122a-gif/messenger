@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
@@ -86,7 +88,70 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   );
   bool _busy = false;
 
+  /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
+  String? _description;
+
   bool get _isAdmin => widget.chat.isAdmin;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.chat.isGroup) unawaited(_loadDescription());
+  }
+
+  Future<void> _loadDescription() async {
+    try {
+      final text = await widget.repository.chatDescription(widget.chat.id);
+      if (mounted) setState(() => _description = text);
+    } catch (_) {
+      // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفيش وصف» والأدمن
+      // يقدر يكتب واحد جديد.
+    }
+  }
+
+  /// تعديل الوصف — الأدمن/المالك بس، والسيرفر بيرفض غيرهم.
+  Future<void> _editDescription() async {
+    final controller = TextEditingController(text: _description ?? '');
+    final result = await showAppDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('وصف المجموعة'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 4,
+          maxLength: 512,
+          decoration: const InputDecoration(
+            hintText: 'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.repository
+          .setChatDescription(chatId: widget.chat.id, description: result);
+      if (!mounted) return;
+      setState(() => _description = result.isEmpty ? null : result);
+      _toast('الوصف اتغير');
+    } catch (e) {
+      _toast(_errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   /// نص الخطأ من السيرفر لو موجود (زي «admins only» أو «cannot remove an
   /// owner»)، وإلا النص العربي العام. الرسالة العامة بتخلي المستخدم يفتكر
@@ -344,6 +409,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             ),
           ),
           SizedBox(height: context.spacing.lg),
+          if (widget.chat.isGroup) ...<Widget>[
+            SettingsCard(children: <Widget>[
+              SettingsTile(
+                icon: Icons.notes_rounded,
+                title: 'وصف المجموعة',
+                subtitle: _description ??
+                    (_isAdmin
+                        ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
+                        : 'مفيش وصف للمجموعة دي'),
+                onTap: _isAdmin && !_busy ? _editDescription : null,
+              ),
+            ]),
+            SizedBox(height: context.spacing.lg),
+          ],
           if (widget.chat.isGroup) _actions(canLeave: canLeave),
           SizedBox(height: context.spacing.lg),
           _mediaCard(),

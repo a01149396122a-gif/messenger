@@ -211,6 +211,18 @@ abstract class ChatRepository {
   Future<String> createGroupChat(String title, List<String> memberUids);
   Future<void> renameChat({required String chatId, required String title});
 
+  /// وصف المجموعة (null = مفيش وصف).
+  Future<String?> chatDescription(String chatId);
+
+  /// كتابة الوصف — الأدمن/المالك بس (السيرفر بيرفض غيرهم).
+  Future<void> setChatDescription({
+    required String chatId,
+    required String description,
+  });
+
+  /// «تحديد كغير مقروء»: بترجّع الشارة من غير رسالة جديدة.
+  Future<void> markUnread(String chatId);
+
   // ---------- الرسائل ----------
   /// آخر [limit] رسالة، وبعدها التحديثات الحية للمحادثة دي بس.
   /// [afterSeq] = آخر seq معروف عند الشاشة (من الكاش). لو أكبر من صفر،

@@ -12,6 +12,50 @@ class ArabicMaterialLocalizations extends DefaultMaterialLocalizations {
   @override
   String get backButtonTooltip => 'رجوع';
 
+  // كل النصوص دي كانت بتطلع إنجليزي جوه واجهة عربية: قوائم منبثقة،
+  // أزرار إغلاق، تلميحات الهوفر على الويب.
+  @override
+  String get closeButtonTooltip => 'إغلاق';
+
+  @override
+  String get closeButtonLabel => 'إغلاق';
+
+  @override
+  String get modalBarrierDismissLabel => 'إغلاق';
+
+  @override
+  String get cancelButtonLabel => 'إلغاء';
+
+  @override
+  String get okButtonLabel => 'تمام';
+
+  @override
+  String get doneButtonLabel => 'تم';
+
+  @override
+  String get deleteButtonTooltip => 'حذف';
+
+  @override
+  String get moreButtonTooltip => 'المزيد';
+
+  @override
+  String get popupMenuLabel => 'قائمة الخيارات';
+
+  @override
+  String get showMenuTooltip => 'القائمة';
+
+  @override
+  String get openAppDrawerTooltip => 'القائمة';
+
+  @override
+  String get searchFieldLabel => 'بحث';
+
+  @override
+  String get nextMonthTooltip => 'الشهر الجاي';
+
+  @override
+  String get previousMonthTooltip => 'الشهر اللي فات';
+
   static const LocalizationsDelegate<MaterialLocalizations> delegate =
       _ArabicMaterialDelegate();
 }

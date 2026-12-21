@@ -38,6 +38,13 @@ void main() {
     await tester.tap(find.text('الخصوصية'));
     await tester.pumpAndSettle();
     expect(find.byType(PrivacySettingsScreen), findsOneWidget);
+    // الشاشة بقى فوقها سطر بيشرح «الكل»، فالملااحظة دي بقت تحت الحافة
+    // وبنتأكد منها بعد التمرير.
+    await tester.scrollUntilVisible(
+      find.text(
+          'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.'),
+      200,
+    );
     expect(
         find.text(
             'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.'),

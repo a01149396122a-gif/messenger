@@ -133,6 +133,25 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
               : ListView(
                   padding: EdgeInsets.only(bottom: context.spacing.xxl),
                   children: <Widget>[
+                    // «الكل» كانت كلمة من غير تعريف، وكل بند افتراضيًا
+                    // عليها من غير ما حد يقول للمستخدم.
+                    Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        context.spacing.xl,
+                        context.spacing.md,
+                        context.spacing.xl,
+                        context.spacing.xs,
+                      ),
+                      child: Text(
+                        '«الكل» معناه أي حد في التطبيق — حتى اللي مش من '
+                        'أصحابك. كل بند تحت تقدر تضيّقه لوحده، والتغيير '
+                        'بيتحفظ على طول.',
+                        style: context.texts.bodySmall?.copyWith(
+                          color: context.colors.textSecondary,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
                     const SettingsSectionLabel('مين يشوف إيه'),
                     SettingsCard(
                       children: <Widget>[

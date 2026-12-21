@@ -845,6 +845,37 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.from('chats').update({'title': title.trim()}).eq('id', chatId);
   }
 
+  @override
+  Future<String?> chatDescription(String chatId) async {
+    final row = await _db
+        .from('chats')
+        .select('description')
+        .eq('id', chatId)
+        .maybeSingle();
+    final value = row?['description'];
+    if (value is! String) return null;
+    final text = value.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  @override
+  Future<void> setChatDescription({
+    required String chatId,
+    required String description,
+  }) async {
+    // الدالة بتتحقق من الأدمن — التحديث المباشر على الجدول بيعدي على
+    // أي عضو.
+    await _db.rpc('set_chat_description', params: {
+      'p_chat': chatId,
+      'p_description': description.trim(),
+    });
+  }
+
+  @override
+  Future<void> markUnread(String chatId) async {
+    await _db.rpc('mark_unread', params: {'p_chat': chatId});
+  }
+
   // ================= الرسائل =================
 
   /// هل أنا لسه عضو؟ ده السؤال الوحيد اللي بيحدد "اتشال من المحادثة".

@@ -252,6 +252,25 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       )),
             ),
           ),
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              context.spacing.lg,
+              context.spacing.sm,
+              context.spacing.lg,
+              0,
+            ),
+            child: Text(
+              // الزرار كان جنب تعديل الاسم والنبذة من غير أي كلام عن
+              // نتيجته. العواقب لازم تبان قبل ما تدوس، مش بعدها.
+              'حذف الحساب بيمسح حسابك وبياناته نهائيًا، ومش هتقدر ترجع '
+              'فيه بعد التأكيد.',
+              textAlign: TextAlign.center,
+              style: context.texts.bodySmall?.copyWith(
+                color: context.colors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+          ),
         ],
       )),
       ),

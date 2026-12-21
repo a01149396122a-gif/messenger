@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/search_messages_sheet.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
@@ -322,6 +323,49 @@ void main() {
     // الصورة ظهرت، والرسالة النصية اتشالت بالفلتر.
     expect(find.byType(ListTile), findsOneWidget);
     expect(find.text('كلام'), findsNothing);
+  });
+
+  testWidgets('تحديد كغير مقروء بيرجّع الشارة', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+    expect(find.text('1'), findsNothing);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('تحديد كغير مقروء'), findsOneWidget);
+    await tester.tap(find.text('تحديد كغير مقروء'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('markUnread:chat-1'));
+    expect(find.text('1'), findsOneWidget);
+  });
+
+  testWidgets('وصف المجموعة بيظهر وبيتعدل من الأدمن', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[groupChat()]);
+    repo.descriptions['group-1'] = 'شلة الشغل';
+    await tester.pumpWidget(app(GroupInfoScreen(
+      repository: repo,
+      chat: groupChat(),
+      me: repo.me,
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('شلة الشغل'), findsOneWidget);
+
+    await tester.tap(find.text('وصف المجموعة'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'شلة الشغل والقهوة');
+    await tester.tap(find.text('حفظ'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('setChatDescription:group-1'));
+    expect(find.text('شلة الشغل والقهوة'), findsOneWidget);
   });
 
   testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {

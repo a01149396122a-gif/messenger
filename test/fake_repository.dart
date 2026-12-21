@@ -516,6 +516,33 @@ class FakeRepository implements ChatRepository {
     calls.add('setChatArchived:$chatId:$archived');
   }
 
+  /// وصف المجموعة في الفيك — الاختبار بيحطه ويقراه.
+  final Map<String, String> descriptions = <String, String>{};
+
+  @override
+  Future<String?> chatDescription(String chatId) async {
+    calls.add('chatDescription:$chatId');
+    return descriptions[chatId];
+  }
+
+  @override
+  Future<void> setChatDescription({
+    required String chatId,
+    required String description,
+  }) async {
+    calls.add('setChatDescription:$chatId');
+    if (description.trim().isEmpty) {
+      descriptions.remove(chatId);
+    } else {
+      descriptions[chatId] = description.trim();
+    }
+  }
+
+  @override
+  Future<void> markUnread(String chatId) async {
+    calls.add('markUnread:$chatId');
+  }
+
   @override
   Future<void> setChatPhoto({required String chatId, String? path}) async {
     calls.add('setChatPhoto:$chatId');

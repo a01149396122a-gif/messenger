@@ -28,6 +28,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
   final _displayName = TextEditingController();
   final _username = TextEditingController();
 
@@ -49,6 +50,7 @@ class _SignInScreenState extends State<SignInScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _confirm.dispose();
     _displayName.dispose();
     _username.dispose();
     super.dispose();
@@ -200,6 +202,66 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  /// قواعد الاستخدام: اللي التطبيق بيعمله ببياناتك، والحاجات اللي
+  /// ممنوعة. مختصرة وحقيقية — مفيش كلام قانوني مش متأكدين منه.
+  void _showRules() {
+    showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            sheetContext.spacing.xl,
+            0,
+            sheetContext.spacing.xl,
+            sheetContext.spacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('قواعد الاستخدام', style: sheetContext.texts.titleMedium),
+              SizedBox(height: sheetContext.spacing.md),
+              for (final line in const <String>[
+                'اسمك واسم المستخدم وصورة بروفايلك بيظهروا للناس اللي بتكلمهم.',
+                'رسايلك بتتخزن على سيرفر التطبيق عشان توصل للطرف التاني وأجهزتك.',
+                'رقم موبايلك مش مطلوب. لو ربطته، بيتخزن مشفّر وبيتستخدم بس '
+                    'عشان تلاقي أصحابك اللي عندهم رقمك.',
+                'ممنوع الإزعاج أو الرسايل الجماعية. الحظر والإبلاغ موجودين في '
+                    'كل محادثة.',
+                'تقدر تحذف حسابك في أي وقت من الإعدادات، وبيمسح بياناتك.',
+              ])
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                      bottom: sheetContext.spacing.sm),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text('•  ', style: sheetContext.texts.bodyMedium),
+                      Expanded(
+                        child: Text(line,
+                            style: sheetContext.texts.bodyMedium
+                                ?.copyWith(height: 1.5)),
+                      ),
+                    ],
+                  ),
+                ),
+              SizedBox(height: sheetContext.spacing.md),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  child: const Text('تمام'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -293,6 +355,8 @@ class _SignInScreenState extends State<SignInScreen> {
                         labelText: 'اسم المستخدم',
                         hintText: 'abdullah_99',
                         prefixText: '@',
+                        helperText:
+                            'من ٣ لـ ٢٠ حرف: حروف إنجليزي صغيرة وأرقام و _ بس',
                       ),
                       validator: (v) {
                         final value = (v ?? '').trim().toLowerCase();
@@ -349,6 +413,47 @@ class _SignInScreenState extends State<SignInScreen> {
                     },
                   ),
 
+                  if (_isSignUp) ...[
+                    const SizedBox(height: Space.u12),
+                    TextFormField(
+                      controller: _confirm,
+                      obscureText: !_showPassword,
+                      textInputAction: TextInputAction.done,
+                      textDirection: TextDirection.ltr,
+                      decoration:
+                          const InputDecoration(labelText: 'أكد الباسورد'),
+                      validator: (v) {
+                        if ((v ?? '').isEmpty) return 'أكد الباسورد';
+                        if (v != _password.text) {
+                          return 'الباسورد مش زي بعضه';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                  // استرجاع كلمة السر مكانه تحت حقل الباسورد مباشرة — ده
+                  // اللي بيدوّر عليه اللي نسيها، مش تحت زرار الدخول.
+                  if (!_isSignUp &&
+                      (passwordResetWithCode || passwordResetWithLink))
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : (passwordResetWithCode
+                                ? () => showAppSheet<void>(
+                                      context: context,
+                                      isScrollControlled: true,
+                                      builder: (_) => ForgotPasswordSheet(
+                                        auth: widget.auth,
+                                        initialEmail: _email.text,
+                                      ),
+                                    )
+                                : _sendResetLink),
+                        child: const Text('نسيت كلمة السر؟'),
+                      ),
+                    ),
+
                   if (_error != null) ...[
                     const SizedBox(height: Space.u16),
                     Semantics(
@@ -381,6 +486,22 @@ class _SignInScreenState extends State<SignInScreen> {
                       child: const Text('ابعت لينك التأكيد تاني'),
                     ),
                   ],
+                  if (_isSignUp) ...[
+                    const SizedBox(height: Space.u16),
+                    Center(
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text('بإنشائك حساب، أنت موافق على',
+                              style: context.texts.bodySmall),
+                          TextButton(
+                            onPressed: _showRules,
+                            child: const Text('قواعد الاستخدام'),
+                          ),
+                        ],
+                    ),
+                  ],
                   const SizedBox(height: Space.u24),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
@@ -396,30 +517,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
                   const SizedBox(height: Space.u4),
-                  // مسار الاسترجاع: الكود (٦ أرقام) لو المفتاح بتاعه اتفتح،
-                  // وإلا اللينك على الإيميل اللي بيرجع على نسخة الويب وبعدها
-                  // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
-                  //
-                  // مسار الكود لسه مقفول: القالب الافتراضي مش فيه
-                  // {{ .Token }}، وتعديل القالب محتاج SMTP مخصص — شوف
-                  // passwordResetWithCode في config/features.dart.
-                  if (!_isSignUp &&
-                      (passwordResetWithCode || passwordResetWithLink))
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : (passwordResetWithCode
-                              ? () => showAppSheet<void>(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    builder: (_) => ForgotPasswordSheet(
-                                      auth: widget.auth,
-                                      initialEmail: _email.text,
-                                    ),
-                                  )
-                              : _sendResetLink),
-                      child: const Text('نسيت كلمة السر؟'),
-                    ),
                   const SizedBox(height: Space.u8),
                   TextButton(
                     onPressed: _busy

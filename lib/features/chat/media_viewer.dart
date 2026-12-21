@@ -96,9 +96,19 @@ class _MediaViewerState extends State<MediaViewer>
   /// فالتقليب بين الصور مش بيعمل تنزيل تاني.
   final Map<String, Future<File?>> _files = <String, Future<File?>>{};
 
+  /// أقصى وقت نستناه لتحويل مسار التخزين لملف محلي.
+  ///
+  /// من غير المهلة دي، مسار مش موجود (أو شبكة واقفة) بيسيب الشاشة على
+  /// سبينر مالوش نهاية: حركة شغالة على البطارية للأبد، والاختبارات بتفشل
+  /// بـpumpAndSettle timed out. بعد المهلة بنعرض «الصورة مش موجودة»،
+  /// والتنزيل بيكمل في الكاش لوحده فالصورة تظهر في أول إعادة بناء.
+  static const Duration _resolveTimeout =
+      Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
+
   Future<File?> _fileFor(String path) => _files.putIfAbsent(
         path,
-        () => (widget.resolveFile ?? _cachedFile)(path),
+        () => (widget.resolveFile ?? _cachedFile)(path)
+            .timeout(_resolveTimeout, onTimeout: () => null),
       );
 
   static Future<File?> _cachedFile(String path) =>

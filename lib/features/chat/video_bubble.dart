@@ -77,7 +77,13 @@ class VideoBubble extends StatefulWidget {
   State<VideoBubble> createState() => _VideoBubbleState();
 }
 
-class _VideoBubbleState extends State<VideoBubble> {
+class _VideoBubbleState extends State<VideoBubble>
+ {
+  /// أقصى وقت نستناه لملف الفيديو المحلي قبل ما نعتبره فشل ونعرض زرار
+  /// المحاولة تاني. من غير السقف ده، شبكة واقفة = سبينر بيلف للأبد.
+  static const Duration _localFileTimeout =
+      Duration(seconds: 60); // design-lint: ok (مهلة شبكة، مش حركة)
+
   VideoPlayerController? _controller;
   bool _loading = false;
   bool _failed = false;
@@ -251,7 +257,11 @@ class _VideoBubbleState extends State<VideoBubble> {
         }
         controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
-        final file = await MediaCache.instance.getStreamed(path);
+        // مهلة للانتظار: من غيرها سبينر التحميل بيلف للأبد لو الشبكة
+        // واقفة أو الملف مش موجود، والاختبارات بتفشل بـpumpAndSettle timed out.
+        final file = await MediaCache.instance
+            .getStreamed(path)
+            .timeout(_localFileTimeout, onTimeout: () => null);
         if (file == null || !await file.exists()) {
           if (!mounted) return;
           setState(() {

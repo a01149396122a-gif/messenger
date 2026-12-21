@@ -116,6 +116,17 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
               hintText: 'ABCD2345',
             ),
           ),
+          SizedBox(height: context.spacing.sm),
+          Text(
+            // «الكود لكل محادثة ولا مرة واحدة؟» كان سؤال مفتوح. الحقيقة:
+            // بيتفعّل مرة واحدة على الحساب، وبعدها تقدر تبدأ محادثات.
+            'الكود بيتفعّل مرة واحدة على حسابك. بعد كده تقدر تبدأ محادثات '
+            'من غير كود.',
+            style: context.texts.bodySmall?.copyWith(
+              color: context.colors.textSecondary,
+              height: 1.5,
+            ),
+          ),
           if (_error != null) ...<Widget>[
             SizedBox(height: context.spacing.sm),
             Semantics(
