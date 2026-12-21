@@ -68,6 +68,7 @@ import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
 import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
+import '../../widgets/design/collapsible_bar.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
@@ -2381,6 +2382,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
   final Set<String> _fresh = <String>{};
 
+  /// آخر رسالة اترد عليها: شريط الرد بيفضل يعرضها وهو بينطوي.
+  ChatMessage? _lastReplyTarget;
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
       context: context,
@@ -3143,8 +3147,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _replyBar() {
-    final target = _replyingTo;
+  Widget _replyBar({ChatMessage? target}) {
+    target ??= _replyingTo;
     if (target == null) return const SizedBox.shrink();
     String text;
     if (target.isImage) {
@@ -6053,6 +6057,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
+    if (_replyingTo != null) _lastReplyTarget = _replyingTo;
     final messages = _visible();
     // الرسايل المؤقتة فوق الكل ومثبتة مكانها: ترتيبها بوقتها المحلي،
     // مش بالـ seq المزيف. من غير كده رسالة مستنية كانت بتقفز فوق رسالة
@@ -6071,7 +6077,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ? null
           : Padding(
               padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
-              child: FloatingActionButton.small(
+              // ظهور الزر بحركة (صف ٢٨): من 0.8 لـ1 مع fade في 120ms.
+              child: TweenAnimationBuilder<double>(
+                key: const ValueKey<String>('scroll-down-in'),
+                tween: Tween<double>(begin: 0.8, end: 1),
+                duration: context.motion.fast,
+                curve: context.motion.emphasizedCurve,
+                builder: (context, t, child) => Opacity(
+                  opacity: t,
+                  child: Transform.scale(scale: t, child: child),
+                ),
+                child: FloatingActionButton.small(
               onPressed: () {
                 setState(() => _missedWhileAway = 0);
                 if (_scroll.hasClients) {
@@ -6092,6 +6108,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: const Icon(Icons.arrow_downward_rounded, size: 20),
                     )
                   : const Icon(Icons.arrow_downward_rounded, size: 20),
+            ),
             ),
             ),
       appBar: _header(context),
@@ -6201,11 +6218,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ],
                   ),
           ),
-          if (_replyingTo != null) _replyBar(),
+          CollapsibleBar(
+            visible: _replyingTo != null,
+            child: _replyBar(target: _replyingTo ?? _lastReplyTarget),
+          ),
           _videoJobBar(),
           _uploadBar(),
           _outboxBar(),
-          _typingBar(),
+          CollapsibleBar(visible: _typingNames.isNotEmpty, child: _typingBar()),
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
           KeyedSubtree(key: _composerKey, child: _composer()),
         ],
