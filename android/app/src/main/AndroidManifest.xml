@@ -23,6 +23,9 @@
     <!-- شاشة كاملة لإشعار المكالمة الواردة (أندرويد ١٤+) -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- تحديث التطبيق من جوه نفسه: التطبيق مش على متجر، فلازم إذن
+         التثبيت من بره المتجر عشان يقدر يسلّم الـAPK للمثبّت. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- مكالمات صوتية: تحويل الصوت بين السماعة والأذن، ومعرفة حالة الشبكة
          عشان WebRTC يختار المسار الصح. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -70,6 +73,17 @@
             android:foregroundServiceType="microphone"
             android:exported="false"
             android:stopWithTask="true" />
+        <!-- تسليم ملف التحديث للمثبّت: النظام مش بيقرا file:// من مساحة
+             التطبيق، فلازم content:// من الـFileProvider. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
