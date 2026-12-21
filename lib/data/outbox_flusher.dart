@@ -117,8 +117,10 @@ class OutboxFlusher {
       final now = DateTime.now();
       for (final item in items) {
         // فشل دائم معروف: مش بنحاول تاني ولا بنأجّل.
-        // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا).
-        if (item.tooLarge || item.failed) continue;
+        // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا، أو الملف المحلي ضاع).
+        // العنصر اللي ملفه ضاع مش محتاج `exists()` كل دورة: حد شافه خلاص
+        // وعلّمه، والشات هو اللي بيشيله.
+        if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
         try {
           if (item.kind == 'edit') {

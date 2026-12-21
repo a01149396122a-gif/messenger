@@ -16,6 +16,12 @@ abstract class OutboxStore {
   Future<String?> read();
   Future<void> write(String data);
   Future<void> clear();
+
+  /// بتنقل المحتوى الحالي جانبًا بدل ما تمسحه.
+  ///
+  /// بتتنادى لما القراءة تفشل أو المحتوى يطلع بايظ: الطابور بيرجع يشتغل
+  /// فاضي، والملف القديم بيفضل موجود للمراجعة (بدل ما أول كتابة تمسحه).
+  Future<void> quarantine();
 }
 
 /// تخزين على المتصفح (localStorage تحت الغطا).
@@ -39,6 +45,17 @@ class OutboxPrefsStore implements OutboxStore {
 
   @override
   Future<void> clear() async => (await _prefs).remove(key);
+
+  @override
+  Future<void> quarantine() async {
+    final prefs = await _prefs;
+    final raw = prefs.getString(key);
+    if (raw == null) return;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    // المتصفح ماعندهوش ملفات: بنحط النسخة تحت مفتاح تاني ونشيل الأصلي.
+    await prefs.setString('$key.unreadable-$stamp', raw);
+    await prefs.remove(key);
+  }
 }
 
 /// تخزين في ملف على الجهاز — كتابة ذرّية (ملف مؤقت + rename).
@@ -63,6 +80,20 @@ class OutboxFileStore implements OutboxStore {
   @override
   Future<void> clear() async {
     if (await file.exists()) await file.delete();
+  }
+
+  @override
+  Future<void> quarantine() async {
+    if (!await file.exists()) return;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final target = '${file.path}.unreadable-$stamp';
+    try {
+      await file.rename(target);
+    } catch (_) {
+      // rename ممكن يفشل (ملف مقفول، أو نظام ملفات مختلف): بننسخ ونمسح.
+      await file.copy(target);
+      await file.delete();
+    }
   }
 }
 
@@ -334,20 +365,42 @@ class Outbox {
 
   Future<void> load() async {
     if (_loaded) return;
-    _loaded = true;
+    String? raw;
     try {
-      final raw = await (await _resolveStore()).read();
-      if (raw == null || raw.trim().isEmpty) return;
+      raw = await (await _resolveStore()).read();
+    } catch (_) {
+      // قراءة فشلت — مش بالضرورة إن المحتوى بايظ (ملف مقفول، قرص مشغول).
+      // بننقل الملف جانبًا بدل ما نمسحه: الطابور يشتغل فاضي، والبيانات
+      // القديمة تفضل موجودة للمراجعة.
+      await _quarantine();
+      _loaded = true;
+      _items = <OutboxItem>[];
+      return;
+    }
+    _loaded = true;
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
+      if (decoded is! List) throw const FormatException('outbox: not a list');
       _items = decoded
           .whereType<Map>()
           .map((m) => OutboxItem.fromJson(Map<String, dynamic>.from(m)))
           .whereType<OutboxItem>()
           .toList();
     } catch (_) {
-      // ملف بايظ = نبدأ من جديد، مش نقع
+      // محتوى بايظ: نفس المعاملة — ننقله جانبًا بدل ما نمسحه في أول كتابة.
+      await _quarantine();
       _items = <OutboxItem>[];
+    }
+  }
+
+  /// بتنقل محتوى الطابور الحالي لاسم تاني (`.unreadable-<timestamp>`) عشان
+  /// ما يتمسحش، وبتسيب التطبيق يكمّل بطابور فاضي.
+  Future<void> _quarantine() async {
+    try {
+      await (await _resolveStore()).quarantine();
+    } catch (_) {
+      // لو حتى النقل فشل: التطبيق بيكمل شغله، ومفيش حاجة تانية في اليد.
     }
   }
 
@@ -466,6 +519,9 @@ class Outbox {
         final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
         if (index < 0) return;
         final item = _items[index];
+        // متعلم عليه خلاص: مفيش داعي نعيد بناء العنصر ونكتب الملف تاني كل
+        // مرة حد يسأل (كل دورة تفريغ كانت بتعمل كتابة قرص للعناصر دي).
+        if (item.lostFile) return;
         _items[index] = OutboxItem(
           clientMsgId: item.clientMsgId,
           chatId: item.chatId,

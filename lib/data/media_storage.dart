@@ -3,17 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
 import 'media_stalled.dart';
 import 'put_bytes_stub.dart' if (dart.library.html) 'put_bytes_web.dart';
 import 'video_media.dart';
-
-/// عميل HTTP واحد للتنزيلات والرفع: مصافحة TLS جديدة لكل ملف كانت بتضيف
-/// مئات المللي ثانية على الموبايل، والعميل المشترك بيعيد استخدام الاتصال.
-final HttpClient _sharedHttp = HttpClient();
-
 
 /// لينك قراءة مؤقت لمرفق.
 ///
@@ -399,22 +395,15 @@ class B2MediaStorage implements MediaStorage {
   Future<List<int>?> download(String path) async {
     final media = await readUrl(path);
     if (media == null) return null;
-    final client = _sharedHttp;
     try {
-      final request = await client.getUrl(Uri.parse(media.url));
-      final response = await request.close();
-      if (response.statusCode != 200) {
-        await response.drain<void>();
-        return null;
-      }
-      final bytes = await response.fold<List<int>>(
-        <int>[],
-        (acc, chunk) => acc..addAll(chunk),
-      );
-      return bytes;
+      // `http` مش `HttpClient`: التنزيل ده بيتنفّذ على الويب كمان،
+      // و`HttpClient` من `dart:io` بيرمي في المتصفح — فكاش الميديا كان
+      // بيعدّي على الويب من غير ما يخزّن أي حاجة أصلًا.
+      final response = await http.get(Uri.parse(media.url));
+      if (response.statusCode != 200) return null;
+      return response.bodyBytes;
     } catch (_) {
       return null;
-    } finally {
     }
   }
 

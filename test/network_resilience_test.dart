@@ -41,6 +41,9 @@ class FullDiskStore implements OutboxStore {
 
   @override
   Future<void> clear() async {}
+
+  @override
+  Future<void> quarantine() async {}
 }
 
 void resetOutbox([OutboxStore? store]) {

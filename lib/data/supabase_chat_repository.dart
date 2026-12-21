@@ -258,14 +258,33 @@ class SupabaseChatRepository implements ChatRepository {
 
     final seen = <String>{};
     final out = <ContactMatch>[];
+    // أول خطأ في الدفعات: لو كل الدفعات فشلت بنرميه (مش بنبلع مشكلة
+    // شبكة كأنها "مفيش جهات اتصال")، لكن دفعة واحدة فشلت والباقي نجح
+    // مش لازم تودّي النتيجة كلها — بنكمّل باللي عرفناه.
+    Object? firstFailure;
+    var succeeded = 0;
 
     for (var start = 0; start < hashes.length; start += _contactBatch) {
       final end = (start + _contactBatch < hashes.length)
           ? start + _contactBatch
           : hashes.length;
       final batch = hashes.sublist(start, end);
-      final rows = await _db.rpc('match_contacts', params: {'p_hashes': batch});
-      if (rows is! List) continue;
+      final List<dynamic> rows;
+      try {
+        final result = await _db.rpc('match_contacts', params: {
+          'p_hashes': batch,
+        });
+        if (result is! List) {
+          // رد مش متوقع: نعدّها فشلت، مش نجاح فاضي.
+          firstFailure ??= StateError('match_contacts: unexpected result');
+          continue;
+        }
+        rows = result;
+      } catch (e) {
+        firstFailure ??= e;
+        continue;
+      }
+      succeeded++;
       for (final row in rows) {
         if (row is! Map) continue;
         final map = Map<String, dynamic>.from(row);
@@ -280,6 +299,7 @@ class SupabaseChatRepository implements ChatRepository {
         ));
       }
     }
+    if (succeeded == 0 && firstFailure != null) throw firstFailure;
     return out;
   }
 
@@ -1218,6 +1238,12 @@ class SupabaseChatRepository implements ChatRepository {
         channel = null;
         _channelStatus.remove(chatId);
         _chatChannels.remove(chatId);
+        // الـ controllers دي بتتعمل لكل محادثة وتفضل في الـ map للأبد لو
+        // ما اتشالتش هنا: كل محادثة بتتفتح بتسيب واحد وراها. بنشيلها من
+        // الـ map (من غير close عشان مين ما زال سامع ما ياخدش done).
+        _typingSignals.remove(chatId);
+        _receiptSignals.remove(chatId);
+        _deliverySignals.remove(chatId);
         if (current != null) await _db.removeChannel(current);
       },
     );
