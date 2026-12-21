@@ -166,6 +166,56 @@
 
   <script src="flutter_bootstrap.js" async></script>
 
+  <!--
+    عناصر المحرك المخفية للحقول: Flutter بيعمل جوه flt-text-editing-host
+    فورم «transparentTextEditing» وجواه input.submitBtn(type=submit) لكل حقل
+    نص. المحرك بيحط عليهم aria-hidden وtabindex=-1 بنفسه، بس بعض أدوات
+    الوصول بتتجاهل aria-hidden وبتعرضهم كزرار «Submit». بنثبّت الصفتين هنا
+    تاني مع كل تغيير في الـDOM.
+
+    متلمسش أي حقل حقيقي: حقول الإدخال الفعلية (الإيميل، كلمة السر، مربع
+    الرسالة) بتتعمل جوه flt-semantics — ولو اتعمل عليهم aria-hidden قارئ
+    الشاشة بيفقد الحقل خالص. عشان كده الحصر على flt-text-editing-host بس،
+    ومفيش أي شيل للعنصر من الـDOM (ده بيكسر Enter في الحقول).
+  -->
+  <script>
+    (function () {
+      var scheduled = false;
+      function patch() {
+        scheduled = false;
+        var nodes = document.querySelectorAll(
+          'flt-text-editing-host input, flt-text-editing-host textarea');
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          if (el.getAttribute('aria-hidden') !== 'true') {
+            el.setAttribute('aria-hidden', 'true');
+          }
+          if (el.getAttribute('tabindex') !== '-1') {
+            el.setAttribute('tabindex', '-1');
+          }
+        }
+      }
+      function schedule() {
+        if (scheduled) return;
+        scheduled = true;
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(patch);
+        } else {
+          setTimeout(patch, 16);
+        }
+      }
+      patch();
+      if (window.MutationObserver) {
+        new MutationObserver(schedule).observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['aria-hidden', 'tabindex']
+        });
+      }
+    }());
+  </script>
+
   <!-- PWA: service worker (network-first) so the app installs and works
        offline without breaking the "no stale bundle" rule above. -->
   <script>
