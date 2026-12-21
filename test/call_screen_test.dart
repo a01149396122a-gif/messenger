@@ -167,7 +167,9 @@ void main() {
     await tester.pumpWidget(RepaintBoundary(key: key, child: _host(state)));
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('01:23'), findsOneWidget);
+    // الأرقام في الواجهة عربية-هندية (design/numerals)، فالمدة 83 ثانية
+    // بتتعرض ٠١:٢٣ مش 01:23.
+    expect(find.text('٠١:٢٣'), findsOneWidget);
     expect(find.text('كتم'), findsOneWidget);
     expect(find.text('مكبر الصوت'), findsOneWidget);
     expect(find.text('إنهاء'), findsOneWidget);
@@ -225,13 +227,15 @@ void main() {
   });
 
   test('مدة المكالمة بتتنسق صح', () {
-    expect(formatCallDuration(Duration.zero), '00:00');
-    expect(formatCallDuration(const Duration(seconds: 9)), '00:09');
-    expect(formatCallDuration(const Duration(seconds: 83)), '01:23');
-    expect(formatCallDuration(const Duration(minutes: 59, seconds: 59)), '59:59');
+    // الأرقام عربية-هندية من design/numerals: الشكل هو اللي بيتغير،
+    // الترتيب والفاصل (: ) زي ما هما.
+    expect(formatCallDuration(Duration.zero), '٠٠:٠٠');
+    expect(formatCallDuration(const Duration(seconds: 9)), '٠٠:٠٩');
+    expect(formatCallDuration(const Duration(seconds: 83)), '٠١:٢٣');
+    expect(formatCallDuration(const Duration(minutes: 59, seconds: 59)), '٥٩:٥٩');
     expect(
       formatCallDuration(const Duration(hours: 1, minutes: 2, seconds: 3)),
-      '01:02:03',
+      '٠١:٠٢:٠٣',
     );
   });
 

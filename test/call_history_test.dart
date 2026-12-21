@@ -265,7 +265,7 @@ void main() {
 
         final bg =
             tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
-        final time = tester.widget<Text>(find.textContaining('01:05'));
+        final time = tester.widget<Text>(find.textContaining('٠١:٠٥'));
         final name = tester.widget<Text>(find.text('سارة'));
         expect(
           _contrast(time.style!.color!, bg),
@@ -349,7 +349,7 @@ void main() {
     // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
     expect(repo.offsets, <int>[0, 50]);
     expect(find.text('عرض المزيد'), findsNothing);
-    await tester.scrollUntilVisible(find.textContaining('امبارح 22:01'), 400);
-    expect(find.textContaining('امبارح 22:01'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('امبارح ٢٢:٠١'), 400);
+    expect(find.textContaining('امبارح ٢٢:٠١'), findsOneWidget);
   });
 }

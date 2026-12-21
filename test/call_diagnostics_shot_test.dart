@@ -130,17 +130,18 @@ void main() {
       );
     }
 
-    // علامة النسبة لازم تيجي بعد الرقم مش قبله: «٠.٤%» مش «%٤.٠».
+    // علامة النسبة لازم تيجي بعد الرقم مش قبله: «٠.٤٪» مش «٪٤.٠».
     // العزل الاتجاهي (LRI…PDI) هو اللي بيمنع القلب ده في السطر العربي.
+    // العلامة نفسها عربية (٪ U+066A) زي باقي أرقام الواجهة، مش `%`.
     String plain(String value) =>
         value.replaceAll('\u2066', '').replaceAll('\u2069', '');
     final loss = texts.firstWhere((line) => line.contains('فقد الباكت'));
-    expect(plain(loss).trimRight().endsWith('%'), isTrue,
+    expect(plain(loss).trimRight().endsWith('٪'), isTrue,
         reason: 'علامة النسبة مش في آخر السطر: ${plain(loss)}');
     final lossValue = plain(loss).split(':').last.trim();
-    expect(lossValue.endsWith('%'), isTrue,
+    expect(lossValue.endsWith('٪'), isTrue,
         reason: 'القيمة نفسها مش منتهية بالنسبة: $lossValue');
-    expect(lossValue.startsWith('%'), isFalse);
+    expect(lossValue.startsWith('٪'), isFalse);
 
     // نفس الشكل في RTT والتذبذب: الرقم جوه عزل والوحدة بعده.
     for (final label in <String>['زمن الذهاب والعودة', 'التذبذب']) {
