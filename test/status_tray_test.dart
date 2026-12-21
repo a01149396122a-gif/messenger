@@ -87,15 +87,15 @@ void main() {
     expect(find.text('حالة'), findsWidgets);
   });
 
-  testWidgets('الحلقة بتعرض أيقونة شخص لما مفيش صورة (مفيش حروف)',
+  testWidgets('الحلقة بتعرض حرف الاسم لما مفيش صورة (مفيش أيقونة)',
       (tester) async {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
     final rings = tester.widgetList<StatusRing>(find.byType(StatusRing)).toList();
     expect(rings[0].avatarUrl, isNull);
-    expect(find.byIcon(Icons.person), findsWidgets);
-    expect(find.text('ب'), findsNothing);
+    expect(find.text('ب'), findsWidgets);
+    expect(find.byIcon(Icons.person), findsNothing);
   });
 
   testWidgets('من غير حالات: بيظهر «حالتي» بس والزرار بيودّي للنشر', (tester) async {

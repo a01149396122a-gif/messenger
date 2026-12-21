@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/status.dart';
 import '../chat/cached_media_image.dart';
+import '../common/user_avatar.dart';
 import 'status_tokens.dart';
-import '../../theme/app_theme.dart';
 
 /// شكل حلقة الحالة.
 enum StatusRingStyle {
@@ -114,13 +114,12 @@ class _AvatarContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // زي واتساب: أيقونة شخص رمادية، مفيش حروف.
-    final fallback = Center(
-      child: Icon(
-        Icons.person,
-        size: letterSize * 1.4,
-        color: context.colors.textSecondary,
-      ),
+    // زي باقي التطبيق: دايرة بحرف الاسم، مفيش أيقونة رمادية ومفيش صورة
+    // بديلة. أي قيمة مش مسار تخزين (زي لينك http قديم) بتتعامل كأنها
+    // مفيش صورة.
+    final fallback = avatarLetterFallback(
+      name: initial.isEmpty ? '؟' : initial,
+      radius: letterSize,
     );
 
     final ready = avatarImage;
@@ -129,23 +128,15 @@ class _AvatarContent extends StatelessWidget {
     }
 
     final url = (avatarUrl ?? '').trim();
-    if (url.isEmpty) return fallback;
+    if (!isStorageAvatarPath(url)) return fallback;
 
-    final Widget image;
-    if (url.startsWith('http')) {
-      image = Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stack) => fallback,
-      );
-    } else {
-      image = CachedMediaImage(
+    return SizedBox.expand(
+      child: CachedMediaImage(
         path: url,
         fit: BoxFit.cover,
         errorWidget: fallback,
-      );
-    }
-    return SizedBox.expand(child: image);
+      ),
+    );
   }
 }
 

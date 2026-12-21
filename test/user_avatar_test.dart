@@ -61,25 +61,25 @@ void main() {
   });
 
   group('الصورة الافتراضية', () {
-    testWidgets('شخص بلا صورة: أيقونة شخص على سطح الثيم، مفيش حرف',
-        (tester) async {
+    testWidgets('شخص بلا صورة: دايرة بحرف الاسم الأول', (tester) async {
       await tester.pumpWidget(_wrap(
         const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
       ));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.person), findsOneWidget);
-      expect(find.text('س'), findsNothing);
+      expect(find.text('س'), findsOneWidget);
+      expect(find.byIcon(Icons.person), findsNothing);
     });
 
-    testWidgets('جروب بلا صورة: أيقونة مجموعة رمادية زي واتساب', (tester) async {
+    testWidgets('جروب بلا صورة: حرفين من الاسم بلون مشتق منه',
+        (tester) async {
       await tester.pumpWidget(_wrap(
         const UserAvatar(name: 'الشلة', isGroup: true, radius: 26),
       ));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.groups), findsOneWidget);
-      expect(find.text('شل'), findsNothing);
+      expect(find.text('شل'), findsOneWidget);
+      expect(find.byIcon(Icons.groups), findsNothing);
     });
 
     testWidgets('صورة موجودة: بتتعرض الصورة بدل الأيقونة', (tester) async {
@@ -99,7 +99,7 @@ void main() {
       expect(find.byIcon(Icons.person), findsNothing);
     });
 
-    testWidgets('التحميل فشل: بترجع أيقونة الشخص (مفيش دايرة فاضية)',
+    testWidgets('التحميل فشل: بترجع دايرة الحرف (مفيش دايرة فاضية)',
         (tester) async {
       // كل تحميل بيرجع فاضي = نفس فشل التحميل على الجهاز
       MediaCache.debugResolver = (_, __) async => null;
@@ -113,7 +113,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.text('س'), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });
   });
@@ -126,7 +126,7 @@ void main() {
       const UserAvatar(name: 'سارة', uid: 'friend', radius: 26),
     ));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.person), findsOneWidget);
+    expect(find.text('س'), findsOneWidget);
 
     // ده اللي بيحصل لما صاحب الصورة يرفع صورة والـ realtime يوصل
     AvatarStore.instance.setUser('friend', avatarWoman2);
@@ -152,6 +152,44 @@ void main() {
     AvatarStore.instance.setUser('friend', null);
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.person), findsOneWidget);
+    expect(find.text('س'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+  });
+
+  group('قيمة مش مسار تخزين', () {
+    test('لينك http أو خدمة صور بديلة = مفيش صورة', () {
+      expect(isStorageAvatarPath('https://placehold.co/512?text=AVATAR'), isFalse);
+      expect(isStorageAvatarPath('http://example.com/a.png'), isFalse);
+      expect(isStorageAvatarPath('avatar/1111-2222/x.jpg'), isTrue);
+      expect(isStorageAvatarPath('chat/c1/uid/p.png'), isTrue);
+      expect(isStorageAvatarPath(''), isFalse);
+      expect(isStorageAvatarPath(null), isFalse);
+    });
+
+    testWidgets('لينك صورة بديلة مخزّن بالغلط: بيعرض حرف الاسم مش الصورة',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        const UserAvatar(
+          name: 'سارة',
+          uid: 'friend',
+          path: 'https://placehold.co/512x512/ff0000/fff?text=AVATAR',
+          radius: 26,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Image), findsNothing);
+      expect(find.text('س'), findsOneWidget);
+    });
+
+    testWidgets('الافتراضي دايرة بحرف الاسم الأول', (tester) async {
+      await tester.pumpWidget(_wrap(
+        const UserAvatar(name: 'باسم', uid: 'omar', radius: 26),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ب'), findsOneWidget);
+      expect(find.byIcon(Icons.person), findsNothing);
+    });
   });
 }

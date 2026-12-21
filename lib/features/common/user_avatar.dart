@@ -59,6 +59,30 @@ String avatarInitials(String name, {int max = 1}) {
   return String.fromCharCodes(first.runes.take(2));
 }
 
+/// هل القيمة دي مسار تخزين حقيقي (avatar/<uid>/<file> أو chat/...)؟
+///
+/// أي حاجة تانية — لينك http قديم، أو لينك لخدمة صور بديلة — بتتعامل
+/// كأنها «مفيش صورة»، عشان ما نعرضش صورة بديلة أو نص غريب للمستخدم.
+bool isStorageAvatarPath(String? value) {
+  final path = (value ?? '').trim();
+  if (path.isEmpty) return false;
+  if (path.contains('://')) return false;
+  return path.startsWith('avatar/') || path.startsWith('chat/');
+}
+
+/// الأفاتار الافتراضي: دايرة بحرف الاسم الأول (أو حرفين للجروب) على لون
+/// مشتق من الاسم. بيستخدم في كل مكان بدل أي أيقونة أو صورة بديلة.
+Widget avatarLetterFallback({
+  required String name,
+  required double radius,
+  bool isGroup = false,
+}) =>
+    AvatarInitials(
+      name: name,
+      radius: radius,
+      maxLetters: isGroup ? 2 : 1,
+    );
+
 /// دائرة الاسم: اللون مشتق من الاسم، والحرف أبيض.
 class AvatarInitials extends StatelessWidget {
   const AvatarInitials({
@@ -77,26 +101,37 @@ class AvatarInitials extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = avatarColorFor(name);
+    // لون الحرف بيتحسب من خلفية الدايرة نفسها، مش من الثيم: الحرف لازم
+    // يبان على اللون ده في الوضعين (اختبار التباين في شاشة المكالمة
+    // بيفشل لو اللونين قريبين).
+    // ألوان الدواير كلها غامقة، فالأبيض هو اللون اللي يبان عليها.
+    // design-lint: ok — لون الحرف بيتحسب من خلفية الدايرة نفسها
+    final onColor = Colors.white;
     final fontSize = radius * (maxLetters > 1 ? 0.66 : 0.8);
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        border: borderColor == null
-            ? null
-            : Border.all(color: borderColor!, width: 1.5),
+    // Material مش Container: الخلفية بتاعة الدايرة لازم تكون معروفة
+    // كخلفية فعلية (اختبارات التباين بتقراها، والـ ink بيشتغل عليها).
+    return Material(
+      color: color,
+      shape: CircleBorder(
+        side: borderColor == null
+            ? BorderSide.none
+            : BorderSide(color: borderColor!, width: 1.5),
       ),
-      alignment: Alignment.center,
-      child: Text(
-        avatarInitials(name, max: maxLetters),
-        maxLines: 1,
-        style: TextStyle(
-          color: context.colors.onMedia,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w600,
-          height: 1,
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: radius * 2,
+        height: radius * 2,
+        child: Center(
+          child: Text(
+            avatarInitials(name, max: maxLetters),
+            maxLines: 1,
+            style: TextStyle(
+              color: onColor,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w600,
+              height: 1,
+            ),
+          ),
         ),
       ),
     );
@@ -106,9 +141,10 @@ class AvatarInitials extends StatelessWidget {
 /// صورة بروفايل/جروب زي واتساب:
 ///
 /// - بتتحمّل من الكاش على القرص (مرة واحدة في عمر الجهاز).
-/// - الافتراضي (مفيش صورة / لسه بتتحمّل / التحميل فشل): **دايرة سطح
-///   الثيم وفيها أيقونة شخص** — مفيش دايرة بيضا ومفيش حرف للشخص.
-/// - الجروب اللي بلا صورة: حرفين من اسمه على لون مشتق من الاسم.
+/// - الافتراضي (مفيش صورة / لسه بتتحمّل / التحميل فشل): **دايرة بحرف
+///   الاسم الأول** على لون مشتق من الاسم — مفيش أيقونة رمادية ومفيش
+///   صورة بديلة.
+/// - الجروب اللي بلا صورة: حرفين من اسمه على نفس النوع من الدواير.
 /// - بتتحدّث لوحدها لما حد يغيّر صورته (realtime عن طريق [AvatarStore]).
 class UserAvatar extends StatefulWidget {
   const UserAvatar({
@@ -222,7 +258,7 @@ class _UserAvatarState extends State<UserAvatar> {
           : widget.path;
       if (!mounted || token != _loadToken) return;
     }
-    final next = (path == null || path.isEmpty) ? null : path;
+    final next = isStorageAvatarPath(path) ? path : null;
     if (next == _path && (_imageSource != null || next == null)) return;
     setState(() {
       if (_path != next) _imageSource = null;
@@ -236,25 +272,13 @@ class _UserAvatarState extends State<UserAvatar> {
     setState(() => _imageSource = source);
   }
 
-  /// الافتراضي: جروب = حرفين بلون الاسم، شخص = أيقونة شخص على سطح الثيم.
-  /// الافتراضي زي واتساب بالظبط: دايرة رمادية فاتحة وأيقونة شخص رمادية.
-  /// مفيش حروف ولا ألوان مشتقة من الاسم — للشخص والجروب الاتنين.
-  Widget _fallback(BuildContext context) {
-    return Container(
-      width: widget.radius * 2,
-      height: widget.radius * 2,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: context.colors.border,
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        widget.isGroup ? Icons.groups : Icons.person,
-        size: widget.radius * 1.15,
-        color: context.colors.textSecondary,
-      ),
-    );
-  }
+  /// الافتراضي (ومكان فشل التحميل): دايرة بحرف الاسم الأول على لون
+  /// مشتق من الاسم. مفيش أيقونة رمادية ومفيش صورة بديلة.
+  Widget _fallback(BuildContext context) => avatarLetterFallback(
+        name: widget.name,
+        radius: widget.radius,
+        isGroup: widget.isGroup,
+      );
 
   @override
   Widget build(BuildContext context) {

@@ -27,15 +27,15 @@ void main() {
   });
   tearDown(resetAvatars);
 
-  testWidgets('من غير صورة: أيقونة الشخص، والقايمة فيها معرض وكاميرا بس',
+  testWidgets('من غير صورة: دايرة بحرف الاسم، والقايمة فيها معرض وكاميرا بس',
       (tester) async {
     final repo = FakeRepository();
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.person), findsWidgets);
+    expect(find.text('ع'), findsWidgets);
 
-    await tester.tap(find.byIcon(Icons.person).first);
+    await tester.tap(find.text('ع').first);
     await tester.pumpAndSettle();
 
     expect(find.text('من المعرض'), findsOneWidget);
@@ -71,6 +71,6 @@ void main() {
 
     expect(repo.calls, contains('updateAvatarPath:null'));
     expect(repo.avatars['me'], isNull);
-    expect(find.byIcon(Icons.person), findsWidgets);
+    expect(find.text('ع'), findsWidgets);
   });
 }
