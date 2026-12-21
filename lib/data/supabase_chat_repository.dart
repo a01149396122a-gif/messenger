@@ -38,6 +38,16 @@ class SupabaseChatRepository implements ChatRepository {
   final StreamController<_ReactionSignal> _reactionSignals =
       StreamController<_ReactionSignal>.broadcast();
 
+  /// إشارات تثبيت/إلغاء تثبيت رسالة، بتيجي على نفس قناة المحادثة.
+  ///
+  /// التريجر `tg_broadcast_pin` بيبعت `message_pinned` على `chat:<id>`
+  /// (patch_033). الشاشة بتسمع هنا وبتعيد قراءة المثبت، بدل ما الطرف
+  /// التاني يشوف التثبيت بس لما يقفل الشات ويفتحه تاني.
+  ///
+  /// بنبعت chat_id بس: القائمة نفسها بتتقرأ من `my_pinned_messages`.
+  final StreamController<String> _pinSignals =
+      StreamController<String>.broadcast();
+
   /// حالة قناة كل محادثة مفتوحة. بيتحط في callback الاشتراك، وبيتشال
   /// لما القناة تتقفل.
   final Map<String, RealtimeSubscribeStatus> _channelStatus =
@@ -872,6 +882,19 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
+    /// تثبيت أو إلغاء تثبيت رسالة في المحادثة دي.
+    ///
+    /// الإشارة فيها chat_id و message_id و event (INSERT/DELETE)، ومش
+    /// محتاجة أكتر من "في حاجة اتغيرت" — الشاشة بتعيد قراءة القائمة كلها
+    /// من الدالة، وRLS بتتحقق على كل قراءة.
+    void onPinSignal(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      final id = signal?['chat_id'];
+      if (id is String && id.isNotEmpty && !_pinSignals.isClosed) {
+        _pinSignals.add(id);
+      }
+    }
+
     /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
     /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
     Future<void> openChannel() async {
@@ -884,6 +907,7 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'message_changed', callback: onSignal)
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
+            .onBroadcast(event: 'message_pinned', callback: onPinSignal)
             // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
             .onBroadcast(event: 'typing', callback: (payload) {
           final signal = _signalOf(payload);
@@ -1461,6 +1485,13 @@ class SupabaseChatRepository implements ChatRepository {
     return _reactionSignals.stream
         .where((signal) => signal.chatId == chatId)
         .map((signal) => signal.messageId);
+  }
+
+  @override
+  Stream<String> watchPinnedChanges(String chatId) {
+    // نفس القناة: التريجر `tg_broadcast_pin` بيبعت `message_pinned` على
+    // `chat:<id>`، فمفيش اشتراك زيادة ولا قناة لكل محادثة.
+    return _pinSignals.stream.where((id) => id == chatId);
   }
 
   /// المسار القديم: قناة زيادة + اشتراك في تغييرات الجدول.

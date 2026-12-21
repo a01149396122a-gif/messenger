@@ -204,6 +204,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Map<String, DateTime> _typers = <String, DateTime>{};
   StreamSubscription<TypingEvent>? _typingSub;
   StreamSubscription<int>? _receiptSub;
+  StreamSubscription<String>? _pinSub;
   Timer? _typingSweep;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -272,6 +273,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   StreamSubscription<String>? _reactionSub;
   Timer? _reactionRefresh;
 
+  /// إشارات التثبيت من الطرف التاني (نفس قناة المحادثة).
+  Timer? _pinRefresh;
+
   /// الإمبوجيهات المتاحة للرد السريع.
   static const List<String> _reactionEmojis = <String>[
     '❤️',
@@ -331,6 +335,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _reactionRefresh?.cancel();
       _reactionRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok
         unawaited(_loadReactions());
+      });
+    });
+    // التثبيت/الإلغاء بيوصل من الطرف التاني على نفس قناة المحادثة.
+    // بنعيد قراءة القائمة كلها (RLS بتتحقق على كل قراءة)، مع تأخير بسيط
+    // لأن الإشارة ممكن توصل قبل ما الصف يظهر في القراءة.
+    _pinSub = widget.repository.watchPinnedChanges(widget.chat.id).listen((_) {
+      _pinRefresh?.cancel();
+      _pinRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok
+        unawaited(_loadPinned());
       });
     });
     unawaited(_flushOutbox());
@@ -439,6 +452,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     VideoPlayback.instance.stopAll();
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
+    unawaited(_pinSub?.cancel());
+    _pinRefresh?.cancel();
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
     unawaited(_typing.dispose());

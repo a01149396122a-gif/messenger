@@ -330,6 +330,9 @@ class FakeRepository implements ChatRepository {
   Stream<String> watchReactionChanges(String chatId) => const Stream<String>.empty();
 
   @override
+  Stream<String> watchPinnedChanges(String chatId) => const Stream<String>.empty();
+
+  @override
   Future<List<ChatMessage>> myStarredMessages() async {
     calls.add('myStarredMessages');
     final all = _messages.values.expand((e) => e);
