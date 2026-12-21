@@ -1839,7 +1839,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final footer = (_hasMoreChats && !_searching) ? 1 : 0;
     // شريط الحالات بيقعد فوق القايمة. بيختفي وقت البحث عشان النتائج
     // تبدأ من أول الشاشة.
-    final trayCount = _searching ? 0 : 1;
+    // شريط الحالات مش جزء من الأرشيف: شاشة المؤرشفة بتعرض المحادثات بس.
+    final trayCount = (_searching || _showArchived) ? 0 : 1;
     final count = trayCount + visible.length + hits.length + footer;
 
     // المساحة السفلية للزر العائم بتتحط **حوالين** القايمة مش جواها:
