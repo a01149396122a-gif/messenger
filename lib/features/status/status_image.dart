@@ -226,6 +226,18 @@ class _StatusVideoState extends State<StatusVideo> {
     }
     // على الويب عنصر الفيديو بيتحط بمقاس صريح (شوف VideoSurface)، وعشان
     // كده بنحسب المقاس من المساحة المتاحة بدل AspectRatio.
+    // مفيش مقاس حقيقي = الفيديو ماتفتحش (أو لسه): من غير الحاجز ده كان
+    // بيتحسب مربع 1:1 ويترسم شكل مضلّل مكان الفيديو.
+    final size = controller.value.size;
+    if (size.width <= 0 || size.height <= 0) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
     final ratio = controller.value.aspectRatio;
     return LayoutBuilder(
       builder: (context, constraints) {
