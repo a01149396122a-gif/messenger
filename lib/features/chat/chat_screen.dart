@@ -2765,6 +2765,30 @@ class _ChatScreenState extends State<ChatScreen>
   /// عدد الفقاعات اللي بتدخل بتدرّج أول ما الشات يفتح.
   static const int _staggerCount = 6;
 
+  /// حذف الرسالة من عندي أنا بس (مش من عند الطرف التاني).
+  ///
+  /// نفس النداء اللي التحديد المتعدد بيستعمله (`delete_my_messages`)،
+  /// بس لرسالة واحدة: الرسالة بتتشال من حسابي أنا بس، والباقي بيفضل شايفها.
+  Future<void> _deleteForMe(ChatMessage message) async {
+    if (message.isLocal) {
+      // رسالة لسه ما وصلتش السيرفر: مفيش صف يتشال. بنشيلها من الشاشة
+      // بس لو كانت فاشلة، وإلا بنسيبها للطابور.
+      if (message.localStatus == MessageStatus.failed) {
+        setState(() => _outgoing.removeWhere((m) => m.id == message.id));
+        _toast('اتشالت');
+      }
+      return;
+    }
+    try {
+      await widget.repository.deleteMyMessages(<String>[message.id]);
+      if (!mounted) return;
+      setState(() => _bySeq.remove(message.seq));
+      _toast('اتشالت من عندك');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
       context: context,
@@ -3030,6 +3054,19 @@ class _ChatScreenState extends State<ChatScreen>
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _deleteMessage(message);
+                  },
+                ),
+              // حذف من عندي: متاح على أي رسالة (مش بس رسايلي) — لأن
+              // معناه إنها تختفي من جهازي أنا، مش من عند الكل. قبل كده
+              // كان فيه حذف للجميع بس، فاللي عنده رسالة مش عاجباه من
+              // الطرف التاني مكنش عنده غير إنه يحذف المحادثة كلها.
+              if (!message.isDeleted)
+                ListTile(
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('احذفها من عندي'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_deleteForMe(message));
                   },
                 ),
             ],
