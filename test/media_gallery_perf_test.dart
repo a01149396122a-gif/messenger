@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/media_gallery_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -15,6 +18,14 @@ import 'fake_repository.dart';
 /// الرقم بيتطبع في اللوج عشان يبان في تشغيل الـCI:
 ///   gallery_open_ms=<الرقم>
 void main() {
+  setUp(() {
+    MediaCache.debugResolver = (String path, String? bucketId) async =>
+        File('test/assets/avatars/man1.png');
+  });
+  tearDown(() {
+    MediaCache.debugResolver = null;
+  });
+
   testWidgets('فتح المعرض على ٥٠٠٠ رسالة', (tester) async {
     final messages = <ChatMessage>[];
     for (var i = 0; i < 5000; i++) {

@@ -95,7 +95,9 @@ void main() {
     await tester.enterText(find.byType(TextField), 'الشغل');
     await tester.pumpAndSettle();
 
-    expect(find.text('الشغل'), findsOneWidget);
+    // widgetWithText مش find.text: الكلمة نفسها موجودة في خانة البحث
+    // كـEditableText، فـfind.text كان بيحسبها مرتين (خانة + نتيجة).
+    expect(find.widgetWithText(ListTile, 'الشغل'), findsOneWidget);
     expect(find.text('العيلة'), findsNothing);
   });
 

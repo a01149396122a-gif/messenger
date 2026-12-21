@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/media_gallery_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -33,6 +36,16 @@ ChatMessage media({
     );
 
 void main() {
+  // صور المعرض بتتقري من ملف حقيقي بدل الشبكة: من غير الهوك ده الودجت
+  // بيحاول ينزّل في الاختبار، والاختبار بيسقط على plugin مش موجود.
+  setUp(() {
+    MediaCache.debugResolver = (String path, String? bucketId) async =>
+        File('test/assets/avatars/man1.png');
+  });
+  tearDown(() {
+    MediaCache.debugResolver = null;
+  });
+
   FakeRepository repositoryWith(List<ChatMessage> messages) => FakeRepository(
         messages: <String, List<ChatMessage>>{'chat-1': messages},
       );
