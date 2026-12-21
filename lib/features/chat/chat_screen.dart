@@ -515,7 +515,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// منتهية حتى لو المحادثة مفيهاش اختفاء أصلًا — 4 صحوات في الدقيقة
   /// ببلاش في أغلب المحادثات.
   void _syncExpiryTimer() {
-    final needed = _disappearingSeconds > 0;
+    // محتاجين المؤقت لو الاختفاء مفعّل، أو لو فيه رسالة محمّلة أصلًا
+    // عليها وقت انتهاء (الاختفاء اتقفل بعد ما اتبعتت).
+    final needed = _disappearingSeconds > 0 ||
+        _bySeq.values.any((m) => m.expiresAt != null) ||
+        _outgoing.any((m) => m.expiresAt != null);
     if (needed && _expiryTimer == null) {
       _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
         PerfLog.tick('chat.expiry');
@@ -684,7 +688,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _listen();
       _startBackgroundTimers();
       _syncExpiryTimer();
-      unawaited(_pruneExpired());
+      _pruneExpired();
       unawaited(_refreshPresence());
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
@@ -751,6 +755,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _scheduleRead();
     });
     unawaited(_loadReactions());
+    // الرسايل المحمّلة ممكن يكون عليها وقت انتهاء: المؤقت يتظبط بعد التحميل.
+    _syncExpiryTimer();
     PerfLog.channels('chat_open');
     unawaited(PerfLog.record(
       'chat_open',
