@@ -628,6 +628,17 @@ class CallService {
     _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
     try {
       await _repo.updateStatus(callId: call.id, status: 'accepted');
+      // تأكيد إن القبول وصل السيرفر فعلًا: لو الصف لسه مش accepted،
+      // المكالمة هتقفل عند انتهاء الرنين والطرف التاني هيشوف «مشغول».
+      final after = await _repo.loadCall(call.id);
+      if (after == null || after.status != CallStatus.accepted) {
+        await _finish(
+          status: 'failed',
+          note: 'الرد مش اتسجل على السيرفر — جرّب تاني',
+          reason: 'accept_not_saved',
+        );
+        return;
+      }
       await _preparePeer();
       // الإشارة (offer) ممكن تكون اتكتبت قبل ما نشترك: بنسحبها من الجدول.
       await _drainSignals();
