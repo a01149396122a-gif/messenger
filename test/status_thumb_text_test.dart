@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/status.dart';
 import 'package:messenger/data/status_repository.dart';
+import 'package:messenger/features/status/status_ring.dart';
 import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -12,7 +13,9 @@ void main() {
   final now = DateTime(2026, 12, 20, 18);
   const me = AppUser(id: 'me', username: 'me', displayName: 'أنا', onboarded: true);
 
-  testWidgets('مصغّر حالتي النصية بيكتب أول كلمتين', (tester) async {
+  // التصميم الجديد: «حالتي» بقت أفاتار كامل جوه حلقة، مش مصغّر نصي
+  // بكلمتين. فالتست بيتأكد إن نص الحالة مش بيترسم جوه الدايرة.
+  testWidgets('حالتي بقت أفاتار مش مصغّر نصي', (tester) async {
     final repository = FakeStatusRepository(
       feed: StatusFeed(
         items: <StatusItem>[
@@ -41,7 +44,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    // أول كلمتين بس جوه الدايرة.
-    expect(find.text('حالة تجريبية'), findsOneWidget);
+    // مفيش نص حالة جوه الدايرة: الأفاتار هو اللي بيترسم.
+    expect(find.text('حالة تجريبية'), findsNothing);
+    expect(find.byType(StatusRing), findsWidgets);
   });
 }

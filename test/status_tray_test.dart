@@ -69,17 +69,19 @@ void main() {
     await pumpTray(tester, repository);
 
     final rings = tester.widgetList<StatusRing>(find.byType(StatusRing)).toList();
-    // عنصر «حالتي» بيرسم مصغّر مش StatusRing، فأول حلقة = باسم (غير مقروء)
-    // والتانية = كريم (متشاف).
+    // «حالتي» بقت StatusRing كامل زي الباقي، فترتيب الحلقات:
+    // ٠ = أنا (عندي حالة نشطة → unseen)، ١ = باسم (غير مقروء)، ٢ = كريم (متشاف).
     expect(rings[0].style, StatusRingStyle.unseen);
-    expect(rings[1].style, StatusRingStyle.seen);
+    expect(rings[1].style, StatusRingStyle.unseen);
+    expect(rings[2].style, StatusRingStyle.seen);
   });
 
   testWidgets('الضغط على حالة بيفتح العارض على نفس الشخص', (tester) async {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
-    await tester.tap(find.byType(StatusRing).first);
+    // الحلقة الأولى بقت «حالتي»؛ أول شخص عنده حالة هو اللي بعده.
+    await tester.tap(find.byType(StatusRing).at(1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -104,14 +106,12 @@ void main() {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
-    // «حالتي» بتظهر مرتين: اللابل تحت الدايرة + معاينة الحالة النصية جواها.
+    // بعد التصميم الجديد «حالتي» نص واحد بس: اللابل تحت الأفاتار.
     final texts = tester
         .widgetList<Text>(find.text('حالتي'))
         .map((t) => t.style?.fontSize ?? 0)
         .toList();
-    expect(texts.length, greaterThanOrEqualTo(2));
-    expect(texts.where((size) => size <= 12).isNotEmpty, isTrue);
-    // مفيش نص كبير جوه الدايرة.
+    expect(texts.length, 1);
     expect(texts.every((size) => size <= 20), isTrue);
   });
 
