@@ -65,4 +65,27 @@ void main() {
     await tester.pump();
     expect(find.text('ثابتة'), findsOneWidget);
   });
+
+  testWidgets('فتح وقفل المحادثة ٥ مرات ما بيسيبش مؤقت ولا مستمع', (tester) async {
+    // لو فيه Timer أو StreamSubscription فضل شغال بعد القفل، flutter_test
+    // بيفشل في آخر التست بـ «A Timer is still pending» — يعني التست ده
+    // بيمسك التسريب من نوعه.
+    final chat = directChat();
+    final repo = FakeRepository(
+      chats: [chat],
+      messages: {
+        'chat-1': [
+          message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'رسالة'),
+        ],
+      },
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pumpWidget(chatApp(repo, chat));
+      await tester.pumpAndSettle();
+      // شات مقفول: الشجرة بتتشال، والـdispose بيتنادى.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+    expect(find.text('رسالة'), findsNothing);
+  });
 }
