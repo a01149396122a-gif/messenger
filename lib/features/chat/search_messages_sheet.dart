@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
@@ -16,10 +17,18 @@ class SearchMessagesSheet extends StatefulWidget {
     super.key,
     required this.repository,
     required this.chatId,
+    this.localMessages = const <ChatMessage>[],
   });
 
   final ChatRepository repository;
   final String chatId;
+
+  /// الرسايل المحمّلة للمحادثة (اللي على الشاشة دلوقتي).
+  ///
+  /// البحث المحلي فيها بيرجّع نتايج في نفس اللحظة قبل ما السيرفر يرد،
+  /// وبيعوّض أي مطابقة قديمة السيرفر ما رجّعهاش. من غيرها المستخدم بيستنى
+  /// نداء شبكة كامل عشان يشوف حاجة هو شايفها أصلًا.
+  final List<ChatMessage> localMessages;
 
   @override
   State<SearchMessagesSheet> createState() => _SearchMessagesSheetState();
@@ -85,7 +94,10 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
     // قبل ما الرد يوصل، الرد القديم بيترمي. من غير كده نتيجة قديمة (فاضية
     // غالبًا) كانت بتكتب فوق نتيجة صح، والبحث كان بيقول «مفيش» وهو غلط.
     _activeQuery = text;
+    // المحلي الأول: نفس اللحظة، من غير شبكة.
+    final local = _searchLocal(text);
     setState(() {
+      _results = local;
       _busy = true;
       _error = null;
     });
@@ -100,16 +112,47 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
             );
       if (!mounted || _activeQuery != text) return;
       setState(() {
-        _results = found.where(_matchesType).toList();
+        // الاتنين: دمج النتايج المحلية مع نتايج السيرفر، وبعدها فلترة النوع.
+        _results = _merge(local, found).where(_matchesType).toList();
         _busy = false;
       });
     } catch (e) {
       if (!mounted || _activeQuery != text) return;
       setState(() {
         _busy = false;
-        _error = AuthService.arabicError(e);
+        // لو عندنا نتايج محلية، الخطأ مش مهم للمستخدم — النتايج ظاهرة.
+        _error = local.isEmpty ? AuthService.arabicError(e) : null;
       });
     }
+  }
+
+  /// بحث في الرسايل المحمّلة. المطابقة على النص المطبَّع، فـ«احمد» بيلاقي
+  /// «أحمد»، و«2024» بيلاقي «٢٠٢٤».
+  List<ChatMessage> _searchLocal(String text) {
+    final found = <ChatMessage>[
+      for (final m in widget.localMessages)
+        if (!m.isDeleted && ArText.matches(m.content, text)) m,
+    ];
+    found.sort((a, b) => b.seq.compareTo(a.seq));
+    return found.take(50).toList();
+  }
+
+  /// دمج المحلي مع السيرفر: الرسالة الواحدة تظهر مرة واحدة، والأحدث فوق.
+  static List<ChatMessage> _merge(
+    List<ChatMessage> local,
+    List<ChatMessage> remote,
+  ) {
+    final byId = <String, ChatMessage>{};
+    for (final m in remote) {
+      byId[m.id] = m;
+    }
+    for (final m in local) {
+      // النسخة المحلية هي أحدث حالة (بتتحدّث مع كل تعديل على الشاشة).
+      byId.putIfAbsent(m.id, () => m);
+    }
+    final merged = byId.values.toList()
+      ..sort((a, b) => b.seq.compareTo(a.seq));
+    return merged.take(50).toList();
   }
 
   @override

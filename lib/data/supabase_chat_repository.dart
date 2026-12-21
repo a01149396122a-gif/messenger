@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
+import 'ar_text.dart';
 import 'auto_download_settings.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
@@ -33,6 +34,11 @@ class SupabaseChatRepository implements ChatRepository {
   final SupabaseClient _db;
 
   static const int _maxBuffered = kMaxHeldMessages;
+
+  /// هل دالة البحث المقيّدة بالمحادثة (`search_messages_in_chat`) موجودة على
+  /// القاعدة؟ `null` = لسه ما جرّبناش. أول نداء بيحدد الإجابة، وبعد كده
+  /// بنستخدم المسار الصح من غير ما نعيد النداء الفاشل كل مرة.
+  static bool? _chatSearchAvailable;
 
   /// إشارات ردود الفعل، بتيجي من قناة المحادثة نفسها (نفس بث الرسايل).
   ///
@@ -1523,19 +1529,43 @@ class SupabaseChatRepository implements ChatRepository {
     // الدالة الحية: تطبيع عربي + tsvector + trigram + حد 60 نداء في الدقيقة.
     // لازم نداء بالاسم: النسخة القديمة ببارامترين اتشالت، والنداء بالترتيب
     // بيروح لدالة تانية أو يفشل.
-    final rows = await _db.rpc('search_messages', params: {
-      'p_query': trimmed,
-      'p_limit': limit,
-      'p_type': type,
-      'p_sender': senderId,
-      'p_from': from?.toUtc().toIso8601String(),
-      'p_to': to?.toUtc().toIso8601String(),
-    });
-    if (rows is! List) return <MessageSearchHit>[];
-    return <MessageSearchHit>[
-      for (final row in rows)
-        if (row is Map) MessageSearchHit.fromMap(Map<String, dynamic>.from(row)),
-    ];
+    //
+    // ليه أكتر من نداء؟ تطبيع القاعدة (`ar_norm`) ما بيلمسش الأرقام: «2024»
+    // و«٢٠٢٤» نصين مختلفين عندها. فبنبعت كل صيغة ممكن يكون النص متخزَّن
+    // بيها وبندمج النتايج. الاستعلام العادي (حروف عربي) = نداء واحد زي ما
+    // كان، مفيش أي زيادة في الحمل.
+    final variants = ArText.queryVariants(trimmed);
+    final byId = <String, MessageSearchHit>{};
+    Object? firstError;
+    for (final variant in variants) {
+      try {
+        final rows = await _db.rpc('search_messages', params: {
+          'p_query': variant,
+          'p_limit': limit,
+          'p_type': type,
+          'p_sender': senderId,
+          'p_from': from?.toUtc().toIso8601String(),
+          'p_to': to?.toUtc().toIso8601String(),
+        });
+        if (rows is! List) continue;
+        for (final row in rows) {
+          if (row is! Map) continue;
+          final hit = MessageSearchHit.fromMap(Map<String, dynamic>.from(row));
+          if (hit.messageId.isEmpty) continue;
+          byId[hit.messageId] = hit;
+        }
+      } catch (e) {
+        // أول صيغة فشلت = البحث نفسه مش شغال (الترحيل مش مطبَّق أو النداء
+        // كتير): بنرمي زي الأول عشان الشاشة تقول «مش متاح» بدل «مفيش نتايج».
+        // صيغة إضافية فشلت بعد ما لقينا نتايج: بنكمّل باللي معانا.
+        firstError ??= e;
+        if (byId.isEmpty && variant == variants.first) rethrow;
+      }
+    }
+    if (byId.isEmpty && firstError != null) throw firstError;
+    final out = byId.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return out.take(limit).toList();
   }
 
   @override
@@ -1639,55 +1669,114 @@ class SupabaseChatRepository implements ChatRepository {
   }) async {
     final text = query.trim();
     if (text.length < 2) return const <ChatMessage>[];
+    final variants = ArText.queryVariants(text);
 
-    // ١) `search_messages(p_query, p_limit)` بتطبّع العربي، بس بتدوّر في كل
-    // محادثات المستخدم وبترجّع snippet مش الصف الكامل.
+    // ١) `search_messages_in_chat`: بحث مقيّد بالمحادثة، بيرجّع الصف كامل في
+    // نداء واحد (مش snippet وبعدين استعلام تاني بالـids) وبيحترم حد المسح
+    // (cleared_seq) والرسايل المحذوفة — زي الدالة العامة.
+    //
+    // قبل كده كان بيسأل `search_messages` العامة (أعلى 50 نتيجة في كل
+    // محادثات المستخدم) وبعدين يرمي كل صف مش من المحادثة دي. لو المحادثة
+    // عندها مطابقات كتير أو قديمة، أعلى 50 مكانوش بيوصلوا لها، فالبحث كان
+    // يقول «مفيش نتايج» وهو فيه.
+    if (_chatSearchAvailable != false) {
+      final found = <String, ChatMessage>{};
+      try {
+        for (final variant in variants) {
+          final rows = await _db.rpc('search_messages_in_chat', params: {
+            'p_query': variant,
+            'p_chat': chatId,
+            'p_limit': limit,
+          });
+          if (rows is! List) continue;
+          for (final row in rows) {
+            if (row is! Map) continue;
+            final message = ChatMessage.fromMap(Map<String, dynamic>.from(row));
+            if (message.isDeleted || message.chatId != chatId) continue;
+            found[message.id] = message;
+          }
+        }
+        _chatSearchAvailable = true;
+        return _newest(found.values, limit);
+      } catch (e) {
+        if (_missingChatSearch(e)) {
+          // الترحيل لسه ما اتطبَّقش: بنكمّل بالمسار القديم من غير ما نكرر
+          // النداء الفاشل كل مرة.
+          _chatSearchAvailable = false;
+        } else if (found.isNotEmpty) {
+          return _newest(found.values, limit);
+        }
+      }
+    }
+
+    // ٢) المسار القديم: الدالة العامة + فلترة بالمحادثة. بيفضل موجود عشان
+    // التطبيق يشتغل على قاعدة لسه ما اترحّلتش.
     try {
-      final hits = await _db.rpc(
-        'search_messages',
-        params: <String, dynamic>{'p_query': text, 'p_limit': limit},
-      );
       final ids = <String>[];
-      for (final row in hits as List) {
-        if (row is! Map) continue;
-        final rowChat = '${row['chat_id'] ?? ''}';
-        if (rowChat.toLowerCase() != chatId.toLowerCase()) continue;
-        final id = row['message_id'] ?? row['id'];
-        if (id is String && id.isNotEmpty) ids.add(id);
+      for (final variant in variants) {
+        final hits = await _db.rpc(
+          'search_messages',
+          params: <String, dynamic>{'p_query': variant, 'p_limit': limit},
+        );
+        if (hits is! List) continue;
+        for (final row in hits) {
+          if (row is! Map) continue;
+          final rowChat = '${row['chat_id'] ?? ''}';
+          if (rowChat.toLowerCase() != chatId.toLowerCase()) continue;
+          final id = row['message_id'] ?? row['id'];
+          if (id is String && id.isNotEmpty && !ids.contains(id)) ids.add(id);
+        }
       }
       if (ids.isNotEmpty) {
         final rows = await _db.from('messages').select().inFilter('id', ids);
         final byId = <String, ChatMessage>{};
         for (final row in rows as List) {
           if (row is! Map) continue;
-          final message =
-              ChatMessage.fromMap(Map<String, dynamic>.from(row));
+          final message = ChatMessage.fromMap(Map<String, dynamic>.from(row));
           if (message.isDeleted || message.chatId != chatId) continue;
           byId[message.id] = message;
         }
-        final ordered = <ChatMessage>[
-          for (final id in ids)
-            if (byId[id] != null) byId[id]!,
-        ].take(limit).toList();
+        final ordered = _newest(byId.values, limit);
         if (ordered.isNotEmpty) return ordered;
       }
     } catch (_) {
       // الدالة مش متاحة أو باراميتر مختلف: بنكمل للبحث المباشر.
     }
 
-    // ٢) البحث المباشر: ده اللي كان شغال قبل الدالة، ومفيش داعي يقع
-    // أبدًا عشان الدالة رجعت فاضي أو فشلت.
-    final rows = await _db
-        .from('messages')
-        .select()
-        .eq('chat_id', chatId)
-        .ilike('content', '%$text%')
-        .order('seq', ascending: false)
-        .limit(limit);
-    return rows
-        .map((row) => ChatMessage.fromMap(Map<String, dynamic>.from(row)))
-        .where((m) => !m.isDeleted)
-        .toList();
+    // ٣) البحث المباشر: ده اللي كان شغال قبل الدالة، ومفيش داعي يقع
+    // أبدًا عشان الدالة رجعت فاضي أو فشلت. بنشيل المحذوف في الاستعلام نفسه
+    // بدل ما نجيبه وبعدين نرميه.
+    final direct = <String, ChatMessage>{};
+    for (final variant in variants) {
+      final rows = await _db
+          .from('messages')
+          .select()
+          .eq('chat_id', chatId)
+          .ilike('content', '%$variant%')
+          .order('seq', ascending: false)
+          .limit(limit);
+      for (final row in rows) {
+        final message = ChatMessage.fromMap(Map<String, dynamic>.from(row));
+        if (message.isDeleted || message.chatId != chatId) continue;
+        direct[message.id] = message;
+      }
+    }
+    return _newest(direct.values, limit);
+  }
+
+  /// أحدث [limit] رسالة من مجموعة نتايج (الترتيب في الشات بالـseq).
+  static List<ChatMessage> _newest(Iterable<ChatMessage> messages, int limit) {
+    final list = messages.toList()
+      ..sort((a, b) => b.seq.compareTo(a.seq));
+    return list.take(limit).toList();
+  }
+
+  /// هل الخطأ معناه إن الدالة الجديدة مش موجودة على القاعدة؟
+  static bool _missingChatSearch(Object error) {
+    final text = error.toString();
+    return text.contains('search_messages_in_chat') ||
+        text.contains('PGRST202') ||
+        text.contains('schema cache');
   }
 
   @override

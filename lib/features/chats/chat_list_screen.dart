@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_lock_service.dart';
+import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
@@ -405,8 +406,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     for (final c in chats) {
       if (c.id == hit.chatId) chat = c;
     }
+    // البحث بيدوّر في كل المحادثات، والقايمة بتتحمّل 50 في المرة. نتيجة من
+    // محادثة لسه ما اتحمّلتش كانت بتضرب توست «مش في القايمة» — يعني نتيجة
+    // ظاهرة ومش قابلة للفتح. بنجيب المحادثة نفسها بدل ما نرفضها.
     if (chat == null) {
-      _toast('المحادثة دي مش في القايمة');
+      try {
+        chat = await widget.repository.loadChat(hit.chatId);
+      } catch (_) {
+        chat = null;
+      }
+      if (!mounted) return;
+    }
+    if (chat == null) {
+      _toast('المحادثة دي مش موجودة');
       return;
     }
     await Navigator.of(context).push(
@@ -785,12 +797,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return true;
     }).toList();
 
-    final q = _searchQuery.text.trim().toLowerCase();
+    // المطابقة على النص المطبَّع (نفس تطبيع البحث في الرسايل): «احمد» بيلاقي
+    // «أحمد»، و«2024» بيلاقي «٢٠٢٤». قبل كده كانت `toLowerCase().contains`
+    // خام، فأي شكل حرف مختلف كان بيخفي المحادثة من النتايج.
+    final q = _searchQuery.text.trim();
     if (!_searching || q.isEmpty) return visible;
     return visible.where((c) {
-      final title = c.titleFor(widget.me.id).toLowerCase();
-      final last = c.lastMessageText.toLowerCase();
-      return title.contains(q) || last.contains(q);
+      return ArText.matches(c.titleFor(widget.me.id), q) ||
+          ArText.matches(c.lastMessageText, q);
     }).toList();
   }
 
@@ -1058,12 +1072,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     _savedChatEnsured = true;
     try {
-      await widget.repository.createGroupChat(
+      final chatId = await widget.repository.createGroupChat(
         SavedChat.title,
         <String>[widget.me.id],
       );
       if (!mounted) return;
-      unawaited(_load(silent: true));
+      // كنا بنعمل `_load(silent: true)` هنا: تحميل كامل للقايمة تاني، وده
+      // كان بيخلي الفتح الأول يطلب القايمة مرتين من السيرفر (مرة من
+      // initState ومرة بعد إنشاء المحفوظات) — القايمة كانت بتظهر بعد
+      // رحلتين شبكة متتاليتين. بنجيب المحادثة الجديدة لوحدها ونحطها مكانها.
+      final created = await widget.repository.loadChat(chatId);
+      if (!mounted) return;
+      final current = _chats;
+      if (current == null) {
+        // مفيش قايمة في الذاكرة أصلًا (التحميل لسه ما خلصش): تحميل كامل.
+        unawaited(_load(silent: true));
+        return;
+      }
+      if (created == null) {
+        // المحادثة اتعملت بس مش راجعة دلوقتي: هتيجي مع أول تحديث للقايمة.
+        return;
+      }
+      final list = current;
+      setState(() {
+        list.removeWhere((chat) => chat.id == created.id);
+        list.add(created);
+        _sortChats(list);
+        _chats = list;
+      });
+      unawaited(ChatListCache.instance.save(widget.me.id, list));
     } catch (_) {
       // مفيش نت أو الحساب لسه مش مفعّل — نحاول تاني في الفتحة الجاية
       _savedChatEnsured = false;

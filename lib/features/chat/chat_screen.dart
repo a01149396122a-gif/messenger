@@ -1177,6 +1177,8 @@ class _ChatScreenState extends State<ChatScreen>
       builder: (_) => SearchMessagesSheet(
         repository: widget.repository,
         chatId: widget.chat.id,
+        // الرسايل اللي على الشاشة: البحث المحلي فيها بيرجّع نتايج فورًا.
+        localMessages: _bySeq.values.toList(growable: false),
       ),
     );
     if (picked == null || !mounted) return;
