@@ -8,6 +8,11 @@ name: update-e2e
 #     فوق النسخة القديمة من غير مسح.
 on:
   workflow_dispatch:
+  # الزرار اليدوي محتاج صلاحية Actions على الـtoken، فبنشغّله بتعديل
+  # الملف الصغير ده (نفس فكرة e2e/run.json في android-e2e.yml).
+  push:
+    paths:
+      - 'e2e/update-run.json'
 
 jobs:
   build:
