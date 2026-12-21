@@ -22,6 +22,7 @@ class ChatMessage {
     this.type = 'text',
     this.editedAt,
     this.deletedAt,
+    this.expiresAt,
     this.replyTo,
     this.metadata,
     this.revision = 0,
@@ -38,6 +39,12 @@ class ChatMessage {
   final DateTime createdAt;
   final DateTime? editedAt;
   final DateTime? deletedAt;
+
+  /// لحظة اختفاء الرسالة (رسائل المحادثة المختفية).
+  ///
+  /// بيجي من السيرفر: `created_at + إعداد المحادثة وقت الإرسال`، يعني العدّاد
+  /// بيبدأ من لحظة الإرسال. `null` = الرسالة مش بتختفي.
+  final DateTime? expiresAt;
 
   /// الرسالة المردود عليها (uuid) — الحماية في الداتابيز بتتحقق إنها
   /// في نفس المحادثة.
@@ -126,6 +133,19 @@ class ChatMessage {
 
   bool get isDeleted => deletedAt != null;
 
+  /// الرسالة عدّى وقتها. السيرفر كمان بيخفيها بـRLS في نفس اللحظة، فده
+  /// للعرض المحلي بس (كاش/جهاز كان offline).
+  bool isExpiredAt(DateTime now) =>
+      expiresAt != null && !expiresAt!.isAfter(now);
+
+  /// الوقت الباقي قبل الاختفاء، أو null لو الرسالة مش بتختفي.
+  Duration? timeLeftAt(DateTime now) {
+    final at = expiresAt;
+    if (at == null) return null;
+    final left = at.difference(now);
+    return left.isNegative ? Duration.zero : left;
+  }
+
   /// المرفق اتشال من التخزين (سياسة المساحة للمستخدم المجاني).
   ///
   /// الرسالة نفسها باقية والنص بيتقرأ — اللي بيتشال هو الملف بس. لازم
@@ -150,6 +170,7 @@ class ChatMessage {
         createdAt: createdAt,
         editedAt: editedAt ?? this.editedAt,
         deletedAt: deletedAt ?? this.deletedAt,
+        expiresAt: expiresAt,
         replyTo: replyTo,
         metadata: metadata ?? this.metadata,
         revision: revision ?? this.revision,
@@ -161,6 +182,7 @@ class ChatMessage {
     final created = map['created_at'];
     final edited = map['edited_at'];
     final deleted = map['deleted_at'];
+    final expires = map['expires_at'];
     return ChatMessage(
       id: map['id'] as String,
       chatId: map['chat_id'] as String,
@@ -171,6 +193,7 @@ class ChatMessage {
       createdAt: created is String ? (DateTime.tryParse(created)?.toLocal() ?? DateTime.now()) : DateTime.now(),
       editedAt: edited is String ? DateTime.tryParse(edited)?.toLocal() : null,
       deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
+      expiresAt: expires is String ? DateTime.tryParse(expires)?.toLocal() : null,
       revision: (map['revision'] as num?)?.toInt() ?? 0,
       replyTo: map['reply_to'] as String?,
       clientMsgId: map['client_msg_id'] as String?,
@@ -190,6 +213,7 @@ class ChatMessage {
         'created_at': createdAt.toIso8601String(),
         'edited_at': editedAt?.toIso8601String(),
         'deleted_at': deletedAt?.toIso8601String(),
+        'expires_at': expiresAt?.toIso8601String(),
         'revision': revision,
         'reply_to': replyTo,
         'metadata': metadata,

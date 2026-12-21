@@ -118,6 +118,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   StreamSubscription<List<ChatMessage>>? _sub;
   Timer? _catchUpTimer;
 
+  /// إعداد الرسائل المختفية في المحادثة (ثواني). 0 = مقفول.
+  late int _disappearingSeconds;
+
+  /// بيتغير لما عضو تاني يغيّر الإعداد (بث على قناة المحادثة).
+  StreamSubscription<Map<String, dynamic>>? _disappearingSub;
+
+  /// مؤقت بيشيل الرسايل اللي عدّى وقتها من الشاشة في لحظتها.
+  Timer? _expiryTimer;
+
   /// فحص صحة القناة كل 5 دقايق: السوكيت ممكن يموت من غير ما يبلّغ (نص
   /// مفتوح)، وساعتها العميل فاكر إنه subscribed ومفيش رسايل بتوصل. في
   /// الحالة السليمة الفحص ده مبيعملش أي نداء شبكة.
@@ -323,6 +332,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
     _boot();
+    // الرسائل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
+    // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
+    _disappearingSeconds = widget.chat.disappearingSeconds;
+    _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
+      _pruneExpired();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pruneExpired());
+    _disappearingSub = widget.repository
+        .disappearingSignals(widget.chat.id)
+        .listen((signal) {
+      final seconds = signal['seconds'];
+      if (!mounted || seconds is! num) return;
+      setState(() => _disappearingSeconds = seconds.toInt());
+    });
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
     unawaited(_loadStarred());
@@ -430,6 +453,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_networkSub?.cancel());
     _tickTimer?.cancel();
     _typingSweep?.cancel();
+    _expiryTimer?.cancel();
+    unawaited(_disappearingSub?.cancel());
     _healthTimer?.cancel();
     _presenceTimer?.cancel();
     _receiptRefresh?.cancel();
@@ -1351,6 +1376,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         case 'clear':
           await _clearChat();
           return;
+        case 'disappearing':
+          await _pickDisappearing();
+          return;
       }
       await _loadFlags();
       if (mounted) _toast('تم');
@@ -1466,6 +1494,138 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// شريط المثبت فوق الرسايل: العدد وأحدث رسالة، والدوس بيروح لها.
+  /// تسمية المدة بالعربي (نفس القيم اللي السيرفر بيقبلها).
+  String _disappearingLabel(int seconds) => switch (seconds) {
+        86400 => '٢٤ ساعة',
+        604800 => '٧ أيام',
+        _ => '',
+      };
+
+  /// بيشيل من الشاشة أي رسالة عدّى وقتها.
+  ///
+  /// السيرفر بيخفيها بـRLS في نفس اللحظة، بس الشات المفتوح عنده الصف في
+  /// الذاكرة، فمن غير المؤقت ده البابل بتفضل ظاهرة لحد ما الشات يتعاد
+  /// تحميله — وده بالظبط اللي المفروض ما يحصلش.
+  void _pruneExpired() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final before = _bySeq.length;
+    _bySeq.removeWhere((_, m) => m.isExpiredAt(now));
+    _outgoing.removeWhere((m) => m.isExpiredAt(now));
+    if (_bySeq.length == before) return;
+    setState(() {});
+    _scheduleCacheSave();
+  }
+
+  /// شيت اختيار مدة الاختفاء: مقفولة / ٢٤ ساعة / ٧ أيام.
+  Future<void> _pickDisappearing() async {
+    final options = <int, String>{
+      0: 'مقفولة',
+      86400: '٢٤ ساعة',
+      604800: '٧ أيام',
+    };
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.lg,
+                vertical: context.spacing.sm,
+              ),
+              child: Text(
+                'الرسائل المختفية',
+                style: context.typography.listTitle,
+              ),
+            ),
+            for (final entry in options.entries)
+              ListTile(
+                leading: Icon(
+                  entry.key == _disappearingSeconds
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: entry.key == _disappearingSeconds
+                      ? context.colors.primary
+                      : context.colors.textSecondary,
+                ),
+                title: Text(entry.value, style: context.typography.body),
+                onTap: () => Navigator.of(sheetContext).pop(entry.key),
+              ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                context.spacing.lg,
+                context.spacing.sm,
+                context.spacing.lg,
+                context.spacing.lg,
+              ),
+              child: Text(
+                'الرسائل الجديدة بس اللي بتختفي، والعدّاد بيبدأ من لحظة الإرسال. '
+                'لما الوقت يخلص الرسالة بتختفي عند الكل، وملفاتها بتتشال من التخزين.',
+                style: context.typography.caption
+                    .copyWith(color: context.colors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _disappearingSeconds) return;
+    try {
+      await widget.repository.setChatDisappearing(widget.chat.id, picked);
+      if (!mounted) return;
+      setState(() => _disappearingSeconds = picked);
+      _toast(
+        picked == 0
+            ? 'الرسائل المختفية اتقفلت'
+            : 'الرسائل الجديدة هتختفي بعد ${_disappearingLabel(picked)}',
+      );
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// شريط ثابت تحت الهيدر بيقول إن الاختفاء مفعّل، وبيوصل لنفس الشيت.
+  Widget _disappearingBar() {
+    if (_disappearingSeconds <= 0) return const SizedBox.shrink();
+    final c = AppChatColors.of(context);
+    return Material(
+      color: c.inputBarBg,
+      child: InkWell(
+        onTap: _pickDisappearing,
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.lg,
+            vertical: context.spacing.sm,
+          ),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.barDivider)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.timer_outlined, size: 16, color: c.inputIcon),
+              SizedBox(width: context.spacing.sm),
+              Expanded(
+                child: Text(
+                  'الرسائل بتختفي بعد ${_disappearingLabel(_disappearingSeconds)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.typography.caption
+                      .copyWith(color: c.incomingText),
+                ),
+              ),
+              Icon(Icons.chevron_left, size: 16, color: c.inputIcon),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _pinnedBar() {
     if (_pinned.isEmpty) return const SizedBox.shrink();
     final newest = _pinned.first;
@@ -1684,7 +1844,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   List<ChatMessage> _visible() {
-    final list = _bySeq.values.where((m) => !m.isDeleted).toList()
+    final now = DateTime.now();
+    final list = _bySeq.values
+        .where((m) => !m.isDeleted && !m.isExpiredAt(now))
+        .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));
     return list;
   }
@@ -4890,6 +5053,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           value: 'wallpaper',
           child: Text('خلفية المحادثة'),
         ),
+        PopupMenuItem<String>(
+          value: 'disappearing',
+          child: Text(
+            _disappearingSeconds > 0
+                ? 'الرسائل المختفية: ${_disappearingLabel(_disappearingSeconds)}'
+                : 'الرسائل المختفية',
+          ),
+        ),
         // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
         // عشان الوظايف تفضل موجودة مش مخفية.
         if (_compactHeader(context))
@@ -5148,6 +5319,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
           _pinnedBar(),
+          _disappearingBar(),
           Expanded(
             child: reversed.isEmpty
                 ? Stack(

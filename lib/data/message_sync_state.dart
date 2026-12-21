@@ -115,6 +115,21 @@ class MessageSyncState {
     }
   }
 
+  /// بيشيل الرسائل اللي عدّى وقتها (رسايل المحادثة المختفية).
+  ///
+  /// المؤشرين مابيرجعوش لورا: الرسالة اللي اختفت مش هترجع تاني، والـ seq
+  /// بتاعها بيفضل محسوب كأنه وصلنا — وإلا كل فتح للشات كان هيحاول يجيبها
+  /// من السيرفر من تاني (وهو مش هيرجّعها أصلًا).
+  /// بترجّع `true` لو اتشال حاجة، عشان الشاشة تعرف إنها لازم ترسم تاني.
+  bool pruneExpired(DateTime now) {
+    final gone = _buffer.values.where((m) => m.isExpiredAt(now)).toList();
+    if (gone.isEmpty) return false;
+    for (final message in gone) {
+      _buffer.remove(message.seq);
+    }
+    return true;
+  }
+
   void _put(ChatMessage message) {
     _buffer[message.seq] = message;
     if (message.revision > _revCursor) {
