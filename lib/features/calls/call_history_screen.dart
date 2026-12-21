@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../theme/design_tokens.dart';
 import 'call_button.dart';
@@ -31,12 +33,19 @@ class CallHistoryScreen extends StatefulWidget {
 
 class _CallHistoryScreenState extends State<CallHistoryScreen> {
   late final CallRepository _repo = widget.repository ?? CallRepository();
-  late Future<_HistoryData> _future;
+
+  /// القايمة بتظهر أول ما أول استعلام يرجع، والأسماء بتتحدّث بعدها.
+  /// قبل كده كنا بنستنى استعلامين ورا بعض، والشاشة تفضل سبينر — فأي لمسة
+  /// في الفترة دي كانت بتضيع.
+  List<CallSession>? _calls;
+  Map<String, String> _names = const <String, String>{};
+  String _mine = '';
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    unawaited(_load());
   }
 
   /// إعدادات النظام اللي المكالمات محتاجاها (أندرويد 14+: شاشة القفل).
@@ -50,18 +59,33 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     ));
   }
 
-  Future<_HistoryData> _load() async {
-    final calls = await _repo.recentCalls();
-    final mine = _repo.myUid ?? '';
-    final filtered = widget.chatId == null
-        ? calls
-        : calls.where((call) => call.chatId == widget.chatId).toList();
-    final names = await _repo.namesFor(filtered.map((call) => call.peerOf(mine)));
-    return _HistoryData(calls: filtered, names: names, myUid: mine);
+  Future<void> _load() async {
+    try {
+      final calls = await _repo.recentCalls();
+      final mine = _repo.myUid ?? '';
+      final filtered = widget.chatId == null
+          ? calls
+          : calls.where((call) => call.chatId == widget.chatId).toList();
+      if (!mounted) return;
+      setState(() {
+        _calls = filtered;
+        _mine = mine;
+        _failed = false;
+      });
+      if (filtered.isEmpty) return;
+      final names =
+          await _repo.namesFor(filtered.map((call) => call.peerOf(mine)));
+      if (!mounted) return;
+      setState(() => _names = names);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _failed = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final calls = _calls;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -74,65 +98,46 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<_HistoryData>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'مش قادر أجيب سجل المكالمات دلوقتي',
-                  textAlign: TextAlign.center,
+      body: calls == null
+          ? Center(
+              child: _failed
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'مش قادر أجيب سجل المكالمات دلوقتي',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : const CircularProgressIndicator(),
+            )
+          : calls.isEmpty
+              ? const Center(child: Text('مفيش مكالمات لسه'))
+              : ListView.separated(
+                  itemCount: calls.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final call = calls[index];
+                    final peerName =
+                        _names[call.peerOf(_mine)] ?? widget.peerName ?? '';
+                    void callBack() => VoiceCall.launch(
+                          context,
+                          chatId: call.chatId,
+                          peerId: call.peerOf(_mine),
+                          peerName: peerName,
+                        );
+                    return _CallRow(
+                      call: call,
+                      mine: _mine,
+                      peerName: peerName,
+                      onCallBack: callBack,
+                      // الصف كله بيتصل تاني، مش أيقونة صغيرة بس: قبل كده
+                      // اللمس على الصف مكانش بيعمل حاجة خالص.
+                      onTap: callBack,
+                    );
+                  },
                 ),
-              ),
-            );
-          }
-          final data = snapshot.data!;
-          if (data.calls.isEmpty) {
-            return const Center(child: Text('مفيش مكالمات لسه'));
-          }
-          return ListView.separated(
-            itemCount: data.calls.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final call = data.calls[index];
-              return _CallRow(
-                call: call,
-                mine: data.myUid,
-                peerName: data.names[call.peerOf(data.myUid)] ?? '',
-                // الاتصال التاني متاح من السجل العام كمان (البروفايل)،
-                // مش من سجل المحادثة بس.
-                onCallBack: () => VoiceCall.launch(
-                  context,
-                  chatId: call.chatId,
-                  peerId: call.peerOf(data.myUid),
-                  peerName: data.names[call.peerOf(data.myUid)] ??
-                      widget.peerName ??
-                      '',
-                ),
-              );
-            },
-          );
-        },
-      ),
     );
   }
-}
-
-class _HistoryData {
-  const _HistoryData({
-    required this.calls,
-    required this.names,
-    required this.myUid,
-  });
-
-  final List<CallSession> calls;
-  final Map<String, String> names;
-  final String myUid;
 }
 
 class _CallRow extends StatelessWidget {
@@ -141,12 +146,16 @@ class _CallRow extends StatelessWidget {
     required this.mine,
     required this.peerName,
     this.onCallBack,
+    this.onTap,
   });
 
   final CallSession call;
   final String mine;
   final String peerName;
   final VoidCallback? onCallBack;
+
+  /// اللمس على الصف كله (نفس فعل زرار الاتصال التاني).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +168,7 @@ class _CallRow extends StatelessWidget {
     final when = _formatWhen(call.startedAt);
 
     return ListTile(
+      onTap: onTap,
       leading: Icon(
         outgoing ? Icons.call_made : Icons.call_received,
         color: missed ? context.colors.danger : context.colors.primary,

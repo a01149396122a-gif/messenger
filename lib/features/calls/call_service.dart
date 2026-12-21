@@ -172,6 +172,9 @@ class CallService {
   CallUiState _state = const CallUiState(phase: CallPhase.idle);
   CallUiState get state => _state;
 
+  /// مايك المتصل فشل بعد ما الرنين اتبعت (الجلسة لسه قايمة).
+  bool get mediaFailed => _mediaFailed;
+
   SupabaseClient get _db => Supabase.instance.client;
   String? get _myUid => _db.auth.currentUser?.id;
 
@@ -213,6 +216,10 @@ class CallService {
   /// متابعة صف المكالمة من الجدول. البث تحسين مش ضمان، فمن غيره المتصل
   /// بيفضل «بيرن…» بعد ما الطرف التاني يرد أو يقفل.
   Timer? _pollTimer;
+
+  /// الرنين اتبعت والمستقبل بيرن، بس مايك المتصل فشل: الجلسة بتفضل قايمة
+  /// والمتصل يقدر يجرّب المايك تاني أو يلغي.
+  bool _mediaFailed = false;
 
   Timer? _ringTimer;
   Timer? _connectTimer;
@@ -336,6 +343,18 @@ class CallService {
         return;
       }
       debugPrint('call start failed: $error');
+      // الجلسة اتسجلت خلاص والمستقبل بيرن: ممنوع نقفلها عشان مايك
+      // المتصل. بنسيب الرنين شغال، وبنقول للمتصل السبب ويقدر يجرّب تاني
+      // أو يلغي (الإلغاء بيسجلها فائتة عند الطرف التاني).
+      if (_call != null && !_call!.isClosed) {
+        _mediaFailed = true;
+        _setState(_state.copyWith(
+          note: startErrorMessage(error),
+          canFallback: true,
+          canRetry: true,
+        ));
+        return;
+      }
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
@@ -343,6 +362,39 @@ class CallService {
         // سبب الفشل غالبًا المايك: نعرض له الإعدادات وبديل الرسالة الصوتية.
         canFallback: true,
       );
+    }
+  }
+
+  /// إعادة محاولة المايك على نفس المكالمة (الرنين فاضل شغال).
+  Future<void> retryMedia() async {
+    final call = _call;
+    if (call == null || call.isClosed || !_mediaFailed) return;
+    _setState(_state.copyWith(
+      note: 'بيتوصل…',
+      canFallback: false,
+      canRetry: false,
+    ));
+    try {
+      await _preparePeer();
+      _mediaFailed = false;
+      final answered = _state.phase == CallPhase.connecting;
+      _setState(_state.copyWith(note: answered ? 'بيتوصل…' : 'بيرن…'));
+      final offer = await _pc!.createOffer();
+      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+      await _pc!.setLocalDescription(tuned);
+      await _repo.sendSignal(
+        callId: call.id,
+        kind: 'offer',
+        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
+      );
+      if (answered) _startConnectTimer();
+    } catch (error) {
+      _mediaFailed = true;
+      _setState(_state.copyWith(
+        note: startErrorMessage(error),
+        canFallback: true,
+        canRetry: true,
+      ));
     }
   }
 
@@ -1148,6 +1200,11 @@ class CallService {
         if (_state.phase == CallPhase.outgoing) {
           _ringTimer?.cancel();
           _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
+          // مايك المتصل كان فشل: بنحاول تاني دلوقتي بدل ما نستسلم.
+          if (_mediaFailed) {
+            unawaited(retryMedia());
+            break;
+          }
           _startConnectTimer();
         }
         break;
@@ -1432,6 +1489,7 @@ class CallService {
     _usageTimer?.cancel();
     _usageTimer = null;
     _lastRelayBytes = 0;
+    _mediaFailed = false;
     _usingTurn = false;
     _localCandidates.clear();
     _relayInPlay = false;
