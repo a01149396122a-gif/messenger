@@ -271,6 +271,10 @@ class CallService {
   Timer? _dropTimer;
   bool _ending = false;
 
+  /// المستخدم دوس «قبول» والقبول بيتسجل. ممنوع أي رفض/انشغال/مؤقت يكتب
+  /// declined في الفترة دي.
+  bool _accepting = false;
+
   // ---------------------------------------------------------------
   // الاشتراك الدائم على قناة المستخدم: منه بنعرف إن حد بيتصل بينا حتى لو
   // التطبيق مفتوح على شاشة تانية.
@@ -614,8 +618,8 @@ class CallService {
 
   /// رفض تلقائي لمكالمة جاية وأنا في مكالمة تانية.
   Future<void> _declineAsBusy(String callId) async {
-    // مكالمتنا نفسها مش انشغال.
-    if (callId == _call?.id) return;
+    // مكالمتنا نفسها مش انشغال، وممنوع نرفض وإحنا بنقبل.
+    if (callId == _call?.id || _accepting) return;
     try {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed) return;
@@ -727,10 +731,13 @@ class CallService {
   Future<void> acceptIncoming() async {
     final call = _call;
     if (call == null || _state.phase != CallPhase.incoming) return;
+    _accepting = true;
     _ringTimer?.cancel();
-    _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
+    _ringTimer = null;
     try {
+      // أول حاجة وأهم حاجة: القبول على السيرفر (status + answered_at).
       await _repo.updateStatus(callId: call.id, status: 'accepted');
+      _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
       // تأكيد إن القبول وصل السيرفر فعلًا: لو الصف لسه مش accepted،
       // المكالمة هتقفل عند انتهاء الرنين والطرف التاني هيشوف «مشغول».
       final after = await _repo.loadCall(call.id);
@@ -791,7 +798,7 @@ class CallService {
   Future<void> declineIncoming() async {
     // الرفض مالوش معنى بعد القبول: لو ضغطة رفض وصلت متأخرة (إشعار قديم،
     // أو شاشة واردة اتكررت) مش بنقفل مكالمة شغالة بيها.
-    if (_state.phase != CallPhase.incoming) return;
+    if (_state.phase != CallPhase.incoming || _accepting) return;
     await _finish(status: 'declined', note: 'مرفوضة', reason: 'declined');
   }
 
@@ -830,7 +837,7 @@ class CallService {
 
   /// رفض من إشعار CallKit.
   Future<void> declineFromCallKit(String callId) async {
-    if (callId.isEmpty) return;
+    if (callId.isEmpty || _accepting) return;
     if (_call?.id == callId) {
       await declineIncoming();
       return;
@@ -843,10 +850,11 @@ class CallService {
       // أنا المتصل في الصف ده: إشعار «رفض» جالي متأخر مش معناه إني رفضت.
       // دي إلغاء من المتصل، ولو مايكي فشل تبقى فشلت.
       if (call.callerId == _myUid) {
+        // أنا المتصل: ده إلغاء مني، مش فشل مايك.
         await _repo.updateStatus(
           callId: call.id,
-          status: _mediaFailed ? 'failed' : 'ended',
-          reason: _mediaFailed ? 'mic_failed' : 'canceled',
+          status: 'missed',
+          reason: 'canceled',
         );
         await _repo.sendSignal(callId: call.id, kind: 'bye');
         return;
@@ -873,9 +881,10 @@ class CallService {
     final phase = _state.phase;
     // إلغاء قبل الرد مش "مكالمة انتهت": اللي كان بيرن فاته مكالمة، ولازم
     // تبان في السجل كفائتة.
-    // إلغاء المتصل قبل الرد مش «فائتة»: مفيش حد فاته حاجة، هو اللي قفل.
+    // إلغاء المتصل قبل الرد: المتصل شايفها «ألغيتها» (من end_reason)،
+    // والمستقبِل شايفها «مكالمة فائتة» — نفس واتساب.
     final status = phase == CallPhase.outgoing
-        ? 'ended'
+        ? 'missed'
         : endStatusFor(phase, answered: _call?.answeredAt != null);
     await _finish(
       status: status,
@@ -1603,9 +1612,12 @@ class CallService {
       status = 'ended';
       note = 'انتهت المكالمة';
       reason ??= 'hangup';
-    } else if (_mediaFailed && status != 'failed') {
+    } else if (_mediaFailed && status != 'failed' && reason != 'canceled') {
       // المايك هو اللي فشل: مفيش حد رفض ومفيش حد فاته حاجة. الطرف التاني
       // لازم يشوف «فشلت المكالمة»، مش «مرفوضة».
+      //
+      // لكن لو المستخدم لغى بنفسه (reason=canceled) فده إلغاء مش فشل مايك،
+      // حتى لو مايكه كان فاشل في نفس المكالمة.
       status = 'failed';
       reason = 'mic_failed';
     }
@@ -1683,6 +1695,7 @@ class CallService {
       await _releasePeer();
       await _closeChatChannel();
       _ending = false;
+    _accepting = false;
     _awaitingMediaChoice = false;
     }
   }

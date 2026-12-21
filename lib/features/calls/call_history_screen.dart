@@ -260,10 +260,10 @@ class _CallRow extends StatelessWidget {
   }
 
   String _statusLabel(bool outgoing) {
-    // المتصل اللي قفل قبل الرد: مفيش حد فاته حاجة، فهو اللي ألغى وهي
-    // «مكالمة ملغية» عند الطرف التاني (مش «فائتة»).
+    // المتصل اللي قفل قبل الرد: هو شايف «ألغيتها»، والطرف التاني شايفها
+    // «مكالمة فائتة» زي أي مكالمة مجتش.
     if (call.endReason == 'canceled') {
-      return outgoing ? 'ألغيتها' : 'مكالمة ملغية';
+      return outgoing ? 'ألغيتها' : 'مكالمة فائتة';
     }
     switch (call.status) {
       case CallStatus.missed:
