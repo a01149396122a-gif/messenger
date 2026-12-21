@@ -2542,6 +2542,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // وبعدين قفزة ~1100px على شات طويل).
     final box = _imageBox(message);
     final path = message.attachmentPath;
+    if (path != null && box.height == null) {
+      // ميتاداتا ناقصة: بنسيب الصورة تاخد مقاسها الحقيقي (بسقف 262) بدل ما
+      // نحشرها في صندوق 4:3 وتسيب فراغ حواليها — مربعة 64×64 كانت بتترسم
+      // 196 جوه صندوق 262.
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 262),
+          child: CachedMediaImage(
+            path: path,
+            fit: BoxFit.contain,
+            onTap: () => unawaited(_showImage(path)),
+            placeholder: const SizedBox(
+              width: 200,
+              height: 150,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+            errorWidget: const SizedBox(
+              width: 120,
+              height: 90,
+              child: Center(child: Icon(Icons.broken_image_outlined)),
+            ),
+          ),
+        ),
+      );
+    }
     if (path == null) {
       return SizedBox(
         width: box.width,
@@ -2581,19 +2607,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ///   عند 320 بـcover.
   /// - ميتاداتا ناقصة (رسالة قديمة): 4:3 وcontain — بنعرض الصورة كاملة
   ///   بدل ما نقصّها وإحنا مش عارفين نسبتها.
-  ({double width, double height, BoxFit fit}) _imageBox(ChatMessage message) {
+  ({double width, double? height, BoxFit fit}) _imageBox(ChatMessage message) {
     const maxWidth = 262.0;
     const maxHeight = 320.0;
-    final natural = (message.metadata?['width'] as num?)?.toDouble();
     final w = (message.metadata?['width'] as num?)?.toDouble();
     final h = (message.metadata?['height'] as num?)?.toDouble();
     final known = w != null && h != null && w > 0 && h > 0;
 
-    final boxWidth =
-        natural != null && natural > 0 ? natural.clamp(120.0, maxWidth) : maxWidth;
     if (!known) {
-      return (width: boxWidth, height: boxWidth * 0.75, fit: BoxFit.contain);
+      // ميتاداتا ناقصة (رسالة قديمة): من غير ارتفاع محجوز. الصندوق بيسيب
+      // الصورة تاخد نسبتها الحقيقية بدل ما نحشرها في 4:3 وتسيب فراغ
+      // حواليها (مربعة 64×64 كانت بتترسم 196 جوه صندوق 262).
+      return (width: maxWidth, height: null, fit: BoxFit.contain);
     }
+    // بدون حد أدنى كبير: صورة 64×64 بتترسم 64 والفقاعة بتحضنها.
+    final boxWidth = w.clamp(64.0, maxWidth);
     final raw = boxWidth * (h / w);
     if (raw > maxHeight) {
       return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);
