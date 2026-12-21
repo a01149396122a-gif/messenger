@@ -253,7 +253,9 @@ String statusTimeLabel({
 String statusClockLabel(DateTime time) {
   final hour24 = time.hour;
   final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
-  final minute = time.minute.toString().padLeft(2, '0');
+  // الدقايق لازم تتحوّل عربي-هندي زي الساعة: قبل كده كانت «٩:42 م»
+  // (ساعة عربي ودقايق لاتيني) وده اللي التست بيمسكه.
+  final minute = Ar.number(time.minute).padLeft(2, Ar.number(0));
   final suffix = hour24 < 12 ? 'ص' : 'م';
   return '${Ar.number(hour12)}:$minute $suffix';
 }

@@ -131,7 +131,7 @@ class UserRealtime {
     // على الويب المتصفح بيقول الحالة بنفسه؛ مفيش فحص هنا.
     if (kIsWeb) return;
     _linkCheck?.cancel();
-    _linkCheck = Timer(const Duration(seconds: 3), () async {
+    _linkCheck = Timer(const Duration(seconds: 3), () async { // design-lint: ok (مهلة شبكة، مش حركة)
       if (generation != _generation) return;
       final online = await probeLink();
       if (generation != _generation) return;
@@ -140,7 +140,7 @@ class UserRealtime {
       // لسه أوفلاين: بنعيد الفحص كل ١٥ ثانية. السوكيت ممكن ياخد وقت
       // أطول من المستخدم، والرسايل المستنية محتاجة تعرف بسرعة.
       _linkRetry?.cancel();
-      _linkRetry = Timer.periodic(const Duration(seconds: 15), (_) async {
+      _linkRetry = Timer.periodic(const Duration(seconds: 15), (_) async { // design-lint: ok (مهلة شبكة، مش حركة)
         if (generation != _generation) {
           _linkRetry?.cancel();
           _linkRetry = null;

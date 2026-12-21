@@ -71,7 +71,7 @@ class _ShareTargetSheetState extends State<_ShareTargetSheet> {
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 hintText: 'دوّر على محادثة',
-                prefixIcon: Icon(Icons.search, size: 20),
+                prefixIcon: Icon(Icons.search, size: Sizes.iconMd),
                 isDense: true,
               ),
             ),
@@ -95,7 +95,7 @@ class _ShareTargetSheetState extends State<_ShareTargetSheet> {
                             chat.isGroup
                                 ? Icons.groups_rounded
                                 : Icons.person_rounded,
-                            size: 20,
+                            size: Sizes.iconMd,
                             color: context.colors.primary,
                           ),
                         ),

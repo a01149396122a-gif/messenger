@@ -92,6 +92,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // قائمة عمر → «شيله من المجموعة» → تأكيد.
+    // الشاشة بقت أطول (كارت الوسائط فوق الأعضاء)، فصف العضو ممكن يبقى تحت
+    // حدود الشاشة في مقاس التست: بنزوّد ليه الأول بدل ما الدوس يضيع.
+    await tester.ensureVisible(find.byIcon(Icons.more_vert).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.more_vert).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('شيله من المجموعة'));
