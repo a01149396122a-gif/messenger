@@ -47,7 +47,7 @@ jobs:
 
       - name: Patch ABI for emulator (CI only)
         run: |
-          python3 - <<'PYEOF'
+          sed -e 's/^          //' > /tmp/ci_step1.py <<'PYEOF'
           p = 'android/app/build.gradle.kts'
           s = open(p).read()
           if 'MESSENGER_INCLUDE_X86' in s:
@@ -60,6 +60,7 @@ jobs:
               open(p, 'w').write(s)
               print('patched build.gradle.kts for x86_64 (CI only)')
           PYEOF
+          python3 /tmp/ci_step1.py
 
       - run: flutter pub get
 
@@ -94,7 +95,7 @@ jobs:
         env:
           SEC_E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: |
-          python3 - <<'PYEOF'
+          sed -e 's/^          //' > /tmp/ci_step2.py <<'PYEOF'
           import json, os
           cfg = {}
           v = os.environ.get("SEC_E2E_PASSWORD", "")
@@ -105,15 +106,17 @@ jobs:
           os.chmod("/tmp/e2e-secrets.json", 0o600)
           print("secrets keys:", sorted(cfg))
           PYEOF
+          python3 /tmp/ci_step2.py
 
       - name: Read e2e config
         run: |
-          python3 - <<'PYEOF' >> "$GITHUB_ENV"
+          sed -e 's/^          //' > /tmp/ci_step3.py <<'PYEOF'
           import json
           cfg = json.load(open('e2e/run.json'))
           for k in ('email', 'peer_email', 'invite'):
               print("E2E_%s=%s" % (k.upper(), str(cfg.get(k, ''))))
           PYEOF
+          python3 /tmp/ci_step3.py >> "$GITHUB_ENV"
 
       - name: Get APK
         uses: actions/download-artifact@v4
