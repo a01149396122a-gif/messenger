@@ -430,3 +430,28 @@ only the live database can answer that. The live numbers from 2026-12-21 18:04 E
 
 Fix for the one open item (not applied: the function belongs to another workstream):
 `alter function public.ar_norm_digits(text) set search_path = public, pg_temp;`
+
+## 15. Open decisions (nothing to do until someone decides)
+
+| item | state | why it is waiting | who decides |
+|---|---|---|---|
+| Turnstile / CAPTCHA | off | needs the client to send a `captchaToken` first, then a build, then the server switch. Turning the server on alone locks everyone out. | owner, at the next client build |
+| Confirm email | off | test team creates throwaway accounts constantly, and password-reset mail lands in spam through the project SMTP | owner, one day before public launch |
+| Leaked-password protection | off | Pro-plan feature; the dashboard refuses the save with `available on Pro Plans and up` | owner: upgrade to Pro or accept |
+| Realtime public access | on | the installed build (0.3.136) still opens `avatars` as a public channel; it goes off when a build with `private: true` is proven on a real phone | owner, after installing the new build |
+| `public.ar_norm_digits(text)` search_path | open | added by another workstream after patch_090; one-line fix, handed to the server agent | server agent |
+| Keystore rotation | decision B recommended | new key pair means one reinstall for everyone; only worth doing before a store listing | owner |
+
+### Auth rate limits, read 2026-12-21 18:05 (all at Supabase defaults)
+
+| limit | value |
+|---|---|
+| sign-ups / sign-ins | 30 per 5 min per IP |
+| OTP verifications | 30 per 5 min per IP |
+| token refreshes | 150 per 5 min per IP |
+| emails sent | 20 per hour |
+| min interval per user (SMTP) | 60 s |
+| IP address forwarding | on |
+
+These are the defaults, and they are the reason the missing HaveIBeenPwned check is survivable on Free:
+credential stuffing against the sign-in endpoint is capped at 30 attempts per 5 minutes per IP.
