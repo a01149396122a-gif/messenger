@@ -183,9 +183,23 @@ def clear_field():
     time.sleep(0.4)
 
 
-def edit_fields():
-    ns = nodes(ui("fields"))
+def edit_fields(tag="fields"):
+    ns = nodes(ui(tag))
     return sorted([n for n in ns if "EditText" in n["c"]], key=lambda n: (n["y1"], n["x1"]))
+
+
+def edit_fields_wait(tag="fields", tries=8):
+    """Re-read the tree until text fields show up.
+
+    Right after the keyboard closes the dump can land mid-transition with no
+    EditText nodes at all, so a single scan is not enough.
+    """
+    for i in range(tries):
+        f = edit_fields(tag)
+        if f:
+            return f
+        time.sleep(1.0)
+    return []
 
 
 def fill(index, value, fields=None):
@@ -210,7 +224,7 @@ def fill_all(values, tag=""):
         if i > 0:
             hide_kb()
             time.sleep(0.6)
-        f = edit_fields()
+        f = edit_fields_wait(tag or "fields")
         if i >= len(f):
             fail(tag or "fill", "حقل رقم %d مش موجود (%d حقول)" % (i, len(f)))
             return False
@@ -220,7 +234,7 @@ def fill_all(values, tag=""):
         done.append(i)
     hide_kb()
     time.sleep(0.6)
-    shown = [n["t"] for n in edit_fields()]
+    shown = [n["t"] for n in edit_fields_wait(tag or "fields", tries=3)]
     log("filled", tag, "->", ["***" if len(t) > 20 else t for t in shown])
     return True
 
@@ -236,11 +250,9 @@ def hide_kb():
     A blind BACK press pops the screen when no keyboard is up, which is how a
     fill step can land on the previous activity.
     """
-    for _ in range(3):
-        if not kb_shown():
-            return
+    if kb_shown():
         shell("input keyevent 4")
-        time.sleep(0.8)
+        time.sleep(1.0)
 
 
 def back():
