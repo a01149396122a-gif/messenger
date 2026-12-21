@@ -210,7 +210,8 @@ void main() {
     expect(find.textContaining('ألغيتها'), findsOneWidget);
   });
 
-  testWidgets('نفس المكالمة الملغية عند المستقبل: «مكالمة فائتة»', (tester) async {
+  testWidgets('نفس المكالمة الملغية عند المستقبل: «مكالمة ملغية» مش فائتة',
+      (tester) async {
     final at = DateTime.now();
     final incoming = <CallSession>[
       _call(
@@ -229,7 +230,8 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
+    expect(find.textContaining('مكالمة ملغية'), findsOneWidget);
+    expect(find.textContaining('مكالمة فائتة'), findsNothing);
   });
 
   group('تباين سجل المكالمات (4.5:1 على الأقل)', () {
