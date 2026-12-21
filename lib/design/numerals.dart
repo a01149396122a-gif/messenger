@@ -50,6 +50,23 @@ abstract final class Ar {
     return digits('${local.day}/${local.month}/${local.year}');
   }
 
+  /// وقت صف المحادثة: النهاردة ساعة، إمبارح «أمس»، وأقدم يوم/شهر.
+  ///
+  /// الدالة هنا مش في الشاشة عشان تتختبر لوحدها: كل الصفوف في لقطة المراجعة
+  /// كانت مكتوب عليها «أمس»، والسبب إن تواريخ اللقطة نفسها متثبتة على
+  /// إمبارح — مش إن التنسيق بايظ. الاختبار بيثبت التلات حالات.
+  static String listTime(DateTime? at, {DateTime? now}) {
+    if (at == null) return '';
+    final local = at.toLocal();
+    final ref = (now ?? DateTime.now()).toLocal();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final diff = today.difference(day).inDays;
+    if (diff <= 0) return clock(local);
+    if (diff == 1) return 'أمس';
+    return dayMonth(local);
+  }
+
   /// مدة زي عدّاد المكالمة أو الفيديو — «٠١:٠٥» أو «١:٠٢:٠٣».
   static String duration(Duration value) {
     final total = value.inSeconds.abs();

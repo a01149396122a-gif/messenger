@@ -444,6 +444,13 @@ void main() {
     // في الاختبار (مفيش منصة بترد) — بنستناها تخلص بدل ما الاختبار يقع.
     await tester.pump(const Duration(seconds: 20));
     await tester.pumpAndSettle();
+    // حوار إذن الإشعارات بيظهر في الاختبار (مفيش بلجن بيرد)، وكان بيغطي
+    // نص اللقطة. بنقفله عشان اللقطة تبان زي اللي المستخدم شايفه.
+    final later = find.text('مش دلوقتي');
+    if (later.evaluate().isNotEmpty) {
+      await tester.tap(later);
+      await tester.pumpAndSettle();
+    }
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('shots/$name.png'),

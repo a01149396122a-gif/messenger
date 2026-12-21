@@ -967,20 +967,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
-  String _timeLabel(DateTime? at) {
-    if (at == null) return '';
-    final local = at.toLocal();
-    final now = DateTime.now();
-    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
-    if (isToday) {
-      return Ar.clock(local);
-    }
-    final yesterday = now.subtract(const Duration(days: 1));
-    final isYesterday =
-        local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
-    if (isYesterday) return 'أمس';
-    return Ar.dayMonth(local);
-  }
+  String _timeLabel(DateTime? at) => Ar.listTime(at);
 
   /// قسم نتايج البحث في نص الرسايل.
   List<Widget> _buildHitSection() {

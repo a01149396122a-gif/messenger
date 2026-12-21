@@ -47,6 +47,12 @@ class StatusTrayState extends State<StatusTray> {
   bool _loading = true;
   String? _error;
 
+  /// آخر خطأ حقيقي من السيرفر (مش النص اللي بيظهر للمستخدم).
+  Object? _lastError;
+
+  /// للتشخيص والاختبار: إيه اللي رجع فعلًا من السيرفر.
+  Object? get lastError => _lastError;
+
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
   @override
@@ -83,7 +89,13 @@ class StatusTrayState extends State<StatusTray> {
         _error = null;
         _loading = false;
       });
-    } catch (_) {
+    } catch (error, stack) {
+      // الخطأ نفسه كان بيتاكل هنا (`catch (_)`)، فاللي بيشوف الشريط ما كانش
+      // يعرف: شبكة؟ جلسة؟ صلاحيات؟ ولا جدول ناقص. بنسجّله بالتفصيل عشان
+      // السبب يبان في اللوج بدل ما يتخمّن. الشريط نفسه بيسكت في الواجهة.
+      _lastError = error;
+      debugPrint('[statuses] loadFeed failed: $error');
+      debugPrintStack(stackTrace: stack, maxFrames: 8);
       if (!mounted) return;
       setState(() {
         _loading = false;
