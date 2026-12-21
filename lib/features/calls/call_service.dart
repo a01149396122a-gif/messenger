@@ -202,6 +202,9 @@ class CallService {
   /// اشتراك قناة المستخدم (UserRealtime هو مالكها)، وقراءة الجدول كل كام
   /// ثانية كشبكة أمان. و`_lastRungId` آخر مكالمة رنّت خلاص، عشان ما نرنش
   /// مرتين على نفس المكالمة.
+  /// نبضة كل ٢٠ ثانية والمكالمة متصلة، عشان صف المكالمة مايفضلش مفتوح
+  /// للأبد لو التاب اتقفل.
+  Timer? _heartbeatTimer;
   StreamSubscription<Map<String, dynamic>>? _incomingSub;
   Timer? _incomingTimer;
   String? _lastRungId;
@@ -1231,6 +1234,7 @@ class CallService {
   void _markActive() {
     if (_state.phase == CallPhase.active) return;
     _setState(_state.copyWith(phase: CallPhase.active, note: ''));
+    _startHeartbeat();
     unawaited(_sampleUsage());
     _usageTimer?.cancel();
     _usageTimer = Timer.periodic(
@@ -1466,6 +1470,8 @@ class CallService {
             status == 'missed' ||
             status == 'failed');
 
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _ringTimer?.cancel();
@@ -1582,6 +1588,8 @@ class CallService {
   }
 
   void _reset() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _ringTimer?.cancel();
@@ -1606,6 +1614,18 @@ class CallService {
     _remoteDescriptionSet = false;
     _pendingCandidates.clear();
     _ending = false;
+  }
+
+  /// نبضة الصف: كل ٢٠ ثانية طول ما إحنا متصلين.
+  void _startHeartbeat() {
+    _heartbeatTimer?.cancel();
+    final id = _call?.id;
+    if (id == null) return;
+    unawaited(_repo.heartbeat(id));
+    _heartbeatTimer = Timer.periodic(
+      const Duration(seconds: 20), // design-lint: ok
+      (_) => unawaited(_repo.heartbeat(id)),
+    );
   }
 
   void _setState(CallUiState next) {

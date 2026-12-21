@@ -589,29 +589,36 @@ class _CircleButton extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Material(
-          color: active ? context.colors.primary : color,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 72,
-              height: 72,
-              child: Icon(
-                icon,
-                color: active ? context.colors.onPrimary : foreground,
-                size: 30,
+        Semantics(
+          button: true,
+          label: label,
+          child: Material(
+            color: active ? context.colors.primary : color,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 72,
+                height: 72,
+                child: Icon(
+                  icon,
+                  color: active ? context.colors.onPrimary : foreground,
+                  size: 30,
+                ),
               ),
             ),
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: context.colors.textSecondary,
-              ),
+        // النص تحت الدايرة للعين بس: الاسم الوظيفي على الزرار نفسه.
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: context.colors.textSecondary,
+                ),
+          ),
         ),
       ],
     );
