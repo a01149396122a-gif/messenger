@@ -54,18 +54,18 @@ void main() {
       );
       expect(
         presenceStatusOf(now.subtract(const Duration(minutes: 7)), now: now).label,
-        'آخر ظهور قبل 7 دقايق',
+        'آخر ظهور قبل ٧ دقايق',
       );
       expect(
         presenceStatusOf(now.subtract(const Duration(minutes: 40)), now: now).label,
-        'آخر ظهور قبل 40 دقيقة',
+        'آخر ظهور قبل ٤٠ دقيقة',
       );
     });
 
     test('بالساعات وبالأيام', () {
       expect(
         presenceStatusOf(now.subtract(const Duration(hours: 3)), now: now).label,
-        'آخر ظهور قبل 3 ساعات',
+        'آخر ظهور قبل ٣ ساعات',
       );
       expect(
         presenceStatusOf(now.subtract(const Duration(days: 1)), now: now).label,
@@ -178,13 +178,13 @@ void main() {
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    expect(find.text('آخر ظهور قبل 5 دقايق'), findsOneWidget);
+    expect(find.text('آخر ظهور قبل ٥ دقايق'), findsOneWidget);
 
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
 
     expect(find.text('@sara'), findsOneWidget);
-    expect(find.text('آخر ظهور قبل 5 دقايق'), findsNWidgets(2));
+    expect(find.text('آخر ظهور قبل ٥ دقايق'), findsNWidgets(2));
   });
 
   testWidgets('إشارة «بيكتب» بتوصل من قناة المحادثة نفسها', (tester) async {

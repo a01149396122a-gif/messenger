@@ -201,7 +201,7 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('حوّل (1)'));
+    await tester.tap(find.text('حوّل (١)'));
     await tester.pumpAndSettle();
 
     expect(repo.calls.any((c) => c == 'sendMessage:حوّلني'), isTrue);
@@ -240,7 +240,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(CheckboxListTile, 'سارة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حوّل (1)'));
+    await tester.tap(find.text('حوّل (١)'));
     await tester.pumpAndSettle();
 
     final forwarded = repo.sent.single;
