@@ -3151,12 +3151,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     required String clientId,
     Duration? duration,
   }) async {
-    final seconds = duration?.inSeconds ?? 0;
+    final durationMs = duration?.inMilliseconds ?? 0;
     Map<String, dynamic> metadata() => <String, dynamic>{
           ...media.toMetadata(path),
           if (thumbPath != null) 'thumb': thumbPath,
           // شارة المدة على الفقاعة — من غيرها الفيديو بيبان من غير طول.
-          if (seconds > 0) 'duration': seconds,
+          if (durationMs > 0) 'duration_ms': durationMs,
           ...?_replyMetadata(replyTo),
         };
     Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
@@ -3254,7 +3254,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       extra: <String, dynamic>{
         ...?_replyMetadata(replyTo),
         if (thumbLocal != null) 'thumb_local': thumbLocal,
-        if ((duration?.inSeconds ?? 0) > 0) 'duration': duration!.inSeconds,
+        if ((duration?.inMilliseconds ?? 0) > 0)
+          'duration_ms': duration!.inMilliseconds,
       },
     );
     await VideoService.instance.discard(thumb);

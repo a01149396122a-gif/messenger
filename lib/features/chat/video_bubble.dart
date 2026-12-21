@@ -346,10 +346,14 @@ class _VideoBubbleState extends State<VideoBubble> {
   }
 
   /// صورة مصغرة + شارة تشغيل + المدة + زرار توسيع.
+  ///
+  /// لو مفيش مصغرة (رسالة قديمة اترفعت قبل ما المصغرة تتولد) بنعرض
+  /// «شغّل + المدة» على خلفية الميديا — مش مربع أسود فاضي.
   Widget _idle(double width, double height) {
     final colors = context.colors;
     final thumb = _msg.thumbnailPath;
     final seconds = _msg.videoSeconds;
+    final hasThumb = thumb != null && thumb.isNotEmpty;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => VideoPlayback.instance.play(_id),
@@ -359,7 +363,7 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            if (thumb != null && thumb.isNotEmpty)
+            if (hasThumb)
               CachedMediaImage(
                 path: thumb,
                 fit: BoxFit.cover,
@@ -370,28 +374,40 @@ class _VideoBubbleState extends State<VideoBubble> {
               Container(
                 color: colors.mediaScrim,
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.movie_outlined,
-                  color: colors.onMediaDim,
-                  size: 28,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.play_arrow_rounded,
+                      color: colors.onMedia,
+                      size: 36,
+                    ),
+                    if (seconds > 0)
+                      Text(
+                        _clock(Duration(seconds: seconds)),
+                        style: context.typography.meta
+                            .copyWith(color: colors.onMedia),
+                      ),
+                  ],
                 ),
               ),
-            Center(
-              child: Container(
-                height: 44,
-                width: 44,
-                decoration: BoxDecoration(
-                  color: colors.mediaScrimStrong,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: colors.onMedia,
-                  size: 28,
+            if (hasThumb)
+              Center(
+                child: Container(
+                  height: 44,
+                  width: 44,
+                  decoration: BoxDecoration(
+                    color: colors.mediaScrimStrong,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: colors.onMedia,
+                    size: 28,
+                  ),
                 ),
               ),
-            ),
-            if (seconds > 0)
+            if (seconds > 0 && hasThumb)
               PositionedDirectional(
                 bottom: 6,
                 start: 6,

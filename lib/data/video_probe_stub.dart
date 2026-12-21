@@ -18,7 +18,7 @@ class VideoProbeResult {
 Future<VideoProbeResult?> probeVideoBytes(
   Uint8List bytes, {
   required String mime,
-  double seekSeconds = 0.1,
+  double seekSeconds = 0.5,
   int maxWidth = 480,
 }) async =>
     null;

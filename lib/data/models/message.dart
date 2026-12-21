@@ -97,9 +97,22 @@ class ChatMessage {
   /// مسار الصورة المصغرة للفيديو (ملف منفصل في نفس الباكت).
   String? get thumbnailPath => metadata?['thumb'] as String?;
 
-  /// طول الفيديو بالثواني، لو كان معروف وقت الإرسال.
-  int get videoSeconds =>
-      ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();
+  /// طول الفيديو بالملي ثانية، لو كان معروف وقت الإرسال.
+  ///
+  /// `duration_ms` هو المفتاح الحالي (نفس اسم عمود الحالات)، و`duration`
+  /// بالثواني بيفضل مقروء للرسايل القديمة.
+  int get videoDurationMs {
+    final ms = (metadata?['duration_ms'] as num?)?.toDouble() ?? 0;
+    if (ms > 0) return ms.round();
+    final seconds = (metadata?['duration'] as num?)?.toDouble() ?? 0;
+    return (seconds * 1000).round();
+  }
+
+  /// طول الفيديو بالثواني (لشارة الفقاعة).
+  int get videoSeconds {
+    final ms = videoDurationMs;
+    return ms <= 0 ? 0 : (ms / 1000).round();
+  }
 
   /// ملصق: بيتعرض من غير فقاعة، والحجم ثابت.
   bool get isSticker => type == 'sticker';

@@ -62,8 +62,8 @@ void main() {
 
     expect(asked, greaterThan(0), reason: 'لازم تسأل الداتابيز');
     expect(find.text('جرّب تاني'), findsNothing);
-    // من غير مصغرة: بديل بسيط، مش حالة فشل.
-    expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+    // من غير مصغرة: بديل نظيف (شغّل + المدة)، مش مربع أسود ولا حالة فشل.
+    expect(find.byIcon(Icons.play_arrow_rounded), findsWidgets);
   });
 
   testWidgets('رسالة كاملة: مفيش نداء للداتابيز', (tester) async {
