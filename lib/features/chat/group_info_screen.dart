@@ -378,26 +378,6 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// مدخل معرض الوسائط — صور، فيديو، ملفات، روابط، صوت.
-  Widget _mediaCard() {
-    return SettingsCard(
-      children: <Widget>[
-        SettingsTile(
-          icon: Icons.photo_library_outlined,
-          title: 'الوسائط والملفات',
-          subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
-          onTap: () => Navigator.of(context).push(
-            ChatMediaGalleryScreen.route(
-              repository: widget.repository,
-              chatId: widget.chat.id,
-              chatTitle: widget.chat.titleFor(widget.me.id),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _actions({required bool canLeave}) {
     return SettingsCard(
       children: <Widget>[

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
@@ -311,16 +312,20 @@ class MediaCache {
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
       final bytes = await _fetchBytes(path, bucketId);
+      // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
+      // والكتابة من غير الفحص ده بترمي على قيمة null.
+      if (bytes == null) return null;
+      final data = Uint8List.fromList(bytes);
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
-          parseWebpHeader(bytes) == null) {
+          parseWebpHeader(data) == null) {
         return null;
       }
       final file = await _fileFor(path, bucketId);
       final tmp = File('${file.path}.tmp');
-      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.writeAsBytes(data, flush: true);
       await tmp.rename(file.path);
-      unawaited(AppSettings.instance.addNetworkBytes(bytes.length));
+      unawaited(AppSettings.instance.addNetworkBytes(data.length));
       unawaited(_evictIfNeeded());
       return file;
     } catch (_) {
