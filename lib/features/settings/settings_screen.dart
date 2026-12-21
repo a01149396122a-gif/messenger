@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/app_version.dart';
 import '../../data/auth_service.dart';
@@ -127,7 +128,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screen),
+      AppPageRoute<void>(builder: (_) => screen),
     );
     if (mounted) unawaited(_load());
   }

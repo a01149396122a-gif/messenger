@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/self_setup_channel.dart';
@@ -26,7 +27,7 @@ Future<void> maybeAskBatteryExemption(BuildContext context) async {
   }
   if (!context.mounted) return;
 
-  final proceed = await showDialog<bool>(
+  final proceed = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('الإشعارات في الخلفية'),

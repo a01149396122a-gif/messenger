@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/app_version.dart';
 import '../../data/permission_service.dart';
@@ -153,7 +154,7 @@ class _HelpScreenState extends State<HelpScreen> {
                     title: 'إعدادات الأذونات',
                     subtitle: 'تفتح شاشة الأذونات وإعدادات الجهاز',
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      AppPageRoute<void>(
                           builder: (_) => const PermissionsScreen()),
                     ),
                   ),

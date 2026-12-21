@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/app_settings.dart';
 import '../../data/auto_download_settings.dart';
@@ -86,7 +87,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     await AutoDownloadSettings.instance.load();
     if (!mounted) return;
     var current = AutoDownloadSettings.instance.networksFor(kind);
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
       showDragHandle: true,
       backgroundColor: context.colors.surface,
@@ -149,7 +150,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
   }
 
   Future<void> _clearCache() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تمسح الكاش؟'),

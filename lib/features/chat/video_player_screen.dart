@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
@@ -21,7 +22,7 @@ import 'video_bubble.dart' show VideoPlayback;
 /// كمان ده اللي المستخدم متعوّد عليه (واتساب/تليجرام): دوس على الفيديو
 /// يفتح كبير.
 Future<void> showVideoPlayer(BuildContext context, ChatMessage message) {
-  return showDialog<void>(
+  return showAppDialog<void>(
     context: context,
     barrierColor: context.colors.chatCanvas,
     useSafeArea: false,

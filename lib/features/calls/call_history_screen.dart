@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
@@ -134,7 +135,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
             tooltip: 'تشخيص المكالمات',
             icon: const Icon(Icons.monitor_heart_outlined),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              AppPageRoute<void>(
                 builder: (_) => const CallDiagnosticsScreen(),
               ),
             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../config/features.dart';
 import '../../config/oauth.dart';
@@ -339,7 +340,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       onPressed: _busy
                           ? null
                           : (passwordResetWithCode
-                              ? () => showModalBottomSheet<void>(
+                              ? () => showAppSheet<void>(
                                     context: context,
                                     isScrollControlled: true,
                                     builder: (_) => ForgotPasswordSheet(

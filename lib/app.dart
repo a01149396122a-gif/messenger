@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/auto_download_settings.dart';
@@ -158,7 +159,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _openNewPassword() {
     final navigator = callNavigatorKey.currentState;
     if (navigator == null) return;
-    navigator.push(MaterialPageRoute<void>(
+    navigator.push(AppPageRoute<void>(
       builder: (_) => NewPasswordScreen(auth: _auth),
     ));
   }

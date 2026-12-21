@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -67,7 +68,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Future<void> _editName() async {
     final controller = TextEditingController(text: _name);
     final form = GlobalKey<FormState>();
-    final result = await showDialog<String>(
+    final result = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('الاسم'),
@@ -118,7 +119,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
   Future<void> _editAbout() async {
     var draft = _about ?? '';
-    final result = await showDialog<String>(
+    final result = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('النبذة'),
@@ -245,7 +246,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
               onPressed: _busy
                   ? null
-                  : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  : () => Navigator.of(context).push(AppPageRoute<void>(
                         builder: (_) => DeleteAccountScreen(auth: widget.auth),
                       )),
             ),

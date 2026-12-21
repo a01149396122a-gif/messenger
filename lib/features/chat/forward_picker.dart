@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/models/chat_summary.dart';
 import '../../theme/design_tokens.dart';
@@ -15,7 +16,7 @@ Future<Set<String>?> showForwardPicker(
   required List<ChatSummary> chats,
   required String meId,
 }) {
-  return showModalBottomSheet<Set<String>>(
+  return showAppSheet<Set<String>>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

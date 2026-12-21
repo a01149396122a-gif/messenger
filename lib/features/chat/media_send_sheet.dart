@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/app_settings.dart';
 import '../../theme/design_tokens.dart';
@@ -63,7 +64,7 @@ Future<MediaSendChoice?> showMediaSendSheet({
   required ValueListenable<MediaSendProgress> progress,
   bool preferOriginal = false,
 }) {
-  return showModalBottomSheet<MediaSendChoice>(
+  return showAppSheet<MediaSendChoice>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

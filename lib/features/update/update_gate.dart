@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/app_config_service.dart';
 import '../../data/app_update.dart';
@@ -55,7 +56,7 @@ class UpdateGateState extends State<UpdateGate> {
   bool _checked = false;
 
   /// النسخة اللي السيرفر شايفها غير مسموحة. بتتعرض كشاشة فوق التطبيق، مش
-  /// نافذة: البوابة قاعد فوق الـNavigator، فمفيش showDialog تشتغل من هنا.
+  /// نافذة: البوابة قاعد فوق الـNavigator، فمفيش showAppDialog تشتغل من هنا.
   AppUpdate? _blocking;
 
   late final UpdatePrefs _prefs = widget.prefs ?? UpdatePrefs();

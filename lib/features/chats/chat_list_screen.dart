@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -359,7 +360,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      AppPageRoute<void>(
         // التكبير بقى على مستوى التطبيق كله (AppTextScale في app.dart).
         builder: (_) => ChatScreen(
           repository: widget.repository,
@@ -609,7 +610,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   Future<void> _open(ChatSummary chat) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      AppPageRoute<void>(
         builder: (_) => ChatScreen(
           repository: widget.repository,
           me: widget.me,
@@ -695,7 +696,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (await ContactsConsent.isEnabled()) return true;
     if (!mounted) return false;
 
-    final agreed = await showDialog<bool>(
+    final agreed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تلاقي أصحابك من التليفونات؟'),
@@ -768,7 +769,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
 
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('من الأصحاب'),
@@ -909,14 +910,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<String?> _askUsername() {
-    return showDialog<String>(
+    return showAppDialog<String>(
       context: context,
       builder: (_) => const _UsernameDialog(),
     );
   }
 
   Future<_GroupDraft?> _askGroup() {
-    return showDialog<_GroupDraft>(
+    return showAppDialog<_GroupDraft>(
       context: context,
       builder: (_) => const _GroupDialog(),
     );
@@ -924,7 +925,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _showNewChatSheet() {
     final accent = context.colors.primary;
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -1278,7 +1279,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             tooltip: 'المحفوظات',
             onPressed: () {
               Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                AppPageRoute<void>(
                   builder: (_) => StarredScreen(repository: widget.repository),
                 ),
               );
@@ -1289,7 +1290,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             tooltip: 'بروفايلك',
             onPressed: () {
               Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                AppPageRoute<void>(
                   builder: (_) => ProfileScreen(
                     repository: widget.repository,
                     auth: widget.auth,

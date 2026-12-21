@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/status_tokens.dart';
@@ -20,7 +21,7 @@ Future<bool?> showStatusReportSheet(
   BuildContext context, {
   required Future<void> Function(String reason, bool alsoMute) onReport,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
@@ -70,7 +71,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   Future<void> _addMember() async {
     final controller = TextEditingController();
-    final username = await showDialog<String>(
+    final username = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('أضف عضو'),
@@ -132,7 +133,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   Future<void> _memberAction(String action, ChatMemberInfo member) async {
     if (action == 'remove') {
-      final sure = await showDialog<bool>(
+      final sure = await showAppDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text('تشيل ${_nameOf(member)}؟'),
@@ -220,7 +221,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _leaveGroup() async {
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تخرج من المجموعة؟'),
