@@ -31,37 +31,13 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
 
   /// ألوان الوضع الفاتح — اللوحة القديمة كانت كلها داكنة، فالمستخدم في
   /// الفاتح كان بيختار لون ويطلع خلفية سودا.
-  static const List<ChatWallpaper> _lightPresets = <ChatWallpaper>[
-    ChatWallpaper(kind: WallpaperKind.inherit),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EFEAE2'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#E7F0EC'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#F3EDE4'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EAF1F6'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#F6F1E7'),
-    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EFEAE2', colorB: '#DCE9E2'),
-    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EAF1F6', colorB: '#F6F1E7'),
-    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EFEAE2'),
-    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EAF1F6'),
-  ];
 
   /// اللوحة اللي تظهر بتتبع وضع التطبيق: فاتحة في الفاتح، داكنة في الغامق.
   List<ChatWallpaper> get _activePresets =>
       Theme.of(context).brightness == Brightness.dark
-          ? _presets
-          : _lightPresets;
+          ? appWallpaperPresetsDark
+          : appWallpaperPresetsLight;
 
-  static const List<ChatWallpaper> _presets = <ChatWallpaper>[
-    ChatWallpaper(kind: WallpaperKind.inherit),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0B0E11'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#101820'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#141018'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0E1A14'),
-    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#1A1410'),
-    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#0B0E11', colorB: '#072229'),
-    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#101820', colorB: '#1A1410'),
-    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#0B0E11'),
-    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#101820'),
-  ];
 
   Future<void> _pickImage() async {
     if (_busy) return;
@@ -209,7 +185,7 @@ class _PresetSwatch extends StatelessWidget {
       if (hex == null) return fallback;
       final value = int.tryParse(hex.replaceAll('#', ''), radix: 16);
       if (value == null) return fallback;
-      return Color(0xFF000000 | value); // design-lint: ok
+      return Color(0xFF000000 | value); // design-lint: ok (لون محسوب من قيمة المستخدم)
     }
 
     final a = parse(preset.colorA, context.colors.surface);

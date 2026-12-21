@@ -1,0 +1,181 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../theme/design_tokens.dart';
+
+/// حقل الإدخال الواحد في التطبيق: كبسولة ارتفاعها 52، أيقونة اختيارية،
+/// وحالة تركيز واضحة (حد بلون العلامة أتخن من العادي).
+class AppField extends StatefulWidget {
+  const AppField({
+    super.key,
+    this.controller,
+    this.hintText,
+    this.leadingIcon,
+    this.trailing,
+    this.onChanged,
+    this.onSubmitted,
+    this.keyboardType,
+    this.textInputAction,
+    this.obscureText = false,
+    this.enabled = true,
+    this.autofocus = false,
+    this.errorText,
+    this.focusNode,
+    this.inputFormatters,
+    this.semanticLabel,
+  });
+
+  final TextEditingController? controller;
+  final String? hintText;
+  final IconData? leadingIcon;
+
+  /// عنصر في آخر الحقل (زرار إظهار كلمة السر مثلًا).
+  final Widget? trailing;
+
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final bool obscureText;
+  final bool enabled;
+  final bool autofocus;
+
+  /// رسالة خطأ تحت الحقل؛ وجودها بيغيّر لون الحد.
+  final String? errorText;
+
+  final FocusNode? focusNode;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? semanticLabel;
+
+  /// 52 = 48 + 4: مفيش خطوة 52 في سلّم المسافات، فبتتكوّن من توكنز.
+  static const double fieldHeight = Space.u48 + Space.u4;
+
+  @override
+  State<AppField> createState() => _AppFieldState();
+}
+
+class _AppFieldState extends State<AppField> {
+  late final FocusNode _node = widget.focusNode ?? FocusNode();
+  late final bool _ownsNode = widget.focusNode == null;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _node.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (_focused == _node.hasFocus) return;
+    setState(() => _focused = _node.hasFocus);
+  }
+
+  @override
+  void dispose() {
+    _node.removeListener(_onFocusChange);
+    if (_ownsNode) _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.colors;
+    final typography = context.typography;
+
+    final hasError = widget.errorText != null;
+    final borderColor = hasError
+        ? tokens.danger
+        : _focused
+            ? tokens.primary
+            : tokens.border;
+    final borderWidth = _focused || hasError
+        ? Sizes.borderWidth + Sizes.borderWidth
+        : Sizes.borderWidth;
+
+    final field = Container(
+      constraints: const BoxConstraints(minHeight: AppField.fieldHeight),
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: BorderRadiusDirectional.circular(Radii.pill),
+        border: Border.all(color: borderColor, width: borderWidth),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u4,
+      ),
+      child: Row(
+        children: <Widget>[
+          if (widget.leadingIcon != null) ...<Widget>[
+            Icon(
+              widget.leadingIcon,
+              size: Sizes.iconMd,
+              color: _focused ? tokens.primary : tokens.textSecondary,
+            ),
+            const SizedBox(width: Space.u8),
+          ],
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _node,
+              enabled: widget.enabled,
+              autofocus: widget.autofocus,
+              obscureText: widget.obscureText,
+              keyboardType: widget.keyboardType,
+              textInputAction: widget.textInputAction,
+              inputFormatters: widget.inputFormatters,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              cursorColor: tokens.primary,
+              style: typography.body.copyWith(
+                color: widget.enabled ? tokens.textPrimary : tokens.textDisabled,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: false,
+                // الحقل بيرسم الكبسولة بنفسه، فكل حدود الـTextField مقفولة
+                // (ثيم التطبيق بيحط حدود للحقول، ولو سيبناهم بيطلع حد جوه حد).
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                hintText: widget.hintText,
+                hintStyle: typography.body.copyWith(color: tokens.textSecondary),
+                contentPadding: const EdgeInsets.symmetric(vertical: Space.u10),
+                counterText: '',
+              ),
+            ),
+          ),
+          if (widget.trailing != null) ...<Widget>[
+            const SizedBox(width: Space.u8),
+            widget.trailing!,
+          ],
+        ],
+      ),
+    );
+
+    return Semantics(
+      textField: true,
+      label: widget.semanticLabel ?? widget.hintText,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          field,
+          if (hasError)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: Space.u16,
+                top: Space.u4,
+              ),
+              child: Text(
+                widget.errorText!,
+                style: typography.caption.copyWith(color: tokens.danger),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

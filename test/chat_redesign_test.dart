@@ -6,6 +6,7 @@ import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
+import 'package:messenger/theme/design_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
@@ -51,14 +52,14 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
       expect(find.byIcon(Icons.search), findsOneWidget);
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
       expect(find.text('سارة'), findsOneWidget);
       expect(find.text('متصل الآن'), findsOneWidget);
 
       // الترتيب: الرجوع أقصى اليمين، والبحث/القائمة على الشمال.
-      final back = tester.getCenter(find.byIcon(Icons.arrow_back_rounded));
+      final back = tester.getCenter(find.byIcon(Icons.arrow_back));
       final name = tester.getCenter(find.text('سارة'));
       final search = tester.getCenter(find.byIcon(Icons.search));
       final more = tester.getCenter(find.byIcon(Icons.more_vert));
@@ -77,8 +78,14 @@ void main() {
       await tester.pumpAndSettle();
 
       final status = tester.widget<Text>(find.text('متصل الآن'));
-      expect(status.style?.color, AppChatColors.light.online);
-      expect(status.style?.fontSize, ChatTypography.statusSize);
+      expect(
+        status.style?.color,
+        tester.element(find.text('متصل الآن')).colors.success,
+      );
+      expect(
+        status.style?.fontSize,
+        tester.element(find.text('متصل الآن')).typography.meta.fontSize,
+      );
     });
 
     testWidgets('خط فاصل تحت الهيدر بارتفاع 1', (tester) async {
@@ -94,9 +101,17 @@ void main() {
           .where((c) => c.constraints == null)
           .toList();
       // الفاصل لون ثابت وارتفاع 1 — بنتحقق من وجوده بلون الفاصل في الباليت.
+      // الهيدر المشترك بيرسم الفاصل كحد سفلي (BorderSide) مش ColoredBox.
       final hasDivider = tester
-          .widgetList<ColoredBox>(find.byType(ColoredBox))
-          .any((box) => box.color == AppChatColors.light.barDivider);
+          .widgetList<Container>(find.byType(Container))
+          .any((c) {
+        final d = c.decoration;
+        if (d is! BoxDecoration) return false;
+        final bottom = d.border?.bottom;
+        return bottom != null &&
+            bottom.color == AppChatColors.light.barDivider &&
+            bottom.width == Sizes.dividerThickness;
+      });
       expect(hasDivider, isTrue);
       expect(dividers, isNotEmpty);
     });
@@ -136,7 +151,7 @@ void main() {
       expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
     });
 
-    testWidgets('الزر الدائري 46 ولونه من الباليت', (tester) async {
+    testWidgets('الزر الدائري 44 ولونه من الباليت', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
@@ -159,13 +174,13 @@ void main() {
           matching: find.byType(SizedBox),
         ).first,
       );
-      expect(size.width, 46);
-      expect(size.height, 46);
+      expect(size.width, Sizes.sendButton);
+      expect(size.height, Sizes.sendButton);
     });
   });
 
   group('كارت الاقتباس', () {
-    testWidgets('شريط 3.5 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
+    testWidgets('شريط 4 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{
@@ -183,19 +198,28 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      // الشريط: عرض 3.5 ولونه من الباليت.
-      final bar = find.byWidgetPredicate(
-        (w) => w is SizedBox && w.width == 3.5,
+      // الشريط: 4dp جوه الصبغة، بحواف مستديرة خفيفة، ولونه من الباليت.
+      final quoteCard = find.byWidgetPredicate(
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r4),
+      );
+      final bar = find.descendant(
+        of: quoteCard,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              (w.decoration as BoxDecoration?)?.color ==
+                  AppChatColors.light.quoteOutBar,
+        ),
       );
       expect(bar, findsOneWidget);
-      final barColor = tester.widget<ColoredBox>(
-        find.descendant(of: bar, matching: find.byType(ColoredBox)).first,
-      );
-      expect(barColor.color, AppChatColors.light.quoteOutBar);
+      final barDecoration =
+          tester.widget<Container>(bar).decoration! as BoxDecoration;
+      expect(barDecoration.color, AppChatColors.light.quoteOutBar);
+      expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
 
-      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 10.
+      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 4.
       final clipped = tester.widgetList<ClipRRect>(find.byType(ClipRRect)).any(
-            (c) => c.borderRadius == BorderRadius.circular(10),
+            (c) => c.borderRadius == BorderRadius.circular(Radii.r4),
           );
       expect(clipped, isTrue);
 
@@ -222,14 +246,14 @@ void main() {
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
       final card = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(10),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r4),
       );
       expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(card).dx));
     });
   });
 
   group('الفقاعات', () {
-    testWidgets('أقصى عرض 78% وزاوية الذيل 4 والباقي 16', (tester) async {
+    testWidgets('أقصى عرض 78% وزاوية الذيل والزاوية الأساسية من التوكنز', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -253,15 +277,17 @@ void main() {
 
       final bubble = tester.widget<Container>(
         find
-            .ancestor(of: find.text('صادر'), matching: find.byType(Container))
+            .ancestor(of: find.textContaining('صادر'), matching: find.byType(Container))
             .first,
       );
       final decoration = bubble.decoration! as BoxDecoration;
       expect(decoration.color, AppChatColors.light.outgoingBubble);
       expect(decoration.border, isNull);
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
-      expect(radius.topEnd, const Radius.circular(4));
-      expect(radius.topStart, const Radius.circular(16));
+      // استدارة موحّدة 12 على كل الحواف، والذيل 8×10 بيتحط بـCustomPaint
+      // على الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
+      expect(radius.topEnd, const Radius.circular(Radii.r12));
+      expect(radius.topStart, const Radius.circular(Radii.r12));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 
@@ -280,10 +306,14 @@ void main() {
       final time = tester.widget<Text>(
         find.byWidgetPredicate(
           (w) =>
-              w is Text && RegExp(r'^\d{1,2}:\d{2}$').hasMatch(w.data ?? ''),
-        ),
+              w is Text &&
+              RegExp(r'^\u2066?[\u0660-\u0669]{1,2}:[\u0660-\u0669]{2}\u2069?$')
+                  .hasMatch(w.data ?? ''),
+        ).first,
       );
-      expect(time.style?.fontSize, ChatTypography.timeSize);
+      // مقاس الميتا اتقاس من واتساب العربي: 11–13sp، واتختار 13 عشان
+      // يفضل مقروء على الفقاعة الخضرا.
+      expect(time.style?.fontSize, 13);
       expect(time.style?.fontFeatures, contains(ChatTypography.tabular));
     });
   });
@@ -301,7 +331,7 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('افتحني'), buttons: kSecondaryMouseButton);
+      await tester.tap(find.textContaining('افتحني'), buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
 
       // القائمة فيها «رد على الرسالة» على الأقل.
@@ -309,3 +339,4 @@ void main() {
     });
   });
 }
+

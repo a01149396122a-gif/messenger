@@ -29,6 +29,8 @@ patch_021_soft_delete_and_preview.sql  مسح metadata مع الحذف + منع 
 patch_022_chat_media_hardening.sql  قائمة أنواع مسموحة للباكت + سياسة حذف + تنظيف المرفقات اليتيمة
 patch_023_stickers.sql              الستيكر: باكت + 3 جداول + RLS + نوع رسالة sticker (الواجهة لسه)
 patch_024_wallpapers.sql            خلفية المحادثة لكل مستخدم: عمود + RPC + my_chat_flags بياخد wallpaper
+patch_083_pinned_presence_and_status_media.sql  my_pinned_messages + chat_presence (كانوا ناقصين) + تنظيف ميديا الحالات من B2
+patch_084_b2_usage_cron.sql       قياس استهلاك B2 مرة كل يوم (كان بالنداء اليدوي بس)
 ```
 
 `005_file_voice_migration_rollback.sql` مش جزء من الترتيب — ده رجوع للخلف لو احتجناه.
@@ -71,3 +73,11 @@ patch_024_wallpapers.sql            خلفية المحادثة لكل مستخ�
 `test_rls.sql` سكربت يدوي: بياخد 3 أرقام مستخدمين من Authentication → Users،
 وبيختبر 11 حالة (غريب، قارئ، انتحال، آخر مالك…) وبيرجّع كل حاجة زي ما كانت.
 بيتقرأ آخر الملف عشان تعرف معنى كل سطر ناتج.
+
+## patch_088 (مطبّق على القاعدة الحية 2026-12-21)
+
+`patch_088_forwarded_media_read.sql` بيسمح بقراءة ملف من `chat-media` لأي عضو
+في محادثة **فيها رسالة حيّة** مسارها هو نفس مسار الملف. ده اللي بيخلي
+تحويل صورة/فويس/ملف لمحادثة تانية يحفظ نفس الملف بدل ما يترفع نسخة جديدة.
+مفيش توسيع: مسار مش مربوط برسالة في محادثة انت عضو فيها يفضل ممنوع.
+التراجع: `patch_088_forwarded_media_read_ROLLBACK.sql` (اتجرب: السلوك القديم رجع فورًا).

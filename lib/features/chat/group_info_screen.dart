@@ -7,6 +7,7 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../theme/app_theme.dart';
+import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
 
@@ -206,7 +207,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ..showSnackBar(
           SnackBar(
             content: Text(text),
-            duration: const Duration(seconds: 8), // design-lint: ok
+            duration: const Duration(seconds: 8), // design-lint: ok (مؤقت أو مهلة، مش حركة)
             action: SnackBarAction(
               label: 'جرّب تاني',
               onPressed: () => _runMemberCall(action, member),
@@ -260,10 +261,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         _members.any(
           (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
         ));
+    // نفس لغة الإعدادات: كروت بحدود خفيفة وعناوين أقسام، بدل صفوف
+    // مفرودة على الشاشة.
     return Scaffold(
-      appBar: AppBar(title: Text('معلومات المحادثة')),
-      body: ListView(
-        children: <Widget>[
+      appBar: const SettingsAppBar('معلومات المحادثة'),
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(
+          child: ListView(
+            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+            children: <Widget>[
           SizedBox(height: context.spacing.lg),
           Center(
             child: UserAvatar(
@@ -272,7 +278,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               isGroup: widget.chat.isGroup,
               name: title,
               path: widget.chat.photoUrl,
-              radius: 44,
+              radius: context.sizes.avatarLg / 2,
             ),
           ),
           SizedBox(height: context.spacing.md),
@@ -300,57 +306,39 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             ),
           ),
           SizedBox(height: context.spacing.lg),
-          if (widget.chat.isGroup)
-            _actions(canLeave: canLeave)
-          else
-            SizedBox.shrink(),
-          Divider(height: 1),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              20.0,
-              context.spacing.lg,
-              20.0,
-              context.spacing.sm,
-            ),
-            child: Text(
-              'الأعضاء (${_members.length})',
-              style: context.texts.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: context.colors.textPrimary,
-              ),
-            ),
-          ),
-          for (final m in _members) _memberTile(m),
+          if (widget.chat.isGroup) _actions(canLeave: canLeave),
+          SizedBox(height: context.spacing.lg),
+          SettingsSectionLabel('الأعضاء (${_members.length})'),
+          SettingsCard(children: <Widget>[for (final m in _members) _memberTile(m)]),
           SizedBox(height: context.spacing.xl),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
 
   Widget _actions({required bool canLeave}) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-      child: Row(
-        children: <Widget>[
-          if (_isAdmin)
-            Expanded(
-              child: TextButton.icon(
-                onPressed: _busy ? null : _addMember,
-                icon: const Icon(Icons.person_add_alt_1, size: 18),
-                label: const Text('أضف عضو'),
-              ),
-            ),
-          if (canLeave)
-            Expanded(
-              child: TextButton.icon(
-                onPressed: _busy ? null : _leaveGroup,
-                icon: const Icon(Icons.logout_rounded, size: 18),
-                label: const Text('خروج من المجموعة'),
-                style: TextButton.styleFrom(foregroundColor: context.colors.danger),
-              ),
-            ),
-        ],
-      ),
+    return SettingsCard(
+      children: <Widget>[
+        if (_isAdmin)
+          SettingsTile(
+            icon: Icons.person_add_alt_1,
+            title: 'أضف عضو',
+            subtitle: 'باسم المستخدم بتاعه',
+            onTap: _busy ? null : _addMember,
+          ),
+        if (canLeave)
+          SettingsTile(
+            icon: Icons.logout_rounded,
+            title: 'خروج من المجموعة',
+            subtitle: 'هتفضل تقدر ترجع لو حد ضافك',
+            iconColor: context.colors.danger,
+            titleColor: context.colors.danger,
+            showChevron: false,
+            onTap: _busy ? null : _leaveGroup,
+          ),
+      ],
     );
   }
 
@@ -359,11 +347,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز بترفض.
     final canManage = _isAdmin && !isMe && m.role != ChatRole.owner;
     return ListTile(
+      contentPadding: EdgeInsetsDirectional.only(
+        start: context.spacing.lg,
+        end: context.spacing.md,
+      ),
       leading: UserAvatar(
         uid: m.userId,
         name: _nameOf(m),
         path: m.avatarUrl,
-        radius: 20,
+        radius: context.sizes.avatarSm / 2,
       ),
       title: Text(
         _nameOf(m),

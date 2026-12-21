@@ -43,8 +43,18 @@ android {
         // مكتبات البلجنز (زي webrtc) بتيجي بكل المعماريات جوه الـ AAR، وفلتر
         // --target-platform بتاع flutter مش بيأثر عليها. من غير السطر ده
         // الـ APK بيشيل x86_64 كمان ويطلع أكبر بحوالي 16 ميجا من غير فايدة.
+        // الفلتر الافتراضي: الاتنين. ولما نبني نسخة لمعمارية واحدة (زي ما
+        // الـworkflow بيعمل في نسختين منفصلتين) بنحددها من بره بمتغير
+        // ORG_GRADLE_PROJECT_abiFilter، لأن --target-platform لوحده مش
+        // كفاية: السطر اللي تحت بيضيف على فلتر Flutter فبيفضل الاتنين.
+        val forcedAbi = (project.findProperty("abiFilter") as String?)?.trim()
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            if (forcedAbi.isNullOrEmpty()) {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            } else {
+                abiFilters.clear()
+                abiFilters += listOf(forcedAbi)
+            }
         }
     }
 
@@ -93,6 +103,8 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // FileProvider (تسليم ملف التحديث للمثبّت) جاي من androidx.core.
+    implementation("androidx.core:core-ktx:1.13.1")
 }
 
 flutter {

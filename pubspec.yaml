@@ -1,7 +1,7 @@
 name: messenger
 description: تطبيق مراسلة بسيط - Flutter + Supabase (مجاني، بدون كارت)
 publish_to: "none"
-version: 0.3.130+150
+version: 0.3.132+152
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -51,4 +51,22 @@ flutter:
   assets:
     - assets/stickers/fluent/
     - assets/sounds/
+  # خط التطبيق: Cairo (SIL Open Font License 1.1 — assets/fonts/cairo/OFL.txt).
+  # الملفات مشحونة جوه التطبيق، فمفيش أي تحميل خط من النت وقت التشغيل.
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/cairo/Cairo-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/cairo/Cairo-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/cairo/Cairo-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/cairo/Cairo-Bold.ttf
+          weight: 700
+    # خط شاشة المحادثة (Noto Naskh Arabic، SIL OFL 1.1): نفس شكل العربي
+    # في واتساب على أندرويد، مشحون جوه التطبيق فمش معتمد على خط الجهاز.
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf
 

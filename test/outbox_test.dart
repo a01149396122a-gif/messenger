@@ -94,7 +94,7 @@ void main() {
   });
 
   test('413 و«الملف كبير» بيتعرفوا كفشل دائم', () {
-    expect(MediaService.isTooLargeError(const MediaTooLarge(11 * 1024 * 1024)),
+    expect(MediaService.isTooLargeError(const MediaTooLarge(151 * 1024 * 1024)),
         isTrue);
     expect(
       MediaService.isTooLargeError(

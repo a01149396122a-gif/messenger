@@ -90,6 +90,24 @@ class MainActivity : FlutterFragmentActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> handleCall(call, result) }
+
+        // قناة التحديث: التطبيق بينزّل الـAPK بنفسه، وهنا بنسلّمه للمثبّت.
+        // الفصل ده مقصود: التنزيل والتحقق في Dart، والـIntent والـFileProvider
+        // في Kotlin لأنهم محتاجين سياق أندرويد.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "canInstall" -> result.success(UpdateInstaller.hasInstallPermission(this))
+                    "openInstallSettings" ->
+                        result.success(UpdateInstaller.openInstallSettings(this))
+                    "install" -> {
+                        val (outcome, detail) =
+                            UpdateInstaller.install(this, call.argument<String>("path"))
+                        result.success(mapOf("outcome" to outcome, "detail" to detail))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun mediaNetwork(): String? {
@@ -147,6 +165,9 @@ class MainActivity : FlutterFragmentActivity() {
     private fun requiredPermission(name: String?): String? {
         return when (name) {
             "microphone" -> Manifest.permission.RECORD_AUDIO
+            // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات)، وأندرويد
+            // بيرفض استدعاء كاميرا النظام لو الإذن مش متاخد.
+            "camera" -> Manifest.permission.CAMERA
             // أندرويد 13+ بيستخدم منتقي صور النظام اللي مش محتاج إذن.
             "photos" ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -411,6 +432,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
+        private const val UPDATE_CHANNEL = "messenger/update"
         private const val CHANNEL = "messenger/permissions"
         private const val REQUEST_CODE = 4310
         // قناة الاستيراد من الموبايل (أندرويد 9 وأقدم)

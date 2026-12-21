@@ -11,14 +11,31 @@ class UserRealtime {
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final _calls = StreamController<Map<String, dynamic>>.broadcast();
   final _connected = StreamController<String>.broadcast();
+  final _receipts = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<Map<String, dynamic>> get calls => _calls.stream;
   Stream<String> get reconnected => _connected.stream;
 
+  /// إشارات القراءة والتسليم من كل المحادثات على قناة المستخدم.
+  ///
+  /// نفس الإشارة بتتبعت على قناة المحادثة كمان، بس قناة المحادثة بتتقفل مع
+  /// الشاشة وبتعيد الاشتراك لوحدها، وإحنا شوفنا علامة التسليم بتوصل على
+  /// قناة المستخدم أكيد. الشاشة بتسمع هنا عشان العلامة تتحرك في نفس اللحظة
+  /// من غير ما تستنى دورة التأمين.
+  Stream<Map<String, dynamic>> get receipts => _receipts.stream;
+
   RealtimeChannel? _channel;
   String? _uid;
   int _generation = 0;
+
+  /// هل قناة user:<uid> مشتركة فعلًا دلوقتي؟
+  ///
+  /// بيتقرأ من الأماكن اللي بتستخدم القناة كشبكة أمان (قراءة جدول المكالمات
+  /// مثلًا): طول ما الاشتراك سليم مفيش داعي نضرب السيرفر كل شوية.
+  bool get isConnected => _connectedOnce;
+
+  bool _connectedOnce = false;
 
   static Map<String, dynamic> payloadOf(Map<String, dynamic> event) {
     final nested = event['payload'];
@@ -31,6 +48,7 @@ class UserRealtime {
     _uid = uid;
     final previous = _channel;
     _channel = null;
+    _connectedOnce = false;
     if (previous != null) {
       try {
         await Supabase.instance.client.removeChannel(previous);
@@ -57,9 +75,27 @@ class UserRealtime {
               callback: (event) {
                 if (generation == _generation) _calls.add(payloadOf(event));
               })
+          .onBroadcast(
+              event: 'delivery_receipt',
+              callback: (event) {
+                if (generation == _generation) _receipts.add(payloadOf(event));
+              })
+          .onBroadcast(
+              event: 'read_receipt',
+              callback: (event) {
+                if (generation == _generation) _receipts.add(payloadOf(event));
+              })
           .subscribe((status, _) {
-        if (generation != _generation ||
-            status != RealtimeSubscribeStatus.subscribed) return;
+        if (generation != _generation) return;
+        if (status != RealtimeSubscribeStatus.subscribed) {
+          if (status == RealtimeSubscribeStatus.channelError ||
+              status == RealtimeSubscribeStatus.timedOut ||
+              status == RealtimeSubscribeStatus.closed) {
+            _connectedOnce = false;
+          }
+          return;
+        }
+        _connectedOnce = true;
         if (connectedBefore) _connected.add(uid);
         connectedBefore = true;
       });

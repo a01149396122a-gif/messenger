@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'data/media_download_preferences.dart';
+import 'data/auto_download_settings.dart';
 import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
@@ -20,6 +20,7 @@ import 'data/profile_cache.dart';
 import 'data/presence_service.dart';
 import 'data/self_setup_channel.dart';
 import 'data/theme_mode_service.dart';
+import 'data/delivery_marker.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
 import 'config/features.dart';
@@ -146,8 +147,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     });
 
     // رجوع المستخدم من لينك استرجاع كلمة السر: جلسة مؤقتة بتسمح بتغيير
-    // الباسورد بس، فبنفتح شاشة كلمة سر جديدة. مقفول بالمفتاح لحد ما SMTP
-    // يشتغل (شوف passwordResetWithLink).
+    // الباسورد بس، فبنفتح شاشة كلمة سر جديدة. المفتاح مفتوح على الويب
+    // (شوف passwordResetWithLink)، وعلى الموبايل اللينك بيفتح نسخة الويب.
     if (passwordResetWithLink) {
       _recoverySub = _auth.recoveryEvents.listen((_) => _openNewPassword());
     }
@@ -203,7 +204,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return;
     }
     _profileFuture = user == null ? null : _profileWithCache(user.id);
-    MediaDownloadPreferences.instance.useUser(user?.id);
+    unawaited(AutoDownloadSettings.instance.load());
     if (user == null) {
       _fastProfile = null;
     } else {
@@ -226,6 +227,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
       unawaited(UserRealtime.instance.useUser(null));
+      DeliveryMarker.instance.stop();
       unawaited(NotificationService.instance.stop());
       // مكالمات: بطلنا نسمع قناة المستخدم مع الخروج
       unawaited(CallService.instance.stopListening());
@@ -249,6 +251,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      // بلاغ التسليم: «الرسالة وصلت لجهازي» — من غيرها العلامة التانية
+      // في واتساب (✓✓ رمادي) ملهاش مصدر حقيقة.
+      DeliveryMarker.instance.start(repository: _repository, uid: user.id);
       PresenceService.instance.start(() => _repository.touchLastSeen());
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
@@ -309,7 +314,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     super.didChangeMetrics();
     final binding = WidgetsBinding.instance;
     binding.scheduleFrame();
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (!mounted) return;
       WidgetsBinding.instance.scheduleFrame();
     }));
@@ -402,7 +407,7 @@ class _LoadingScreenState extends State<_LoadingScreen> {
     super.initState();
     // مش حركة: ده نص بيظهر لو الانتظار طال، عشان المستخدم يعرف إن فيه
     // حاجة بتحصل ببطء بدل ما يفضل قاعد على شاشة ساكتة.
-    _slowTimer = Timer(const Duration(seconds: 10), () { // design-lint: ok
+    _slowTimer = Timer(const Duration(seconds: 10), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (mounted) setState(() => _slow = true);
     });
   }
@@ -461,14 +466,14 @@ class _ErrorScreen extends StatelessWidget {
     return Scaffold(
       body: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(Space.u24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.error),
-              const SizedBox(height: 12),
+              const SizedBox(height: Space.u12),
               Text(message, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
+              const SizedBox(height: Space.u16),
               FilledButton(onPressed: onRetry, child: const Text('جرّب تاني')),
             ],
           ),

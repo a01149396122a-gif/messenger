@@ -4,6 +4,66 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart' show AppTheme;
 
+/// عائلة الخط المشحونة مع التطبيق: Cairo (SIL Open Font License 1.1).
+///
+/// الملفات في `assets/fonts/cairo` ومعلنة في `pubspec.yaml`، فالتطبيق بيرسم
+/// بيها أوفلاين من غير أي طلب شبكة. أي حاجة عايزة خط مختلف عن خط الواجهة
+/// الافتراضي تجيب العيلة من هنا بدل ما تكتب اسمها في الشاشة.
+/// مقاسات هيدر المحادثة في مكان واحد.
+///
+/// الهيدر كان بياخد مقاساته من أرقام مكتوبة في الشاشة، وده اللي خلّى سطر
+/// «آخر ظهور» يفيض ويتقطع. القيم هنا هي مواصفة صاحب المشروع: أفاتار 36،
+/// اسم 16 semibold، حالة 12، أيقونة 24 في هدف لمس 48.
+abstract final class ChatHeaderMetrics {
+  /// ارتفاع الشريط نفسه (من غير شريط الحالة).
+  static const double barHeight = 56;
+
+  /// أفاتار الهيدر.
+  static const double avatar = 40;
+  static const FontWeight titleWeight = FontWeight.w600;
+  static const double titleSize = 18;
+  static const double subtitleSize = 13;
+  static const double subtitleGap = Space.u2;
+  static const double actionIcon = Sizes.iconLg;
+  static const double actionTapTarget = Sizes.touchTargetMin;
+  static const double edgePadding = Space.u12;
+  static const double avatarGap = Space.u12;
+  static const double backGap = Space.u4;
+}
+
+abstract final class AppFonts {
+  /// عيلة خط الواجهة (الافتراضي لكل نص في التطبيق).
+  static const String family = 'Cairo';
+
+  /// خط شاشة المحادثة: Noto Naskh Arabic، نفس شكل العربي في واتساب على
+  /// أندرويد. مشحون في assets/fonts/noto_naskh، فالشكل واحد على كل جهاز.
+  static const String chatNaskh = 'NotoNaskhArabic';
+
+  /// عيلة أيقونات ماتيريال: الرسم بالجليف محتاج العيلة صريحة، فبنجيبها من
+  /// هنا بدل ما تتكتب في الرسّام.
+  static const String iconFamily = 'MaterialIcons';
+
+  /// خط بديل لشاشة المحادثة — للقطات المقارنة بس (Naskh مقابل Cairo).
+  /// الإنتاج بيسيبه null، فالشاشة بتستخدم [chatNaskh].
+  static String? chatNaskhOverride;
+
+  /// نسخة من الثيم بخط المحادثة بدل خط النظام. الشاشات بتستخدم الدالة دي
+  /// بدل ما تكتب اسم الخط بنفسها.
+  static ThemeData withChatFont(ThemeData base) => base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: chatNaskhOverride ?? chatNaskh),
+  );
+
+  /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
+  /// ولا لاتينية): بنروح لأول خط على الجهاز/المتصفح فيه الحرف.
+  static const List<String> fallback = <String>[
+    'Noto Sans Arabic',
+    'Noto Naskh Arabic',
+    'Segoe UI',
+    'Arial',
+    'sans-serif',
+  ];
+}
+
 /// All semantic colors shared identically by every brightness and preset.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
@@ -56,8 +116,8 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onMediaDim,
     required this.dangerOnMedia,
     required this.mediaCanvas,
-
-
+    required this.selectedRowBg,
+    required this.unreadHighlightBg,
   });
 
   final Color surface;
@@ -111,7 +171,8 @@ class AppColors extends ThemeExtension<AppColors> {
   /// ستارة خفيفة (0x33) فوق الصور والفيديو.
   final Color mediaScrimSoft;
 
-  /// ستارة قوية (0xA6) للعارض ملء الشاشة.
+  /// ستارة العارض ملء الشاشة: 0xA6 في الفاتح و0xB3 في الغامق (أغمق ستارة
+  /// في التطبيق).
   final Color mediaScrimStrong;
 
   /// خلفية شفافة بيضاء خفيفة فوق الميديا (أزرار وأقراص).
@@ -128,6 +189,21 @@ class AppColors extends ThemeExtension<AppColors> {
 
   /// خلفية محرّر الحالة (غامقة دايمًا).
   final Color mediaCanvas;
+
+  /// خلفية الصف المحدد (اختيار محادثة، عنصر مختار في شيت).
+  ///
+  /// لون معتم محسوب من [primary] فوق [surface] — مش شفافية فوق خلفية
+  /// مجهولة، عشان التباين يبقى مضمون مهما كانت الخلفية تحته.
+  final Color selectedRowBg;
+
+  /// خلفية الصف اللي فيه رسائل لسه مقروءتش — أهدى من [selectedRowBg].
+  final Color unreadHighlightBg;
+
+  /// اسم بديل لـ[mediaCanvas] في شاشات المكالمات.
+  ///
+  /// الكانفس الغامق واحد: المكالمة والعارض بيقعدوا على نفس اللون، فالalias
+  /// ده موثّق هنا بدل ما يتكرر رقم لون تاني في شاشة المكالمة.
+  Color get callCanvas => mediaCanvas;
 
   /// Canonical key-value snapshot used by automated parity & contrast tests.
   Map<String, Color> toMap() => <String, Color>{
@@ -179,8 +255,8 @@ class AppColors extends ThemeExtension<AppColors> {
         'onMediaDim': onMediaDim,
         'dangerOnMedia': dangerOnMedia,
         'mediaCanvas': mediaCanvas,
-
-
+        'selectedRowBg': selectedRowBg,
+        'unreadHighlightBg': unreadHighlightBg,
       };
 
   @override
@@ -233,8 +309,8 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onMediaDim,
     Color? dangerOnMedia,
     Color? mediaCanvas,
-
-
+    Color? selectedRowBg,
+    Color? unreadHighlightBg,
   }) {
     return AppColors(
       surface: surface ?? this.surface,
@@ -286,8 +362,8 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: onMediaDim ?? this.onMediaDim,
       dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
       mediaCanvas: mediaCanvas ?? this.mediaCanvas,
-
-
+      selectedRowBg: selectedRowBg ?? this.selectedRowBg,
+      unreadHighlightBg: unreadHighlightBg ?? this.unreadHighlightBg,
     );
   }
 
@@ -357,7 +433,9 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
       dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
-
+      selectedRowBg: Color.lerp(selectedRowBg, other.selectedRowBg, t)!,
+      unreadHighlightBg:
+          Color.lerp(unreadHighlightBg, other.unreadHighlightBg, t)!,
     );
   }
 }
@@ -407,82 +485,85 @@ class AppTypography extends ThemeExtension<AppTypography> {
   /// أصغر نص في التطبيق: أرقام صغيرة على الأيقونات (9sp).
   final TextStyle overline;
 
+  /// مقاسات وارتفاعات سطور مضبوطة على الخط العربي المشحون (Cairo):
+  /// ارتفاعات السطور أوسع من الخطوط اللاتينية لأن العربي فيه نقاط وتشكيل
+  /// ونزلات تحت السطر، والخط نفسه بيحتاج حبر أكبر شوية عشان يبان واضح.
   factory AppTypography.standard() {
     return AppTypography(
       displayTitle: TextStyle(
-        fontSize: 24,
+        fontSize: 26,
         fontWeight: FontWeight.w700,
-        height: 1.35,
-      ),
-      pageTitle: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        height: 1.35,
-      ),
-      sectionHeader: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-        height: 1.40,
-      ),
-      chatTitle: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        height: 1.40,
-      ),
-      body: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        height: 1.50,
-      ),
-      bodyStrong: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        height: 1.50,
-      ),
-      message: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        height: 1.50,
-      ),
-      subtitle: TextStyle(
-        fontSize: 13.5,
-        fontWeight: FontWeight.w400,
         height: 1.45,
       ),
+      pageTitle: TextStyle(
+        fontSize: 21,
+        fontWeight: FontWeight.w700,
+        height: 1.45,
+      ),
+      sectionHeader: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        height: 1.50,
+      ),
+      chatTitle: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.50,
+      ),
+      body: TextStyle(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w400,
+        height: 1.70,
+      ),
+      bodyStrong: TextStyle(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w600,
+        height: 1.70,
+      ),
+      message: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        height: 1.65,
+      ),
+      subtitle: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        height: 1.60,
+      ),
       meta: TextStyle(
-        fontSize: 12,
+        fontSize: 12.5,
         fontWeight: FontWeight.w500,
-        height: 1.30,
+        height: 1.45,
       ),
       badge: TextStyle(
         fontSize: 11.5,
         fontWeight: FontWeight.w700,
-        height: 1.15,
+        height: 1.30,
       ),
       button: TextStyle(
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: FontWeight.w600,
-        height: 1.25,
+        height: 1.40,
       ),
       dialogTitle: TextStyle(
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: FontWeight.w600,
-        height: 1.35,
+        height: 1.45,
       ),
       listTitle: TextStyle(
-        fontSize: 16,
+        fontSize: 16.5,
         fontWeight: FontWeight.w500,
-        height: 1.4,
+        height: 1.50,
       ),
       caption: TextStyle(
-        fontSize: 12,
+        fontSize: 12.5,
         fontWeight: FontWeight.w400,
-        height: 1.35,
+        height: 1.50,
       ),
       overline: TextStyle(
-        fontSize: 9,
+        fontSize: 10,
         fontWeight: FontWeight.w600,
-        height: 1.2,
+        height: 1.30,
       ),
     );
   }
@@ -567,6 +648,197 @@ class AppTypography extends ThemeExtension<AppTypography> {
   }
 }
 
+/// ============================================================================
+/// Spacing, radii and component sizes: the const design values.
+///
+/// Screens never write a raw number for a gap, a radius, an icon size or a
+/// block height: they use `Space.u12`, `Radii.r16`, `Sizes.iconMd`. Change a
+/// value here and every screen follows, const widgets included.
+///
+/// The theme extensions below (AppSpacing / AppRadii / AppSizes) are built from
+/// these same constants, so a widget reading `context.spacing.md` and a widget
+/// using `Space.u12` can never disagree.
+/// ============================================================================
+
+/// Spacing scale: every gap, padding, margin and fixed block height.
+///
+/// الأساس مضاعفات 2 (u2/u4/u6/u8/u10…) عشان الخط العربي المشحون محتاج فراغ
+/// أوسع شوية من اللاتيني. فيه خطوات فردية مقصودة (u1/u3/u13/u18/u22) للفواصل
+/// الرفيعة والفراغات المحسوبة، والخطوات فوق 32 بلوكات تخطيط (سكيلتون، مساحات
+/// ميديا) مش فراغ بين عنصرين.
+abstract final class Space {
+  static const double u0 = 0;
+  static const double u1 = 1;
+  static const double u2 = 2;
+  static const double u3 = 3;
+  static const double u4 = 4;
+  static const double u6 = 6;
+  static const double u8 = 8;
+  static const double u10 = 10;
+  static const double u12 = 12;
+  static const double u13 = 13;
+  static const double u14 = 14;
+  static const double u16 = 16;
+  static const double u18 = 18;
+  static const double u20 = 20;
+  static const double u22 = 22;
+  static const double u24 = 24;
+  static const double u28 = 28;
+  static const double u32 = 32;
+  static const double u40 = 40;
+  static const double u48 = 48;
+  static const double u64 = 64;
+  static const double u72 = 72;
+  static const double u88 = 88;
+  static const double u108 = 108;
+  static const double u120 = 120;
+  static const double u140 = 140;
+}
+
+/// Corner radii scale, including the pill radius.
+abstract final class Radii {
+  static const double r1_5 = 1.5;
+  static const double r2 = 2;
+  static const double r4 = 4;
+  static const double r6 = 6;
+  static const double r8 = 8;
+  static const double r10 = 10;
+  static const double r11 = 11;
+  static const double r12 = 12;
+  static const double r13 = 13;
+  static const double r16 = 16;
+  static const double r18 = 18;
+  static const double r20 = 20;
+  static const double r22 = 22;
+  static const double r24 = 24;
+  static const double r28 = 28;
+  static const double r32 = 32;
+  /// دائرة كاملة (شارات، أقراص، أفاتار).
+  static const double pill = 999;
+}
+
+/// Component sizes: icons, avatars, touch targets, borders, ring widths.
+abstract final class Sizes {
+  static const double iconXs = 16;
+  static const double iconSm = 18;
+  static const double iconMd = 20;
+  static const double iconLg = 24;
+  static const double iconXl = 28;
+  static const double iconXxl = 32;
+  static const double tickIcon = 16;
+  static const double touchTargetMin = 48;
+  static const double avatarSm = 40;
+  static const double avatarMd = 52;
+  static const double avatarLg = 64;
+  static const double listTileMinHeight = 76;
+  static const double unreadBadgeMin = 22;
+  static const double storyRingWidth = 2.5;
+  static const double storyRingGap = 2;
+  static const double dividerThickness = 0.8;
+  /// حجم علامة القراءة جوه الفقاعة: أصغر من سطر الوقت عشان تبقى علامة،
+  /// مش نص.
+  static const double tickIconInline = 11;
+
+  /// حجم علامة الحالة الكبيرة: ساعة الانتظار وعلامة الخطأ.
+  static const double tickIconState = 12;
+
+  /// أصغر حجم لرسمة في نقش خلفية المحادثة (الرسومات كبيرة ومقروءة).
+  static const double doodleGlyphMin = 18;
+
+  /// مدى تغيّر حجم الرسمة (من الأصغر لفوق).
+  static const double doodleGlyphRange = 10;
+
+  /// مسافة شبكة الرسومات الكبيرة.
+  static const double doodleCell = 38;
+
+  /// مسافة شبكة اللمسات الصغيرة (نقط ونجوم) اللي بتملا الفراغات.
+  static const double doodleAccentCell = 19;
+
+  /// نصف قطر النقطة الصغيرة.
+  static const double doodleDotRadius = 1.3;
+
+  /// حجم النجمة الصغيرة.
+  static const double doodleAccentGlyph = 6;
+
+  /// شفافية النقش فوق خلفية الشات: فاتح وغامق، ونقش الخلفية المخصّصة.
+  static const double doodleAlphaLight = 0.08;
+  static const double doodleAlphaDark = 0.04;
+  static const double doodleAlphaCustom = 0.065;
+
+  /// أفاتار هيدر المحادثة.
+  static const double avatarChatHeader = 36;
+
+  /// قطر زر الإرسال/المايك الدائري في الكومبوزر.
+  static const double sendButton = 44;
+
+  /// المسافة بين رسالتين من نفس المرسل.
+  static const double messageGapSameSender = 2;
+
+  /// المسافة بين رسالتين من مرسلين مختلفين.
+  static const double messageGapDifferentSender = 10;
+
+  static const double bubbleTailWidth = 8;
+  static const double bubbleTailHeight = 10;
+  static const double messageMaxWidthFraction = 0.78;
+  static const double borderWidth = 1;
+  static const double ringSpread = 2;
+  static const double textShadowBlur = 6;
+  static const Offset textShadowOffset = Offset(0, 2);
+}
+
+/// Opacity steps for overlays, tints and shadows.
+///
+/// الشفافية قيمة تصميم زي أي قيمة تانية: مفيش `0.45` مكتوب في شاشة. الاسم
+/// بيقول الشدة (a45 = 45%)، والخطوة بتتضاف هنا أول ما التصميم يحتاجها —
+/// مش قبل كده.
+abstract final class Opacities {
+  static const double a05 = 0.05;
+  static const double a06 = 0.06;
+
+  /// شفافية نقشة ورق الحائط في الشات (دودل خفيف فوق الخلفية).
+  static const double a065 = 0.065;
+  static const double a08 = 0.08;
+  static const double a12 = 0.12;
+  static const double a14 = 0.14;
+  static const double a16 = 0.16;
+  static const double a25 = 0.25;
+  static const double a28 = 0.28;
+  static const double a35 = 0.35;
+  static const double a40 = 0.40;
+  static const double a45 = 0.45;
+  static const double a54 = 0.54;
+  static const double a55 = 0.55;
+  static const double a60 = 0.60;
+  static const double a80 = 0.80;
+}
+
+/// Layout widths: how wide a column of content is allowed to get.
+///
+/// على شاشة عريضة العمود بيتوقف عند حد أقصى بدل ما يتمدد؛ نفس الحدود دي
+/// مستخدمة في الشاشات وفي أي ودجت جديد، ومفيش رقم عرض مكتوب في شاشة.
+abstract final class Layout {
+  /// أقصى عرض لنموذج (تسجيل الدخول، إنشاء حساب).
+  static const double maxWidthForm = 420;
+
+  /// أقصى عرض لعمود قايمة (الإعدادات، جهات الاتصال).
+  static const double maxWidthList = 560;
+
+  /// أقصى عرض لعمود المحادثة — الباقي فراغ على الجانبين.
+  static const double maxWidthChat = 800;
+
+  /// أقصى عرض لشيت سفلي أو حوار.
+  static const double maxWidthSheet = 400;
+
+  /// سقف عرض فقاعة على الشاشات العريضة (الفقاعة نفسها نسبة من العرض).
+  static const double bubbleMaxWidthWide = 320;
+
+  /// عروض الشاشة اللي عندها التخطيط بيتحول (تابلت، ديسكتوب).
+  static const List<double> webBreakpoints = <double>[600, 900, 1200];
+
+  /// فوق نسبة التكبير دي التخطيط بيتحول للمقاس المضغوط.
+  static const double textScaleCompactThreshold = 1.6;
+}
+
 /// Strict 4/8/12/16/24/32 spacing scale.
 @immutable
 class AppSpacing extends ThemeExtension<AppSpacing> {
@@ -587,12 +859,12 @@ class AppSpacing extends ThemeExtension<AppSpacing> {
   final double xxl;
 
   static const AppSpacing base = AppSpacing(
-    xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 24,
-    xxl: 32,
+    xs: Space.u4,
+    sm: Space.u8,
+    md: Space.u12,
+    lg: Space.u16,
+    xl: Space.u24,
+    xxl: Space.u32,
   );
 
   Map<String, double> toMap() => <String, double>{
@@ -663,14 +935,14 @@ class AppRadii extends ThemeExtension<AppRadii> {
   final double pill;
 
   static const AppRadii base = AppRadii(
-    xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 20,
-    bubble: 16,
-    bubbleTail: 4,
-    pill: 999,
+    xs: Radii.r4,
+    sm: Radii.r8,
+    md: Radii.r12,
+    lg: Radii.r16,
+    xl: Radii.r20,
+    bubble: Radii.r18,
+    bubbleTail: Radii.r4,
+    pill: Radii.pill,
   );
 
   Map<String, double> toMap() => <String, double>{
@@ -828,6 +1100,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
     required this.bubbleTailHeight,
     required this.messageMaxWidthFraction,
     required this.borderWidth,
+    required this.iconXxl,
+    required this.ringSpread,
+    required this.textShadowBlur,
+    required this.textShadowOffset,
   });
 
   final double iconXs;
@@ -850,29 +1126,45 @@ class AppSizes extends ThemeExtension<AppSizes> {
   final double messageMaxWidthFraction;
   final double borderWidth;
 
+  /// أكبر أيقونة في التطبيق (أفاتار كبير، أيقونة نجاح).
+  final double iconXxl;
+
+  /// سُمك حلقة التمييز حوالين الفقاعة أو الصورة.
+  final double ringSpread;
+
+  /// نعومة ظل النص فوق الميديا.
+  final double textShadowBlur;
+
+  /// إزاحة ظل النص فوق الميديا.
+  final Offset textShadowOffset;
+
   static const AppSizes base = AppSizes(
-    iconXs: 16,
-    iconSm: 18,
-    iconMd: 20,
-    iconLg: 24,
-    iconXl: 28,
-    tickIcon: 16,
-    touchTargetMin: 48,
-    avatarSm: 40,
-    avatarMd: 52,
-    avatarLg: 64,
-    listTileMinHeight: 72,
-    unreadBadgeMin: 22,
-    storyRingWidth: 2.5,
-    storyRingGap: 2.0,
-    dividerThickness: 0.8,
-    bubbleTailWidth: 8,
-    bubbleTailHeight: 10,
-    messageMaxWidthFraction: 0.78,
-    borderWidth: 1.0,
+    iconXs: Sizes.iconXs,
+    iconSm: Sizes.iconSm,
+    iconMd: Sizes.iconMd,
+    iconLg: Sizes.iconLg,
+    iconXl: Sizes.iconXl,
+    tickIcon: Sizes.tickIcon,
+    touchTargetMin: Sizes.touchTargetMin,
+    avatarSm: Sizes.avatarSm,
+    avatarMd: Sizes.avatarMd,
+    avatarLg: Sizes.avatarLg,
+    listTileMinHeight: Sizes.listTileMinHeight,
+    unreadBadgeMin: Sizes.unreadBadgeMin,
+    storyRingWidth: Sizes.storyRingWidth,
+    storyRingGap: Sizes.storyRingGap,
+    dividerThickness: Sizes.dividerThickness,
+    bubbleTailWidth: Sizes.bubbleTailWidth,
+    bubbleTailHeight: Sizes.bubbleTailHeight,
+    messageMaxWidthFraction: Sizes.messageMaxWidthFraction,
+    borderWidth: Sizes.borderWidth,
+    iconXxl: Sizes.iconXxl,
+    ringSpread: Sizes.ringSpread,
+    textShadowBlur: Sizes.textShadowBlur,
+    textShadowOffset: Sizes.textShadowOffset,
   );
 
-  Map<String, double> toMap() => <String, double>{
+  Map<String, Object> toMap() => <String, Object>{
         'iconXs': iconXs,
         'iconSm': iconSm,
         'iconMd': iconMd,
@@ -892,6 +1184,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
         'bubbleTailHeight': bubbleTailHeight,
         'messageMaxWidthFraction': messageMaxWidthFraction,
         'borderWidth': borderWidth,
+        'iconXxl': iconXxl,
+        'ringSpread': ringSpread,
+        'textShadowBlur': textShadowBlur,
+        'textShadowOffset': textShadowOffset,
       };
 
   @override
@@ -915,6 +1211,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
     double? bubbleTailHeight,
     double? messageMaxWidthFraction,
     double? borderWidth,
+    double? iconXxl,
+    double? ringSpread,
+    double? textShadowBlur,
+    Offset? textShadowOffset,
   }) {
     return AppSizes(
       iconXs: iconXs ?? this.iconXs,
@@ -937,6 +1237,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
       messageMaxWidthFraction:
           messageMaxWidthFraction ?? this.messageMaxWidthFraction,
       borderWidth: borderWidth ?? this.borderWidth,
+      iconXxl: iconXxl ?? this.iconXxl,
+      ringSpread: ringSpread ?? this.ringSpread,
+      textShadowBlur: textShadowBlur ?? this.textShadowBlur,
+      textShadowOffset: textShadowOffset ?? this.textShadowOffset,
     );
   }
 
@@ -972,9 +1276,20 @@ class AppSizes extends ThemeExtension<AppSizes> {
         t,
       )!,
       borderWidth: lerpDouble(borderWidth, other.borderWidth, t)!,
+      iconXxl: lerpDouble(iconXxl, other.iconXxl, t)!,
+      ringSpread: lerpDouble(ringSpread, other.ringSpread, t)!,
+      textShadowBlur: lerpDouble(textShadowBlur, other.textShadowBlur, t)!,
+      textShadowOffset:
+          Offset.lerp(textShadowOffset, other.textShadowOffset, t)!,
     );
   }
 }
+
+/// منحنى الخروج: بيبدأ سريع ويهدى في الآخر (بدون ارتداد).
+const Cubic motionExitCubic = Cubic(0.4, 0, 1, 1);
+
+/// منحنى الـpop: زيادة بسيطة بعد الهدف وبعدها استقرار.
+const Cubic motionPopCubic = Cubic(0.34, 1.56, 0.64, 1);
 
 /// Motion durations and curves for transitions and shimmer loaders.
 @immutable
@@ -989,6 +1304,19 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.decelerateCurve,
     required this.storyText,
     required this.storyImage,
+    required this.pulse,
+    required this.callPulse,
+    required this.highlightHold,
+    required this.toastHold,
+    required this.staggerStep,
+    required this.popCurve,
+    required this.exitCurve,
+    required this.pressedScale,
+    required this.pressedOverlay,
+    required this.hoverOverlay,
+    this.enterCurve = Curves.easeOutCubic,
+    this.stripHold = const Duration(milliseconds: 2500),
+    this.locked = false,
   });
 
   final Duration fast;
@@ -1005,6 +1333,45 @@ class AppMotion extends ThemeExtension<AppMotion> {
   /// مدة عرض حالة الصورة/الفيديو.
   final Duration storyImage;
 
+  /// دورة نبضة خفيفة في الخلفية (نقطة «متصل»، عنصر بينتظر).
+  final Duration pulse;
+
+  /// دورة نبضة زر المكالمة الواردة.
+  final Duration callPulse;
+
+  /// قد إيه التمييز بيفضل ظاهر بعد القفز لرسالة (أو بعد إشارة).
+  final Duration highlightHold;
+
+  /// قد إيه شريط صغير (توست/سنيك بار) بيفضل قبل ما يختفي.
+  final Duration toastHold;
+
+  /// الفرق بين ظهور عنصر والتالي في قايمة بتظهر بالتتابع.
+  final Duration staggerStep;
+
+  /// منحنى الظهور المفاجئ (pop) — بيرجع شوية لورا قبل ما يستقر.
+  final Curve popCurve;
+
+  /// منحنى الخروج — بيبدأ سريع ويهدى في الآخر.
+  final Curve exitCurve;
+
+  /// نسبة تصغير العنصر وهو مضغوط.
+  final double pressedScale;
+
+  /// شفافية طبقة الضغط فوق العنصر.
+  final double pressedOverlay;
+
+  /// شفافية طبقة المرور بالماوس فوق العنصر (ويب).
+  final double hoverOverlay;
+
+  /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
+  final Curve enterCurve;
+
+  /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
+  final Duration stripHold;
+
+  /// مفتاح قفل الحركة: true يعني كل المدد صفر وكل المنحنيات linear.
+  final bool locked;
+
   static const AppMotion base = AppMotion(
     fast: Duration(milliseconds: 120),
     normal: Duration(milliseconds: 200),
@@ -1015,6 +1382,16 @@ class AppMotion extends ThemeExtension<AppMotion> {
     decelerateCurve: Curves.fastOutSlowIn,
     storyText: Duration(seconds: 5),
     storyImage: Duration(seconds: 7),
+    pulse: Duration(milliseconds: 1600),
+    callPulse: Duration(milliseconds: 2000),
+    highlightHold: Duration(milliseconds: 1200),
+    toastHold: Duration(milliseconds: 4000),
+    staggerStep: Duration(milliseconds: 40),
+    popCurve: Cubic(0.34, 1.56, 0.64, 1.0),
+    exitCurve: Cubic(0.4, 0, 1, 1),
+    pressedScale: 0.97,
+    pressedOverlay: Opacities.a08,
+    hoverOverlay: Opacities.a06,
   );
 
   /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
@@ -1028,7 +1405,42 @@ class AppMotion extends ThemeExtension<AppMotion> {
     decelerateCurve: Curves.linear,
     storyText: Duration.zero,
     storyImage: Duration.zero,
+    pulse: Duration.zero,
+    callPulse: Duration.zero,
+    highlightHold: Duration.zero,
+    toastHold: Duration.zero,
+    staggerStep: Duration.zero,
+    popCurve: Curves.linear,
+    exitCurve: Curves.linear,
+    pressedScale: 1,
+    pressedOverlay: 0,
+    hoverOverlay: 0,
+    enterCurve: Curves.linear,
+    stripHold: Duration.zero,
+    locked: true,
   );
+
+  /// كل المدد اللي الشاشات بتستخدمها، في مكان واحد للاختبار والتدقيق.
+  List<Duration> get durations => <Duration>[
+        fast,
+        normal,
+        slow,
+        skeleton,
+        storyText,
+        storyImage,
+        stripHold,
+        staggerStep,
+      ];
+
+  /// كل المنحنيات اللي الشاشات بتستخدمها.
+  List<Curve> get curves => <Curve>[
+        standardCurve,
+        emphasizedCurve,
+        decelerateCurve,
+        enterCurve,
+        exitCurve,
+        popCurve,
+      ];
 
   Map<String, Object> toMap() => <String, Object>{
         'fast': fast,
@@ -1040,6 +1452,19 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'decelerateCurve': decelerateCurve,
         'storyText': storyText,
         'storyImage': storyImage,
+        'pulse': pulse,
+        'callPulse': callPulse,
+        'highlightHold': highlightHold,
+        'toastHold': toastHold,
+        'staggerStep': staggerStep,
+        'popCurve': popCurve,
+        'exitCurve': exitCurve,
+        'pressedScale': pressedScale,
+        'pressedOverlay': pressedOverlay,
+        'hoverOverlay': hoverOverlay,
+        'enterCurve': enterCurve,
+        'stripHold': stripHold,
+        'locked': locked,
       };
 
   static Duration _lerpDuration(Duration a, Duration b, double t) {
@@ -1059,6 +1484,19 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? decelerateCurve,
     Duration? storyText,
     Duration? storyImage,
+    Duration? pulse,
+    Duration? callPulse,
+    Duration? highlightHold,
+    Duration? toastHold,
+    Duration? staggerStep,
+    Curve? popCurve,
+    Curve? exitCurve,
+    double? pressedScale,
+    double? pressedOverlay,
+    double? hoverOverlay,
+    Curve? enterCurve,
+    Duration? stripHold,
+    bool? locked,
   }) {
     return AppMotion(
       fast: fast ?? this.fast,
@@ -1070,6 +1508,19 @@ class AppMotion extends ThemeExtension<AppMotion> {
       decelerateCurve: decelerateCurve ?? this.decelerateCurve,
       storyText: storyText ?? this.storyText,
       storyImage: storyImage ?? this.storyImage,
+      pulse: pulse ?? this.pulse,
+      callPulse: callPulse ?? this.callPulse,
+      highlightHold: highlightHold ?? this.highlightHold,
+      toastHold: toastHold ?? this.toastHold,
+      staggerStep: staggerStep ?? this.staggerStep,
+      popCurve: popCurve ?? this.popCurve,
+      exitCurve: exitCurve ?? this.exitCurve,
+      pressedScale: pressedScale ?? this.pressedScale,
+      pressedOverlay: pressedOverlay ?? this.pressedOverlay,
+      hoverOverlay: hoverOverlay ?? this.hoverOverlay,
+      enterCurve: enterCurve ?? this.enterCurve,
+      stripHold: stripHold ?? this.stripHold,
+      locked: locked ?? this.locked,
     );
   }
 
@@ -1088,11 +1539,27 @@ class AppMotion extends ThemeExtension<AppMotion> {
       decelerateCurve: t < 0.5 ? decelerateCurve : other.decelerateCurve,
       storyText: t < 0.5 ? storyText : other.storyText,
       storyImage: t < 0.5 ? storyImage : other.storyImage,
+      pulse: _lerpDuration(pulse, other.pulse, t),
+      callPulse: _lerpDuration(callPulse, other.callPulse, t),
+      highlightHold: _lerpDuration(highlightHold, other.highlightHold, t),
+      toastHold: _lerpDuration(toastHold, other.toastHold, t),
+      staggerStep: _lerpDuration(staggerStep, other.staggerStep, t),
+      popCurve: t < 0.5 ? popCurve : other.popCurve,
+      exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
+      pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
+      pressedOverlay: lerpDouble(pressedOverlay, other.pressedOverlay, t)!,
+      hoverOverlay: lerpDouble(hoverOverlay, other.hoverOverlay, t)!,
+      enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
+      stripHold: _lerpDuration(stripHold, other.stripHold, t),
+      locked: t < 0.5 ? locked : other.locked,
     );
   }
 }
 
-/// Concise typed accessors on BuildContext; fail loudly if theme lacks tokens.
+/// اختصارات مطبوعة على BuildContext بتقرأ التوكنز من ثيم التطبيق.
+///
+/// لو الودجت اترسمت بره الثيم (حوار مخصص أو شجرة اختبار) بترجع القيم
+/// الافتراضية بدل ما تقع: سقوط صامت مقصود ومكتوب هنا، مش استثناء بيترمي.
 extension AppTokensContext on BuildContext {
   T _ext<T extends ThemeExtension<T>>(T fallback) =>
       Theme.of(this).extension<T>() ?? fallback;
@@ -1109,6 +1576,7 @@ extension AppTokensContext on BuildContext {
   TextTheme get texts => Theme.of(this).textTheme;
 
   AppTypography get typography => _ext(AppTypography.standard());
+
   AppSpacing get spacing => _ext(AppSpacing.base);
   AppRadii get radii => _ext(AppRadii.base);
   AppShadows get shadows => _ext(AppShadows.fromColor(
@@ -1117,4 +1585,19 @@ extension AppTokensContext on BuildContext {
       ));
   AppSizes get sizes => _ext(AppSizes.base);
   AppMotion get motion => _ext(AppMotion.base);
+
+  /// نمط نص رسالة المحادثة: مقاس `AppTypography.message` (16) وعيلته من
+  /// الثيم المحلي. شاشة المحادثة بتحوّل الـTextTheme لـNoto Naskh Arabic
+  /// (خط واتساب العربي على أندرويد)، فالمكوّنات اللي جواها بتترسم بنفس الخط
+  /// من غير ما حد يكتب اسم عيلة في الشاشة.
+  TextStyle get chatMessageText => typography.message.copyWith(
+        fontFamily: texts.bodyLarge?.fontFamily,
+        fontFamilyFallback: texts.bodyLarge?.fontFamilyFallback,
+      );
+
+  /// سطر الوقت/الحالة في الفقاعة (11.5) بنفس وراثة العيلة.
+  TextStyle get chatMetaText => typography.badge.copyWith(
+        fontFamily: texts.bodyLarge?.fontFamily,
+        fontFamilyFallback: texts.bodyLarge?.fontFamilyFallback,
+      );
 }

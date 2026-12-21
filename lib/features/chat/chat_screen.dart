@@ -17,17 +17,23 @@ import '../calls/call_history_screen.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
+import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
+import 'media_send_sheet.dart';
+import 'media_size_note.dart';
 import '../../data/media_storage.dart';
+import '../../data/message_delivery.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
+import '../../data/user_realtime.dart';
 import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
 import '../../data/network_status.dart';
 import '../../data/send_rate_limit.dart';
+import '../../data/saved_chat.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
@@ -44,19 +50,21 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
-import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'media_preview_screen.dart';
+import 'forward_picker.dart';
 import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
+import '../../widgets/design/app_header.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
@@ -74,6 +82,7 @@ class ChatScreen extends StatefulWidget {
     required this.me,
     required this.chat,
     this.initialMessageId,
+    this.enterSends = kIsWeb,
   });
 
   final ChatRepository repository;
@@ -82,6 +91,13 @@ class ChatScreen extends StatefulWidget {
 
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
   final String? initialMessageId;
+
+  /// Enter يبعت وShift+Enter سطر جديد. مفتوح على الويب زي واتساب ويب،
+  /// ومقفول على الموبايل لأن الكيبورد بيبعت سطر جديد بنفسه.
+  ///
+  /// معامل مش ثابت على kIsWeb عشان الاختبار يقدر يشغّل نفس المسار على
+  /// الآلة (اختبار الويب في CI مش بيشتغل أصلًا).
+  final bool enterSends;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -112,11 +128,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Shift+Enter اتضغط: السطر الجديد الجاي مقصود ومش إرسال.
+  bool _keepNewline = false;
+
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
 
   StreamSubscription<List<ChatMessage>>? _sub;
   Timer? _catchUpTimer;
+
+  /// إعداد الرسائل المختفية في المحادثة (ثواني). 0 = مقفول.
+  late int _disappearingSeconds;
+
+  /// بيتغير لما عضو تاني يغيّر الإعداد (بث على قناة المحادثة).
+  StreamSubscription<Map<String, dynamic>>? _disappearingSub;
+
+  /// مؤقت بيشيل الرسايل اللي عدّى وقتها من الشاشة في لحظتها.
+  Timer? _expiryTimer;
 
   /// فحص صحة القناة كل 5 دقايق: السوكيت ممكن يموت من غير ما يبلّغ (نص
   /// مفتوح)، وساعتها العميل فاكر إنه subscribed ومفيش رسايل بتوصل. في
@@ -183,7 +211,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// والبلجن بيعيد كتابة ملف الإعدادات كله كل مرة. في محادثة نشطة ده كان
   /// كتابة كاملة مع كل رسالة واصلة.
   Timer? _cacheSaveTimer;
-  static const Duration _cacheSaveDebounce = Duration(seconds: 2); // design-lint: ok
+  static const Duration _cacheSaveDebounce = Duration(seconds: 2); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// لينكات موقّعة للمرفقات — المفتاح هو id الرسالة مش المسار.
   ///
@@ -194,8 +222,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   bool _sendingMedia = false;
 
-  /// أعلى رقم قرأه الطرف التاني — علامة القراءة (✓✓ سماوي) بتتحدد بيه.
-  int _readCeiling = 0;
+  /// تقدّم رفع المرفق الحالي (0..1) — null يعني مفيش رفع شغال.
+  ///
+  /// قبل كده كان سبينر بس: المستخدم ما كانش عارف الملف بيتحرّك ولا واقف،
+  /// وما كانش قادر يجرّب تاني من غير ما يختار الملف من الأول. النسبة دي
+  /// حقيقية: بايتات اتبعتت ÷ حجم الملف.
+  double? _uploadProgress;
+
+  /// اسم اللي بيترفع: «الصورة» / «الفيديو» / «الملف» / «الرسالة الصوتية».
+  String _uploadLabel = '';
+
+  /// آخر خطأ رفع — بيظهر معاه زرار «إعادة المحاولة».
+  String? _uploadError;
+
+  /// إعادة المحاولة: بتعيد نفس الرفع بنفس الملف ونفس التعليق.
+  Future<void> Function()? _uploadRetry;
+
+  /// سقفا العلامات: آخر رسالة وصلت جهاز الطرف التاني (✓✓ رمادي)، وآخر
+  /// رسالة قرأها (✓✓ أزرق). الاتنين بيتحركوا للأمام بس — أي إشارة متأخرة
+  /// أو ناقصة ما ترجّعش العلامة لورا.
+  ReceiptCeilings _ceilings = const ReceiptCeilings();
+  /// آخر رقم وصل جهاز الطرف التاني (فردي) أو أضعف عضو (جروب).
+  int get _deliveredCeiling => _ceilings.delivered;
+  /// آخر رقم اتقرأ (فردي: الطرف التاني، جروب: أضعف عضو).
+  int get _readCeiling => _ceilings.read;
   Timer? _tickTimer;
 
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
@@ -204,6 +254,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Map<String, DateTime> _typers = <String, DateTime>{};
   StreamSubscription<TypingEvent>? _typingSub;
   StreamSubscription<int>? _receiptSub;
+  StreamSubscription<String>? _pinSub;
+  StreamSubscription<int>? _deliverySub;
+  StreamSubscription<Map<String, dynamic>>? _userReceiptSub;
   Timer? _typingSweep;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -218,8 +271,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// إشارة الكتابة بتتبعت كل 3 ثواني بالكتير، ومبتختفيش قبل 4 ثواني،
   /// عشان ما نغرقش القناة بإشارة مع كل حرف.
-  static const Duration _typingThrottle = Duration(seconds: 3); // design-lint: ok
-  static const Duration _typingLifetime = Duration(seconds: 6); // design-lint: ok
+  static const Duration _typingThrottle = Duration(seconds: 3); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  static const Duration _typingLifetime = Duration(seconds: 6); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;
@@ -272,6 +325,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   StreamSubscription<String>? _reactionSub;
   Timer? _reactionRefresh;
 
+  /// إشارات التثبيت من الطرف التاني (نفس قناة المحادثة).
+  Timer? _pinRefresh;
+
   /// الإمبوجيهات المتاحة للرد السريع.
   static const List<String> _reactionEmojis = <String>[
     '❤️',
@@ -312,6 +368,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
+    unawaited(VoiceService.instance.bindUser(widget.me.id));
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
@@ -323,14 +381,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
     _boot();
+    // الرسائل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
+    // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
+    _disappearingSeconds = widget.chat.disappearingSeconds;
+    _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
+      _pruneExpired();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pruneExpired());
+    _disappearingSub = widget.repository
+        .disappearingSignals(widget.chat.id)
+        .listen((signal) {
+      final seconds = signal['seconds'];
+      if (!mounted || seconds is! num) return;
+      setState(() => _disappearingSeconds = seconds.toInt());
+    });
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
     unawaited(_loadStarred());
     _reactionSub =
         widget.repository.watchReactionChanges(widget.chat.id).listen((_) {
       _reactionRefresh?.cancel();
-      _reactionRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok
+      _reactionRefresh = Timer(const Duration(milliseconds: 400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(_loadReactions());
+      });
+    });
+    // التثبيت/الإلغاء بيوصل من الطرف التاني على نفس قناة المحادثة.
+    // بنعيد قراءة القائمة كلها (RLS بتتحقق على كل قراءة)، مع تأخير بسيط
+    // لأن الإشارة ممكن توصل قبل ما الصف يظهر في القراءة.
+    _pinSub = widget.repository.watchPinnedChanges(widget.chat.id).listen((_) {
+      _pinRefresh?.cancel();
+      _pinRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        unawaited(_loadPinned());
       });
     });
     unawaited(_flushOutbox());
@@ -347,8 +428,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
     // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
-    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok
-      unawaited(_refreshReadCeiling());
+    _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      unawaited(_refreshCeilings());
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;
@@ -360,23 +441,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // السيرفر يحسب الأقل على طول (سؤال واحد صغير) بدل ما نستنى الدورة.
       if (widget.chat.isGroup) {
         _receiptRefresh?.cancel();
-        _receiptRefresh = Timer(const Duration(seconds: 1), () { // design-lint: ok
-          unawaited(_refreshReadCeiling());
+        _receiptRefresh = Timer(const Duration(seconds: 1), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          unawaited(_refreshCeilings());
         });
         return;
       }
-      if (!mounted || seq <= _readCeiling) return;
-      setState(() => _readCeiling = seq);
+      // قرأ ⟹ استلم: السقفين بيتحركوا مع بعض.
+      _applyCeilings(read: seq, delivered: seq);
+    });
+    // إشارة التسليم من جهاز الطرف التاني (أو عضو في الجروب).
+    _deliverySub = _typing.deliveries.listen((seq) {
+      _applyCeilings(delivered: seq);
+    });
+    // نفس الإشارة بتيجي كمان على قناة المستخدم، ودي مضمونة إنها شغالة
+    // والشاشة مفتوحة — عشان العلامة تتحرك في اللحظة بدل ما تستنى الدورة.
+    _userReceiptSub = UserRealtime.instance.receipts.listen((signal) {
+      if (signal['chat_id'] != widget.chat.id) return;
+      final uid = signal['user_id'];
+      if (uid is String && uid == widget.me.id) return;
+      final delivered = (signal['last_delivered_seq'] as num?)?.toInt() ?? 0;
+      final read = (signal['last_read_seq'] as num?)?.toInt() ?? 0;
+      if (widget.chat.isGroup) {
+        if (delivered > 0 || read > 0) unawaited(_refreshCeilings());
+        return;
+      }
+      _applyCeilings(
+        delivered: delivered > 0 ? delivered : null,
+        read: read > 0 ? read : null,
+      );
     });
     // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال كل 30 ثانية طول ما الشات
     // مفتوح. سؤال عمود واحد من صف واحد — أرخص من قناة حضور.
     if (!widget.chat.isGroup) {
       unawaited(_refreshPresence());
-      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok
+      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(_refreshPresence());
       });
     }
-    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok
+    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (_typers.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
       final stale = _typers.entries
@@ -412,6 +514,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    PerfLog.channels('chat_closed');
     // الخروج من المحادثة = قراءة فورية: من غير كده العلامة بتستنى الدورة
     // الجاية والطرف التاني بيشوف ✓ رمادي دقايق بعد ما الرسالة اتقرأت.
     unawaited(_flushRead());
@@ -430,6 +533,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_networkSub?.cancel());
     _tickTimer?.cancel();
     _typingSweep?.cancel();
+    _expiryTimer?.cancel();
+    unawaited(_disappearingSub?.cancel());
     _healthTimer?.cancel();
     _presenceTimer?.cancel();
     _receiptRefresh?.cancel();
@@ -439,6 +544,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     VideoPlayback.instance.stopAll();
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
+    unawaited(_pinSub?.cancel());
+    _pinRefresh?.cancel();
+    unawaited(_deliverySub?.cancel());
+    unawaited(_userReceiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
     unawaited(_typing.dispose());
@@ -465,6 +574,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[m.seq] = m;
         }
       });
+      unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
     } catch (_) {
       // مش حرج: الإشارة الحية أو الفتح الجاي هيجيبها
     }
@@ -478,6 +588,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
       unawaited(_syncAfterResume());
+      // العلامات: اللي حصل واحنا بره (الطرف التاني قرأ أو جهازه استلم)
+      // مش بيتبعت لنا كإشارة وإحنا مقفولين، فبنسأل عن السقفين عند الرجوع.
+      unawaited(_refreshCeilings());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       unawaited(_flushRead());
@@ -511,7 +624,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     final bootStarted = DateTime.now();
-    unawaited(_refreshReadCeiling());
+    unawaited(_refreshCeilings());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
     final cached = await _store.load(widget.chat.id);
@@ -536,6 +649,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _scheduleRead();
     });
     unawaited(_loadReactions());
+    PerfLog.channels('chat_open');
     unawaited(PerfLog.record(
       'chat_open',
       DateTime.now().difference(bootStarted).inMilliseconds,
@@ -625,6 +739,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _repairMissingMedia(incoming);
         _scheduleCacheSave();
         _loadReactionsSoon();
+        // جهازي استلم الرسايل دي: بلاغ التسليم للمُرسل (✓✓ الرمادية).
+        unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
         // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
         // تاريخ المحادثة من revision = 0 (باندويدث مجاني بيتحرق).
         var maxRev = _cachedRevision;
@@ -660,7 +776,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// اللي فات، وبننادي التعافي كمان احتياطي.
   void _startChannelHealthCheck() {
     _healthTimer?.cancel();
-    _healthTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+    _healthTimer = Timer.periodic(const Duration(minutes: 5), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_checkChannelHealth());
     });
   }
@@ -688,7 +804,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _startCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = Timer.periodic(
-      const Duration(seconds: 30), // design-lint: ok
+      const Duration(seconds: 30), // design-lint: ok (مؤقت أو مهلة، مش حركة)
       (_) {
         if (widget.repository.isChatChannelSubscribed(widget.chat.id)) return;
         unawaited(_catchUp());
@@ -725,6 +841,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _trimHeld();
         _error = null;
       });
+      unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
       if (rows.length < 50) return;
     }
   }
@@ -737,7 +854,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// ما نعملش تحديث لكل رسالة بتوصل.
   void _scheduleRead() {
     _readTimer?.cancel();
-    _readTimer = Timer(const Duration(milliseconds: 600), () { // design-lint: ok
+    _readTimer = Timer(const Duration(milliseconds: 600), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_flushRead());
     });
   }
@@ -821,8 +938,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           content: item.permanentError ??
               (item.tooLarge
                   ? (videoTooLarge
-                      ? 'الفيديو أكبر من الحد (٥٠ ميجا) — مش هينفع يتبعت.'
-                      : 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.')
+                      ? 'الفيديو أكبر من الحد (١٥٠ ميجا) — مش هينفع يتبعت.'
+                      : 'الملف أكبر من الحد (١٥٠ ميجا) — مش هينفع يتبعت.')
                   : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.'),
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
@@ -1026,7 +1143,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(const Duration(milliseconds: 1400), () { // design-lint: ok
+        Future<void>.delayed(const Duration(milliseconds: 1400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -1038,7 +1155,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // كانت بتقفل البحث وتفضل القايمة مكانها). بنحاول أطول شوية بفاصل
       // صغير بدل ما نستسلم.
       if (attempt < 12) {
-        Future<void>.delayed(const Duration(milliseconds: 60), () { // design-lint: ok
+        Future<void>.delayed(const Duration(milliseconds: 60), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
           if (mounted) _scrollToBubble(messageId, attempt: attempt + 1);
         });
       }
@@ -1080,7 +1197,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _loadReactionsSoon() {
     if (_visible().every((m) => _reactionsLoaded.contains(m.id))) return;
     _reactionRefresh?.cancel();
-    _reactionRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok
+    _reactionRefresh = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       final missing = _visible().any((m) => !_reactionsLoaded.contains(m.id));
       if (missing) unawaited(_loadReactions(onlyMissing: true));
     });
@@ -1319,10 +1436,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _openSearch();
         case 'call':
           _startVoiceCall();
+        case 'callHistory':
+          _openCallHistory();
+          return;
         case 'mute8':
           await widget.repository.setChatMute(
             widget.chat.id,
-            DateTime.now().add(const Duration(hours: 8)),
+            DateTime.now().add(const Duration(hours: 8)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
           );
         case 'mute7':
           await widget.repository.setChatMute(
@@ -1351,6 +1471,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         case 'clear':
           await _clearChat();
           return;
+        case 'disappearing':
+          await _pickDisappearing();
+          return;
       }
       await _loadFlags();
       if (mounted) _toast('تم');
@@ -1371,6 +1494,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// مين يقدر يثبت: أي عضو في الفردية، وأدمن/مالك في المجموعة.
   bool get _canPin => !widget.chat.isGroup || widget.chat.isAdmin;
+
+  /// المحفوظات: جروب بعضو واحد (أنا)، بس مش جروب في الواجهة.
+  bool get _isSavedChat => SavedChat.isSaved(widget.chat, widget.me.id);
 
   /// نسخ الرسايل النصية المختارة.
   Future<void> _copySelection() async {
@@ -1466,6 +1592,142 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// شريط المثبت فوق الرسايل: العدد وأحدث رسالة، والدوس بيروح لها.
+  /// تسمية المدة بالعربي (نفس القيم اللي السيرفر بيقبلها).
+  String _disappearingLabel(int seconds) => switch (seconds) {
+        86400 => '٢٤ ساعة',
+        604800 => '٧ أيام',
+        _ => '',
+      };
+
+  /// بيشيل من الشاشة أي رسالة عدّى وقتها.
+  ///
+  /// السيرفر بيخفيها بـRLS في نفس اللحظة، بس الشات المفتوح عنده الصف في
+  /// الذاكرة، فمن غير المؤقت ده البابل بتفضل ظاهرة لحد ما الشات يتعاد
+  /// تحميله — وده بالظبط اللي المفروض ما يحصلش.
+  void _pruneExpired() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final before = _bySeq.length;
+    _bySeq.removeWhere((_, m) => m.isExpiredAt(now));
+    _outgoing.removeWhere((m) => m.isExpiredAt(now));
+    if (_bySeq.length == before) return;
+    setState(() {});
+    _scheduleCacheSave();
+  }
+
+  /// شيت اختيار مدة الاختفاء: مقفولة / ٢٤ ساعة / ٧ أيام.
+  Future<void> _pickDisappearing() async {
+    final options = <int, String>{
+      0: 'مقفولة',
+      86400: '٢٤ ساعة',
+      604800: '٧ أيام',
+    };
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      // الشيت بيتلف لو المحتوى أطول من المساحة (تكبير نص أو شاشة قصيرة)،
+      // بدل ما الـColumn يطفح بـoverflow.
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.lg,
+                vertical: context.spacing.sm,
+              ),
+              child: Text(
+                'الرسائل المختفية',
+                style: context.typography.listTitle,
+              ),
+            ),
+            for (final entry in options.entries)
+              ListTile(
+                leading: Icon(
+                  entry.key == _disappearingSeconds
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: entry.key == _disappearingSeconds
+                      ? context.colors.primary
+                      : context.colors.textSecondary,
+                ),
+                title: Text(entry.value, style: context.typography.body),
+                onTap: () => Navigator.of(sheetContext).pop(entry.key),
+              ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                context.spacing.lg,
+                context.spacing.sm,
+                context.spacing.lg,
+                context.spacing.lg,
+              ),
+              child: Text(
+                'الرسائل الجديدة بس اللي بتختفي، والعدّاد بيبدأ من لحظة الإرسال. '
+                'لما الوقت يخلص الرسالة بتختفي عند الكل، وملفاتها بتتشال من التخزين.',
+                style: context.typography.caption
+                    .copyWith(color: context.colors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+        ),
+      ),
+    );
+    if (picked == null || picked == _disappearingSeconds) return;
+    try {
+      await widget.repository.setChatDisappearing(widget.chat.id, picked);
+      if (!mounted) return;
+      setState(() => _disappearingSeconds = picked);
+      _toast(
+        picked == 0
+            ? 'الرسائل المختفية اتقفلت'
+            : 'الرسائل الجديدة هتختفي بعد ${_disappearingLabel(picked)}',
+      );
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// شريط ثابت تحت الهيدر بيقول إن الاختفاء مفعّل، وبيوصل لنفس الشيت.
+  Widget _disappearingBar() {
+    if (_disappearingSeconds <= 0) return const SizedBox.shrink();
+    final c = AppChatColors.of(context);
+    return Material(
+      color: c.inputBarBg,
+      child: InkWell(
+        onTap: _pickDisappearing,
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.lg,
+            vertical: context.spacing.sm,
+          ),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.barDivider)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.timer_outlined, size: 16, color: c.inputIcon),
+              SizedBox(width: context.spacing.sm),
+              Expanded(
+                child: Text(
+                  'الرسائل بتختفي بعد ${_disappearingLabel(_disappearingSeconds)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.typography.caption
+                      .copyWith(color: c.incomingText),
+                ),
+              ),
+              Icon(Icons.chevron_left, size: 16, color: c.inputIcon),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _pinnedBar() {
     if (_pinned.isEmpty) return const SizedBox.shrink();
     final newest = _pinned.first;
@@ -1501,7 +1763,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   label.isEmpty ? 'رسالة مثبتة' : label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.incomingText), // design-lint: ok
+                  style: TextStyle(fontSize: 12, color: c.incomingText), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                 ),
               ),
               if (_pinned.length > 1)
@@ -1610,7 +1872,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// بنحفظ المسودة بعد ما المستخدم يسكت شوية، مش مع كل حرف.
   void _saveDraftSoon() {
     _draftTimer?.cancel();
-    _draftTimer = Timer(const Duration(milliseconds: 500), () { // design-lint: ok
+    _draftTimer = Timer(const Duration(milliseconds: 500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       final text = _input.text;
       if (text == _lastSavedDraft) return;
       _lastSavedDraft = text;
@@ -1647,12 +1909,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (result != previous) await _wallpapers.set(widget.chat.id, result);
   }
 
-  Future<void> _refreshReadCeiling() async {
+  /// بترفع السقفين للأمام بس. مصدرهم ثلاث طرق (أول تحميل، إشارة realtime،
+  /// ودورة تأمين)، وأي واحدة ممكن توصل متأخرة — فمن غير القاعدة دي كان
+  /// ممكن المستخدم يشوف ✓✓ أزرق بيرجع رمادي.
+  void _applyCeilings({int? delivered, int? read}) {
+    final next = _ceilings.advancedBy(delivered: delivered, read: read);
+    if (next == _ceilings || !mounted) return;
+    setState(() => _ceilings = next);
+  }
+
+  Future<void> _refreshCeilings() async {
     try {
-      final value = await widget.repository.fetchReadCeiling(widget.chat.id);
-      if (mounted && value != _readCeiling) {
-        setState(() => _readCeiling = value);
-      }
+      final value = await widget.repository.fetchCeilings(widget.chat.id);
+      _applyCeilings(delivered: value.delivered, read: value.read);
     } catch (_) {
       // نت أو صلاحيات — نحاول في الدورة الجاية
     }
@@ -1677,14 +1946,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _handleRemoved() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('اتشلت من المجموعة دي.')),
-    );
+    _toast('اتشلت من المجموعة دي.');
     Navigator.of(context).maybePop();
   }
 
   List<ChatMessage> _visible() {
-    final list = _bySeq.values.where((m) => !m.isDeleted).toList()
+    final now = DateTime.now();
+    final list = _bySeq.values
+        .where((m) => !m.isDeleted && !m.isExpiredAt(now))
+        .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));
     return list;
   }
@@ -1832,8 +2102,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           'send_ack',
           DateTime.now().difference(optimistic.createdAt).inMilliseconds,
         ));
-        unawaited(_refreshReadCeiling());
-        unawaited(_loadReactions());
+        unawaited(_refreshCeilings());
+        // بعد الإرسال بنسأل بس عن الردود اللي لسه ما شفناهاش: الردود
+        // القديمة مش بتتغيّر لأن الرسالة بترجع بردود فاضية.
+        unawaited(_loadReactions(onlyMissing: true));
       }
     } catch (e) {
       if (!mounted) return;
@@ -1909,7 +2181,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _syncOutboxRetryTimer() {
     final need = _outboxCount > 0 || _outboxFailed > 0;
     if (need && _outboxRetry == null) {
-      _outboxRetry = Timer.periodic(const Duration(seconds: 10), (_) { // design-lint: ok
+      _outboxRetry = Timer.periodic(const Duration(seconds: 10), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(_flushOutbox());
       });
     } else if (!need && _outboxRetry != null) {
@@ -2036,69 +2308,62 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// تحويل رسالة نصية لمحادثة تانية.
+  /// تحويل رسالة (نص أو ميديا) لمحادثة واحدة أو أكتر.
   ///
-  /// النص بس هو اللي بيتحول. الصور والصوت مش بتتحول لأن الملف متخزن
-  /// في مسار تابع للمحادثة الأصلية، ونقل ملكية ملف لمحادثة تانية قرار
-  /// تاني مش حابب أعمله من غير ما نتكلم فيه.
+  /// الميديا مش بتترفع تاني: نفس مسار التخزين بيتحفظ في الرسالة الجديدة،
+  /// فالملف واحد على السيرفر مهما اتحوّل لناس كتير. العلامة `forwarded`
+  /// في الـ metadata هي اللي بتخلي الفقاعة تقول «تم التحويل».
   Future<void> _forwardMessage(ChatMessage message) async {
     List<ChatSummary> chats;
     try {
-      chats = await widget.repository.loadChats();
+      chats = await widget.repository.loadChats(limit: 200);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
       return;
     }
-    chats = chats.where((c) => c.id != widget.chat.id).toList();
+    chats = chats.where((c) => c.id != widget.chat.id && c.canWrite).toList();
     if (!mounted) return;
     if (chats.isEmpty) {
       _toast('مفيش محادثة تانية تحوّلها');
       return;
     }
 
-    final target = await showDialog<ChatSummary>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('حوّلها لمين؟'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: chats.length,
-            itemBuilder: (_, index) {
-              final chat = chats[index];
-              return ListTile(
-                title: Text(chat.titleFor(widget.me.id), style: context.typography.body),
-                subtitle: Text(
-                  chat.lastMessageText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.typography.meta,
-                ),
-                onTap: () => Navigator.of(dialogContext).pop(chat),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-        ],
-      ),
+    final targets = await showForwardPicker(
+      context,
+      chats: chats,
+      meId: widget.me.id,
     );
-    if (target == null) return;
+    if (targets == null || targets.isEmpty) return;
 
-    try {
-      await widget.repository.sendMessage(
-        chatId: target.id,
-        senderId: widget.me.id,
-        text: message.content,
-      );
-      if (mounted) _toast('اتحوّلت');
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+    // الميتاداتا كلها زي ما هي (path/name/mime/size/thumb) + علامة التحويل.
+    final metadata = <String, dynamic>{
+      ...?message.metadata,
+      'forwarded': true,
+    };
+    final type = message.type == 'system' ? 'text' : message.type;
+    var sent = 0;
+    var failed = 0;
+    for (final chatId in targets) {
+      try {
+        await widget.repository.sendMessage(
+          chatId: chatId,
+          senderId: widget.me.id,
+          text: message.content,
+          type: type,
+          metadata: metadata,
+        );
+        sent++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    if (failed == 0) {
+      _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sent محادثة');
+    } else if (sent == 0) {
+      _toast('التحويل فشل — جرّب تاني');
+    } else {
+      _toast('اتحوّلت لـ$sent وفشلت في $failed');
     }
   }
 
@@ -2142,7 +2407,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.sm,
-        vertical: 6.0,
+        vertical: Space.u6,
       ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: context.colors.border)),
@@ -2160,10 +2425,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Container(
               padding: EdgeInsets.all(context.spacing.sm),
               decoration: BoxDecoration(
-                color: selected ? context.colors.primary.withValues(alpha: 0.14) : Colors.transparent,
+                color: selected
+                    ? context.colors.selectedRowBg
+                    : Colors.transparent,
                 shape: BoxShape.circle,
               ),
-              child: Text(emoji, style: const TextStyle(fontSize: 24)), // design-lint: ok
+              child: Text(emoji, style: const TextStyle(fontSize: 24)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
             ),
           );
         }).toList(),
@@ -2200,11 +2467,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     children: [
                       Row(
                         children: [
-                          Text(entry.key, style: const TextStyle(fontSize: 20)), // design-lint: ok
+                          Text(entry.key, style: const TextStyle(fontSize: 20)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                           SizedBox(width: context.spacing.sm),
                           Text('${entry.value}', style: context.typography.button),
                           if (summary.mine == entry.key) ...[
-                            const SizedBox(width: 6.0),
+                            const SizedBox(width: Space.u6),
                             Text('(انت)', style: context.typography.meta),
                           ],
                         ],
@@ -2212,7 +2479,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       SizedBox(height: context.spacing.xs),
                       for (final uid in summary.reactorsFor(entry.key))
                         Padding(
-                          padding: const EdgeInsets.only(top: 2.0),
+                          padding: const EdgeInsets.only(top: Space.u2),
                           child: Text(
                             uid == widget.me.id
                                 ? 'انت'
@@ -2309,10 +2576,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _toggleStar(message);
                   },
                 ),
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
+              if (!message.isDeleted)
                 ListTile(
                   leading: const Icon(Icons.forward_outlined),
-                  title: const Text('حوّلها لمحادثة تانية'),
+                  title: const Text('تحويل'),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _forwardMessage(message);
@@ -2349,9 +2616,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 
 
+  static const List<String> _arabicDigits = <String>[
+    '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', //
+  ];
+
+  /// أي رقم لاتيني في نص بيتحول لعربي-هندي. الواجهة كلها عربية، والوقت
+  /// جزء منها، فـ«١٠:٢٦» مش «10:26».
+  String _toArabicDigits(String value) {
+    final StringBuffer out = StringBuffer();
+    for (final int rune in value.runes) {
+      if (rune >= 0x30 && rune <= 0x39) {
+        out.write(_arabicDigits[rune - 0x30]);
+      } else {
+        out.writeCharCode(rune);
+      }
+    }
+    return out.toString();
+  }
+
   String _clock(DateTime at) {
     final local = at.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final raw =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return _toArabicDigits(raw);
   }
 
   String _humanSize(int bytes) {
@@ -2381,7 +2668,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final url = await MediaService.instance.signedUrl(path);
     _signedUrls[message.id] = _SignedMedia(
       url: url,
-      expiresAt: now.add(const Duration(minutes: 55)),
+      expiresAt: now.add(const Duration(minutes: 55)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
     );
     return url;
   }
@@ -2437,28 +2724,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       },
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.only(bottom: Space.u6),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          // استدارة 4 زي واتساب، والبلوك نفسه على 4dp من حرف الفقاعة
+          // (شوف حشوة الفقاعة في _bubble).
+          borderRadius: BorderRadius.circular(Radii.r4),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // أول عنصر في RTL = أقصى اليمين، فالشريط ثابت هناك
-                  // وبيمتد بكامل ارتفاع الكارت.
-                  SizedBox(
-                    width: 3.5,
-                    child: ColoredBox(
-                      color: mine ? c.quoteOutBar : c.quoteInBar,
+                  // الشريط جوه الصبغة نفسها وبحشوة حواليه، فمش بيلمس
+                  // الحواف المستديرة ولا بيبان كبسولة بره البلوك.
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: Space.u6,
+                      top: Space.u3,
+                      bottom: Space.u3,
+                    ),
+                    child: Container(
+                      width: Space.u4 + 0.6,
+                      decoration: BoxDecoration(
+                        color: mine ? c.quoteOutBar : c.quoteInBar,
+                        borderRadius: BorderRadius.circular(Radii.r2),
+                      ),
                     ),
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                      // نفس حشوة البداية للاسم والنص: النص مش لازق في
+                      // الشريط.
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        Space.u8,
+                        Space.u6,
+                        Space.u10,
+                        Space.u8,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2475,7 +2776,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               color: mine ? c.quoteOutSender : c.quoteInSender,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: Space.u2),
                           Text(
                             text,
                             maxLines: 1,
@@ -2530,6 +2831,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+
+  /// «٢٨١ ك.ب بدل ٤.٦ م.ب · وفّرت ٩٤٪» — من الحجمين المحفوظين مع الرسالة.
+  ///
+  /// السطر بيظهر بس لما التوفير يعدّي ٥٠٪ (انظر [imageSizeNote])، وبخط
+  /// رمادي صغير. سطر تحت كل صورة بيبقى زحمة، فالرسالة اللي التوفير فيها
+  /// عادي بتبان زي أي صورة.
+  Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
+    if (!message.isImage) return null;
+    final meta = message.metadata;
+    final size = (meta?['size'] as num?)?.toInt() ?? 0;
+    final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
+    final text = imageSizeNote(size: size, originalSize: original);
+    if (text == null) return null;
+    final c = AppChatColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.u2),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: ChatTypography.timeSize, // design-lint: ok
+          color: c.secondaryText,
+        ),
+      ),
+    );
+  }
+
   Widget _imageBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -2547,7 +2874,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // نحشرها في صندوق 4:3 وتسيب فراغ حواليها — مربعة 64×64 كانت بتترسم
       // 196 جوه صندوق 262.
       return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.r10),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 262),
           child: CachedMediaImage(
@@ -2576,7 +2903,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(Radii.r10),
       child: CachedMediaImage(
         path: path,
         width: box.width,
@@ -2758,7 +3085,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ? AppChatColors.of(context).quoteOutBar
                 : AppChatColors.of(context).quoteInBar,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: Space.u8),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2769,7 +3096,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14, // design-lint: ok
+                    fontSize: 14, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                     fontWeight: FontWeight.w600,
                     color: message.senderId == widget.me.id
                         ? AppChatColors.of(context).outgoingText
@@ -2779,7 +3106,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Text(
                   _humanSize(message.attachmentSize),
                   style: TextStyle(
-                    fontSize: 11, // design-lint: ok
+                    fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                     color: message.senderId == widget.me.id
                         ? AppChatColors.of(context).outgoingTime
                         : AppChatColors.of(context).incomingTime,
@@ -2810,11 +3137,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Container(
       width: double.infinity,
       color: c.inputBarBg,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      padding: const EdgeInsets.fromLTRB(Space.u12, Space.u6, Space.u12, Space.u0),
       child: Row(
         children: [
           Icon(Icons.reply_outlined, size: 18, color: c.inputIcon),
-          const SizedBox(width: 6),
+          const SizedBox(width: Space.u6),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2822,13 +3149,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 Text(
                   'رد على ${widget.chat.nameOf(target.senderId)}',
-                  style: TextStyle(fontSize: 11, color: c.inputIcon), // design-lint: ok
+                  style: TextStyle(fontSize: 11, color: c.inputIcon), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                 ),
                 Text(
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.secondaryText), // design-lint: ok
+                  style: TextStyle(fontSize: 12, color: c.secondaryText), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                 ),
               ],
             ),
@@ -2843,59 +3170,141 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// شيت المرفقات: نفس الأكشنز الخمسة، بس بصفوف واضحة — أيقونة في مربع
+  /// ملون، عنوان، وسطر توضيحي، ومساحة لمس 48+ لكل صف.
   void _showAttachSheet() {
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: const Text('صورة من المعرض'),
-              subtitle: const Text('أقصى 50 ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: true);
-              },
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        final texts = sheetContext.texts;
+        final spacing = sheetContext.spacing;
+        final radii = sheetContext.radii;
+        final sizes = sheetContext.sizes;
+
+        Widget option({
+          required IconData icon,
+          required String label,
+          String? hint,
+          required VoidCallback onTap,
+        }) {
+          return InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(radii.md),
+            child: Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: spacing.lg,
+                vertical: spacing.sm,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: sizes.touchTargetMin,
+                    height: sizes.touchTargetMin,
+                    decoration: BoxDecoration(
+                      color: colors.selectedRowBg,
+                      borderRadius: BorderRadius.circular(radii.md),
+                    ),
+                    child: Icon(icon, size: sizes.iconLg, color: colors.primary),
+                  ),
+                  SizedBox(width: spacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          label,
+                          style: texts.titleMedium?.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (hint != null)
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(top: spacing.xs),
+                            child: Text(
+                              hint,
+                              style: texts.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: const Text('فيديو من المعرض'),
-              subtitle: const Text('أقصى 50 ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_pickAndSendVideo(camera: false));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('تصوير فيديو'),
-              subtitle: const Text('أقصى 50 ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_pickAndSendVideo(camera: true));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.attach_file),
-              title: const Text('ملف'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: false);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.emoji_emotions_outlined),
-              title: const Text('ملصق'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_openStickerPicker());
-              },
-            ),
-          ],
-        ),
-      ),
+          );
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  spacing.lg,
+                  spacing.xs,
+                  spacing.lg,
+                  spacing.sm,
+                ),
+                child: Text(
+                  'إرفاق',
+                  style: texts.titleLarge?.copyWith(color: colors.textPrimary),
+                ),
+              ),
+              option(
+                icon: Icons.image_outlined,
+                label: 'صورة من المعرض',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndSend(image: true);
+                },
+              ),
+              option(
+                icon: Icons.video_library_outlined,
+                label: 'فيديو من المعرض',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_pickAndSendVideo(camera: false));
+                },
+              ),
+              option(
+                icon: Icons.videocam_outlined,
+                label: 'تصوير فيديو',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_pickAndSendVideo(camera: true));
+                },
+              ),
+              option(
+                icon: Icons.attach_file,
+                label: 'ملف',
+                hint: 'PDF، Word، Excel، نص أو صوت',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndSend(image: false);
+                },
+              ),
+              option(
+                icon: Icons.emoji_emotions_outlined,
+                label: 'ملصق',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_openStickerPicker());
+                },
+              ),
+              SizedBox(height: spacing.sm),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -2928,12 +3337,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (media == null) return;
-    await _sendMedia(media);
+    if (image) {
+      // الضغط صامت: الصورة بتتصغّر وتتحول WebP قبل الرفع من غير أي خطوة
+      // زيادة على المستخدم، والتوفير بيظهر في الفقاعة. اللي عايز الأصل
+      // بيفتح المفتاح من الإعدادات مرة واحدة.
+      media = await _compressImageForSend(media);
+      if (media == null) return;
+    }
+    if (!mounted) return;
+    // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
+    final caption = await _previewMedia(media);
+    if (caption == null || !mounted) return;
+    await _sendMedia(media, caption: caption);
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
   ///
-  /// حد الـ٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
+  /// حد الـ١٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
   /// الملف). الفيديو اللي أكبر من كده مش بيتحول لرسالة فاشلة: بيتبعت
   /// كمرفق عادي، بيتعلّم `playable: false`، فبيتعرض كملف من غير مشغل.
   Future<void> _pickAndSendVideo({required bool camera}) async {
@@ -2972,109 +3392,163 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (media == null || !mounted) return;
 
-    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
-    // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
-    // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
-    final original = media.localFile;
-    // الضغط والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية — على الويب
-    // الفيديو بيتبعت زي ما هو (والحد ٥٠ ميجا بيتفرض وقت الاختيار).
-    final native = original != null;
-    File? compressed;
-    // مدة الفيديو: بتيجي مجانًا من الضغط، وبتتعرض كشارة على الفقاعة.
-    Duration? duration;
-    // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
-    // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
-    // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
-    // توفير محسوس.
-    if (native &&
-        media.size <= VideoMedia.maxBytes &&
-        media.size > VideoService.compressFloor &&
-        !AppSettings.instance.videoOriginalQuality.value) {
-      final result = await _compressVideoTo720p(media);
-      if (!mounted) {
-        // خرجنا من الشات أثناء الضغط: نمسح الناتج بدل ما يفضل في الكاش.
-        await VideoService.instance.discard(result?.file);
-        return;
-      }
-      // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
-      if (result != null && result.size > 0 && result.size < media.size) {
-        compressed = result.file;
-        duration = result.duration;
-        final ext = compressed.path.split('.').last.toLowerCase();
-        final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
-        media = PickedMedia(
-          file: compressed,
-          name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
-          mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
-          size: result.size,
-          isVideo: true,
-        );
-      } else {
-        // الناتج مش أصغر من الأصل (أو فاضي): مش هنستخدمه — يبقى يتمسح،
-        // وإلا كل فيديو من النوع ده بيسيب ملف في كاش البلاجن للأبد.
-        await VideoService.instance.discard(result?.file);
-      }
-    }
-    if (native && media.size > VideoMedia.maxBytes) {
-      final result = await _compressVideo(media);
-      if (!mounted) {
-        await VideoService.instance.discard(result?.file);
-        return;
-      }
-      if (result == null) {
-        _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
-        return;
-      }
-      if (!result.fits) {
-        await VideoService.instance.discard(result.file);
-        if (!mounted) return;
-        _toast(_tooLongMessage(result));
-        return;
-      }
-      compressed = result.file;
-      duration = result.duration;
-      final ext = compressed.path.split('.').last.toLowerCase();
-      final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
-      media = PickedMedia(
-        file: compressed,
-        name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
-        mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
-        size: result.size,
-        isVideo: true,
-      );
-    }
+    // معاينة قبل الإرسال. الفيديو لسه مااتضغطش هنا، فالمعاينة بتعرض
+    // المصغّرة/أيقونة الفيديو — الضغط بيحصل بعد ما المستخدم يوافق.
+    final caption = await _previewMedia(media, isVideo: true);
+    if (caption == null || !mounted) return;
 
+
+    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا. الشيت بيوري الحجم
+    // الحقيقي قبل وبعد الضغط، والمستخدم بيختار يبعت المضغوط (الافتراضي)
+    // أو الأصلي — والضغط نفسه في الخلفية، مش قافل الإرسال.
+    final original = media.localFile;
+    final choice = await _chooseVideoSend(media);
+    if (choice == null) return;
+    if (!mounted) {
+      await VideoService.instance.discard(choice.compressed);
+      return;
+    }
     await _sendVideo(
-      media,
+      choice.media,
       original: original,
-      compressed: compressed,
-      duration: duration,
+      compressed: choice.compressed,
+      duration: choice.duration,
+      caption: caption,
     );
   }
 
-  /// ضغط الفيديو الافتراضي لـ720p مع شريط تقدم واضح.
-  Future<CompressedVideo?> _compressVideoTo720p(PickedMedia media) async {
+  Future<String?> _previewMedia(
+    PickedMedia media, {
+    bool isVideo = false,
+  }) async {
     if (!mounted) return null;
-    setState(() {
-      _videoJobLabel = 'بنضغط الفيديو…';
-      _videoJobProgress = 0;
-    });
-    try {
-      return await VideoService.instance.compressTo720p(
-        video: media.file,
-        onProgress: (progress) {
-          if (!mounted) return;
-          setState(() => _videoJobProgress = progress);
-        },
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _videoJobLabel = null;
-          _videoJobProgress = null;
-        });
-      }
+    final Widget preview;
+    if (media.isImage) {
+      preview =
+          previewForImage(bytes: media.bytes, path: media.localFile?.path);
+    } else {
+      preview = previewFallback(isVideo: isVideo || media.isVideo);
     }
+    return Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => MediaPreviewScreen(
+          preview: preview,
+          name: media.name,
+          size: media.size,
+          isVideo: isVideo || media.isVideo,
+        ),
+      ),
+    );
+  }
+
+  /// ضغط صورة قبل الإرسال من غير أي خطوة إضافية على المستخدم.
+  ///
+  /// الافتراضي مضغوط؛ مفتاح «الجودة الأصلية» في الإعدادات بيلغي الضغط
+  /// خالص. لو الضغط مش متاح أو فشل أو اتأخر، الأصل هو اللي بيتبعت — الإرسال
+  /// ما بيفشلش بسبب الضغط أبدًا.
+  Future<PickedMedia?> _compressImageForSend(PickedMedia original) async {
+    if (AppSettings.instance.imageOriginalQuality.value) return original;
+    final prepared = await MediaService.instance.prepareImageForSend(original);
+    return prepared.preferred;
+  }
+
+  /// اختيار الفيديو: الحجم قبل وبعد، والضغط في الخلفية.
+  ///
+  /// الفيديو الصغير (أقل من ٣ ميجا) بيعدي زي ما هو — إعادة ترميزه وقت
+  /// وبطارية من غير توفير محسوس. واللي أكبر من الحد بيتضغط لحد ما يدخل
+  /// تحت الحد (مفيش اختيار «الأصلي» ساعتها لأنه هيترفض من الباكت).
+  Future<_VideoSendChoice?> _chooseVideoSend(PickedMedia original) async {
+    final native = original.localFile != null;
+    if (!native || original.size <= VideoService.compressFloor) {
+      return _VideoSendChoice(media: original);
+    }
+    if (original.size > VideoMedia.maxBytes) {
+      final result = await _compressVideo(original);
+      if (!mounted) {
+        await VideoService.instance.discard(result?.file);
+        return null;
+      }
+      if (result == null) {
+        _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
+        return null;
+      }
+      if (!result.fits) {
+        await VideoService.instance.discard(result.file);
+        if (!mounted) return null;
+        _toast(_tooLongMessage(result));
+        return null;
+      }
+      return _VideoSendChoice(
+        media: _videoMediaFrom(result),
+        duration: result.duration,
+        compressed: result.file,
+      );
+    }
+
+    final progress = ValueNotifier<MediaSendProgress>(
+      MediaSendProgress(originalBytes: original.size, busy: true, progress: 0),
+    );
+    var cancelled = false;
+    final job = VideoService.instance
+        .compressTo720p(
+      video: original.file,
+      onProgress: (value) {
+        if (cancelled) return;
+        progress.value = MediaSendProgress(
+          originalBytes: original.size,
+          progress: value,
+          busy: true,
+        );
+      },
+    )
+        .then((value) {
+      if (!cancelled) {
+        final smaller = value != null && value.size > 0 && value.size < original.size;
+        progress.value = MediaSendProgress(
+          originalBytes: original.size,
+          compressedBytes: smaller ? value.size : null,
+          busy: false,
+          failed: !smaller,
+        );
+      }
+      return value;
+    });
+    final choice = await showMediaSendSheet(
+      context: context,
+      kind: MediaSendKind.video,
+      progress: progress,
+      preferOriginal: AppSettings.instance.videoOriginalQuality.value,
+    );
+    cancelled = true;
+    progress.dispose();
+    final value = await job;
+    final usable = value != null && value.size > 0 && value.size < original.size;
+    if (choice == null) {
+      await VideoService.instance.discard(value?.file);
+      return null;
+    }
+    if (choice == MediaSendChoice.original || !usable) {
+      await VideoService.instance.discard(value?.file);
+      return _VideoSendChoice(media: original);
+    }
+    return _VideoSendChoice(
+      media: _videoMediaFrom(value),
+      duration: value.duration,
+      compressed: value.file,
+    );
+  }
+
+  /// PickedMedia من ناتج الضغط (الاسم والنوع بيتحددوا من الامتداد الفعلي).
+  PickedMedia _videoMediaFrom(CompressedVideo result) {
+    final ext = result.file.path.split('.').last.toLowerCase();
+    final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
+    return PickedMedia(
+      file: result.file,
+      name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
+      mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
+      size: result.size,
+      isVideo: true,
+    );
   }
 
   /// ضغط الفيديو مع شريط تقدم واضح.
@@ -3128,10 +3602,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     File? original,
     File? compressed,
     Duration? duration,
+    String? caption,
   }) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
+    _beginUpload(
+      'الفيديو',
+      () => _sendVideo(
+        media,
+        original: original,
+        compressed: compressed,
+        duration: duration,
+        caption: caption,
+      ),
+    );
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
     //
     // الموبايل: المصغرة والمدة من بلجن الفيديو. الويب: البلجن مش موجود
@@ -3172,6 +3657,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: _onUploadProgress,
       );
       // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
       final thumbPath = thumbBytes != null
@@ -3190,8 +3676,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         replyTo: replyTo,
         clientId: clientId,
         duration: duration,
+        caption: caption,
       );
       if (!mounted) return;
+      _endUpload();
       if (sent != null) {
         setState(() {
           _bySeq[sent.seq] = sent;
@@ -3202,13 +3690,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
       if (MediaService.isTooLargeError(e)) {
-        _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
+        _dismissUpload();
+        _toast('الفيديو أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
         // على الويب مفيش طابور ملفات على القرص.
+        _dismissUpload();
         _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
       } else if (isOfflineError(e)) {
+        _dismissUpload();
         await _queueVideo(
           media: media,
           thumb: thumb,
@@ -3216,7 +3707,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           duration: duration,
         );
       } else {
-        _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
+        _failUpload('فشل رفع الفيديو — ${AuthService.arabicError(e)}');
       }
     } finally {
       // المؤقتات (المصغرة وناتج الضغط) خلص دورها في كل الحالات: الطابور
@@ -3239,8 +3730,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     required String? replyTo,
     required String clientId,
     Duration? duration,
+    String? caption,
   }) async {
     final durationMs = duration?.inMilliseconds ?? 0;
+    final typed = caption?.trim() ?? '';
     Map<String, dynamic> metadata() => <String, dynamic>{
           ...media.toMetadata(path),
           if (thumbPath != null) 'thumb': thumbPath,
@@ -3251,7 +3744,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
           chatId: widget.chat.id,
           senderId: widget.me.id,
-          text: VideoMedia.displayName(media.name),
+          text: typed.isNotEmpty ? typed : VideoMedia.displayName(media.name),
           clientMsgId: clientId,
           type: type,
           metadata: metadata(),
@@ -3480,20 +3973,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _sendSticker(picked, BuiltinStickers.packIdForPath(picked.path));
   }
 
-  Future<void> _sendMedia(PickedMedia media) async {
+  Future<void> _sendMedia(PickedMedia media, {String? caption}) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
+    final label = media.isImage ? 'الصورة' : 'الملف';
     setState(() => _sendingMedia = true);
+    // إعادة المحاولة بتعيد نفس الملف بنفس التعليق: الشبكة تقطع في النص
+    // فالمستخدم ما يبقاش مضطر يختار الملف ويكتب التعليق من الأول.
+    _beginUpload(label, () => _sendMedia(media, caption: caption));
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: _onUploadProgress,
       );
+      final typed = caption?.trim() ?? '';
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
         senderId: widget.me.id,
-        text: media.isImage ? 'صورة' : media.name,
+        text: typed.isNotEmpty ? typed : (media.isImage ? 'صورة' : media.name),
         clientMsgId: newClientMessageId(),
         type: media.isImage ? 'image' : 'file',
         metadata: <String, dynamic>{
@@ -3503,6 +4002,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         replyTo: replyTo,
       );
       if (!mounted) return;
+      _endUpload();
       if (sent != null) {
         setState(() {
           _bySeq[sent.seq] = sent;
@@ -3514,6 +4014,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة، فمش بيدخل الطابور.
       if (MediaService.isPermanentUploadError(e)) {
+        _dismissUpload();
         if (e is MediaStorageFull) {
           _toast(MediaService.permanentUploadMessage(e));
         } else {
@@ -3523,32 +4024,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           );
           _toast(
             limit == MediaService.maxVideoBytes
-                ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
-                : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
+                ? 'الفيديو أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
+                : 'الملف أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
           );
         }
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
+        _dismissUpload();
         _toast('مفيش نت — جرّب تبعت الملف تاني لما الشبكة ترجع.');
       } else if (isOfflineError(e)) {
+        _dismissUpload();
         await _queueMedia(
           file: media.localFile!,
           name: media.name,
           mime: media.mime,
           size: media.size,
           isImage: media.isImage,
-          text: media.isImage ? 'صورة' : media.name,
+          text: _typedOrName(caption, media),
           type: media.isImage ? 'image' : 'file',
           replyTo: replyTo,
           extra: _replyMetadata(replyTo),
         );
       } else {
-        _toast('مش قادر أرفع الملف — ${AuthService.arabicError(e)}');
+        // فشل عابر (سيرفر/شبكة): الشريط بيفضل بزرار إعادة المحاولة بدل
+        // ما الملف يضيع والمستخدم يبدأ من الأول.
+        _failUpload('فشل رفع $label — ${AuthService.arabicError(e)}');
       }
     } finally {
       if (mounted) setState(() => _sendingMedia = false);
     }
+  }
+
+  /// نص الرسالة: التعليق لو المستخدم كتبه، وإلا الاسم الافتراضي.
+  String _typedOrName(String? caption, PickedMedia media) {
+    final typed = caption?.trim() ?? '';
+    if (typed.isNotEmpty) return typed;
+    return media.isImage ? 'صورة' : media.name;
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -3570,49 +4082,63 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else if (diff == 1) {
       label = 'أمس';
     } else {
-      label = '${local.day}/${local.month}/${local.year}';
+      label = _toArabicDigits('${local.day}/${local.month}/${local.year}');
     }
+    // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
     return Container(
-      margin: const EdgeInsets.only(top: 14, bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      margin: const EdgeInsets.only(top: Space.u14, bottom: Space.u12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.u14,
+        vertical: Space.u6,
+      ),
       decoration: BoxDecoration(
         color: c.dateChipBg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.r16),
       ),
       child: Text(
         label,
         style: TextStyle(
-          fontSize: ChatTypography.dateSize, // design-lint: ok
-          fontWeight: FontWeight.w600,
+          fontSize: ChatTypography.dateSize + 0.5, // design-lint: ok
+          fontWeight: FontWeight.w500,
           height: 1.2,
+          letterSpacing: 0,
           color: c.dateChipText,
         ),
       ),
     );
   }
 
-  /// علامة الحالة لرسايلي  /// علامة الحالة لرسايلي: ساعة (بتتبعت)، شرطة (وصلت)، علامتين (اتقرت)،
-  /// أو علامة خطأ تدوس عليها تحاول تاني.
+  /// علامة الحالة لرسايلي — نفس منطق واتساب بالترتيب:
+  /// ساعة = لسه على الجهاز (مفيش نت)، ✓ = السيرفر حفظها،
+  /// ✓✓ رمادي = وصلت جهاز الطرف التاني، ✓✓ أزرق = اتقرت،
+  /// وعلامة خطأ تدوس عليها تحاول تاني.
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    switch (message.localStatus) {
-      case MessageStatus.sending:
-        return Icon(Icons.schedule_rounded, size: 13, color: c.outgoingTime);
-      case MessageStatus.failed:
+    final state = deliveryStateOf(
+      localStatus: message.localStatus,
+      seq: message.seq,
+      deliveredCeiling: _deliveredCeiling,
+      readCeiling: _readCeiling,
+    );
+    switch (state) {
+      case DeliveryState.pending:
+        return Icon(
+          Icons.schedule_rounded,
+          size: Sizes.tickIconState,
+          color: c.outgoingTime,
+        );
+      case DeliveryState.failed:
         return Icon(
           Icons.error_outline_rounded,
-          size: 15,
+          size: Sizes.tickIconState,
           color: context.colors.danger,
         );
-      case MessageStatus.sent:
-      case null:
-        // وصل السيرفر (بقى ليه seq) = ✓✓ بلون «وصل»، واتقرأ = ✓✓ سماوي.
-        final read = message.seq <= _readCeiling;
-        return Icon(
-          Icons.done_all_rounded,
-          size: 15,
-          color: read ? c.statusRead : c.statusDelivered,
-        );
+      case DeliveryState.sent:
+        return TickMark(color: c.statusSent, count: 1);
+      case DeliveryState.delivered:
+        return TickMark(color: c.statusDelivered, count: 2);
+      case DeliveryState.read:
+        return TickMark(color: c.statusRead, count: 2);
     }
   }
 
@@ -3627,6 +4153,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// حالة الطرف التاني الجاهزة للعرض في العنوان.
   PresenceStatus get _otherPresence => presenceStatusOf(_otherLastSeen);
+
+  /// سطر الحالة القصير في الهيدر: «متصل الآن» أو «آخر ظهور» + وقت قصير.
+  ///
+  /// التاريخ الكامل (يوم/شهر/سنة) كان بيطلع «آخر ظهور 2/1/2020» ويفيض
+  /// فيتقطع بنقط. للقديم بنعرض يوم/شهر بس، ولو مفيش معلومة بنسيب السطر
+  /// فاضي بدل نص مقطوع.
+  String get _shortPresenceLabel {
+    final presence = _otherPresence;
+    if (!presence.known) return '';
+    if (presence.online) return 'متصل الآن';
+    final lastSeen = _otherLastSeen?.toLocal();
+    if (lastSeen == null) return presence.label;
+    final diff = DateTime.now().difference(lastSeen);
+    if (diff.inHours < 24) return presence.label;
+    // تاريخ نسبي مش رقم مجرد: أيام، وبعد شهر شهور، وبعد سنة سنوات.
+    if (diff.inDays < 30) {
+      final days = diff.inDays;
+      return 'آخر ظهور قبل $days ${days == 1 ? 'يوم' : 'يوم'}';
+    }
+    final months = (diff.inDays / 30).floor();
+    if (months < 12) {
+      return 'آخر ظهور قبل $months ${months == 1 ? 'شهر' : 'شهور'}';
+    }
+    final years = (months / 12).floor();
+    return 'آخر ظهور قبل $years ${years == 1 ? 'سنة' : 'سنين'}';
+  }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
   Future<void> _refreshPresence() async {
@@ -3657,10 +4209,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       backgroundColor: context.colors.card,
       // على التابلت الشيت كان بيتحسب بعرض المحتوى (~108px) فالنص بيتقطع.
       // حد أقصى 400 وعرض كامل لحد الحد ده.
-      constraints: const BoxConstraints(maxWidth: 400),
+      constraints: const BoxConstraints(maxWidth: Layout.maxWidthSheet),
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.all(Space.u20),
           child: SizedBox(
             width: double.infinity,
             child: Column(
@@ -3722,6 +4274,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// الوقت والصح جوه الفقاعة: بيتلزقوا في آخر سطر لو فيه مكان، وإلا
   /// بينزلوا سطر جديد في نفس الناحية (نهاية النص = الشمال في RTL).
+  /// ستايل الوقت/«معدّلة» جوه الفقاعة. المقاس واللون من نفس المصدر عشان
+  /// حساب العرض والرسم ما يختلفوش.
+  TextStyle _metaStyle(AppChatColors c, {required bool mine}) {
+    return TextStyle(
+      // الميتا بخط نص الرسالة نفسه (Naskh): أرقامه العربية-الهندية أكبر
+      // وأوضح من Cairo على نفس المقاس، وده اللي واتساب أندرويد بيعمله.
+      fontFamily: AppFonts.chatNaskhOverride ?? AppFonts.chatNaskh, // design-lint: ok (خط المحادثة من التوكن)
+      fontSize: 13, // design-lint: ok (مقاس الميتا 13sp من القياس)
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      letterSpacing: 0,
+      fontFeatures: const <FontFeature>[ChatTypography.tabular],
+      color: mine ? c.outgoingTime : c.incomingTime,
+    );
+  }
+
+  /// عرض الميتا اللي محتاجينه في آخر سطر: الوقت + مسافة + التكات.
+  double _metaWidth(ChatMessage message,
+      {required bool mine, required BuildContext ctx}) {
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: _clock(message.createdAt),
+        style: DefaultTextStyle.of(ctx)
+            .style
+            .merge(_metaStyle(AppChatColors.of(ctx), mine: mine)),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(ctx),
+    )..layout();
+    double width = tp.width + 2; // عرض الأرقام في Cairo أوسع شوية من الحساب
+    if (message.editedAt != null) width += 34; // «معدّلة» + مسافتها
+    if (mine) width += 4 + TickMark.width;
+    return width;
+  }
+
   Widget _meta(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
     return Row(
@@ -3729,37 +4316,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       children: <Widget>[
         if (message.editedAt != null)
           Padding(
-            padding: const EdgeInsetsDirectional.only(end: 6),
+            padding: const EdgeInsetsDirectional.only(end: Space.u6),
             child: Text(
               'معدّلة',
               style: TextStyle(
-                fontSize: 10, // design-lint: ok
-                color: mine ? c.outgoingTime : c.incomingTime,
+                fontSize: 10, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+                color: c.secondaryText,
               ),
             ),
           ),
         // الترتيب داخل الصف لاتجاه LTR عشان «✓✓ 10:26» تتقرأ صح مهما
         // كان اتجاه الفقاعة.
+        // في RTL الوقت في أول الصف (يمين) والتكات بعده (شمال)، زي واتساب.
+        // عزل اتجاهي حوالين الوقت عشان النقطتين ما يتقلبوش في العرض.
         Directionality(
-          textDirection: TextDirection.ltr,
+          textDirection: TextDirection.rtl,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (mine) ...<Widget>[
-                _tick(message),
-                const SizedBox(width: 4),
-              ],
               Text(
-                _clock(message.createdAt),
-                style: TextStyle(
-                  fontSize: ChatTypography.timeSize, // design-lint: ok
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                  letterSpacing: 0.1,
-                  fontFeatures: const <FontFeature>[ChatTypography.tabular],
-                  color: mine ? c.outgoingTime : c.incomingTime,
-                ),
+                '\u2066${_clock(message.createdAt)}\u2069',
+                style: _metaStyle(c, mine: mine),
               ),
+              if (mine) ...<Widget>[
+                const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)
+                _tick(message),
+              ],
             ],
           ),
         ),
@@ -3770,28 +4352,103 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _messageText(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
     final text = message.content;
+    // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
+    // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
     final style = TextStyle(
-      fontSize: ChatTypography.messageSize, // design-lint: ok
-      height: ChatTypography.messageHeight,
+      fontSize: 16, // design-lint: ok (نص الرسالة 16sp محلي لحد ما التوكنز تتحدّث)
+      fontWeight: ChatTypography.messageWeight,
+      height: 1.5, // design-lint: ok (ارتفاع السطر 1.5 للنص العربي)
+      letterSpacing: 0,
+      leadingDistribution: TextLeadingDistribution.even,
       color: mine ? c.outgoingText : c.incomingText,
     );
     final long = text.length > 700 || '\n'.allMatches(text).length > 10;
     final expanded = _expandedMessages.contains(message.id);
-    // النص والوقت في Wrap واحد: الرسالة القصيرة بياخد وقتها جنبها على نفس
-    // السطر، والطويلة بينزل وقتها سطر لوحده في ناحية النهاية (الشمال).
-    final body = Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: 6,
-      children: <Widget>[
-        Text(
-          text,
-          style: style,
-          maxLines: long && !expanded ? 10 : null,
-          overflow: long && !expanded ? TextOverflow.ellipsis : null,
-        ),
-        _meta(message, mine: mine),
-      ],
+    // الوقت مش جوه النص: النص بيتقاس بعرضه الكامل، والوقت بيتحط على حرف
+    // النهاية في آخر سطر (شوف التخطيط تحت). مفيش WidgetSpan خالص.
+    final int? maxLines = long && !expanded ? 10 : null;
+    final TextOverflow? overflow = long && !expanded ? TextOverflow.ellipsis : null;
+    const double metaGap = 8; // design-lint: ok
+    const double metaStackGap = 2; // design-lint: ok
+    final Widget body = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double avail = constraints.maxWidth;
+        final TextStyle metaStyle = _metaStyle(c, mine: mine);
+        // القياس بنفس الستايل الفعّال اللي النص بيترسم بيه، ومن نفس المكان
+        // في الشجرة (جوه الـScaffold): من غير كده الخط بيطلع فاضي في القياس
+        // والعرض المقاس بيطلع غلط والفقاعة بتاخد أقصى عرض على الفاضي.
+        final TextStyle measureStyle =
+            DefaultTextStyle.of(context).style.merge(style);
+        final TextScaler scaler = MediaQuery.textScalerOf(context);
+        final double metaW = _metaWidth(message, mine: mine, ctx: context);
+        final double metaH =
+            (metaStyle.fontSize ?? 11) * (metaStyle.height ?? 1.2);
+        double lastLine = 0;
+        double widest = 0;
+        double textH = 0;
+        if (avail.isFinite && avail > 0) {
+          final TextPainter tp = TextPainter(
+            text: TextSpan(text: text, style: measureStyle),
+            // RTL صريح: في RTL عرض آخر سطر هو اللي نحسب بيه، مش left.
+            textDirection: TextDirection.rtl,
+            maxLines: maxLines,
+            textAlign: TextAlign.start,
+            textScaler: scaler,
+          )..layout(maxWidth: avail);
+          final List<LineMetrics> metrics = tp.computeLineMetrics();
+          for (final LineMetrics m in metrics) {
+            lastLine = m.width;
+            if (m.width > widest) widest = m.width;
+          }
+          textH = tp.height;
+        }
+        // عرض الفقاعة على قد النص نفسه: أوسع سطر، أو (آخر سطر + المسافة +
+        // الميتا) لو الميتا تقدر تقف جنب آخر كلمة. لو مش بتقدر، العرض
+        // بيبقى أوسع سطر والميتا بتنزل سطر لوحدها.
+        double full = avail;
+        bool sharesLastLine = false;
+        if (avail.isFinite && avail > 0) {
+          // الميتا بتقدر تقف جنب آخر كلمة؟
+          final double inline = lastLine + metaGap + metaW;
+          if (inline <= avail) {
+            sharesLastLine = true;
+            full = inline > widest ? inline : widest;
+          } else {
+            full = widest;
+          }
+          if (full > avail) full = avail;
+          if (full < 1) full = avail;
+        }
+        final double height = full.isFinite && full > 0
+            ? (sharesLastLine ? textH : textH + metaStackGap + metaH)
+            : textH;
+        return SizedBox(
+          width: full.isFinite ? full : null,
+          height: full.isFinite && height > 0 ? height : null,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              PositionedDirectional(
+                start: 0,
+                end: 0,
+                top: 0,
+                child: Text(
+                  text,
+                  style: style,
+                  maxLines: maxLines,
+                  overflow: overflow,
+                  textAlign: TextAlign.start,
+                ),
+              ),
+              PositionedDirectional(
+                end: 0,
+                bottom: 0,
+                child: _meta(message, mine: mine),
+              ),
+            ],
+          ),
+        );
+      },
     );
     if (!long) return body;
     return Column(
@@ -3807,11 +4464,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             }
           }),
           child: Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: const EdgeInsets.only(top: Space.u2),
             child: Text(
               expanded ? 'اقرأ أقل' : 'اقرأ المزيد',
               style: TextStyle(
-                fontSize: 12, // design-lint: ok
+                fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                 fontWeight: FontWeight.w600,
                 color: mine ? c.quoteOutBar : c.quoteInBar,
               ),
@@ -3827,14 +4484,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _bubble(
     ChatMessage message, {
     bool firstInGroup = true,
-    double gapBefore = 8,
+    double gapBefore = Sizes.messageGapDifferentSender,
   }) {
     final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     final highlighted = _highlightedMessageId == message.id;
-    final tail = firstInGroup ? 4.0 : 6.0;
+    // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
     final isMedia = message.isImage ||
         message.isFile ||
         message.isVoice ||
@@ -3875,40 +4532,60 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Container(
           key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
           margin: EdgeInsetsDirectional.only(
-            start: 12,
-            end: 12,
+            start: context.spacing.md,
+            end: context.spacing.md,
             top: gapBefore,
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
+          // والنص كان قريب من حواف الفقاعة.
+          // الحشوة 4 عشان بلوك الرد يبقى على 4dp من حرف الفقاعة زي
+          // واتساب؛ النص نفسه بياخد 5 كمان جوه (شوف الـPadding تحت)،
+          // فالمجموع 9 زي الأول.
+          padding: const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+            start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+            end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+            top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+            bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
+          ),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
-            maxWidth: (MediaQuery.of(context).size.width *
-                    activeDesign.value.images.bubbleMaxWidthFraction)
-                .clamp(0.0, 320.0),
+            maxWidth: MediaQuery.of(context).size.width *
+                Sizes.messageMaxWidthFraction,
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
+            // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(mine ? 16 : tail),
-              topEnd: Radius.circular(mine ? tail : 16),
-              bottomStart: const Radius.circular(16),
-              bottomEnd: const Radius.circular(16),
+              topStart: Radius.circular(Radii.r12),
+              topEnd: Radius.circular(Radii.r12),
+              bottomStart: Radius.circular(Radii.r12),
+              bottomEnd: Radius.circular(Radii.r12),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
+            // الصادر من غير ظل: لونه بيفصله. الوارد بس هو اللي عليه ظل خفيف.
             boxShadow: highlighted
                 ? <BoxShadow>[
-                    BoxShadow(color: c.statusRead, spreadRadius: 2),
+                    BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
                   ]
-                : c.bubbleShadow,
+                : (mine ? const <BoxShadow>[] : c.bubbleShadow),
           ),
-          child: Column(
+          child: CustomPaint(
+            foregroundPainter: _BubbleTailPainter(
+              color: mine ? c.outgoingBubble : c.incomingBubble,
+              mine: mine,
+              direction: Directionality.of(context),
+              insetStart: 4,
+              insetEnd: 4,
+              insetBottom: 7,
+            ),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (showName)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
+                  padding: const EdgeInsets.only(bottom: Space.u3),
                   child: Text(
                     widget.chat.nameOf(message.senderId),
                     style: TextStyle(
@@ -3919,6 +4596,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
+              if (message.isForwarded)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.u3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.forward_rounded,
+                        size: 13,
+                        color: context.colors.textSecondary,
+                      ),
+                      const SizedBox(width: Space.u4),
+                      Text(
+                        'تم التحويل',
+                        style: TextStyle(
+                          fontSize: 11, // design-lint: ok — حجم شارة صغيرة مش من مقياس النص
+                          fontStyle: FontStyle.italic,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
               // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
               // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
               if (message.isSticker || message.stickerPackId != null)
@@ -3944,9 +4650,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 // مفيش معاينة).
                 MessageLinkPreview(text: message.content),
               ],
+              // سطر صغير جوه الفقاعة يقول الصورة اتبعتت بحجم كام والتوفير
+              // الحقيقي — بدل شيت تأكيد قبل كل إرسال.
+              if (_imageSizeNote(message, mine: mine) case final note?) note,
               if (isMedia)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: Space.u2),
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
                     // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
@@ -3957,7 +4666,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               if (hasReactions)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.only(top: Space.u4),
                   child: Wrap(
                     spacing: 4,
                     children: _reactions[message.id]!.counts.entries.map((e) {
@@ -3967,13 +4676,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         onLongPress: () => _showReactors(message, e.key),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 1,
+                            horizontal: Space.u8,
+                            vertical: Space.u1,
                           ),
                           decoration: BoxDecoration(
                             color:
                                 selected ? c.reactionSelectedBg : c.reactionBg,
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(Radii.pill),
                             border: Border.all(
                               color: selected
                                   ? c.reactionSelectedBorder
@@ -3983,7 +4692,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           child: Text(
                             '${e.key} ${e.value}',
                             style: TextStyle(
-                              fontSize: 12, // design-lint: ok
+                              fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                               fontWeight: FontWeight.w600,
                               height: 1.1,
                               color: selected
@@ -3996,7 +4705,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     }).toList(),
                   ),
                 ),
+                  ],
+                ),
+              ),
             ],
+          ),
           ),
         ),
       ),
@@ -4006,7 +4719,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// الفراغ الجانبي اللي بيوسّط عمود المحادثة على الشاشات العريضة.
   /// أقصى عرض للعمود 800؛ أقل من كده مفيش فراغ.
   double _sideInset(BuildContext context) {
-    const maxColumn = 800.0;
+    const maxColumn = Layout.maxWidthChat;
     final width = MediaQuery.sizeOf(context).width;
     return width <= maxColumn ? 0 : (width - maxColumn) / 2;
   }
@@ -4046,7 +4759,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recSeconds = 0;
     });
     _recTimer?.cancel();
-    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok
+    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (!mounted) return;
       setState(() => _recSeconds++);
       // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
@@ -4101,9 +4814,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recSeconds = 0;
     });
     if (clip == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('التسجيل قصير أوي — جرب تاني')),
-      );
+      _toast('التسجيل قصير أوي — جرّب تاني');
       return;
     }
     await _sendVoice(clip);
@@ -4112,17 +4823,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _sendVoice(RecordedVoice clip) async {
     if (_sendingVoice) return;
     setState(() => _sendingVoice = true);
+    _beginUpload('الرسالة الصوتية', () => _sendVoice(clip));
+    // على الويب التسجيل بيبقى بايتس في الذاكرة (مفيش ملف)، وعلى الموبايل
+    // ملف في الكاش. الاتنين بيروحوا لنفس مسار الرفع.
+    final bytes = clip.bytes;
+    final file = clip.file;
+    final media = bytes != null
+        ? PickedMedia.fromBytes(
+            bytes: bytes,
+            name: clip.name,
+            mime: clip.mime,
+          )
+        : PickedMedia(
+            file: file!,
+            name: clip.name,
+            mime: clip.mime,
+            size: clip.size,
+          );
     try {
-      final media = PickedMedia(
-        file: clip.file,
-        name: clip.name,
-        mime: clip.mime,
-        size: clip.size,
-      );
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
         uid: widget.me.id,
         media: media,
+        onProgress: _onUploadProgress,
       );
       final sent = await widget.repository.sendMessage(
         chatId: widget.chat.id,
@@ -4135,23 +4858,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         },
         replyTo: _replyingTo?.id,
       );
-      if (sent != null && mounted) {
+      if (!mounted) return;
+      _endUpload();
+      if (sent != null) {
         setState(() {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
-        unawaited(_refreshReadCeiling());
-        await _discardTempAfterSend(clip.file);
+        unawaited(_refreshCeilings());
+        await _discardTempAfterSend(file);
       }
     } catch (e) {
       if (!mounted) return;
       if (MediaService.isPermanentUploadError(e)) {
+        _dismissUpload();
         _toast(MediaService.permanentUploadMessage(e));
         return;
       }
-      if (isOfflineError(e)) {
+      if (isOfflineError(e) && file != null) {
+        _dismissUpload();
         await _queueMedia(
-          file: clip.file,
+          file: file,
           name: clip.name,
           mime: clip.mime,
           size: clip.size,
@@ -4162,42 +4889,58 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           extra: <String, dynamic>{'duration': clip.duration.inSeconds},
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthService.arabicError(e))),
-        );
+        // على الويب مفيش ملف يتحفظ في الطابور، فبنعرض إعادة المحاولة.
+        _failUpload('فشل رفع الرسالة الصوتية — ${AuthService.arabicError(e)}');
       }
     } finally {
       if (mounted) setState(() => _sendingVoice = false);
     }
   }
 
-  /// زر التشغيل في فقاعة الرسالة الصوتية.
   Future<void> _toggleVoice(ChatMessage message) async {
     final path = message.attachmentPath;
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null) {
+    String? url = file?.path;
+    if (url == null && kIsWeb) {
+      // على الويب مفيش ملفات على القرص (dart:io مش موجود)، فبنشغّل اللينك
+      // الموقّع مباشرة. قبل كده الفويس على الويب كان بيقول «مش موجود على
+      // السيرفر» والملف موجود فعلًا.
+      final signed = await MediaService.instance.signedUrl(path);
+      if (signed != null && signed.isNotEmpty) url = signed;
+    }
+    if (url == null) {
       // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
       // موجود على التخزين مش إن الزرار بايظ.
       if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
       return;
     }
     if (!mounted) return;
-    final url = file.path;
+    final direct = kIsWeb && file == null;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
       if (mounted) setState(() => _playingVoiceUrl = null);
       return;
     }
     setState(() => _playingVoiceUrl = url);
-    await VoiceService.instance.playFile(url);
+    if (direct) {
+      await VoiceService.instance.play(url);
+    } else {
+      await VoiceService.instance.playFile(url);
+    }
     // لما الأغنية تخلص، الزر يرجع لحالته
-    await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok
+    await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     if (!mounted) return;
     if (!VoiceService.instance.isPlaying && _playingVoiceUrl == url) {
       setState(() => _playingVoiceUrl = null);
     }
+  }
+
+  /// «1x» و«1.5x» و«2x» — زي واتساب، من غير «2.0x».
+  String _speedLabel(double speed) {
+    if (speed == speed.roundToDouble()) return '${speed.round()}x';
+    return '${speed.toStringAsFixed(1)}x';
   }
 
   String _durationLabel(int seconds) {
@@ -4252,7 +4995,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onTap: () => _toggleVoice(message),
       borderRadius: BorderRadius.circular(context.radii.pill),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2.0),
+        padding: const EdgeInsets.symmetric(vertical: Space.u2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4260,7 +5003,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               height: 34,
               width: 34,
               decoration: BoxDecoration(
-                color: context.colors.primary.withValues(alpha: 0.14),
+                color: context.colors.selectedRowBg,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -4269,7 +5012,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 color: context.colors.primary,
               ),
             ),
-            const SizedBox(width: 10.0),
+            const SizedBox(width: Space.u10),
             if (playing && _playingVoiceUrl != null)
               StreamBuilder<Duration>(
                 stream: VoiceService.instance.positionStream,
@@ -4289,7 +5032,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 size: 18,
                 color: context.colors.textSecondary,
               ),
-            const SizedBox(width: 6.0),
+            const SizedBox(width: Space.u6),
             Text(
               playing
                   ? _durationLabel(VoiceService.instance.position.inSeconds)
@@ -4309,15 +5052,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6.0,
-                    vertical: 1,
+                    horizontal: Space.u6,
+                    vertical: Space.u1,
                   ),
                   decoration: BoxDecoration(
                     color: context.colors.card,
                     borderRadius: BorderRadius.circular(context.radii.pill),
                   ),
                   child: Text(
-                    '${VoiceService.instance.speed == 1.0 ? "1" : VoiceService.instance.speed.toStringAsFixed(1)}x',
+                    _speedLabel(VoiceService.instance.speed),
                     style: context.typography.meta.copyWith(color: context.colors.primary),
                   ),
                 ),
@@ -4333,7 +5076,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final c = AppChatColors.of(context);
     return Container(
       color: c.inputBarBg,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      padding: const EdgeInsets.fromLTRB(Space.u8, Space.u6, Space.u8, Space.u8),
       child: SafeArea(
         top: false,
         child: Row(
@@ -4351,7 +5094,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 decoration: BoxDecoration(
                   color: c.inputFieldBg,
                   borderRadius: BorderRadius.circular(context.radii.lg),
-                  border: Border.all(color: context.colors.danger.withValues(alpha: 0.35)),
+                  border: Border.all(color: context.colors.danger.withValues(alpha: Opacities.a35)),
                 ),
                 child: Row(
                   children: [
@@ -4417,8 +5160,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.only(
-        right: 20.0,
-        left: 20.0,
+        right: Space.u20,
+        left: Space.u20,
         bottom: context.spacing.xs,
       ),
       child: Column(
@@ -4428,7 +5171,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             children: <Widget>[
               Icon(Icons.movie_filter_outlined,
                   size: 14, color: context.colors.primary),
-              const SizedBox(width: 6.0),
+              const SizedBox(width: Space.u6),
               Expanded(
                 child: Text(
                   '$label $percent٪',
@@ -4448,6 +5191,133 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   AlwaysStoppedAnimation<Color>(context.colors.primary),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// بداية رفع: نسبة صفر، مفيش خطأ، وإعادة المحاولة متسجّلة.
+  void _beginUpload(String label, Future<void> Function() retry) {
+    if (!mounted) return;
+    setState(() {
+      _uploadLabel = label;
+      _uploadProgress = 0;
+      _uploadError = null;
+      _uploadRetry = retry;
+    });
+  }
+
+  /// رفع ناجح: الشريط يختفي.
+  void _endUpload() {
+    if (!mounted) return;
+    setState(() {
+      _uploadLabel = '';
+      _uploadProgress = null;
+      _uploadError = null;
+      _uploadRetry = null;
+    });
+  }
+
+  /// فشل رفع: الشريط بيفضل مكانه بزرار «إعادة المحاولة».
+  void _failUpload(String message) {
+    if (!mounted) return;
+    setState(() {
+      _uploadProgress = null;
+      _uploadError = message;
+    });
+  }
+
+  /// إغلاق شريط الرفع الفاشل من غير إعادة محاولة.
+  void _dismissUpload() {
+    if (!mounted) return;
+    setState(() {
+      _uploadLabel = '';
+      _uploadProgress = null;
+      _uploadError = null;
+      _uploadRetry = null;
+    });
+  }
+
+  void _onUploadProgress(double value) {
+    if (!mounted) return;
+    setState(() => _uploadProgress = value.clamp(0.0, 1.0));
+  }
+
+  Future<void> _retryUpload() async {
+    final retry = _uploadRetry;
+    if (retry == null) return;
+    setState(() {
+      _uploadError = null;
+      _uploadProgress = 0;
+    });
+    await retry();
+  }
+
+  /// شريط الرفع: نسبة مئوية حقيقية، وعند الفشل زرار «إعادة المحاولة».
+  ///
+  /// السبينر القديم كان بيلف من غير ما يقول أي حاجة: مش عارف الملف بيتحرّك
+  /// ولا واقف، وما كانش فيه طريق يجرّب تاني غير إنك تختار الملف من الأول.
+  Widget _uploadBar() {
+    final error = _uploadError;
+    final progress = _uploadProgress;
+    if (error == null && progress == null) return const SizedBox.shrink();
+    final percent = ((progress ?? 0) * 100).clamp(0, 100).round();
+    final failed = error != null;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(
+        right: Space.u20,
+        left: Space.u20,
+        bottom: context.spacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                failed ? Icons.error_outline : Icons.cloud_upload_outlined,
+                size: 14,
+                color: failed ? context.colors.danger : context.colors.primary,
+              ),
+              const SizedBox(width: Space.u6),
+              Expanded(
+                child: Text(
+                  failed ? error : 'بنرفع $_uploadLabel… $percent٪',
+                  style: context.typography.meta.copyWith(
+                    color: failed
+                        ? context.colors.danger
+                        : context.colors.textSecondary,
+                  ),
+                ),
+              ),
+              if (failed && _uploadRetry != null)
+                TextButton(
+                  onPressed: _retryUpload,
+                  child: const Text('إعادة المحاولة'),
+                ),
+              if (failed)
+                IconButton(
+                  tooltip: 'إغلاق',
+                  iconSize: 18,
+                  onPressed: _dismissUpload,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+            ],
+          ),
+          if (!failed) ...<Widget>[
+            SizedBox(height: context.spacing.xs),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(context.radii.pill),
+              child: LinearProgressIndicator(
+                value: (progress ?? 0) <= 0 ? null : progress,
+                minHeight: 3,
+                backgroundColor: context.colors.card,
+                valueColor:
+                    AlwaysStoppedAnimation<Color>(context.colors.primary),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -4500,16 +5370,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Row(
         children: <Widget>[
           Expanded(
-              child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
+              child: Divider(color: context.colors.primary.withValues(alpha: Opacities.a45), height: 1)),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10.0),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u10),
             child: Text(
               'رسايل جديدة',
               style: context.typography.meta.copyWith(color: context.colors.primary),
             ),
           ),
           Expanded(
-              child: Divider(color: context.colors.primary.withValues(alpha: 0.45), height: 1)),
+              child: Divider(color: context.colors.primary.withValues(alpha: Opacities.a45), height: 1)),
         ],
       ),
     );
@@ -4525,17 +5395,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.only(
-        right: 20.0,
-        left: 20.0,
+        right: Space.u20,
+        left: Space.u20,
         bottom: context.spacing.xs,
       ),
       child: Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: c.online), // design-lint: ok
+        style: TextStyle(fontSize: 12, color: c.online), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
       ),
     );
+  }
+
+  /// Enter على الويب = إرسال، Shift+Enter = سطر جديد.
+  KeyEventResult _onComposerKey(FocusNode node, KeyEvent event) {
+    if (!widget.enterSends) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final isEnter = key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    if (!isEnter) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      // سطر جديد مقصود: الحقل هيكتبه، والحارس تحت لازم يسيبه.
+      _keepNewline = true;
+      return KeyEventResult.ignored;
+    }
+    if (_input.text.trim().isEmpty) return KeyEventResult.handled;
+    _send();
+    return KeyEventResult.handled;
   }
 
   Widget _composerIcon(
@@ -4549,8 +5437,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onPressed: onTap,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 34, maxFactor: 1.2),
-        height: _scaled(context, 46, maxFactor: 1.2),
+        width: _scaled(context, 34, maxFactor: 1.2).clamp(
+            context.sizes.touchTargetMin, double.infinity),
+        height: _scaled(context, 46, maxFactor: 1.2).clamp(
+            context.sizes.touchTargetMin, double.infinity),
       ),
       icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.2), color: c.inputIcon),
     );
@@ -4568,10 +5458,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
         return SizedBox(
-          width: _scaled(context, 46, maxFactor: 1.2),
-          height: _scaled(context, 46, maxFactor: 1.2),
+          width: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
+          height: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
           child: Material(
-            color: sending ? c.sendBtnBg.withValues(alpha: 0.6) : c.sendBtnBg,
+            color: sending ? c.sendBtnBg.withValues(alpha: Opacities.a60) : c.sendBtnBg,
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -4599,7 +5489,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
                           // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
                           color: _voiceUnsupported
-                              ? c.sendBtnIcon.withValues(alpha: 0.45)
+                              ? c.sendBtnIcon.withValues(alpha: Opacities.a45)
                               : c.sendBtnIcon,
                         ),
                 ),
@@ -4620,15 +5510,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         width: double.infinity,
         color: c.inputBarBg,
         padding: EdgeInsets.symmetric(
-          horizontal: 16 + _sideInset(context),
-          vertical: 14,
+          horizontal: Space.u16 + _sideInset(context),
+          vertical: Space.u14,
         ),
         child: SafeArea(
           top: false,
           child: Text(
             'انت قارئ في المجموعة دي — تقدر تقرأ بس.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: c.secondaryText), // design-lint: ok
+            style: TextStyle(fontSize: 13, color: c.secondaryText), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
           ),
         ),
       );
@@ -4641,49 +5531,69 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
       // فوقه متوسّطة في النص.
       padding: EdgeInsets.symmetric(
-        horizontal: 8 + _sideInset(context),
-        vertical: 10,
+        horizontal: Space.u16 + _sideInset(context),
+        vertical: Space.u8,
       ),
       child: SafeArea(
         top: false,
+        // كبسولة واحدة: المايك/الإرسال في دايرة 44 على اليمين، الحقل في
+        // النص، والمرفقات والإيموجي على الشمال.
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
             Expanded(
               child: Container(
-                constraints: BoxConstraints(
-                  minHeight: _scaled(context, 46, maxFactor: 1.2),
-                ),
-                decoration: BoxDecoration(
-                  color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: c.inputFieldBorder),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    // أول عنصر في RTL = يمين الحقل.
-                    _composerIcon(
-                      c,
-                      Icons.emoji_emotions_outlined,
-                      'ملصقات وإيموجي',
-                      _openStickerPicker,
-                    ),
+          constraints: BoxConstraints(
+            minHeight: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
+          ),
+          decoration: BoxDecoration(
+            color: c.inputFieldBg,
+            borderRadius: BorderRadius.circular(Radii.r22),
+            border: Border.all(color: c.inputFieldBorder),
+          ),
+          padding: const EdgeInsets.all(Space.u4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              // في RTL أول عنصر = يمين الكبسولة: الإيموجي.
+              _composerIcon(
+                c,
+                Icons.emoji_emotions_outlined,
+                'ملصقات وإيموجي',
+                _openStickerPicker,
+              ),
                     Expanded(
                       // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
                       // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
                       // لأن الكيبورد هو اللي بيحدد.
-                      child: CallbackShortcuts(
-                        bindings: kIsWeb
-                            ? <ShortcutActivator, VoidCallback>{
-                                const SingleActivator(LogicalKeyboardKey.enter):
-                                    _send,
-                              }
-                            : const <ShortcutActivator, VoidCallback>{},
+                      //
+                      // CallbackShortcuts مكانش بيلقط الـEnter: حقل متعدد
+                      // السطور بيستهلكه الأول وبيحط سطر جديد، فالرسالة
+                      // مكانتش بتتبعت. Focus على الحقل بياخد المفتاح قبل
+                      // ما يتكتب، والدالة بترجّع handled عشان مفيش سطر
+                      // جديد يتضاف بعد الإرسال.
+                      child: Focus(
+                        onKeyEvent: _onComposerKey,
                         child: TextField(
                         controller: _input,
-                        onChanged: (_) {
+                        onChanged: (value) {
+                          // حارس تاني لو المتصفح كتب السطر الجديد قبل ما
+                          // يوصلنا المفتاح: نشيله ونبعت بدل ما الفقاعة تبقى
+                          // فاضية بسطر.
+                          if (_keepNewline) {
+                            _keepNewline = false;
+                          } else if (widget.enterSends &&
+                              value.endsWith('\n')) {
+                            final text = value.substring(0, value.length - 1);
+                            _input.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            );
+                            _send();
+                            return;
+                          }
                           _signalTyping();
                           _saveDraftSoon();
                         },
@@ -4697,7 +5607,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             : TextInputAction.newline,
                         style: TextStyle(
                           fontSize: ChatTypography.messageSize, // design-lint: ok
-                          height: 1.3,
+                          height: ChatTypography.messageHeight,
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
@@ -4705,13 +5615,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف من
                           // كلمة مقطوعة.
                           hintText:
-                              MediaQuery.textScalerOf(context).scale(1) > 1.6
+                              MediaQuery.textScalerOf(context).scale(1) >
+                                  Layout.textScaleCompactThreshold
                                   ? null
                                   : 'اكتب رسالة...',
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
-                            fontSize: ChatTypography.messageSize, // design-lint: ok
-                            height: 1.3,
+                            fontSize: ChatTypography.messageSize + 1, // design-lint: ok
+                            height: ChatTypography.messageHeight,
                             color: c.secondaryText,
                           ),
                           filled: false,
@@ -4720,22 +5631,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           focusedBorder: InputBorder.none,
                           isDense: true,
                           contentPadding:
-                              const EdgeInsets.symmetric(vertical: 13),
+                              const EdgeInsets.symmetric(vertical: Space.u13),
                         ),
                         ),
                       ),
                     ),
-                    _composerIcon(
-                      c,
-                      Icons.attach_file_rounded,
-                      'مرفقات',
-                      _sendingMedia ? null : _showAttachSheet,
-                    ),
-                  ],
-                ),
+              _composerIcon(
+                c,
+                Icons.attach_file_rounded,
+                'مرفقات',
+                _sendingMedia ? null : _showAttachSheet,
+              ),
+              _composerIcon(
+                c,
+                Icons.photo_camera_outlined,
+                'كاميرا',
+                _sendingMedia ? null : _showAttachSheet,
+              ),
+            ],
+          ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: Space.u8),
+            // المايك/الإرسال بره الكبسولة على الشمال، زي المرجع.
             _composerAction(c),
           ],
         ),
@@ -4792,7 +5710,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _compactHeader(BuildContext context) =>
       MediaQuery.sizeOf(context).width /
           MediaQuery.textScalerOf(context).scale(1) <
-      400;
+      380;
 
   double _scaled(BuildContext context, double value, {double maxFactor = 2}) =>
       MediaQuery.textScalerOf(context)
@@ -4809,11 +5727,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       tooltip: tooltip,
       onPressed: onTap,
       padding: EdgeInsets.zero,
+      // 48×48 على الأقل حتى لو الأيقونة نفسها أصغر.
       constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 36, maxFactor: 1.5),
-        height: _scaled(context, 40, maxFactor: 1.5),
+        width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
+        height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
       ),
-      icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.5), color: c.topBarIcon),
+      icon: Icon(
+        icon,
+        size: _scaled(context, Sizes.iconLg, maxFactor: 1.5),
+        color: c.topBarIcon,
+      ),
     );
   }
 
@@ -4824,8 +5747,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onPressed: () => Navigator.of(context).maybePop(),
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 28, maxFactor: 1.5),
-        height: _scaled(context, 40, maxFactor: 1.5),
+        width: _scaled(context, 28, maxFactor: 1.5).clamp(
+            context.sizes.touchTargetMin, double.infinity),
+        height: _scaled(context, 40, maxFactor: 1.5).clamp(
+            context.sizes.touchTargetMin, double.infinity),
       ),
       icon: Icon(Icons.arrow_back_rounded,
           size: _scaled(context, 24, maxFactor: 1.5), color: c.topBarIcon),
@@ -4839,15 +5764,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
         : widget.chat.otherAvatar(widget.me.id);
     return SizedBox(
-      width: _scaled(context, 40, maxFactor: 1.2),
-      height: _scaled(context, 40, maxFactor: 1.2),
+      width: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
+      height: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
       child: UserAvatar(
         uid: widget.chat.isGroup ? null : uid,
         chatId: widget.chat.isGroup ? widget.chat.id : null,
         isGroup: widget.chat.isGroup,
         name: widget.chat.titleFor(widget.me.id),
         path: path,
-        radius: 20,
+        radius: ChatHeaderMetrics.avatar / 2,
         online: online,
         onlineColor: c.online,
         onlineBorderColor: c.topBarBg,
@@ -4855,17 +5780,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _moreButton(AppChatColors c) {
-    return PopupMenuButton<String>(
-      tooltip: 'خيارات المحادثة',
-      padding: EdgeInsets.zero,
-      onSelected: _chatMenu,
-      icon: Icon(
-        _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
-        size: _scaled(context, 22, maxFactor: 1.5),
-        color: _flags.muted ? c.online : c.topBarIcon,
-      ),
-      itemBuilder: (_) => [
+  /// عناصر قائمة خيارات المحادثة (نفس البنود اللي كانت في زرار النقط).
+  List<PopupMenuEntry<String>> _chatMenuItems() => <PopupMenuEntry<String>>[
         // البحث لازم يبقى متاح على كل المقاسات: أيقونة الهيدر بتختفي على
         // العرض الضيق، فمن غيره مفيش طريقة تدوّر جوه الشات على الموبايل.
         const PopupMenuItem<String>(
@@ -4890,13 +5806,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           value: 'wallpaper',
           child: Text('خلفية المحادثة'),
         ),
-        // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
-        // عشان الوظايف تفضل موجودة مش مخفية.
-        if (_compactHeader(context))
-          const PopupMenuItem<String>(
-            value: 'search',
-            child: Text('دوّر في الشات'),
+        PopupMenuItem<String>(
+          value: 'disappearing',
+          child: Text(
+            _disappearingSeconds > 0
+                ? 'الرسائل المختفية: ${_disappearingLabel(_disappearingSeconds)}'
+                : 'الرسائل المختفية',
           ),
+        ),
+        // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
+        // عشان الوظايف تفضل موجودة مش مخفية. البحث مش منهم: له بند فوق
+        // أصلًا، وبند تاني بنفس الوظيفة = عنصر زيادة في القائمة.
         if (_compactHeader(context) && !widget.chat.isGroup)
           const PopupMenuItem<String>(
             value: 'call',
@@ -4912,12 +5832,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             value: 'block',
             child: Text(_otherBlocked ? 'إلغاء الحظر' : 'حظر'),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin)
+        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
           const PopupMenuItem<String>(
             value: 'rename',
             child: Text('اسم المجموعة'),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin)
+        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
           const PopupMenuItem<String>(
             value: 'photo',
             child: Text('صورة المجموعة'),
@@ -4931,168 +5851,139 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           value: 'clear',
           child: Text('امسح المحادثة عندي'),
         ),
-      ],
+  ];
+
+  /// قائمة خيارات المحادثة من هيدر AppHeader: الأزرار هناك أيقونة + دالة،
+  /// فبنفتح نفس القائمة برمجيًا تحت الزرار.
+  Future<void> _openChatMenu() async {
+    final OverlayState overlay = Overlay.of(context);
+    final RenderBox box = overlay.context.findRenderObject()! as RenderBox;
+    final Size size = box.size;
+    final String? value = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        Space.u8,
+        MediaQuery.paddingOf(context).top + Space.u48,
+        Space.u8,
+        size.height - MediaQuery.paddingOf(context).top - Space.u48,
+      ),
+      items: _chatMenuItems(),
     );
+    if (value != null) _chatMenu(value);
   }
 
-  List<Widget> _conversationHeader(AppChatColors c, String title) {
-    final presence = _otherPresence;
-    final online = !widget.chat.isGroup && presence.online;
-    final subtitle = widget.chat.isGroup
-        // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
-        // لفوق، والاتنين «عضوان».
-        ? groupMembersLabel(widget.chat.members.length)
-        : (presence.known ? presence.label : '');
-    // على عرض ضيق (320) الهيدر بيزحم العنوان: زر الرجوع + الأفاتار + 4
-    // أزرار على اليمين بيسيبوا ~25px للاسم. فبنلمّ الأزرار الثانوية جوه
-    // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
-    // العرض «الفعلي» بعد التكبير: على 412 مع تكبير 2.0 الهيدر محتاج نفس
-    // المساحة اللي محتاجها على 206، فبيبقى مضغوط زي شاشة ضيقة.
-    final compact = _compactHeader(context);
-    return <Widget>[
-      _backButton(c),
-      const SizedBox(width: 6),
-      _headerAvatar(c, online: online),
-      const SizedBox(width: 8),
-      Expanded(
-        // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
-        // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
-        // بتتقص — وأول لمسة كانت بتروح للعنوان. هنا بنحسب المساحة
-        // المتاحة ونسيب الاسم دايماً، ونسقط سطر الحالة لو مش كفاية.
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scaler = MediaQuery.textScalerOf(context);
-            final titleHeight =
-                scaler.scale(ChatTypography.titleSize) * 1.2;
-            final statusHeight =
-                scaler.scale(ChatTypography.statusSize) * 1.2 + 2;
-            final roomForStatus =
-                subtitle.isNotEmpty && constraints.maxHeight >= titleHeight + statusHeight;
-            return GestureDetector(
-              // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
-              // بالأعضاء وإضافة/إزالة/خروج.
-              onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
-              // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
-              behavior: HitTestBehavior.translucent,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: ChatTypography.titleSize, // design-lint: ok
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
-                  color: c.incomingText,
-                ),
-              ),
-                  if (roomForStatus) ...<Widget>[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: ChatTypography.statusSize, // design-lint: ok
-                        height: 1.2,
-                        color: online ? c.online : c.secondaryText,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
 
+  /// هل الطرف التاني متصل دلوقتي (بيتحكم في لون سطر الحالة).
+  bool get _headerOnline =>
+      !widget.chat.isGroup && _otherPresence.online;
+
+  /// سطر الحالة تحت الاسم في الهيدر.
+  String get _headerSubtitle => widget.chat.isGroup
+      // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+      // لفوق، والاتنين «عضوان».
+      ? groupMembersLabel(widget.chat.members.length)
+      : _shortPresenceLabel;
+
+  /// أزرار الناحية التانية من الهيدر، بترتيب RTL: فيديو، تليفون، بحث، قائمة.
+  List<AppHeaderAction> _conversationActions(AppChatColors c) {
+    final bool compact = _compactHeader(context);
+    return <AppHeaderAction>[
+      if (!compact && !widget.chat.isGroup)
+        AppHeaderAction(
+          icon: Icons.call,
+          tooltip: 'مكالمة صوتية',
+          onPressed: _startVoiceCall,
         ),
+      if (!compact)
+        AppHeaderAction(
+          icon: Icons.search,
+          tooltip: 'دوّر في الشات',
+          onPressed: _openSearch,
+        ),
+      AppHeaderAction(
+        icon: _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
+        tooltip: 'خيارات المحادثة',
+        color: _flags.muted ? c.online : null,
+        onPressed: _openChatMenu,
       ),
-      // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
-      // السجل والبحث بينتقلوا لقائمة الخيارات عشان الاسم ياخد مساحته.
-      if (!compact && !widget.chat.isGroup)
-        _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
-      if (!compact && !widget.chat.isGroup)
-        _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
-      if (!compact) _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
-      const SizedBox(width: 8),
-      _moreButton(c),
     ];
   }
 
-  List<Widget> _selectionHeader(AppChatColors c) {
-    return <Widget>[
-      IconButton(
-        tooltip: 'إلغاء التحديد',
-        onPressed: () => setState(_selection.clear),
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 32, height: 40),
-        icon: Icon(Icons.close, size: 24, color: c.topBarIcon),
+  /// زر إلغاء التحديد المتعدد (بيحل مكان الرجوع في هيدر التحديد).
+  Widget _cancelSelectionButton(AppChatColors c) {
+    return IconButton(
+      tooltip: 'إلغاء التحديد',
+      onPressed: () => setState(_selection.clear),
+      padding: EdgeInsets.zero,
+      constraints: BoxConstraints.tightFor(
+        width: _scaled(context, ChatHeaderMetrics.actionTapTarget, maxFactor: 1.2),
+        height: _scaled(context, ChatHeaderMetrics.actionTapTarget, maxFactor: 1.2),
       ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          '${_selection.length} محدد',
-          style: TextStyle(
-            fontSize: ChatTypography.titleSize, // design-lint: ok
-            fontWeight: FontWeight.w600,
-            color: c.incomingText,
-          ),
-        ),
-      ),
-      _headerAction(c, Icons.copy_all_outlined, 'نسخ', _copySelection),
-      _headerAction(c, Icons.star_border, 'حفظ', _starSelection),
-      _headerAction(c, Icons.delete_outline, 'حذف', _deleteSelection),
+      icon: Icon(Icons.close, size: ChatHeaderMetrics.actionIcon, color: c.topBarIcon),
+    );
+  }
+
+  List<AppHeaderAction> _selectionActions(AppChatColors c) {
+    return <AppHeaderAction>[
+      AppHeaderAction(
+          icon: Icons.copy_all_outlined, tooltip: 'نسخ', onPressed: _copySelection),
+      AppHeaderAction(
+          icon: Icons.star_border, tooltip: 'حفظ', onPressed: _starSelection),
+      AppHeaderAction(
+          icon: Icons.delete_outline, tooltip: 'حذف', onPressed: _deleteSelection),
       if (widget.chat.isGroup)
-        _headerAction(c, Icons.group_outlined, 'الأعضاء', _openGroupInfo),
+        AppHeaderAction(
+            icon: Icons.group_outlined,
+            tooltip: 'الأعضاء',
+            onPressed: _openGroupInfo),
     ];
   }
 
   /// هيدر المحادثة: مش AppBar — الترتيب والحشو والخط الفاصل محدّدين
   /// بالظبط، وفي RTL أول عنصر في الـ Row بيبقى أقصى اليمين.
-  PreferredSizeWidget _header(BuildContext context) {
-    final c = AppChatColors.of(context);
-    final top = MediaQuery.paddingOf(context).top;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
+  /// معامل تكبير الهيدر مع تكبير نص النظام (سقف 1.3 عشان الشريط ما يبقاش
+  /// عملاق). سهم الرجوع وأزرار الهيدر بيكبروا معاه، زي ما كان قبل التوحيد.
+  double get _headerScale {
+    final double factor = MediaQuery.textScalerOf(context).scale(1);
+    return factor.clamp(1.0, 1.3);
+  }
 
+  PreferredSizeWidget _header(BuildContext context) {
+    final AppChatColors c = AppChatColors.of(context);
+    final double top = MediaQuery.paddingOf(context).top;
+    final bool selecting = _selection.isNotEmpty;
+    final String title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
     return PreferredSize(
-      preferredSize: Size.fromHeight(61 + top),
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-          statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-        ),
-        child: ColoredBox(
-          color: c.topBarBg,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: EdgeInsets.only(top: top),
-                child: SizedBox(
-                  height: 60,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: _selection.isNotEmpty
-                          ? _selectionHeader(c)
-                          : _conversationHeader(c, title),
-                    ),
-                  ),
-                ),
-              ),
-              // خط فاصل 1px بين الهيدر والمحادثة.
-              Container(height: 1, color: c.barDivider),
-            ],
-          ),
-        ),
+      preferredSize: Size.fromHeight(_headerScale * AppHeader.height + top),
+      child: AppHeader(
+        title: selecting ? '${_selection.length} محدد' : title,
+        subtitle: selecting ? null : _headerSubtitle,
+        isOnline: selecting ? false : _headerOnline,
+        onBack: () => Navigator.of(context).maybePop(),
+        avatarWidget: selecting ? null : _headerAvatar(c, online: _headerOnline),
+        initials: widget.chat.titleFor(widget.me.id),
+        leading: selecting ? _cancelSelectionButton(c) : null,
+        onTitleTap: selecting
+            ? null
+            : (widget.chat.isGroup ? _openGroupInfo : _openContactProfile),
+        scale: _headerScale,
+        showDivider: true,
+        actions: selecting ? _selectionActions(c) : _conversationActions(c),
       ),
     );
+  }
+
+  /// صورة الأفاتار للهيدر المشترك. الهيدر بياخد ImageProvider، وده اللي
+  /// عندنا: لينك مباشر أو ملف محلي. المسارات اللي محتاجة توقيع/كاش
+  /// (UserAvatar) بترجع null فيظهر الحرف الأول بدلها.
+  ImageProvider? get _headerAvatarProvider {
+    final String? path = widget.chat.isGroup
+        ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
+        : widget.chat.otherAvatar(widget.me.id);
+    if (path == null || path.trim().isEmpty) return null;
+    if (path.startsWith('http')) return NetworkImage(path);
+    final File file = File(path);
+    return file.existsSync() ? FileImage(file) : null;
   }
 
   @override
@@ -5104,13 +5995,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final pending = List<ChatMessage>.from(_outgoing)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
-    return Scaffold(
+    // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
+    // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
+    return Theme(
+      data: AppFonts.withChatFont(Theme.of(context)),
+      child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
       floatingActionButton: !_farFromBottom
           ? null
           : Padding(
-              padding: const EdgeInsets.only(bottom: 72), // design-lint: ok
+              padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
               child: FloatingActionButton.small(
               onPressed: () {
                 setState(() => _missedWhileAway = 0);
@@ -5140,14 +6035,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_error != null)
             Container(
               width: double.infinity,
-              color: context.colors.danger.withValues(alpha: 0.14),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: context.colors.danger.withValues(alpha: Opacities.a14),
+              padding: const EdgeInsets.symmetric(horizontal: Space.u16, vertical: Space.u8),
               child: Text(
                 _error!,
-                style: TextStyle(fontSize: 12, color: context.colors.danger), // design-lint: ok
+                style: TextStyle(fontSize: 12, color: context.colors.danger), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
               ),
             ),
           _pinnedBar(),
+          _disappearingBar(),
           Expanded(
             child: reversed.isEmpty
                 ? Stack(
@@ -5188,8 +6084,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // بنسيب مساحته كاملة (112 + 8) عشان ما يغطي آخر
                         // رسالة. الرقم بيتحسب من مقاسه مش ثابت.
                         padding: EdgeInsets.only(
-                          top: 10,
-                          bottom: 6 + (_farFromBottom ? _fabSpace : 0),
+                          top: Space.u10,
+                          bottom: Space.u6 + (_farFromBottom ? _fabSpace : 0),
                           left: _sideInset(context),
                           right: _sideInset(context),
                         ),
@@ -5222,7 +6118,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               _bubble(
                                 message,
                                 firstInGroup: showDay || !sameSender,
-                                gapBefore: showDay ? 0 : (sameSender ? 3 : 8),
+                                gapBefore: showDay
+                                    ? 0
+                                    : (sameSender
+                                        ? Sizes.messageGapSameSender
+                                        : Sizes.messageGapDifferentSender),
                               ),
                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                               // مقروءة، يعني فوق أول رسالة جديدة.
@@ -5236,11 +6136,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           if (_replyingTo != null) _replyBar(),
           _videoJobBar(),
+          _uploadBar(),
           _outboxBar(),
           _typingBar(),
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
           KeyedSubtree(key: _composerKey, child: _composer()),
         ],
+      ),
       ),
     );
   }
@@ -5360,8 +6262,8 @@ class OutboxBar extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.only(
-        right: 20.0,
-        left: 20.0,
+        right: Space.u20,
+        left: Space.u20,
         bottom: context.spacing.xs,
       ),
       child: Column(
@@ -5382,7 +6284,7 @@ class OutboxBar extends StatelessWidget {
                   minimumSize: const Size(0, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
+                child: Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
               ),
             ),
           if (pending > 0)
@@ -5403,7 +6305,7 @@ class OutboxBar extends StatelessWidget {
                   minimumSize: const Size(0, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
+                child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
               ),
             ),
         ],
@@ -5423,7 +6325,7 @@ class OutboxBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6.0),
+          const SizedBox(width: Space.u6),
           Flexible(
             child: Text(
               label,
@@ -5475,4 +6377,158 @@ class MediaViewerCloseButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// قرار إرسال الفيديو: الملف النهائي + المدة + الناتج المؤقت اللي يتمسح.
+class _VideoSendChoice {
+  const _VideoSendChoice({required this.media, this.duration, this.compressed});
+
+  final PickedMedia media;
+  final Duration? duration;
+  final File? compressed;
+}
+
+/// ذيل الفقاعة: منحنى صغير على الزاوية السفلية الخارجية، بنفس لون الفقاعة،
+/// مرسوم بره حدودها (مفيش قص على الحاوية).
+class _BubbleTailPainter extends CustomPainter {
+  const _BubbleTailPainter({
+    required this.color,
+    required this.mine,
+    required this.direction,
+    required this.insetStart,
+    required this.insetEnd,
+    required this.insetBottom,
+  });
+
+  final Color color;
+  final bool mine;
+
+  /// اتجاه النص وقت الرسم. الذيل بيتحسب منه مش من رقم ثابت.
+  final TextDirection direction;
+
+  /// حشوة الفقاعة، عشان الذيل يترسم على حرف الفقاعة نفسه مش على النص.
+  final double insetStart;
+  final double insetEnd;
+  final double insetBottom;
+
+  /// مقاسات الذيل: 8 عرض × 10 طول، وبيوصل لحرف الفقاعة عند نقطة
+  /// استدارة الزاوية (12) عشان يبان جزء منها.
+  static const double tailWidth = 8;
+  static const double tailHeight = 10;
+  static const double cornerRadius = 12;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // الذيل على ناحية المرسل: الصادر على ناحية النهاية، والوارد على ناحية
+    // البداية. في RTL البداية = يمين والنهاية = شمال.
+    final bool rtl = direction == TextDirection.rtl;
+    // الصادر بيقعد على ناحية النهاية (شمال في RTL)، والوارد على البداية
+    // (يمين في RTL). الذيل بيترسم على نفس الناحية اللي الفقاعة لازقة فيها.
+    final bool atLeft = mine ? rtl : !rtl;
+
+    final double h = size.height;
+    final double x = atLeft ? -insetStart : size.width + insetEnd;
+    final double bottom = h + insetBottom;
+    // اتجاه الدخول جوّه الفقاعة: موجب = لليمين.
+    final double into = atLeft ? 1 : -1;
+
+    final Path path = Path()
+      // من حرف الفقاعة عند نقطة الاستدارة، نازل لتحت للطرف.
+      ..moveTo(x, bottom - cornerRadius)
+      ..lineTo(x, bottom + tailHeight)
+      // ونرجع لسطر النهاية بحنية خفيفة.
+      ..quadraticBezierTo(
+        x + into * tailWidth * 0.35,
+        bottom + tailHeight * 0.45,
+        x + into * tailWidth,
+        bottom,
+      )
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BubbleTailPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.mine != mine ||
+      oldDelegate.direction != direction ||
+      oldDelegate.insetStart != insetStart ||
+      oldDelegate.insetEnd != insetEnd ||
+      oldDelegate.insetBottom != insetBottom;
+}
+
+/// علامة القراءة: مسارين بيتـرسموا بالكود، مش أيقونة من خط.
+///
+/// أيقونة الخط بتترسم على 12px وبعدها تتكبّر، فبتطلع خطين رفيعين ونقطة
+/// غريبة — «شخبطة» مش صح. هنا المسار هندسي: نزلة قصيرة من فوق، وبعدها
+/// طلعة طويلة، بنهايات وزوايا مدوّرة، وسُمك 1.4dp، ومثبّت على بكسلات
+/// الجهاز عشان ما يطلعش blur.
+class TickMark extends StatelessWidget {
+  const TickMark({super.key, required this.color, required this.count});
+
+  final Color color;
+
+  /// 1 = اتبعتت (صح واحدة)، 2 = وصلت/اتقرت (صحّين متراكبين).
+  final int count;
+
+  static const double box = 16;
+  static const double overlap = 5;
+  static const double width = box + overlap;
+
+  @override
+  Widget build(BuildContext context) {
+    final double dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
+    return CustomPaint(
+      size: Size(count == 2 ? width : box, box),
+      isComplex: false,
+      painter: _TickPainter(color: color, count: count, dpr: dpr),
+    );
+  }
+}
+
+class _TickPainter extends CustomPainter {
+  const _TickPainter({
+    required this.color,
+    required this.count,
+    required this.dpr,
+  });
+
+  final Color color;
+  final int count;
+  final double dpr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // سُمك مقرّب لعدد صحيح من بكسلات الجهاز: 1.4dp على 3x = 4px.
+    final double stroke =
+        ((2.2 * dpr).roundToDouble() / dpr).clamp(1.0, 2.6);
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final double dy = (size.height - TickMark.box) / 2;
+    for (int i = 0; i < count; i++) {
+      final double dx = i * TickMark.overlap;
+      final double left = dx + 1.6;
+      final double top = dy + 7.6;
+      final Path path = Path()
+        ..moveTo(_snap(left), _snap(top))
+        ..lineTo(_snap(left + 3.8), _snap(top + 4.2))
+        ..lineTo(_snap(left + 12.2), _snap(top - 6.4));
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  double _snap(double v) => (v * dpr).roundToDouble() / dpr;
+
+  @override
+  bool shouldRepaint(_TickPainter old) =>
+      old.color != color || old.count != count || old.dpr != dpr;
 }

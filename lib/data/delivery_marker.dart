@@ -1,0 +1,119 @@
+import 'dart:async';
+
+import 'chat_repository.dart';
+import 'user_realtime.dart';
+
+/// «الرسالة وصلت لجهازي» — بلاغ التسليم من ناحية المستقبِل.
+///
+/// العلامة ✓✓ الرمادية في واتساب معناها إن الجهاز التاني استلم الرسالة،
+/// مش إن السيرفر قبلها. الجهاز هنا هو اللي لازم يقول، والسيرفر بيحفظ
+/// الرقم لكل عضو (`chat_members.last_delivered_seq` — patch_085).
+///
+/// الخدمة دي بتسمع قناة المستخدم (`user:<uid>`)، وكل رسالة جديدة بتوصل
+/// عليها (من أي محادثة، والشات مش مفتوح) معناها إن الجهاز ده استلم.
+/// البلاغ مجمّع: 500 مللي لكل محادثة، وبعدين نداء واحد بأعلى رقم.
+///
+/// الفشل مش قاتل: لو النت قطع، الرسالة الجاية بترفع الرقم وبتغطي اللي
+/// قبلها، وإعادة الاتصال بتعيد المحاولة.
+class DeliveryMarker {
+  DeliveryMarker._();
+
+  static final DeliveryMarker instance = DeliveryMarker._();
+
+  ChatRepository? _repository;
+  String? _uid;
+  StreamSubscription<Map<String, dynamic>>? _messagesSub;
+  StreamSubscription<String>? _reconnectSub;
+
+  /// chatId → أعلى seq مستني بلاغ.
+  final Map<String, int> _pending = <String, int>{};
+
+  /// chatId → أعلى seq بلّغنا عنه السيرفر خلاص (عشان ما نكررش النداء).
+  final Map<String, int> _reported = <String, int>{};
+
+  Timer? _flushTimer;
+
+  /// 500 مللي: كفاية عشان دفعة رسايل ورا بعض تتبعت في نداء واحد، وقليلة
+  /// عشان العلامة تتحول بسرعة زي واتساب.
+  static const Duration _debounce = Duration(milliseconds: 500); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+
+  void start({required ChatRepository repository, required String uid}) {
+    _repository = repository;
+    if (_uid == uid && _messagesSub != null) return;
+    _reset();
+    _uid = uid;
+    _messagesSub = UserRealtime.instance.messages.listen(_onSignal);
+    _reconnectSub = UserRealtime.instance.reconnected.listen((_) {
+      // الشبكة رجعت: أي بلاغ فشل قبل كده لسه في _pending، بنعيده فورًا.
+      if (_pending.isNotEmpty) _schedule();
+    });
+  }
+
+  void stop() {
+    _reset();
+    _repository = null;
+  }
+
+  void _reset() {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _pending.clear();
+    _reported.clear();
+    unawaited(_messagesSub?.cancel());
+    _messagesSub = null;
+    unawaited(_reconnectSub?.cancel());
+    _reconnectSub = null;
+    _uid = null;
+  }
+
+  void _onSignal(Map<String, dynamic> payload) {
+    final chatId = payload['chat_id'];
+    final seq = (payload['seq'] as num?)?.toInt() ?? 0;
+    final sender = payload['sender_id'];
+    if (chatId is! String || chatId.isEmpty || seq <= 0) return;
+    // رسالتي أنا: مالهاش لازمة، أنا مش مستقبِل.
+    if (sender is String && sender == _uid) return;
+    if (seq <= (_reported[chatId] ?? 0)) return;
+    if (seq > (_pending[chatId] ?? 0)) _pending[chatId] = seq;
+    _schedule();
+  }
+
+  /// بلاغ فوري لمحادثة مفتوحة (بعد catch-up أو فتح الشات مثلًا).
+  Future<void> markNow(String chatId, int seq) async {
+    if (chatId.isEmpty || seq <= 0) return;
+    if (seq <= (_reported[chatId] ?? 0)) return;
+    final repo = _repository;
+    if (repo == null) return;
+    try {
+      final value = await repo.markDelivered(chatId: chatId, seq: seq);
+      if (value > (_reported[chatId] ?? 0)) _reported[chatId] = value;
+    } catch (_) {
+      // نت أو صلاحيات: البلاغ الجاي (أو إعادة الاتصال) بيغطي الرقم ده.
+    }
+  }
+
+  void _schedule() {
+    _flushTimer ??= Timer(_debounce, () {
+      _flushTimer = null;
+      unawaited(_flush());
+    });
+  }
+
+  Future<void> _flush() async {
+    final repo = _repository;
+    if (repo == null || _pending.isEmpty) return;
+    final batch = Map<String, int>.from(_pending);
+    _pending.clear();
+    for (final entry in batch.entries) {
+      try {
+        final value =
+            await repo.markDelivered(chatId: entry.key, seq: entry.value);
+        if (value > (_reported[entry.key] ?? 0)) _reported[entry.key] = value;
+      } catch (_) {
+        // سايبين الرقم في _pending عشان المحاولة الجاية، من غير loop سريع.
+        final queued = _pending[entry.key] ?? 0;
+        if (entry.value > queued) _pending[entry.key] = entry.value;
+      }
+    }
+  }
+}

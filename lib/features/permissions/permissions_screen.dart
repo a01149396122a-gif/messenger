@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
+import '../settings/settings_widgets.dart';
 import 'permission_prompt.dart';
 
 /// قسم الأذونات في البروفايل: حالة كل إذن، وطريق مباشر لإعدادات النظام.
@@ -27,6 +28,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     AppPermission.notifications,
     AppPermission.microphone,
     AppPermission.photos,
+    AppPermission.camera,
   ];
 
   final Map<AppPermission, PermissionState?> _states =
@@ -85,44 +87,45 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         return Icons.mic_none_outlined;
       case AppPermission.photos:
         return Icons.photo_library_outlined;
+      case AppPermission.camera:
+        return Icons.photo_camera_outlined;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الأذونات')),
-      body: SafeArea(
+      appBar: const SettingsAppBar('الأذونات'),
+      body: DesktopSettingsBody(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.all(20),
-                children: <Widget>[
-                  Text(
-                    'كل إذن بنطلبه في لحظته: الإشعارات بعد أول دخول، '
-                    'الميكروفون وقت التسجيل، والصور وقت الإرسال. '
-                    'تقدر تقفل أي إذن من إعدادات النظام في أي وقت.',
-                    style: context.typography.meta,
-                  ),
-                  const SizedBox(height: 16),
-                  Card(
-                    elevation: 0,
-                    color: context.colors.card,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(context.radii.lg),
-                      side: BorderSide(color: context.colors.border),
+            : SettingsScrollFade(
+                child: ListView(
+                  padding: EdgeInsets.only(bottom: context.spacing.xxl),
+                  children: <Widget>[
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        context.spacing.lg,
+                        context.spacing.lg,
+                        context.spacing.lg,
+                        context.spacing.sm,
+                      ),
+                      child: Text(
+                        'كل إذن بنطلبه في لحظته: الإشعارات بعد أول دخول، '
+                        'الميكروفون وقت التسجيل، والصور وقت الإرسال. '
+                        'تقدر تقفل أي إذن من إعدادات النظام في أي وقت.',
+                        style: context.texts.bodySmall,
+                      ),
                     ),
-                    child: Column(
+                    const SettingsSectionLabel('الأذونات'),
+                    SettingsCard(
                       children: <Widget>[
-                        for (var i = 0; i < _order.length; i++) ...<Widget>[
-                          if (i > 0)
-                            Divider(height: 1, color: context.colors.border),
-                          _permissionTile(_order[i]),
-                        ],
+                        for (final permission in _order)
+                          _permissionTile(permission),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
       ),
     );

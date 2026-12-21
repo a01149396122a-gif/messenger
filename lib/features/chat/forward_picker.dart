@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+
+import '../../data/models/chat_summary.dart';
+import '../../theme/design_tokens.dart';
+
+/// اختيار محادثة أو أكتر للتحويل.
+///
+/// بيستخدم نفس شكل القوايم السفلية في التطبيق، وبيرجّع مجموعة ids
+/// المحادثات المختارة، أو null لو المستخدم قفل من غير ما يختار.
+///
+/// التحويل لأكتر من محادثة في مرة واحدة هو الأصل: الرسالة اللي بتتحوّل
+/// بتبقى واحدة، والمستخدم بيختار كل اللي عايز يبعتهالهم بضغطة واحدة.
+Future<Set<String>?> showForwardPicker(
+  BuildContext context, {
+  required List<ChatSummary> chats,
+  required String meId,
+}) {
+  return showModalBottomSheet<Set<String>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _ForwardPickerSheet(chats: chats, meId: meId),
+  );
+}
+
+class _ForwardPickerSheet extends StatefulWidget {
+  const _ForwardPickerSheet({required this.chats, required this.meId});
+
+  final List<ChatSummary> chats;
+  final String meId;
+
+  @override
+  State<_ForwardPickerSheet> createState() => _ForwardPickerSheetState();
+}
+
+class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
+  final Set<String> _picked = <String>{};
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<ChatSummary> get _visible {
+    final query = _search.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.chats;
+    return widget.chats.where((chat) {
+      final title = chat.titleFor(widget.meId).toLowerCase();
+      return title.contains(query);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chats = _visible;
+    return FractionallySizedBox(
+      heightFactor: 0.86,
+      child: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                Space.u16, Space.u12, Space.u16, Space.u6),
+            child: Row(
+              children: <Widget>[
+                Text('تحويل لـ', style: context.typography.dialogTitle),
+                const Spacer(),
+                Text(
+                  _picked.isEmpty ? '' : '${_picked.length} محادثة',
+                  style: context.typography.meta,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+            child: TextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'دوّر على محادثة',
+                prefixIcon: Icon(Icons.search, size: 20),
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.u6),
+          Expanded(
+            child: chats.isEmpty
+                ? Center(
+                    child: Text('مفيش محادثة بالاسم ده',
+                        style: context.typography.meta),
+                  )
+                : ListView.builder(
+                    itemCount: chats.length,
+                    itemBuilder: (context, index) {
+                      final chat = chats[index];
+                      final checked = _picked.contains(chat.id);
+                      return CheckboxListTile(
+                        value: checked,
+                        onChanged: (value) => setState(() {
+                          if (value == true) {
+                            _picked.add(chat.id);
+                          } else {
+                            _picked.remove(chat.id);
+                          }
+                        }),
+                        secondary: CircleAvatar(
+                          backgroundColor: context.colors.primary
+                              .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
+                          child: Icon(
+                            chat.isGroup
+                                ? Icons.groups_rounded
+                                : Icons.person_rounded,
+                            size: 20,
+                            color: context.colors.primary,
+                          ),
+                        ),
+                        title: Text(
+                          chat.titleFor(widget.meId),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.typography.body,
+                        ),
+                        subtitle: chat.lastMessageText.isEmpty
+                            ? null
+                            : Text(
+                                chat.lastMessageText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.typography.meta,
+                              ),
+                      );
+                    },
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  Space.u16, Space.u8, Space.u16, Space.u12),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _picked.isEmpty
+                          ? null
+                          : () => Navigator.of(context).pop(_picked.toSet()),
+                      icon: const Icon(Icons.forward_rounded, size: 18),
+                      label: Text(
+                        _picked.isEmpty
+                            ? 'اختار محادثة'
+                            : 'حوّل (${_picked.length})',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

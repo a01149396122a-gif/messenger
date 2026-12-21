@@ -1,0 +1,401 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/chat_colors.dart';
+import '../../theme/design_tokens.dart';
+import 'app_field.dart';
+
+/// إجراء في آخر الهيدر: أيقونة 24 جوه مساحة لمس 48.
+@immutable
+class AppHeaderAction {
+  const AppHeaderAction({
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.color,
+  });
+
+  final IconData icon;
+  final VoidCallback onPressed;
+  final String? tooltip;
+  final Color? color;
+}
+
+/// وضع البحث في الهيدر: الحقل بياخد الشريط كله لحد ما يتقفل.
+@immutable
+class AppHeaderSearch {
+  const AppHeaderSearch({
+    required this.controller,
+    required this.onClose,
+    this.hintText = 'بحث',
+    this.onChanged,
+    this.onSubmitted,
+    this.autofocus = true,
+  });
+
+  final TextEditingController controller;
+
+  /// القفل بيرجّع الشريط لشكله العادي.
+  final VoidCallback onClose;
+
+  final String hintText;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final bool autofocus;
+}
+
+/// هيدر الشاشة الواحد، بشكل واتساب على أندرويد:
+///
+/// 56dp على سطح الشريط من غير فاصل، ومن ناحية البداية (يمين في RTL):
+/// سهم رجوع (اختياري)، أفاتار 40 بنقطة «متصل» في ركنه السفلي (اختياري)،
+/// عنوان 16 semi-bold وتحته سطر 13 هادي (اختياري)، وفي الآخر أيقونات 24
+/// على مساحة لمس 48.
+///
+/// كل الشاشات بتاخد الهيدر ده؛ مفيش نسخة خاصة في أي شاشة.
+class AppHeader extends StatelessWidget implements PreferredSizeWidget {
+  const AppHeader({
+    super.key,
+    required this.title,
+    this.titleIcon,
+    this.onBack,
+    this.subtitle,
+    this.isOnline = false,
+    this.avatar,
+    this.avatarWidget,
+    this.initials,
+    this.actions = const <AppHeaderAction>[],
+    this.trailingWidgets = const <Widget>[],
+    this.leading,
+    this.onTitleTap,
+    this.scale = 1,
+    this.search,
+    this.showDivider = false,
+  });
+
+  final String title;
+
+  /// أيقونة صغيرة قبل العنوان.
+  final IconData? titleIcon;
+
+  /// سهم الرجوع؛ null يعني شاشة جذر من غير رجوع.
+  final VoidCallback? onBack;
+
+  /// السطر الهادي تحت العنوان (حالة أو اسم مستخدم).
+  final String? subtitle;
+
+  /// بيخلي سطر الحالة أخضر — للحالة الحقيقية بس، مش للشكل.
+  final bool isOnline;
+
+  /// ضغطة على الاسم/الحالة. في الشات بتفتح معلومات الجروب أو بروفايل الطرف
+  /// التاني، زي ما كان قبل ما الهيدر يوحّد.
+  final VoidCallback? onTitleTap;
+
+  /// معامل تكبير الهيدر مع تكبير نص النظام (1 = الحجم العادي). الشاشة اللي
+  /// بتكبر الهيدر بتمرّره، وبتحسب بيه preferredSize بتاعها كمان.
+  final double scale;
+
+  /// صورة الأفاتار؛ لو null بنرسم الحروف الأولى.
+  final ImageProvider? avatar;
+
+  /// أفاتار جاهز من الشاشة (زي UserAvatar بنقطة الحالة) — بيغلب [avatar]
+  /// و[initials]، وبيفضل جوه مساحة 40 في الهيدر.
+  final Widget? avatarWidget;
+
+  /// الحروف الأولى لما مفيش صورة.
+  final String? initials;
+
+  /// إجراءات آخر الهيدر (واحد أو اتنين).
+  final List<AppHeaderAction> actions;
+
+  /// عناصر مخصصة في آخر الهيدر (قايمة خيارات مثلًا) — بتتحط بعد
+  /// [actions] بنفس مساحة اللمس.
+  final List<Widget> trailingWidgets;
+
+  /// عنصر مخصص مكان زرار الرجوع.
+  final Widget? leading;
+
+  /// لو موجود، الشريط بيتحول لحقل بحث ويرجع عادي لما يتقفل.
+  final AppHeaderSearch? search;
+
+  /// فاصل تحت الهيدر؛ واتساب من غيره، فده مقفول افتراضيًا.
+  final bool showDivider;
+
+  /// ارتفاع الشريط: 48 + 8 = 56.
+  static const double height = Space.u48 + Space.u8;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.colors;
+    final chat = AppChatColors.of(context);
+    final typography = context.typography;
+    final hasAvatar =
+        avatarWidget != null || avatar != null || initials != null;
+    final search = this.search;
+
+    return Material(
+      color: chat.topBarBg,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          constraints: BoxConstraints(minHeight: height * scale),
+          decoration: BoxDecoration(
+            border: showDivider
+                ? Border(
+                    bottom: BorderSide(
+                      color: chat.barDivider,
+                      width: Sizes.dividerThickness,
+                    ),
+                  )
+                : null,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: Space.u4),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: scale > 1 ? scale : 1.3,
+            child: search != null
+                ? _SearchBar(search: search)
+                : Row(
+                    children: <Widget>[
+                      if (leading != null)
+                        leading!
+                      else if (onBack != null)
+                        _HeaderButton(
+                          // arrow_back بيتقلب لوحده في RTL، فالسهم بيشاور ناحية الرجوع.
+                          icon: Icons.arrow_back,
+                          onPressed: onBack!,
+                          tooltip: 'رجوع',
+                          color: chat.topBarIcon,
+                          scale: scale,
+                        ),
+                      if (avatarWidget != null)
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(end: Space.u8),
+                          child: SizedBox(
+                            width: Sizes.avatarSm,
+                            height: Sizes.avatarSm,
+                            child: avatarWidget,
+                          ),
+                        )
+                      else if (hasAvatar)
+                        _HeaderAvatar(
+                          avatar: avatar,
+                          initials: initials,
+                          title: title,
+                          isOnline: isOnline,
+                        ),
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onTitleTap,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: Space.u8),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    if (titleIcon != null) ...<Widget>[
+                                      Icon(
+                                        titleIcon,
+                                        size: Sizes.iconSm,
+                                        color: tokens.textSecondary,
+                                      ),
+                                      SizedBox(width: Space.u4),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.chatMessageText.copyWith(
+                                          color: tokens.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (subtitle != null)
+                                  Text(
+                                    subtitle!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: typography.meta.copyWith(
+                                      color: isOnline
+                                          ? tokens.success
+                                          : tokens.textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final action in actions)
+                        _HeaderButton(
+                          icon: action.icon,
+                          onPressed: action.onPressed,
+                          tooltip: action.tooltip,
+                          color: action.color ?? chat.topBarIcon,
+                        ),
+                      ...trailingWidgets,
+                      if (actions.isEmpty && trailingWidgets.isEmpty)
+                        SizedBox(width: Space.u4),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// أفاتار الهيدر: 40، ونقطة «متصل» في ركنه السفلي (ناحية النص).
+class _HeaderAvatar extends StatelessWidget {
+  const _HeaderAvatar({
+    required this.avatar,
+    required this.initials,
+    required this.title,
+    required this.isOnline,
+  });
+
+  final ImageProvider? avatar;
+  final String? initials;
+  final String title;
+  final bool isOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.colors;
+    final chat = AppChatColors.of(context);
+    final letters = (initials ?? title).trim();
+    final label = letters.isEmpty ? '?' : letters.substring(0, 1);
+
+    return Semantics(
+      label: 'صورة $title',
+      image: true,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: Sizes.avatarSm,
+        height: Sizes.avatarSm,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            ClipOval(
+              child: SizedBox(
+                width: Sizes.avatarSm,
+                height: Sizes.avatarSm,
+                child: avatar == null
+                    ? Container(
+                        color: tokens.card,
+                        alignment: AlignmentDirectional.center,
+                        child: Text(
+                          label,
+                          style: context.chatMessageText.copyWith(
+                            color: tokens.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      )
+                    : Image(image: avatar!, fit: BoxFit.cover),
+              ),
+            ),
+            if (isOnline)
+              PositionedDirectional(
+                bottom: Space.u0,
+                end: Space.u0,
+                child: Container(
+                  width: Space.u10,
+                  height: Space.u10,
+                  decoration: BoxDecoration(
+                    color: chat.online,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: chat.topBarBg,
+                      width: Sizes.ringSpread,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// زرار في الهيدر: مساحة لمس 48 وأيقونة 24.
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({
+    required this.icon,
+    required this.onPressed,
+    required this.color,
+    this.tooltip,
+    this.scale = 1,
+  });
+
+  final IconData icon;
+  final VoidCallback onPressed;
+  final Color color;
+  final String? tooltip;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Semantics(
+      button: true,
+      label: tooltip,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: Sizes.touchTargetMin * scale,
+          height: Sizes.touchTargetMin * scale,
+          child: Icon(icon, size: Sizes.iconLg * scale, color: color),
+        ),
+      ),
+    );
+
+    if (tooltip == null) return button;
+    return Tooltip(message: tooltip!, child: button);
+  }
+}
+
+/// شريط البحث اللي بياخد مكان الهيدر: حقل في النص وزرار قفل في البداية.
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.search});
+
+  final AppHeaderSearch search;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.colors;
+
+    return Row(
+      children: <Widget>[
+        _HeaderButton(
+          icon: Icons.close,
+          onPressed: search.onClose,
+          tooltip: 'إغلاق البحث',
+          color: tokens.textPrimary,
+        ),
+        SizedBox(width: Space.u4),
+        Expanded(
+          child: AppField(
+            controller: search.controller,
+            hintText: search.hintText,
+            leadingIcon: Icons.search,
+            autofocus: search.autofocus,
+            onChanged: search.onChanged,
+            onSubmitted: search.onSubmitted,
+            semanticLabel: search.hintText,
+          ),
+        ),
+        SizedBox(width: Space.u4),
+      ],
+    );
+  }
+}

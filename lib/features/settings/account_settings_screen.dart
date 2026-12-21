@@ -6,6 +6,7 @@ import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../profile/delete_account_screen.dart';
 import 'settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 
 /// Edit the account name and bio. Profile photos have a separate feature.
 class AccountSettingsScreen extends StatefulWidget {
@@ -174,8 +175,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     // لون الخطر بدرجة مقروءة على خلفية الشاشة (تباين مقاس 8.25:1 داكن،
     // 7.85:1 فاتح) — ده مش لون من الباليت الأساسي.
     final danger = settingsDark(context)
-        ? const Color(0xFFFF8A94) // design-lint: ok
-        : const Color(0xFFA31515); // design-lint: ok
+        ? const Color(0xFFFF8A94) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+        : const Color(0xFFA31515); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
       body: DesktopSettingsBody(
@@ -202,6 +203,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               SettingsTile(
                 icon: Icons.info_outline,
                 title: 'النبذة',
+                // النبذة ممكن تكون أطول من سطرين: بنسيب لها ٤ سطور قبل
+                // القص بدل ما تبان مقطوعة عند أول سطرين.
+                subtitleMaxLines: 4,
                 subtitle: _loadingAbout
                     ? 'بنحمّل النبذة…'
                     : !_loaded
@@ -227,16 +231,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
           SizedBox(height: context.spacing.xl),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
             child: OutlinedButton.icon(
-              icon: const Icon(Icons.delete_outline, size: 20),
+              icon: Icon(Icons.delete_outline, size: context.sizes.iconMd),
               label: const Text('حذف حسابي'),
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: Size.fromHeight(context.sizes.touchTargetMin),
                 foregroundColor: danger,
                 side: BorderSide(color: danger),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius:
+                        BorderRadius.circular(context.radii.md)),
               ),
               onPressed: _busy
                   ? null

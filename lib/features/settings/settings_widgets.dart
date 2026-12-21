@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
+import '../../widgets/design/app_header.dart';
 
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -33,28 +35,14 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool back;
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => const Size.fromHeight(AppHeader.height);
 
+  /// هيدر التطبيق الواحد: الإعدادات مش بتمتلك نسخة خاصة، بتلبس AppHeader.
   @override
-  Widget build(BuildContext context) => AppBar(
-        automaticallyImplyLeading: false,
-        leadingWidth: back ? 48 : 0,
-        titleSpacing: 4,
-        leading: back
-            ? Center(
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: IconButton(
-                    tooltip: 'رجوع',
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_forward,
-                        textDirection: TextDirection.ltr),
-                  ),
-                ),
-              )
-            : null,
-        title: Text(title),
-        actions: actions,
+  Widget build(BuildContext context) => AppHeader(
+        title: title,
+        onBack: back ? () => Navigator.of(context).maybePop() : null,
+        trailingWidgets: actions ?? const <Widget>[],
       );
 }
 
@@ -259,7 +247,7 @@ class SettingsSectionLabel extends StatelessWidget {
         text,
         style: context.texts.labelMedium?.copyWith(
           color: context.colors.textDisabled,
-          fontSize: 13, // design-lint: ok
+          fontSize: 13, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -277,8 +265,8 @@ class SettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = <Widget>[];
     final border = settingsDark(context)
-        ? const Color(0xFF232D36) // design-lint: ok
-        : const Color(0xFFE3E7EA); // design-lint: ok
+        ? const Color(0xFF232D36) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+        : const Color(0xFFE3E7EA); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
@@ -299,7 +287,7 @@ class SettingsCard extends StatelessWidget {
       child: Card(
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(Radii.r16),
             side: BorderSide(color: border)),
         clipBehavior: Clip.antiAlias,
         child: Column(children: rows),
@@ -323,6 +311,7 @@ class SettingsTile extends StatelessWidget {
     this.titleColor,
     this.showChevron = true,
     this.compact = false,
+    this.subtitleMaxLines = 2,
   });
 
   final IconData icon;
@@ -338,6 +327,10 @@ class SettingsTile extends StatelessWidget {
   final Color? titleColor;
   final bool showChevron;
   final bool compact;
+
+  /// عدد سطور الشرح قبل القص. الافتراضي سطرين؛ الصفوف اللي شرحها ممكن
+  /// يطول (زي النبذة) بترفع الرقم بدل ما النص يتقص من غير ما يبان.
+  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +353,7 @@ class SettingsTile extends StatelessWidget {
           ? null
           : Text(subtitle!,
               style: context.texts.bodySmall,
-              maxLines: 2,
+              maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis),
       trailing: trailing ??
           Row(
@@ -376,8 +369,8 @@ class SettingsTile extends StatelessWidget {
                     fontSize: privacyValue ? 14 : null,
                     color: privacyValue
                         ? (settingsDark(context)
-                            ? const Color(0xFF9EAAB1) // design-lint: ok
-                            : const Color(0xFF54656F)) // design-lint: ok
+                            ? const Color(0xFF9EAAB1) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+                            : const Color(0xFF54656F)) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
                         : context.colors.textDisabled,
                   ),
                 ),
@@ -416,14 +409,15 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white; // design-lint: ok
-      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white; // design-lint: ok
-      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069); // design-lint: ok
-      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok
+      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
-        contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+        contentPadding: const EdgeInsetsDirectional.only(
+        start: Space.u16, end: Space.u12),
         leading: Icon(icon, size: 22, color: context.colors.textSecondary),
         title: Text(title, style: context.texts.bodyLarge),
         subtitle: subtitle == null
@@ -521,7 +515,10 @@ Future<void> showScopeSheet({
     showDragHandle: true,
     backgroundColor: context.colors.surface,
     builder: (sheetContext) => SafeArea(
-      child: Column(
+      // الشيت بيسكرول: الخيارات بتيجي بأوصاف، ومقاس الخط في التطبيق ممكن
+      // يوصل 2.0 — من غير سكرول آخر خيار بيتقص.
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -559,6 +556,7 @@ Future<void> showScopeSheet({
             ),
           SizedBox(height: sheetContext.spacing.md),
         ],
+        ),
       ),
     ),
   );

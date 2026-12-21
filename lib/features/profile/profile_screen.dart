@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -28,6 +29,7 @@ import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
+import '../../theme/design_tokens.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -58,7 +60,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _busy = false;
   bool _avatarBusy = false;
 
-  /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
+  /// حجم الكاش (للعرض في الإعدادات): على الموبايل ملفات الميديا على
+  /// القرص، وعلى الويب كاش المتصفح اللي الـservice worker بيملاه.
   int _cacheBytes = 0;
 
   String get _cacheLabel {
@@ -80,7 +83,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('تمسح كاش الصور والفويس؟'),
         content: const Text(
           'الصور والرسايل الصوتية هتتنزّل تاني أول ما تفتحها. '
-          'مفيش رسايل هتتشال.',
+          'مفيش رسايل هتتشال.'
+          // على الويب الزرار ده بيمسح كمان كاش ملفات التطبيق في المتصفح،
+          // فلازم نقولها بدل ما المستخدم يتفاجئ بتحميل تاني.
+          '${kIsWeb ? ' وكمان ملفات التطبيق المتخزنة في المتصفح هتتنزّل تاني أول فتح.' : ''}',
         ),
         actions: [
           TextButton(
@@ -101,7 +107,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .showSnackBar(const SnackBar(content: Text('اتمسح')));
     }
   }
-  late bool _phoneLinked = widget.me.phoneHash != null;
+  // الرقم مربوط ولا لأ — بيتقري من السيرفر (my_phone_linked) لأن
+  // profiles.phone_hash بقى دايماً null بعد patch_019.
+  bool _phoneLinked = false;
   bool _contactsDiscovery = false;
 
   @override
@@ -114,6 +122,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }));
     unawaited(_loadCacheSize());
+    unawaited(widget.repository.myPhoneLinked().then((linked) {
+      if (mounted && linked != _phoneLinked) {
+        setState(() => _phoneLinked = linked);
+      }
+    }));
   }
 
   Future<void> _enterInviteCode() async {
@@ -414,7 +427,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _linkPhone() async {
-    final linked = widget.me.phoneHash != null;
+    final linked = _phoneLinked;
     if (linked) {
       final sure = await showDialog<bool>(
         context: context,
@@ -652,34 +665,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: _avatarBusy ? null : _avatarOptions,
                   ),
                   PositionedDirectional(
-                    bottom: -2,
-                    end: -2,
+                    bottom: -9,
+                    end: -9,
                     child: GestureDetector(
                       onTap: _avatarBusy ? null : _avatarOptions,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.colors.primary,
-                          border: Border.all(
-                            color: Theme.of(context).scaffoldBackgroundColor,
-                            width: 3,
+                      behavior: HitTestBehavior.opaque,
+                      // الدايرة شكلها 34، لكن هدف اللمس 48 (الحشو
+                      // حوالين الدايرة نفسه بيتضغط كمان).
+                      child: SizedBox(
+                        width: context.sizes.touchTargetMin,
+                        height: context.sizes.touchTargetMin,
+                        child: Center(
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.colors.primary,
+                              border: Border.all(
+                                color: Theme.of(context).scaffoldBackgroundColor,
+                                width: 3,
+                              ),
+                            ),
+                            child: _avatarBusy
+                                ? Padding(
+                                    padding: const EdgeInsets.all(Space.u8),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: context.colors.onPrimary,
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.photo_camera,
+                                    size: 17,
+                                    color: context.colors.onPrimary,
+                                  ),
                           ),
                         ),
-                        child: _avatarBusy
-                            ? Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: context.colors.onPrimary,
-                                ),
-                              )
-                            : Icon(
-                                Icons.photo_camera,
-                                size: 17,
-                                color: context.colors.onPrimary,
-                              ),
                       ),
                     ),
                   ),
@@ -693,7 +715,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: context.texts.headlineSmall,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: Space.u4),
             Center(
               child: Text(
                 '@$_username',
@@ -701,7 +723,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: context.texts.bodySmall,
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: Space.u28),
             // بطاقة مجمّعة: الشكل كله جاي من cardTheme (سطح + حد 0.75 + 16).
             Card(
               child: Column(
@@ -787,7 +809,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.sd_storage_outlined),
-                    title: const Text('كاش الصور والفويس'),
+                    title: Text(
+                      kIsWeb
+                          ? 'كاش الصور والفويس وملفات التطبيق'
+                          : 'كاش الصور والفويس',
+                    ),
                     subtitle: Text(_cacheLabel),
                     trailing: const Icon(Icons.delete_outline, size: 20),
                     onTap: _busy ? null : _clearCache,
@@ -851,7 +877,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: Space.u24),
             TextButton(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -863,7 +889,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Space.u8),
             OutlinedButton.icon(
               onPressed: _busy ? null : _signOut,
               icon: const Icon(Icons.logout),
@@ -875,7 +901,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 textStyle: context.texts.labelLarge,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: Space.u20),
             Text(
               'الرسايل بتتزامن لوحدها.',
               textAlign: TextAlign.center,

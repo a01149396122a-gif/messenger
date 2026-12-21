@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// قائمة اللي شافوا حالة معيّنة — لصاحب الحالة بس.
 ///
@@ -58,7 +59,7 @@ class StatusViewersSheet extends StatelessWidget {
         return DecoratedBox(
           decoration: BoxDecoration(
             color: t.surfaceSheet,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.r24)),
           ),
           child: FutureBuilder<List<StatusViewer>>(
             future: repository.viewers(statusId),
@@ -74,16 +75,16 @@ class StatusViewersSheet extends StatelessWidget {
                         Container(
                           width: 36,
                           height: 4,
-                          margin: const EdgeInsets.only(top: 10, bottom: 8),
+                          margin: const EdgeInsets.only(top: Space.u10, bottom: Space.u8),
                           decoration: BoxDecoration(
                             color: t.dragHandle,
-                            borderRadius: BorderRadius.circular(2),
+                            borderRadius: BorderRadius.circular(Radii.r2),
                           ),
                         ),
                         SizedBox(
                           height: 52,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
                             child: Row(
                               children: <Widget>[
                                 Text(
@@ -94,16 +95,16 @@ class StatusViewersSheet extends StatelessWidget {
                                     color: t.textPrimary,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: Space.u8),
                                 if (!loading)
                                   Container(
                                     height: 22,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
+                                      horizontal: Space.u8,
                                     ),
                                     decoration: BoxDecoration(
                                       color: t.brandPrimary,
-                                      borderRadius: BorderRadius.circular(11),
+                                      borderRadius: BorderRadius.circular(context.radii.sm),
                                     ),
                                     alignment: Alignment.center,
                                     child: Text(
@@ -188,7 +189,7 @@ class _ViewerRow extends StatelessWidget {
         SizedBox(
           height: 64,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
             child: Row(
               children: <Widget>[
                 Container(
@@ -210,7 +211,7 @@ class _ViewerRow extends StatelessWidget {
                         )
                       : Image(image: avatarImage!, fit: BoxFit.cover),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: Space.u12),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -226,7 +227,7 @@ class _ViewerRow extends StatelessWidget {
                           color: t.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: Space.u4),
                       Text(
                         statusClockLabel(viewer.viewedAt),
                         style: TextStyle(
@@ -263,7 +264,7 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tokens;
     return Padding(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.all(Space.u32),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
@@ -280,7 +281,7 @@ class _EmptyState extends StatelessWidget {
               color: t.textSecondary,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.u16),
           Text(
             'لا توجد مشاهدات حتى الآن',
             style: TextStyle(
@@ -289,7 +290,7 @@ class _EmptyState extends StatelessWidget {
               color: t.textPrimary,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: Space.u6),
           Text(
             'سيظهر هنا كل من يشاهد حالتك خلال الـ 24 ساعة القادمة.',
             textAlign: TextAlign.center,

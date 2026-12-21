@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'browser_cache.dart' as browser_cache;
 import 'local_message_store.dart';
 import 'sticker_import.dart';
 import 'app_settings.dart';
@@ -161,10 +162,17 @@ class MediaCache {
     }
   }
 
+  /// عميل HTTP واحد لكل التنزيلات.
+  ///
+  /// قبل كده كان كل صورة بتفتح HttpClient جديد = مصافحة TLS جديدة
+  /// (مئات المللي ثانية على الموبايل) لكل صورة في الشات. العميل الواحد
+  /// بيعيد استخدام الاتصال والـTLS session.
+  static final HttpClient _sharedHttp = HttpClient();
+
   Future<File?> _downloadStreamed(String path, String bucketId) async {
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     for (var attempt = 0; attempt < 2; attempt++) {
-      final client = HttpClient();
+      final client = _sharedHttp;
       File? tmp;
       try {
         final url = await Supabase.instance.client.storage
@@ -207,7 +215,6 @@ class MediaCache {
         }
         return null;
       } finally {
-        client.close();
       }
     }
     return null;
@@ -306,7 +313,7 @@ class MediaCache {
     try {
       final snapshot = await _collect();
       var total = snapshot.total;
-      final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
+      final cutoff = DateTime.now().subtract(const Duration(minutes: 10)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       for (final tmp in snapshot.tmps) {
         try {
           final stat = await tmp.stat();
@@ -342,15 +349,21 @@ class MediaCache {
   /// الحجم الحالي للكاش بالبايت (للعرض في الإعدادات).
   ///
   /// نفس مجموعة التنظيف بالحرف: اللي بيتحسب هو اللي بيتنضف.
+  ///
+  /// على الويب بنجمع كمان كاش المتصفح اللي الـservice worker بيملاه —
+  /// هو الكاش الحقيقي هناك، ومن غيره الرقم المعروض أقل من اللي على
+  /// الجهاز فعلًا.
   Future<int> sizeBytes() async {
+    var local = 0;
     try {
-      return (await _collect()).total;
+      local = (await _collect()).total;
     } catch (_) {
-      return 0;
+      local = 0;
     }
+    return local + await browser_cache.sizeBytes();
   }
 
-  /// مسح كاش المستخدم الحالي بس.
+  /// مسح كاش المستخدم الحالي بس (وكاش المتصفح على الويب).
   Future<void> clear() async {
     try {
       final dir = await _ensureDir();
@@ -360,6 +373,9 @@ class MediaCache {
     }
     _dir = null;
     _inFlight.clear();
+    // نفس الزرار بيمسح كاش الـservice worker كمان: الملفات القديمة
+    // بتفضل على جهاز المستخدم لو مسحنا الكاش المحلي بس.
+    await browser_cache.clear();
   }
 
   /// بيتنادى عند تغيير المستخدم: المجلد بيتغيّر مع الـ uid الجديد.

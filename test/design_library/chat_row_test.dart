@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/theme/chat_colors.dart';
+import 'package:messenger/theme/design_tokens.dart';
+import 'package:messenger/widgets/design/design_library.dart';
+
+import 'design_harness.dart';
+
+void main() {
+  testWidgets('الصف ارتفاعه 72 والافاتار 52', (tester) async {
+    await pumpDesign(
+      tester,
+      ChatRow(name: 'منى', preview: 'آخر رسالة', time: '١٠:١٢', onTap: () {}),
+    );
+
+    expect(
+      tester.getSize(find.byType(ChatRow)).height,
+      greaterThanOrEqualTo(Space.u72),
+    );
+    expect(tester.getSize(find.byType(ClipOval)).width, Sizes.avatarMd);
+    expect(tester.getSize(find.byType(ClipOval)).height, Sizes.avatarMd);
+  });
+
+  testWidgets('الاسم 16 semibold وآخر رسالة سطر واحد', (tester) async {
+    await pumpDesign(
+      tester,
+      const ChatRow(name: 'منى عبد الرحمن', preview: 'رسالة طويلة جدًا المفروض تتقص في سطر واحد'),
+    );
+
+    final name = tester.widget<Text>(find.text('منى عبد الرحمن'));
+    expect(name.style?.fontSize, 16);
+    expect(name.style?.fontWeight, FontWeight.w600);
+
+    final preview = tester.widget<Text>(find.textContaining('رسالة طويلة'));
+    expect(preview.maxLines, 1);
+    expect(preview.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('شارة غير المقروء بتظهر وبتتحول لـ99+', (tester) async {
+    await pumpDesign(
+      tester,
+      const ChatRow(name: 'أحمد', preview: 'تمام', unreadCount: 128),
+    );
+
+    expect(find.text('99+'), findsOneWidget);
+    expect(find.text('128'), findsNothing);
+  });
+
+  testWidgets('شارة المكتومة بلون هادي', (tester) async {
+    await pumpDesign(
+      tester,
+      const ChatRow(name: 'أحمد', preview: 'تمام', unreadCount: 2, isMuted: true),
+    );
+
+    final badge = tester.widget<Container>(
+      find.ancestor(of: find.text('2'), matching: find.byType(Container)).first,
+    );
+    final decoration = badge.decoration! as BoxDecoration;
+    final context = tester.element(find.byType(ChatRow));
+
+    expect(decoration.color, context.colors.unreadBadgeMutedBg);
+  });
+
+  testWidgets('علامة القراءة بتاخد لون statusRead', (tester) async {
+    await pumpDesign(
+      tester,
+      const ChatRow(name: 'منى', preview: 'اتبعتت', status: MessageStatus.read),
+    );
+
+    final tick = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
+    expect(tick.color, AppChatColors.light.statusRead);
+  });
+
+  testWidgets('الضغط بينده onTap، وفي الغامق بترسم', (tester) async {
+    var taps = 0;
+    await pumpDesign(
+      tester,
+      ChatRow(name: 'منى', preview: 'إيه الأخبار', onTap: () => taps++),
+      dark: true,
+    );
+
+    await tester.tap(find.byType(ChatRow));
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('بتكبر مع الخط من غير قص', (tester) async {
+    await pumpDesign(
+      tester,
+      const ChatRow(
+        name: 'منى عبد الرحمن السيد',
+        preview: 'آخر رسالة طويلة عشان نشوف القص',
+        time: '١٠:١٢',
+        unreadCount: 5,
+      ),
+      textScale: 1.6,
+    );
+
+    expect(tester.takeException(), isNull);
+  });
+}

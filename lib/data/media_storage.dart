@@ -1,11 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
+import 'put_bytes_stub.dart' if (dart.library.html) 'put_bytes_web.dart';
 import 'video_media.dart';
+
+/// عميل HTTP واحد للتنزيلات والرفع: مصافحة TLS جديدة لكل ملف كانت بتضيف
+/// مئات المللي ثانية على الموبايل، والعميل المشترك بيعيد استخدام الاتصال.
+final HttpClient _sharedHttp = HttpClient();
+
 
 /// لينك قراءة مؤقت لمرفق.
 ///
@@ -59,10 +64,14 @@ class MediaUploadRejected implements Exception {
 /// تلمس أي شاشة، لأن كل الشاشات بتتكلم مع الواجهة دي أو مع المسار.
 abstract class MediaStorage {
   /// بيرفع ويرجّع المسار (مش اللينك).
+  ///
+  /// [onProgress] بياخد نسبة من 0 لـ1 كل ما جزء من الملف يتمشّى — الشاشة
+  /// بتعرضها كنسبة مئوية بدل سبينر مالوش آخر.
   Future<String> upload({
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(double progress)? onProgress,
   });
 
   /// لينك قراءة صالح 15 دقيقة، أو null لو مش قادر.
@@ -88,13 +97,14 @@ class SupabaseMediaStorage implements MediaStorage {
 
   /// اللينكات بتعيش 15 دقيقة زي ما هتعيش على B2 — نفس السلوك في
   /// الاتنين معناه إن تجربة "اللينك مات" بتتصلح قبل التحويل مش بعده.
-  static const Duration readUrlLifetime = Duration(minutes: 15);
+  static const Duration readUrlLifetime = Duration(minutes: 15); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   @override
   Future<String> upload({
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(double progress)? onProgress,
   }) async {
     final safeName = media.name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
     final path =
@@ -107,6 +117,7 @@ class SupabaseMediaStorage implements MediaStorage {
     } else {
       await storage.upload(path, media.file, fileOptions: options);
     }
+    onProgress?.call(1);
     return path;
   }
 
@@ -155,7 +166,7 @@ class B2MediaStorage implements MediaStorage {
 
   final SupabaseClient _client;
 
-  static const Duration readUrlLifetime = Duration(minutes: 15);
+  static const Duration readUrlLifetime = Duration(minutes: 15); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// نفس شكل المسار الحالي بالحرف — مفيش حاجة في العميل بتتغير.
   static String pathFor({
@@ -173,6 +184,7 @@ class B2MediaStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(double progress)? onProgress,
   }) async {
     final path = pathFor(chatId: chatId, uid: uid, name: media.name);
     final signed = await _uploadFunction(
@@ -200,17 +212,24 @@ class B2MediaStorage implements MediaStorage {
     if (bytes != null) {
       // المتصفح بيحدد Content-Length بنفسه. ممنوع نفرضه يدويًا.
       headers.removeWhere((name, _) => name.toLowerCase() == 'content-length');
-      final response = await http.put(url, headers: headers, body: bytes);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        _throwPutError(response.statusCode, response.body, media.size);
+      final response = await putBytesWithProgress(
+        url,
+        headers,
+        bytes,
+        onProgress,
+      );
+      if (!response.ok) {
+        _throwPutError(response.status, response.body, media.size);
       }
     } else {
-      final client = HttpClient();
+      final client = _sharedHttp;
       try {
         final request = await client.putUrl(url);
         headers.forEach(request.headers.set);
         request.headers.contentLength = media.size;
-        await request.addStream(media.file.openRead());
+        await request.addStream(
+          _countingStream(media.file.openRead(), media.size, onProgress),
+        );
         final response = await request.close();
         if (response.statusCode < 200 || response.statusCode >= 300) {
           if (response.statusCode == 413) {
@@ -229,7 +248,6 @@ class B2MediaStorage implements MediaStorage {
         }
         await response.drain<void>();
       } finally {
-        client.close();
       }
     }
     // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
@@ -243,7 +261,29 @@ class B2MediaStorage implements MediaStorage {
     if (verified.status != 200 || result is! Map || result['ok'] != true) {
       throw StateError('media-verify did not confirm the upload');
     }
+    onProgress?.call(1);
     return path;
+  }
+
+  /// ستريم بيبلّغ بنسبة اللي اتكتب فعلًا في السوكت.
+  ///
+  /// `addStream` مش بيرجّع تقدّم، فالعدّ بيحصل هنا على كل chunk قبل ما
+  /// يتسلّم — الرقم بيعكس اللي اتبعت فعلًا مش تقدير زمني.
+  static Stream<List<int>> _countingStream(
+    Stream<List<int>> source,
+    int total,
+    void Function(double progress)? onProgress,
+  ) async* {
+    if (onProgress == null || total <= 0) {
+      yield* source;
+      return;
+    }
+    var sent = 0;
+    await for (final chunk in source) {
+      sent += chunk.length;
+      onProgress((sent / total).clamp(0.0, 1.0));
+      yield chunk;
+    }
   }
 
   Never _throwPutError(int status, String body, int size) {
@@ -317,7 +357,7 @@ class B2MediaStorage implements MediaStorage {
   Future<List<int>?> download(String path) async {
     final media = await readUrl(path);
     if (media == null) return null;
-    final client = HttpClient();
+    final client = _sharedHttp;
     try {
       final request = await client.getUrl(Uri.parse(media.url));
       final response = await request.close();
@@ -333,7 +373,6 @@ class B2MediaStorage implements MediaStorage {
     } catch (_) {
       return null;
     } finally {
-      client.close();
     }
   }
 
@@ -374,8 +413,14 @@ class FallbackMediaStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(double progress)? onProgress,
   }) =>
-      _primary.upload(chatId: chatId, uid: uid, media: media);
+      _primary.upload(
+        chatId: chatId,
+        uid: uid,
+        media: media,
+        onProgress: onProgress,
+      );
 
   @override
   Future<MediaUrl?> readUrl(String path) async {

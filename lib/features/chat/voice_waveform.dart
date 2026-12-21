@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 
 /// موجة صوتية حقيقية لرسالة صوتية.
@@ -99,7 +100,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
                 ? Container(
                     height: 2,
                     color: context.colors.border,
-                    margin: EdgeInsets.symmetric(vertical: widget.height / 2),
+                    margin: EdgeInsets.symmetric(vertical: widget.height / Space.u2),
                   )
                 : CustomPaint(
                     painter: _WavePainter(

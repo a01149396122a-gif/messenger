@@ -8,6 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'permission_service.dart';
+
+/// عميل HTTP واحد لرفع/تنزيل صور البروفايل (نفس سبب media_cache).
+final HttpClient _sharedHttp = HttpClient();
+
 /// صورة مرفوضة برسالة جاهزة للمستخدم (حجم/نوع/صلاحية).
 class AvatarRejected implements Exception {
   const AvatarRejected(this.message);
@@ -94,7 +99,7 @@ class B2AvatarUploader implements AvatarUploader {
       }
       return await _verify(path, jpeg);
     }
-    final client = HttpClient();
+    final client = _sharedHttp;
     try {
       final request = await client.putUrl(url);
       headers.forEach(request.headers.set);
@@ -110,7 +115,6 @@ class B2AvatarUploader implements AvatarUploader {
     } catch (e) {
       throw AvatarUploadFailed('$e');
     } finally {
-      client.close();
     }
 
     return _verify(path, jpeg);
@@ -219,6 +223,11 @@ class AvatarService {
 
   /// اختيار صورة من المعرض أو الكاميرا. بيرجّع الملف الخام (من غير قص).
   Future<File?> pick({required ImageSource source}) async {
+    // الكاميرا محتاجة إذن وقت التشغيل قبل فتح كاميرا النظام.
+    if (source == ImageSource.camera &&
+        !await PermissionService.instance.ensureCamera()) {
+      return null;
+    }
     final picked = await _picker.pickImage(
       source: source,
       // بنكبّرها أكتر من ٥١٢ عن قصد: القص بياخد جزء من الصورة، ولازم
@@ -233,6 +242,11 @@ class AvatarService {
 
   /// نفس [pick] بس بيرجّع البايتس — الطريق الوحيد اللي بيشتغل في المتصفح.
   Future<Uint8List?> pickBytes({required ImageSource source}) async {
+    // نفس إذن الكاميرا قبل فتحها.
+    if (source == ImageSource.camera &&
+        !await PermissionService.instance.ensureCamera()) {
+      return null;
+    }
     final picked = await _picker.pickImage(
       source: source,
       maxWidth: 2048,

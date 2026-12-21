@@ -105,6 +105,7 @@ class ChatSummary {
     this.myLastReadSeq = 0,
     this.unreadCount = 0,
     this.photoUrl,
+    this.disappearingSeconds = 0,
   });
 
   final String id;
@@ -125,6 +126,12 @@ class ChatSummary {
 
   /// مسار صورة المجموعة جوه الباكت (مش لينك) — بيتحوّل للينك موقّع عند العرض.
   final String? photoUrl;
+
+  /// إعداد الرسائل المختفية في المحادثة: 0 / 86400 / 604800.
+  final int disappearingSeconds;
+
+  /// الرسائل بتختفي في المحادثة دي؟
+  bool get disappearing => disappearingSeconds > 0;
 
   bool get isGroup => type == ChatType.group;
 
@@ -198,6 +205,7 @@ class ChatSummary {
           'last_message_at': lastMessageAt!.toUtc().toIso8601String(),
         if (lastSenderId != null) 'last_sender_id': lastSenderId,
         'my_last_read_seq': myLastReadSeq,
+        'disappearing_seconds': disappearingSeconds,
         'unread_count': unreadCount,
         if (photoUrl != null) 'photo_url': photoUrl,
       };
@@ -226,6 +234,7 @@ class ChatSummary {
       unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,
       photoUrl: map['photo_url'] as String?,
       lastSenderId: map['last_sender_id'] as String?,
+      disappearingSeconds: (map['disappearing_seconds'] as num?)?.toInt() ?? 0,
     );
   }
 }

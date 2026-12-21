@@ -20,12 +20,18 @@ const String kGoogleWebClientId = String.fromEnvironment(
 const String kGoogleAndroidClientId =
     '918866966425-7s1ghpdeaviit87v3epd40k00b19ao80.apps.googleusercontent.com';
 
+/// عنوان نسخة الويب المنشورة.
+///
+/// مسجّل في Supabase: Authentication → URL Configuration (Site URL و
+/// Redirect URLs). بيستخدم كـ `redirectTo` في مسار استرجاع كلمة السر
+/// على الموبايل، لأن اللينك بيفتح المتصفح على نسخة الويب (مفيش deep link).
+const String kWebAppUrl = 'https://a01149396122a-gif.github.io/messenger-web/';
+
 /// عنوان الرجوع بعد الدخول بجوجل على الويب.
 ///
 /// لازم يكون مسجّل في Supabase (Authentication → URL Configuration →
 /// Redirect URLs) وفي Google Cloud (Authorized JavaScript origins).
-const String kGoogleWebRedirectUrl =
-    'https://a01149396122a-gif.github.io/messenger-web/';
+const String kGoogleWebRedirectUrl = kWebAppUrl;
 
 /// هل الإعداد خلص؟ طول ما الـ id فاضي، زرار جوجل بيقول للمستخدم إن
 /// الدخول بجوجل لسه مش متظبط بدل ما يبقى زرار ميّت.

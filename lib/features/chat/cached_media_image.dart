@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
@@ -23,6 +24,8 @@ class CachedMediaImage extends StatefulWidget {
     this.placeholder,
     this.errorWidget,
     this.onTap,
+    this.kind = MediaKind.images,
+    this.alwaysLoad = false,
   });
 
   /// مسار الملف جوه باكت chat-media.
@@ -37,6 +40,13 @@ class CachedMediaImage extends StatefulWidget {
   final Widget? placeholder;
   final Widget? errorWidget;
   final VoidCallback? onTap;
+
+  /// نوع الميديا: بيحدّد إعداد التنزيل التلقائي اللي بيتطبّق.
+  final MediaKind kind;
+
+  /// المستخدم فتح الحاجة بنفسه (معرض الملصقات مثلًا): تحميل صريح،
+  /// مش تنزيل تلقائي، فبيتعدّى الإعداد.
+  final bool alwaysLoad;
 
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
@@ -63,7 +73,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
     if (url != null) {
       // 15 دقيقة صلاحية اللينك؛ بنستخدم 10 عشان ما نوصلش للحظة الموت.
-      _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10)));
+      _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10))); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     }
     return url;
   }
@@ -73,12 +83,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     final path = widget.path;
     final bucket = widget.bucket;
     final cache = MediaCache.instance;
-    if (!manual && bucket != MediaCache.stickerBucket) {
+    if (!manual && !widget.alwaysLoad) {
       if (!kIsWeb) {
         final cached = await cache.lookup(path, bucketId: bucket);
         if (cached != null) return cached;
       }
-      if (!await MediaDownloadPreferences.instance.permitsPrefetch()) {
+      if (!await MediaDownloadPreferences.instance.permits(widget.kind)) {
         throw const _DownloadOnTap();
       }
     }

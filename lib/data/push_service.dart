@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../firebase_options.dart';
@@ -119,6 +121,8 @@ class PushService {
       seq: payload.seq,
       senderName: '${message.data['sender_name'] ?? ''}',
       body: '${message.data['body'] ?? ''}',
+      // السيرفر بيعلّم الرسالة silent لما المحادثة تعدّي سقفها في الدقيقة
+      silent: '${message.data['silent'] ?? ''}' == '1',
     ));
   }
 
@@ -200,6 +204,28 @@ class PushService {
     _subs.clear();
   }
 
+  /// معرّف التنصيب: ثابت على الجهاز ده طول عمر التطبيق، وبيتولد مرة واحدة.
+  /// منه السيرفر بيعرف إن التوكن الجديد بتاع نفس الجهاز، فيشيل القديم
+  /// بدل ما يبعت لنفس التليفون مرتين.
+  static const String _deviceIdKey = 'device_install_id_v1';
+
+  Future<String?> _deviceId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var id = prefs.getString(_deviceIdKey);
+      if (id == null || id.length < 16) {
+        final rnd = Random.secure();
+        id = List<int>.generate(16, (_) => rnd.nextInt(256))
+            .map((b) => b.toRadixString(16).padLeft(2, '0'))
+            .join();
+        await prefs.setString(_deviceIdKey, id);
+      }
+      return id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> _save(String userId, String token, ChatRepository repository) async {
     try {
       // true = النسخة دي بتفهم الحمولة data-only وبترسم الإشعار بنفسها
@@ -207,6 +233,7 @@ class PushService {
         userId: userId,
         token: token,
         supportsInlineReply: true,
+        deviceId: await _deviceId(),
       );
       return true;
     } catch (_) {

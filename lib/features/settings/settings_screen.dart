@@ -9,6 +9,7 @@ import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
 import '../common/user_avatar.dart';
+import '../update/update_gate.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'app_lock_settings_screen.dart';
@@ -76,6 +77,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
     } catch (_) {
       // Keep the last known profile if network is unavailable.
+    }
+  }
+
+  bool _checkingUpdate = false;
+
+  /// فحص عند الطلب: بيقرا السيرفر، ولو فيه نسخة أحدث بيفتح شاشة التحديث.
+  Future<void> _checkUpdate() async {
+    setState(() => _checkingUpdate = true);
+    try {
+      final gate = UpdateGateScope.maybeOf(context);
+      final result = await gate?.check(force: true);
+      if (!mounted) return;
+      final update = result?.update;
+      if (update == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('أنت على آخر نسخة')),
+        );
+        return;
+      }
+      if (gate != null) {
+        await gate.openSheet(update, blocking: result!.blocking);
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
     }
   }
 
@@ -184,10 +209,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _open(const _LanguageScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.info_outline,
-                title: 'إصدار التطبيق',
-                value: _version ?? 'غير متاح',
-                showChevron: false),
+                icon: Icons.system_update_alt,
+                title: 'تحديث التطبيق',
+                subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
+                value: _checkingUpdate ? 'بيفحص...' : null,
+                onTap: _checkingUpdate ? null : _checkUpdate),
             SettingsTile(
                 compact: true,
                 icon: Icons.logout,

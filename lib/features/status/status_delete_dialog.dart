@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'status_tokens.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/status_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// تأكيد حذف حالة واحدة.
 ///
@@ -15,12 +17,12 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
       return Dialog(
         backgroundColor: t.surfaceDialog,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(context.radii.xl),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 320),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(Space.u24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -37,7 +39,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                     color: t.dangerAccent,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: Space.u16),
                 Text(
                   'حذف الحالة؟',
                   textAlign: TextAlign.center,
@@ -47,7 +49,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                     color: t.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: Space.u8),
                 Text(
                   'ستُحذف الحالة نهائياً من عندك ومن عند من شاهدوها، '
                   'ولا يمكن التراجع عن ذلك.',
@@ -58,7 +60,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                     color: t.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: Space.u24),
                 Row(
                   children: <Widget>[
                     Expanded(
@@ -70,7 +72,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                             foregroundColor: t.textPrimary,
                             side: BorderSide(color: t.ringSeen, width: 1.5),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(context.radii.xl),
                             ),
                           ),
                           child: const Text(
@@ -83,7 +85,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: Space.u12),
                     Expanded(
                       child: SizedBox(
                         height: 48,
@@ -93,7 +95,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                             backgroundColor: t.dangerFill,
                             foregroundColor: t.onDangerFill,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(context.radii.xl),
                             ),
                           ),
                           child: const Text(

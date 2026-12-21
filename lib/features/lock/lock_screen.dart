@@ -50,7 +50,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
 
   void _startCooldown() {
     _cooldownTimer?.cancel();
-    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) { // design-lint: ok
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) { // design-lint: ok — عدّاد قفل، مش حركة
       if (!mounted) {
         timer.cancel();
         return;

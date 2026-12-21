@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:messenger/data/chat_repository.dart';
+import 'package:messenger/data/message_delivery.dart';
 import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/avatar_update.dart';
@@ -40,6 +41,8 @@ class FakeRepository implements ChatRepository {
   final Set<String> left = <String>{};
   final Map<String, String> renamed = <String, String>{};
   final List<ChatMessage> sent = <ChatMessage>[];
+  /// حالة «رقمي مربوط» اللي بترجّعها myPhoneLinked().
+  bool phoneLinked = false;
   int _seq = 100;
 
   @override
@@ -102,6 +105,28 @@ class FakeRepository implements ChatRepository {
   @override
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
       receiptController.stream;
+
+  /// إشارات التسليم — الاختبار بيحط فيها أرقام وبيشوف العلامة.
+  final StreamController<Map<String, dynamic>> deliveryController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId) =>
+      deliveryController.stream;
+  /// إعدادات الرسائل المختفية اللي الاختبار بيغيّرها.
+  final Map<String, int> disappearing = <String, int>{};
+  final StreamController<Map<String, dynamic>> disappearingController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<Map<String, dynamic>> disappearingSignals(String chatId) =>
+      disappearingController.stream;
+
+  @override
+  Future<void> setChatDisappearing(String chatId, int seconds) async {
+    calls.add('setChatDisappearing:$chatId:$seconds');
+    disappearing[chatId] = seconds;
+  }
 
   @override
   Future<void> sendTypingSignal(String chatId) async {
@@ -256,6 +281,20 @@ class FakeRepository implements ChatRepository {
   @override
   Future<int> fetchReadCeiling(String chatId) async => readCeiling;
 
+  /// آخر رقم وصل جهاز الطرف التاني.
+  int deliveredCeiling = 0;
+
+  @override
+  Future<int> markDelivered({required String chatId, required int seq}) async {
+    calls.add('markDelivered:$seq');
+    if (seq > deliveredCeiling) deliveredCeiling = seq;
+    return seq;
+  }
+
+  @override
+  Future<ReceiptCeilings> fetchCeilings(String chatId) async =>
+      ReceiptCeilings(delivered: deliveredCeiling, read: readCeiling);
+
   @override
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
@@ -328,6 +367,9 @@ class FakeRepository implements ChatRepository {
 
   @override
   Stream<String> watchReactionChanges(String chatId) => const Stream<String>.empty();
+
+  @override
+  Stream<String> watchPinnedChanges(String chatId) => const Stream<String>.empty();
 
   @override
   Future<List<ChatMessage>> myStarredMessages() async {
@@ -673,11 +715,19 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> setMyPhoneHash(String hash) async {
     calls.add('setMyPhoneHash');
+    phoneLinked = true;
   }
 
   @override
   Future<void> clearMyPhoneHash() async {
     calls.add('clearMyPhoneHash');
+    phoneLinked = false;
+  }
+
+  @override
+  Future<bool> myPhoneLinked() async {
+    calls.add('myPhoneLinked');
+    return phoneLinked;
   }
 
   @override
@@ -691,6 +741,7 @@ class FakeRepository implements ChatRepository {
     required String userId,
     required String token,
     bool supportsInlineReply = false,
+    String? deviceId,
   }) async {}
 
   @override
@@ -701,12 +752,13 @@ class FakeRepository implements ChatRepository {
 }
 
 /// محادثة مباشرة جاهزة للاختبار.
-ChatSummary directChat({String id = 'chat-1'}) => ChatSummary(
+ChatSummary directChat({String id = 'chat-1', int disappearingSeconds = 0}) => ChatSummary(
       id: id,
       type: ChatType.direct,
       title: '',
       myRole: ChatRole.owner,
       seq: 3,
+      disappearingSeconds: disappearingSeconds,
       members: const [
         ChatMemberInfo(userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),
         ChatMemberInfo(userId: 'friend', role: ChatRole.member, username: 'sara', displayName: 'سارة'),
@@ -736,6 +788,7 @@ ChatMessage message({
   required int seq,
   String senderId = 'friend',
   String content = 'رسالة',
+  DateTime? expiresAt,
 }) =>
     ChatMessage(
       id: id,
@@ -744,4 +797,5 @@ ChatMessage message({
       senderId: senderId,
       content: content,
       createdAt: DateTime(2026, 12, 20, 10, 30),
+      expiresAt: expiresAt,
     );

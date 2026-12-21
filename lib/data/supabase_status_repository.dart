@@ -26,6 +26,9 @@ bool isUndefinedColumnError(Object error) {
 /// supabase/patch_037_statuses.sql (دالة can_see_status). الطبقة دي بتعمل
 /// الاستعلامات بس، فأي خطأ في السياسة بيظهر كصف مش موجود، مش كتسريب.
 class SupabaseStatusRepository implements StatusRepository {
+  /// عميل HTTP واحد لتنزيلات الحالات (نفس سبب media_cache).
+  static final HttpClient _sharedHttp = HttpClient();
+
   SupabaseStatusRepository({
     SupabaseClient? client,
     StatusMuteService? muteService,
@@ -326,7 +329,7 @@ class SupabaseStatusRepository implements StatusRepository {
     if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
       final url = await _statusMedia.readUrl(item.mediaPath!);
       if (url == null) return 'مش قادر أجيب الصورة، جرّب تاني';
-      final client = HttpClient();
+      final client = _sharedHttp;
       try {
         final request = await client.getUrl(Uri.parse(url));
         final response = await request.close();
@@ -337,7 +340,6 @@ class SupabaseStatusRepository implements StatusRepository {
         await response.pipe(file.openWrite());
         return 'تم الحفظ في ${file.path}';
       } finally {
-        client.close();
       }
     }
 

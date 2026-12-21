@@ -7,6 +7,7 @@ import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
+import '../../theme/design_tokens.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth});
@@ -105,7 +106,11 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  /// بعت لينك استرجاع كلمة السر على الإيميل (مسار الويب).
+  /// بعت لينك استرجاع كلمة السر على الإيميل.
+  ///
+  /// على الويب: نفس عنوان الصفحة (لازم يكون مسجّل في Redirect URLs).
+  /// على الموبايل: عنوان نسخة الويب، لأن اللينك بيفتح المتصفح — التطبيق
+  /// مفيهوش deep link، فمفيش طريقة اللينك يرجع للتطبيق نفسه.
   Future<void> _sendResetLink() async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
@@ -118,12 +123,15 @@ class _SignInScreenState extends State<SignInScreen> {
       _info = null;
     });
     try {
-      // نفس عنوان الصفحة: لازم يبقى مسجّل في Supabase (Site URL) عشان
-      // اللينك يرجع للموقع.
-      final redirect = Uri.base.replace(query: '', fragment: '').toString();
+      final redirect = kIsWeb
+          ? Uri.base.replace(query: '', fragment: '').toString()
+          : kWebAppUrl;
       await widget.auth.sendPasswordResetLink(email, redirectTo: redirect);
       if (!mounted) return;
-      setState(() => _info = 'بعتنا لينك على $email. افتحه وحدد كلمة سر جديدة.');
+      setState(() => _info = kIsWeb
+          ? 'بعتنا لينك على $email. افتحه وحدد كلمة سر جديدة.'
+          : 'بعتنا لينك على $email. افتحه في المتصفح (بيفتح نسخة الويب)، '
+              'حدد كلمة سر جديدة، وبعدها ادخل بيها هنا.');
     } catch (e) {
       if (mounted) setState(() => _error = AuthService.arabicError(e));
     } finally {
@@ -137,9 +145,9 @@ class _SignInScreenState extends State<SignInScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(Space.u24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
               child: Form(
               key: _formKey,
               child: Column(
@@ -152,19 +160,19 @@ class _SignInScreenState extends State<SignInScreen> {
                       color: context.colors.primary,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: Space.u16),
                   Text(
                     appBranding.appName,
                     textAlign: TextAlign.center,
                     style: context.texts.titleLarge,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.u8),
                   Text(
                     appBranding.tagline,
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: Space.u24),
                   OutlinedButton.icon(
                     onPressed: _googleBusy || _busy ? null : _google,
                     icon: _googleBusy
@@ -191,7 +199,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: Space.u20),
                   Row(
                     children: [
                       Expanded(child: Divider(color: context.colors.border)),
@@ -202,7 +210,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       Expanded(child: Divider(color: context.colors.border)),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: Space.u20),
 
                   if (_isSignUp) ...[
                     TextFormField(
@@ -215,7 +223,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.u12),
                     TextFormField(
                       controller: _username,
                       textInputAction: TextInputAction.next,
@@ -235,7 +243,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.u12),
                   ],
 
                   TextFormField(
@@ -251,7 +259,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: Space.u12),
 
                   TextFormField(
                     controller: _password,
@@ -281,7 +289,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
 
                   if (_error != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: Space.u16),
                     Text(
                       _error!,
                       style: context.texts.labelMedium?.copyWith(
@@ -292,7 +300,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
                   if (_info != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: Space.u16),
                     Text(
                       _info!,
                       style: context.texts.labelMedium?.copyWith(
@@ -303,7 +311,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: Space.u24),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
@@ -317,35 +325,32 @@ class _SignInScreenState extends State<SignInScreen> {
                           )
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
-                  const SizedBox(height: 4),
-                  // الشيت جاهز، بس القالب الافتراضي للإيميل بيبعت لينك مش
-                  // كود والتطبيق مفيهوش deep link. لحد ما الاتنين يتظبطوا
-                  // مفيش أي وعد للمستخدم: لو المفتاح اتفتح بيظهر الرابط،
-                  // وغير كده مفيش سطر بيقول «كلّمنا».
-                  if (!_isSignUp && passwordResetWithCode)
+                  const SizedBox(height: Space.u4),
+                  // مسار الاسترجاع: الكود (٦ أرقام) لو المفتاح بتاعه اتفتح،
+                  // وإلا اللينك على الإيميل اللي بيرجع على نسخة الويب وبعدها
+                  // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
+                  //
+                  // مسار الكود لسه مقفول: القالب الافتراضي مش فيه
+                  // {{ .Token }}، وتعديل القالب محتاج SMTP مخصص — شوف
+                  // passwordResetWithCode في config/features.dart.
+                  if (!_isSignUp &&
+                      (passwordResetWithCode || passwordResetWithLink))
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : () => showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                builder: (_) => ForgotPasswordSheet(
-                                  auth: widget.auth,
-                                  initialEmail: _email.text,
-                                ),
-                              ),
+                          : (passwordResetWithCode
+                              ? () => showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    builder: (_) => ForgotPasswordSheet(
+                                      auth: widget.auth,
+                                      initialEmail: _email.text,
+                                    ),
+                                  )
+                              : _sendResetLink),
                       child: const Text('نسيت كلمة السر؟'),
                     ),
-
-                  // مسار الويب: لينك على الإيميل يرجع لنفس الموقع، وبعدها
-                  // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
-                  // مقفول بالمفتاح لحد ما SMTP يشتغل.
-                  if (!_isSignUp && passwordResetWithLink && kIsWeb)
-                    TextButton(
-                      onPressed: _busy ? null : _sendResetLink,
-                      child: const Text('نسيت كلمة السر؟'),
-                    ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.u8),
                   TextButton(
                     onPressed: _busy
                         ? null
@@ -356,7 +361,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             }),
                     child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.u8),
                   Text(
                     'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
                     textAlign: TextAlign.center,

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import 'app_theme.dart';
+import 'design_tokens.dart';
 
 /// ألوان ومقاسات الحالات، في الوضعين.
 ///
@@ -28,6 +28,7 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
     required this.dangerAccent,
     required this.dangerTintBg,
     required this.viewerCanvas,
+    required this.storyTextOnBright,
   });
 
   final Color brandPrimary;
@@ -47,6 +48,11 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
   final Color dangerAccent;
   final Color dangerTintBg;
   final Color viewerCanvas;
+
+  /// نص فوق صورة/فيديو ساطع (تعليق، اسم، عدّاد).
+  ///
+  /// غامق في الوضعين: الخلفية صورة مش ثيم، فالنص الغامق هو اللي يبان عليها.
+  final Color storyTextOnBright;
 
   /// الحالات مش لوحة مستقلة: بتتولّد من نظام الألوان الواحد، فتغيير البريست
   /// أو الوضع بيغيّر شاشات الحالات معاه.
@@ -68,8 +74,9 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       dangerFill: c.danger,
       onDangerFill: c.onDanger,
       dangerAccent: c.danger,
-      dangerTintBg: c.danger.withValues(alpha: 0.12),
+      dangerTintBg: c.danger.withValues(alpha: Opacities.a12),
       viewerCanvas: isDark ? c.shadowColor : c.textPrimary,
+      storyTextOnBright: c.mediaCanvas,
     );
   }
 
@@ -95,6 +102,7 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
     Color? dangerAccent,
     Color? dangerTintBg,
     Color? viewerCanvas,
+    Color? storyTextOnBright,
   }) {
     return StatusTokens(
       brandPrimary: brandPrimary ?? this.brandPrimary,
@@ -114,6 +122,7 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       dangerAccent: dangerAccent ?? this.dangerAccent,
       dangerTintBg: dangerTintBg ?? this.dangerTintBg,
       viewerCanvas: viewerCanvas ?? this.viewerCanvas,
+      storyTextOnBright: storyTextOnBright ?? this.storyTextOnBright,
     );
   }
 
@@ -139,6 +148,8 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       dangerAccent: mix(dangerAccent, other.dangerAccent),
       dangerTintBg: mix(dangerTintBg, other.dangerTintBg),
       viewerCanvas: mix(viewerCanvas, other.viewerCanvas),
+      storyTextOnBright:
+          mix(storyTextOnBright, other.storyTextOnBright),
     );
   }
 }

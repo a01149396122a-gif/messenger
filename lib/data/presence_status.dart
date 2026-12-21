@@ -20,7 +20,7 @@ class PresenceStatus {
 
 /// 20 ثانية نبضة × 3 = 60 ثانية: بتغطي تأخير شبكة بسيط من غير ما حد
 /// يبان متصل وهو قافل التطبيق من زمان.
-const Duration presenceOnlineWindow = Duration(seconds: 60); // design-lint: ok
+const Duration presenceOnlineWindow = Duration(seconds: 60); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
 /// بيحوّل آخر ظهور لنص عربي جاهز للعرض.
 PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {

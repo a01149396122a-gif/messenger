@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
+import 'auto_download_settings.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
-import 'media_download_preferences.dart';
 import 'models/app_user.dart';
 import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
+import 'message_delivery.dart';
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
@@ -37,6 +38,16 @@ class SupabaseChatRepository implements ChatRepository {
   /// في تغييرات الجدول كان بيوصل لكل الأجهزة المفتوحة على أي محادثة.
   final StreamController<_ReactionSignal> _reactionSignals =
       StreamController<_ReactionSignal>.broadcast();
+
+  /// إشارات تثبيت/إلغاء تثبيت رسالة، بتيجي على نفس قناة المحادثة.
+  ///
+  /// التريجر `tg_broadcast_pin` بيبعت `message_pinned` على `chat:<id>`
+  /// (patch_033). الشاشة بتسمع هنا وبتعيد قراءة المثبت، بدل ما الطرف
+  /// التاني يشوف التثبيت بس لما يقفل الشات ويفتحه تاني.
+  ///
+  /// بنبعت chat_id بس: القائمة نفسها بتتقرأ من `my_pinned_messages`.
+  final StreamController<String> _pinSignals =
+      StreamController<String>.broadcast();
 
   /// حالة قناة كل محادثة مفتوحة. بيتحط في callback الاشتراك، وبيتشال
   /// لما القناة تتقفل.
@@ -81,6 +92,8 @@ class SupabaseChatRepository implements ChatRepository {
       <String, StreamController<Map<String, dynamic>>>{};
   final Map<String, StreamController<Map<String, dynamic>>> _receiptSignals =
       <String, StreamController<Map<String, dynamic>>>{};
+  final Map<String, StreamController<Map<String, dynamic>>> _deliverySignals =
+      <String, StreamController<Map<String, dynamic>>>{};
 
   StreamController<Map<String, dynamic>> _typingController(String chatId) =>
       _typingSignals.putIfAbsent(
@@ -94,6 +107,23 @@ class SupabaseChatRepository implements ChatRepository {
         () => StreamController<Map<String, dynamic>>.broadcast(),
       );
 
+  StreamController<Map<String, dynamic>> _deliveryController(String chatId) =>
+      _deliverySignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
+  /// إشارات تغيير إعداد الرسائل المختفية (من أي عضو في المحادثة).
+  final Map<String, StreamController<Map<String, dynamic>>>
+      _disappearingSignals = <String, StreamController<Map<String, dynamic>>>{};
+
+  StreamController<Map<String, dynamic>> _disappearingController(
+          String chatId) =>
+      _disappearingSignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
   @override
   Stream<Map<String, dynamic>> typingSignals(String chatId) =>
       _typingController(chatId).stream;
@@ -101,6 +131,10 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
       _receiptController(chatId).stream;
+
+  @override
+  Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId) =>
+      _deliveryController(chatId).stream;
 
   /// بيتبعت مرة واحدة في الجلسة، عشان إشارة «بيكتب» بتتنادى كل 3 ثواني
   /// والفشل المتكرر بيملأ اللوج من غير فايدة.
@@ -193,6 +227,17 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.rpc('clear_my_phone_hash');
   }
 
+  @override
+  Future<bool> myPhoneLinked() async {
+    try {
+      final result = await _db.rpc('my_phone_linked');
+      return result == true;
+    } catch (_) {
+      // السيرفر لسه على النسخة القديمة (الدالة مش موجودة) — منقفلش الشاشة
+      return false;
+    }
+  }
+
   /// السيرفر بياخد 500 بصمة في الطلب الواحد، ودفتر تليفونات عادي
   /// بيعدّي الرقم ده بسهولة. فبنقسّم هنا (400 عشان نبقى تحت السقف
   /// بهامش) وبنجمع النتايج. من غير التقسيم ده، صاحب ليك ممكن يغيب
@@ -283,12 +328,15 @@ class SupabaseChatRepository implements ChatRepository {
     required String userId,
     required String token,
     bool supportsInlineReply = false,
+    String? deviceId,
   }) async {
-    // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)
+    // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)،
+    // وبتشيل صف نفس الجهاز القديم لما التوكن يتغيّر (device_id).
     await _db.rpc('register_device_token', params: {
       'p_token': token,
       'p_supports_inline_reply': supportsInlineReply,
       'p_platform': 'android',
+      'p_device_id': deviceId,
     });
   }
 
@@ -324,8 +372,44 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
   }
 
+  /// مسار صورة البروفايل: طلب واحد لكل مستخدم في نفس اللحظة، والنتيجة
+  /// بتتخزن ٣٠ ثانية. شاشة المحادثات بتسأل عن نفس الأشخاص من أكتر من
+  /// مكوّن، وكان كل مكوّن بيعمل طلب لوحده.
+  final Map<String, Future<String?>> _avatarPathInFlight =
+      <String, Future<String?>>{};
+  final Map<String, ({DateTime at, String? path})> _avatarPathRecent =
+      <String, ({DateTime at, String? path})>{};
+  static const Duration _avatarPathFreshFor = Duration(seconds: 30); // design-lint: ok — مؤقت/مهلة، مش حركة
+ // design-lint: ok — صلاحية كاش، مش مدة حركة
+  /// بيتنادى لما صورة حد تتغير، عشان الكاش ما يفضلش قديم.
+  void forgetAvatarPath(String uid) {
+    _avatarPathRecent.remove(uid);
+    _avatarPathInFlight.remove(uid);
+  }
+
   @override
-  Future<String?> publicAvatarPath(String uid) async {
+  Future<String?> publicAvatarPath(String uid) {
+    final recent = _avatarPathRecent[uid];
+    if (recent != null &&
+        DateTime.now().difference(recent.at) < _avatarPathFreshFor) {
+      return Future<String?>.value(recent.path);
+    }
+    final inFlight = _avatarPathInFlight[uid];
+    if (inFlight != null) return inFlight;
+    final future = _publicAvatarPathUncached(uid);
+    _avatarPathInFlight[uid] = future;
+    future.whenComplete(() {
+      if (identical(_avatarPathInFlight[uid], future)) {
+        _avatarPathInFlight.remove(uid);
+      }
+    });
+    return future.then((path) {
+      _avatarPathRecent[uid] = (at: DateTime.now(), path: path);
+      return path;
+    });
+  }
+
+  Future<String?> _publicAvatarPathUncached(String uid) async {
     // نتحقق من صلاحية عرض الصورة قبل قراءتها أو فتح نسخة محلية منها.
     // لو باتش الخصوصية مش موجود، ما نعرضش بيانات مستخدم تاني.
     if (uid != _db.auth.currentUser?.id) {
@@ -362,6 +446,8 @@ class SupabaseChatRepository implements ChatRepository {
       if (id is! String || id.isEmpty || controller.isClosed) return;
       final raw = row[chat ? 'photo_url' : 'avatar_url'];
       final path = raw is String && raw.isNotEmpty ? raw : null;
+      // الصورة اتغيرت: الكاش القصير بتاع المسار لازم يتشال.
+      forgetAvatarPath(id);
       controller.add(chat ? AvatarUpdate.chat(id, path) : AvatarUpdate.user(id, path));
     }
 
@@ -429,6 +515,23 @@ class SupabaseChatRepository implements ChatRepository {
   final Map<String, Future<List<Map<String, dynamic>>>> _chatsInFlight =
       <String, Future<List<Map<String, dynamic>>>>{};
 
+  /// آخر نتيجة لكل (offset:limit) مع وقتها.
+  ///
+  /// ليه: القايمة بتتطلب من أكتر من مكان في نفس الإقلاع (شاشة المحادثات
+  /// والإشعارات)، وكل طلب كان بيروح للسيرفر لوحده لأن _chatsInFlight
+  /// بيتفضّى أول ما يخلص. نافذة قصيرة (٣ ثواني) بتخلي التحميل الواحد
+  /// يطلع بطلب واحد، وأي تحديث بعد كده لسه بيجيب بيانات جديدة.
+  static const Duration _chatsFreshFor = Duration(seconds: 3); // design-lint: ok — مؤقت/مهلة، مش حركة
+  final Map<String, ({DateTime at, List<Map<String, dynamic>> rows})>
+      _chatsRecent = <String, ({DateTime at, List<Map<String, dynamic>> rows})>{}; // design-lint: ok — صلاحية كاش، مش مدة حركة
+
+  /// بيتنادى بعد أي تغيير في محادثة (إرسال رسالة، وصول رسالة، قراءة):
+  /// النافذة القصيرة بتاعة القايمة ما لازم تخدمش صف قديم، خصوصًا على
+  /// جهاز اللي بعت — هو شايف المحادثة دلوقتي ولازم يلاقي آخر رسالة فيها.
+  void invalidateChatListCache() {
+    _chatsRecent.clear();
+  }
+
   @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     final rows = await _chatRows(offset: offset, limit: limit);
@@ -442,6 +545,11 @@ class SupabaseChatRepository implements ChatRepository {
     final key = '$offset:$limit';
     final existing = _chatsInFlight[key];
     if (existing != null) return existing;
+    final recent = _chatsRecent[key];
+    if (recent != null &&
+        DateTime.now().difference(recent.at) < _chatsFreshFor) {
+      return Future<List<Map<String, dynamic>>>.value(recent.rows);
+    }
     late final Future<List<Map<String, dynamic>>> future;
     future = () async {
       try {
@@ -451,7 +559,9 @@ class SupabaseChatRepository implements ChatRepository {
             .select()
             .order('last_message_at', ascending: false)
             .range(offset, offset + limit - 1);
-        return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        _chatsRecent[key] = (at: DateTime.now(), rows: parsed);
+        return parsed;
       } finally {
         if (identical(_chatsInFlight[key], future)) _chatsInFlight.remove(key);
       }
@@ -522,7 +632,10 @@ class SupabaseChatRepository implements ChatRepository {
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
     final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
     final settings = PrivacySettings.fromMap(row);
-    MediaDownloadPreferences.instance.apply(me, settings);
+    // العمود القديم كان بيحفظ شبكات تنزيل صور الشات بس. بنستخدمه مرة
+    // واحدة كبذرة لإعداد التنزيل التلقائي المحلي لو المستخدم غيّره بنفسه.
+    unawaited(AutoDownloadSettings.instance
+        .seedFromLegacy(settings.mediaAutoDownload));
     return settings;
 
   }
@@ -534,7 +647,8 @@ class SupabaseChatRepository implements ChatRepository {
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
-    MediaDownloadPreferences.instance.apply(me, PrivacySettings.fromMap(row));
+    unawaited(AutoDownloadSettings.instance
+        .seedFromLegacy(PrivacySettings.fromMap(row).mediaAutoDownload));
   }
 
   @override
@@ -599,7 +713,63 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<int> fetchReadCeiling(String chatId) async {
+  Future<int> fetchReadCeiling(String chatId) async =>
+      (await fetchCeilings(chatId)).read;
+
+  @override
+  Future<int> markDelivered({required String chatId, required int seq}) async {
+    if (seq <= 0) return 0;
+    try {
+      final result = await _db.rpc('mark_delivered', params: {
+        'p_chat': chatId,
+        'p_seq': seq,
+      });
+      return (result as num?)?.toInt() ?? seq;
+    } catch (e) {
+      // قاعدة لسه ما اترحّلتش (patch_085): مفيش تسجيل تسليم أصلًا، فالسكوت
+      // أحسن من رمي خطأ في وش المستخدم — العلامة بتفضل ✓ واحدة.
+      if (_isMissingDeliveryRoutine(e)) return 0;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<ReceiptCeilings> fetchCeilings(String chatId) async {
+    try {
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        _db.rpc('chat_delivery_ceiling', params: <String, dynamic>{'p_chat': chatId}),
+        _db.rpc('chat_read_ceiling', params: <String, dynamic>{'p_chat': chatId}),
+      ]);
+      final delivered = (results[0] as num?)?.toInt() ?? 0;
+      final read = (results[1] as num?)?.toInt() ?? 0;
+      return ReceiptCeilings(
+        delivered: delivered < 0 ? 0 : delivered,
+        read: read < 0 ? 0 : read,
+      );
+    } catch (e) {
+      if (!_isMissingDeliveryRoutine(e)) rethrow;
+      // نسخة قديمة من القاعدة: مفيش عدّاد تسليم. السقفين بيبقوا واحد
+      // (نفس السلوك اللي كان قبل patch_085) بدل ما الشاشة تفضل فاضية.
+      final read = await _legacyReadCeiling(chatId);
+      return ReceiptCeilings(delivered: read, read: read);
+    }
+  }
+
+  /// هل الرفض معناه إن دوال الترحيل مش موجودة على السيرفر؟
+  ///
+  /// PostgREST بيرجع PGRST202 لو الدالة نفسها مش في الكاش، و42883 لو
+  /// Postgres نفسه مش لاقيها. الحالتين معناهم «القاعدة أقدم من الكود».
+  bool _isMissingDeliveryRoutine(Object error) {
+    if (error is! PostgrestException) return false;
+    if (error.code == 'PGRST202' || error.code == '42883') return true;
+    final message = error.message;
+    return message.contains('mark_delivered') ||
+        message.contains('chat_delivery_ceiling') ||
+        message.contains('chat_read_ceiling');
+  }
+
+  /// السقف القديم (patch_062): من view الـ chat_list.
+  Future<int> _legacyReadCeiling(String chatId) async {
     final row = await _db
         .from('chat_list')
         .select('type, members, group_min_read_seq')
@@ -847,7 +1017,7 @@ class SupabaseChatRepository implements ChatRepository {
       // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
       // بدل مطاردة كل seq لوحده.
       signalDebounce?.cancel();
-      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok
+      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(catchUp());
       });
     }
@@ -877,6 +1047,19 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
 
+    /// تثبيت أو إلغاء تثبيت رسالة في المحادثة دي.
+    ///
+    /// الإشارة فيها chat_id و message_id و event (INSERT/DELETE)، ومش
+    /// محتاجة أكتر من "في حاجة اتغيرت" — الشاشة بتعيد قراءة القائمة كلها
+    /// من الدالة، وRLS بتتحقق على كل قراءة.
+    void onPinSignal(Map<String, dynamic> payload) {
+      final signal = _signalOf(payload);
+      final id = signal?['chat_id'];
+      if (id is String && id.isNotEmpty && !_pinSignals.isClosed) {
+        _pinSignals.add(id);
+      }
+    }
+
     /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
     /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
     Future<void> openChannel() async {
@@ -889,6 +1072,17 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'message_changed', callback: onSignal)
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
+            .onBroadcast(event: 'message_pinned', callback: onPinSignal)
+            // إعداد الاختفاء اتغير من عضو تاني: الشاشة تحدّث الشريط فورًا.
+            .onBroadcast(event: 'disappearing_changed', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _disappearingController(chatId).add(signal);
+        })
+            // الجوب مسح رسايل منتهية: نشيلها من المخزن بدل ما نستنى إعادة
+            // تحميل. المعرّفات بس، والشرط المحلي (expires_at) هو اللي بيحكم.
+            .onBroadcast(event: 'messages_expired', callback: (payload) {
+          if (state.pruneExpired(DateTime.now())) pushSoon();
+        })
             // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
             .onBroadcast(event: 'typing', callback: (payload) {
           final signal = _signalOf(payload);
@@ -904,6 +1098,10 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'read_receipt', callback: (payload) {
           final signal = _signalOf(payload);
           if (signal != null) _receiptController(chatId).add(signal);
+        })
+            .onBroadcast(event: 'delivery_receipt', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _deliveryController(chatId).add(signal);
         })
             .subscribe((status, error) {
           _channelStatus[chatId] = status;
@@ -1119,6 +1317,9 @@ class SupabaseChatRepository implements ChatRepository {
           .single();
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
+      // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
+      // يوري آخر رسالة، مش نسخة عمرها ثانية.
+      invalidateChatListCache();
       return ChatMessage.fromMap(row);
     } on PostgrestException catch (e) {
       // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار
@@ -1195,6 +1396,20 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> setChatPin(String chatId, bool pinned) async {
     await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
   }
+
+  @override
+  Future<void> setChatDisappearing(String chatId, int seconds) async {
+    // اسم الباراميتر بالحرف: أي اسم تاني بيرجع PGRST202 والنداء بيعدّي
+    // كأنه نجح من غير ما الإعداد يتغير.
+    await _db.rpc('set_chat_disappearing', params: {
+      'p_chat': chatId,
+      'p_seconds': seconds,
+    });
+  }
+
+  @override
+  Stream<Map<String, dynamic>> disappearingSignals(String chatId) =>
+      _disappearingController(chatId).stream;
 
   @override
   Future<void> setChatWallpaper({
@@ -1466,6 +1681,13 @@ class SupabaseChatRepository implements ChatRepository {
     return _reactionSignals.stream
         .where((signal) => signal.chatId == chatId)
         .map((signal) => signal.messageId);
+  }
+
+  @override
+  Stream<String> watchPinnedChanges(String chatId) {
+    // نفس القناة: التريجر `tg_broadcast_pin` بيبعت `message_pinned` على
+    // `chat:<id>`، فمفيش اشتراك زيادة ولا قناة لكل محادثة.
+    return _pinSignals.stream.where((id) => id == chatId);
   }
 
   /// المسار القديم: قناة زيادة + اشتراك في تغييرات الجدول.

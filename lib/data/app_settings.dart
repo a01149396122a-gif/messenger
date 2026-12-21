@@ -19,6 +19,7 @@ class AppSettings {
   static const String _textScaleKey = 'chat_text_scale_v1';
   static const String _networkKey = 'net_bytes_v1';
   static const String _videoOriginalKey = 'video_original_v1';
+  static const String _imageOriginalKey = 'image_original_v1';
   static const String _pushDiagKey = 'push_diag_v1';
 
   /// نغمة الإشعار.
@@ -43,6 +44,9 @@ class AppSettings {
   /// الافتراضي مقفول: الضغط بيوفّر نت ومساحة بفرق مش ملحوظ على الموبايل.
   final ValueNotifier<bool> videoOriginalQuality = ValueNotifier<bool>(false);
 
+  /// نفس الحاجة للصور: الافتراضي إن الصورة بتتصغّر وتتحول WebP قبل الرفع،
+  /// والمفتاح ده بيبدأ شيت الإرسال على «الجودة الأصلية».
+  final ValueNotifier<bool> imageOriginalQuality = ValueNotifier<bool>(false);
   /// قياس تأخير الإشعارات (وقت الإرسال من السيرفر → وقت الاستقبال على الجهاز).
   /// مقفول افتراضيًا: بيسجّل رقم واحد لكل إشعار، من غير أي طلب شبكة.
   /// بناء تجريبي يقدر يفتحه من الأول بـ --dart-define=PUSH_DIAGNOSTICS=true
@@ -73,6 +77,7 @@ class AppSettings {
       textScale.value = _clampScale(prefs.getDouble(_textScaleKey) ?? 1.0);
       networkBytes.value = prefs.getInt(_networkKey) ?? 0;
       videoOriginalQuality.value = prefs.getBool(_videoOriginalKey) ?? false;
+      imageOriginalQuality.value = prefs.getBool(_imageOriginalKey) ?? false;
       pushDiagnostics.value =
           prefs.getBool(_pushDiagKey) ?? _pushDiagDefault;
     } catch (_) {
@@ -103,6 +108,11 @@ class AppSettings {
   Future<void> setVideoOriginalQuality(bool value) async {
     videoOriginalQuality.value = value;
     await _saveBool(_videoOriginalKey, value);
+  }
+
+  Future<void> setImageOriginalQuality(bool value) async {
+    imageOriginalQuality.value = value;
+    await _saveBool(_imageOriginalKey, value);
   }
 
   Future<void> setTextScale(double value) async {

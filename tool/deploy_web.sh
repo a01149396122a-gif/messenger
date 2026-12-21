@@ -24,6 +24,15 @@ BUILD_NUMBER="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
 if [ -n "$BUILD_NUMBER" ]; then
   sed -i "s#main\.dart\.js#main.dart.js?v=${BUILD_NUMBER}#g; s#flutter_bootstrap\.js#flutter_bootstrap.js?v=${BUILD_NUMBER}#g" build/web/index.html
   echo "cache-bust: v=${BUILD_NUMBER}"
+
+  # رقم البناء جوه الـservice worker كمان: الكاش اسمه rasael-<رقم>، ونص
+  # sw.js نفسه بيتغيّر مع كل بناء — يعني المتصفح بيعمل تحديث للـSW،
+  # وactivate بيشيل كاش كل بناء قديم. من غير السطر ده نص السكريبت بيفضل
+  # زي ما هو، فالمتصفح مش بيلاحظ بناء جديد والكاش القديم بيفضل.
+  sed -i "s#__SW_BUILD__#${BUILD_NUMBER}#g" build/web/sw.js
+  grep -q "const STAMPED_BUILD = '${BUILD_NUMBER}'" build/web/sw.js \
+    && echo "sw build: ${BUILD_NUMBER}" \
+    || { echo "تحذير: رقم البناء ماتحطش في build/web/sw.js" >&2; exit 1; }
 fi
 
 sha256sum build/web/main.dart.js

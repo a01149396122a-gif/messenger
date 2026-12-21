@@ -29,7 +29,8 @@ class ProfileCache {
           'display_name': user.displayName,
           'avatar_url': user.avatarUrl,
           'onboarded': user.onboarded,
-          'phone_hash': user.phoneHash,
+          // phone_hash مش بيتحفظ على الجهاز: مش محتاجينه، والبصمة
+          // مالهاش لازمة في التخزين المحلي.
         }),
       );
     } catch (_) {

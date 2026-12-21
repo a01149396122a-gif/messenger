@@ -1,0 +1,262 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+
+import 'app_update.dart';
+
+/// التنزيل اتلغى بمزاج المستخدم.
+class UpdateCancelled implements Exception {
+  const UpdateCancelled();
+  @override
+  String toString() => 'update download cancelled';
+}
+
+/// التنزيل فشل بشكل نهائي (بعد المحاولات).
+class UpdateDownloadException implements Exception {
+  const UpdateDownloadException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// الملف نزل بالكامل بس مش مطابق للحجم/البصمة المنشورة.
+class UpdateVerificationException implements Exception {
+  const UpdateVerificationException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// تنزيل الـAPK جوه التطبيق، قابل للاستكمال.
+///
+/// النت عند المستخدم محدود، فالتنزيل بيبدأ بس لما هو يدوس، وبيحفظ اللي نزل
+/// في ملف `.part` عشان لو الاتصال قطع يكمل من نفس المكان بدل ما يبدأ من
+/// الأول. قبل ما نسلم الملف للمثبّت بنتأكد إن حجمه وبصمته زي اللي منشور.
+class UpdateDownloader {
+  UpdateDownloader({
+    http.Client? client,
+    Future<Directory> Function()? directory,
+    this.maxAttempts = 3,
+  })  : _client = client ?? http.Client(),
+        _directory = directory;
+
+  final http.Client _client;
+  final Future<Directory> Function()? _directory;
+  final int maxAttempts;
+
+  bool _cancelled = false;
+
+  void cancel() => _cancelled = true;
+
+  Future<Directory> _updatesDir() async {
+    if (_directory != null) return _directory();
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}/updates');
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<File> partFile(AppUpdate update) async {
+    final dir = await _updatesDir();
+    return File('${dir.path}/messenger-${update.build}.apk.part');
+  }
+
+  Future<File> _metaFile(AppUpdate update) async {
+    final dir = await _updatesDir();
+    return File('${dir.path}/messenger-${update.build}.meta.json');
+  }
+
+  /// بينزّل الملف ويرجّعه بعد ما يتحقق منه.
+  ///
+  /// [onProgress] بيتنده مع (النازل، الإجمالي) — الإجمالي `null` لو السيرفر
+  /// مش بيقول الحجم.
+  Future<File> download(
+    AppUpdate update, {
+    required void Function(int received, int? total) onProgress,
+  }) async {
+    _cancelled = false;
+    final part = await partFile(update);
+    final meta = await _metaFile(update);
+
+    var attempt = 0;
+    Object? lastError;
+    var completed = false;
+    while (attempt < maxAttempts) {
+      if (_cancelled) throw const UpdateCancelled();
+      attempt++;
+      try {
+        await _downloadOnce(update, part, meta, onProgress);
+        completed = true;
+        break;
+      } on UpdateCancelled {
+        rethrow;
+      } on UpdateVerificationException {
+        // الملف نفسه غلط — مفيش فايدة من إعادة المحاولة على نفس البايتات.
+        await _deleteQuietly(part);
+        await _deleteQuietly(meta);
+        rethrow;
+      } catch (error) {
+        lastError = error;
+        if (attempt >= maxAttempts) break;
+        await Future<void>.delayed(Duration(seconds: attempt * 2));
+      }
+    }
+    if (!completed) {
+      final size = await part.exists() ? await part.length() : 0;
+      throw UpdateDownloadException(
+        'التنزيل وقف بعد $attempt محاولات (نزل $size بايت). جرّب تاني وهيكمّل من نفس المكان. ${lastError ?? ''}',
+      );
+    }
+
+    try {
+      final verified = await verify(update, part);
+      await _deleteQuietly(meta);
+      return verified;
+    } on UpdateVerificationException {
+      // الملف نزل كامل بس مش هو اللي منشور — مش بنسيبه على الجهاز.
+      await _deleteQuietly(part);
+      await _deleteQuietly(meta);
+      rethrow;
+    }
+  }
+
+  Future<void> _downloadOnce(
+    AppUpdate update,
+    File part,
+    File meta,
+    void Function(int received, int? total) onProgress,
+  ) async {
+    var start = 0;
+    String? etag;
+    if (await part.exists()) {
+      start = await part.length();
+      final saved = await _readMeta(meta);
+      final sameFile = saved != null && saved['url'] == update.downloadUrl.toString();
+      if (sameFile) {
+        etag = saved['etag'] as String?;
+      } else {
+        // ملف جزئي من نسخة تانية — مش هنخلط بايتات.
+        await part.delete();
+        start = 0;
+      }
+    }
+    final expected = update.verification.sizeBytes;
+    if (expected != null && start > expected) {
+      await part.delete();
+      start = 0;
+    }
+    if (expected != null && start == expected && expected > 0) {
+      onProgress(start, expected);
+      return;
+    }
+
+    final request = http.Request('GET', update.downloadUrl);
+    if (start > 0) {
+      request.headers['Range'] = 'bytes=$start-';
+      if (etag != null && etag.isNotEmpty) {
+        request.headers['If-Range'] = etag;
+      }
+    }
+    final response = await _client.send(request);
+
+    if (response.statusCode == 416) {
+      // السيرفر شايف إن الملف خلص خلاص.
+      onProgress(start, expected ?? start);
+      return;
+    }
+    if (response.statusCode != 200 && response.statusCode != 206) {
+      throw UpdateDownloadException('السيرفر رجّع ${response.statusCode}');
+    }
+
+    var append = response.statusCode == 206 && start > 0;
+    if (response.statusCode == 200 && start > 0) {
+      // السيرفر رفض الاستكمال وبيبدأ من الأول — بنكتب من أول الملف.
+      append = false;
+      start = 0;
+    }
+
+    final responseLength = response.contentLength;
+    final total = expected ??
+        (responseLength == null ? null : responseLength + (append ? start : 0));
+
+    // بنكتب بيانات الملف (الرابط والـetag) قبل التنزيل نفسه: لو الاتصال
+    // قطع في النص، المحاولة الجاية تعرف إن الجزئي ده بتاع نفس الملف وتكمّل
+    // منه بدل ما تمسحه وتبدأ من الأول.
+    await meta.writeAsString(jsonEncode(<String, dynamic>{
+      'url': update.downloadUrl.toString(),
+      'etag': response.headers['etag'],
+    }));
+
+    final sink = part.openWrite(
+      mode: append ? FileMode.append : FileMode.write,
+    );
+    var received = start;
+    onProgress(received, total);
+    var lastReport = DateTime.now();
+    try {
+      await for (final chunk in response.stream) {
+        if (_cancelled) throw const UpdateCancelled();
+        sink.add(chunk);
+        received += chunk.length;
+        final now = DateTime.now();
+        if (now.difference(lastReport).inMilliseconds >= 150) {
+          lastReport = now;
+          onProgress(received, total);
+        }
+      }
+    } finally {
+      await sink.flush();
+      await sink.close();
+    }
+    onProgress(received, total);
+
+    if (total != null && received < total) {
+      throw UpdateDownloadException('الاتصال قطع قبل آخر الملف');
+    }
+  }
+
+  /// بيتأكد من الحجم والبصمة المنشورة، ويرجّع الملف النهائي باسم `.apk`.
+  Future<File> verify(AppUpdate update, File part) async {
+    final expectedSize = update.verification.sizeBytes;
+    final length = await part.length();
+    if (expectedSize != null && length != expectedSize) {
+      throw UpdateVerificationException(
+        'حجم الملف مش مطابق: نزل $length بايت والمفروض $expectedSize.',
+      );
+    }
+    final expectedHash = update.verification.sha256;
+    if (expectedHash != null) {
+      final digest = await sha256.bind(part.openRead()).first;
+      if (digest.toString().toLowerCase() != expectedHash.toLowerCase()) {
+        throw const UpdateVerificationException(
+          'بصمة الملف مش مطابقة للنسخة المنشورة.',
+        );
+      }
+    }
+    final finalFile = File(part.path.replaceFirst(RegExp(r'\.part$'), ''));
+    if (await finalFile.exists()) await finalFile.delete();
+    return part.rename(finalFile.path);
+  }
+
+  Future<Map<String, dynamic>?> _readMeta(File meta) async {
+    try {
+      if (!await meta.exists()) return null;
+      final decoded = jsonDecode(await meta.readAsString());
+      return decoded is Map ? decoded.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _deleteQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // ملف مقفول أو مش موجود — مش مشكلة.
+    }
+  }
+}

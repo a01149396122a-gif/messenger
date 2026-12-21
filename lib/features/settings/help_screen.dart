@@ -7,7 +7,6 @@ import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
 import '../permissions/permissions_screen.dart';
 import 'settings_widgets.dart';
-import '../../data/app_version.dart';
 
 /// المساعدة: أسئلة شائعة قصيرة، إصدار التطبيق، وحالة الأذونات الحقيقية.
 ///
@@ -77,7 +76,7 @@ class _HelpScreenState extends State<HelpScreen> {
       // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
       states[permission] = await _service
           .status(permission)
-          .timeout(const Duration(seconds: 5), onTimeout: () => null); // design-lint: ok
+          .timeout(const Duration(seconds: 5), onTimeout: () => null); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     }
     if (!mounted) return;
     setState(() {
@@ -93,6 +92,7 @@ class _HelpScreenState extends State<HelpScreen> {
         AppPermission.microphone => 'الميكروفون',
         AppPermission.photos => 'الصور',
         AppPermission.notifications => 'الإشعارات',
+        AppPermission.camera => 'الكاميرا',
       };
 
   static String _permissionState(PermissionState? state) => switch (state) {
@@ -140,6 +140,7 @@ class _HelpScreenState extends State<HelpScreen> {
                         AppPermission.microphone => Icons.mic_none,
                         AppPermission.photos => Icons.photo_outlined,
                         AppPermission.notifications => Icons.notifications_none,
+                        AppPermission.camera => Icons.photo_camera_outlined,
                       },
                       title: _permissionTitle(permission),
                       subtitle: _loading

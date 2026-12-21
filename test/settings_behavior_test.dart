@@ -121,23 +121,6 @@ void main() {
     expect(find.text('0'), findsOneWidget);
   });
 
-  test('network preference distinguishes Wi-Fi, cellular, roaming and unknown',
-      () async {
-    for (final raw in ['wifi', 'mobile', 'roaming', null]) {
-      final settings = MediaDownloadPreferences(network: () async => raw);
-      settings.useUser('a');
-      settings.apply(
-          'a', const PrivacySettings(mediaAutoDownload: {MediaNetwork.wifi}));
-      // نوع الشبكة لو مش معروف (ويب) مفيش حاجة نقيس عليها فمنمنعش التنزيل.
-      expect(await settings.permitsPrefetch(), raw == 'wifi' || raw == null);
-      settings.apply('a', const PrivacySettings(mediaAutoDownload: {}));
-      expect(await settings.permitsPrefetch(), isFalse);
-      settings.useUser('b');
-      settings.apply('a', const PrivacySettings(mediaAutoDownload: {}));
-      expect(await settings.permitsPrefetch(), isTrue);
-    }
-  });
-
   test('default wallpaper keeps existing personal chat background', () async {
     final store = ChatWallpaperStore();
     const personal =

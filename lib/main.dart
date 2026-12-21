@@ -8,6 +8,7 @@ import 'app.dart';
 import 'data/app_lock_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
+import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
@@ -27,6 +28,12 @@ Future<void> main() async {
       DateTime.now().difference(coldStart).inMilliseconds,
     );
   });
+
+  // قياس الضغط على الجهاز: بيشتغل بس لو البناء اتعمل بـ
+  // --dart-define=MEDIA_BENCH=1 (شغل قياس، مش في نسخة المستخدم).
+  if (mediaBenchEnabled) {
+    Future<void>.microtask(runMediaBench);
+  }
 
   if (!SupabaseConfig.isConfigured) {
     runApp(const SetupNeededApp());
@@ -101,24 +108,24 @@ class SetupNeededApp extends StatelessWidget {
         child: Scaffold(
           body: Center(
             child: Padding(
-              padding: EdgeInsets.all(28),
+              padding: EdgeInsets.all(Space.u28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.settings_suggest, size: 56, color: AppTheme.seed),
-                  SizedBox(height: 18),
+                  SizedBox(height: Space.u18),
                   Text(
                     'محتاج بيانات Supabase الأول',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                     textAlign: TextAlign.center,
                   ),
-                  SizedBox(height: 12),
+                  SizedBox(height: Space.u12),
                   Text(
                     'افتح الملف lib/supabase_config.dart وحط فيه:\n'
                     'supabaseUrl و supabaseAnonKey\n'
                     'من Project Settings → API في لوحة Supabase.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok
+                    style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                   ),
                 ],
               ),

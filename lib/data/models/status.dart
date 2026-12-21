@@ -81,7 +81,7 @@ class StatusItem {
       mediaHeight: (map['media_height'] as num?)?.toInt(),
       createdAt: _time(map['created_at']) ?? DateTime.now(),
       expiresAt: _time(map['expires_at']) ??
-          (DateTime.now().add(const Duration(hours: 24))),
+          (DateTime.now().add(const Duration(hours: 24))), // design-lint: ok (مؤقت أو مهلة، مش حركة)
     );
   }
 

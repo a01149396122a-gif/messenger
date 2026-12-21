@@ -4,8 +4,10 @@ import '../../data/builtin_stickers.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_empty_state.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import '../../theme/design_tokens.dart';
 
 /// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
 ///
@@ -80,15 +82,22 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
+      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
+      // العنوان وسطر الترخيص بيلفّوا/يتقصّوا بدل ما يدفعوا زرار الاستيراد
+      // برّه الشاشة على 320 بتكبير نص كبير.
       child: Row(
         children: <Widget>[
           Text('الملصقات', style: context.texts.labelMedium!),
           SizedBox(width: context.spacing.sm),
           // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji (MIT).
-          Text(
-            'Fluent Emoji · MIT',
-            style: context.texts.labelSmall!.copyWith(color: context.colors.textSecondary),
+          Flexible(
+            child: Text(
+              'Fluent Emoji · MIT',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.texts.labelSmall!
+                  .copyWith(color: context.colors.textSecondary),
+            ),
           ),
           const Spacer(),
           TextButton.icon(
@@ -115,15 +124,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               child: packs == null
                   ? const Center(child: CircularProgressIndicator())
                   : packs.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(context.spacing.xxl),
-                            child: Text(
-                              'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك.',
-                              textAlign: TextAlign.center,
-                              style: context.texts.labelSmall!,
-                            ),
-                          ),
+                      ? AppEmptyState(
+                          icon: Icons.emoji_emotions_outlined,
+                          title: 'مفيش ملصقات لسه',
+                          description:
+                              'اضغط «استيراد» وهات الملصقات اللي عندك من '
+                              'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
+                          actionLabel: 'استيراد ملصقات',
+                          onAction: _importing ? null : _import,
                         )
                       : Column(
                           children: <Widget>[
@@ -180,6 +188,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                         width: 72,
                                         height: 72,
                                         fit: BoxFit.contain,
+                                        // المستخدم فتح معرض الملصقات بنفسه:
+                                        // ده تحميل صريح، مش تنزيل تلقائي.
+                                        alwaysLoad: true,
                                         errorWidget: Icon(
                                           Icons.emoji_emotions_outlined,
                                           color: context.colors.textSecondary,

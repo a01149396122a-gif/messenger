@@ -4,6 +4,7 @@ import 'models/app_user.dart';
 import 'models/avatar_update.dart';
 import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
+import 'message_delivery.dart';
 import 'models/message.dart';
 import 'models/privacy_settings.dart';
 import 'models/profile_card.dart';
@@ -115,6 +116,10 @@ abstract class ChatRepository {
   /// بيشيل بصمة رقمي.
   Future<void> clearMyPhoneHash();
 
+  /// هل رقمي مربوط؟ البصمة نفسها مش بتوصل للعميل خلاص (patch_019)،
+  /// فالواجهة بتسأل السيرفر على الحالة بس.
+  Future<bool> myPhoneLinked();
+
   /// بيطابق بصمات دفتر التليفونات ويرجّع اللي عندهم حساب.
   Future<List<ContactMatch>> matchContacts(List<String> hashes);
 
@@ -139,6 +144,7 @@ abstract class ChatRepository {
     required String userId,
     required String token,
     bool supportsInlineReply = false,
+    String? deviceId,
   });
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.
@@ -193,6 +199,10 @@ abstract class ChatRepository {
 
   /// إشارات القراءة الجاية على قناة المحادثة: {user_id, chat_id, last_read_seq}.
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId);
+
+  /// إشارات التسليم الجاية على قناة المحادثة:
+  /// {user_id, chat_id, last_delivered_seq} — «جهاز العضو ده استلم لحد الرقم ده».
+  Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId);
 
   /// بيبعت «بيكتب» على قناة المحادثة. مفيش صفوف في الداتابيز — الحدث
   /// مؤقت وخلاص. بيسكت بهدوء لو القناة مش مفتوحة أو مفيش صلاحية.
@@ -292,11 +302,26 @@ abstract class ChatRepository {
   /// أعلى رقم قرأه الطرف التاني (أو أقل رقم في الجروب).
   /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
   Future<int> fetchReadCeiling(String chatId);
+
+  /// بلاغ من جهازي إن الرسايل لحد [seq] وصلت. بيرجع الرقم الجديد.
+  Future<int> markDelivered({required String chatId, required int seq});
+
+  /// السقفين اللي العلامات بتتحسب منهم: التسليم والقراءة.
+  /// فردي: الطرف التاني. جروب: أضعف عضو (أقل رقم عند الكل).
+  Future<ReceiptCeilings> fetchCeilings(String chatId);
   /// كتم المحادثة لحد تاريخ معين، أو null لإلغاء الكتم.
   Future<void> setChatMute(String chatId, DateTime? until);
 
   /// تثبيت المحادثة في أول القائمة أو شيلها.
   Future<void> setChatPin(String chatId, bool pinned);
+
+  /// تغيير مدة اختفاء الرسائل في المحادثة (0 / 86400 / 604800 ثانية).
+  ///
+  /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
+  Future<void> setChatDisappearing(String chatId, int seconds);
+
+  /// إشارات تغيير إعداد الاختفاء على المحادثة (من أي عضو تاني).
+  Stream<Map<String, dynamic>> disappearingSignals(String chatId);
 
   /// حالة الكتم والتثبيت لكل محادثاتي في سؤال واحد.
   Future<Map<String, ChatFlags>> loadChatFlags();
@@ -349,6 +374,12 @@ abstract class ChatRepository {
   /// بترجّع message_id لكل تغيير. الإشارة بتيجي على نفس قناة المحادثة
   /// المستخدمة للرسايل، مش على قناة زيادة.
   Stream<String> watchReactionChanges(String chatId);
+
+  /// تثبيت/إلغاء تثبيت رسالة في المحادثة (realtime).
+  ///
+  /// بتنبّه لما حد تاني يثبت أو يشيل تثبيت، عشان الشريط اللي فوق
+  /// الكومبوزر يتحدّث من غير ما الشات يتقفل ويتفتح.
+  Stream<String> watchPinnedChanges(String chatId);
 
   /// بحث في نص رسايل محادثة واحدة.
   Future<List<ChatMessage>> searchMessages({

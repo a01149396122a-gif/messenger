@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// شاشة كلمة السر الجديدة — آخر خطوة في مسار استرجاع كلمة السر على الويب.
 ///
@@ -59,7 +60,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(Space.u24),
             child: Form(
               key: _formKey,
               child: Column(
@@ -70,7 +71,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     'اكتب كلمة السر الجديدة مرتين.',
                     style: context.texts.bodyMedium,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: Space.u16),
                   TextFormField(
                     controller: _password,
                     obscureText: !_showPassword,
@@ -98,7 +99,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: Space.u12),
                   TextFormField(
                     controller: _confirm,
                     obscureText: !_showPassword,
@@ -115,7 +116,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     onFieldSubmitted: (_) => _busy ? null : _save(),
                   ),
                   if (_error != null) ...<Widget>[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.u12),
                     Text(
                       _error!,
                       style: context.texts.bodySmall
@@ -123,7 +124,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       textAlign: TextAlign.center,
                     ),
                   ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: Space.u20),
                   FilledButton(
                     onPressed: _busy ? null : _save,
                     child: _busy

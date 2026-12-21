@@ -6,12 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../data/image_compressor.dart';
 import '../../data/status_media.dart';
 import '../../data/video_meta.dart';
 import '../../data/status_repository.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
-import 'status_tokens.dart';
+import '../../theme/status_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -114,6 +116,20 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       declared: file.mimeType,
       video: isVideo,
     );
+    // الصور بتتصغّر وتتحول WebP هنا كمان: الحالات بتاخد أكبر الصور، ولو
+    // سيبناها زي ما هي بنخسر أكتر توفير في التطبيق كله. الفيديو ليه
+    // مساره (حد ٥٠ ميجا) ومش بيتضغط هنا.
+    if (!isVideo) {
+      final compressed = await _compressStatusImage(file, bytes, mime);
+      if (compressed != null) {
+        return StatusMediaBytes(
+          bytes: compressed.bytes!,
+          name: compressed.name,
+          mime: compressed.mime,
+          previewPath: file.path,
+        );
+      }
+    }
     return StatusMediaBytes(
       bytes: bytes,
       name: file.name,
@@ -123,8 +139,40 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     );
   }
 
-  /// الحد الموحّد للميديا في التطبيق: ٥٠ ميجا (قرار صاحب المشروع).
-  static const int maxMediaBytes = 50 * 1024 * 1024;
+
+
+  /// ضغط صورة الحالة — من الملف على الموبايل ومن البايتات على الويب.
+  ///
+  /// بيرجع null لو الضغط مش متاح أو مش مستاهل، واللي بينادي بيرفع الأصل.
+  Future<CompressedImage?> _compressStatusImage(
+    XFile file,
+    Uint8List bytes,
+    String mime,
+  ) async {
+    try {
+      if (!kIsWeb && file.path.isNotEmpty) {
+        final local = File(file.path);
+        if (await local.exists()) {
+          return ImageCompressor.compressFile(
+            file: local,
+            name: file.name,
+            mime: mime,
+            size: bytes.length,
+          );
+        }
+      }
+      return ImageCompressor.compressBytes(
+        bytes: bytes,
+        name: file.name,
+        mime: mime,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// الحد الموحّد للميديا في التطبيق: ١٥٠ ميجا (قرار صاحب المشروع 2026-12-21).
+  static const int maxMediaBytes = 150 * 1024 * 1024;
 
   /// المعاينة بتغيّر شجرة الواجهة (حقل النص بيتشال ويرجع)، ولازم نقفل
   /// الإدخال قبلها وإلا محرك الويب بيسيب نسخة قديمة من الـinput في الصفحة
@@ -154,8 +202,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       if (media.size > maxMediaBytes) {
         setState(() {
           _error = media!.isVideo
-              ? 'الفيديو أكبر من 50 ميجا'
-              : 'الصورة أكبر من 50 ميجا';
+              ? 'الفيديو أكبر من ١٥٠ ميجا'
+              : 'الصورة أكبر من ١٥٠ ميجا';
         });
         return;
       }
@@ -274,7 +322,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             if (_error != null)
               Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: Space.u16, vertical: Space.u4),
                 child: Text(
                   _error!,
                   style:
@@ -311,7 +359,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
                 child: Padding(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                      const EdgeInsets.symmetric(horizontal: Space.u28, vertical: Space.u24),
                   child: TextField(
                     controller: _text,
                     focusNode: _textFocus,
@@ -382,7 +430,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(Space.u8),
                           child: Text(
                             'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
                             style: const TextStyle(
@@ -409,7 +457,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: const EdgeInsets.fromLTRB(Space.u12, Space.u8, Space.u12, Space.u12),
           child: Row(
             children: <Widget>[
               IconButton(
@@ -439,13 +487,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     filled: true,
                     fillColor: statusInk33FFFFFF,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
+                      borderRadius: BorderRadius.circular(Radii.r22),
                       borderSide: BorderSide.none,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: Space.u8),
               GestureDetector(
                 onTap: _canPublish ? _publish : null,
                 child: Container(
@@ -495,7 +543,7 @@ class _Header extends StatelessWidget {
     return SizedBox(
       height: 56,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: Space.u4),
         child: Row(
           children: <Widget>[
             SizedBox(
@@ -507,7 +555,7 @@ class _Header extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded, color: statusMatWhite),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: Space.u4),
             const Expanded(
               child: Text(
                 'حالة جديدة',
@@ -536,9 +584,9 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: Space.u4),
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
+              padding: const EdgeInsetsDirectional.only(end: Space.u4),
               child: SizedBox(
                 width: 72,
                 height: 48,
@@ -548,7 +596,7 @@ class _Header extends StatelessWidget {
                     width: 72,
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(Radii.r20),
                     ),
                     child: TextButton(
                       onPressed: onPublish,
@@ -559,7 +607,7 @@ class _Header extends StatelessWidget {
                         minimumSize: const Size(72, 40),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(Radii.r20),
                         ),
                       ),
                       child: publishing
@@ -613,10 +661,10 @@ class _CounterCapsule extends StatelessWidget {
     }
     return Container(
       height: 26,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: Space.u10),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(Radii.r13),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -667,7 +715,7 @@ class _BottomBar extends StatelessWidget {
         return Container(
           height: 60,
           color: statusInkFF111815,
-          padding: EdgeInsetsDirectional.only(start: 4, end: edge),
+          padding: EdgeInsetsDirectional.only(start: Space.u4, end: edge),
           child: Row(
             children: <Widget>[
               SizedBox(
@@ -702,8 +750,8 @@ class _BottomBar extends StatelessWidget {
                 width: 1,
                 height: 24,
                 margin: EdgeInsetsDirectional.only(
-                  start: compact ? 2 : 4,
-                  end: compact ? 6 : 8,
+                  start: compact ? Space.u2 : Space.u4,
+                  end: compact ? Space.u6 : Space.u8,
                 ),
                 color: statusInkFF3D4F47,
               ),
@@ -774,7 +822,7 @@ class _ColorSwatch extends StatelessWidget {
                       : null,
               boxShadow: selected
                   ? const <BoxShadow>[
-                      BoxShadow(color: statusMatWhite, spreadRadius: 2),
+                      BoxShadow(color: statusMatWhite, spreadRadius: Sizes.ringSpread),
                     ]
                   : null,
             ),
@@ -850,7 +898,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
       // فريم مش صفر بالظبط: بعض الملفات أول فريم فيها أسود.
       // مش حركة: نقطة سحب عشان الفريم يترسم مش يطلع أسود.
       await controller
-          .seekTo(const Duration(milliseconds: 1)); // design-lint: ok
+          .seekTo(const Duration(milliseconds: 1)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       await controller.pause();
       if (!mounted) {
         await controller.dispose();
@@ -894,7 +942,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
             ),
             if (ms != null && ms > 0)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: Space.u6),
                 child: Text(
                   _durationLabel(ms),
                   style: const TextStyle(

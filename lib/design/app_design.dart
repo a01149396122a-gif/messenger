@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/models/chat_wallpaper.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
 
@@ -105,11 +106,18 @@ class AppDesign {
   final AppImageSettings images;
 
   /// لو false كل الحركات بتبقى صفر من مكان واحد.
+  ///
+  /// ده **المفتاح الوحيد** لقفل الحركة في التطبيق: لما يبقى false بتبقى كل
+  /// المدد صفر، كل المنحنيات linear، ومفيش أي أنيميشن متكرر في الخلفية
+  /// (الشاشات بتسأل [motionLocked] قبل ما تشغّل أي لوب).
   final bool motionEnabled;
 
   /// الحركة الفعلية: لو الحركة مقفولة بترجع صفر.
   AppMotion get effectiveMotion =>
       motionEnabled ? motion : AppMotion.disabled;
+
+  /// الحركة مقفولة؟ الشاشات بتقرا القيمة دي قبل أي أنيميشن متكرر.
+  bool get motionLocked => !motionEnabled;
 
   AppDesign copyWith({
     String? id,
@@ -172,6 +180,34 @@ const AppImageSettings appImageSettings = AppImageSettings(
   wallpaperQuality: 80,
 );
 
+/// خلفيات المحادثة الجاهزة — بيانات، مش مرسومة جوه أي ويدجت.
+/// الشيت بيقرا من هنا، فأي خلفية جديدة بتتضاف في السطر ده بس.
+const List<ChatWallpaper> appWallpaperPresetsLight = <ChatWallpaper>[
+    ChatWallpaper(kind: WallpaperKind.inherit),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EFEAE2'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#E7F0EC'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#F3EDE4'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EAF1F6'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#F6F1E7'),
+    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EFEAE2', colorB: '#DCE9E2'),
+    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EAF1F6', colorB: '#F6F1E7'),
+    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EFEAE2'),
+    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EAF1F6'),
+];
+
+const List<ChatWallpaper> appWallpaperPresetsDark = <ChatWallpaper>[
+    ChatWallpaper(kind: WallpaperKind.inherit),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0B0E11'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#101820'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#141018'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0E1A14'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#1A1410'),
+    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#0B0E11', colorB: '#072229'),
+    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#101820', colorB: '#1A1410'),
+    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#0B0E11'),
+    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#101820'),
+];
+
 /// كل البريستات المتاحة. المصمم بيضيف بريست جديد هنا بس.
 final Map<String, AppDesign> appDesigns = <String, AppDesign>{
   'emerald': AppDesign(
@@ -205,6 +241,18 @@ final Map<String, AppDesign> appDesigns = <String, AppDesign>{
 /// التصميم الشغّال دلوقتي. تغييره من هنا بيغيّر التطبيق كله.
 final ValueNotifier<AppDesign> activeDesign =
     ValueNotifier<AppDesign>(appDesigns['emerald']!);
+
+/// الحركة الشغّالة دلوقتي (من غير ما تحتاج تبص جوه الثيم).
+AppMotion get activeMotion => activeDesign.value.effectiveMotion;
+
+/// مفتاح قفل الحركة الشغّال دلوقتي — قراءة واحدة لأي شاشة عايزة تشغّل لوب.
+bool get motionLocked => activeDesign.value.motionLocked;
+
+/// بيقفل/بيفتح الحركة كلها من مكان واحد.
+void setMotionEnabled(bool enabled) {
+  if (activeDesign.value.motionEnabled == enabled) return;
+  activeDesign.value = activeDesign.value.copyWith(motionEnabled: enabled);
+}
 
 /// اللوجو: صورة من assets لو موجودة، وإلا الأيقونة.
 class AppLogo extends StatelessWidget {

@@ -44,7 +44,7 @@ void main() {
     // على 390 البحث في قايمة ⋮ (الأيقونة المباشرة للشاشات العريضة).
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('دوّر في الشات').last);
+    await tester.tap(find.text('بحث في المحادثة').last);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
