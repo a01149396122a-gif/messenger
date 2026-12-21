@@ -89,8 +89,16 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8: بيشيل الكود والريسورس اللي مش مستخدمين (مكتبات Firebase
+            // وwebrtc والإشعارات بتيجي كاملة) وبيقص أسماء الكلاسات.
+            // Flutter والبلجنز بيوفروا keep rules في الـAAR بتاعتهم؛ القواعد
+            // الإضافية بتاعتنا في proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }
