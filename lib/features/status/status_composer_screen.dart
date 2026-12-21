@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -54,6 +55,9 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   /// فعلًا ومفيش حالة بتتنشر بعدها.
   StatusUploadAbort? _uploadAbort;
 
+  /// سطر «مين هيشوف الحالة» — null لحد ما نعرف الإعداد (أو لو مقدرناش).
+  String? _audience;
+
   /// مدة الفيديو بالملي ثانية — بتتجاب من معاينة الفيديو وبتتحط في صف
   /// الحالة (`duration_ms`)، عشان العارض يعرف يشغّلها لآخرها.
   int? _videoDurationMs;
@@ -62,6 +66,20 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
 
   bool get _isImage => _picked != null;
   bool get _isVideo => _picked?.isVideo ?? false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAudience());
+  }
+
+  /// الجمهور المتوقع: المستخدم لازم يعرف الحالة هتظهر لمين قبل ما ينشر، مش
+  /// يكتشف بعدين إنها ظاهرة لناس مش قاصدهم (أو مش ظاهرة لحد خالص).
+  Future<void> _loadAudience() async {
+    final label = await widget.repository.audienceLabel();
+    if (!mounted || label == null) return;
+    setState(() => _audience = label);
+  }
 
   @override
   void dispose() {
@@ -391,6 +409,38 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 previewing: _previewing,
                 tokens: t,
               ),
+              if (_audience != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16,
+                    0,
+                    Space.u16,
+                    Space.u4,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.visibility_outlined,
+                        size: Sizes.iconSm,
+                        color: statusMatWhite70,
+                      ),
+                      const SizedBox(width: Space.u6),
+                      Flexible(
+                        child: Text(
+                          _audience!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: statusFont12,
+                            color: statusMatWhite70,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: _isImage
                     ? _buildImageMode(t)

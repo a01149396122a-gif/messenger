@@ -87,6 +87,10 @@ abstract class StatusRepository {
     void Function(double? progress)? onProgress,
   });
 
+  /// سطر «مين هيشوف الحالة» اللي بيتعرض في شاشة النشر قبل ما المستخدم ينشر.
+  /// null لو مقدرناش نعرف الإعداد (ساعتها السطر ما بيتعرضش).
+  Future<String?> audienceLabel();
+
   /// المكتومين عندي.
   Future<Set<String>> mutedAuthorIds();
 

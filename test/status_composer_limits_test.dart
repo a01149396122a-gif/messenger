@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/privacy_settings.dart';
 import 'package:messenger/data/status_media.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -146,5 +147,30 @@ void main() {
 
     expect(find.text('الحالة أطول من الحد المسموح — قصّرها شوية'), findsOneWidget);
     expect(repository.publishedText, isEmpty);
+  });
+
+  testWidgets('شاشة النشر بتقول الجمهور المتوقع قبل النشر', (tester) async {
+    final repository = FakeStatusRepository()
+      ..audience = 'الحالة هتظهر لأصحابك في قائمة جهات الاتصال';
+    await pumpComposer(tester, repository);
+
+    expect(
+      find.text('الحالة هتظهر لأصحابك في قائمة جهات الاتصال'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('من غير جمهور معروف السطر ما بيتعرضش', (tester) async {
+    final repository = FakeStatusRepository();
+    await pumpComposer(tester, repository);
+
+    expect(find.textContaining('هتظهر'), findsNothing);
+  });
+
+  test('statusAudienceLabel بتحوّل القيم للتلات حالات', () {
+    expect(statusAudienceLabel('everyone'), contains('كل اللي'));
+    expect(statusAudienceLabel('contacts'), contains('أصحابك'));
+    expect(statusAudienceLabel('nobody'), contains('لحد غيرك'));
+    expect(statusAudienceLabel('anything-else'), isNull);
   });
 }

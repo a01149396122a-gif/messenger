@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import 'status_media.dart';
+import 'models/privacy_settings.dart';
 import 'models/status.dart';
 import 'status_mute_service.dart';
 import 'status_repository.dart';
@@ -423,6 +424,23 @@ class SupabaseStatusRepository implements StatusRepository {
       if (await file.exists()) await file.delete();
     } catch (_) {
       // التنظيف أحسن حاجة نحاولها؛ مفيش داعي نزعج المستخدم بيه.
+    }
+  }
+
+  @override
+  Future<String?> audienceLabel() async {
+    try {
+      final rows = await _db
+          .from('privacy_settings')
+          .select('status')
+          .eq('user_id', _me)
+          .limit(1);
+      final list = rows as List;
+      if (list.isEmpty) return null;
+      final value = (list.first as Map)['status'];
+      return statusAudienceLabel('$value');
+    } catch (_) {
+      return null;
     }
   }
 

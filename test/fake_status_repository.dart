@@ -229,6 +229,12 @@ class FakeStatusRepository implements StatusRepository {
     return 'تم الحفظ في /tmp/status';
   }
 
+  /// سطر الجمهور في شاشة النشر (null = مش معروف).
+  String? audience;
+
+  @override
+  Future<String?> audienceLabel() async => audience;
+
   @override
   Future<Set<String>> mutedAuthorIds() async => Set<String>.from(mutedAuthors);
 
