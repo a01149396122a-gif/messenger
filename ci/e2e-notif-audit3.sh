@@ -54,7 +54,11 @@ login_once() {
   adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
   adb shell input text "$E2E_PASSWORD"; sleep 2
   adb shell input keyevent 111; sleep 2
-  # ٣) «دخول» ظاهر مرتين (تاب فوق وزر تحت) — بنضغط آخر واحد من شجرة جديدة.
+  # ٣) الزر: «دخول» في الشجرة مرتين — تاب فوق (غير قابل للدوس) وزر تحت.
+  #    الزر ساعات تحت الشاشة (الشاشة ٣٢٠×٦٤٠ والكيبورد بياكل نصها)، فبنقفل
+  #    الكيبورد ونسحب لتحت الأول وبعدين نقرا شجرة جديدة.
+  adb shell input keyevent 4; sleep 2
+  adb shell input swipe 160 400 160 220 300; sleep 2
   dump_ui "ui-login2-$tag.xml"
   xy=$(python3 ci/parse_tap_last.py "$OUT/ui-login2-$tag.xml" "دخول" "تسجيل الدخول"); echo "LOGIN_BUTTON $xy"
   adb shell input tap $xy
