@@ -163,6 +163,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.textContaining('فيديو جاهز'), findsOneWidget);
+    expect(find.byTooltip('شيل الفيديو'), findsOneWidget);
+    expect(find.byTooltip('شيل الصورة'), findsNothing);
 
     await tester.tap(find.text('نشر'));
     await tester.pump();

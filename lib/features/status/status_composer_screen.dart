@@ -75,6 +75,9 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       _text.clear();
       _caption.clear();
     }
+    // hide بيخفي الكيبورد بس؛ clearClient هو اللي بيفصل العميل عن المحرك
+    // فيمسح عنصر input/f‌orm اللي بيتكرر في الـDOM مع كل فتح وقفل.
+    SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   }
 
