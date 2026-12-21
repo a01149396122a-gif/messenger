@@ -202,6 +202,52 @@ void main() {
     expect(tester.getSize(find.byType(StatusViewerScreen)).width, 1600.0);
   });
 
+  testWidgets('زر الإغلاق بيقفل العارض فعلًا', (tester) async {
+    final repository = FakeStatusRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StatusViewerScreen(
+                      groups: groups(),
+                      initialGroup: 0,
+                      repository: repository,
+                      meId: 'me',
+                      now: () => now,
+                    ),
+                  ),
+                ),
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('افتح'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(StatusViewerScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('إغلاق'));
+    // انتقال الخروج بياخد ~700ms؛ لازم نعدّيه كله قبل ما نتأكد.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(find.byType(StatusViewerScreen), findsNothing);
+    expect(find.text('افتح'), findsOneWidget);
+  });
+
   testWidgets('زرار المشاهدين لصاحب الحالة بس', (tester) async {
     final repository = FakeStatusRepository();
 
