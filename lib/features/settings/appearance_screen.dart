@@ -27,7 +27,7 @@ class AppearanceScreen extends StatelessWidget {
             // وفيها عينتان 24: primary وaccentGold.
             const SettingsSectionLabel('باليت التطبيق'),
             ValueListenableBuilder<ThemePreset>(
-              valueListenable: ThemePresetService.instance.value,
+              valueListenable: activePreset,
               builder: (context, preset, _) => Padding(
                 padding: EdgeInsetsDirectional.symmetric(
                   horizontal: Space.u16,
