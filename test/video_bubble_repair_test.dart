@@ -159,7 +159,7 @@ void main() {
     }
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('0:03'), findsOneWidget);
+    expect(find.text('٠:٠٣'), findsOneWidget);
   });
 
   testWidgets('مسار بمصغرة: المؤشر ظاهر والصورة لسه بتتحمّل', (tester) async {

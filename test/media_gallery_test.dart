@@ -92,7 +92,13 @@ void main() {
     ]);
 
     await openGallery(tester, repository);
-    await tester.tap(find.textContaining('ملفات'));
+    // التاب بس — عنوان الشاشة «الوسائط والملفات» فيه نفس الكلمة.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text('ملفات'),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
 
