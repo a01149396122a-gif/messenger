@@ -76,6 +76,35 @@ def api(path, method="GET", token=None, body=None, prefer=None):
         raise RuntimeError(f"{method} {path} -> {e.code}: {detail}") from None
 
 
+def rest_login(email, password):
+    out = api("/auth/v1/token?grant_type=password", "POST",
+              body={"email": email, "password": password})
+    return {"email": email, "password": password,
+            "token": out["access_token"], "uid": out["user"]["id"]}
+
+
+def accounts():
+    """حسابين للاختبار.
+
+    الأولوية لحساب الاختبار الموجود (E2E_EMAIL/E2E_PASSWORD من أسرار الريبو)
+    ومعاه حساب النظير (E2E_PEER_EMAIL، وبنفس الباسورد افتراضيًا — نفس
+    افتراض tools/e2e/android_e2e.py). لو مفيش أسرار، بنعمل حسابين جديدين
+    بكود دعوة، وده بيحتاج الكود يكون لسه صالح.
+    """
+    email = (os.environ.get("E2E_EMAIL") or "").strip()
+    password = os.environ.get("E2E_PASSWORD") or ""
+    if email and password:
+        me = rest_login(email, password)
+        peer_email = (os.environ.get("E2E_PEER_EMAIL") or "e2e.peer@example.com").strip()
+        peer_password = os.environ.get("E2E_PEER_PASSWORD") or password
+        peer = rest_login(peer_email, peer_password)
+        log("ACCOUNT me", me["email"], me["uid"][:8])
+        log("ACCOUNT peer", peer["email"], peer["uid"][:8])
+        return me, peer
+    log("no E2E secrets - creating fresh accounts with invite", INVITE)
+    return new_account("a"), new_account("b")
+
+
 def new_account(tag):
     stamp = int(time.time() * 1000)
     email = f"inline{tag}{stamp}@example.com"
@@ -439,8 +468,7 @@ def main():
     shell("dumpsys deviceidle disable")
     shell(f"cmd deviceidle whitelist +{PKG}")
 
-    me = new_account("a")
-    peer = new_account("b")
+    me, peer = accounts()
     chat = api("/rest/v1/rpc/create_direct_chat", "POST", token=peer["token"],
                body={"p_other": me["uid"]})
     log("CHAT", chat)
