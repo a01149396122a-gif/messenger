@@ -1526,7 +1526,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   void _showNewChatSheet() {
-    final accent = context.colors.primary;
+    final accent = context.colors.accentGold;
     showAppSheet<void>(
       context: context,
       // آخر بند «مجموعة جديدة» كان بيتقطع على الشاشات القصيرة.
@@ -1535,6 +1535,24 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // المواصفة: عنوان الشيت dialogTitle.
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.u16,
+                Space.u12,
+                Space.u16,
+                Space.u4,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'محادثة جديدة',
+                  style: context.typography.dialogTitle.copyWith(
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+              ),
+            ),
             ListTile(
               leading: Icon(Icons.person_add_alt_1, color: accent),
               title: const Text('محادثة جديدة'),
@@ -1562,7 +1580,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 _startGroup();
               },
             ),
-            SizedBox(height: context.spacing.sm),
+            SizedBox(height: context.spacing.lg),
           ],
         ),
       ),

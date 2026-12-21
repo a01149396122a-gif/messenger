@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../common/highlighted_text.dart';
 import '../../design/numerals.dart';
+import '../../theme/design_tokens.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
 class SearchMessagesSheet extends StatefulWidget {
@@ -235,11 +236,48 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 ],
               ),
             ),
-            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            if (_busy)
+              // المواصفة: 4 صفوف هيكل 64 بدل شريط تحميل رفيع.
+              Column(
+                children: <Widget>[
+                  for (int i = 0; i < 4; i++)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        Space.u16,
+                        Space.u10,
+                        Space.u16,
+                        Space.u10,
+                      ),
+                      child: Container(
+                        height: Space.u64,
+                        decoration: BoxDecoration(
+                          color: context.colors.skeletonBase,
+                          borderRadius: BorderRadius.circular(Radii.r12),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             if (_error != null)
               Padding(
                 padding: EdgeInsets.all(context.spacing.lg),
-                child: Text(_error!, style: texts.bodySmall),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    // المواصفة: الخطأ سطر danger وزر إعادة محاولة.
+                    Text(
+                      _error!,
+                      style: texts.bodySmall?.copyWith(
+                        color: context.colors.danger,
+                      ),
+                    ),
+                    SizedBox(height: context.spacing.sm),
+                    FilledButton(
+                      onPressed: () => unawaited(_run(_query.text)),
+                      child: const Text('جرّب تاني'),
+                    ),
+                  ],
+                ),
               ),
             Expanded(
               child: _results.isEmpty
@@ -265,16 +303,30 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                         final local = m.createdAt.toLocal();
                         final clock = Ar.clock(local);
                         return ListTile(
+                          // المواصفة: صف النتيجة 68 على الأقل، حشوة H16 V10.
+                          constraints: BoxConstraints(
+                            minHeight: Space.u64 + Space.u4,
+                          ),
+                          contentPadding:
+                              const EdgeInsetsDirectional.fromSTEB(
+                            Space.u16,
+                            Space.u10,
+                            Space.u16,
+                            Space.u10,
+                          ),
                           // الكلمة المطابقة بتتظلل: من غيرها المستخدم مش
                           // عارف ليه النتيجة دي ظهرت.
                           title: HighlightedText(
                             m.content,
                             query: _activeQuery,
                             style: texts.bodyLarge,
+                            // المواصفة: التمييز ذهبي.
+                            highlightColor: context.colors.accentGoldSubtle,
+                            textColor: context.colors.accentGold,
                           ),
                           subtitle: Text(
                             '${Ar.dayMonth(local)} · $clock',
-                            style: texts.labelSmall?.copyWith(
+                            style: context.typography.meta.copyWith(
                               color: context.colors.textSecondary,
                               fontFeatures: const [FontFeature.tabularFigures()],
                             ),

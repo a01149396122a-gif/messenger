@@ -20,12 +20,20 @@ class HighlightedText extends StatelessWidget {
     required this.query,
     this.style,
     this.maxLines = 2,
+    this.highlightColor,
+    this.textColor,
   });
 
   final String text;
   final String query;
   final TextStyle? style;
   final int maxLines;
+
+  /// لون خلفية الكلمة المطابقة. null = لون العلامة الافتراضي.
+  final Color? highlightColor;
+
+  /// لون نص الكلمة المطابقة. null = لون النص الأساسي.
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -39,8 +47,9 @@ class HighlightedText extends StatelessWidget {
       );
     }
     final highlight = TextStyle(
-      backgroundColor: context.colors.primary.withValues(alpha: Opacities.a35),
-      color: context.colors.textPrimary,
+      backgroundColor:
+          highlightColor ?? context.colors.primary.withValues(alpha: Opacities.a35),
+      color: textColor ?? context.colors.textPrimary,
       fontWeight: FontWeight.w700,
     );
     final spans = <TextSpan>[];
