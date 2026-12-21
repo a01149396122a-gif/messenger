@@ -4891,12 +4891,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Text('خلفية المحادثة'),
         ),
         // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
-        // عشان الوظايف تفضل موجودة مش مخفية.
-        if (_compactHeader(context))
-          const PopupMenuItem<String>(
-            value: 'search',
-            child: Text('دوّر في الشات'),
-          ),
+        // عشان الوظايف تفضل موجودة مش مخفية. البحث مش منهم: له بند فوق
+        // أصلًا، وبند تاني بنفس الوظيفة = عنصر زيادة في القائمة.
         if (_compactHeader(context) && !widget.chat.isGroup)
           const PopupMenuItem<String>(
             value: 'call',
