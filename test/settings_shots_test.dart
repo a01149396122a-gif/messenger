@@ -250,9 +250,12 @@ void main() {
       // بدل ensureVisible اللي كان بيسيبه على حرف الشاشة.
       await tester.scrollUntilVisible(find.text('اللغة'), 200);
       await tester.pumpAndSettle();
+      // صف اللغة بقى معلوماتي: مفيش شاشة جواه اختيار واحد. الضغط بيقول
+      // الحقيقة في تنبيه بدل ما يفتح شاشة فاضية.
+      expect(find.text('العربية فقط'), findsOneWidget);
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
-      expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsOneWidget);
+      expect(find.textContaining('مفيش لغات تانية'), findsOneWidget);
     });
   });
 
