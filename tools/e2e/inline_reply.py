@@ -28,7 +28,21 @@ import xml.etree.ElementTree as ET
 
 BASE = "https://mgfjceiordojeptwtspy.supabase.co"
 ANON = "sb_publishable_N0OiMXBGYePzn5Cnnzc_Rg_ZSLh6qGP"
-INVITE = (os.environ.get("E2E_INVITE") or "E2EANDROID").strip().upper()
+def _invite_code():
+    """كود الدعوة: من البيئة، وإلا من e2e/invite.txt جوه المستودع الخاص."""
+    env = (os.environ.get("E2E_INVITE") or "").strip()
+    if env:
+        return env.upper()
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(os.path.dirname(here), "invite.txt")
+    try:
+        with open(path) as f:
+            return f.read().strip().upper()
+    except OSError:
+        return ""
+
+
+INVITE = _invite_code()
 OUT = os.environ.get("E2E_OUT", "e2e-artifacts")
 PKG = "com.abdullah.messenger"
 REPLY_TEXT = "رد من الإشعار"
@@ -94,14 +108,19 @@ def accounts():
     email = (os.environ.get("E2E_EMAIL") or "").strip()
     password = os.environ.get("E2E_PASSWORD") or ""
     if email and password:
-        me = rest_login(email, password)
-        peer_email = (os.environ.get("E2E_PEER_EMAIL") or "e2e.peer@example.com").strip()
-        peer_password = os.environ.get("E2E_PEER_PASSWORD") or password
-        peer = rest_login(peer_email, peer_password)
-        log("ACCOUNT me", me["email"], me["uid"][:8])
-        log("ACCOUNT peer", peer["email"], peer["uid"][:8])
-        return me, peer
-    log("no E2E secrets - creating fresh accounts with invite", INVITE)
+        try:
+            me = rest_login(email, password)
+            peer_email = (os.environ.get("E2E_PEER_EMAIL") or "e2e.peer@example.com").strip()
+            peer_password = os.environ.get("E2E_PEER_PASSWORD") or password
+            peer = rest_login(peer_email, peer_password)
+            log("ACCOUNT me", me["email"], me["uid"][:8])
+            log("ACCOUNT peer", peer["email"], peer["uid"][:8])
+            return me, peer
+        except Exception as e:  # noqa: BLE001
+            log("E2E secrets did not log in:", e, "- falling back to fresh accounts")
+    if not INVITE:
+        raise RuntimeError("no invite code (e2e/invite.txt) and no usable E2E secrets")
+    log("creating fresh accounts with invite", INVITE[:2] + "...")
     return new_account("a"), new_account("b")
 
 
