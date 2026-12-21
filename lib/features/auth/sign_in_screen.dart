@@ -291,32 +291,24 @@ class _SignInScreenState extends State<SignInScreen> {
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
                   const SizedBox(height: 4),
-                  // الشيت جاهز، بس القالب الافتراضي للإيميل بيبعت لينك
-                  // مش كود والتطبيق مفيهوش deep link — فبنقول الحقيقة
-                  // بدل ما ندوس ومسار يفشل في نصه.
-                  if (!_isSignUp)
-                    passwordResetWithCode
-                        ? TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => showModalBottomSheet<void>(
-                                      context: context,
-                                      isScrollControlled: true,
-                                      builder: (_) => ForgotPasswordSheet(
-                                        auth: widget.auth,
-                                        initialEmail: _email.text,
-                                      ),
-                                    ),
-                            child: const Text('نسيت كلمة السر؟'),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Text(
-                              'لو نسيت كلمة السر، كلّمنا وهنعملك واحدة جديدة.',
-                              textAlign: TextAlign.center,
-                              style: context.texts.bodySmall,
-                            ),
-                          ),
+                  // الشيت جاهز، بس القالب الافتراضي للإيميل بيبعت لينك مش
+                  // كود والتطبيق مفيهوش deep link. لحد ما الاتنين يتظبطوا
+                  // مفيش أي وعد للمستخدم: لو المفتاح اتفتح بيظهر الرابط،
+                  // وغير كده مفيش سطر بيقول «كلّمنا».
+                  if (!_isSignUp && passwordResetWithCode)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                builder: (_) => ForgotPasswordSheet(
+                                  auth: widget.auth,
+                                  initialEmail: _email.text,
+                                ),
+                              ),
+                      child: const Text('نسيت كلمة السر؟'),
+                    ),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _busy
