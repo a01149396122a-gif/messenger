@@ -318,8 +318,11 @@ or a decision; **accepted** = reviewed and left as is on purpose.
 
 ## 12. Realtime public access: flipped OFF, with the proof
 
-`Allow public access to channels` was flipped off on 2026-12-21 and left off. Measured from a real
-signed-in session against the live project, private joins only, switch already confirmed off:
+`Allow public access to channels` was flipped off on 2026-12-21, measured, and then put **back on**
+because the app installed on the owner's phone (0.3.136) still opens `avatars` as a public channel
+and a dead avatar refresh on his own device is not acceptable. It goes off again once the build from
+this branch is installed. Measured while it was off, from a real signed-in session, private joins
+only, switch confirmed off before measuring:
 
 | topic | result |
 |---|---|
@@ -338,3 +341,7 @@ within a minute of that failure and flipped again only after both conditions pas
 Consequence until the new build is installed: the currently installed app and the deployed web build
 still open `avatars` as a public channel, so avatar live updates stop for them. Chat, reactions and
 calls are unaffected (they were already private). Install the build from this branch to restore them.
+
+**State on 2026-12-21 14:42 EET:** public access is ON. The switch was found already on when checked
+again at 14:41 (full reload, twice), so it was not left off by this task. Flip it off only after the
+build from this branch is installed on the owner's device.
