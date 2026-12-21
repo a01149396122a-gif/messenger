@@ -42,7 +42,7 @@ void main() {
       const ChatRow(name: 'أحمد', preview: 'تمام', unreadCount: 128),
     );
 
-    expect(find.text('99+'), findsOneWidget);
+    expect(find.text('٩٩+'), findsOneWidget);
     expect(find.text('128'), findsNothing);
   });
 

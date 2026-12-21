@@ -133,7 +133,7 @@ void main() {
       statusRepository: FakeStatusRepository(),
     )));
     await settleHome(tester);
-    expect(find.text('2'), findsOneWidget);
+    expect(find.text('٢'), findsOneWidget);
 
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
@@ -145,7 +145,7 @@ void main() {
     await tester.tap(find.text('تحديد كمقروء'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('markRead:3'));
-    expect(find.text('2'), findsNothing);
+    expect(find.text('٢'), findsNothing);
   });
 
   testWidgets('الكتم والتثبيت من القايمة بينادوا الريبو', (tester) async {
@@ -334,7 +334,7 @@ void main() {
       statusRepository: FakeStatusRepository(),
     )));
     await settleHome(tester);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('١'), findsNothing);
 
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
@@ -343,7 +343,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls, contains('markUnread:chat-1'));
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('١'), findsOneWidget);
   });
 
   testWidgets('وصف المجموعة بيظهر وبيتعدل من الأدمن', (tester) async {
