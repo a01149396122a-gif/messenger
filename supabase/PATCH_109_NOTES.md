@@ -50,9 +50,21 @@ await supabase.from('chat_list')
 
 `unread_count` القديم ما اتغيّرش معناه، عشان أي نسخة قديمة بتقراه تفضل شغالة.
 
-## اللي محتاج انتباه
+## مطبّق حي — ٢١‎/١٢‎/٢٠٢٦
 
-- الباتش **ما اتطبقش** على القاعدة الحية. التطبيق محتاج موافقة المالك زي أي تغيير سكيما (README بيقول: الملف يتكتب قبل ما يتشغّل).
+اتطبّق على قاعدة الإنتاج (mgfjceiordojeptwtspy) كترانزاكشن واحدة، والـ SQL Editor رد «Success. No rows returned».
+
+| القياس | قبل | بعد |
+| --- | --- | --- |
+| أعمدة chat_list | ١٥ | ٢١ |
+| سياسات realtime.messages | ٥ | ٧ |
+| دالة realtime_topic_presence | ٠ | ١ |
+| فهرس chat_members_user_pinned_idx | — | ١٦ ك.ب |
+| chat_members / chats / messages | ٦٦ / ٣٤ / ١٥٨٢ | ٦٦ / ٣٤ / ١٥٨٢ |
+
+مفيش صف اتلمس ومفيش داتا اتغيرت. التحقق بعد التطبيق على بيانات حقيقية: webtest2121 بيشوف ٥ محادثات من ٣٤ (RLS شغالة) والأعمدة القديمة الـ١٥ لسه بتتقرأ بنفس الأسماء، وصف webtest2 في محادثة فيها جديد رجّع `unread_count=٢١` و`my_read_anchor_seq=٥` و`first_unread_seq=٦` و`unread_after_clear=٢١`.
+
+## اللي محتاج انتباه
 - `create or replace view` بيسمح بزيادة أعمدة في الآخر بس، فالنص جوه الباتش هو نص الـ view الحيّ بالحرف + الأعمدة الجديدة. الاختبار بيتأكد إن ترتيب الأعمدة القديمة ما اتغيّرش.
 - وحدة Dart ما اتبنتش هنا (مفيش Flutter SDK في بيئة الشغل). الـ API المستخدم موجود في `realtime_client` (onPresenceSync / presenceState / track / untrack / removeChannel) وفي `SupabaseClient.removeChannel` المستخدم أصلًا في المستودع.
 - التراجع: `patch_109_..._ROLLBACK.sql` بيشيل السياستين والدالة والفهرس ويرجّع `chat_list` لنصه القديم (drop + create لأن `create or replace view` مش بيشيل عمود). الاختبار بيتأكد إن التراجع بيرجّع كل حاجة وإن القائمة بتفضل شغالة.
