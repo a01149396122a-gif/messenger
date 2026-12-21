@@ -261,9 +261,9 @@ class CallService {
   /// والمتصل يقدر يجرّب المايك تاني أو يلغي.
   bool _mediaFailed = false;
 
-  /// اتبعت offer فعلًا (بصوت أو سماع بس). بيفرق بين «مستنيين قرار
-  /// المستخدم في المايك» و«إحنا في اتصال بيتظبط».
-  bool _offerSent = false;
+  /// مستنيين قرار المستخدم في المايك (مفيش peer connection لسه). مؤقت
+  /// الاتصال مابيشتغلش في الحالة دي، وإلا كان بيقفل المكالمة قبل ما يختار.
+  bool _awaitingMediaChoice = false;
 
   Timer? _ringTimer;
   Timer? _connectTimer;
@@ -432,7 +432,6 @@ class CallService {
         kind: 'offer',
         payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
-      _offerSent = true;
     } catch (error) {
       // المستخدم لغى المكالمة قبل ما الميديا تجهز: مفيش حاجة نعملها،
       // وممنوع نطلّع رسالة مايك على مكالمة اتلغت.
@@ -448,6 +447,7 @@ class CallService {
         // زي ما هي، وبنحط سبب المايك في تحذير منفصل مع خيار «استمر بدون
         // مايك» (سماع بس).
         _mediaFailed = true;
+        _awaitingMediaChoice = true;
         _setState(_state.copyWith(
           note: 'بيرن…',
           micError: startErrorMessage(error),
@@ -478,6 +478,7 @@ class CallService {
     try {
       await _preparePeer();
       _mediaFailed = false;
+      _awaitingMediaChoice = false;
       final answered = _state.phase == CallPhase.connecting;
       _setState(_state.copyWith(note: answered ? 'بيتوصل…' : 'بيرن…'));
       final offer = await _pc!.createOffer();
@@ -488,7 +489,6 @@ class CallService {
         kind: 'offer',
         payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
-      _offerSent = true;
       if (answered) _startConnectTimer();
     } catch (error) {
       _mediaFailed = true;
@@ -508,6 +508,10 @@ class CallService {
     final call = _call;
     if (call == null || call.isClosed) return;
     final answered = _state.phase == CallPhase.connecting;
+    // أنا المتصل ولا المستقبل؟ الاتفاق في المسار ده: المتصل هو اللي بيبعت
+    // offer، والمستقبل بيرد answer. لو المستقبل بعت offer كمان يبقى فيه
+    // offerين ومحدش بيوصل.
+    final iAmCaller = call.callerId == _myUid;
     _mediaFailed = false;
     _setState(_state.copyWith(
       note: answered ? 'بيتوصل…' : 'بيرن…',
@@ -517,15 +521,25 @@ class CallService {
     ));
     try {
       await _preparePeer(allowNoMic: true);
-      final offer = await _pc!.createOffer();
-      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
-      await _pc!.setLocalDescription(tuned);
-      await _repo.sendSignal(
-        callId: call.id,
-        kind: 'offer',
-        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
-      );
-      _offerSent = true;
+      _awaitingMediaChoice = false;
+      if (iAmCaller) {
+        final offer = await _pc!.createOffer();
+        final tuned =
+            RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+        await _pc!.setLocalDescription(tuned);
+        await _repo.sendSignal(
+          callId: call.id,
+          kind: 'offer',
+          payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
+        );
+      } else {
+        // المستقبل: الـoffer جاي من المتصل. بنستقبله ونرد answer.
+        await _drainSignals();
+        for (var i = 0; i < 20 && !_remoteDescriptionSet; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 500)); // design-lint: ok
+          await _drainSignals();
+        }
+      }
       if (answered) _startConnectTimer();
       // المكالمة ماشية سماع بس: بنسيب التحذير ظاهر عشان المستخدم يقدر
       // يجرّب المايك تاني في أي وقت من غير ما يقطع المكالمة.
@@ -1171,7 +1185,7 @@ class CallService {
     // مفيش مايك ومفيش offer لسه: إحنا مستنيين المستخدم يختار «جرّب تاني»
     // أو «استمر بدون مايك»، مش مستنيين اتصال. مؤقت الاتصال هنا كان بيقفل
     // المكالمة قبل ما ياخد قراره.
-    if (_mediaFailed && !_offerSent) return;
+    if (_awaitingMediaChoice) return;
     _connectTimer?.cancel();
     _connectTimer = Timer(connectTimeout, () {
       if (_state.phase != CallPhase.connecting) return;
@@ -1669,7 +1683,7 @@ class CallService {
       await _releasePeer();
       await _closeChatChannel();
       _ending = false;
-    _offerSent = false;
+    _awaitingMediaChoice = false;
     }
   }
 
