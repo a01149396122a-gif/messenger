@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -73,6 +75,22 @@ class AuthService {
   /// من غير أي إعداد زيادة في التطبيق.
   Future<void> sendPasswordResetCode(String email) =>
       _clientOrThrow.auth.resetPasswordForEmail(email.trim());
+
+  /// بيبعت لينك استرجاع كلمة السر (مسار الويب).
+  ///
+  /// [redirectTo] لازم يكون نفس عنوان الموقع المسجّل في Supabase، وإلا
+  /// اللينك بيرجع على Site URL الافتراضي.
+  Future<void> sendPasswordResetLink(String email, {String? redirectTo}) =>
+      _clientOrThrow.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: redirectTo,
+      );
+
+  /// حدث استرجاع كلمة السر: المستخدم رجع من اللينك بجلسة مؤقتة بتسمح
+  /// بتغيير الباسورد بس.
+  Stream<AuthState> get recoveryEvents => _clientOrThrow.auth
+      .onAuthStateChange
+      .where((state) => state.event == AuthChangeEvent.passwordRecovery);
 
   /// بيتحقق من الكود. النجاح معناه جلسة مؤقتة تسمح بتغيير الباسورد بس.
   Future<AuthResponse> verifyPasswordResetCode({

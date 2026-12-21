@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../config/features.dart';
@@ -97,6 +98,32 @@ class _SignInScreenState extends State<SignInScreen> {
       } else {
         await widget.auth.signIn(_email.text, _password.text);
       }
+    } catch (e) {
+      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// بعت لينك استرجاع كلمة السر على الإيميل (مسار الويب).
+  Future<void> _sendResetLink() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'اكتب الإيميل اللي سجلت بيه');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      // نفس عنوان الصفحة: لازم يبقى مسجّل في Supabase (Site URL) عشان
+      // اللينك يرجع للموقع.
+      final redirect = Uri.base.replace(query: '', fragment: '').toString();
+      await widget.auth.sendPasswordResetLink(email, redirectTo: redirect);
+      if (!mounted) return;
+      setState(() => _info = 'بعتنا لينك على $email. افتحه وحدد كلمة سر جديدة.');
     } catch (e) {
       if (mounted) setState(() => _error = AuthService.arabicError(e));
     } finally {
@@ -307,6 +334,15 @@ class _SignInScreenState extends State<SignInScreen> {
                                   initialEmail: _email.text,
                                 ),
                               ),
+                      child: const Text('نسيت كلمة السر؟'),
+                    ),
+
+                  // مسار الويب: لينك على الإيميل يرجع لنفس الموقع، وبعدها
+                  // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
+                  // مقفول بالمفتاح لحد ما SMTP يشتغل.
+                  if (!_isSignUp && passwordResetWithLink && kIsWeb)
+                    TextButton(
+                      onPressed: _busy ? null : _sendResetLink,
                       child: const Text('نسيت كلمة السر؟'),
                     ),
                   const SizedBox(height: 8),
