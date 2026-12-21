@@ -168,11 +168,14 @@ class CallDiagnostics {
 
   /// السطور اللي بتتعرض في شاشة التشخيص.
   ///
-  /// كل الأرقام بتمر على `Ar` عشان تطلع عربية-هندية زي باقي الشاشات.
+  /// كل الأرقام بتمر على `Ar` عشان تطلع عربية-هندية زي باقي الشاشات، وكل
+  /// قيمة رقمية بتتحط جوه عزل اتجاه (LRI…PDI). من غير العزل ده علامة النسبة
+  /// والعدادات بتتقلب في السطر العربي: «٠.٤%» تطلع «%٤.٠».
   List<String> get linesAr {
+    String iso(String value) => '\u2066$value\u2069';
     String ms(int? value) => value == null
         ? '—'
-        : '${Ar.digits((value / 1000).toStringAsFixed(1))} ث';
+        : '${iso(Ar.digits((value / 1000).toStringAsFixed(1)))} ث';
     final pair = candidatePairType.isEmpty ? '—' : candidatePairType;
     final network = switch (networkKind ?? CallNetworkKind.unknown) {
       CallNetworkKind.cellular => 'بيانات موبايل',
@@ -186,10 +189,10 @@ class CallDiagnostics {
       'وقت الاتصال: ${ms(connectMs)}',
       'وقت الرنين: ${ms(ringMs)}',
       'زمن الإشارات (offer→answer): ${ms(signalMs)}',
-      'زمن الذهاب والعودة: ${Ar.digits(rttMs.round().toString())} مللي',
-      'التذبذب (jitter): ${Ar.digits(jitterMs.round().toString())} مللي',
-      'فقد الباكت: ${Ar.digits(lossPercent.toStringAsFixed(1))}%',
-      'محاولات إعادة ICE: ${Ar.digits('$iceRetries')}',
+      'زمن الذهاب والعودة: ${iso(Ar.digits(rttMs.round().toString()))} مللي',
+      'التذبذب (jitter): ${iso(Ar.digits(jitterMs.round().toString()))} مللي',
+      'فقد الباكت: ${iso('${Ar.digits(lossPercent.toStringAsFixed(1))}%')}',
+      'محاولات إعادة ICE: ${iso(Ar.digits('$iceRetries'))}',
       if (endReason.isNotEmpty) 'سبب النهاية: $endReason',
     ];
   }

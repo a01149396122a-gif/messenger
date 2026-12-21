@@ -98,6 +98,25 @@ void main() {
         reason: 'سطر فيه أرقام لاتينية: $line',
       );
     }
+
+    // علامة النسبة لازم تيجي بعد الرقم مش قبله: «٠.٤%» مش «%٤.٠».
+    // العزل الاتجاهي (LRI…PDI) هو اللي بيمنع القلب ده في السطر العربي.
+    String plain(String value) =>
+        value.replaceAll('\u2066', '').replaceAll('\u2069', '');
+    final loss = texts.firstWhere((line) => line.contains('فقد الباكت'));
+    expect(plain(loss).trimRight().endsWith('%'), isTrue,
+        reason: 'علامة النسبة مش في آخر السطر: ${plain(loss)}');
+    final lossValue = plain(loss).split(':').last.trim();
+    expect(lossValue.endsWith('%'), isTrue,
+        reason: 'القيمة نفسها مش منتهية بالنسبة: $lossValue');
+    expect(lossValue.startsWith('%'), isFalse);
+
+    // نفس الشكل في RTT والتذبذب: الرقم جوه عزل والوحدة بعده.
+    for (final label in <String>['زمن الذهاب والعودة', 'التذبذب']) {
+      final line = texts.firstWhere((value) => value.contains(label));
+      expect(plain(line).trimRight().endsWith('مللي'), isTrue,
+          reason: 'الوحدة مش في آخر سطر $label: ${plain(line)}');
+    }
     // ١٢ ساعة صباحًا/مساءً مش مقبول: مفيش AM/PM ولا ساعة أكبر من ٢٣.
     expect(find.textContaining('AM'), findsNothing);
     expect(find.textContaining('PM'), findsNothing);
