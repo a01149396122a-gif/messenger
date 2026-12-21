@@ -343,6 +343,47 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// إشعار لرسالة جاية **data-only** من جوه isolate الخلفية.
+  ///
+  /// النظام مش بيرسم حاجة في الحالة دي (مفيش `notification` في الحمولة)،
+  /// فالتطبيق هو اللي بيرسم — بنفس قالب إشعار الرسالة العادي (اسم المرسل
+  /// والنص)، وبنفس الـ tag عشان يستبدل إشعار نفس المحادثة بدل ما يتكدس.
+  ///
+  /// على شاشة القفل المحتوى بيبان عام (`visibility: private`) — النص
+  /// الكامل بيبان بس بعد فتح القفل.
+  Future<bool> showDataOnly({
+    required String chatId,
+    required String title,
+    required String body,
+  }) async {
+    await init();
+    if (!_pluginReady) return false;
+    try {
+      await _plugin.show(
+        id: 0,
+        title: title,
+        body: body,
+        payload: chatId,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelId,
+            _channelName,
+            channelDescription: _channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            tag: 'chat_$chatId',
+            visibility: NotificationVisibility.private,
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        ),
+      );
+      return true;
+    } catch (_) {
+      // الإشعار مش حرج
+      return false;
+    }
+  }
+
   /// إشعار جاي من FCM والتطبيق شغال (مش مقفول).
   ///
   /// النظام مش بيعرض إشعار FCM والتطبيق في المقدمة، فبنعرضه إحنا — بس بعد
