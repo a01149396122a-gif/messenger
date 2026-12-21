@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../design/numerals.dart';
 import 'call_diagnostics.dart';
 import '../../theme/design_tokens.dart';
 
@@ -38,7 +39,7 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
           if (entries.isEmpty) {
             return const Center(
               child: Padding(
-                padding: const EdgeInsets.all(Space.u24),
+                padding: EdgeInsets.all(24),
                 child: Text(
                   'مفيش مكالمات متسجلة لسه. أول مكالمة تخلص هتلاقي أرقامها هنا.',
                   textAlign: TextAlign.center,
@@ -47,25 +48,62 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
             );
           }
           return ListView.separated(
-            padding: const EdgeInsets.all(Space.u12),
+            padding: const EdgeInsets.all(12),
             itemCount: entries.length,
             separatorBuilder: (_, __) => const SizedBox(height: Space.u8),
             itemBuilder: (context, index) {
               final item = entries[index];
               final when = item.startedAt;
+              final theme = Theme.of(context);
               return Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(Space.u12),
+                  padding: const EdgeInsets.all(12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
                         when == null
                             ? 'مكالمة'
-                            : '${when.day}/${when.month} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
-                        style: Theme.of(context).textTheme.titleMedium,
+                            // \u2066…\u2069 = عزل LTR: التاريخ والوقت ما يتقلبوش
+                            // في السطر العربي. الصيغة نفسها من Ar: يوم/شهر
+                            // وساعة ٢٤ بأرقام عربية-هندية.
+                            : '\u2066${Ar.dayMonth(when)} ${Ar.clock(when)}\u2069',
+                        style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: Space.u6),
+                      // الحكم في سطر واحد قبل التفاصيل: المسار، ولو فشلت
+                      // المكالمة السبب. ده اللي بيتقرا في صورة واحدة.
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: <Widget>[
+                          _Chip(
+                            text: item.pathLabelAr,
+                            tone: item.usedRelay
+                                ? _ChipTone.good
+                                : _ChipTone.neutral,
+                          ),
+                          if (item.failed)
+                            _Chip(
+                              text: item.reasonAr,
+                              tone: _ChipTone.bad,
+                            ),
+                          if (!item.failed && item.endReason.isNotEmpty)
+                            _Chip(
+                              text: item.reasonAr,
+                              tone: _ChipTone.neutral,
+                            ),
+                        ],
+                      ),
+                      if (item.failureHintAr.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: Space.u8),
+                        Text(
+                          item.failureHintAr,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: theme.colorScheme.error),
+                        ),
+                      ],
+                      const SizedBox(height: Space.u8),
                       for (final line in item.linesAr)
                         Padding(
                           padding: const EdgeInsets.only(bottom: Space.u2),
@@ -78,6 +116,46 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+enum _ChipTone { good, bad, neutral }
+
+/// شيب صغير للحكم: لون + نص، من غير أي أرقام.
+class _Chip extends StatelessWidget {
+  const _Chip({required this.text, required this.tone});
+
+  final String text;
+  final _ChipTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (Color bg, Color fg) = switch (tone) {
+      _ChipTone.good => (
+          theme.colorScheme.primary.withValues(alpha: Opacities.a14),
+          theme.colorScheme.primary,
+        ),
+      _ChipTone.bad => (
+          theme.colorScheme.error.withValues(alpha: Opacities.a14),
+          theme.colorScheme.error,
+        ),
+      _ChipTone.neutral => (
+          theme.colorScheme.onSurface.withValues(alpha: Opacities.a08),
+          theme.colorScheme.onSurfaceVariant,
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Space.u10, vertical: Space.u4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(Space.u48),
+      ),
+      child: Text(
+        text,
+        style: theme.textTheme.labelMedium?.copyWith(color: fg),
       ),
     );
   }

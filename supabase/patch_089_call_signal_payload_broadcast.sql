@@ -14,6 +14,13 @@
 -- (constraint call_signals_payload_size).
 --
 -- التراجع: supabase/patch_089_call_signal_payload_broadcast_ROLLBACK.sql
+-- حالة التنفيذ: **متطبّق على القاعدة الحية 2026-12-21 12:39 UTC**.
+-- اتطبّق بتعديل جراحي على تعريف الدالة الحالي (استبدال سطر واحد جوه
+-- jsonb_build_object) بعد ما اتاخد تعريفها القديم بـpg_get_functiondef
+-- كنسخة تراجع، واتأكد بعدها بـpg_get_functiondef إن `'payload', new.payload`
+-- موجود في الدالة المنشورة. لو احتجت ترجع للي قبل، شغّل هذا الملف كما هو
+-- بعد حذف السطر الجديد، أو استخدم ملف التراجع المجاور.
+
 
 begin;
 

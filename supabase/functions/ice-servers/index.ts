@@ -1,144 +1,91 @@
-// ice-servers — بترجّع قائمة STUN/TURN للتطبيق ببيانات دخول مؤقتة.
-//
-// ليه دالة على السيرفر ومش قيم ثابتة في التطبيق:
-//   * مفتاح حساب TURN (Metered) ما ينفعش يبقى في الـAPK ولا في الريبو: أي حد
-//     بيفك الـAPK بياخده ويستهلك الكوتة. المفتاح بيتخزن في أسرار Supabase
-//     (Edge Functions → Secrets) وبيتقرا هنا بس.
-//   * Metered بيدّي بيانات دخول مؤقتة (username/credential بصلاحية ساعة).
-//     التطبيق بياخدها ويستخدمها، ومش بيعرف المفتاح نفسه.
-//
-// الإعداد (مرة واحدة):
-//   supabase secrets set METERED_DOMAIN=xxxxx.metered.live METERED_API_KEY=...
-//   supabase functions deploy ice-servers
-//
-// لو الأسرار مش متظبطة أو الخدمة وقعت: بنرجّع STUN بس مع turn_available=false،
-// والتطبيق بيقول للمستخدم إن المكالمة ممكن تفشل على الشبكات المقفولة — أوضح
-// من إنه يستخدم TURN ميت ويسيب المستخدم يستنى.
-
-const STUN: Array<{ urls: string | string[] }> = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-];
+// ice-servers: بترجّع STUN + TURN للمكالمات الصوتية/الفيديو.
+// إعدادات المزوّد (المضيف + المفتاح + المنطقة) في public.turn_config (RLS مفعّل ومفيش سياسات: service_role بس)، مش في الكود
+// ومش في الموبايل. المفتاح بيقعد على السيرفر بس.
+// لو المزوّد وقع، بترجع STUN بس عشان المكالمة تحاول اتصال مباشر بدل ما تفشل.
 
 const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
 };
 
-/// صلاحية بيانات الدخول اللي بترجع من Metered (ساعة عندهم). بنخلي التطبيق
-/// يجدّد قبلها بدقيقتين، وبنكاش الرد نفسه ٥ دقايق عشان مكالمتين ورا بعض
-/// ما يعملوش نداءين.
-const CACHE_SECONDS = 300;
+const CACHE_MS = 5 * 60 * 1000;
+const TTL_SECONDS = 3600;
 
 type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
-let cache: { at: number; servers: IceServer[] } | null = null;
+let cache: { at: number; servers: IceServer[]; region: string } | null = null;
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json' },
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+}
+
+const STUN_ONLY: IceServer[] = [
+  { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] },
+];
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: { ...CORS } });
+  if (req.method !== "POST" && req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+  if (!token) return json({ error: "not_signed_in" }, 401);
+
+  const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { autoRefreshToken: false, persistSession: false },
   });
-}
 
-/// المفتاح اللي بيرجع من Metered ممكن يكون فيه TURN بـUDP وTCP وTLS.
-/// بنرتّبهم: TLS على ٤٤٣ الأول (بيعدّي لما الشبكة تقفل كل حاجة إلا ٤٤٣)،
-/// بعده TCP على ٤٤٣، وبعدهم UDP.
-function orderUrls(urls: string[]): string[] {
-  const score = (url: string): number => {
-    const u = url.toLowerCase();
-    if (u.startsWith('turns:') && u.includes(':443')) return 0;
-    if (u.startsWith('turn:') && u.includes('transport=tcp') && u.includes(':443')) return 1;
-    if (u.startsWith('turns:')) return 2;
-    if (u.startsWith('turn:') && u.includes('transport=tcp')) return 3;
-    return 4;
-  };
-  return [...new Set(urls)].sort((a, b) => score(a) - score(b));
-}
+  const { data: who, error: whoErr } = await admin.auth.getUser(token);
+  if (whoErr || !who?.user) return json({ error: "invalid_token" }, 401);
 
-function normalize(raw: unknown): IceServer[] {
-  if (!Array.isArray(raw)) return [];
-  const out: IceServer[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const server = item as Record<string, unknown>;
-    const urlsRaw = server.urls ?? server.url;
-    const urls = (Array.isArray(urlsRaw) ? urlsRaw : [urlsRaw])
-      .filter((u): u is string => typeof u === 'string' && u.length > 0);
-    if (urls.length === 0) continue;
-    const username = typeof server.username === 'string' ? server.username : undefined;
-    const credential = typeof server.credential === 'string' ? server.credential : undefined;
-    if (urls.some((u) => u.startsWith('turn'))) {
-      if (!username || !credential) continue; // TURN بلا بيانات دخول مش نافع
-      out.push({ urls: orderUrls(urls), username, credential });
-    } else {
-      out.push({ urls });
-    }
-  }
-  return out;
-}
+  const { data: allowed } = await admin.rpc("is_allowed", { p_user: who.user.id });
+  if (allowed !== true) return json({ error: "invite_required" }, 403);
 
-async function fetchMetered(domain: string, apiKey: string): Promise<IceServer[]> {
-  const url = `https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) {
-    throw new Error(`metered_${response.status}`);
-  }
-  return normalize(await response.json());
-}
+  const { data: cfg, error: cfgErr } = await admin
+    .from("turn_config")
+    .select("host, api_key, region")
+    .eq("id", 1)
+    .maybeSingle();
 
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-
-  const domain = (Deno.env.get('METERED_DOMAIN') ?? '').trim();
-  const apiKey = (Deno.env.get('METERED_API_KEY') ?? '').trim();
-
-  if (!domain || !apiKey) {
-    // إعداد ناقص: STUN بس، وبنقولها بصراحة عشان التطبيق يحذّر المستخدم.
-    return json({
-      ice_servers: STUN,
-      ttl_seconds: 3600,
-      turn_available: false,
-      reason: 'not_configured',
-    });
+  if (cfgErr || !cfg?.host || !cfg?.api_key) {
+    console.log(JSON.stringify({ event: "ice_servers_no_provider", error: cfgErr?.message ?? null }));
+    return json({ ice_servers: STUN_ONLY, ttl_seconds: TTL_SECONDS, region: null, turn: false });
   }
 
-  const now = Date.now();
-  if (cache && now - cache.at < CACHE_SECONDS * 1000) {
-    return json({
-      ice_servers: [...STUN, ...cache.servers],
-      ttl_seconds: CACHE_SECONDS,
-      turn_available: cache.servers.length > 0,
-    });
+  const region: string = cfg.region ?? "middle_east";
+
+  if (cache && cache.region === region && Date.now() - cache.at < CACHE_MS) {
+    return json({ ice_servers: cache.servers, ttl_seconds: TTL_SECONDS, region, turn: true, cached: true });
   }
 
   try {
-    const servers = await fetchMetered(domain, apiKey);
-    if (servers.length === 0) throw new Error('metered_empty');
-    cache = { at: now, servers };
-    return json({
-      ice_servers: [...STUN, ...servers],
-      ttl_seconds: CACHE_SECONDS,
-      turn_available: true,
-    });
-  } catch (error) {
-    // الخدمة وقعت أو المفتاح غلط: بنرجّع آخر نسخة ناجحة لو موجودة (بيانات
-    // الدخول القديمة بتفضل شغالة لحد ما تنتهي صلاحيتها)، وإلا STUN بس.
-    const reason = error instanceof Error ? error.message : 'metered_failed';
-    if (cache) {
-      return json({
-        ice_servers: [...STUN, ...cache.servers],
-        ttl_seconds: 60,
-        turn_available: true,
-        reason,
-      });
+    const url = `https://${cfg.host}/api/v1/turn/credentials?apiKey=${encodeURIComponent(cfg.api_key)}&region=${region}`;
+    const res = await fetch(url, { headers: { accept: "application/json" } });
+    if (!res.ok) {
+      console.log(JSON.stringify({ event: "ice_servers_provider_error", status: res.status, body: (await res.text()).slice(0, 300) }));
+      return json({ ice_servers: STUN_ONLY, ttl_seconds: 60, region, turn: false });
     }
-    return json({
-      ice_servers: STUN,
-      ttl_seconds: 120,
-      turn_available: false,
-      reason,
-    });
+    const raw = await res.json();
+    const list: IceServer[] = (Array.isArray(raw) ? raw : [])
+      .map((s: Record<string, unknown>) => {
+        const urls = s.urls as string | string[] | undefined;
+        if (!urls) return null;
+        const out: IceServer = { urls };
+        if (typeof s.username === "string" && s.username) out.username = s.username;
+        if (typeof s.credential === "string" && s.credential) out.credential = s.credential;
+        return out;
+      })
+      .filter((s): s is IceServer => s !== null);
+
+    if (list.length === 0) {
+      return json({ ice_servers: STUN_ONLY, ttl_seconds: 60, region, turn: false });
+    }
+
+    cache = { at: Date.now(), servers: list, region };
+    return json({ ice_servers: list, ttl_seconds: TTL_SECONDS, region, turn: true });
+  } catch (e) {
+    console.log(JSON.stringify({ event: "ice_servers_exception", message: String(e).slice(0, 200) }));
+    return json({ ice_servers: STUN_ONLY, ttl_seconds: 60, region, turn: false });
   }
 });

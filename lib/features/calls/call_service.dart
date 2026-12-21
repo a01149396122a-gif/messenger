@@ -191,16 +191,16 @@ class CallService {
   static const int _opusBitrateHigh = 32000;
 
   /// مدة الرنين قبل ما نعتبرها "مفيش رد".
-  static const Duration ringTimeout = Duration(seconds: 45); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  static const Duration ringTimeout = Duration(seconds: 45); // design-lint: ok (مهلة شبكة، مش حركة)
 
   /// لو الاتصال ما اتظبطش في المدة دي بعد القبول.
-  static const Duration connectTimeout = Duration(seconds: 10); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  static const Duration connectTimeout = Duration(seconds: 10); // design-lint: ok (مهلة شبكة، مش حركة)
 
   /// مدة المحاولة المباشرة قبل ما نضيف TURN على نفس الاتصال. اتصال مباشر
   /// بيتم في أقل من ثانية على نفس الشبكة، فاللي ما تمش في ٣ ثواني محتاج
   /// سيرفر وسيط على الأغلب. قبل كده كنا بنستنى الـconnectTimeout كامل
   /// والمستخدم كان ممكن يستنى ٢٠ ثانية قبل ما يعرف إن المكالمة فشلت.
-  static const Duration turnEscalationDelay = Duration(seconds: 3); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  static const Duration turnEscalationDelay = Duration(seconds: 3); // design-lint: ok (مهلة شبكة، مش حركة)
 
   final CallRepository _repo = CallRepository();
   final StreamController<CallUiState> _states =
@@ -287,6 +287,11 @@ class CallService {
   int _iceRetries = 0;
   static const int _maxIceRetries = 1;
 
+  /// عدادات للتشخيص: مرشحات relay المحلية، مرشحات الطرف التاني، ومصدر
+  /// سيرفرات الوسيط (الدالة ولا الاحتياطي المكتوب في الكود).
+  int _localRelayCandidates = 0;
+  int _remoteCandidates = 0;
+
   /// الرنين اتبعت والمستقبل بيرن، بس مايك المتصل فشل: الجلسة بتفضل قايمة
   /// والمتصل يقدر يجرّب المايك تاني أو يلغي.
   bool _mediaFailed = false;
@@ -356,8 +361,8 @@ class CallService {
     if (!_foreground) return;
     _fastPollUntil = null;
     _reconnectSub ??= UserRealtime.instance.reconnected.listen((_) {
-      _fastPollUntil = DateTime.now().add(const Duration(seconds: 20)); // design-lint: ok — مؤقت/مهلة، مش حركة
-      _scheduleIncomingPoll(immediate: true); // design-lint: ok — دورة في المكالمة، مش حركة واجهة
+      _fastPollUntil = DateTime.now().add(const Duration(seconds: 20));  // design-lint: ok (مهلة شبكة، مش حركة)
+      _scheduleIncomingPoll(immediate: true);
     });
     _scheduleIncomingPoll(immediate: true);
   }
@@ -375,9 +380,9 @@ class CallService {
         (_fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!));
     final delay = immediate
         ? Duration.zero
-        : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30)); // design-lint: ok — مؤقت/مهلة، مش حركة
+        : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30));  // design-lint: ok (مهلة شبكة، مش حركة)
     _incomingTimer = Timer(delay, () {
-      unawaited(_pollIncoming()); // design-lint: ok — دورة في المكالمة، مش حركة واجهة
+      unawaited(_pollIncoming());
       _scheduleIncomingPoll();
     });
   }
@@ -511,10 +516,10 @@ class CallService {
       _call = call;
       _diag = _diag.copyWith(callId: call.id);
       _setState(_state.copyWith(callId: call.id));
-      _startStatusPolling(const Duration(seconds: 1)); // design-lint: ok — مؤقت/مهلة، مش حركة
+      _startStatusPolling(const Duration(seconds: 1));  // design-lint: ok (مهلة شبكة، مش حركة)
       _ringTimer = Timer(ringTimeout, () {
         if (_state.phase == CallPhase.outgoing) {
-          unawaited(_finish( // design-lint: ok — دورة في المكالمة، مش حركة واجهة
+          unawaited(_finish(
             status: 'missed',
             note: 'مفيش رد',
             reason: 'no_answer',
@@ -649,7 +654,7 @@ class CallService {
         // المستقبل: الـoffer جاي من المتصل. بنستقبله ونرد answer.
         await _drainSignals();
         for (var i = 0; i < 20 && !_remoteDescriptionSet; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 500)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          await Future<void>.delayed(const Duration(milliseconds: 500)); // design-lint: ok (توقيت شبكة/إشارات، مش حركة واجهة)
           await _drainSignals();
         }
       }
@@ -770,11 +775,11 @@ class CallService {
     if (peerName.trim().isEmpty) {
       unawaited(_fillPeerName(peerId));
     }
-    _startStatusPolling(const Duration(seconds: 1)); // design-lint: ok — مؤقت/مهلة، مش حركة
+    _startStatusPolling(const Duration(seconds: 1));  // design-lint: ok (مهلة شبكة، مش حركة)
     await _listenChat(call.chatId);
     _ringTimer = Timer(ringTimeout, () {
       if (ringTimedOutAsMissed(_state.phase,
-          answered: _call?.answeredAt != null)) { // design-lint: ok — دورة في المكالمة، مش حركة واجهة
+          answered: _call?.answeredAt != null)) {
         unawaited(_finish(
           status: 'missed',
           note: 'مكالمة فائتة',
@@ -813,11 +818,11 @@ class CallService {
   /// التاني يقبل، أو الشبكة بتقطع لحظة. الجدول هو المصدر المضمون، فبنقراه
   /// لحد ما المكالمة تقفل. وبنستخدمه كمان لسحب الإشارات اللي بثها ضاع.
   void _startStatusPolling([
-    Duration interval = const Duration(milliseconds: 1500), // design-lint: ok — دورة استقصاء، مش حركة
+    Duration interval = const Duration(milliseconds: 1500), // design-lint: ok (توقيت شبكة/إشارات، مش حركة واجهة)
   ]) {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(
-      interval, // design-lint: ok — دورة في المكالمة، مش حركة واجهة
+      interval,
       (_) => unawaited(_pollCall()),
     );
   }
@@ -885,7 +890,7 @@ class CallService {
       if (!_remoteDescriptionSet) {
         // لسه موصلش: بنحاول كام مرة قصيرة قبل ما نستسلم
         for (var i = 0; i < 10 && !_remoteDescriptionSet; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 500)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          await Future<void>.delayed(const Duration(milliseconds: 500)); // design-lint: ok (توقيت شبكة/إشارات، مش حركة واجهة)
           await _drainSignals();
         }
       }
@@ -1070,6 +1075,20 @@ class CallService {
         }
       } catch (error) {
         debugPrint('ice-servers call failed: $error');
+        // كود الرد مهم للتشخيص: 401/403 = صلاحية أو دعوة، 429 = حدود،
+        // 5xx = مشكلة عند الدالة نفسها.
+        var status = 0;
+        var message = '';
+        try {
+          status = ((error as dynamic).status as int?) ?? 0;
+        } catch (_) {}
+        try {
+          message = ((error as dynamic).message as String?) ?? '';
+        } catch (_) {}
+        _diag = _diag.copyWith(
+          iceHttpStatus: status,
+          iceError: message.length > 80 ? message.substring(0, 80) : message,
+        );
       }
     }
 
@@ -1092,6 +1111,10 @@ class CallService {
                 _urlsOf(server).every((url) => url.startsWith('stun:')))
             .toList();
     _turnServers = turn;
+    _diag = _diag.copyWith(
+      turnServers: turn.length,
+      iceSource: _iceFetchedAt != null ? 'function' : 'fallback',
+    );
     // مفيش سيرفر وسيط متاح خالص: بنحاول مباشر ونقول للمستخدم. الكوتة
     // مش سبب نمنع TURN (شوف shouldEscalateToTurn).
     _turnUnavailable = _turnServers.isEmpty;
@@ -1232,7 +1255,7 @@ class CallService {
             },
             'video': false,
           })
-          .timeout(const Duration(seconds: 12)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          .timeout(const Duration(seconds: 12)); // design-lint: ok (مهلة شبكة، مش حركة)
       if (s.getAudioTracks().isEmpty) {
         try {
           await s.dispose();
@@ -1272,7 +1295,7 @@ class CallService {
               },
               'video': false,
             })
-            .timeout(const Duration(seconds: 12)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+            .timeout(const Duration(seconds: 12)); // design-lint: ok (مهلة شبكة، مش حركة)
       } on TimeoutException {
         if (!allowNoMic) throw StateError('mic_timeout');
         micStream = null;
@@ -1352,7 +1375,11 @@ class CallService {
 
     pc.onIceCandidate = (candidate) {
       if (candidate.candidate == null) return;
-      if (candidate.candidate!.contains('typ relay')) _relayInPlay = true;
+      if (candidate.candidate!.contains('typ relay')) {
+        _relayInPlay = true;
+        _localRelayCandidates++;
+        _diag = _diag.copyWith(localRelayCandidates: _localRelayCandidates);
+      }
       _localCandidates.add(<String, dynamic>{
         'candidate': candidate.candidate,
         'sdpMid': candidate.sdpMid,
@@ -1360,7 +1387,7 @@ class CallService {
       });
       // بنستنى ٣٠٠ مللي (أو اكتمال الجمع) وبنبعتهم مرة واحدة.
       _iceFlush?.cancel();
-      _iceFlush = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _iceFlush = Timer(const Duration(milliseconds: 300), () { // design-lint: ok (توقيت شبكة/إشارات، مش حركة واجهة)
         unawaited(_flushLocalCandidates());
       });
     };
@@ -1393,7 +1420,7 @@ class CallService {
             await _pc?.restartIce();
           } catch (_) {}
         }());
-        _dropTimer = Timer(const Duration(seconds: 20), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        _dropTimer = Timer(const Duration(seconds: 20), () { // design-lint: ok (مهلة شبكة، مش حركة)
           if (_state.phase == CallPhase.active ||
               _state.phase == CallPhase.connecting) {
             unawaited(_finish(
@@ -1699,13 +1726,13 @@ class CallService {
     unawaited(_sampleUsage());
     _usageTimer?.cancel();
     _usageTimer = Timer.periodic(
-      const Duration(seconds: 30), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      const Duration(seconds: 30), // design-lint: ok (مهلة شبكة، مش حركة)
       (_) => unawaited(_sampleUsage()),
     );
     _durationTimer?.cancel();
-    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مهلة شبكة، مش حركة)
       _setState(_state.copyWith(
-        duration: _state.duration + const Duration(seconds: 1), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        duration: _state.duration + const Duration(seconds: 1), // design-lint: ok (مهلة شبكة، مش حركة)
       ));
     });
   }
@@ -1730,7 +1757,6 @@ class CallService {
             // البث بقى شايل الإشارة نفسها: بنطبقها فورًا من غير رحلة قراءة.
             // لو وصلت مش بالترتيب (أو مفيش payload لسه) بنرجع للجدول.
             final signalId = (map['signal_id'] as num?)?.toInt();
-            // الاسم مختلف عن باراميتر الـcallback عشان مايحجبوش.
             final signalPayload = map['payload'];
             final kind = map['kind'] as String?;
             if (signalId != null &&
@@ -1909,6 +1935,8 @@ class CallService {
           final candidate = item['candidate'] as String?;
           if (candidate == null || candidate.isEmpty) continue;
           if (candidate.contains('typ relay')) _relayInPlay = true;
+          _remoteCandidates++;
+          _diag = _diag.copyWith(remoteCandidates: _remoteCandidates);
           final ice = RTCIceCandidate(
             candidate,
             item['sdpMid'] as String?,
@@ -2037,11 +2065,11 @@ class CallService {
           if (wasConnected || status != 'declined') {
             await _repo
                 .sendSignal(callId: call.id, kind: 'bye')
-                .timeout(const Duration(seconds: 4)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+                .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
           }
           await _repo
               .updateStatus(callId: call.id, status: status, reason: reason)
-              .timeout(const Duration(seconds: 4)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+              .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
         } catch (_) {
           // لو النت وقع: الحالة هتتقفل في المحاولة الجاية من الطرف التاني
         }
@@ -2057,7 +2085,7 @@ class CallService {
                 seconds: duration.inSeconds,
                 transport: _relayInPlay ? 'relay' : 'direct',
               )
-              .timeout(const Duration(seconds: 4)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+              .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
         } catch (_) {}
       }
 
@@ -2075,7 +2103,7 @@ class CallService {
       try {
         await CallKitService.instance
             .endCall(call?.id ?? '')
-            .timeout(const Duration(seconds: 4)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+            .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
       } catch (_) {}
     } finally {
       await _releasePeer();
@@ -2160,6 +2188,8 @@ class CallService {
     _relayInPlay = false;
     _diag = const CallDiagnostics();
     _iceRetries = 0;
+    _localRelayCandidates = 0;
+    _remoteCandidates = 0;
     _policy = const CallIcePolicy(
       kind: CallNetworkKind.unknown,
       relayOnly: false,
@@ -2179,7 +2209,7 @@ class CallService {
     if (id == null) return;
     unawaited(_repo.heartbeat(id));
     _heartbeatTimer = Timer.periodic(
-      const Duration(seconds: 20), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      const Duration(seconds: 20), // design-lint: ok (مهلة شبكة، مش حركة)
       (_) => unawaited(_repo.heartbeat(id)),
     );
   }
