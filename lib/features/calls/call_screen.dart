@@ -53,7 +53,8 @@ class _CallScreenState extends State<CallScreen> {
   /// مكالمة اتقبلت من إشعار النظام: لو الميكروفون مرفوض بنقفل بدل سكوت.
   Future<void> _verifyMicForOngoing() async {
     final allowed = await _ensureMic();
-    if (!allowed) await CallService.instance.hangUp();
+    // المايك مرفوض مش سبب نقفل المكالمة: بنكمّل سماع بس.
+    if (!allowed) await CallService.instance.continueWithoutMic();
   }
 
   Future<bool> _ensureMic() async {
@@ -179,6 +180,9 @@ class _CallScreenState extends State<CallScreen> {
             peerName: peerName,
           ));
         },
+        onContinueWithoutMic: () {
+          unawaited(CallService.instance.continueWithoutMic());
+        },
         onOpenSettings: () => unawaited(_openSettings()),
         onClose: _close,
       ),
@@ -198,6 +202,7 @@ class CallView extends StatelessWidget {
     required this.onSpeaker,
     this.onFallback,
     this.onRetry,
+    this.onContinueWithoutMic,
     this.onOpenSettings,
     this.onClose,
   });
@@ -214,6 +219,9 @@ class CallView extends StatelessWidget {
 
   /// إعادة المحاولة بعد فشل الاتصال.
   final VoidCallback? onRetry;
+
+  /// «استمر بدون مايك»: نسمع الطرف التاني بس.
+  final VoidCallback? onContinueWithoutMic;
 
   /// فتح إعدادات النظام (إذن الميكروفون مثلاً).
   final VoidCallback? onOpenSettings;
@@ -315,8 +323,14 @@ class CallView extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            const Spacer(flex: 2),
-            _Avatar(state: state, name: name),
+            // الجزء العلوي بياخد المساحة الفاضلة، ولو الشاشة ضيقة (320 أو
+            // خط كبير) بيتسكرول بدل ما يزق الأزرار بره الشاشة.
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    const SizedBox(height: 28),
+                    _Avatar(state: state, name: name),
             const SizedBox(height: 22),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -354,21 +368,48 @@ class CallView extends StatelessWidget {
               const SizedBox(height: 8),
               _QualityBadge(quality: state.quality),
             ],
-            // الرنين شغال بس المايك فشل: طريق سريع لإعادة المحاولة من غير
-            // ما نلغي المكالمة.
-            if (state.offersAction &&
+            // الرنين شغال بس المايك فشل: المكالمة مكمّلة، والمستخدم بيقرر
+            // يجرّب المايك تاني أو يكمّل سماع بس.
+            if (state.micError.isNotEmpty &&
                 (state.phase == CallPhase.outgoing ||
-                    state.phase == CallPhase.connecting) &&
-                onRetry != null) ...<Widget>[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('جرّب المايك تاني'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.colors.primary,
-                  foregroundColor: context.colors.onPrimary,
+                    state.phase == CallPhase.connecting)) ...<Widget>[
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  state.micError,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: context.colors.warning,
+                  ),
                 ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: <Widget>[
+                  if (onRetry != null)
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('جرّب المايك تاني'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.colors.primary,
+                        foregroundColor: context.colors.onPrimary,
+                      ),
+                    ),
+                  if (onContinueWithoutMic != null)
+                    OutlinedButton.icon(
+                      onPressed: onContinueWithoutMic,
+                      icon: const Icon(Icons.headset_off, size: 18),
+                      label: const Text('استمر بدون مايك'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.colors.textPrimary,
+                      ),
+                    ),
+                ],
               ),
             ],
             if (state.turnUnavailable &&
@@ -386,7 +427,10 @@ class CallView extends StatelessWidget {
                 ),
               ),
             ],
-            const Spacer(flex: 3),
+                  ],
+                ),
+              ),
+            ),
             _Buttons(
               state: state,
               showSpeaker: canToggleSpeaker,
@@ -396,7 +440,7 @@ class CallView extends StatelessWidget {
               onMute: onMute,
               onSpeaker: onSpeaker,
             ),
-            const SizedBox(height: 42),
+            const SizedBox(height: 28),
           ],
         ),
       ),
@@ -485,73 +529,84 @@ class _Buttons extends StatelessWidget {
     switch (state.phase) {
       case CallPhase.incoming:
         return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _CircleButton(
-              icon: Icons.call_end,
-              label: 'رفض',
-              color: context.colors.danger,
-              foreground: context.colors.onDanger,
-              onTap: onDecline,
+            Expanded(
+              child: _CircleButton(
+                icon: Icons.call_end,
+                label: 'رفض',
+                color: context.colors.danger,
+                foreground: context.colors.onDanger,
+                onTap: onDecline,
+              ),
             ),
-            _CircleButton(
-              icon: Icons.call,
-              label: 'قبول',
-              color: context.colors.primary,
-              foreground: context.colors.onPrimary,
-              onTap: onAccept,
+            Expanded(
+              child: _CircleButton(
+                icon: Icons.call,
+                label: 'قبول',
+                color: context.colors.primary,
+                foreground: context.colors.onPrimary,
+                onTap: onAccept,
+              ),
             ),
           ],
         );
       case CallPhase.outgoing:
       case CallPhase.connecting:
         return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _CircleButton(
-              icon: state.muted ? Icons.mic_off : Icons.mic,
-              label: state.muted ? 'إلغاء الكتم' : 'كتم',
-              color: context.colors.border,
-              foreground: context.colors.textPrimary,
-              active: state.muted,
-              onTap: onMute,
+            Expanded(
+              child: _CircleButton(
+                icon: state.muted ? Icons.mic_off : Icons.mic,
+                label: state.muted ? 'إلغاء الكتم' : 'كتم',
+                color: context.colors.border,
+                foreground: context.colors.textPrimary,
+                active: state.muted,
+                onTap: onMute,
+              ),
             ),
-            _CircleButton(
-              icon: Icons.call_end,
-              label: 'إلغاء',
-              color: context.colors.danger,
-              foreground: context.colors.onDanger,
-              onTap: onHangUp,
+            Expanded(
+              child: _CircleButton(
+                icon: Icons.call_end,
+                label: 'إلغاء',
+                color: context.colors.danger,
+                foreground: context.colors.onDanger,
+                onTap: onHangUp,
+              ),
             ),
           ],
         );
       case CallPhase.active:
         return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _CircleButton(
-              icon: state.muted ? Icons.mic_off : Icons.mic,
-              label: state.muted ? 'إلغاء الكتم' : 'كتم',
-              color: context.colors.border,
-              foreground: context.colors.textPrimary,
-              active: state.muted,
-              onTap: onMute,
-            ),
-            if (showSpeaker)
-              _CircleButton(
-                icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
-                label: 'مكبر الصوت',
+            Expanded(
+              child: _CircleButton(
+                icon: state.muted ? Icons.mic_off : Icons.mic,
+                label: state.muted ? 'إلغاء الكتم' : 'كتم',
                 color: context.colors.border,
                 foreground: context.colors.textPrimary,
-                active: state.speakerOn,
-                onTap: onSpeaker,
+                active: state.muted,
+                onTap: onMute,
               ),
-            _CircleButton(
-              icon: Icons.call_end,
-              label: 'إنهاء',
-              color: context.colors.danger,
-              foreground: context.colors.onDanger,
-              onTap: onHangUp,
+            ),
+            if (showSpeaker)
+              Expanded(
+                child: _CircleButton(
+                  icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
+                  label: 'مكبر الصوت',
+                  color: context.colors.border,
+                  foreground: context.colors.textPrimary,
+                  active: state.speakerOn,
+                  onTap: onSpeaker,
+                ),
+              ),
+            Expanded(
+              child: _CircleButton(
+                icon: Icons.call_end,
+                label: 'إنهاء',
+                color: context.colors.danger,
+                foreground: context.colors.onDanger,
+                onTap: onHangUp,
+              ),
             ),
           ],
         );
@@ -615,6 +670,9 @@ class _CircleButton extends StatelessWidget {
         ExcludeSemantics(
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: context.colors.textSecondary,
                 ),

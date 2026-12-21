@@ -33,6 +33,7 @@ class CallUiState {
     this.note = '',
     this.canFallback = false,
     this.canRetry = false,
+    this.micError = '',
     this.turnUnavailable = false,
     this.quality = CallQuality.unknown,
   });
@@ -59,6 +60,10 @@ class CallUiState {
   /// ينفع نجرّب تاني؟ (مرفوضة أو فائتة أو اتصال فشل). الشاشة بتعرض زرار
   /// «جرّب تاني» وبتفضل مفتوحة لحد ما المستخدم يقرر.
   final bool canRetry;
+
+  /// سبب فشل المايك والمكالمة لسه بترن. بيتعرض كتحذير صغير مع خيار
+  /// «استمر بدون مايك»، مش كنهاية للمكالمة.
+  final String micError;
 
   /// فيه حاجة المستخدم يعملها على شاشة النهاية؟ لو آه الشاشة مابتقفلش
   /// لوحدها.
@@ -92,6 +97,7 @@ class CallUiState {
     bool? canRetry,
     bool? turnUnavailable,
     CallQuality? quality,
+    String? micError,
   }) {
     return CallUiState(
       phase: phase ?? this.phase,
@@ -106,6 +112,7 @@ class CallUiState {
       note: note ?? this.note,
       canFallback: canFallback ?? this.canFallback,
       canRetry: canRetry ?? this.canRetry,
+      micError: micError ?? this.micError,
       turnUnavailable: turnUnavailable ?? this.turnUnavailable,
       quality: quality ?? this.quality,
     );
@@ -432,10 +439,14 @@ class CallService {
       // المتصل. بنسيب الرنين شغال، وبنقول للمتصل السبب ويقدر يجرّب تاني
       // أو يلغي (الإلغاء بيسجلها فائتة عند الطرف التاني).
       if (_call != null && !_call!.isClosed) {
+        // الرنين ماشي عادي: المايك مش سبب يوقف المكالمة. بنسيب «بيرن…»
+        // زي ما هي، وبنحط سبب المايك في تحذير منفصل مع خيار «استمر بدون
+        // مايك» (سماع بس).
         _mediaFailed = true;
         _setState(_state.copyWith(
-          note: startErrorMessage(error),
-          canFallback: true,
+          note: 'بيرن…',
+          micError: startErrorMessage(error),
+          canFallback: false,
           canRetry: true,
         ));
         return;
@@ -476,8 +487,44 @@ class CallService {
     } catch (error) {
       _mediaFailed = true;
       _setState(_state.copyWith(
-        note: startErrorMessage(error),
-        canFallback: true,
+        note: _state.phase == CallPhase.connecting ? 'بيتوصل…' : 'بيرن…',
+        micError: startErrorMessage(error),
+        canRetry: true,
+      ));
+    }
+  }
+
+  /// نكمل المكالمة من غير مايك: بنسمع الطرف التاني بس.
+  ///
+  /// ده الخيار اللي بيتعرض لما المايك مرفوض: المكالمة بتفضل قايمة وترن،
+  /// والـoffer بيتبني بترانسيفر استقبال بس.
+  Future<void> continueWithoutMic() async {
+    final call = _call;
+    if (call == null || call.isClosed) return;
+    final answered = _state.phase == CallPhase.connecting;
+    _mediaFailed = false;
+    _setState(_state.copyWith(
+      note: answered ? 'بيتوصل…' : 'بيرن…',
+      micError: '',
+      canRetry: false,
+      canFallback: false,
+    ));
+    try {
+      await _preparePeer(allowNoMic: true);
+      final offer = await _pc!.createOffer();
+      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+      await _pc!.setLocalDescription(tuned);
+      await _repo.sendSignal(
+        callId: call.id,
+        kind: 'offer',
+        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
+      );
+      if (answered) _startConnectTimer();
+    } catch (error) {
+      _mediaFailed = true;
+      _setState(_state.copyWith(
+        note: answered ? 'بيتوصل…' : 'بيرن…',
+        micError: startErrorMessage(error),
         canRetry: true,
       ));
     }
@@ -774,7 +821,10 @@ class CallService {
     final phase = _state.phase;
     // إلغاء قبل الرد مش "مكالمة انتهت": اللي كان بيرن فاته مكالمة، ولازم
     // تبان في السجل كفائتة.
-    final status = endStatusFor(phase, answered: _call?.answeredAt != null);
+    // إلغاء المتصل قبل الرد مش «فائتة»: مفيش حد فاته حاجة، هو اللي قفل.
+    final status = phase == CallPhase.outgoing
+        ? 'ended'
+        : endStatusFor(phase, answered: _call?.answeredAt != null);
     await _finish(
       status: status,
       note: phase == CallPhase.outgoing ? 'اتلغت' : 'انتهت المكالمة',
@@ -942,14 +992,14 @@ class CallService {
     return out;
   }
 
-  Future<void> _preparePeer() async {
+  Future<void> _preparePeer({bool allowNoMic = false}) async {
     if (_pc != null) return;
     // صوت طبيعي: مانع الصدى بس. كتم الضجيج وتعديل الكسب بيتشالوا عشان
     // الصوت يفضل طبيعي زي مكالمة عادية (قرار صاحب المشروع).
     // مهلة: المتصفح ساعات بيسأل عن إذن الميكروفون وبيعلّق للأبد (تاب
     // متخفي، أو جهاز الميكروفون مقفول من برنامج تاني). من غير المهلة دي
     // الشاشة تفضل «بيتوصل…» والصف يفضل accepted من غير نهاية.
-    final MediaStream stream;
+    MediaStream? stream;
     try {
       stream = await navigator.mediaDevices
           .getUserMedia(<String, dynamic>{
@@ -962,26 +1012,36 @@ class CallService {
           })
           .timeout(const Duration(seconds: 12)); // design-lint: ok
     } on TimeoutException {
-      throw StateError('mic_timeout');
+      if (!allowNoMic) throw StateError('mic_timeout');
+      stream = null;
+    } catch (error) {
+      // المايك مرفوض/مش موجود: لو المستخدم اختار «استمر بدون مايك»
+      // بنكمل من غير صوت محلي.
+      if (!allowNoMic) rethrow;
+      stream = null;
     }
     // المتصفح ممكن يرجع ستريم من غير أي تراك صوت (إذن مرفوض/مفيش جهاز)،
     // ولو كملنا كده المكالمة هتبقى صامتة من غير ما حد يعرف.
-    if (stream.getAudioTracks().isEmpty) {
+    if (stream != null && stream.getAudioTracks().isEmpty) {
       try {
         await stream.dispose();
       } catch (_) {}
-      throw StateError('no_audio_track');
+      stream = null;
+      if (!allowNoMic) throw StateError('no_audio_track');
     }
     // المكالمة اتلغت والمستخدم مستني المتصفح يرد على إذن المايك: بنقفل
     // الستريم فورًا بدل ما يفضل مفتوح من غير مكالمة.
+    if (stream == null && !allowNoMic) {
+      throw StateError('no_audio_track');
+    }
     if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
-      for (final track in stream.getTracks()) {
+      for (final track in stream?.getTracks() ?? const <MediaStreamTrack>[]) {
         try {
           track.stop();
         } catch (_) {}
       }
       try {
-        await stream.dispose();
+        await stream?.dispose();
       } catch (_) {}
       throw StateError('call_aborted');
     }
@@ -995,8 +1055,17 @@ class CallService {
       'rtcpMuxPolicy': 'require',
     });
 
-    for (final track in _localStream!.getAudioTracks()) {
-      await pc.addTrack(track, _localStream!);
+    final local = _localStream;
+    if (local != null) {
+      for (final track in local.getAudioTracks()) {
+        await pc.addTrack(track, local);
+      }
+    } else {
+      // سماع بس: بنعلن إننا نستقبل صوت ومش بنبعت حاجة.
+      await pc.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+      );
     }
 
     pc.onIceCandidate = (candidate) {
