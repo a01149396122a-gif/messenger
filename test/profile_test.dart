@@ -64,6 +64,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // كارت الأفاتار بقى أطول (أفاتار 120)، فبنمرّر للصف الأول.
+    await tester.ensureVisible(find.text('رقم الموبايل'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('رقم الموبايل'));
     await tester.pumpAndSettle();
 

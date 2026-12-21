@@ -11,12 +11,15 @@ class AppearanceScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('المظهر'),
+      appBar: const SettingsAppBar('المظهر', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(child: ValueListenableBuilder<ThemeMode>(
         valueListenable: ThemeModeService.instance.mode,
         builder: (context, mode, _) => ListView(
-          padding: EdgeInsets.only(bottom: context.spacing.xxl),
+          padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u16,
+          vertical: Space.u12,
+        ),
           children: <Widget>[
             const SettingsSectionLabel('ألوان التطبيق'),
             SettingsCard(

@@ -196,13 +196,16 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('البيانات والتخزين'),
+      appBar: const SettingsAppBar('البيانات والتخزين', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(
             child: ValueListenableBuilder<int>(
           valueListenable: AutoDownloadSettings.instance.revision,
           builder: (context, _, __) => ListView(
-            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+            padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u16,
+          vertical: Space.u12,
+        ),
             children: <Widget>[
               const SettingsSectionLabel('التحميل التلقائي للوسائط'),
               SettingsCard(

@@ -106,11 +106,14 @@ class _HelpScreenState extends State<HelpScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('المساعدة'),
+      appBar: const SettingsAppBar('المساعدة', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(
           child: ListView(
-            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+            padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u16,
+          vertical: Space.u12,
+        ),
             children: <Widget>[
               const SettingsSectionLabel('أسئلة شائعة'),
               SettingsCard(

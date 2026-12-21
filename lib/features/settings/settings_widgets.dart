@@ -613,19 +613,54 @@ class SettingsSwitchTile extends StatelessWidget {
             )),
       ));
     }
-    return SwitchListTile.adaptive(
-      contentPadding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.md,
+    // الصف الموحّد: مربع أيقونة 36×36، وسويتش ذهبي (thumb accentGold،
+    // track accentGoldSubtle بحد accentGoldBorder، والمطفي textDisabled).
+    return MergeSemantics(
+      child: ListTile(
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        minTileHeight: Space.u64,
+        contentPadding: EdgeInsetsDirectional.only(
+          start: context.spacing.lg,
+          end: context.spacing.md,
+        ),
+        leading: Container(
+          width: Sizes.avatarChatHeader,
+          height: Sizes.avatarChatHeader,
+          decoration: BoxDecoration(
+            color: context.colors.selectedRowBg,
+            borderRadius: BorderRadius.circular(Radii.r10),
+          ),
+          child: Icon(icon, size: Sizes.iconMd, color: context.colors.primary),
+        ),
+        title: Text(title, style: context.typography.listTitle),
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle!,
+                style: context.typography.caption.copyWith(
+                  color: context.colors.textSecondary,
+                ),
+              ),
+        trailing: Switch(
+          value: value,
+          onChanged: onChanged,
+          thumbColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? context.colors.accentGold
+                : context.colors.textDisabled,
+          ),
+          trackColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? context.colors.accentGoldSubtle
+                : context.colors.card,
+          ),
+          trackOutlineColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? context.colors.accentGoldBorder
+                : context.colors.border,
+          ),
+        ),
       ),
-      secondary: Icon(icon, size: 22, color: context.colors.textSecondary),
-      title: Text(title, style: context.texts.bodyLarge),
-      subtitle: subtitle == null
-          ? null
-          : Text(subtitle!, style: context.texts.bodySmall),
-      value: value,
-      activeThumbColor: context.colors.primary,
-      onChanged: onChanged,
     );
   }
 }
@@ -652,24 +687,32 @@ class SettingsRadioTile<T> extends StatelessWidget {
     final selected = value == groupValue;
     return ListTile(
       onTap: () => onSelected(value),
+      // راديو: ارتفاع أدنى 56، والمحدد بلون accentGold.
+      minTileHeight: Sizes.touchTargetMin + Space.u8,
       contentPadding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
         end: context.spacing.md,
       ),
       title: Text(
         title,
-        style: context.texts.bodyLarge?.copyWith(
-          color: selected ? context.colors.primary : null,
+        style: context.typography.listTitle.copyWith(
+          color: selected ? context.colors.accentGold : null,
           fontWeight: selected ? FontWeight.w600 : null,
         ),
       ),
       subtitle: subtitle == null
           ? null
-          : Text(subtitle!, style: context.texts.bodySmall),
+          : Text(
+              subtitle!,
+              style: context.typography.caption.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-        size: 20,
-        color: selected ? context.colors.primary : context.colors.textDisabled,
+        size: Sizes.iconMd,
+        color:
+            selected ? context.colors.accentGold : context.colors.textDisabled,
       ),
     );
   }

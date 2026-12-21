@@ -105,11 +105,14 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('قفل التطبيق'),
+      appBar: const SettingsAppBar('قفل التطبيق', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(
           child: ListView(
-            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+            padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u16,
+          vertical: Space.u12,
+        ),
             children: <Widget>[
               const SettingsSectionLabel('القفل'),
               SettingsCard(children: <Widget>[
