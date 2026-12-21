@@ -408,7 +408,7 @@ class _HeaderButton extends StatelessWidget {
             icon,
             size: Sizes.iconLg * scale,
             color: color,
-            matchTextDirection: mirrorInRtl,
+            textDirection: mirrorInRtl ? TextDirection.rtl : TextDirection.ltr,
           ),
         ),
       ),

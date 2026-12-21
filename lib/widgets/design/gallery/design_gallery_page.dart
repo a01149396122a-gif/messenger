@@ -113,7 +113,7 @@ class DesignGalleryBody extends StatelessWidget {
               title: 'الملف الشخصي',
               subtitle: 'الاسم والصورة والحالة',
               trailing: Icon(Icons.chevron_right, size: Sizes.iconMd,
-                  color: tokens.textSecondary, matchTextDirection: true),
+                  color: tokens.textSecondary, textDirection: TextDirection.rtl),
               child: Text(
                 'آخر تحديث: النهارده',
                 style: context.typography.caption.copyWith(color: tokens.textSecondary),
@@ -238,13 +238,13 @@ class DesignGalleryBody extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.person_outline),
               title: const Text('الحساب'),
-              trailing: const Icon(Icons.chevron_right, matchTextDirection: true),
+              trailing: const Icon(Icons.chevron_right, textDirection: TextDirection.rtl),
               onTap: () {},
             ),
             ListTile(
               leading: const Icon(Icons.lock_outline),
               title: const Text('الخصوصية'),
-              trailing: const Icon(Icons.chevron_right, matchTextDirection: true),
+              trailing: const Icon(Icons.chevron_right, textDirection: TextDirection.rtl),
               onTap: () {},
             ),
           ],

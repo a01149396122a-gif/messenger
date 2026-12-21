@@ -820,7 +820,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: const Text('كود الدعوة'),
                     subtitle: const Text('عندك كود؟ فعّله من هنا'),
                     trailing: const Icon(Icons.chevron_right, size: 20,
-                        matchTextDirection: true),
+                        textDirection: TextDirection.rtl),
                     onTap: _busy ? null : _enterInviteCode,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
@@ -873,7 +873,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       title: const Text('المظهر'),
                       subtitle: Text(ThemeModeService.label(mode)),
                       trailing: const Icon(Icons.chevron_right, size: 20,
-                          matchTextDirection: true),
+                          textDirection: TextDirection.rtl),
                       onTap: () => _pickThemeMode(context),
                     ),
                   ),
@@ -898,7 +898,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: context.texts.bodySmall,
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20,
-                        matchTextDirection: true),
+                        textDirection: TextDirection.rtl),
                     onTap: () => Navigator.of(context).push(
                       AppPageRoute<void>(
                         builder: (_) => const PermissionsScreen(),
@@ -915,7 +915,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: context.texts.bodySmall,
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20,
-                        matchTextDirection: true),
+                        textDirection: TextDirection.rtl),
                     onTap: () => Navigator.of(context).push(
                       AppPageRoute<void>(
                         builder: (_) => const CallHistoryScreen(),
@@ -931,7 +931,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: context.texts.bodySmall,
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20,
-                        matchTextDirection: true),
+                        textDirection: TextDirection.rtl),
                     onTap: () => Navigator.of(context).push(
                       AppPageRoute<void>(
                         builder: (_) => BlockedUsersScreen(
@@ -946,7 +946,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
                     trailing: const Icon(Icons.chevron_right, size: 20,
-                        matchTextDirection: true),
+                        textDirection: TextDirection.rtl),
                     onTap: _busy ? null : _createInvite,
                   ),
                 ],

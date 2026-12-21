@@ -657,7 +657,8 @@ class _ThumbVideo extends StatelessWidget {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );

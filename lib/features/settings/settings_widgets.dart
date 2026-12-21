@@ -397,7 +397,7 @@ class SettingsTile extends StatelessWidget {
               if (showChevron) ...<Widget>[
                 SizedBox(width: context.spacing.xs),
                 Icon(Icons.chevron_right,
-                    matchTextDirection: true,
+                    textDirection: TextDirection.rtl,
                     size: 20, color: context.colors.textDisabled),
               ],
             ],
