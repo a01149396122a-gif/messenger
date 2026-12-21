@@ -315,3 +315,6 @@ String statusViewersLabel(int? count) {
 
 /// أقصى مدة نستنى فيها لينك القراءة قبل ما نقول للمستخدم إن التحميل فشل.
 const Duration statusReadTimeout = Duration(seconds: 10);
+
+/// سقف زمني لنشر الحالة: بعد كده بنقول للمستخدم إنها فشلت بدل ما يفضل مستني.
+const Duration statusPublishTimeout = Duration(seconds: 45);

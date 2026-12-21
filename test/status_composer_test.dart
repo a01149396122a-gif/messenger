@@ -115,7 +115,28 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('النشر فشل، جرّب تاني'), findsOneWidget);
+    expect(find.text('النشر فشل، جرّب تاني'), findsWidgets);
+    // الرسالة بتظهر كمان في SnackBar عشان تبان حتى لو السطر تحت الحقل متغطي.
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('تبديل المعاينة ما بيسيبش حقل نص زيادة', (tester) async {
+    final handle = tester.ensureSemantics();
+    final repository = FakeStatusRepository();
+    await pumpComposer(tester, repository);
+
+    await tester.enterText(find.byType(TextField).first, 'حالة');
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.tap(find.byTooltip('معاينة'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('معاينة'));
+    await tester.pump();
+
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('حالة'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('فيديو بيتنشر بنوع video', (tester) async {
