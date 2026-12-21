@@ -513,6 +513,7 @@ class CallService {
       _call = call;
       _diag = _diag.copyWith(callId: call.id);
       _setState(_state.copyWith(callId: call.id));
+      // design-lint: ok — دورة زمنية في المكالمة، مش حركة واجهة.
       _startStatusPolling(const Duration(seconds: 1));
       _ringTimer = Timer(ringTimeout, () {
         if (_state.phase == CallPhase.outgoing) {
@@ -772,6 +773,7 @@ class CallService {
     if (peerName.trim().isEmpty) {
       unawaited(_fillPeerName(peerId));
     }
+    // design-lint: ok — دورة زمنية في المكالمة، مش حركة واجهة.
     _startStatusPolling(const Duration(seconds: 1));
     await _listenChat(call.chatId);
     _ringTimer = Timer(ringTimeout, () {
