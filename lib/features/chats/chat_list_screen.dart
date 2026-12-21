@@ -495,7 +495,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 title: const Text('تحديد كمقروء'),
                 onTap: () => Navigator.of(sheetContext).pop('read'),
               )
-            else
+            else if (chat.seq > 0)
+              // محادثة من غير رسايل مالهاش معنى «غير مقروء» — البند
+              // كان بيظهر ويدوس عليه مفيش حاجة بتحصل.
               ListTile(
                 leading: Icon(Icons.mark_chat_unread_outlined, color: accent),
                 title: const Text('تحديد كغير مقروء'),
