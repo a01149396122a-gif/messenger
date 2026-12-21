@@ -295,6 +295,39 @@ void main() {
         DesktopSettingsBody.maxWidth);
   });
 
+
+  testWidgets('خصوصية الحالة: بتعرض القيمة المحفوظة وبتحفظ الحالة لوحدها',
+      (tester) async {
+    final repo = FakeRepository();
+    // قيمة محفوظة على السيرفر قبل فتح الشاشة: «محدش».
+    repo.privacy = repo.privacy.copyWith(
+      status: PrivacyScope.nobody,
+      about: PrivacyScope.contacts,
+    );
+    await tester.pumpWidget(app(PrivacySettingsScreen(repository: repo)));
+    await tester.pumpAndSettle();
+
+    // إعادة فتح الشاشة لازم تعرض اللي محفوظ، مش الافتراضي («الكل»).
+    expect(
+      find.descendant(
+        of: find.widgetWithText(SettingsTile, 'الحالة'),
+        matching: find.text('محدش'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('الحالة'));
+    await tester.pumpAndSettle();
+    // «أصحابي» موجودة كمان كقيمة البند «النبذة»، فبنختار خيار الشيت.
+    await tester.tap(find.text('أصحابي').last);
+    await tester.pumpAndSettle();
+
+    expect(repo.privacy.status, PrivacyScope.contacts);
+    // باقي البنود ما اتلمستش.
+    expect(repo.privacy.about, PrivacyScope.contacts);
+    expect(repo.privacy.lastSeen, PrivacyScope.everyone);
+  });
+
 }
 
 class _OfflineRepository extends FakeRepository {
