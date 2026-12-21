@@ -16,6 +16,7 @@ import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
+import '../../data/mute_store.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
@@ -1312,6 +1313,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// الكتم بيتحفظ على السيرفر (عشان كل الأجهزة) وعلى الجهاز (عشان
+  /// إشعار البوش والتطبيق مقفول يعرف يسكت من غير ما يقرا القايمة).
+  Future<void> _setMute(DateTime? until) async {
+    await widget.repository.setChatMute(widget.chat.id, until);
+    if (until == null) {
+      await MuteStore.unmute(widget.chat.id);
+    } else {
+      await MuteStore.mute(widget.chat.id, until);
+    }
+  }
+
   Future<void> _chatMenu(String action) async {
     try {
       switch (action) {
@@ -1320,17 +1332,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         case 'call':
           _startVoiceCall();
         case 'mute8':
-          await widget.repository.setChatMute(
-            widget.chat.id,
-            DateTime.now().add(const Duration(hours: 8)),
-          );
+          await _setMute(DateTime.now().add(const Duration(hours: 8)));
         case 'mute7':
-          await widget.repository.setChatMute(
-            widget.chat.id,
-            DateTime.now().add(const Duration(days: 7)),
-          );
+          await _setMute(DateTime.now().add(const Duration(days: 7)));
         case 'unmute':
-          await widget.repository.setChatMute(widget.chat.id, null);
+          await _setMute(null);
         case 'pin':
           await widget.repository.setChatPin(widget.chat.id, !_flags.pinned);
         case 'rename':

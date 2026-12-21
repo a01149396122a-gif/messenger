@@ -224,5 +224,17 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
     );
     return;
   }
-  // باقي الإشعارات: النظام بيعرضها، والشات بيتحدّث لما التطبيق يفتح.
+  // رسالة جديدة والتطبيق مقفول أو في الخلفية: البوش بقى data-only
+  // (مفيش notification object) عشان الإشعار يطلع من عندنا وفيه أكشنز
+  // الرد والكتم. لو السيرفر لسه بيبعت notification، النظام هو اللي
+  // بيعرضه ومش بنوصل هنا أصلاً.
+  final payload = PushPayload.fromData(message.data);
+  if (!payload.isNewMessage) return;
+  final chatId = payload.conversationId;
+  if (chatId == null || chatId.isEmpty) return;
+  await NotificationService.instance.showFromPush(
+    chatId: chatId,
+    messageId: payload.messageId,
+    seq: payload.seq,
+  );
 }

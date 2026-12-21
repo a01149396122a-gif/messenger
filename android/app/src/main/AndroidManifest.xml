@@ -64,6 +64,11 @@
             android:foregroundServiceType="remoteMessaging"
             android:exported="false"
             android:stopWithTask="true" />
+        <!-- مستقبل أكشنز الإشعار (رد/كتم). البلجن مش بيعلنه في المانيفست
+             بتاعه، فلازم هنا، وإلا الدوس على "رد" مش بيوصل للكود خالص. -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
         <!-- خدمة المكالمة: بتشتغل طول المكالمة بس، من غير أي موافقة -->
         <service
             android:name=".CallForegroundService"

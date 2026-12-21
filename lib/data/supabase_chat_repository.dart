@@ -281,10 +281,22 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<void> saveDeviceToken({required String userId, required String token}) async {
     // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)
-    await _db.rpc('register_device_token', params: {
-      'p_token': token,
-      'p_platform': 'android',
-    });
+    try {
+      // p_supports_inline_reply: النسخة دي بتعرض الإشعار بنفسها وفيه أكشن
+      // الرد، فالسيرفر يبعتلها data-only. لو الدالة على السيرفر لسه
+      // النسخة القديمة (من غير المعامل)، النداء بيرجع خطأ وبنعيد من غيره
+      // — الأهم إن تسجيل التوكن ما يقفش.
+      await _db.rpc('register_device_token', params: {
+        'p_token': token,
+        'p_platform': 'android',
+        'p_supports_inline_reply': true,
+      });
+    } on PostgrestException {
+      await _db.rpc('register_device_token', params: {
+        'p_token': token,
+        'p_platform': 'android',
+      });
+    }
   }
 
   @override

@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'user_realtime.dart';
@@ -9,8 +8,13 @@ import 'chat_repository.dart';
 import 'keep_alive_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
+import 'mute_store.dart';
+import 'notification_presenter.dart';
+import 'notification_reply.dart';
 import 'notified_log.dart';
 import 'app_settings.dart';
+import 'supabase_bootstrap.dart';
+import 'supabase_chat_repository.dart';
 
 /// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
 ///
@@ -18,34 +22,33 @@ import 'app_settings.dart';
 /// 1) بنشترك في قناة الـ realtime بتاعة كل محادثة المستخدم عضو فيها.
 /// 2) لما إشارة رسالة جديدة توصل، بنقرأ الرسالة نفسها (RLS بتتحقق).
 /// 3) لو مش رسالة أنا كاتبها، ومش المحادثة المفتوحة على الشاشة، بنطلع
-///    إشعار محلي فيه اسم المرسل وأول الرسالة.
+///    إشعار محلي فيه اسم المرسل وأول الرسالة، ومعاه أكشنز الرد والكتم.
 /// 4) خدمة أمامية بتخلي التطبيق عايش في الخلفية عشان القنوات ما تقفلش.
+///
+/// العرض نفسه في [NotificationPresenter] — نفس الإشعار بيطلع من مسار
+/// البوش كمان والتطبيق مقفول، والاتنين لازم يبقوا نفس الشكل بالظبط.
 class NotificationService with WidgetsBindingObserver {
   NotificationService._();
 
   static final NotificationService instance = NotificationService._();
 
-  static const String _channelId = 'messages_channel';
-  static const String _channelName = 'الرسائل';
-  static const String _channelDescription = 'إشعارات الرسايل الجديدة';
-  static const int _previewLimit = 90;
+  final NotificationPresenter _presenter = NotificationPresenter.instance;
 
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
+
   /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
   StreamSubscription<Map<String, dynamic>>? _messageSub;
 
-  /// بيتنادى لما المستخدم يدوس على إشعار محلي — بنوصّله لنفس مسار
-  /// الدوس على إشعار FCM (يفتح المحادثة).
+  /// بيتنادى لما المستخدم يدوس على إشعار — بنوصّله لنفس مسار الدوس على
+  /// إشعار FCM (يفتح المحادثة).
   void Function(String chatId)? onOpenChat;
 
-  bool _pluginReady = false;
   bool _observing = false;
   String? _uid;
   String? _activeChatId;
   ChatRepository? _repository;
 
-  /// المحادثة المفتوحة على الشاشة دلوقتي — مش بنبعت إشعار عنها.
+  /// المحادثات المفتوحة على الشاشة دلوقتي — مش بنبعت إشعار عنها.
   void setActiveChat(String? chatId) {
     _activeChatId = chatId;
   }
@@ -53,68 +56,39 @@ class NotificationService with WidgetsBindingObserver {
   /// المحادثات المكتومة — بنسكت عنها تمامًا.
   Set<String> _mutedChats = <String>{};
 
-  void setMutedChats(Set<String> chatIds) {
-    _mutedChats = chatIds;
+  /// بيتنادى من قايمة المحادثات بعد ما تقرا الحالة من السيرفر.
+  /// بيتحفظ على الجهاز كمان عشان مسار البوش (محرك تاني) يعرف يسكت.
+  Future<void> setMutedChats(Map<String, DateTime> muted) async {
+    _mutedChats = muted.keys.toSet();
+    await MuteStore.replaceAll(muted);
   }
 
   Future<void> init() async {
-    if (_pluginReady) return;
-    try {
-      const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      );
-      await _plugin.initialize(
-        settings: settings,
-        onDidReceiveNotificationResponse: (response) {
-          final chatId = response.payload;
-          if (chatId != null && chatId.isNotEmpty) {
-            onOpenChat?.call(chatId);
-          }
-        },
-      );
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      if (android != null) {
-        await android.createNotificationChannel(
-          const AndroidNotificationChannel(
-            _channelId,
-            _channelName,
-            description: _channelDescription,
-            importance: Importance.high,
-          ),
-        );
-      }
-      _pluginReady = true;
-    } catch (_) {
-      // من غير إشعارات التطبيق بيكمل شغله عادي
-    }
+    if (_presenter.available) return;
+    await _presenter.init(onBackgroundAction: notificationActionHandler);
+    _presenter.onOpenChat = (chatId) => onOpenChat?.call(chatId);
   }
 
   /// هل البلجن جاهز على الجهاز ده؟ في الاختبارات (من غير منصة) بيكون false،
   /// فبنستخدمها عشان ما نطلبش إذن ولا نعرض حوارات في بيئة مش حقيقية.
-  bool get available => _pluginReady;
+  bool get available => _presenter.available;
 
   /// هل الإشعارات مفعّلة من إعدادات النظام؟
   Future<bool> notificationsEnabled() async {
     try {
       await init();
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      return await android?.areNotificationsEnabled() ?? false;
+      return await _presenter.notificationsEnabled();
     } catch (_) {
       return false;
     }
   }
 
   /// إذن الإشعارات (أندرويد 13+) — بيتطلب **بعد** تسجيل الدخول ومعاه
-  /// شرح بالعربي، مش قبل أول إطار. الطلب في main() كان بيطلع على شاشة
-  /// فاضية من غير نافذة جاهزة، وبيرجع مرفوض بصمت على بعض الأجهزة.
+  /// شرح بالعربي، مش قبل أول إطار.
   Future<void> requestPermission() async {
     try {
       await init();
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      await android?.requestNotificationsPermission();
+      await _presenter.requestPermission();
     } catch (_) {
       // لو رفض، التطبيق شغال عادي — بس مفيش إشعارات
     }
@@ -136,6 +110,8 @@ class NotificationService with WidgetsBindingObserver {
       }
     });
     await init();
+    // الكتم المحفوظ من آخر مرة — قبل ما قايمة المحادثات تحمّل تاني.
+    _mutedChats = (await MuteStore.load()).keys.toSet();
     await _refreshChats();
   }
 
@@ -184,7 +160,6 @@ class NotificationService with WidgetsBindingObserver {
     _chats
       ..clear()
       ..addEntries(chats.map((chat) => MapEntry(chat.id, chat)));
-
   }
 
   // ================= إشعار الرسالة =================
@@ -230,6 +205,8 @@ class NotificationService with WidgetsBindingObserver {
         senderId: senderId,
         keys: keys,
         text: preview,
+        messageId: messageId,
+        seq: seq,
       );
       return;
     }
@@ -263,6 +240,8 @@ class NotificationService with WidgetsBindingObserver {
       senderId: message.senderId,
       keys: keys,
       text: message.content,
+      messageId: messageId,
+      seq: seq,
     );
   }
 
@@ -273,6 +252,8 @@ class NotificationService with WidgetsBindingObserver {
     required String? senderId,
     required List<String> keys,
     required String text,
+    String? messageId,
+    int? seq,
   }) async {
     final chat = _chats[chatId];
     final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
@@ -282,65 +263,34 @@ class NotificationService with WidgetsBindingObserver {
     final shown = await _show(
       chatId: chatId,
       title: title,
-      body: _preview(text),
+      text: text,
+      messageId: messageId,
+      seq: seq,
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 
-  String _preview(String text) {
-    // معاينة الرسالة مقفولة من الإعدادات: بنقول "رسالة جديدة" بدل النص،
-    // عشان الإشعار ما يفضحش محتوى الرسالة لو حد شايف الشاشة.
-    if (!AppSettings.instance.notificationPreview.value) return 'رسالة جديدة';
-    final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (flat.isEmpty) return 'رسالة جديدة';
-    if (flat.length <= _previewLimit) return flat;
-    return '${flat.substring(0, _previewLimit)}…';
-  }
-
   Future<bool> _show({
     required String chatId,
     required String title,
-    required String body,
-  }) async {
-    if (!_pluginReady) return false;
+    required String text,
+    String? messageId,
+    int? seq,
+  }) {
     final options = AppSettings.instance;
-    final sound = options.notificationSound.value;
-    final vibrate = options.notificationVibrate.value;
     final preview = options.notificationPreview.value;
-    final channel = sound && vibrate ? _channelId : '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
-    final displayBody = preview ? body : 'افتح التطبيق';
-    try {
-      await _plugin.show(
-        // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
-        // بدل ما يتكدسوا، وبنفس الـ tag اللي FCM بيبعته (chat_<id>) عشان
-        // المسارين يكتبوا فوق بعض مش جنب بعض.
-        id: 0,
-        title: preview ? title : 'رسالة جديدة',
-        body: displayBody,
-        payload: chatId,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            channel,
-            sound && vibrate ? _channelName : '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})',
-            channelDescription: _channelDescription,
-            importance: Importance.high,
-            priority: Priority.high,
-            tag: 'chat_$chatId',
-            // النغمة والاهتزاز من الإعدادات (إعدادات الجهاز).
-            playSound: sound,
-            enableVibration: vibrate,
-            // النص الممتد لازم يبقى نص الرسالة نفسه؛ الفاضي كان بيخلي
-            // الإشعار في الوضع الممتد يبان فاضي.
-            styleInformation: BigTextStyleInformation(displayBody),
-          ),
-        ),
-      );
-      return true;
-    } catch (_) {
-      // الإشعار مش حرج
-      return false;
-    }
+    return _presenter.showMessage(
+      chatId: chatId,
+      // المعاينة مقفولة من الإعدادات: مفيش اسم مرسل ولا نص، عشان الإشعار
+      // ما يفضحش حاجة لو حد شايف الشاشة.
+      title: preview ? title : 'رسالة جديدة',
+      body: _presenter.preview(text, showPreview: preview),
+      sound: options.notificationSound.value,
+      vibrate: options.notificationVibrate.value,
+      messageId: messageId,
+      seq: seq,
+    );
   }
 
   /// إشعار جاي من FCM والتطبيق شغال (مش مقفول).
@@ -370,7 +320,65 @@ class NotificationService with WidgetsBindingObserver {
     if (!await NotifiedLog.instance.claimAny(keys)) return;
 
     final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
-    final shown = await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
+    final shown = await _show(
+      chatId: chatId,
+      title: title,
+      text: '',
+      messageId: messageId,
+      seq: seq,
+    );
+    if (!shown) await NotifiedLog.instance.releaseAll(keys);
+  }
+
+  /// إشعار رسالة وصلت والتطبيق مقفول (البوش).
+  ///
+  /// البوش بقى data-only: أندرويد مش بيعرض حاجة لوحده، وإحنا اللي بنعرض —
+  /// عشان الإشعار يبقى فيه أكشنز الرد والكتم. الكتم هنا من الكاش المحلي،
+  /// لأن قايمة المحادثات مش موجودة في المحرك ده.
+  Future<void> showFromPush({
+    required String chatId,
+    String? messageId,
+    int? seq,
+  }) async {
+    await init();
+    if (await MuteStore.isMuted(chatId)) return;
+
+    final client = await ensureSupabaseClient();
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return;
+
+    final keys = <String>[
+      if (messageId != null && messageId.isNotEmpty)
+        NotifiedLog.keyForMessage(messageId),
+      if (seq != null) NotifiedLog.keyFor(chatId: chatId, seq: seq),
+    ];
+    if (!await NotifiedLog.instance.claimAny(keys)) return;
+
+    var title = 'رسالة جديدة';
+    var text = '';
+    try {
+      if (messageId != null && messageId.isNotEmpty) {
+        final preview =
+            await SupabaseChatRepository(client: client).messagePreview(messageId);
+        if (preview != null) {
+          if (preview.senderName.trim().isNotEmpty) {
+            title = preview.senderName.trim();
+          }
+          text = preview.preview;
+        }
+      }
+    } catch (_) {
+      // من غير المعاينة الإشعار لسه مفيد
+    }
+
+    await AppSettings.instance.load();
+    final shown = await _show(
+      chatId: chatId,
+      title: title,
+      text: text,
+      messageId: messageId,
+      seq: seq,
+    );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 }

@@ -141,8 +141,44 @@ async function sendFcm(
   chatId: string,
   senderId: string,
   seq: string,
+  dataOnly: boolean,
 ): Promise<{ token: string; ok: boolean; dead: boolean }> {
   const accessToken = await googleAccessToken();
+  const data = {
+    type: "new_message",
+    chat_id: chatId,
+    sender_id: senderId,
+    seq: seq,
+  };
+  // الجهاز اللي عنده النسخة الجديدة بيعرض الإشعار بنفسه (عشان يبقى فيه
+  // أكشنز الرد والكتم)، فبنبعتله data-only: أندرويد مش بيعرض حاجة،
+  // والتطبيق بيبني الإشعار. الأجهزة القديمة لسه بتاخد notification object
+  // زي الأول، عشان ما تقفش عن الإشعارات قبل ما تحدّث.
+  const message: Record<string, unknown> = dataOnly
+    ? {
+      token,
+      data,
+      android: { priority: "HIGH", ttl: "3600s" },
+    }
+    : {
+      token,
+      // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل، فمفيش حاجة
+      // خاصة بتظهر على شاشة القفل. النص العام موجود عشان شاومي
+      // (MIUI) بتوصل الإشعار أسرع لما يكون فيه notification object،
+      // والتطبيق بيستبدله بالنص الحقيقي لو كان شغال.
+      notification: { title: "رسالة جديدة", body: "افتح التطبيق" },
+      data,
+      android: {
+        priority: "HIGH",
+        notification: {
+          // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
+          // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
+          channel_id: "messages_channel",
+          // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
+          tag: "chat_" + chatId,
+        },
+      },
+    };
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
     {
@@ -151,32 +187,7 @@ async function sendFcm(
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        message: {
-          token,
-          // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل، فمفيش حاجة
-          // خاصة بتظهر على شاشة القفل. النص العام موجود عشان شاومي
-          // (MIUI) بتوصل الإشعار أسرع لما يكون فيه notification object،
-          // والتطبيق بيستبدله بالنص الحقيقي لو كان شغال.
-          notification: { title: "رسالة جديدة", body: "افتح التطبيق" },
-          data: {
-            type: "new_message",
-            chat_id: chatId,
-            sender_id: senderId,
-            seq: seq,
-          },
-          android: {
-            priority: "HIGH",
-            notification: {
-              // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
-              // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
-              channel_id: "messages_channel",
-              // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
-              tag: "chat_" + chatId,
-            },
-          },
-        },
-      }),
+      body: JSON.stringify({ message }),
     },
   );
 
@@ -302,16 +313,28 @@ Deno.serve(async (req) => {
 
   const { data: tokens } = await admin
     .from("device_tokens")
-    .select("token, user_id")
+    .select("token, user_id, supports_inline_reply")
     .in("user_id", targets);
 
-  // نفس الجهاز ممكن يكون متسجل بحسابين — إشعار واحد بس
-  const uniqueTokens = [...new Set((tokens ?? []).map((t: { token: string }) => t.token))];
+  // نفس الجهاز ممكن يكون متسجل بحسابين — إشعار واحد بس.
+  // لو أي صف ليه نفس التوكن بيدعم الرد من الإشعار، بنبعت data-only.
+  const byToken = new Map<string, boolean>();
+  for (const row of tokens ?? []) {
+    const entry = row as { token: string; supports_inline_reply?: boolean | null };
+    byToken.set(entry.token, (byToken.get(entry.token) ?? false) || entry.supports_inline_reply === true);
+  }
+  const uniqueTokens = [...byToken.keys()];
   if (uniqueTokens.length === 0) return json({ sent: 0 });
 
   const results = await Promise.all(
     uniqueTokens.slice(0, MAX_TOKENS).map((token: string) =>
-      sendFcm(token, message.chat_id, message.sender_id, String(message.seq ?? ""))
+      sendFcm(
+        token,
+        message.chat_id,
+        message.sender_id,
+        String(message.seq ?? ""),
+        byToken.get(token) === true,
+      )
     ),
   );
 

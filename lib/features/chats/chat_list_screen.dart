@@ -456,9 +456,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         flags = await widget.repository.loadChatFlags();
       } catch (_) {}
       if (!mounted || generation != _fullLoadGeneration) return;
-      NotificationService.instance.setMutedChats(
-        flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
-      );
+      unawaited(NotificationService.instance.setMutedChats(<String, DateTime>{
+        for (final entry in flags.entries)
+          if (entry.value.muted && entry.value.mutedUntil != null)
+            entry.key: entry.value.mutedUntil!,
+      }));
       // المثبّت الأول، وبعد كده الأحدث
       _flags = flags;
       _sortChats(chats);
