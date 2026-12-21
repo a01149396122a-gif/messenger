@@ -568,6 +568,42 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// صيغة الجمع بالعربي: واحد، اتنين، ٣–١٠، و١١ وأكتر. «3 محادثة» و«5 رسالة»
+  /// مش عربي — والمستخدم المصري بيلاحظ الحاجة دي في أول إشعار.
+  @visibleForTesting
+  static String arabicPlural(
+    int count, {
+    required String one,
+    required String two,
+    required String few,
+    required String many,
+  }) {
+    if (count == 1) return one;
+    if (count == 2) return two;
+    if (count >= 3 && count <= 10) return '$count $few';
+    return '$count $many';
+  }
+
+  /// جملة الملخّص: «محادثتين · رسالتين جديدتين» بدل «2 محادثة · 2 رسالة جديدة».
+  @visibleForTesting
+  static String summaryText({required int chats, required int messages}) {
+    final chatsText = arabicPlural(
+      chats,
+      one: 'محادثة واحدة',
+      two: 'محادثتين',
+      few: 'محادثات',
+      many: 'محادثة',
+    );
+    final messagesText = arabicPlural(
+      messages,
+      one: 'رسالة واحدة جديدة',
+      two: 'رسالتين جديدتين',
+      few: 'رسائل جديدة',
+      many: 'رسالة جديدة',
+    );
+    return '$chatsText · $messagesText';
+  }
+
   /// الملخّص: بيتحسب من الإشعارات اللي فعلاً في الدرج، مش من عدّاد في الذاكرة.
   ///
   /// من غير كده الملخّص بيفضل في الدرج بأرقامه القديمة بعد ما المستخدم يقرا
@@ -587,7 +623,7 @@ class NotificationService with WidgetsBindingObserver {
       await _plugin.show(
         id: _summaryNotificationId,
         title: 'الرسائل',
-        body: '$chats محادثة · $total رسالة جديدة',
+        body: summaryText(chats: chats, messages: total),
         payload: '',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(

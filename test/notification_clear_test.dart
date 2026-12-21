@@ -122,7 +122,7 @@ void main() {
 
     await NotificationService.instance.debugShow(chatId: 'c2');
     expect(summaryEntry(), isNotNull);
-    expect('${summaryEntry()!['body']}', contains('2 محادثة'));
+    expect('${summaryEntry()!['body']}', contains('محادثتين'));
 
     await NotificationService.instance.clearForChat('c1');
     expect(summaryEntry(), isNull,
@@ -219,5 +219,24 @@ void main() {
     expect(publicCalls.last.arguments['title'], 'سارة');
     expect(publicCalls.last.arguments['body'], 'رسالة جديدة');
     expect(publicCalls.last.arguments['tag'], 'chat_c1');
+  });
+
+  test('نص الملخّص بالعربي الصح', () {
+    expect(
+      NotificationService.summaryText(chats: 2, messages: 2),
+      'محادثتين · رسالتين جديدتين',
+    );
+    expect(
+      NotificationService.summaryText(chats: 3, messages: 5),
+      '3 محادثات · 5 رسائل جديدة',
+    );
+    expect(
+      NotificationService.summaryText(chats: 11, messages: 11),
+      '11 محادثة · 11 رسالة جديدة',
+    );
+    expect(
+      NotificationService.summaryText(chats: 2, messages: 1),
+      'محادثتين · رسالة واحدة جديدة',
+    );
   });
 }
