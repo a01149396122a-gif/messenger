@@ -10,6 +10,7 @@ import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
+import '../../widgets/design/pressable.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 
@@ -281,23 +282,40 @@ class _SignInScreenState extends State<SignInScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // الشعار 64 داخل حاوية card بحد ذهبي وr20، والأيقونة 32.
                   Center(
-                    child: AppLogo(
-                      size: 76,
-                      color: context.colors.primary,
+                    child: Container(
+                      width: Space.u64,
+                      height: Space.u64,
+                      decoration: BoxDecoration(
+                        color: context.colors.card,
+                        borderRadius: BorderRadius.circular(Radii.r20),
+                        border: Border.all(
+                          color: context.colors.accentGoldBorder,
+                          width: Sizes.borderWidth,
+                        ),
+                      ),
+                      child: AppLogo(
+                        size: Sizes.iconXxl,
+                        color: context.colors.accentGold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: Space.u16),
                   Text(
                     appBranding.appName,
                     textAlign: TextAlign.center,
-                    style: context.texts.titleLarge,
+                    style: context.typography.displayTitle.copyWith(
+                      color: context.colors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: Space.u8),
                   Text(
                     appBranding.tagline,
                     textAlign: TextAlign.center,
-                    style: context.texts.bodySmall,
+                    style: context.typography.subtitle.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: Space.u24),
                   OutlinedButton.icon(
@@ -337,16 +355,17 @@ class _SignInScreenState extends State<SignInScreen> {
                       Expanded(child: Divider(color: context.colors.border)),
                     ],
                   ),
-                  const SizedBox(height: Space.u20),
+                  const SizedBox(height: Space.u24),
 
                   if (_isSignUp) ...[
                     TextFormField(
                       controller: _displayName,
                       textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
+                      style: context.typography.body,
+                      decoration: settingsFieldDecoration(
+                        context,
                         labelText: 'اسمك',
-                        hintText:
-                            settingsHintText(context, 'الاسم اللي هيشوفوه'),
+                        hintText: 'الاسم اللي هيشوفوه',
                       ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) return 'اكتب اسمك';
@@ -359,9 +378,11 @@ class _SignInScreenState extends State<SignInScreen> {
                       controller: _username,
                       textInputAction: TextInputAction.next,
                       textDirection: TextDirection.ltr,
-                      decoration: InputDecoration(
+                      style: context.typography.body,
+                      decoration: settingsFieldDecoration(
+                        context,
                         labelText: 'اسم المستخدم',
-                        hintText: settingsHintText(context, 'abdullah_99'),
+                        hintText: 'abdullah_99',
                         prefixText: '@',
                         helperText:
                             'من ٣ لـ ٢٠ حرف: حروف إنجليزي صغيرة وأرقام و _ بس',
@@ -393,9 +414,11 @@ class _SignInScreenState extends State<SignInScreen> {
                     inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.deny(RegExp(r'\s')),
                     ],
-                    decoration: InputDecoration(
+                    style: context.typography.body,
+                    decoration: settingsFieldDecoration(
+                      context,
                       labelText: 'الإيميل',
-                      hintText: settingsHintText(context, 'you@example.com'),
+                      hintText: 'you@example.com',
                     ),
                     validator: (v) {
                       final value = (v ?? '').trim();
@@ -416,19 +439,29 @@ class _SignInScreenState extends State<SignInScreen> {
                     ],
                     textInputAction: TextInputAction.done,
                     textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
+                    style: context.typography.body,
+                    decoration: settingsFieldDecoration(
+                      context,
                       labelText: 'كلمة السر',
-                      // فوق تكبير 1.6 الكلمة الإرشادية بتتقص، فبنشيلها.
-                      hintText: settingsHintText(context, '٦ حروف على الأقل'),
-                      suffixIcon: IconButton(
-                        tooltip: _showPassword
-                            ? 'إخفاء كلمة السر'
-                            : 'إظهار كلمة السر',
-                        icon: Icon(_showPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
-                        onPressed: () =>
-                            setState(() => _showPassword = !_showPassword),
+                      hintText: '٦ حروف على الأقل',
+                      // زر العين 48×48 أيقونة 20.
+                      suffixIcon: SizedBox(
+                        width: Sizes.touchTargetMin,
+                        height: Sizes.touchTargetMin,
+                        child: IconButton(
+                          tooltip: _showPassword
+                              ? 'إخفاء كلمة السر'
+                              : 'إظهار كلمة السر',
+                          icon: Icon(
+                            _showPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: Sizes.iconMd,
+                            color: context.colors.textSecondary,
+                          ),
+                          onPressed: () =>
+                              setState(() => _showPassword = !_showPassword),
+                        ),
                       ),
                     ),
                     onFieldSubmitted: (_) => _busy ? null : _submit(),
@@ -446,8 +479,11 @@ class _SignInScreenState extends State<SignInScreen> {
                       obscureText: !_showPassword,
                       textInputAction: TextInputAction.done,
                       textDirection: TextDirection.ltr,
-                      decoration:
-                          const InputDecoration(labelText: 'أكد كلمة السر'),
+                      style: context.typography.body,
+                      decoration: settingsFieldDecoration(
+                        context,
+                        labelText: 'أكد كلمة السر',
+                      ),
                       validator: (v) {
                         if ((v ?? '').isEmpty) return 'أكد كلمة السر';
                         if (v != _password.text) {
@@ -491,17 +527,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   if (_error != null) ...[
                     const SizedBox(height: Space.u16),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _error!,
-                        style: context.texts.labelMedium?.copyWith(
-                          color: context.colors.danger,
-                          height: 1.5,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                    settingsErrorBar(context, _error!),
                   ],
                   if (_info != null) ...[
                     const SizedBox(height: Space.u16),
@@ -539,18 +565,11 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
                   const SizedBox(height: Space.u24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? SizedBox(
-                            height: 22,
-                            width: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: context.colors.onPrimary,
-                            ),
-                          )
-                        : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
+                  settingsPrimaryButton(
+                    context,
+                    label: _isSignUp ? 'إنشاء حساب' : 'دخول',
+                    loading: _busy,
+                    onPressed: _submit,
                   ),
                   const SizedBox(height: Space.u4),
                   const SizedBox(height: Space.u8),

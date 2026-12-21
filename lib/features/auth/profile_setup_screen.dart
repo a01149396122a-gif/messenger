@@ -95,20 +95,47 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     // أول تشغيل: نفس لغة باقي الشاشات — عمود بحجم مقروء في النص،
     // ومسافات من التوكنز بدل أرقام مثبتة.
     return Scaffold(
-      appBar: const SettingsAppBar('بروفايلك', back: false),
+      appBar: const SettingsAppBar('بروفايلك', back: false, divider: true),
       body: SafeArea(
         child: DesktopSettingsBody(
         child: SettingsScrollFade(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(context.spacing.xl),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: Space.u20,
+            vertical: Space.u20,
+          ),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // أفاتار 120 بحلقة ذهبية: الحساب لسه من غير صورة، فبنعرض
+                // الحالة الفاضية (أيقونة 32 primary على selectedRowBg).
+                Center(
+                  child: Container(
+                    width: Sizes.callAvatarSize,
+                    height: Sizes.callAvatarSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: context.colors.selectedRowBg,
+                      border: Border.all(
+                        color: context.colors.accentGoldBorder,
+                        width: Sizes.focusBorderWidth,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.person_outline_rounded,
+                      size: Sizes.iconXxl,
+                      color: context.colors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.u20),
                 Text(
                   'اختار اسم مستخدم، أصحابك هيلاقوك بيه.',
-                  style: context.texts.bodyLarge,
+                  style: context.typography.subtitle.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: Space.u24),
                 TextFormField(
@@ -118,9 +145,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9_]')),
                     LengthLimitingTextInputFormatter(20),
                   ],
-                  decoration: InputDecoration(
+                  style: context.typography.body,
+                  decoration: settingsFieldDecoration(
+                    context,
                     labelText: 'اسم المستخدم',
-                    hintText: settingsHintText(context, 'abdullah_k'),
+                    hintText: 'abdullah_k',
                     prefixText: '@',
                     helperText: 'حروف إنجليزي صغيرة وأرقام و _ (٣ لـ ٢٠ حرف)',
                   ),
@@ -142,18 +171,22 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
                     LengthLimitingTextInputFormatter(8),
                   ],
-                  decoration: InputDecoration(
+                  style: context.typography.body,
+                  decoration: settingsFieldDecoration(
+                    context,
                     labelText: 'كود الدعوة',
-                    hintText: settingsHintText(context, 'ABCD2345'),
+                    hintText: 'ABCD2345',
                     helperText: 'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
                   ),
                 ),
                 const SizedBox(height: Space.u14),
                 TextFormField(
                   controller: _displayName,
-                  decoration: InputDecoration(
+                  style: context.typography.body,
+                  decoration: settingsFieldDecoration(
+                    context,
                     labelText: 'الاسم الظاهر',
-                    hintText: settingsHintText(context, 'عبدالله خالد'),
+                    hintText: 'عبدالله خالد',
                   ),
                   validator: (v) {
                     if ((v ?? '').trim().isEmpty) return 'اكتب اسمك';
@@ -163,31 +196,14 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: Space.u14),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _error!,
-                      style: context.texts.labelMedium?.copyWith(
-                        color: context.colors.danger,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+                  settingsErrorBar(context, _error!),
                 ],
                 const SizedBox(height: Space.u24),
-                FilledButton(
-                  onPressed: _busy ? null : _save,
-                  child: _busy
-                      ? SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: context.colors.surface,
-                          ),
-                        )
-                      : const Text('يلا نبدأ'),
+                settingsPrimaryButton(
+                  context,
+                  label: 'يلا نبدأ',
+                  loading: _busy,
+                  onPressed: _save,
                 ),
                 const SizedBox(height: Space.u12),
                 TextButton(
