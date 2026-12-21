@@ -93,3 +93,8 @@ patch_086_rls_initplan_and_outbox_cap.sql  is_allowed مرة واحدة لكل �
   04:47 UTC: activity_pings ٣٠ يوم، push_sent ٩٠، b2_usage سنة.
 
 الرقمين اتحوّلوا من 087/088 لأن الأرقام دي كانت مستخدمة (phone_discovery وforwarded_media).
+
+## patch_099 (تنظيمي)
+
+`patch_099_realtime_topic_fn.sql` كان اسمه `patch_095_realtime_topic_fn.sql`، والرقم 095
+كان مستخدم كمان في `patch_095_device_identity.sql`. المحتوى زي ما هو، الاسم بس اتغيّر.

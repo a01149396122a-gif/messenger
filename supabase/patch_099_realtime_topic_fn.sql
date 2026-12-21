@@ -1,4 +1,4 @@
--- patch_095_realtime_topic_fn.sql
+-- patch_099_realtime_topic_fn.sql
 -- Fixes patch_094: the topic check compared the raw `topic` column against 'avatars',
 -- but the authorization row carries the Phoenix topic with its prefix, so an allowed user
 -- was refused ("Unauthorized: You do not have permissions to read from this Channel topic").
