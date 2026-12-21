@@ -30,8 +30,6 @@
     :root { color-scheme: dark; }
     html, body {
       margin: 0; padding: 0; height: 100%;
-      background: #0B1012;
-      overflow: hidden;
     }
     #boot {
       position: fixed; inset: 0;
@@ -94,6 +92,9 @@
       }
 
       window.addEventListener('flutter-first-frame', hide);
+      // شبكة أمان: لو الحدث ما وصلش لأي سبب، بنشيل الغلاف بعد 6 ثواني مهما
+      // كان — ما ينفعش شاشة التحميل تفضل فوق التطبيق.
+      setTimeout(hide, 6000);
 
       // لو لأي سبب الحدث ما وصلش، بنخفي بعد أول رسم للـ body كخطة بديلة.
       document.addEventListener('DOMContentLoaded', function () {
