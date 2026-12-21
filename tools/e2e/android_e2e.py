@@ -729,6 +729,13 @@ def main():
     screencap("launch")
     rec = start_record()
     try:
+        if MODE == "demo":
+            if login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "demoA"):
+                sc_demo()
+                sc_demo2()
+            else:
+                fail("DEMO", "login failed")
+            return
         if MODE == "video":
             if login_or_signup(VIDEO_EMAIL, VIDEO_PASSWORD, VIDEO_USER, "Status Test", "video"):
                 sc_video_status()
@@ -781,6 +788,114 @@ if _SECRETS.get("E2E_PASSWORD"):
     PASSWORD = _SECRETS["E2E_PASSWORD"]
 if _SECRETS.get("E2E_VIDEO_PASSWORD"):
     VIDEO_PASSWORD = _SECRETS["E2E_VIDEO_PASSWORD"]
+
+
+def demo_record_start():
+    shell("rm -f /sdcard/demo.mp4")
+    p = subprocess.Popen(["bash", "-c", "adb shell screenrecord --size 720x1280 --bit-rate 6000000 --time-limit 120 /sdcard/demo.mp4"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    log("RECORD start")
+    return p
+
+
+def demo_record_stop(p):
+    subprocess.run(["adb", "shell", "pkill", "-INT", "screenrecord"], capture_output=True)
+    time.sleep(3)
+    try:
+        p.terminate()
+    except Exception:
+        pass
+    src = os.path.join(OUT, "demo.mp4")
+    adb("pull", "/sdcard/demo.mp4", src)
+    out = os.path.join(OUT, "demo-60s.mp4")
+    r = subprocess.run(["ffmpeg", "-y", "-i", src, "-t", "60", "-c", "copy", out], capture_output=True, text=True)
+    log("RECORD stop; ffmpeg rc", r.returncode, os.path.exists(out))
+
+def sc_demo():
+    where = "DEMO"
+    try:
+        if not back_to_chat_list():
+            fail(where, "not on chat list before logout")
+            return
+        logout()
+        wait_for("الإيميل", timeout=20, tag="demo-signin")
+        rec = demo_record_start()
+        try:
+            f = edit_fields()
+            if len(f) >= 2:
+                fill(0, EMAIL, f)
+                fill(1, PASSWORD, f)
+                hide_kb()
+            time.sleep(1)
+            tap("دخول", timeout=10, label="demo-login")
+            wait_for("دوّر على محادثة", timeout=30, tag="demo-list")
+            time.sleep(2)
+            screencap("demo-1-list")
+            open_chat()
+            time.sleep(2)
+            screencap("demo-2-chat")
+            f = composer_field()
+            if f:
+                tap_xy(f["x"], f["y"], "composer")
+                type_text("hello from the emulator")
+                time.sleep(1)
+                tap_send()
+                time.sleep(3)
+                screencap("demo-3-sent")
+            tap_attach()
+            if tap("ملصق", timeout=10, label="demo-sticker"):
+                time.sleep(4)
+                screencap("demo-4-stickers")
+                ns = nodes(ui("stickers"))
+                imgs = [n for n in ns if n["y"] > 400]
+                if imgs:
+                    tap_xy(imgs[0]["x"], imgs[0]["y"], "sticker-1")
+                time.sleep(3)
+                screencap("demo-5-sticker-sent")
+        finally:
+            demo_record_stop(rec)
+        ok(where)
+    except Exception as e:  # noqa: BLE001
+        fail(where, "exception: %s" % e)
+        screencap("demo-exception")
+
+def sc_demo2():
+    where = "DEMO2"
+    try:
+        tap("مكالمة صوتية", timeout=10, label="demo-call")
+        time.sleep(6)
+        screencap("demo-6-call")
+        ui("call-screen")
+        back()
+        time.sleep(2)
+        back_to_chat_list()
+        time.sleep(1)
+        if not tap("إضافة حالة", timeout=8):
+            fail(where, "no add-status button")
+            return
+        if not wait_for("حالة جديدة", timeout=12, tag="demo-status"):
+            fail(where, "status composer did not open")
+            return
+        tap("إضافة صورة", timeout=10, label="demo-status-image")
+        time.sleep(4)
+        if not tap("e2e.jpg", timeout=8):
+            w, h = screen_size()
+            ns = nodes(ui("spick"))
+            cands = [n for n in ns if n["y"] > h * 0.2]
+            if cands:
+                tap_xy(cands[0]["x"], cands[0]["y"], "first-thumb")
+        time.sleep(3)
+        tap("نشر", timeout=15, label="demo-publish")
+        time.sleep(6)
+        screencap("demo-7-status-posted")
+        tap("حالتي", timeout=10, label="demo-open-status")
+        time.sleep(5)
+        screencap("demo-8-status-view")
+        back()
+        ok(where)
+    except Exception as e:  # noqa: BLE001
+        fail(where, "exception: %s" % e)
+        screencap("demo2-exception")
 
 if __name__ == "__main__":
     main()
