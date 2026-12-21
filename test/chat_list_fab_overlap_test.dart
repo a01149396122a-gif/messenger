@@ -49,8 +49,18 @@ void main() {
       await tester.pumpAndSettle();
 
       // ننزل لآخر القايمة زي المستخدم.
-      await tester.drag(find.byType(ListView), const Offset(0, -4000));
-      await tester.pumpAndSettle();
+      // السحب الواحد مش مضمون يوصل لآخر القايمة: القايمة lazy فالحد الأقصى
+      // بيكبر وهي بتبني، فبنكرر السحب لحد ما نوصل لآخرها فعلاً.
+      final scrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -4000));
+        await tester.pumpAndSettle();
+        final position = tester.state<ScrollableState>(scrollable).position;
+        if (position.pixels >= position.maxScrollExtent) break;
+      }
 
       final fab = tester.getRect(find.byType(FloatingActionButton));
       // آخر صف مبني في القايمة (القايمة lazy، فاللي تحت خالص هو المهم).

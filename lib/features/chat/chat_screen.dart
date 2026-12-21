@@ -5032,7 +5032,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 size: 14,
                 color: failed ? context.colors.danger : context.colors.primary,
               ),
-              const SizedBox(width: 6.0),
+              const SizedBox(width: Space.u6),
               Expanded(
                 child: Text(
                   failed ? error : 'بنرفع $_uploadLabel… $percent٪',
