@@ -26,6 +26,12 @@ class VideoPlayback {
   /// الـ id بتاع الرسالة اللي بتتشغل دلوقتي، أو null.
   final ValueNotifier<String?> active = ValueNotifier<String?>(null);
 
+  /// الـ id اللي فاتح مشغّل كامل الشاشة دلوقتي (أو null).
+  ///
+  /// الفقاعة بتوقف نفسها وقتها وبتكمّل من نفس اللحظة لما المشغل يتقفل —
+  /// من غير كده كان بيبقى فيه صوتين شغالين في نفس الوقت.
+  final ValueNotifier<String?> expanded = ValueNotifier<String?>(null);
+
   void play(String messageId) {
     if (active.value != messageId) active.value = messageId;
   }
@@ -61,6 +67,7 @@ class _VideoBubbleState extends State<VideoBubble> {
   bool _loading = false;
   bool _failed = false;
   bool _muted = false;
+  bool _resumeAfterExpand = false;
   String? _activeId;
 
   String get _id => widget.message.id;
@@ -70,12 +77,14 @@ class _VideoBubbleState extends State<VideoBubble> {
     super.initState();
     _activeId = VideoPlayback.instance.active.value;
     VideoPlayback.instance.active.addListener(_onActiveChanged);
+    VideoPlayback.instance.expanded.addListener(_onExpandedChanged);
     if (_activeId == _id) unawaited(_start());
   }
 
   @override
   void dispose() {
     VideoPlayback.instance.active.removeListener(_onActiveChanged);
+    VideoPlayback.instance.expanded.removeListener(_onExpandedChanged);
     // الفقاعة خرجت من الشاشة (سكرول أو قفل الشات): الفيديو يقف.
     VideoPlayback.instance.stop(_id);
     _disposeController();
@@ -93,6 +102,20 @@ class _VideoBubbleState extends State<VideoBubble> {
       _disposeController();
       if (mounted) setState(() {});
     }
+  }
+
+  /// المشغّل الكامل اتفتح على نفس الفيديو: نوقف الفقاعة ونكمّل لما يتقفل.
+  void _onExpandedChanged() {
+    final controller = _controller;
+    if (controller == null) return;
+    if (VideoPlayback.instance.expanded.value == _id) {
+      _resumeAfterExpand = controller.value.isPlaying;
+      unawaited(controller.pause());
+    } else if (_resumeAfterExpand) {
+      _resumeAfterExpand = false;
+      unawaited(controller.play());
+    }
+    if (mounted) setState(() {});
   }
 
   void _disposeController() {
