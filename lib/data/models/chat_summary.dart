@@ -14,6 +14,9 @@ ChatRole roleFromString(String? value) {
   }
 }
 
+/// الاسم اللي بيتخزن في الكاش (نفس القيم اللي جاية من السيرفر).
+String roleToString(ChatRole role) => role.name;
+
 String roleToArabic(ChatRole role) {
   switch (role) {
     case ChatRole.owner:
@@ -64,6 +67,15 @@ class ChatMemberInfo {
     if (value is! String || value.isEmpty) return null;
     return value;
   }
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+        'user_id': userId,
+        'role': roleToString(role),
+        'username': username,
+        'display_name': displayName,
+        if (avatarUrl != null) 'avatar_url': avatarUrl,
+        'last_read_seq': lastReadSeq,
+      };
 
   factory ChatMemberInfo.fromMap(Map<String, dynamic> map) => ChatMemberInfo(
         userId: map['user_id'] as String,
@@ -172,6 +184,23 @@ class ChatSummary {
     // محادثة فردية من غير الطرف التاني = حسابه اتحذف
     return title.isEmpty ? deletedAccountLabel : title;
   }
+
+  /// بنستخدمها لكاش القايمة على الجهاز (فتح التطبيق من غير نت).
+  Map<String, dynamic> toMap() => <String, dynamic>{
+        'id': id,
+        'type': type == ChatType.group ? 'group' : 'direct',
+        'title': title,
+        'members': members.map((m) => m.toMap()).toList(),
+        'my_role': roleToString(myRole),
+        'seq': seq,
+        'last_message_text': lastMessageText,
+        if (lastMessageAt != null)
+          'last_message_at': lastMessageAt!.toUtc().toIso8601String(),
+        if (lastSenderId != null) 'last_sender_id': lastSenderId,
+        'my_last_read_seq': myLastReadSeq,
+        'unread_count': unreadCount,
+        if (photoUrl != null) 'photo_url': photoUrl,
+      };
 
   factory ChatSummary.fromMap(Map<String, dynamic> map) {
     final rawMembers = map['members'];

@@ -24,6 +24,8 @@ import '../../data/draft_store.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
+import '../../data/chat_list_cache.dart';
+import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
@@ -132,7 +134,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _startOutboxTimer();
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
-      if (online) unawaited(_flushOutbox());
+      if (!online) return;
+      unawaited(_flushOutbox());
+      // الشاشة كانت واقفة على خطأ شبكة: بنعيد التحميل لوحدنا بدل ما
+      // المستخدم يدوس «جرّب تاني» ويلاقي رسايله المستنية اتبعتت.
+      if (mounted && _error != null) unawaited(_load(silent: true));
     });
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
@@ -222,6 +228,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _outboxTimer?.cancel();
     _outboxTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       unawaited(_flushOutbox());
+      // الشاشة واقفة على خطأ شبكة: بنحاول تاني كل دقيقة بدل ما تفضل
+      // واقفة لحد ما المستخدم يدوس «جرّب تاني».
+      if (mounted && _error != null) unawaited(_load(silent: true));
     });
   }
 
@@ -455,6 +464,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _flags = flags;
       _sortChats(chats);
       unawaited(_flushOutbox());
+      unawaited(ChatListCache.instance.save(widget.me.id, chats));
       setState(() {
         _chats = chats;
         _flags = flags;
@@ -464,9 +474,23 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
     } catch (e) {
       if (!mounted || generation != _fullLoadGeneration) return;
+      // مفيش نت: بنعرض آخر قايمة محفوظة بدل شاشة خطأ فاضية، ومعاها
+      // سطر واضح إن اللي معروض قديم.
+      final cached = await ChatListCache.instance.load(widget.me.id);
+      if (!mounted || generation != _fullLoadGeneration) return;
       setState(() {
         _loading = false;
-        if (!silent) _error = AuthService.arabicError(e);
+        if (cached.isNotEmpty) {
+          _chats = cached;
+          _sortChats(cached);
+          _error = isOfflineError(e)
+              ? 'مفيش نت — اللي معروض آخر نسخة محفوظة'
+              : AuthService.arabicError(e);
+        } else if (!silent) {
+          _error = isOfflineError(e)
+              ? 'مفيش نت — جرّب تاني لما الشبكة ترجع'
+              : AuthService.arabicError(e);
+        }
       });
     } finally {
       if (generation == _fullLoadGeneration) {

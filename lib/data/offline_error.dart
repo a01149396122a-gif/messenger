@@ -40,3 +40,18 @@ bool isOfflineError(Object e) {
       text.contains('err_network_changed') ||
       text.contains('xmlhttprequest error');
 }
+
+/// توكن منتهي/مش صالح: مش رفض حقيقي — العميل بيجدده لوحده، فالمحاولة
+/// الجاية بعد ثواني مش بعد ساعة.
+bool isTokenError(Object e) {
+  if (e is PostgrestException) {
+    final code = (e.code ?? '').toUpperCase();
+    final message = e.message.toLowerCase();
+    return code == 'PGRST301' ||
+        code == '401' ||
+        message.contains('jwt') ||
+        message.contains('token');
+  }
+  final text = e.toString().toLowerCase();
+  return text.contains('jwt expired') || text.contains('invalid jwt');
+}

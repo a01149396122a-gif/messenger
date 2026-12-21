@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/oauth.dart';
+import 'offline_error.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
 class AuthService {
@@ -196,6 +197,11 @@ class AuthService {
   }
 
   static String arabicError(Object error) {
+    // أي خطأ شبكة بيتقال بالاسم الصح. «حصل خطأ غير متوقع» بسبب النت كانت
+    // بتخلي المستخدم فاكر إن فيه عطل في التطبيق ومش عارف إن الحل يستنى.
+    if (isOfflineError(error)) {
+      return 'مفيش نت — جرّب تاني لما الشبكة ترجع.';
+    }
     if (error is GoogleNotConfigured) {
       return 'الدخول بجوجل لسه مش متظبط. ادخل بالإيميل دلوقتي، وهيتظبط قريب.';
     }
