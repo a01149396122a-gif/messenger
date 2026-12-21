@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -224,5 +226,42 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
     );
     return;
   }
-  // باقي الإشعارات: النظام بيعرضها، والشات بيتحدّث لما التطبيق يفتح.
+  // رسالة عادية: لو الحمولة فيها `notification`، النظام بيرسمها بنفسه
+  // ومفيش حاجة نعملها. لو data-only (جهاز أعلن `supports_inline_reply`)،
+  // مفيش أي حد بيرسمها — فبنرسمها هنا بنفس قالب إشعار الرسالة.
+  if (!backgroundNeedsLocalNotification(message)) return;
+
+  // من غير binding مش بنقدر ننده على أي بلجن من الـisolate ده.
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final payload = PushPayload.fromData(message.data);
+  final chatId = payload.conversationId;
+  if (chatId == null || chatId.isEmpty) return;
+
+  // نفس مفاتيح منع التكرار بتاعة مسار الريل تايم: رسالة واحدة = إشعار واحد.
+  final keys = payload.dedupeKeys;
+  if (keys.isNotEmpty && !await NotifiedLog.instance.claimAny(keys)) return;
+
+  final sender = (message.data['sender_name'] ?? '').toString().trim();
+  final text = (message.data['body'] ?? '').toString().trim();
+  await NotificationService.instance.showDataOnly(
+    chatId: chatId,
+    title: sender.isEmpty ? 'رسالة جديدة' : sender,
+    body: text.isEmpty ? 'رسالة جديدة' : text,
+  );
+}
+
+/// هل إشعار الخلفية ده محتاج نرسمه إحنا؟
+///
+/// أندرويد بيرسم لوحده أي إشعار FCM فيه `notification` object. اللي جاي
+/// data-only مش بيتعرض خالص، فلازم نرسمه إحنا. المكالمات ليها مسار مختلف
+/// (واجهة CallKit)، وأي حدث مش رسالة جديدة ميعملش إشعار.
+@visibleForTesting
+bool backgroundNeedsLocalNotification(RemoteMessage message) {
+  if (message.notification != null) return false;
+  final payload = PushPayload.fromData(message.data);
+  if (payload.type == 'incoming_call') return false;
+  if (!payload.isNewMessage) return false;
+  final chatId = payload.conversationId;
+  return chatId != null && chatId.isNotEmpty;
 }
