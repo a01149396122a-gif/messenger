@@ -197,6 +197,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// هيكل تحميل، وممنوع تظهر «مفيش رسايل لسه» وهي لسه بتجيب.
   bool _firstPageArrived = false;
 
+  /// قائمة أفعال الرسالة مفتوحة دلوقتي. على الويب الكليك اليمين بيبعت
+  /// Down وUp، فمن غير القفل ده القائمة كانت ممكن تتفتح مرتين فوق بعض.
+  bool _menuOpen = false;
+
   /// تايمر أول لحظة الفراغ — بيتلغي في dispose عشان ما يفضلش معلّق.
   Timer? _settleTimer;
   bool _hasMore = true;
@@ -2517,8 +2521,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// «حاول تاني».
   Future<void> _localMessageMenu(ChatMessage message) async {
     final clientId = message.clientMsgId;
-    if (clientId == null) return;
-    final action = await showAppSheet<String>(
+    if (clientId == null || _menuOpen) return;
+    _menuOpen = true;
+    String? action;
+    try {
+      action = await showAppSheet<String>(
       context: context,
       // ١٤ بند: على شاشة قصيرة «حذف» كان بيتقطع من تحت. المسافة السفلية
       // الآمنة بتخلي آخر بند بعيد عن حرف الشاشة.
@@ -2540,7 +2547,10 @@ class _ChatScreenState extends State<ChatScreen>
           ],
         ),
       ),
-    );
+      );
+    } finally {
+      _menuOpen = false;
+    }
     if (!mounted) return;
     if (action == 'retry') {
       await _retryOutgoing(message);
@@ -2967,10 +2977,12 @@ class _ChatScreenState extends State<ChatScreen>
     // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
     // بتظهر عليها زي أي رسالة عادية.
     if (message.type == 'system') return;
+    if (_menuOpen) return;
+    _menuOpen = true;
 
     final mine = message.senderId == widget.me.id;
 
-    showAppSheet<void>(
+    unawaited(showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
@@ -3093,7 +3105,7 @@ class _ChatScreenState extends State<ChatScreen>
           ),
         ),
       ),
-    );
+    ).whenComplete(() => _menuOpen = false));
   }
 
 
@@ -3845,7 +3857,7 @@ class _ChatScreenState extends State<ChatScreen>
       onSend: (String caption, ValueNotifier<double> progress) async {
         _previewProgress = progress;
         try {
-          await _sendMedia(media, caption: caption);
+          await _sendMedia(picked, caption: caption);
         } finally {
           _previewProgress = null;
         }
@@ -5072,6 +5084,12 @@ class _ChatScreenState extends State<ChatScreen>
 
     // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
     // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
+    // كل مسارات فتح أفعال الرسالة (ضغط مطوّل، كليك يمين، وزرار ⋮ على
+    // الـhover) بتمشي من هنا، عشان ما يبقاش كل مسار بيعمل حاجة لوحده.
+    final VoidCallback openActions = message.isLocal
+        ? () => unawaited(_localMessageMenu(message))
+        : () => _openMessageMenu(message);
+
     return Align(
       // جهة الفقاعة: الصادر عند end (شمال في RTL) والوارد عند start (يمين
       // في RTL). التحكم في _ChatBubbleSide.outgoingAtStart.
@@ -5083,23 +5101,31 @@ class _ChatScreenState extends State<ChatScreen>
         fresh: _fresh.containsKey(message.id),
         outgoing: mine,
         delay: _fresh[message.id] ?? Duration.zero,
-        child: SwipeToReply(
+        child: GestureDetector(
+          // كليك يمين (وماوس على الديسكتوب) لازم يتقري **بره**
+          // SwipeToReply: مستمع السحب اللي جوه قاعد على الفقاعة كلها
+          // وبياخد المؤشر الأول، فالقائمة كانت مبتفتحش بالماوس خالص.
+          behavior: HitTestBehavior.translucent,
+          // Down وUp الاتنين مربوطين: بعض المتصفحات بتبعت Down بس،
+          // والقفل في _openMessageMenu بيمنع الفتح مرتين.
+          onSecondaryTapDown: (_) => openActions(),
+          onSecondaryTap: openActions,
+          child: SwipeToReply(
         enabled: !message.isLocal && !_collapsing.contains(message.id),
         onReply: () => setState(() => _replyingTo = message),
         child: MaybeCollapseAway(
           collapsing: _collapsing.contains(message.id),
-          child: GestureDetector(
+          child: _BubbleHoverMenu(
+            enabled: kIsWeb && message.type != 'system',
+            background: mine ? c.outgoingBubble : c.incomingBubble,
+            onPressed: openActions,
+            child: GestureDetector(
         // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
-        onLongPress: message.isLocal
-            ? () => _localMessageMenu(message)
-            : () => _openMessageMenu(message),
-        // على الويب/الديسكتوب: كليك يمين يفتح نفس القائمة، والضغط
-        // المطول بيفضل للموبايل.
-        onSecondaryTap: message.isLocal
-            ? () => _localMessageMenu(message)
-            : () => _openMessageMenu(message),
+        // الضغط المطوّل شغّال بالماوس كمان على الويب (Flutter بيبعت
+        // long-press للماوس)، ومش متعطّل بأي شرط kIsWeb.
+        onLongPress: openActions,
         onTap: message.localStatus == MessageStatus.failed
             ? () => _retryOutgoing(message)
             : _selection.isEmpty
@@ -5332,9 +5358,9 @@ class _ChatScreenState extends State<ChatScreen>
           ),
           ),
         ),
+      )),
       ),
-      ),
-      ),
+      )),
       ),
     );
   }
@@ -7351,6 +7377,89 @@ class _ChatSkeleton extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: context.colors.skeletonBase,
                       borderRadius: BorderRadius.circular(Radii.r18),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// زرار «⋮» بيظهر على hover بالماوس (الويب).
+///
+/// على الماوس مفيش ضغط مطوّل مضمون، والسحب مش طبيعي، فده المسار اللي
+/// المستخدم بيلاقيه فورًا: بيفتح نفس قائمة الضغط المطوّل بالظبط.
+///
+/// بيقع في ركن الفقاعة العلوي من ناحية النهاية، جوه مساحة الهامش، فمش
+/// بيزحزح أي حاجة ولا بيكسر مقاس الفقاعة.
+class _BubbleHoverMenu extends StatefulWidget {
+  const _BubbleHoverMenu({
+    required this.enabled,
+    required this.background,
+    required this.onPressed,
+    required this.child,
+  });
+
+  /// بيتفعّل على الويب بس؛ على الموبايل الضغط المطوّل هو المسار.
+  final bool enabled;
+
+  /// لون الفقاعة، عشان الزرار يبان على خلفيتها مش على النص.
+  final Color background;
+
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  State<_BubbleHoverMenu> createState() => _BubbleHoverMenuState();
+}
+
+class _BubbleHoverMenuState extends State<_BubbleHoverMenu> {
+  bool _hovered = false;
+
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    setState(() => _hovered = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // على الموبايل: الفقاعة زي ما هي، من غير أي طبقة زيادة.
+    if (!widget.enabled) return widget.child;
+    return MouseRegion(
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          widget.child,
+          if (_hovered)
+            PositionedDirectional(
+              top: Space.u0,
+              end: Space.u0,
+              child: Semantics(
+                button: true,
+                label: 'خيارات الرسالة',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: widget.onPressed,
+                  child: Container(
+                    width: Space.u28,
+                    height: Space.u28,
+                    decoration: BoxDecoration(
+                      color: widget.background,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: context.colors.accentGoldBorder,
+                        width: Sizes.borderWidth,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.more_vert,
+                      size: Sizes.iconSm,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ),
