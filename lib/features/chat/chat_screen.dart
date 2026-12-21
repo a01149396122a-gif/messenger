@@ -87,6 +87,7 @@ import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
 import 'message_info_sheet.dart';
+import '../../data/chat_export.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 
@@ -1642,6 +1643,9 @@ class _ChatScreenState extends State<ChatScreen>
         case 'disappearing':
           await _pickDisappearing();
           return;
+        case 'export':
+          await _exportChat();
+          return;
       }
       await _loadFlags();
       if (mounted) _toast('تم');
@@ -2813,6 +2817,71 @@ class _ChatScreenState extends State<ChatScreen>
           : widget.chat.nameOf(message.senderId),
     );
   }
+
+  /// تصدير المحادثة نصًا في الكليبورد.
+  ///
+  /// بنقرا تاريخ المحادثة كله بالصفحات (`loadOlder`) مش اللي على الشاشة
+  /// بس، بس بسقف: ٤٠ صفحة × ١٠٠ رسالة. المحادثة اللي أطول من كده بتتصدر
+  /// الأحدث منها والعدد اللي اتصدر بيظهر في التوست — مفيش تصدير ناقص
+  /// من غير ما المستخدم يعرف.
+  Future<void> _exportChat() async {
+    final byId = <String, ChatMessage>{
+      for (final m in _visible()) m.id: m,
+    };
+    var cursor = 0;
+    for (final m in byId.values) {
+      if (cursor == 0 || m.seq < cursor) cursor = m.seq;
+    }
+    var pages = 0;
+    var truncated = false;
+    while (cursor > 0) {
+      if (pages >= _exportMaxPages || byId.length >= _exportMaxMessages) {
+        truncated = true;
+        break;
+      }
+      List<ChatMessage> older;
+      try {
+        older = await widget.repository.loadOlder(
+          chatId: widget.chat.id,
+          beforeSeq: cursor,
+          limit: _exportPageSize,
+        );
+      } catch (_) {
+        // النت قطع في نص التصدير: بنصدّر اللي معانا أحسن من مفيش.
+        truncated = true;
+        break;
+      }
+      if (older.isEmpty) break;
+      var next = cursor;
+      for (final m in older) {
+        byId[m.id] = m;
+        if (m.seq < next) next = m.seq;
+      }
+      if (next >= cursor) break;
+      cursor = next;
+      pages++;
+    }
+    if (!mounted) return;
+    final text = buildChatTranscript(
+      messages: byId.values.toList(),
+      meId: widget.me.id,
+      nameOf: widget.chat.nameOf,
+      chatTitle: widget.chat.titleFor(widget.me.id),
+    );
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    final count = Ar.number(byId.length);
+    _toast(
+      truncated
+          ? 'اتصدّر آخر $count رسالة واتنسخ — المحادثة أطول من كده'
+          : 'اتصدّرت $count رسالة واتنسخت',
+    );
+  }
+
+  /// سقف التصدير: ٤٠ صفحة في كل صفحة ١٠٠ رسالة.
+  static const int _exportMaxPages = 40;
+  static const int _exportPageSize = 100;
+  static const int _exportMaxMessages = 4000;
 
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
@@ -6523,6 +6592,10 @@ class _ChatScreenState extends State<ChatScreen>
         const PopupMenuItem<String>(
           value: 'wallpaper',
           child: Text('خلفية المحادثة'),
+        ),
+        const PopupMenuItem<String>(
+          value: 'export',
+          child: Text('تصدير المحادثة'),
         ),
         PopupMenuItem<String>(
           value: 'disappearing',
