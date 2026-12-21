@@ -29,6 +29,14 @@ class UserRealtime {
   String? _uid;
   int _generation = 0;
 
+  /// هل قناة user:<uid> مشتركة فعلًا دلوقتي؟
+  ///
+  /// بيتقرأ من الأماكن اللي بتستخدم القناة كشبكة أمان (قراءة جدول المكالمات
+  /// مثلًا): طول ما الاشتراك سليم مفيش داعي نضرب السيرفر كل شوية.
+  bool get isConnected => _connectedOnce;
+
+  bool _connectedOnce = false;
+
   static Map<String, dynamic> payloadOf(Map<String, dynamic> event) {
     final nested = event['payload'];
     return nested is Map ? Map<String, dynamic>.from(nested) : event;
@@ -40,6 +48,7 @@ class UserRealtime {
     _uid = uid;
     final previous = _channel;
     _channel = null;
+    _connectedOnce = false;
     if (previous != null) {
       try {
         await Supabase.instance.client.removeChannel(previous);
@@ -77,8 +86,16 @@ class UserRealtime {
                 if (generation == _generation) _receipts.add(payloadOf(event));
               })
           .subscribe((status, _) {
-        if (generation != _generation ||
-            status != RealtimeSubscribeStatus.subscribed) return;
+        if (generation != _generation) return;
+        if (status != RealtimeSubscribeStatus.subscribed) {
+          if (status == RealtimeSubscribeStatus.channelError ||
+              status == RealtimeSubscribeStatus.timedOut ||
+              status == RealtimeSubscribeStatus.closed) {
+            _connectedOnce = false;
+          }
+          return;
+        }
+        _connectedOnce = true;
         if (connectedBefore) _connected.add(uid);
         connectedBefore = true;
       });

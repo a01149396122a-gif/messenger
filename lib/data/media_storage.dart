@@ -7,6 +7,11 @@ import 'media_service.dart';
 import 'put_bytes_stub.dart' if (dart.library.html) 'put_bytes_web.dart';
 import 'video_media.dart';
 
+/// عميل HTTP واحد للتنزيلات والرفع: مصافحة TLS جديدة لكل ملف كانت بتضيف
+/// مئات المللي ثانية على الموبايل، والعميل المشترك بيعيد استخدام الاتصال.
+final HttpClient _sharedHttp = HttpClient();
+
+
 /// لينك قراءة مؤقت لمرفق.
 ///
 /// [provider] و [expiresAt] مش زينة: المزوّد ممكن يتغير (Supabase ← B2)
@@ -217,7 +222,7 @@ class B2MediaStorage implements MediaStorage {
         _throwPutError(response.status, response.body, media.size);
       }
     } else {
-      final client = HttpClient();
+      final client = _sharedHttp;
       try {
         final request = await client.putUrl(url);
         headers.forEach(request.headers.set);
@@ -243,7 +248,6 @@ class B2MediaStorage implements MediaStorage {
         }
         await response.drain<void>();
       } finally {
-        client.close();
       }
     }
     // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
@@ -353,7 +357,7 @@ class B2MediaStorage implements MediaStorage {
   Future<List<int>?> download(String path) async {
     final media = await readUrl(path);
     if (media == null) return null;
-    final client = HttpClient();
+    final client = _sharedHttp;
     try {
       final request = await client.getUrl(Uri.parse(media.url));
       final response = await request.close();
@@ -369,7 +373,6 @@ class B2MediaStorage implements MediaStorage {
     } catch (_) {
       return null;
     } finally {
-      client.close();
     }
   }
 

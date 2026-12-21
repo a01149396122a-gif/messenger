@@ -407,3 +407,17 @@ tools/
   ci_config.py                  يحط بيانات Supabase و Firebase من الـ secrets وقت البناء
   ci_patch_android.py           صلاحية الإنترنت + اسم التطبيق في المانيفست
 ```
+
+---
+
+## بناء نسخة الويب (مهم)
+
+```bash
+flutter build web --release --no-web-resources-cdn
+```
+
+الفلاج `--no-web-resources-cdn` مش اختياري: من غيره Flutter بيحمّل
+`canvaskit.wasm` (حوالي ١٫٦ ميجا) والخطوط من `gstatic.com` في كل زيارة
+باردة، والـservice worker بتاعنا ما يقدرش يخزّنها لأنها من نطاق تاني.
+بالفلاج ده الملفات بتتبني جوه `build/web` (نفس النطاق) وبتتخزن مع باقي
+التطبيق، فالزيارة التانية ما بتنزّلهمش تاني.

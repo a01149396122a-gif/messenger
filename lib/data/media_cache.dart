@@ -161,10 +161,17 @@ class MediaCache {
     }
   }
 
+  /// عميل HTTP واحد لكل التنزيلات.
+  ///
+  /// قبل كده كان كل صورة بتفتح HttpClient جديد = مصافحة TLS جديدة
+  /// (مئات المللي ثانية على الموبايل) لكل صورة في الشات. العميل الواحد
+  /// بيعيد استخدام الاتصال والـTLS session.
+  static final HttpClient _sharedHttp = HttpClient();
+
   Future<File?> _downloadStreamed(String path, String bucketId) async {
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     for (var attempt = 0; attempt < 2; attempt++) {
-      final client = HttpClient();
+      final client = _sharedHttp;
       File? tmp;
       try {
         final url = await Supabase.instance.client.storage
@@ -207,7 +214,6 @@ class MediaCache {
         }
         return null;
       } finally {
-        client.close();
       }
     }
     return null;

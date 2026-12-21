@@ -130,7 +130,21 @@ class CallRepository {
   /// البث على `user:<uid>` بيوصل عادة، بس لو اتأخر أو ضاع (قناة لسه بتشترك،
   /// شبكة قطعت، الريل تايم واقع) الجدول هو المصدر المضمون: الاستعلام ده
   /// بيتكرر كل كام ثانية والمكالمة الواردة بتظهر منه.
-  Future<CallSession?> incomingRinging() async {
+  Future<CallSession?>? _incomingInFlight;
+
+  Future<CallSession?> incomingRinging() {
+    // طلب واحد في الهوا: الشاشة والمؤقت ممكن يسألوا في نفس اللحظة.
+    final existing = _incomingInFlight;
+    if (existing != null) return existing;
+    final future = _incomingRingingUncached();
+    _incomingInFlight = future;
+    future.whenComplete(() {
+      if (identical(_incomingInFlight, future)) _incomingInFlight = null;
+    });
+    return future;
+  }
+
+  Future<CallSession?> _incomingRingingUncached() async {
     final me = myUid;
     if (me == null) return null;
     final rows = await _db

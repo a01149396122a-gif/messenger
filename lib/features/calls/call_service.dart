@@ -233,6 +233,10 @@ class CallService {
   String? _lastRungId;
   bool _foreground = true;
 
+  /// لحد امتى بنقرا جدول المكالمات بسرعة بعد إعادة اتصال.
+  DateTime? _fastPollUntil;
+  StreamSubscription<String>? _reconnectSub;
+
   /// كل معالجة إشارة بتتصف ورا اللي قبلها: الترتيب هو اللي بيمنع
   /// offer/answer/ICE إنهم يتلخبطوا.
   Future<void> _chain = Future<void>.value();
@@ -320,16 +324,45 @@ class CallService {
     unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
   }
 
-  /// شبكة أمان: قراءة الجدول كل ٤ ثواني في المقدمة بس. البث بيوصل عادة،
-  /// لكن لو اتأخر أو القناة وقعت المكالمة لازم ترن برضه.
+  /// شبكة أمان: قراءة جدول المكالمات في المقدمة بس.
+  ///
+  /// البث هو المسار الأساسي، والقراءة دي احتياطي لما البث يضيع. قبل كده
+  /// كانت كل ٤ ثواني على طول — يعني ~٩٠٠ طلب في الساعة لكل مستخدم فاتح
+  /// التطبيق، حتى والاتصال سليم. دلوقتي:
+  /// - قناة المستخدم مشتركة وثابتة: قراءة كل ٣٠ ثانية (احتياطي رخيص).
+  /// - القناة واقعة أو لسه بتشترك، أو لسه راجعة من انقطاع: كل ٤ ثواني.
+  /// أول قراءة دايمًا فورية، وكل إعادة اتصال بتسرّع القراءة ٢٠ ثانية
+  /// لحد ما الاشتراك يتأكد — فلو البث ضاع والمكالمة لسه بترن، الاحتياطي
+  /// بيلقطها في نفس النافذة القديمة.
   void _startIncomingWatch() {
     _incomingTimer?.cancel();
     if (!_foreground) return;
-    _incomingTimer = Timer.periodic(
-      const Duration(seconds: 4), // design-lint: ok
-      (_) => unawaited(_pollIncoming()),
-    );
-    unawaited(_pollIncoming());
+    _fastPollUntil = null;
+    _reconnectSub ??= UserRealtime.instance.reconnected.listen((_) {
+      _fastPollUntil = DateTime.now().add(const Duration(seconds: 20));
+      _scheduleIncomingPoll(immediate: true);
+    });
+    _scheduleIncomingPoll(immediate: true);
+  }
+
+  void _scheduleIncomingPoll({bool immediate = false}) {
+    _incomingTimer?.cancel();
+    if (!_foreground) return;
+    // القراءة البطيئة (٣٠ ثانية) متقفولة افتراضيًا لحد ما اختبار
+    // «المكالمة بترن بعد قطع الشبكة» يعدّي على المحاكي. تفويت مكالمة
+    // واردة أسوأ عطل في التطبيق، فالتغيير ده ما ينزلش قبل إثبات.
+    // تفعيله: --dart-define=SLOW_CALL_POLL=true
+    const slowWhenHealthy = bool.fromEnvironment('SLOW_CALL_POLL');
+    final fast = !slowWhenHealthy ||
+        !UserRealtime.instance.isConnected ||
+        (_fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!));
+    final delay = immediate
+        ? Duration.zero
+        : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30));
+    _incomingTimer = Timer(delay, () {
+      unawaited(_pollIncoming());
+      _scheduleIncomingPoll();
+    });
   }
 
   /// التطبيق في المقدمة ولا في الخلفية. في الخلفية بنوقف قراءة الجدول
@@ -381,6 +414,8 @@ class CallService {
     _incomingTimer = null;
     await _incomingSub?.cancel();
     _incomingSub = null;
+    await _reconnectSub?.cancel();
+    _reconnectSub = null;
     final channel = _userChannel;
     _userChannel = null;
     if (channel != null) {

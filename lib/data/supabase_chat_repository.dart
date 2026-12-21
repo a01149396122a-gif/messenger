@@ -369,8 +369,44 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
   }
 
+  /// مسار صورة البروفايل: طلب واحد لكل مستخدم في نفس اللحظة، والنتيجة
+  /// بتتخزن ٣٠ ثانية. شاشة المحادثات بتسأل عن نفس الأشخاص من أكتر من
+  /// مكوّن، وكان كل مكوّن بيعمل طلب لوحده.
+  final Map<String, Future<String?>> _avatarPathInFlight =
+      <String, Future<String?>>{};
+  final Map<String, ({DateTime at, String? path})> _avatarPathRecent =
+      <String, ({DateTime at, String? path})>{};
+  static const Duration _avatarPathFreshFor = Duration(seconds: 30);
+
+  /// بيتنادى لما صورة حد تتغير، عشان الكاش ما يفضلش قديم.
+  void forgetAvatarPath(String uid) {
+    _avatarPathRecent.remove(uid);
+    _avatarPathInFlight.remove(uid);
+  }
+
   @override
-  Future<String?> publicAvatarPath(String uid) async {
+  Future<String?> publicAvatarPath(String uid) {
+    final recent = _avatarPathRecent[uid];
+    if (recent != null &&
+        DateTime.now().difference(recent.at) < _avatarPathFreshFor) {
+      return Future<String?>.value(recent.path);
+    }
+    final inFlight = _avatarPathInFlight[uid];
+    if (inFlight != null) return inFlight;
+    final future = _publicAvatarPathUncached(uid);
+    _avatarPathInFlight[uid] = future;
+    future.whenComplete(() {
+      if (identical(_avatarPathInFlight[uid], future)) {
+        _avatarPathInFlight.remove(uid);
+      }
+    });
+    return future.then((path) {
+      _avatarPathRecent[uid] = (at: DateTime.now(), path: path);
+      return path;
+    });
+  }
+
+  Future<String?> _publicAvatarPathUncached(String uid) async {
     // نتحقق من صلاحية عرض الصورة قبل قراءتها أو فتح نسخة محلية منها.
     // لو باتش الخصوصية مش موجود، ما نعرضش بيانات مستخدم تاني.
     if (uid != _db.auth.currentUser?.id) {
@@ -407,6 +443,8 @@ class SupabaseChatRepository implements ChatRepository {
       if (id is! String || id.isEmpty || controller.isClosed) return;
       final raw = row[chat ? 'photo_url' : 'avatar_url'];
       final path = raw is String && raw.isNotEmpty ? raw : null;
+      // الصورة اتغيرت: الكاش القصير بتاع المسار لازم يتشال.
+      forgetAvatarPath(id);
       controller.add(chat ? AvatarUpdate.chat(id, path) : AvatarUpdate.user(id, path));
     }
 
@@ -474,6 +512,23 @@ class SupabaseChatRepository implements ChatRepository {
   final Map<String, Future<List<Map<String, dynamic>>>> _chatsInFlight =
       <String, Future<List<Map<String, dynamic>>>>{};
 
+  /// آخر نتيجة لكل (offset:limit) مع وقتها.
+  ///
+  /// ليه: القايمة بتتطلب من أكتر من مكان في نفس الإقلاع (شاشة المحادثات
+  /// والإشعارات)، وكل طلب كان بيروح للسيرفر لوحده لأن _chatsInFlight
+  /// بيتفضّى أول ما يخلص. نافذة قصيرة (٣ ثواني) بتخلي التحميل الواحد
+  /// يطلع بطلب واحد، وأي تحديث بعد كده لسه بيجيب بيانات جديدة.
+  static const Duration _chatsFreshFor = Duration(seconds: 3);
+  final Map<String, ({DateTime at, List<Map<String, dynamic>> rows})>
+      _chatsRecent = <String, ({DateTime at, List<Map<String, dynamic>> rows})>{};
+
+  /// بيتنادى بعد أي تغيير في محادثة (إرسال رسالة، وصول رسالة، قراءة):
+  /// النافذة القصيرة بتاعة القايمة ما لازم تخدمش صف قديم، خصوصًا على
+  /// جهاز اللي بعت — هو شايف المحادثة دلوقتي ولازم يلاقي آخر رسالة فيها.
+  void invalidateChatListCache() {
+    _chatsRecent.clear();
+  }
+
   @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     final rows = await _chatRows(offset: offset, limit: limit);
@@ -487,6 +542,11 @@ class SupabaseChatRepository implements ChatRepository {
     final key = '$offset:$limit';
     final existing = _chatsInFlight[key];
     if (existing != null) return existing;
+    final recent = _chatsRecent[key];
+    if (recent != null &&
+        DateTime.now().difference(recent.at) < _chatsFreshFor) {
+      return Future<List<Map<String, dynamic>>>.value(recent.rows);
+    }
     late final Future<List<Map<String, dynamic>>> future;
     future = () async {
       try {
@@ -496,7 +556,9 @@ class SupabaseChatRepository implements ChatRepository {
             .select()
             .order('last_message_at', ascending: false)
             .range(offset, offset + limit - 1);
-        return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        final parsed = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        _chatsRecent[key] = (at: DateTime.now(), rows: parsed);
+        return parsed;
       } finally {
         if (identical(_chatsInFlight[key], future)) _chatsInFlight.remove(key);
       }
@@ -1252,6 +1314,9 @@ class SupabaseChatRepository implements ChatRepository {
           .single();
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
+      // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
+      // يوري آخر رسالة، مش نسخة عمرها ثانية.
+      invalidateChatListCache();
       return ChatMessage.fromMap(row);
     } on PostgrestException catch (e) {
       // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار

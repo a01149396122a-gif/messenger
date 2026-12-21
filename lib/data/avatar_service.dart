@@ -10,6 +10,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'permission_service.dart';
 
+/// عميل HTTP واحد لرفع/تنزيل صور البروفايل (نفس سبب media_cache).
+final HttpClient _sharedHttp = HttpClient();
+
 /// صورة مرفوضة برسالة جاهزة للمستخدم (حجم/نوع/صلاحية).
 class AvatarRejected implements Exception {
   const AvatarRejected(this.message);
@@ -96,7 +99,7 @@ class B2AvatarUploader implements AvatarUploader {
       }
       return await _verify(path, jpeg);
     }
-    final client = HttpClient();
+    final client = _sharedHttp;
     try {
       final request = await client.putUrl(url);
       headers.forEach(request.headers.set);
@@ -112,7 +115,6 @@ class B2AvatarUploader implements AvatarUploader {
     } catch (e) {
       throw AvatarUploadFailed('$e');
     } finally {
-      client.close();
     }
 
     return _verify(path, jpeg);
