@@ -3127,7 +3127,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         uid: widget.me.id,
         media: PickedMedia.fromBytes(
           bytes: bytes,
-          name: 'مصغرة_$stamp.jpg',
+          // اسم ASCII: العربي بيتحوّل لشرطات سفلية في المسار، وكان بيطلع
+          // اسم زي `1797___1797.jpg`.
+          name: 'thumb_$stamp.jpg',
           mime: 'image/jpeg',
           isImage: true,
         ),
