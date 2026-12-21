@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
+import '../../data/playback_speed.dart';
 import '../../data/models/message.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/platform_view_slot.dart';
@@ -49,6 +50,9 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
   bool _loading = true;
   bool _failed = false;
   bool _muted = false;
+
+  /// سرعة التشغيل الحالية. مش محفوظة: كل فيديو بيبدأ من ١×.
+  double _speed = PlaybackSpeed.steps.first;
 
   /// الملف اللي الفيديو بيتشغّل منه على الجهاز، واللينك الموقّع على الويب.
   /// الحفظ والمشاركة بيستخدموا نفس الحاجة اللي اتشغّلت، مفيش تنزيل تاني.
@@ -135,6 +139,8 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
       await controller.initialize();
       await controller.setLooping(false);
       await controller.setVolume(_muted ? 0 : 1);
+      // السرعة بتتطبق بعد التهيئة: قبلها المشغّل بيرميها.
+      await controller.setPlaybackSpeed(_speed);
       if (!mounted) {
         await controller.dispose();
         return;
@@ -165,6 +171,17 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         unawaited(controller.seekTo(Duration.zero));
       }
       unawaited(controller.play());
+    }
+    setState(() {});
+  }
+
+  /// لفّة على السرعات: ١× ← ١.٥× ← ٢× ← ١×.
+  void _cycleSpeed() {
+    final next = PlaybackSpeed.next(_speed);
+    _speed = next;
+    final controller = _controller;
+    if (controller != null) {
+      unawaited(controller.setPlaybackSpeed(next));
     }
     setState(() {});
   }
@@ -472,6 +489,22 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           Text(
             '${_clock(value.position)} من ${_clock(value.duration)}',
             style: context.typography.meta.copyWith(color: colors.onMediaDim),
+          ),
+          // سرعة التشغيل: زرار نص صغير بيلف على السرعات المتاحة.
+          // الرقم بيتغيّر مكانه، فالمستخدم شايف السرعة الحالية من غير
+          // ما يفتح قائمة.
+          IconButton(
+            onPressed: _cycleSpeed,
+            tooltip: 'سرعة التشغيل',
+            iconSize: 20,
+            color: colors.onMedia,
+            icon: Text(
+              PlaybackSpeed.label(_speed),
+              style: context.typography.meta.copyWith(
+                color: colors.onMedia,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           IconButton(
             onPressed: _toggleMute,
