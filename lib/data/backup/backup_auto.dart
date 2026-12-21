@@ -31,6 +31,7 @@ class BackupAutoService {
   static const String saltKey = 'backup_auto_salt_v1';
   static const String keyKey = 'backup_auto_key_v1';
   static const String lastErrorKey = 'backup_auto_error_v1';
+  static const String mediaKey = 'backup_auto_media_v1';
 
   /// آخر ٣ نسخ بتفضل. الأربعة القديمة بتتشال.
   static const int keepCount = 3;
@@ -59,8 +60,21 @@ class BackupAutoService {
 
   /// تشغيل النسخة التلقائية: بيتفّحص وقت آخر نسخة، ولو عدّى يوم بياخد
   /// نسخة جديدة. بيرجّع ملف النسخة لو اتعملت، أو null لو مش مستحقّة.
+  /// الوسائط في النسخة اليومية **مقفولة افتراضيًا**: كاش الميديا ممكن
+  /// يوصل ٢٥٠ ميجا، و٣ نسخ بيه معناها ٧٥٠ ميجا على موبايل. اللي عايزها
+  /// بيفتحها بنفسه من الشاشة.
+  Future<bool> includesMedia() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(mediaKey) ?? false;
+  }
+
+  Future<void> setIncludesMedia(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(mediaKey, value);
+  }
+
   Future<String?> maybeRun({
-    bool includeMedia = true,
+    bool? includeMedia,
     bool Function()? isCanceled,
   }) async {
     final prefs = await SharedPreferences.getInstance();
@@ -77,10 +91,11 @@ class BackupAutoService {
     final stamp = now.toUtc().toIso8601String().replaceAll(':', '-');
     final target = File('${dir.path}/backup_$stamp.rsbak');
     try {
+      final withMedia = includeMedia ?? await includesMedia();
       final result = await _service.create(
         targetPath: target.path,
         password: '',
-        includeMedia: includeMedia,
+        includeMedia: withMedia,
         isCanceled: isCanceled,
         keyOverride: base64Decode(keyB64),
         saltOverride: base64Decode(saltB64),
@@ -122,6 +137,15 @@ class BackupAutoService {
     await prefs.remove(saltKey);
   }
 
+  /// النسخة اليدوية بتتسجل كمان: من غيرها سطر «آخر نسخة» بيفضل يقول
+  /// «مفيش نسخة» بعد ما المستخدم يعمل نسخة بنجاح.
+  Future<void> recordManualBackup(int bytes) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(lastAtKey, DateTime.now().toIso8601String());
+    await prefs.setInt(lastBytesKey, bytes);
+    await prefs.remove(lastErrorKey);
+  }
+
   Future<DateTime?> lastBackupAt() async {
     final prefs = await SharedPreferences.getInstance();
     return DateTime.tryParse(prefs.getString(lastAtKey) ?? '');
@@ -143,7 +167,9 @@ class BackupAutoService {
     if (!await dir.exists()) return <File>[];
     final files = <File>[];
     await for (final entity in dir.list()) {
-      if (entity is File && entity.path.endsWith('.rsbak')) files.add(entity);
+      // النسخ اليدوية (rasael-backup-…) مالهاش علاقة بالاحتفاظ: لو
+      // المستخدم عمل نسخة بنفسه مش منطقي إن التنظيف اليومي يمسحها.
+      if (entity is File && _isAutoBackup(entity)) files.add(entity);
     }
     files.sort((a, b) => a.path.compareTo(b.path));
     while (files.length > keepCount) {
@@ -155,6 +181,11 @@ class BackupAutoService {
       }
     }
     return files;
+  }
+
+  static bool _isAutoBackup(File file) {
+    final name = file.uri.pathSegments.last;
+    return name.startsWith('backup_') && name.endsWith('.rsbak');
   }
 
   /// قائمة النسخ الموجودة، الأحدث الأول.
