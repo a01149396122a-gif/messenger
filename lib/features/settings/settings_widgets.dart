@@ -38,12 +38,21 @@ TextButton destructiveTextButton(
     );
 
 class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const SettingsAppBar(this.title, {super.key, this.actions, this.back = true});
+  const SettingsAppBar(
+    this.title, {
+    super.key,
+    this.actions,
+    this.back = true,
+    this.divider = false,
+  });
   final String title;
   final List<Widget>? actions;
 
   /// الشاشة الرئيسية مش بيتحط عليها سهم رجوع عقيم.
   final bool back;
+
+  /// فاصل سفلي رفيع تحت الهيدر (شاشة الإعدادات الأم بتطلبه).
+  final bool divider;
 
   @override
   Size get preferredSize => const Size.fromHeight(AppHeader.height);
@@ -54,6 +63,7 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
         title: title,
         onBack: back ? () => Navigator.of(context).maybePop() : null,
         trailingWidgets: actions ?? const <Widget>[],
+        showDivider: divider,
       );
 }
 
@@ -249,15 +259,13 @@ class SettingsSectionLabel extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
         end: context.spacing.lg,
-        top: context.spacing.lg,
+        top: context.spacing.sm,
         bottom: context.spacing.sm,
       ),
       child: Text(
         text,
-        style: context.texts.labelMedium?.copyWith(
-          color: context.colors.textDisabled,
-          fontSize: 13, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-          fontWeight: FontWeight.w600,
+        style: context.typography.sectionHeader.copyWith(
+          color: context.colors.textSecondary,
         ),
       ),
     );
@@ -279,8 +287,9 @@ class SettingsCard extends StatelessWidget {
         rows.add(
           Divider(
             height: 1,
-            indent: 56,
-            endIndent: 16,
+            // 66 = 64 + 2 بالتوكنز (حافة الأيقونة 36 + الحشو 16 + فجوة 14).
+            indent: Space.u64 + Space.u2,
+            endIndent: Space.u16,
             thickness: Sizes.dividerThickness,
             color: border,
           ),
@@ -325,6 +334,7 @@ class SettingsTile extends StatelessWidget {
     this.onTap,
     this.iconColor,
     this.titleColor,
+    this.titleStyle,
     this.showChevron = true,
     this.compact = false,
     this.subtitleMaxLines = 2,
@@ -341,6 +351,9 @@ class SettingsTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? iconColor;
   final Color? titleColor;
+
+  /// نمط عنوان مختلف لصف معيّن (زي «تسجيل الخروج»: button 15 w600 بلون الخطر).
+  final TextStyle? titleStyle;
   final bool showChevron;
   final bool compact;
 
@@ -352,16 +365,18 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       onTap: onTap,
+      // صف الإعدادات مش أقل من 64، والشرح بياخد سطرين قبل القص.
+      minTileHeight: Space.u64,
       visualDensity: compact ? const VisualDensity(vertical: -2) : null,
       contentPadding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
         end: context.spacing.md,
       ),
-      // المواصفة: الأيقونة iconMd جوه شارة 32 بحواف r10 وخلفية
+      // المواصفة: الأيقونة iconMd جوه شارة 36 بحواف r10 وخلفية
       // selectedRowBg، ولون primary (أو danger في الخروج).
       leading: Container(
-        width: Space.u32,
-        height: Space.u32,
+        width: Sizes.avatarChatHeader,
+        height: Sizes.avatarChatHeader,
         decoration: BoxDecoration(
           color: iconColor == null
               ? context.colors.selectedRowBg
@@ -376,14 +391,17 @@ class SettingsTile extends StatelessWidget {
       ),
       title: Text(
         title,
-        style: context.texts.bodyLarge?.copyWith(color: titleColor),
+        style: titleStyle ??
+            context.typography.listTitle.copyWith(color: titleColor),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: subtitle == null
           ? null
           : Text(subtitle!,
-              style: context.texts.bodySmall,
+              style: context.typography.caption.copyWith(
+                color: context.colors.textSecondary,
+              ),
               maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis),
       trailing: trailing ??
@@ -408,9 +426,11 @@ class SettingsTile extends StatelessWidget {
                 ),
               if (showChevron) ...<Widget>[
                 SizedBox(width: context.spacing.xs),
-                Icon(Icons.chevron_right,
-                    textDirection: TextDirection.rtl,
-                    size: 20, color: context.colors.textDisabled),
+                // chevron_left بيتقلب في RTL لو سبناه على اتجاه الشاشة،
+                // فبنثبّته ltr عشان يشاور للقدام (شمال في واجهة عربية).
+                Icon(Icons.chevron_left,
+                    textDirection: TextDirection.ltr,
+                    size: Sizes.iconMd, color: context.colors.textDisabled),
               ],
             ],
           ),
