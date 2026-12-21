@@ -3895,7 +3895,7 @@ class _ChatScreenState extends State<ChatScreen>
       onSend: (String caption, ValueNotifier<double> progress) async {
         _previewProgress = progress;
         try {
-          await _sendMedia(media, caption: caption);
+          await _sendMedia(picked, caption: caption);
         } finally {
           _previewProgress = null;
         }
