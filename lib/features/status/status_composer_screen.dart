@@ -108,6 +108,11 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             imageQuality: 80,
           );
     if (file == null) return null;
+    // الحجم **قبل** القراءة: قبل كده كان الملف بيتقرا كله في الذاكرة وبعدها
+    // الفحص يرفضه، ففيديو ٣٠٠ ميجا كان بيكسر التطبيق على جهاز بذاكرة صغيرة.
+    if (await file.length() > maxMediaBytes) {
+      throw const StatusMediaTooLarge();
+    }
     final bytes = await file.readAsBytes();
     // النوع من الملف نفسه: ممكن يختار mp4 من مسار الصور.
     final isVideo = video || isVideoFile(file.name, declared: file.mimeType);
@@ -186,7 +191,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     _releaseTextInput();
     final picker = widget.pickMedia ?? _defaultPicker;
     try {
-      var media = await picker(video: video);
+      StatusMediaBytes? media;
+      try {
+        media = await picker(video: video);
+      } on StatusMediaTooLarge {
+        if (!mounted) return;
+        setState(() {
+          _error = video ? 'الفيديو أكبر من ١٥٠ ميجا' : 'الصورة أكبر من ١٥٠ ميجا';
+        });
+        return;
+      }
       if (media == null || !mounted) return;
       // أي منتقي (حتى لو رجّع النوع غلط) بنعيد تصنيفه من اسم الملف ونوعه.
       if (!media.isVideo && isVideoFile(media.name, declared: media.mime)) {

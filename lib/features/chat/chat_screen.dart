@@ -3424,6 +3424,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     PickedMedia? media;
     try {
       media = await MediaService.instance.pickVideo(camera: camera);
+    } on CameraPermissionDenied {
+      // قبل كده كان بيرجع null والزرار بيبان ميّت من غير أي رسالة.
+      final blocked =
+          await PermissionService.instance.status(AppPermission.camera) ==
+              PermissionState.permanentlyDenied;
+      _toast(
+        'محتاج إذن الكاميرا عشان تصوّر',
+        actionLabel: blocked ? 'الإعدادات' : null,
+        onAction: blocked
+            ? () => PermissionService.instance.openSettings()
+            : null,
+      );
+      return;
     } on UnsupportedMediaType {
       _toast('صيغة الفيديو دي مش مدعومة. المسموح: mp4 وmov.');
       return;

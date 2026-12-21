@@ -183,11 +183,18 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
 }
 
 /// بيبني معاينة للصورة: من الذاكرة على الويب، ومن الملف على الموبايل.
+/// أقصى عرض لفك ترميز صورة المعاينة قبل الإرسال.
+const int previewDecodeWidth = 2560;
+
 Widget previewForImage({Uint8List? bytes, String? path}) {
   if (bytes != null) {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 520),
-      child: Image.memory(bytes, fit: BoxFit.contain),
+      child: Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        cacheWidth: previewDecodeWidth,
+      ),
     );
   }
   if (path != null) {
@@ -196,6 +203,10 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
       child: Image.file(
         File(path),
         fit: BoxFit.contain,
+        // صورة ١٠٨ ميجابكسل بتتفك كاملة = ~٤٠٠ ميجا ذاكرة، والتطبيق بيقع
+        // قبل ما المستخدم يشوف المعاينة. المعاينة مش بتتعرض أعرض من
+        // الشاشة، فحد ٢٥٦٠ بيدّي نفس الشكل بجزء صغير من الذاكرة.
+        cacheWidth: previewDecodeWidth,
         errorBuilder: (_, __, ___) =>
             const _PreviewFallback(icon: Icons.image_outlined),
       ),

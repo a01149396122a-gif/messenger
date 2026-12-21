@@ -22,6 +22,14 @@ class UnsupportedMediaType implements Exception {
   final String name;
 }
 
+/// إذن الكاميرا مرفوض (أو مقفول نهائيًا) فالكاميرا مش هتفتح.
+///
+/// قبل كده الدالة كانت بترجع null — نفس نتيجة «المستخدم قفل الكاميرا من
+/// غير ما يصوّر» — فزرار الكاميرا كان بيبان ميّت من غير أي رسالة.
+class CameraPermissionDenied implements Exception {
+  const CameraPermissionDenied();
+}
+
 /// الملف أكبر من حد الباكت.
 ///
 /// الباكت `chat-media` مسجّل عليه `file_size_limit = 10485760` في
@@ -395,7 +403,9 @@ class MediaService {
   Future<PickedMedia?> pickVideo({bool camera = false}) async {
     // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات)، فلازم الإذن
     // قبل فتح كاميرا النظام، وإلا الطلب بيرجع مرفوض من غير أي شرح.
-    if (camera && !await PermissionService.instance.ensureCamera()) return null;
+    if (camera && !await PermissionService.instance.ensureCamera()) {
+      throw const CameraPermissionDenied();
+    }
     final picked = await _picker.pickVideo(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
