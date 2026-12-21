@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/chat_wallpaper_store.dart';
-import 'package:messenger/data/media_download_preferences.dart';
 import 'package:messenger/data/models/chat_wallpaper.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/privacy_settings.dart';

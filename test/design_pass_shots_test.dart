@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/permission_service.dart';
-import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';

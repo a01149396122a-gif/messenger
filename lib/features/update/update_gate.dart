@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../design/app_motion.dart';
 
 import '../../data/app_config_service.dart';
 import '../../data/app_update.dart';

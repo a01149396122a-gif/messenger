@@ -1,7 +1,6 @@
 @TestOn('browser')
 library;
 
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/voice_recorder_web.dart';

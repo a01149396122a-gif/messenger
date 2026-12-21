@@ -156,33 +156,6 @@ class _StatusImageState extends State<StatusImage> {
     );
   }
 
-  /// رسالة واضحة بدل شاشة سوداء: السبب + إعادة المحاولة.
-  Widget _failure(BuildContext context, String message) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
-          const SizedBox(height: Space.u8),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: statusMatWhite,
-              fontSize: statusFont14,
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(_load),
-            child: const Text(
-              'جرّب تاني',
-              style: TextStyle(fontSize: statusFont13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// فيديو حالة من B2: بيجيب لينك القراءة ثم يشغّله، وبيوقف لما يتقفل.

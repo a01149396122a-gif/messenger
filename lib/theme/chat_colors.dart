@@ -182,7 +182,6 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     // الفصل بين الأسطح بالصبغة مش بالخطوط. الوضع الغامق لسه على الباليت
     // القديمة لحد ما يتعمل بالطريقة نفسها.
     const Color emerald = Color(0xFF007F5F);
-    const Color emeraldDeep = Color(0xFF00664C);
     const Color canvasTint = Color(0xFFF4F4F4);
     const Color dateTint = Color(0xFFE3EDE5);
     const Color ink = Color(0xFF0E1112);
@@ -190,7 +189,6 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     // الوضع الغامق: نفس منطق الأسلوب (سطحين بلا حدود + أكسنت واحد)، بس
     // على درجات داكنة من نفس العائلة.
     const Color darkCanvas = Color(0xFF0E1513);
-    const Color darkOutgoing = Color(0xFF0B6B52);
     const Color darkSurface = Color(0xFF16211D);
     const Color darkQuote = Color(0xFF1B2A26);
     const Color darkInk = Color(0xFFE9EFEC);

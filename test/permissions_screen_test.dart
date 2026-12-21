@@ -5,10 +5,10 @@ import 'package:messenger/features/permissions/permissions_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _StubGateway implements PermissionGateway {
-  _StubGateway(this.states, {this.vendor = DeviceVendor.unknown});
+  _StubGateway(this.states);
 
   final Map<AppPermission, PermissionState> states;
-  final DeviceVendor vendor;
+  final DeviceVendor vendor = DeviceVendor.unknown;
   int settingsCalls = 0;
 
   @override

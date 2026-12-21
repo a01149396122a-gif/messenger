@@ -89,7 +89,6 @@ class _SwipeToReplyState extends State<SwipeToReply>
 
   @override
   Widget build(BuildContext context) {
-    final progress = (_dx.abs() / threshold).clamp(0.0, 1.0);
     final animation = _returnTween;
     return GestureDetector(
       // الفقاعة نفسها هي مساحة اللمس: السحب بيتقري في كل عرضها.

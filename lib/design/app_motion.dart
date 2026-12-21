@@ -74,7 +74,6 @@ class AppPageRoute<T> extends PageRoute<T> {
   @override
   final bool maintainState;
 
-  @override
   Widget buildContent(BuildContext context) => builder(context);
 
   @override

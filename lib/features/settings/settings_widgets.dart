@@ -337,7 +337,6 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = iconColor ?? context.colors.textSecondary;
     return ListTile(
       onTap: onTap,
       visualDensity: compact ? const VisualDensity(vertical: -2) : null,

@@ -8,7 +8,6 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
-import 'package:messenger/theme/design_tokens.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
