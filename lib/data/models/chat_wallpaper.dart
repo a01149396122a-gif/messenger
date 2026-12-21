@@ -87,6 +87,18 @@ class ChatWallpaper {
       return null;
     }
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatWallpaper &&
+      other.kind == kind &&
+      other.colorA == colorA &&
+      other.colorB == colorB &&
+      other.sha256 == sha256 &&
+      other.dim == dim;
+
+  @override
+  int get hashCode => Object.hash(kind, colorA, colorB, sha256, dim);
 }
 
 enum WallpaperKind { inherit, solid, gradient, doodle, customLocal }

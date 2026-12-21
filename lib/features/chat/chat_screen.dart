@@ -1452,8 +1452,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
     if (result == null) return;
+    // الشيت بيرجّع نفس القيمة اللي اتمررت له لو المستخدم مالمسش حاجة، فلو
+    // كتبناها على السيرفر كنا بنرجّع الخلفية القديمة بعد ما تتمسح. بنقارن
+    // قبل الـsetState عشان منكتبش نفس القيمة مرتين.
+    final previous = _wallpaper;
     setState(() => _wallpaper = result);
-    await _wallpapers.set(widget.chat.id, result);
+    if (result != previous) await _wallpapers.set(widget.chat.id, result);
   }
 
   Future<void> _refreshReadCeiling() async {
