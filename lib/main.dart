@@ -8,6 +8,7 @@ import 'app.dart';
 import 'data/app_lock_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
+import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
@@ -69,6 +70,9 @@ Future<void> main() async {
   await NotificationService.instance.init();
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
+  // الويب: الإشعار بيطلع من الـservice worker، والدوس عليه بيوصل هنا
+  // (لينك ?chat=<id> أو رسالة من الـSW). على الموبايل دي دالة فاضية.
+  listenForNotificationClicks();
 
   // أندرويد 15 بيفرض edge-to-edge؛ بنقولها صريح ونخلي الأشرطة شفافة
   // عشان الشريط السفلي ما يغطّيش مربع الكتابة ولا الأزرار.
