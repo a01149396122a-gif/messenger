@@ -6,6 +6,24 @@ import '../../theme/app_theme.dart';
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
 
+/// لون الإجراء الهدّام: مقاس على خلفية الشاشة (8.25:1 داكن، 7.85:1 فاتح).
+Color settingsDanger(BuildContext context) => settingsDark(context)
+    ? const Color(0xFFFF8A94) // design-lint: ok — لون إجراء هدّام مقاس على خلفية الشاشة
+    : const Color(0xFFA31515); // design-lint: ok — نفس اللون في الوضع الفاتح
+
+/// زرار إجراء هدّام: لون ووزن مختلفين عن «إلغاء» عشان ميبقوش شبه بعض.
+TextButton destructiveTextButton(
+  BuildContext context, {
+  required String label,
+  VoidCallback? onPressed,
+}) =>
+    TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(foregroundColor: settingsDanger(context)),
+      child: Text(label,
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+    );
+
 class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   const SettingsAppBar(this.title, {super.key, this.actions, this.back = true});
   final String title;
