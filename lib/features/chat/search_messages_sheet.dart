@@ -6,6 +6,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
+import '../common/highlighted_text.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
 class SearchMessagesSheet extends StatefulWidget {
@@ -158,11 +159,10 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                         return ListTile(
                           // الكلمة المطابقة بتتظلل: من غيرها المستخدم مش
                           // عارف ليه النتيجة دي ظهرت.
-                          title: _highlighted(
-                            context,
+                          title: HighlightedText(
                             m.content,
-                            _activeQuery,
-                            texts.bodyLarge,
+                            query: _activeQuery,
+                            style: texts.bodyLarge,
                           ),
                           subtitle: Text(
                             '${local.day}/${local.month} · $clock',
@@ -181,47 +181,4 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
       ),
     );
   }
-}
-
-/// نص الرسالة مع تظليل كل ظهور لكلمة البحث.
-///
-/// بنلفّ الجزء المطابق في `TextSpan` بخلفية خفيفة + وزن أعلى، والباقي
-/// عادي. لو الكلمة مش موجودة (تطبيع عربي مختلف) بنرجع النص زي ما هو.
-Widget _highlighted(
-  BuildContext context,
-  String text,
-  String query,
-  TextStyle? base,
-) {
-  final needle = query.trim();
-  if (needle.isEmpty) return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: base);
-  final lower = text.toLowerCase();
-  final target = needle.toLowerCase();
-  final spans = <TextSpan>[];
-  var start = 0;
-  while (true) {
-    final hit = lower.indexOf(target, start);
-    if (hit < 0) break;
-    if (hit > start) {
-      spans.add(TextSpan(text: text.substring(start, hit)));
-    }
-    spans.add(TextSpan(
-      text: text.substring(hit, hit + target.length),
-      style: TextStyle(
-        backgroundColor: context.colors.primary.withValues(alpha: 0.22),
-        fontWeight: FontWeight.w700,
-      ),
-    ));
-    start = hit + target.length;
-  }
-  if (start < text.length) spans.add(TextSpan(text: text.substring(start)));
-  if (spans.isEmpty) {
-    return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: base);
-  }
-  return RichText(
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-    textDirection: Directionality.of(context),
-    text: TextSpan(style: base, children: spans),
-  );
 }

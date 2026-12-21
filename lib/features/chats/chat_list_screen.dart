@@ -17,6 +17,7 @@ import '../permissions/permission_prompt.dart';
 import '../permissions/xiaomi_guide_screen.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
+import '../common/highlighted_text.dart';
 import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
@@ -901,10 +902,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           style: texts.labelMedium,
         ),
       ),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      // Wrap بدل تمرير أفقي مخفي: على 360 آخر chip («صوت») كان مقطوع
+      // عند الحافة من غير أي إشارة إن فيه تمرير.
+      Padding(
         padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-        child: Row(
+        child: Wrap(
+          spacing: context.spacing.sm,
+          runSpacing: context.spacing.xs,
           children: <Widget>[
             for (final entry in <String?, String>{
               null: 'الكل',
@@ -979,10 +983,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
+        subtitle: HighlightedText(
           hit.senderName.isEmpty ? hit.snippet : '${hit.senderName}: ${hit.snippet}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          query: _hitsQuery,
           style: texts.bodyMedium,
         ),
         trailing: Text(
@@ -1112,6 +1115,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ? TextField(
                 controller: _searchQuery,
                 autofocus: true,
+                // الحقل كان بيلتزم اتجاه الـAppBar (ltr) فالنص العربي
+                // بيتقص من اليمين والمؤشر واقف على الشمال.
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
                 onChanged: (_) {
                   setState(() {});
                   _scheduleSearch();
