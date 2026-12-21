@@ -45,19 +45,24 @@ void main() {
       await tester.drag(find.byType(ListView).first, const Offset(0, 600));
       await tester.pumpAndSettle();
 
-      final fab = find.byType(FloatingActionButton);
+      final fab = find.byKey(const ValueKey<String>('scroll-down-in'));
       expect(fab, findsOneWidget, reason: 'الـFAB ما ظهرش بعد السكرول');
 
       final fabRect = tester.getRect(fab);
       // كل نص جوّه القايمة لازم يكون برّه الـFAB (الفقاعات نفسها
       // مش ListTile، فبنقيس النصوص اللي جواها).
+      // القايمة بتقص اللي بيخرج عن حدودها (Clip.hardEdge)، فاللي
+      // المستخدم شايفه فعلًا هو تقاطع مستطيل النص مع مستطيل القايمة.
+      final listRect = tester.getRect(find.byType(ListView).first);
       final texts = find.descendant(
         of: find.byType(ListView).first,
         matching: find.byType(Text),
       );
       expect(texts.evaluate(), isNotEmpty, reason: 'مفيش رسايل ظاهرة');
       for (final element in texts.evaluate()) {
-        final rect = tester.getRect(find.byWidget(element.widget));
+        final rect =
+            tester.getRect(find.byWidget(element.widget)).intersect(listRect);
+        if (rect.width <= 0 || rect.height <= 0) continue;
         if (rect.overlaps(fabRect)) {
           fail('رسالة عند ${rect.top}..${rect.bottom} تحت الـFAB '
               '(${fabRect.top}..${fabRect.bottom})');
