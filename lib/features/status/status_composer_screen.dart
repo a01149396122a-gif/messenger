@@ -290,6 +290,28 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     _uploadAbort = null;
   }
 
+  /// هل الحالة الجديدة ظاهرة في القايمة فعلًا بعد الحفظ؟
+  ///
+  /// `true` لو التحقق نفسه فشل (شبكة/قراءة): الصف رجع من السيرفر فالحفظ
+  /// نجح، ومش صح نمنع الخروج بسبب فشل التحقق. `false` بس لما القراءة
+  /// نجحت وبرضه مش لاقيين الحالة — ساعتها لازم المستخدم يعرف.
+  Future<bool> _isVisibleAfterPublish(String id) async {
+    try {
+      final feed =
+          await widget.repository.loadFeed().timeout(statusPublishTimeout);
+      return feed.items.any((item) => item.id == id);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// كود الخطأ من نصه: SQLSTATE (٥ رموز: رقمين + ٣) أو PostgREST (PGRSTxxx).
+  String? _errorCode(Object error) {
+    final match = RegExp(r'\b[0-9]{2}[0-9A-Z]{3}\b|PGRST[0-9]{3}')
+        .firstMatch(error.toString());
+    return match?.group(0);
+  }
+
   Future<void> _publish() async {
     if (!_canPublish) return;
     // حد الداتابيز بيتقاس بعدّ نقاط الكود (char_length)، وعدّاد الواجهة
@@ -308,28 +330,43 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     });
     try {
       final media = _picked;
-      if (media != null) {
-        // الرفع بيتولى مهلته بنفسه من حجم الملف (statusUploadTimeoutFor)،
-        // ومفيش سقف ثابت حواليه: ٤٥ ثانية للكل كانت بتخلّي أي فيديو
-        // يفشل عند المستخدم بينما الرفع بيكمّل وينشر الحالة في الخلفية.
-        await widget.repository.publishMedia(
-          media: media,
-          caption: _caption.text,
-          durationMs: media.isVideo ? _videoDurationMs : null,
-          width: media.isVideo ? _videoWidth : null,
-          height: media.isVideo ? _videoHeight : null,
-          abort: abort,
-        );
-      } else {
-        await widget.repository
-            .publishText(
-              text: _text.text,
-              backgroundColor: statusBackgroundColors[_colorIndex],
+      // الرفع بيتولى مهلته بنفسه من حجم الملف (statusUploadTimeoutFor)،
+      // ومفيش سقف ثابت حواليه: ٤٥ ثانية للكل كانت بتخلّي أي فيديو يفشل
+      // عند المستخدم بينما الرفع بيكمّل وينشر الحالة في الخلفية.
+      final created = media != null
+          ? await widget.repository.publishMedia(
+              media: media,
+              caption: _caption.text,
+              durationMs: media.isVideo ? _videoDurationMs : null,
+              width: media.isVideo ? _videoWidth : null,
+              height: media.isVideo ? _videoHeight : null,
+              abort: abort,
             )
-            .timeout(statusPublishTimeout);
-      }
+          : await widget.repository
+              .publishText(
+                text: _text.text,
+                backgroundColor: statusBackgroundColors[_colorIndex],
+              )
+              .timeout(statusPublishTimeout);
+      if (!mounted) return;
+      // تأكيد قبل الخروج: رجوع الصف من السيرفر معناه إن الحفظ نجح، بس مش
+      // معناه إن القايمة هتشوفه. لو الحفظ نجح والقراءة مش شايفاه، الشاشة
+      // كانت بتقفل والمستخدم يفتكر إن الحالة اتنشرت وهي مش ظاهرة عنده —
+      // وده اللي كان بيحصل على الويب: «حالتي» تفضل من غير حلقة.
+      final visible = await _isVisibleAfterPublish(created.id);
       if (!mounted) return;
       _uploadAbort = null;
+      if (!visible) {
+        setState(() {
+          _publishing = false;
+          _error = 'الحالة اتحفظت بس مش ظاهرة في قائمتك — '
+              'اضغط تحديث القايمة أو جرّب تنشر تاني';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_error!)),
+        );
+        return;
+      }
       // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
       _releaseTextInput(clear: true);
@@ -352,7 +389,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             ? 'الرفع خد وقت أطول من المتوقع، جرّب على شبكة أسرع'
             : 'مقدرتش أرفع الملف، جرّب تاني';
       } else {
-        message = 'النشر فشل، جرّب تاني';
+        // الكود بيبان للمستخدم عشان أي حد يقدر يقول سبب الفشل بالظبط
+        // (42501 صلاحيات، 23514 قيد، 42703 عمود ناقص) بدل «فشل» مبهمة.
+        final code = _errorCode(error);
+        message = code == null
+            ? 'النشر فشل، جرّب تاني'
+            : 'النشر فشل ($code)، جرّب تاني';
       }
       setState(() {
         _publishing = false;
