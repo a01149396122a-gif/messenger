@@ -65,6 +65,31 @@ void main() {
     expect(result.addedMessages, 1);
   });
 
+  test('النسخة اليدوية بتتسجل كآخر نسخة', () async {
+    expect(await auto.lastBackupAt(), isNull);
+    await auto.recordManualBackup(12345);
+    expect(await auto.lastBackupAt(), isNotNull);
+    expect(await auto.lastBackupBytes(), 12345);
+  });
+
+  test('التنظيف مايمسحش النسخة اليدوية', () async {
+    for (var i = 0; i < 5; i++) {
+      await File('${dir.path}/backup_2026-12-2${i}T00-00-00.000Z.rsbak')
+          .writeAsString('x');
+    }
+    final manual = File('${dir.path}/rasael-backup-2026-12-01T00-00-00.rsbak');
+    await manual.writeAsString('x');
+    final kept = await auto.prune();
+    expect(kept.length, 3);
+    expect(await manual.exists(), isTrue);
+  });
+
+  test('الوسائط مقفولة افتراضيًا في اليومية', () async {
+    expect(await auto.includesMedia(), isFalse);
+    await auto.setIncludesMedia(true);
+    expect(await auto.includesMedia(), isTrue);
+  });
+
   test('بنسيب آخر ٣ نسخ بس', () async {
     for (var i = 0; i < 5; i++) {
       await File('${dir.path}/backup_2026-12-2${i}T00-00-00.000Z.rsbak')
