@@ -132,7 +132,7 @@ void main() {
       statusRepository: FakeStatusRepository(),
     )));
     await settleHome(tester);
-    expect(find.text('2'), findsOneWidget);
+    expect(find.text('٢'), findsOneWidget);
 
     await tester.longPress(find.text('سارة'));
     await tester.pumpAndSettle();
@@ -144,7 +144,7 @@ void main() {
     await tester.tap(find.text('تحديد كمقروء'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('markRead:3'));
-    expect(find.text('2'), findsNothing);
+    expect(find.text('٢'), findsNothing);
   });
 
   testWidgets('الكتم والتثبيت من القايمة بينادوا الريبو', (tester) async {

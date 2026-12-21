@@ -1,54 +1,126 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
-import '../../design/app_motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/self_setup_channel.dart';
+import '../../theme/app_theme.dart';
 
-/// طلب واحد بس لإعفاء البطارية، أول فتح، بحوار نظام واحد.
+/// عرض إعفاء البطارية: **شريط** فوق قايمة المحادثات، مش حوار مودال.
 ///
 /// ليه؟ أندرويد بيوقف التطبيق في الخلفية بعد شوية، وساعتها الرسايل بتتأخر
-/// لحد ما المستخدم يفتحه. الإعفاء مش إذن خطير ومش بيطلب من المستخدم يدور
-/// في الإعدادات: دوسة واحدة على حوار النظام، ومرة واحدة في عمر التسطيب.
+/// لحد ما المستخدم يفتحه. الإعفاء مش إذن خطير ومش بيطلب من المستخدم يدور في
+/// الإعدادات: دوسة واحدة على حوار النظام.
 ///
-/// الحوار بيتعرض بعد أول إطار (post-frame) عشان مفيش حوار قبل ما الشاشة
-/// تتركب، والعلامة بتتحفظ قبل العرض عشان ما يتكررش لو الشاشة اتبنت تاني.
-Future<void> maybeAskBatteryExemption(BuildContext context) async {
-  if (kIsWeb) return;
-  if (defaultTargetPlatform != TargetPlatform.android) return;
-  const key = 'battery_exemption_prompt_v1';
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(key) == true) return;
-    await prefs.setBool(key, true);
-  } catch (_) {
-    return;
-  }
-  if (!context.mounted) return;
+/// كان حوار مودال بيتعرض أول فتح ويقفل الشاشة كلها (AbsorbPointer) قبل ما
+/// المستخدم يشوف أي حاجة — الناس بتقفل التطبيق عند الحوار ده. دلوقتي بقى
+/// شريط جوه القايمة: القايمة شغالة من أول ثانية، والمستخدم يقرر لوحده.
+///
+/// بيظهر مرة واحدة في عمر التسطيب، والعلامة بتتسجل قبل العرض عشان ما
+/// يتكررش.
+class BatteryExemptionPrompt {
+  const BatteryExemptionPrompt._();
 
-  final proceed = await showAppDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('الإشعارات في الخلفية'),
-      content: Text(
-        'أندرويد بيوقف التطبيقات في الخلفية بعد شوية، والرسايل بتتأخر لحد '
-        'ما تفتح التطبيق. اسمح بإعفاء البطارية عشان الإشعارات توصلك في وقتها.',
-        style: Theme.of(dialogContext).textTheme.bodyMedium,
+  static const String _key = 'battery_exemption_prompt_v1';
+
+  /// هل نعرض الشريط دلوقتي؟ (أندرويد، ومش متسجل قبل كده)
+  static Future<bool> shouldOffer() async {
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_key) != true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// بيتسجل أول ما الشريط يتعرض (أو المستخدم يرد عليه).
+  static Future<void> markOffered() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_key, true);
+    } catch (_) {
+      // مفيش تخزين: الشريط ممكن يرجع تاني، مش مشكلة.
+    }
+  }
+
+  /// «تمام»: بنفتح حوار النظام اللي بيعمل الإعفاء.
+  static Future<void> allow() async {
+    await markOffered();
+    await SelfSetupChannel.requestIgnoreBatteryOptimizations();
+  }
+}
+
+/// الشريط نفسه: عنوان + سطر شرح + «تمام» و«مش دلوقتي».
+///
+/// مش بيمسك لمس برّه نفسه، ومفيش أي حاجز فوق القايمة.
+class BatteryExemptionCard extends StatelessWidget {
+  const BatteryExemptionCard({
+    super.key,
+    required this.onAllow,
+    required this.onDismiss,
+  });
+
+  final VoidCallback onAllow;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final texts = context.texts;
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        context.spacing.md,
+        context.spacing.sm,
+        context.spacing.md,
+        0,
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('مش دلوقتي'),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(Radii.r16),
+          border: Border.all(color: colors.border),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('سماح'),
+        padding: EdgeInsets.all(context.spacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.notifications_active_outlined,
+                  size: Sizes.iconMd,
+                  color: colors.primary,
+                ),
+                SizedBox(width: context.spacing.sm),
+                Expanded(
+                  child: Text(
+                    'خلّي رسايل تشتغل في الخلفية',
+                    style: texts.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: context.spacing.xs),
+            Text(
+              'أندرويد بيوقف التطبيقات في الخلفية، والرسايل بتتأخر لحد ما '
+              'تفتح التطبيق. اسمح بإعفاء البطارية عشان توصلك في وقتها.',
+              style: texts.bodyMedium?.copyWith(color: colors.textSecondary),
+            ),
+            SizedBox(height: context.spacing.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                TextButton(onPressed: onDismiss, child: const Text('مش دلوقتي')),
+                SizedBox(width: context.spacing.xs),
+                FilledButton(onPressed: onAllow, child: const Text('تمام')),
+              ],
+            ),
+          ],
         ),
-      ],
-    ),
-  );
-  if (proceed != true) return;
-  // حوار النظام نفسه — مفيش أي تنقل يدوي في الإعدادات.
-  await SelfSetupChannel.requestIgnoreBatteryOptimizations();
+      ),
+    );
+  }
 }
