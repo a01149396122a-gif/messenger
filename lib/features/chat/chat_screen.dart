@@ -528,8 +528,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// وده كان بيبان كأن الميديا مكسورة وهي سليمة.
   void _repairMissingMedia(Iterable<ChatMessage> messages) {
     for (final m in messages) {
-      if (m.attachmentPath != null) continue;
       if (!(m.isImage || m.isVideo || m.isFile || m.isVoice)) continue;
+      final missingPath = m.attachmentPath == null;
+      // نسخة قديمة من الكاش: المسار موجود بس المصغرة/المدة اتحطوا في
+      // الداتابيز بعد ما الرسالة اتحفظت محليًا. `watchMessages` بيجيب
+      // الجديد والمتعدّل بس (revision)، فالرسالة دي ماكانتش بتتحدّث
+      // أبدًا — والفقاعة تفضل مربع فاضي رغم إن الصف فيه المصغرة.
+      final missingThumb =
+          m.isVideo && (m.thumbnailPath ?? '').isEmpty;
+      final missingDuration = m.isVideo && m.videoDurationMs <= 0;
+      if (!missingPath && !missingThumb && !missingDuration) continue;
       if (!_repairTried.add(m.id)) continue;
       unawaited(() async {
         final full = await widget.repository.fetchMessage(
@@ -538,6 +546,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
         if (!mounted || full == null) return;
         if (full.attachmentPath == null || full.seq != m.seq) return;
+        // لازم الصف الجديد يضيف حاجة فعلًا، وإلا النداء ده ملوش لازمة.
+        if ((full.thumbnailPath ?? '').isEmpty &&
+            m.isVideo &&
+            (m.thumbnailPath ?? '').isEmpty &&
+            full.videoDurationMs <= m.videoDurationMs) {
+          return;
+        }
         final current = _bySeq[m.seq];
         // ما نكتبش فوق نسخة أحدث وصلت في الوقت ده.
         if (current != null && current.revision > m.revision) return;

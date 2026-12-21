@@ -161,7 +161,18 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 // (صورة 4000px عشان تتعرض في 200px) = ذاكرة وGPU على الفاضي.
                 cacheWidth: _decodeWidth(context),
                 cacheHeight: _decodeHeight(context),
-                errorBuilder: broken)
+                // على الويب Flutter بيقرا بايتات الصورة بـfetch، وB2 مش
+                // راجع `Access-Control-Allow-Origin`، فالقراءة بتفشل
+                // والمصغرة بتقع على errorWidget رغم إن الرابط 200. الاستراتيجية
+                // دي بترسم <img> عادي (مش محتاج CORS) لما الفشل ده يحصل.
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                errorBuilder: (context, error, stack) {
+                  // بنسجّل السبب بدل ما الفشل يعدي صامت.
+                  debugPrint(
+                    'media image failed: ${source.split('?').first} → $error',
+                  );
+                  return broken(context, error, stack);
+                })
             : Image.file(source as File,
                 width: widget.width,
                 height: widget.height,
