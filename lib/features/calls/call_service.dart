@@ -185,6 +185,12 @@ class CallService {
   RealtimeChannel? _chatChannel;
   RealtimeChannel? _userChannel;
 
+  /// قراءة الجدول كل كام ثانية: المكالمة الواردة لازم ترن حتى لو البث
+  /// على `user:<uid>` ماجاش. و`_lastRungId` آخر مكالمة رنّت خلاص، عشان
+  /// ما نرنش مرتين على نفس المكالمة.
+  Timer? _incomingTimer;
+  String? _lastRungId;
+
   /// كل معالجة إشارة بتتصف ورا اللي قبلها: الترتيب هو اللي بيمنع
   /// offer/answer/ICE إنهم يتلخبطوا.
   Future<void> _chain = Future<void>.value();
@@ -255,14 +261,42 @@ class CallService {
         if ((map['callee_id'] as String?) != me) return;
         if (status != CallStatus.ringing) return;
         if (callId == null) return;
+        if (callId == _lastRungId) return;
+        _lastRungId = callId;
         unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
       },
     );
     channel.subscribe();
     _userChannel = channel;
+    _incomingTimer?.cancel();
+    _incomingTimer = Timer.periodic(
+      const Duration(seconds: 4), // design-lint: ok
+      (_) => unawaited(_pollIncoming()),
+    );
+    unawaited(_pollIncoming());
+  }
+
+  /// مكالمة جاية من الجدول: نفس مسار البث بالظبط، بس من غير ما نعتمد عليه.
+  Future<void> _pollIncoming() async {
+    if (_state.isBusy) return;
+    final me = _myUid;
+    if (me == null) return;
+    try {
+      final call = await _repo.incomingRinging();
+      if (call == null || call.calleeId != me) return;
+      if (call.id == _lastRungId) return;
+      if (call.isExpired) return;
+      if (DateTime.now().difference(call.startedAt).inSeconds > 60) return;
+      _lastRungId = call.id;
+      await handleIncoming(call);
+    } catch (_) {
+      // الشبكة وقعت لحظة: المحاولة الجاية بعد ٤ ثواني
+    }
   }
 
   Future<void> stopListening() async {
+    _incomingTimer?.cancel();
+    _incomingTimer = null;
     final channel = _userChannel;
     _userChannel = null;
     if (channel != null) {
