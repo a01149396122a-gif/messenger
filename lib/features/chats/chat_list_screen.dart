@@ -1473,36 +1473,43 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<void> _startGroup() async {
-    final draft = await _askGroup();
-    if (draft == null) return;
+    // الإنشاء بقى جوه الحوار نفسه: قبل كده الحوار كان بيقفل الأول، وأي
+    // فشل بعد كده كان بيطلع توست بيطير في ثانية — يعني فشل صامت.
+    final ChatSummary? created = await showAppDialog<ChatSummary>(
+      context: context,
+      builder: (_) => _GroupDialog(onCreate: _createGroup),
+    );
+    if (created == null || !mounted) return;
+    await _open(created);
+    // القايمة تتحدّث لما نرجع من المحادثة، عشان المجموعة تبان حتى لو
+    // المستخدم رجع على طول.
+    if (mounted) unawaited(_load(silent: true));
+  }
 
-    setState(() => _busy = true);
+  /// بينشئ المجموعة فعليًا. بترجّع (المحادثة، نص الخطأ) — واحد منهم بس
+  /// بيكون مليان، والحوار بيعرض الخطأ جوه نفسه بدل ما يقفل ويختفي.
+  Future<(ChatSummary?, String?)> _createGroup(
+    String title,
+    List<String> usernames,
+  ) async {
     try {
       final members = <AppUser>[];
-      for (final name in draft.usernames) {
+      for (final name in usernames) {
         final user = await widget.repository.findByUsername(name);
-        if (user == null) {
-          _toast('مش لاقي: $name');
-          return;
-        }
+        if (user == null) return (null, 'مش لاقي: $name');
         if (user.id != widget.me.id) members.add(user);
       }
-      if (members.isEmpty) {
-        _toast('محتاج عضو واحد على الأقل');
-        return;
-      }
+      if (members.isEmpty) return (null, 'محتاج عضو واحد على الأقل');
 
       final chatId = await widget.repository.createGroupChat(
-        draft.title,
+        title,
         members.map((m) => m.id).toList(),
       );
-      if (!mounted) return;
-
-      await _open(
+      return (
         ChatSummary(
           id: chatId,
           type: ChatType.group,
-          title: draft.title,
+          title: title,
           myRole: ChatRole.owner,
           seq: 0,
           members: [
@@ -1521,11 +1528,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
           ],
         ),
+        null,
       );
     } catch (e) {
-      _toast(AuthService.arabicError(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      final String message = AuthService.arabicError(e);
+      return (null, message.trim().isEmpty
+          ? 'مش قادر أنشئ المجموعة. جرّب تاني.'
+          : message);
     }
   }
 
@@ -1533,13 +1542,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return showAppDialog<String>(
       context: context,
       builder: (_) => const _UsernameDialog(),
-    );
-  }
-
-  Future<_GroupDraft?> _askGroup() {
-    return showAppDialog<_GroupDraft>(
-      context: context,
-      builder: (_) => const _GroupDialog(),
     );
   }
 
@@ -2454,13 +2456,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 }
 
-class _GroupDraft {
-  const _GroupDraft(this.title, this.usernames);
-
-  final String title;
-  final List<String> usernames;
-}
-
 /// حوارات بتملك الـ controllers بتاعتها وبتتخلص منها مع نفسها.
 class _UsernameDialog extends StatefulWidget {
   const _UsernameDialog();
@@ -2503,7 +2498,13 @@ class _UsernameDialogState extends State<_UsernameDialog> {
 }
 
 class _GroupDialog extends StatefulWidget {
-  const _GroupDialog();
+  const _GroupDialog({required this.onCreate});
+
+  /// بتعمل المجموعة وبترجّع (المحادثة، نص الخطأ).
+  final Future<(ChatSummary?, String?)> Function(
+    String title,
+    List<String> usernames,
+  ) onCreate;
 
   @override
   State<_GroupDialog> createState() => _GroupDialogState();
@@ -2518,6 +2519,9 @@ class _GroupDialogState extends State<_GroupDialog> {
   /// إن المجموعة اتعملت.
   String? _error;
 
+  /// الإنشاء شغال: الزرار بيتقفل وبانل التحميل بيبان.
+  bool _busy = false;
+
   @override
   void dispose() {
     _title.dispose();
@@ -2525,7 +2529,15 @@ class _GroupDialogState extends State<_GroupDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  /// أي كتابة بتشيل رسالة الخطأ القديمة: رسالة «اكتب اسم للمجموعة» كانت
+  /// بتفضل ظاهرة بعد ما المستخدم يكتب الاسم.
+  void _clearError() {
+    if (_error == null) return;
+    setState(() => _error = null);
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
     final list = _names.text
         .split(',')
         .map((e) => e.trim().toLowerCase())
@@ -2540,7 +2552,20 @@ class _GroupDialogState extends State<_GroupDialog> {
       setState(() => _error = 'اكتب اسم عضو واحد على الأقل');
       return;
     }
-    Navigator.of(context).pop(_GroupDraft(title, list));
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final (ChatSummary? chat, String? error) = await widget.onCreate(title, list);
+    if (!mounted) return;
+    if (chat == null) {
+      setState(() {
+        _busy = false;
+        _error = error ?? 'مش قادر أنشئ المجموعة. جرّب تاني.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(chat);
   }
 
   @override
@@ -2552,11 +2577,13 @@ class _GroupDialogState extends State<_GroupDialog> {
         children: [
           TextField(
             controller: _title,
+            onChanged: (_) => _clearError(),
             decoration: const InputDecoration(labelText: 'اسم المجموعة'),
           ),
           const SizedBox(height: Space.u10),
           TextField(
             controller: _names,
+            onChanged: (_) => _clearError(),
             textDirection: TextDirection.ltr,
             decoration: const InputDecoration(
               labelText: 'أعضاء',
@@ -2575,10 +2602,21 @@ class _GroupDialogState extends State<_GroupDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const Text('إلغاء'),
         ),
-        TextButton(onPressed: _submit, child: const Text('أنشئ')),
+        TextButton(
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox(
+                  width: Space.u16,
+                  height: Space.u16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2, // design-lint: ok (سُمك مؤشر صغير جوه زرار)
+                  ),
+                )
+              : const Text('أنشئ'),
+        ),
       ],
     );
   }
