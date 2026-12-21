@@ -188,3 +188,49 @@ rollback;
 `supabase/patch_094_realtime_private_topics.sql` adds the two `realtime.messages` SELECT policies
 those private topics need. Ship the patch and the code together, then turn
 "Allow public access to channels" off.
+
+## 9. Applied 2026-12-21 (live project mgfjceiordojeptwtspy)
+
+All five patches were applied from the SQL editor, each in its own transaction, then verified.
+
+| check | before | after |
+|---|---|---|
+| 0002 auth_rls_initplan policies | 48 | **0** |
+| 0011 function_search_path_mutable (public) | 2 | **0** |
+| anon-executable SECURITY DEFINER functions | 4 | **0** |
+| security-definer views | 1 | **0** |
+| chat-media allowed_mime_types | null (any type) | **16 types** |
+| chat-media file_size_limit | 157286400 | 157286400 (unchanged, as instructed) |
+
+Functional check as a signed-in user (claims set + `set local role authenticated`, then rollback):
+`messages 212, chat_list 9, profiles_public 34, call_sessions 35, message_reactions 6` — RLS still
+returns the same rows, no permission errors.
+
+Note on 089: the first pass wrapped `auth.uid()` inside deparsed text that already contained
+`( SELECT auth.uid() AS uid)`, which produced nested selects. A second pass normalised every
+expression back to a single `( SELECT auth.uid() AS uid)`; the verification query is case-insensitive
+and reports 0 unwrapped and 0 nested. The committed `patch_089` carries the fixed (normalising) version.
+
+### Confirm email: keep it OFF, and why
+
+Password-reset mail currently lands in spam through the project's SMTP, so requiring email
+confirmation would lock new users out of their own accounts. Do not turn "Confirm email" on until
+email delivery is fixed and proven (delivered to inbox, not spam, from the real sending domain).
+This is a decision by the app owner, not an oversight.
+
+### CAPTCHA (Turnstile): not enabled yet, on purpose
+
+Enabling CAPTCHA in Supabase Auth makes the auth endpoints require a captcha token on signup and
+sign-in. The Flutter client does not send one, so flipping the switch alone would break sign-in for
+every user. It needs the client change first (`signIn`/`signUp`/`resetPasswordForEmail` taking a
+`captchaToken` from a Turnstile widget), then the server switch. The Turnstile site key goes in the
+app config and the secret key in the Supabase Auth settings.
+
+## 10. android/key.properties untracked
+
+`android/key.properties` was tracked even though `.gitignore` already listed it, so the keystore
+passwords sat in HEAD. Removed from tracking on this branch (the local file stays for local builds).
+The CI workflows already build it from secrets, so nothing else changes. Secrets CI needs:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`.
+The keystore password should still be treated as known and replaced at the next keystore rotation;
+the keystore file itself cannot change without breaking updates for installed users.
