@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../design/numerals.dart';
+import 'file_signature.dart';
 import 'image_compressor.dart';
 import 'media_storage.dart';
 import 'permission_service.dart';
@@ -374,6 +375,7 @@ class MediaService {
     'mp4',
     'mov',
     'm4v',
+    'webm',
   ];
 
   Future<PickedMedia?> pickFile() async {
@@ -388,8 +390,7 @@ class MediaService {
     if (files == null || files.isEmpty) return null;
     final picked = files.first;
     if (kIsWeb) {
-      final mime = _mimeOf(picked.name);
-      if (mime == null) throw UnsupportedMediaType(picked.name);
+      var mime = _mimeOf(picked.name);
       final isVideo = VideoMedia.mimeFor(picked.name) != null;
       final maxBytes = limitFor(mime: mime, isVideo: isVideo);
       if (picked.size > maxBytes) throw MediaTooLarge(picked.size);
@@ -402,28 +403,97 @@ class MediaService {
         }
         bytes.add(chunk);
       }
+      final data = bytes.takeBytes();
+      var name = picked.name;
+      if (mime == null) {
+        mime = mimeFromSignature(_headOf(data), tail: _tailOf(data));
+        if (mime == null || !extensionForMime.containsKey(mime)) {
+          throw UnsupportedMediaType(picked.name);
+        }
+        name = _nameWithExtension(picked.name, mime);
+      }
       return PickedMedia.fromBytes(
-        bytes: bytes.takeBytes(),
-        name: picked.name,
+        bytes: data,
+        name: name,
         mime: mime,
         isImage: mime.startsWith('image/'),
-        isVideo: isVideo,
+        isVideo: isVideo || VideoMedia.isVideoMime(mime),
       );
     }
     final path = picked.path;
     if (path == null) return null;
 
-    final mime = _mimeOf(picked.name);
-    if (mime == null) throw UnsupportedMediaType(picked.name);
-
     final file = File(path);
     final size = await file.length();
+    var mime = _mimeOf(picked.name);
+    var name = picked.name;
+    if (mime == null) {
+      // مدير الملفات بيرجّع أسماء من غير امتداد (`report`) أو بامتداد
+      // غلط. قبل كده كان بيترفض، والملف سليم. النوع من البايتات، والاسم
+      // بياخد الامتداد الصح عشان يتفتح عند المستلم.
+      mime = await _sniffFile(file);
+      if (mime == null || !extensionForMime.containsKey(mime)) {
+        throw UnsupportedMediaType(picked.name);
+      }
+      name = _nameWithExtension(picked.name, mime);
+    }
     return PickedMedia(
       file: file,
-      name: picked.name,
+      name: name,
       mime: mime,
       size: size,
     );
+  }
+
+  /// نوع الملف من بايتاته (أول ٤ كيلو وآخر ٤ كيلو).
+  static Future<String?> _sniffFile(File file) async {
+    try {
+      final length = await file.length();
+      if (length <= 0) return null;
+      final head = await _readRange(file, 0, signatureHeadBytes);
+      final tail = length > signatureHeadBytes
+          ? await _readRange(
+              file,
+              length - signatureTailBytes,
+              signatureTailBytes,
+            )
+          : null;
+      return mimeFromSignature(head, tail: tail);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Uint8List> _readRange(File file, int start, int count) async {
+    final handle = await file.open();
+    try {
+      await handle.setPosition(start < 0 ? 0 : start);
+      final read = await handle.read(count);
+      return Uint8List.fromList(read);
+    } finally {
+      await handle.close();
+    }
+  }
+
+  static Uint8List _headOf(Uint8List bytes) => bytes.length <= signatureHeadBytes
+      ? bytes
+      : Uint8List.sublistView(bytes, 0, signatureHeadBytes);
+
+  static Uint8List? _tailOf(Uint8List bytes) =>
+      bytes.length <= signatureTailBytes
+          ? null
+          : Uint8List.sublistView(bytes, bytes.length - signatureTailBytes);
+
+  /// اسم بامتداد صح لو الاسم الأصلي من غير امتداد أو بامتداد مش معروف.
+  static String _nameWithExtension(String name, String mime) {
+    final ext = extensionForMime[mime];
+    if (ext == null) return name;
+    if (allowedExtensions.contains(extensionOf(name))) return name;
+    final current = extensionOf(name);
+    final base = current.isEmpty
+        ? name
+        : name.substring(0, name.length - current.length - 1);
+    return '$base.$ext';
   }
 
   /// نوع الملف من امتداده — ولازم يبقى نوع من القائمة المسموحة،

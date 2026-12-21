@@ -13,7 +13,7 @@ class VideoMedia {
   static const int maxBytes = 150 * 1024 * 1024;
 
   /// الامتدادات اللي منتقي الفيديو بيرجعها على أندرويد وiOS.
-  static const List<String> extensions = <String>['mp4', 'mov', 'm4v'];
+  static const List<String> extensions = <String>['mp4', 'mov', 'm4v', 'webm'];
 
   /// نوع الفيديو من امتداد الاسم، أو null لو مش فيديو معروف.
   ///
@@ -28,6 +28,8 @@ class VideoMedia {
         return 'video/mp4';
       case 'mov':
         return 'video/quicktime';
+      case 'webm':
+        return 'video/webm';
       default:
         return null;
     }

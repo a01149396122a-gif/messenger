@@ -2,6 +2,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- الكاميرا: تصوير صورة أو فيديو من جوه المحادثة، وصورة البروفايل.
+         معلنة هنا صراحة مش بالاعتماد على بلجن المكالمات: قبل كده كانت
+         بتيجي مدموجة من flutter_callkit_incoming، ولو البلجن اتشال أو
+         اتغيّر الكاميرا كانت هتبوظ في صمت (الطلب بيرجع مرفوض من غير حوار). -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- بلجن flutter_contacts مبيكتبش الإذن في المانيفست بتاعه،
          فلازم نكتبه هنا وإلا الطلب بيرجع مرفوض على الجهاز -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
