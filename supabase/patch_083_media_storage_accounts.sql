@@ -58,6 +58,7 @@ create table if not exists public.b2_usage (
 alter table public.b2_usage add column if not exists slot smallint not null default 1;
 -- القياس بقى على كل النسخ المخزّنة (اللي B2 بيحاسب عليها) مش على الأوبجكت
 -- الحالي بس، فالسطر بقى فيه الرقمين.
+alter table public.b2_usage enable row level security;
 alter table public.b2_usage add column if not exists versions integer not null default 0;
 alter table public.b2_usage add column if not exists versions_bytes bigint not null default 0;
 revoke all on public.b2_usage from public, anon, authenticated;
