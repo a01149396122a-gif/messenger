@@ -15,6 +15,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/data/auth_service.dart';
 
 import 'fake_repository.dart';
+import 'fake_status_repository.dart';
 
 Widget host(Widget home) => MaterialApp(theme: AppTheme.dark(), home: home);
 
@@ -37,7 +38,12 @@ void main() {
   testWidgets('probe: FAB وصف المحفوظات بالماوس', (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     await tester.pumpWidget(
-        host(ChatListScreen(repository: repo, me: repo.me, auth: AuthService())));
+        host(ChatListScreen(
+      repository: repo,
+      me: repo.me,
+      auth: AuthService(),
+      statusRepository: FakeStatusRepository(),
+    )));
     await tester.pumpAndSettle();
     // أول فتحة بتيجي سؤال إعفاء البطارية — بنقفله.
     final later = find.text('مش دلوقتي');
