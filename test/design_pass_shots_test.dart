@@ -1,0 +1,406 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/models/app_user.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/profile/profile_screen.dart';
+import 'package:messenger/features/settings/account_settings_screen.dart';
+import 'package:messenger/features/settings/help_screen.dart';
+import 'package:messenger/features/settings/settings_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'avatar_fixtures.dart';
+import 'fake_repository.dart';
+
+/// لقطات مراجعة التصميم: نفس الشاشات على المقاسات اللي بيشتكي منها
+/// المستخدم — 320 (أصغر موبايل)، 412 (موبايل عادي)، 820 (تابلت/ويب) —
+/// وبتكبير نص 1.3 عشان نتأكد إن مفيش حاجة بتطفح أو بتتكدس.
+///
+/// بيتشغل بـ:
+///   flutter test test/design_pass_shots_test.dart --update-goldens
+String get _sdkFonts {
+  final fromEnv = Platform.environment['FLUTTER_ROOT'];
+  final root = fromEnv != null && fromEnv.isNotEmpty
+      ? fromEnv
+      : File(Platform.resolvedExecutable)
+          .parent
+          .parent
+          .parent
+          .parent
+          .parent
+          .path;
+  return '$root/bin/cache/artifacts/material_fonts';
+}
+
+File get _fallbackArabic => File('/tmp/fonts/NotoSansArabic.ttf');
+
+bool get _fontsReady =>
+    File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
+    _fallbackArabic.existsSync();
+
+const List<String> _appFontWeights = <String>[
+  'Regular',
+  'Medium',
+  'SemiBold',
+  'Bold',
+];
+
+Future<void> _loadAppFonts() async {
+  final iconFile = File('$_sdkFonts/MaterialIcons-Regular.otf');
+  if (iconFile.existsSync()) {
+    final icons = FontLoader('MaterialIcons');
+    icons.addFont(
+      Future<ByteData>.value(ByteData.view(iconFile.readAsBytesSync().buffer)),
+    );
+    await icons.load();
+  }
+
+  final roboto = FontLoader('Roboto');
+  for (final name in <String>['Regular', 'Medium', 'Bold']) {
+    final file = File('$_sdkFonts/Roboto-$name.ttf');
+    if (!file.existsSync()) continue;
+    roboto.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
+  }
+  if (_fallbackArabic.existsSync()) {
+    roboto.addFont(
+      Future<ByteData>.value(
+        ByteData.view(_fallbackArabic.readAsBytesSync().buffer),
+      ),
+    );
+  }
+  await roboto.load();
+
+  final appFont = FontLoader('Cairo');
+  var has = false;
+  for (final weight in _appFontWeights) {
+    final file = File('assets/fonts/cairo/Cairo-$weight.ttf');
+    if (!file.existsSync()) continue;
+    has = true;
+    appFont.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
+  }
+  if (has) await appFont.load();
+
+  final noto = FontLoader('Noto Sans Arabic');
+  if (_fallbackArabic.existsSync()) {
+    noto.addFont(
+      Future<ByteData>.value(
+        ByteData.view(_fallbackArabic.readAsBytesSync().buffer),
+      ),
+    );
+    await noto.load();
+  }
+}
+
+const AppUser _me = AppUser(
+  id: 'me',
+  username: 'abdullah',
+  displayName: 'عبدالله',
+  avatarUrl: avatarMan1,
+  onboarded: true,
+);
+
+ChatSummary _direct({
+  required String id,
+  required String uid,
+  required String name,
+  String? avatar,
+  required String preview,
+  required int minutes,
+  int unread = 0,
+}) =>
+    ChatSummary(
+      id: id,
+      type: ChatType.direct,
+      title: '',
+      myRole: ChatRole.owner,
+      seq: 10,
+      members: <ChatMemberInfo>[
+        const ChatMemberInfo(
+          userId: 'me',
+          role: ChatRole.owner,
+          username: 'abdullah',
+          displayName: 'عبدالله',
+          avatarUrl: avatarMan1,
+        ),
+        ChatMemberInfo(
+          userId: uid,
+          role: ChatRole.member,
+          username: name,
+          displayName: name,
+          avatarUrl: avatar,
+        ),
+      ],
+      lastMessageText: preview,
+      lastMessageAt:
+          DateTime(2026, 12, 20, 21, 40).subtract(Duration(minutes: minutes)),
+      lastSenderId: uid,
+      unreadCount: unread,
+    );
+
+FakeRepository _chatsRepo() => FakeRepository(
+      me: _me,
+      chats: <ChatSummary>[
+        _direct(
+          id: 'c1',
+          uid: 'sara',
+          name: 'سارة',
+          avatar: avatarWoman1,
+          preview: 'تمام، نتقابل الساعة ٧',
+          minutes: 2,
+          unread: 2,
+        ),
+        ChatSummary(
+          id: 'g1',
+          type: ChatType.group,
+          title: 'الشلة',
+          myRole: ChatRole.owner,
+          seq: 22,
+          members: const <ChatMemberInfo>[
+            ChatMemberInfo(
+              userId: 'me',
+              role: ChatRole.owner,
+              username: 'abdullah',
+              displayName: 'عبدالله',
+              avatarUrl: avatarMan1,
+            ),
+            ChatMemberInfo(
+              userId: 'omar',
+              role: ChatRole.member,
+              username: 'omar',
+              displayName: 'عمر',
+              avatarUrl: avatarMan3,
+            ),
+          ],
+          lastMessageText: 'عمر: أنا جاي بعد شوية',
+          lastMessageAt: DateTime(2026, 12, 20, 21, 31),
+          lastSenderId: 'omar',
+        ),
+        _direct(
+          id: 'c2',
+          uid: 'mona',
+          name: 'منى',
+          avatar: avatarWoman2,
+          preview: 'ابعتلي الملف لما تخلص',
+          minutes: 40,
+        ),
+        _direct(
+          id: 'c3',
+          uid: 'khaled',
+          name: 'خالد',
+          preview: 'أبشر',
+          minutes: 120,
+        ),
+      ],
+    );
+
+ChatSummary _chatSummary() => ChatSummary(
+      id: 'chat-1',
+      type: ChatType.direct,
+      title: '',
+      myRole: ChatRole.owner,
+      seq: 6,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+          userId: 'me',
+          role: ChatRole.owner,
+          username: 'abdullah',
+          displayName: 'عبدالله',
+          avatarUrl: avatarMan1,
+        ),
+        ChatMemberInfo(
+          userId: 'friend',
+          role: ChatRole.member,
+          username: 'sara',
+          displayName: 'سارة',
+          avatarUrl: avatarWoman1,
+        ),
+      ],
+      lastMessageText: 'تمام، نتقابل بكره',
+      lastMessageAt: DateTime(2026, 12, 20, 10, 32),
+    );
+
+FakeRepository _chatRepo() {
+  final base = DateTime(2026, 12, 20, 10, 24);
+  ChatMessage msg(String id, int seq, String text,
+          {String sender = 'friend', int minutes = 0}) =>
+      ChatMessage(
+        id: id,
+        chatId: 'chat-1',
+        seq: seq,
+        senderId: sender,
+        content: text,
+        createdAt: base.add(Duration(minutes: minutes)),
+      );
+  final repo = FakeRepository(
+    me: _me,
+    chats: <ChatSummary>[_chatSummary()],
+    messages: <String, List<ChatMessage>>{
+      'chat-1': <ChatMessage>[
+        msg('m1', 1, 'إزيك يا عبدالله، أخبار الشغل إيه؟'),
+        msg('m2', 2, 'الحمد لله، خلصت الحاجة اللي كنت شغال عليها امبارح',
+            sender: 'me', minutes: 2),
+        msg('m3', 3, 'جامد والله، ألف مبروك', minutes: 4),
+        msg('m4', 4, 'ربنا يكرمك. هتيجي القعدة بكره؟', sender: 'me', minutes: 6),
+        msg('m5', 5, 'أكيد، نتقابل بكره الساعة 7', minutes: 7),
+        msg('m6', 6, 'تمام، نتقابل بكره', sender: 'me', minutes: 8),
+      ],
+    },
+  );
+  repo.lastSeen['friend'] = DateTime(2020, 1, 2, 21, 42);
+  repo.readCeiling = 6;
+  return repo;
+}
+
+Widget _app({required bool dark, required Widget home}) {
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: dark ? AppTheme.dark() : AppTheme.light(),
+    builder: (context, child) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: child ?? const SizedBox.shrink(),
+    ),
+    home: home,
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(_loadAppFonts);
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    resetAvatars();
+    useLocalAvatarFiles();
+  });
+  tearDown(resetAvatars);
+
+  final screens = <String, Widget Function()>{
+    'dp_chats': () => ChatListScreen(
+          repository: _chatsRepo(),
+          auth: AuthService(),
+          me: _me,
+        ),
+    'dp_chat': () => ChatScreen(
+          repository: _chatRepo(),
+          me: _me,
+          chat: _chatSummary(),
+        ),
+    'dp_settings': () => SettingsScreen(
+          repository: FakeRepository(me: _me),
+          auth: AuthService(),
+          me: _me,
+        ),
+    'dp_profile': () => ProfileScreen(
+          repository: FakeRepository(me: _me)..avatars['me'] = avatarMan1,
+          auth: AuthService(),
+          me: _me,
+        ),
+    'dp_account': () => AccountSettingsScreen(
+          repository: FakeRepository(me: _me)..abouts['me'] = _longBio,
+          auth: AuthService(),
+          me: _me,
+          initialName: 'عبدالله',
+        ),
+    'dp_help': () => const HelpScreen(),
+  };
+
+  const sizes = <String, Size>{
+    '320': Size(320, 640),
+    '412': Size(412, 915),
+    '820': Size(820, 1180),
+  };
+
+  Future<void> shoot(
+    WidgetTester tester,
+    String name, {
+    required bool dark,
+    required Size size,
+    required Widget Function() build,
+    double scale = 1.0,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await preloadAvatarImages(tester);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(
+          size: size,
+          textScaler: TextScaler.linear(scale),
+        ),
+        child: _app(dark: dark, home: build()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // شاشة المساعدة بتعمل مهلة 5 ثواني على قراءة الأذونات، وبتفضل معلّقة
+    // في الاختبار (مفيش منصة بترد) — بنستناها تخلص بدل ما الاختبار يقع.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('shots/$name.png'),
+    );
+  }
+
+  for (final entry in screens.entries) {
+    for (final size in sizes.entries) {
+      // 820 مش محتاج نسخة داكنة لكل شاشة: نهاري كفاية للمقارنة.
+      testWidgets('${entry.key} ${size.key}', skip: !_fontsReady,
+          (tester) async {
+        await shoot(
+          tester,
+          '${entry.key}_${size.key}',
+          dark: false,
+          size: size.value,
+          build: entry.value,
+        );
+      });
+    }
+    testWidgets('${entry.key} 412 dark', skip: !_fontsReady, (tester) async {
+      await shoot(
+        tester,
+        '${entry.key}_412_dark',
+        dark: true,
+        size: const Size(412, 915),
+        build: entry.value,
+      );
+    });
+    testWidgets('${entry.key} 412 scale13', skip: !_fontsReady, (tester) async {
+      await shoot(
+        tester,
+        '${entry.key}_412_scale13',
+        dark: false,
+        size: const Size(412, 915),
+        build: entry.value,
+        scale: 1.3,
+      );
+    });
+    testWidgets('${entry.key} 320 scale13', skip: !_fontsReady, (tester) async {
+      await shoot(
+        tester,
+        '${entry.key}_320_scale13',
+        dark: false,
+        size: const Size(320, 640),
+        build: entry.value,
+        scale: 1.3,
+      );
+    });
+  }
+}
+
+const String _longBio =
+    'مهندس برمجيات من القاهرة، بحب الشغل على تطبيقات الموبايل والأنظمة '
+    'اللي بتشتغل أوفلاين. بقرا كتير في الأمن السيبراني، وبجري كل جمعة، '
+    'وبحب القهوة السادة والكلام الطويل مع الأصحاب.';

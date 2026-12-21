@@ -4,6 +4,7 @@ import '../../data/builtin_stickers.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_empty_state.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 
@@ -115,15 +116,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               child: packs == null
                   ? const Center(child: CircularProgressIndicator())
                   : packs.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(context.spacing.xxl),
-                            child: Text(
-                              'مفيش ملصقات مثبتة.\nاضغط «استيراد» وهات ملصقاتك.',
-                              textAlign: TextAlign.center,
-                              style: context.texts.labelSmall!,
-                            ),
-                          ),
+                      ? AppEmptyState(
+                          icon: Icons.emoji_emotions_outlined,
+                          title: 'مفيش ملصقات لسه',
+                          description:
+                              'اضغط «استيراد» وهات الملصقات اللي عندك من '
+                              'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
+                          actionLabel: 'استيراد ملصقات',
+                          onAction: _importing ? null : _import,
                         )
                       : Column(
                           children: <Widget>[

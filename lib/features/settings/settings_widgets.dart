@@ -323,6 +323,7 @@ class SettingsTile extends StatelessWidget {
     this.titleColor,
     this.showChevron = true,
     this.compact = false,
+    this.subtitleMaxLines = 2,
   });
 
   final IconData icon;
@@ -338,6 +339,10 @@ class SettingsTile extends StatelessWidget {
   final Color? titleColor;
   final bool showChevron;
   final bool compact;
+
+  /// عدد سطور الشرح قبل القص. الافتراضي سطرين؛ الصفوف اللي شرحها ممكن
+  /// يطول (زي النبذة) بترفع الرقم بدل ما النص يتقص من غير ما يبان.
+  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +365,7 @@ class SettingsTile extends StatelessWidget {
           ? null
           : Text(subtitle!,
               style: context.texts.bodySmall,
-              maxLines: 2,
+              maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis),
       trailing: trailing ??
           Row(

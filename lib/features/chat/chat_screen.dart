@@ -1677,9 +1677,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _handleRemoved() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('اتشلت من المجموعة دي.')),
-    );
+    _toast('اتشلت من المجموعة دي.');
     Navigator.of(context).maybePop();
   }
 
@@ -4190,9 +4188,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recSeconds = 0;
     });
     if (clip == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('التسجيل قصير أوي — جرب تاني')),
-      );
+      _toast('التسجيل قصير أوي — جرّب تاني');
       return;
     }
     await _sendVoice(clip);
@@ -4251,9 +4247,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           extra: <String, dynamic>{'duration': clip.duration.inSeconds},
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthService.arabicError(e))),
-        );
+        _toast(AuthService.arabicError(e));
       }
     } finally {
       if (mounted) setState(() => _sendingVoice = false);
