@@ -174,3 +174,17 @@ select count(*) from chat_list;
 select count(*) from profiles_public;
 rollback;
 ```
+
+## 8. The code change that goes with the Realtime switch
+
+`lib/data/supabase_chat_repository.dart`
+
+- line ~370 `_db.channel('avatars')` → add `opts: const RealtimeChannelConfig(private: true)`.
+- line ~1482 `_db.channel('reactions:$chatId')` → same, **and** delete the `onPostgresChanges`
+  block on `message_reactions`: Postgres Changes does not apply RLS to DELETE, so every subscriber
+  receives delete rows for every chat. The chat channel already receives reaction changes from the
+  trigger broadcast (patch_034), so nothing is lost.
+
+`supabase/patch_094_realtime_private_topics.sql` adds the two `realtime.messages` SELECT policies
+those private topics need. Ship the patch and the code together, then turn
+"Allow public access to channels" off.
