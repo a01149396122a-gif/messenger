@@ -199,6 +199,31 @@ def fill(index, value, fields=None):
     return True
 
 
+def fill_all(values, tag=""):
+    """Fill the visible EditTexts in order, re-reading the tree before each tap.
+
+    The keyboard shifts the layout, so coordinates captured before a tap go
+    stale: hide the keyboard, re-scan, then tap. Never reuse old bounds.
+    """
+    done = []
+    for i, v in enumerate(values):
+        hide_kb()
+        time.sleep(0.6)
+        f = edit_fields()
+        if i >= len(f):
+            fail(tag or "fill", "حقل رقم %d مش موجود (%d حقول)" % (i, len(f)))
+            return False
+        tap_xy(f[i]["x"], f[i]["y"], "%s-field%d" % (tag, i))
+        clear_field()
+        type_text(v)
+        done.append(i)
+    hide_kb()
+    time.sleep(0.6)
+    shown = [n["t"] for n in edit_fields()]
+    log("filled", tag, "->", ["***" if len(t) > 20 else t for t in shown])
+    return True
+
+
 def hide_kb():
     shell("input keyevent 4")
     time.sleep(0.8)
@@ -1012,9 +1037,9 @@ def login_or_signup(email, password, username, name, tag):
     screencap(tag + "-signin")
     f = edit_fields()
     if len(f) >= 2:
-        fill(0, email, f)
-        fill(1, password, f)
-        hide_kb()
+        if not fill_all([email, password], tag + "-signin"):
+            fail(tag, "ملء حقول الدخول فشل")
+            return False
         tap("دخول", timeout=10, label=tag + "-login")
         time.sleep(8)
         dismiss_system_dialogs()
@@ -1033,11 +1058,9 @@ def login_or_signup(email, password, username, name, tag):
         fail(tag, f"حقول التسجيل {len(f)} مش 4")
         screencap(tag + "-signup-fields")
         return False
-    fill(0, name, f)
-    fill(1, username, f)
-    fill(2, email, f)
-    fill(3, password, f)
-    hide_kb()
+    if not fill_all([name, username, email, password], tag + "-signup"):
+        fail(tag, "ملء حقول التسجيل فشل")
+        return False
     screencap(tag + "-signup-filled")
     tap("إنشاء حساب", timeout=10, label=tag + "-create")
     time.sleep(10)
@@ -1499,46 +1522,48 @@ def demo_record_stop(p):
     log("RECORD stop; ffmpeg rc", r.returncode, os.path.exists(out))
 
 def sc_demo():
+    """The 40-60s demo: chat list -> chat -> send -> message appears -> status -> search -> back."""
     where = "DEMO"
     try:
         if not back_to_chat_list():
-            fail(where, "not on chat list before logout")
+            fail(where, "مش على قائمة المحادثات")
             return
-        logout()
-        wait_for("الإيميل", timeout=20, tag="demo-signin")
+        time.sleep(1)
         rec = demo_record_start()
         try:
-            f = edit_fields()
-            if len(f) >= 2:
-                fill(0, EMAIL, f)
-                fill(1, PASSWORD, f)
-                hide_kb()
-            time.sleep(1)
-            tap("دخول", timeout=10, label="demo-login")
-            wait_for("دوّر على محادثة", timeout=30, tag="demo-list")
-            time.sleep(2)
             screencap("demo-1-list")
             open_chat()
             time.sleep(2)
             screencap("demo-2-chat")
             f = composer_field()
-            if f:
+            if not f:
+                fail(where, "الكومبوزر مش موجود")
+            else:
                 tap_xy(f["x"], f["y"], "composer")
                 type_text("hello from the emulator")
                 time.sleep(1)
                 tap_send()
-                time.sleep(3)
-                screencap("demo-3-sent")
-            tap_attach()
-            if tap("ملصق", timeout=10, label="demo-sticker"):
                 time.sleep(4)
-                screencap("demo-4-stickers")
-                ns = nodes(ui("stickers"))
-                imgs = [n for n in ns if n["y"] > 400]
-                if imgs:
-                    tap_xy(imgs[0]["x"], imgs[0]["y"], "sticker-1")
+                screencap("demo-3-sent")
+            back()
+            time.sleep(2)
+            if tap("إضافة حالة", timeout=8, label="demo-status-open"):
                 time.sleep(3)
-                screencap("demo-5-sticker-sent")
+                screencap("demo-4-status")
+                back()
+                time.sleep(1)
+            else:
+                fail(where, "زر الحالة مش موجود")
+            if tap("دوّر على محادثة", timeout=8, label="demo-search"):
+                type_text("e2e")
+                time.sleep(2)
+                screencap("demo-5-search")
+                hide_kb()
+                back()
+                time.sleep(1)
+            else:
+                fail(where, "خانة البحث مش موجودة")
+            screencap("demo-6-back")
         finally:
             demo_record_stop(rec)
         ok(where)
@@ -1546,9 +1571,15 @@ def sc_demo():
         fail(where, "exception: %s" % e)
         screencap("demo-exception")
 
+
 def sc_demo2():
     where = "DEMO2"
     try:
+        if not composer_field():
+            if not back_to_chat_list() or not open_chat():
+                fail(where, "مش قادر أفتح شات")
+                return
+            time.sleep(2)
         tap("مكالمة صوتية", timeout=10, label="demo-call")
         time.sleep(6)
         screencap("demo-6-call")
@@ -1588,6 +1619,11 @@ def sc_demo2():
 def sc_demo_video():
     where = "DEMO-VIDEO"
     try:
+        if not composer_field():
+            if not back_to_chat_list() or not open_chat():
+                fail(where, "مش قادر أفتح شات")
+                return
+            time.sleep(2)
         if not tap_attach():
             fail(where, "attach button missing")
             return
@@ -1642,3 +1678,4 @@ def sc_demo_textsize():
 
 if __name__ == "__main__":
     main()
+    sys.exit(1 if FAILS else 0)
