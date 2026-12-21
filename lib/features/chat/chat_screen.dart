@@ -1625,8 +1625,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final picked = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
+      // الشيت بيتلف لو المحتوى أطول من المساحة (تكبير نص أو شاشة قصيرة)،
+      // بدل ما الـColumn يطفح بـoverflow.
       builder: (sheetContext) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -1668,6 +1671,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
+        ),
         ),
       ),
     );
