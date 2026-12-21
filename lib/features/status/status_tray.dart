@@ -460,13 +460,15 @@ class _MineRing extends StatelessWidget {
             width: 54,
             height: 54,
             child: ClipOval(
-              child: item.isImage && (item.mediaPath ?? '').isNotEmpty
-                  ? StatusImage(
-                      path: item.mediaPath!,
-                      fit: BoxFit.cover,
-                      errorWidget: const _ThumbFallback(),
-                    )
-                  : _ThumbText(item: item),
+              child: item.isVideo && (item.mediaPath ?? '').isNotEmpty
+                  ? _ThumbVideo(item: item)
+                  : item.isImage && (item.mediaPath ?? '').isNotEmpty
+                      ? StatusImage(
+                          path: item.mediaPath!,
+                          fit: BoxFit.cover,
+                          errorWidget: const _ThumbFallback(),
+                        )
+                      : _ThumbText(item: item),
             ),
           ),
         ],
@@ -508,6 +510,49 @@ class _ThumbText extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// مصغّر حالة **فيديو** جوه الدايرة: أيقونة تشغيل والمدة.
+///
+/// مش عنصر فيديو حقيقي: على الويب الفيديو عنصر HTML بيتحط فوق الكانفس
+/// والقص الدائري مش بيتطبق عليه، فكان بيطلع مربع فوق الدايرة. البوستر
+/// الحقيقي محتاج نخزّن فريم وقت النشر — ده الخطوة الجاية.
+class _ThumbVideo extends StatelessWidget {
+  const _ThumbVideo({required this.item});
+
+  final StatusItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = statusTokensOf(context);
+    final ms = item.durationMs;
+    return ColoredBox(
+      color: t.surfaceSubtle,
+      child: Center(
+        child: MediaQuery.withNoTextScaling(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.play_arrow_rounded,
+                size: 24,
+                color: t.textSecondary,
+              ),
+              if (ms != null && ms > 0)
+                Text(
+                  '0:${(ms / 1000).round().toString().padLeft(2, '0')}',
+                  style: TextStyle(
+                    fontSize: statusFont9,
+                    height: 1.1,
+                    color: t.textSecondary,
+                  ),
+                ),
+            ],
           ),
         ),
       ),

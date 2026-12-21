@@ -30,3 +30,20 @@ void pinPlatformViewSlot() {
     // مش حرج: أسوأ حالة إن العنصر يفضل في مكانه القديم.
   }
 }
+
+
+/// تجهيز عنصر الفيديو للتشغيل التلقائي: `muted` + `playsInline`.
+///
+/// سياسة المتصفح بتمنع `play()` قبل أي تفاعل من المستخدم لو الصوت شغال، ولو
+/// العنصر مش `muted` الطلب بيترفض والكود بيسيبه واقف على أول فريم. الشات
+/// والفيديو في الحالات بيبدأوا مكتومين، والصوت يتفتح بلمسة لو المستخدم عايز.
+void prepareVideoElementForAutoplay() {
+  try {
+    final video = _querySelector('video');
+    if (video == null) return;
+    video.setProperty('muted'.toJS, true.toJS);
+    video.setProperty('playsInline'.toJS, true.toJS);
+  } catch (_) {
+    // مش حرج: أسوأ حالة إن التشغيل التلقائي يترفض ونعرض زر تشغيل.
+  }
+}
