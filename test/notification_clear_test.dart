@@ -174,4 +174,22 @@ void main() {
     );
     expect(NotificationService.notificationTitle(), 'رسايل');
   });
+
+  test('الوسائط بتقول نوعها مش «رسالة جديدة»', () {
+    expect(NotificationService.messagePreview(content: '', type: 'image'), 'صورة');
+    expect(NotificationService.messagePreview(content: '   ', type: 'video'), 'فيديو');
+    expect(NotificationService.messagePreview(content: '', type: 'voice'), 'رسالة صوتية');
+    expect(NotificationService.messagePreview(content: '', type: 'sticker'), 'ملصق');
+    expect(NotificationService.messagePreview(content: '', type: 'file'), 'ملف');
+    expect(
+      NotificationService.messagePreview(content: '', type: 'text'),
+      'رسالة جديدة',
+      reason: 'نص فاضي من غير نوع معروف: مفيش حاجة نقولها غير «رسالة جديدة»',
+    );
+    expect(
+      NotificationService.messagePreview(content: '  أهلا   بيك ', type: 'image'),
+      'أهلا بيك',
+      reason: 'لو فيه نص (تعليق على صورة) النص هو اللي بيبان',
+    );
+  });
 }

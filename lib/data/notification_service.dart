@@ -320,7 +320,7 @@ class NotificationService with WidgetsBindingObserver {
     // الحالة العادية. لو المفتاح مش موجود (سيرفر لسه قديم) بنقرا الصف زي
     // الأول، ونرجّع الحجز لو القراءة فشلت عشان مسار FCM يقدر يعرض.
     final preview = data['preview'];
-    if (preview is String) {
+    if (preview is String && preview.trim().isNotEmpty) {
       await _showSignalNotification(
         chatId: chatId,
         uid: uid,
@@ -359,7 +359,7 @@ class NotificationService with WidgetsBindingObserver {
       uid: uid,
       senderId: message.senderId,
       keys: keys,
-      text: message.content,
+      text: messagePreview(content: message.content, type: message.type),
     );
   }
 
@@ -386,6 +386,31 @@ class NotificationService with WidgetsBindingObserver {
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
+  }
+
+  /// نص الإشعار لما الرسالة مش نص: صورة وفيديو وصوت وملصق وملف.
+  ///
+  /// ليه؟ الإشارة في الريل تايم بتبعت أول ١٦٠ حرف من المحتوى، والوسائط
+  /// محتواها فاضي — فالإشعار كان بيقول «رسالة جديدة» بدل «صورة»، مع إن
+  /// السيرفر في مسار البوش بيقولها صح. الاتنين بقوا بيقولوا نفس الحاجة.
+  @visibleForTesting
+  static String messagePreview({required String content, String? type}) {
+    final flat = content.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isNotEmpty) return flat;
+    switch (type) {
+      case 'image':
+        return 'صورة';
+      case 'video':
+        return 'فيديو';
+      case 'voice':
+        return 'رسالة صوتية';
+      case 'sticker':
+        return 'ملصق';
+      case 'file':
+        return 'ملف';
+      default:
+        return 'رسالة جديدة';
+    }
   }
 
   /// نص الإشعار اللي بيتعرض فعلاً.
