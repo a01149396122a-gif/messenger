@@ -58,10 +58,21 @@ class UserRealtime {
                 if (generation == _generation) _calls.add(payloadOf(event));
               })
           .subscribe((status, _) {
-        if (generation != _generation ||
-            status != RealtimeSubscribeStatus.subscribed) return;
-        if (connectedBefore) _connected.add(uid);
-        connectedBefore = true;
+        if (generation != _generation) return;
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          if (connectedBefore) _connected.add(uid);
+          connectedBefore = true;
+          return;
+        }
+        // فشل الاشتراك أو اتقفل: بنفضّي القناة عشان أول نداء جاي لـ useUser
+        // يعيد الاشتراك. قبل كده كنا بنسيبها مشغولة، فالاشتراك اللي فشل
+        // مرة (شبكة وقت الدخول) كان يفضل ميت لحد الخروج والدخول تاني —
+        // يعني مفيش إشعارات لحظية خالص، FCM بس.
+        if (status == RealtimeSubscribeStatus.channelError ||
+            status == RealtimeSubscribeStatus.closed ||
+            status == RealtimeSubscribeStatus.timedOut) {
+          _channel = null;
+        }
       });
     } catch (_) {
       if (generation == _generation) _channel = null;
