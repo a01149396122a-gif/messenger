@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_settings.dart';
+import '../../data/push_diagnostics.dart';
 import '../../data/self_setup_channel.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
@@ -116,6 +117,33 @@ class _NotificationsSettingsScreenState
                 title: 'مش بتوصلك إشعارات؟',
                 subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
                 onTap: _openBatteryExemption),
+          ]),
+          const SettingsSectionLabel('قياس التأخير'),
+          SettingsCard(children: <Widget>[
+            ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.instance.pushDiagnostics,
+              builder: (context, value, _) => SettingsSwitchTile(
+                icon: Icons.speed_outlined,
+                title: 'قياس تأخير الإشعارات',
+                subtitle: value
+                    ? 'بيسجّل فرق الوقت بين إرسال السيرفر ووصول الإشعار'
+                    : 'مقفول — مفيش أي قياس',
+                value: value,
+                onChanged: (next) =>
+                    AppSettings.instance.setPushDiagnostics(next),
+              ),
+            ),
+            ValueListenableBuilder<int?>(
+              valueListenable: PushDiagnostics.instance.lastGapMs,
+              builder: (context, gap, _) => SettingsTile(
+                icon: Icons.timer_outlined,
+                title: 'آخر إشعار',
+                subtitle: gap == null
+                    ? 'مفيش قياس لسه'
+                    : 'التأخير: ${PushDiagnostics.describe(gap)}',
+                onTap: () => PushDiagnostics.instance.loadLast(),
+              ),
+            ),
           ]),
           const SettingsSectionLabel('التطبيق مقفول'),
           SettingsCard(children: [

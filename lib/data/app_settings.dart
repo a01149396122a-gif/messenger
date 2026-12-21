@@ -20,6 +20,7 @@ class AppSettings {
   static const String _networkKey = 'net_bytes_v1';
   static const String _videoOriginalKey = 'video_original_v1';
   static const String _imageOriginalKey = 'image_original_v1';
+  static const String _pushDiagKey = 'push_diag_v1';
 
   /// نغمة الإشعار.
   final ValueNotifier<bool> notificationSound = ValueNotifier<bool>(true);
@@ -43,6 +44,12 @@ class AppSettings {
   /// نفس الحاجة للصور: الافتراضي إن الصورة بتتصغّر وتتحول WebP قبل الرفع،
   /// والمفتاح ده بيبدأ شيت الإرسال على «الجودة الأصلية».
   final ValueNotifier<bool> imageOriginalQuality = ValueNotifier<bool>(false);
+  /// قياس تأخير الإشعارات (وقت الإرسال من السيرفر → وقت الاستقبال على الجهاز).
+  /// مقفول افتراضيًا: بيسجّل رقم واحد لكل إشعار، من غير أي طلب شبكة.
+  /// بناء تجريبي يقدر يفتحه من الأول بـ --dart-define=PUSH_DIAGNOSTICS=true
+  static const bool _pushDiagDefault = bool.fromEnvironment('PUSH_DIAGNOSTICS');
+  final ValueNotifier<bool> pushDiagnostics =
+      ValueNotifier<bool>(_pushDiagDefault);
 
   /// الأحجام المتاحة في الإعدادات.
   static const List<double> textScaleOptions = <double>[0.9, 1.0, 1.15, 1.3];
@@ -68,6 +75,8 @@ class AppSettings {
       networkBytes.value = prefs.getInt(_networkKey) ?? 0;
       videoOriginalQuality.value = prefs.getBool(_videoOriginalKey) ?? false;
       imageOriginalQuality.value = prefs.getBool(_imageOriginalKey) ?? false;
+      pushDiagnostics.value =
+          prefs.getBool(_pushDiagKey) ?? _pushDiagDefault;
     } catch (_) {
       // مفيش تخزين: الافتراضيات فوق كفاية.
     }
@@ -86,6 +95,11 @@ class AppSettings {
   Future<void> setNotificationPreview(bool value) async {
     notificationPreview.value = value;
     await _saveBool(_previewKey, value);
+  }
+
+  Future<void> setPushDiagnostics(bool value) async {
+    pushDiagnostics.value = value;
+    await _saveBool(_pushDiagKey, value);
   }
 
   Future<void> setVideoOriginalQuality(bool value) async {

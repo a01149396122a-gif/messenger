@@ -324,10 +324,15 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> saveDeviceToken({required String userId, required String token}) async {
+  Future<void> saveDeviceToken({
+    required String userId,
+    required String token,
+    bool supportsInlineReply = false,
+  }) async {
     // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)
     await _db.rpc('register_device_token', params: {
       'p_token': token,
+      'p_supports_inline_reply': supportsInlineReply,
       'p_platform': 'android',
     });
   }

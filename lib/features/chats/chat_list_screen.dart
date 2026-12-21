@@ -33,6 +33,7 @@ import '../chat/chat_screen.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 import '../../theme/design_tokens.dart';
+import '../permissions/battery_prompt.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({
@@ -139,6 +140,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_loadDrafts());
     unawaited(_loadBlocked());
     _startOutboxTimer();
+    // إعفاء البطارية: حوار واحد أول فتح (مرة واحدة في عمر التسطيب).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(maybeAskBatteryExemption(context));
+    });
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online) return;

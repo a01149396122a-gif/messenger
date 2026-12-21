@@ -737,7 +737,11 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
-  Future<void> saveDeviceToken({required String userId, required String token}) async {}
+  Future<void> saveDeviceToken({
+    required String userId,
+    required String token,
+    bool supportsInlineReply = false,
+  }) async {}
 
   @override
   Future<void> unregisterDeviceToken({required String token}) async {}
