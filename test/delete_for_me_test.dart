@@ -73,6 +73,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('احذفها من عندي'), findsOneWidget);
-    expect(find.text('حذف'), findsOneWidget);
+    expect(find.text('حذف للجميع'), findsOneWidget);
   });
 }
