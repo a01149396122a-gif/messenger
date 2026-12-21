@@ -91,8 +91,7 @@ void main() {
     expect(find.text('خطوات شاومي (MIUI)'), findsOneWidget);
     expect(find.text('١. إعفاء البطارية'), findsOneWidget);
     expect(find.text('٢. التشغيل التلقائي'), findsOneWidget);
-    // العنوان اتقصّر في الموجة: «٣. اقفل التطبيق» (كان بيتقطع في الصف).
-    expect(find.text('٣. اقفل التطبيق'), findsOneWidget);
+    expect(find.text('٣. اقفل التطبيق في شاشة التطبيقات'), findsOneWidget);
     // الشرح بيقول للمستخدم هو فين الإعداد بالظبط.
     expect(
       find.textContaining('إدارة التطبيقات'),
