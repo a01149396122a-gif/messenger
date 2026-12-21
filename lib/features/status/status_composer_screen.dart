@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
+import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'status_tokens.dart';
 
@@ -785,6 +786,8 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
         return;
       }
       setState(() => _controller = controller);
+      // على الويب: تثبيت مكان عنصر الفيديو بعد ما يترسم (شوف platform_view_slot).
+      WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
       final duration = controller.value.duration;
       if (duration.inMilliseconds > 0) widget.onDuration?.call(duration);
     } catch (_) {

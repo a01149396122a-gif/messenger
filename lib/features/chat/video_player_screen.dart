@@ -8,6 +8,7 @@ import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'video_bubble.dart' show VideoPlayback;
 
@@ -124,6 +125,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         _controller = controller;
         _loading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
       await controller.play();
     } catch (_) {
       if (!mounted) return;
