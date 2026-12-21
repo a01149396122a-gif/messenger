@@ -5157,6 +5157,18 @@ class OutboxBar extends StatelessWidget {
               label: pending == 1
                   ? 'رسالة مستنية النت'
                   : '$pending رسايل مستنية النت',
+              // المحاولة اليدوية للطابور المستني: من غيرها المستخدم مستني
+              // الباك أوف لوحده ومفيش قدامه أي تصرف (كانت في الشريط القديم
+              // وضاعت وقت توحيد الشريط).
+              action: TextButton(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
+              ),
             ),
         ],
       ),
