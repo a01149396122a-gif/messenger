@@ -656,7 +656,6 @@ class _ThumbVideo extends StatelessWidget {
                     color: t.textSecondary,
                   ),
                 ),
-              ),
             ],
           ),
         ),
