@@ -6674,7 +6674,9 @@ class _ChatScreenState extends State<ChatScreen>
                                   color: context.colors.textDisabled,
                                 ),
                               )
-                            : const CircularProgressIndicator(),
+                            // مفيش سبينر: أنيميشن مالوش نهاية بيمنع pumpAndSettle
+                            // في التستات، والشاشة أصلًا بتفضى لجزء من الثانية.
+                            : const SizedBox.shrink(),
                       ),
                     ],
                   )
