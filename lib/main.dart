@@ -11,6 +11,7 @@ import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
 import 'data/push_service.dart';
+import 'features/calls/call_kit_service.dart';
 import 'firebase_options.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
@@ -61,6 +62,14 @@ Future<void> main() async {
   await NotificationService.instance.init();
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
+
+  // مستمع واجهة المكالمة لازم يتسجل من الإقلاع.
+  //
+  // ليه؟ إشعار المكالمة الواردة بيفتح واجهة النظام والتطبيق مقفول؛ لو
+  // المستمع مش مسجل، ضغطة «قبول» أو «رفض» بتضيع ومفيش حاجة بتحصل —
+  // المكالمة تفضل ترن لحد ما الوقت يخلص. قبل كده الميثود كانت موجودة
+  // ومحدش بينادي عليها.
+  await CallKitService.instance.init();
 
   // أندرويد 15 بيفرض edge-to-edge؛ بنقولها صريح ونخلي الأشرطة شفافة
   // عشان الشريط السفلي ما يغطّيش مربع الكتابة ولا الأزرار.
