@@ -967,8 +967,11 @@ def make_media():
         f.write(b"\0")
     log("media bytes:", os.path.getsize(tiny), os.path.getsize(big))
     clip = os.path.join(OUT, "clip.mp4")
-    r = subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=480x640:rate=15", "-t", "10", "-b:v", "5M", "-pix_fmt", "yuv420p", clip], capture_output=True, text=True)
-    log("ffmpeg clip rc", r.returncode)
+    try:
+        r = subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=480x640:rate=15", "-t", "10", "-b:v", "5M", "-pix_fmt", "yuv420p", clip], capture_output=True, text=True)
+        log("ffmpeg clip rc", r.returncode)
+    except FileNotFoundError:
+        log("ffmpeg missing - video clip not generated")
     shell("mkdir -p /sdcard/Pictures /sdcard/Download /sdcard/Movies")
     adb("push", tiny, "/sdcard/Pictures/e2e.jpg")
     adb("push", big, "/sdcard/Download/big60.jpg")
