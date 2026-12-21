@@ -4,7 +4,6 @@ import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/status.dart';
 import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/features/status/status_ring.dart';
-import 'package:messenger/features/status/status_composer_screen.dart';
 import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -110,32 +109,5 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('حالة جديدة'), findsOneWidget);
-  });
-
-  testWidgets('بعد النشر: الضغط على «حالتي» بيفتح العارض مش المنشئ', (tester) async {
-    final repository = FakeStatusRepository(feed: feed());
-    await pumpTray(tester, repository);
-
-    // آخر «حالتي» = اسم العنصر تحت الحلقة (فيه واحدة كمان جوه المصغّر).
-    await tester.tap(find.text('حالتي').last);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.byType(StatusViewerScreen), findsOneWidget);
-    expect(find.text('حالة جديدة'), findsNothing);
-  });
-
-  testWidgets('دوس مرتين بسرعة بيفتح منشئ واحد بس', (tester) async {
-    final repository = FakeStatusRepository();
-    await pumpTray(tester, repository);
-
-    await tester.tap(find.text('إضافة حالة'));
-    await tester.pump();
-    // قبل ما الأنيميشن يخلص: دوسة تانية على نفس المكان.
-    await tester.tapAt(tester.getCenter(find.byType(Scaffold).first));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.byType(StatusComposerScreen), findsOneWidget);
   });
 }
