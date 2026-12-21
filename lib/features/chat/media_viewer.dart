@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart'
     as media_io;
 
@@ -61,7 +62,7 @@ class _MediaViewerState extends State<MediaViewer>
       <int, TransformationController>{};
   late final AnimationController _zoomAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200), // design-lint: ok
+    duration: AppMotion.base.normal,
   );
   final Map<int, String?> _urls = <int, String?>{};
 

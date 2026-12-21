@@ -73,7 +73,7 @@ class ImageCompressor {
   static const int smallFloor = 160 * 1024;
 
   /// أقصى وقت لعملية ضغط واحدة.
-  static const Duration timeout = Duration(seconds: 20);
+  static const Duration timeout = Duration(seconds: 20); // design-lint: ok (mehla daman, not motion)
 
   /// هل الملف ده يستاهل الضغط أصلاً؟
   static bool worthCompressing(int bytes, {String? mime}) {

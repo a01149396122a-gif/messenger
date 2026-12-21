@@ -106,11 +106,18 @@ class AppDesign {
   final AppImageSettings images;
 
   /// لو false كل الحركات بتبقى صفر من مكان واحد.
+  ///
+  /// ده **المفتاح الوحيد** لقفل الحركة في التطبيق: لما يبقى false بتبقى كل
+  /// المدد صفر، كل المنحنيات linear، ومفيش أي أنيميشن متكرر في الخلفية
+  /// (الشاشات بتسأل [motionLocked] قبل ما تشغّل أي لوب).
   final bool motionEnabled;
 
   /// الحركة الفعلية: لو الحركة مقفولة بترجع صفر.
   AppMotion get effectiveMotion =>
       motionEnabled ? motion : AppMotion.disabled;
+
+  /// الحركة مقفولة؟ الشاشات بتقرا القيمة دي قبل أي أنيميشن متكرر.
+  bool get motionLocked => !motionEnabled;
 
   AppDesign copyWith({
     String? id,
@@ -150,6 +157,15 @@ const AppBranding appBranding = AppBranding(
   logoAsset: null,
   logoIcon: Icons.chat_bubble_rounded,
 );
+
+/// بصمة المطوّر.
+///
+/// مكانها الوحيد في التطبيق هو بند «تواصل مع المطور» في الإعدادات،
+/// وجوّه Directionality.ltr مع [developerPhone].
+const String developerSignature = '❄✪✦الإمبراطور✦✪❄';
+
+/// رقم الدعم اللي بيتنسخ من نفس البند.
+const String developerPhone = '+201120269070';
 
 /// ألوان دوائر الحروف الأولى في الأفاتار. اللون بيتحسب من الاسم نفسه،
 /// فالفهرس ثابت لكل اسم على كل الأجهزة.
@@ -234,6 +250,18 @@ final Map<String, AppDesign> appDesigns = <String, AppDesign>{
 /// التصميم الشغّال دلوقتي. تغييره من هنا بيغيّر التطبيق كله.
 final ValueNotifier<AppDesign> activeDesign =
     ValueNotifier<AppDesign>(appDesigns['emerald']!);
+
+/// الحركة الشغّالة دلوقتي (من غير ما تحتاج تبص جوه الثيم).
+AppMotion get activeMotion => activeDesign.value.effectiveMotion;
+
+/// مفتاح قفل الحركة الشغّال دلوقتي — قراءة واحدة لأي شاشة عايزة تشغّل لوب.
+bool get motionLocked => activeDesign.value.motionLocked;
+
+/// بيقفل/بيفتح الحركة كلها من مكان واحد.
+void setMotionEnabled(bool enabled) {
+  if (activeDesign.value.motionEnabled == enabled) return;
+  activeDesign.value = activeDesign.value.copyWith(motionEnabled: enabled);
+}
 
 /// اللوجو: صورة من assets لو موجودة، وإلا الأيقونة.
 class AppLogo extends StatelessWidget {

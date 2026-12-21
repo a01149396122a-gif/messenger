@@ -25,6 +25,6 @@ Future<WebEncodedImage?> encodeImageBytes(
   required String mime,
   required int maxEdge,
   required double quality,
-  Duration timeout = const Duration(seconds: 15),
+  Duration timeout = const Duration(seconds: 15), // design-lint: ok (mehla daman, not motion)
 }) async =>
     null;

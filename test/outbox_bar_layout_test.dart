@@ -1,31 +1,19 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/widgets/inner_strip.dart';
 
-/// شريط «مفيش نت / رفضها السيرفر» + «حاول تاني» كانوا على طرفي الشاشة
-/// (المسافة بينهم ~1150px على 1280). المفروض يبقوا مجموعة واحدة متوسّطة.
-/// حدود الحروف المرسومة فعليًا (مش صندوق الودجت).
-Rect _glyphs(WidgetTester tester, String text) {
-  final para = tester.renderObject<RenderParagraph>(find.text(text));
-  final length = para.text.toPlainText().length;
-  final boxes = para.getBoxesForSelection(
-    TextSelection(baseOffset: 0, extentOffset: length),
-  );
-  var left = double.infinity;
-  var right = -double.infinity;
-  for (final b in boxes) {
-    final global = para.localToGlobal(Offset(b.left, 0)).dx;
-    final globalRight = para.localToGlobal(Offset(b.right, 0)).dx;
-    left = global < left ? global : left;
-    right = globalRight > right ? globalRight : right;
-  }
-  return Rect.fromLTRB(left, 0, right, 1);
-}
-
+/// شريط «مفيش نت / رفضها السيرفر» + «حاول تاني».
+///
+/// قبل تمريرة التصميم كانوا على طرفي الشاشة (المسافة بينهم ~1150px على
+/// 1280) واتظبطوا كمجموعة متوسّطة. بعد توحيد الشرائط بقى كل صف **كارت
+/// داخلي واحد**: الاستدارة 16، الحد 1px، شريط جانبي 3px، أفاتار 40،
+/// سطر واحد، والوقت في الآخر — والزرار جوه الكارت بهدف لمس 48.
+///
+/// الاختبار ده بيقفل الحاجتين اللي كانوا بيكسروا قبل كده:
+/// 1. الكارت متوسّط وبعرض الشاشة ناقص الهوامش (مش مفرود على الطرفين).
+/// 2. السبب والزرار جوه الكارت، والزرار 48×48 على الأقل، ومفيش overflow.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -54,24 +42,38 @@ void main() {
   }
 
   for (final width in const <double>[1280, 412, 320]) {
-    testWidgets('السبب والزرار جنب بعض — ${width.toInt()}', (tester) async {
+    testWidgets('كارت واحد لكل صف — ${width.toInt()}', (tester) async {
       await pump(tester, width);
-      // بنقيس الحروف المرسومة نفسها (مش صندوق الودجت): صندوق النص
-      // المتمدّد بيمتد لعرض الشاشة حتى لو الحروف على طرف واحد.
-      final label = _glyphs(tester, 'رسالة السيرفر رفضها');
-      final button = _glyphs(tester, 'حاول تاني');
-      // RTL: نص السبب على يمين الزرار.
-      // أقرب مسافة بين الحروف في الاتجاهين (RTL أو LTR).
-      final gap = math.min(
-        (button.left - label.right).abs(),
-        (label.left - button.right).abs(),
-      );
-      expect(gap, lessThan(40),
-          reason: 'المسافة بين السبب والزرار $gap px — متفرّقين على الشاشة');
-      final groupCenter =
-          (math.min(label.left, button.left) + math.max(label.right, button.right)) / 2;
-      expect((groupCenter - width / 2).abs(), lessThan(width * 0.25),
-          reason: 'المجموعة مش متوسّطة (مركزها $groupCenter من $width)');
+      expect(tester.takeException(), isNull);
+
+      // صفّين: واحد للسيرفر وواحد للطابور.
+      expect(find.byType(InnerStrip), findsNWidgets(2));
+
+      final cards = <Rect>[
+        for (var i = 0; i < 2; i++) tester.getRect(find.byType(InnerStrip).at(i)),
+      ];
+      for (final card in cards) {
+        expect(card.left, greaterThanOrEqualTo(0));
+        expect(card.right, lessThanOrEqualTo(width));
+        // متوسّط، وبعرض الشاشة ناقص هوامش متساوية.
+        expect((card.center.dx - width / 2).abs(), lessThan(1),
+            reason: 'الكارت مش متوسّط (مركزه ${card.center.dx} من $width)');
+        expect((width - card.width) / 2, lessThan(width / 4),
+            reason: 'الكارت ضيّق أوي (${card.width} من $width)');
+      }
+
+      // السبب والزرار جوه حدود الكارت.
+      final label = tester.getRect(find.text('رسالة السيرفر رفضها'));
+      final button = tester.getRect(find.widgetWithText(TextButton, 'حاول تاني'));
+      expect(cards.first.contains(label.center), isTrue,
+          reason: 'نص السبب طالع بره الكارت');
+      expect(cards.first.contains(button.center), isTrue,
+          reason: 'الزرار طالع بره الكارت');
+      expect(label.overlaps(button), isFalse);
+
+      // هدف لمس 48 على الأقل.
+      expect(button.height, greaterThanOrEqualTo(48));
+      expect(button.width, greaterThanOrEqualTo(48));
     });
   }
 }
