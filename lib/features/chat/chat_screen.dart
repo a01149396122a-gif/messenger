@@ -28,6 +28,7 @@ import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
 import '../../data/network_status.dart';
 import '../../data/send_rate_limit.dart';
+import '../../data/saved_chat.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
@@ -1374,6 +1375,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// مين يقدر يثبت: أي عضو في الفردية، وأدمن/مالك في المجموعة.
   bool get _canPin => !widget.chat.isGroup || widget.chat.isAdmin;
+
+  /// المحفوظات: جروب بعضو واحد (أنا)، بس مش جروب في الواجهة.
+  bool get _isSavedChat => SavedChat.isSaved(widget.chat, widget.me.id);
 
   /// نسخ الرسايل النصية المختارة.
   Future<void> _copySelection() async {
@@ -4931,12 +4935,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             value: 'block',
             child: Text(_otherBlocked ? 'إلغاء الحظر' : 'حظر'),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin)
+        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
           const PopupMenuItem<String>(
             value: 'rename',
             child: Text('اسم المجموعة'),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin)
+        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
           const PopupMenuItem<String>(
             value: 'photo',
             child: Text('صورة المجموعة'),
@@ -4957,11 +4961,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Widget> _conversationHeader(AppChatColors c, String title) {
     final presence = _otherPresence;
     final online = !widget.chat.isGroup && presence.online;
-    final subtitle = widget.chat.isGroup
-        // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
-        // لفوق، والاتنين «عضوان».
-        ? groupMembersLabel(widget.chat.members.length)
-        : (presence.known ? presence.label : '');
+    final subtitle = _isSavedChat
+        ? 'ملاحظاتك ولينكاتك'
+        : widget.chat.isGroup
+            // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+            // لفوق، والاتنين «عضوان».
+            ? groupMembersLabel(widget.chat.members.length)
+            : (presence.known ? presence.label : '');
     // على عرض ضيق (320) الهيدر بيزحم العنوان: زر الرجوع + الأفاتار + 4
     // أزرار على اليمين بيسيبوا ~25px للاسم. فبنلمّ الأزرار الثانوية جوه
     // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
@@ -4990,7 +4996,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             return GestureDetector(
               // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
               // بالأعضاء وإضافة/إزالة/خروج.
-              onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
+              onTap: _isSavedChat
+                  ? null
+                  : (widget.chat.isGroup ? _openGroupInfo : _openContactProfile),
               // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
               behavior: HitTestBehavior.translucent,
               child: Column(
