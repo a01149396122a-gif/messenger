@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/theme_mode_service.dart';
 import '../../data/theme_preset_service.dart';
+import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
@@ -71,7 +72,19 @@ class AppearanceScreen extends StatelessWidget {
                                   Row(
                                     children: <Widget>[
                                       for (final dot in <Color>[
-                                        context.colors.primary,
+                                        // لون الباليت نفسها مش الباليت النشطة.
+                                        (option == ThemePreset.emerald
+                                                ? (Theme.of(context)
+                                                            .brightness ==
+                                                        Brightness.dark
+                                                    ? AppTheme.emeraldDark
+                                                    : AppTheme.emeraldLight)
+                                                : (Theme.of(context)
+                                                            .brightness ==
+                                                        Brightness.dark
+                                                    ? AppTheme.oceanDark
+                                                    : AppTheme.oceanLight))
+                                            .primary,
                                         context.colors.accentGold,
                                       ])
                                         Padding(
@@ -125,6 +138,22 @@ class AppearanceScreen extends StatelessWidget {
                   ),
               ],
             ),
+            // تقليل الحركة: بيقفل كل مدد ومنحنيات التطبيق من مكان واحد.
+            const SettingsSectionLabel('الحركة'),
+            ValueListenableBuilder<AppDesign>(
+              valueListenable: activeDesign,
+              builder: (context, design, _) => SettingsCard(
+                children: <Widget>[
+                  SettingsSwitchTile(
+                    icon: Icons.motion_photos_off_outlined,
+                    title: 'تقليل الحركة',
+                    subtitle: 'بيقلل الأنيميشن في كل الشاشات',
+                    value: !design.motionEnabled,
+                    onChanged: (reduce) => setMotionEnabled(!reduce),
+                  ),
+                ],
+              ),
+            ),
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                 context.spacing.xl,
@@ -134,7 +163,9 @@ class AppearanceScreen extends StatelessWidget {
               ),
               child: Text(
                 'الاختيار بيتحفظ على الجهاز، وبيتطبق على كل الشاشات.',
-                style: context.texts.bodySmall,
+                style: context.typography.caption.copyWith(
+                  color: context.colors.textSecondary,
+                ),
               ),
             ),
           ],

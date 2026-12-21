@@ -154,18 +154,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: _rowIcon(context, Icons.photo_library_outlined),
               title: Text('من المعرض'),
               onTap: () => Navigator.of(sheetContext).pop('gallery'),
             ),
             ListTile(
-              leading: Icon(Icons.photo_camera_outlined),
+              leading: _rowIcon(context, Icons.photo_camera_outlined),
               title: Text('من الكاميرا'),
               onTap: () => Navigator.of(sheetContext).pop('camera'),
             ),
             if ((_avatarPath ?? '').isNotEmpty)
               ListTile(
-                leading: Icon(Icons.delete_outline, color: context.colors.danger),
+                leading: _rowIcon(context, Icons.delete_outline, color: context.colors.danger),
                 title: Text(
                   'حذف الصورة',
                   style: TextStyle(color: context.colors.danger),
@@ -173,7 +173,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: () => Navigator.of(sheetContext).pop('remove'),
               ),
             ListTile(
-              leading: Icon(Icons.close),
+              leading: _rowIcon(context, Icons.close),
               title: Text('إلغاء'),
               onTap: () => Navigator.of(sheetContext).pop(),
             ),
@@ -750,13 +750,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             width: Sizes.focusBorderWidth,
                           ),
                         ),
-                        child: UserAvatar(
-                          uid: widget.me.id,
-                          name: _displayName,
-                          path: _avatarPath,
-                          radius: Space.u64 - Space.u4,
-                          onTap: _avatarBusy ? null : _avatarOptions,
-                        ),
+                        child: (_avatarPath ?? '').isEmpty
+                            ? Container(
+                                width: (Space.u64 - Space.u4) * 2,
+                                height: (Space.u64 - Space.u4) * 2,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: context.colors.selectedRowBg,
+                                ),
+                                child: Icon(
+                                  Icons.person,
+                                  size: Sizes.avatarLg,
+                                  color: context.colors.primary,
+                                ),
+                              )
+                            : UserAvatar(
+                                uid: widget.me.id,
+                                name: _displayName,
+                                path: _avatarPath,
+                                radius: Space.u64 - Space.u4,
+                                onTap: _avatarBusy ? null : _avatarOptions,
+                              ),
                       ),
                       PositionedDirectional(
                         bottom: -Space.u4,
@@ -794,42 +808,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ],
                   ),
+                  SizedBox(height: context.spacing.md),
+                  Text(
+                    _displayName,
+                    textAlign: TextAlign.center,
+                    style: context.typography.pageTitle.copyWith(
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: Space.u4),
+                  // الاسم في النص، و@username عند start تحت العنوان. النص نفسه
+                  // LTR (اسم مستخدم لاتيني)، والمحاذاة مطلقة لليمين عشان متعتمدش
+                  // على Directionality الأب لو اتغيّر جوّه الكارت.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '@$_username',
+                        textDirection: TextDirection.ltr,
+                        style: context.typography.caption.copyWith(
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            SizedBox(height: context.spacing.md),
-            Center(
-              child: Text(
-                _displayName,
-                style: context.typography.pageTitle.copyWith(
-                  color: context.colors.textPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(height: Space.u4),
-            Center(
-              child: Text(
-                '@$_username',
-                textDirection: TextDirection.ltr,
-                style: context.typography.caption.copyWith(
-                  color: context.colors.textSecondary,
-                ),
-              ),
-            ),
+
 
             const SizedBox(height: Space.u28),
             // كارت بيانات الحساب: SettingsCard بيحط الحد والظل والفاصل
             // 0.8 بـindent 66 بين الصفوف.
             SettingsCard(children: <Widget>[
                   ListTile(
-                    leading: const Icon(Icons.badge_outlined),
+                    leading: _rowIcon(context, Icons.badge_outlined),
                     title: const Text('الاسم الظاهر'),
                     subtitle: Text(_displayName),
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
                   ListTile(
-                    leading: const Icon(Icons.alternate_email),
+                    leading: _rowIcon(context, Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(_username, textDirection: TextDirection.ltr),
                     trailing: const Icon(Icons.edit_outlined, size: 20),
@@ -838,7 +859,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
                   // في التسجيل يلاقيه من غير ما يتوه.
                   ListTile(
-                    leading: const Icon(Icons.confirmation_number_outlined),
+                    leading: _rowIcon(context, Icons.confirmation_number_outlined),
                     title: const Text('كود الدعوة'),
                     subtitle: const Text('عندك كود؟ فعّله من هنا'),
                     trailing: const Icon(Icons.chevron_right, size: 20,
@@ -846,7 +867,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: _busy ? null : _enterInviteCode,
                   ),
                   ListTile(
-                    leading: Icon(
+                    leading: _rowIcon(context, 
                       _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
                       color: _phoneLinked ? context.colors.success : context.colors.primary,
                     ),
@@ -888,7 +909,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ValueListenableBuilder<ThemeMode>(
                     valueListenable: ThemeModeService.instance.mode,
                     builder: (context, mode, _) => ListTile(
-                      leading: const Icon(Icons.brightness_6_outlined),
+                      leading: _rowIcon(context, Icons.brightness_6_outlined),
                       title: const Text('المظهر'),
                       subtitle: Text(ThemeModeService.label(mode)),
                       trailing: const Icon(Icons.chevron_right, size: 20,
@@ -897,7 +918,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.sd_storage_outlined),
+                    leading: _rowIcon(context, Icons.sd_storage_outlined),
                     title: Text(
                       kIsWeb
                           ? 'كاش الصور والرسايل الصوتية وملفات التطبيق'
@@ -908,7 +929,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: _busy ? null : _clearCache,
                   ),
                   ListTile(
-                    leading: const Icon(Icons.verified_user_outlined),
+                    leading: _rowIcon(context, Icons.verified_user_outlined),
                     title: const Text('الأذونات'),
                     subtitle: Text(
                       'الإشعارات، الميكروفون، الصور',
@@ -924,7 +945,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   // مدخل سجل المكالمات: الصادرة والواردة والفائتة.
                   ListTile(
-                    leading: const Icon(Icons.call_outlined),
+                    leading: _rowIcon(context, Icons.call_outlined),
                     title: const Text('سجل المكالمات'),
                     subtitle: Text(
                       'الصادرة والواردة والفائتة',
@@ -939,7 +960,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.block_outlined),
+                    leading: _rowIcon(context, Icons.block_outlined),
                     title: const Text('المحظورون'),
                     subtitle: Text(
                       'تشوفهم وتفك الحظر',
@@ -956,7 +977,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   ListTile(
-                    leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
+                    leading: _rowIcon(context, Icons.card_giftcard_outlined, color: context.colors.primary),
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
                     trailing: const Icon(Icons.chevron_right, size: 20,
@@ -1006,4 +1027,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+
+  /// أيقونة صف موحّدة: مربع 36×36 r10 على selectedRowBg وأيقونة 20 primary.
+  Widget _rowIcon(BuildContext context, IconData icon, {Color? color}) =>
+      Container(
+        width: Sizes.avatarChatHeader,
+        height: Sizes.avatarChatHeader,
+        decoration: BoxDecoration(
+          color: context.colors.selectedRowBg,
+          borderRadius: BorderRadius.circular(Radii.r10),
+        ),
+        child: Icon(
+          icon,
+          size: Sizes.iconMd,
+          color: color ?? context.colors.primary,
+        ),
+      );
 }

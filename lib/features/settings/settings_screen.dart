@@ -471,7 +471,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Padding(
               padding: const EdgeInsets.all(Space.u16),
               child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             Text(
               'حقوق التطوير والدعم',
@@ -577,9 +577,10 @@ class _CornerPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = _stroke
       ..style = PaintingStyle.stroke;
-    final d = _stroke / 2;
-    final w = size.width;
-    final h = size.height;
+    // الزوايا بتترسم جوّه الكارت مش على حافته (inset).
+    final d = _stroke / 2 + Space.u6;
+    final w = size.width - Space.u6;
+    final h = size.height - Space.u6;
     // أربع زوايا، كل واحدة ذراعين.
     canvas.drawLine(Offset(d, d), Offset(d + _arm, d), paint);
     canvas.drawLine(Offset(d, d), Offset(d, d + _arm), paint);

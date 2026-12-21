@@ -372,8 +372,15 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                  // شريط التاب: دخول / إنشاء حساب (h48، النشط ذهبي فاتح).
-                  Row(
+                  // شريط التاب: حاوية واحدة surface بـr12، والتاب النشط
+                  // لوحده اللي عليه حد ذهبي.
+                  Container(
+                    padding: const EdgeInsets.all(Space.u4),
+                    decoration: BoxDecoration(
+                      color: context.colors.surface,
+                      borderRadius: BorderRadius.circular(Radii.r12),
+                    ),
+                    child: Row(
                     children: <Widget>[
                       for (final signUp in <bool>[false, true])
                         Expanded(
@@ -405,7 +412,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                   border: Border.all(
                                     color: _isSignUp == signUp
                                         ? context.colors.accentGoldBorder
-                                        : context.colors.border,
+                                        : Colors.transparent,
                                     width: Sizes.borderWidth,
                                   ),
                                 ),
@@ -422,6 +429,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                         ),
                     ],
+                    ),
                   ),
                   const SizedBox(height: Space.u16),
 
