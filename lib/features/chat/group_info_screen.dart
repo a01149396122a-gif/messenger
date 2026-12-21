@@ -153,6 +153,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         return;
       }
     }
+    // النداء نفسه في دالة مستقلة عشان أي فشل يوصل للمستخدم بنص السيرفر
+    // ومعاه «جرّب تاني»، ومفيش حالة صامتة.
+    await _runMemberCall(action, member);
+  }
+
+  Future<void> _runMemberCall(String action, ChatMemberInfo member) async {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
@@ -193,7 +199,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       _toast('تم');
     } catch (e) {
       debugPrint('memberAction($action) فشل: $e');
-      _toast(_errorText(e));
+      if (!mounted) return;
+      final text = _errorText(e);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(text),
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+              label: 'جرّب تاني',
+              onPressed: () => _runMemberCall(action, member),
+            ),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
