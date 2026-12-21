@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -46,6 +47,17 @@ CallSession _call({
     durationSeconds: duration,
     endReason: endReason,
   );
+}
+
+
+/// تباين WCAG بين لونين.
+double _contrast(Color a, Color b) {
+  double channel(double c) =>
+      c <= 0.03928 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+  double lum(Color c) =>
+      0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+  return (math.max(lum(a), lum(b)) + 0.05) /
+      (math.min(lum(a), lum(b)) + 0.05);
 }
 
 Future<void> _loadFonts() async {
@@ -189,5 +201,49 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
+  });
+
+  group('تباين سجل المكالمات (4.5:1 على الأقل)', () {
+    for (final brightness in <Brightness>[Brightness.light, Brightness.dark]) {
+      testWidgets('وقت المكالمة والاسم مقروئين ($brightness)', (tester) async {
+        final calls = <CallSession>[
+          _call(
+            id: 'c-c',
+            status: CallStatus.missed,
+            outgoing: true,
+            at: DateTime(2026, 12, 21, 1, 5),
+            endReason: 'canceled',
+          ),
+        ];
+        await tester.pumpWidget(MaterialApp(
+          theme: brightness == Brightness.dark
+              ? AppTheme.dark()
+              : AppTheme.light(),
+          home: CallHistoryScreen(
+            chatId: 'chat-1',
+            repository: _FakeCallRepository(
+              calls,
+              const <String, String>{'peer': 'سارة'},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final bg =
+            tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
+        final time = tester.widget<Text>(find.textContaining('01:05'));
+        final name = tester.widget<Text>(find.text('سارة'));
+        expect(
+          _contrast(time.style!.color!, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'وقت المكالمة ${_contrast(time.style!.color!, bg).toStringAsFixed(2)}:1',
+        );
+        expect(
+          _contrast(name.style!.color!, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'اسم الطرف ${_contrast(name.style!.color!, bg).toStringAsFixed(2)}:1',
+        );
+      });
+    }
   });
 }
