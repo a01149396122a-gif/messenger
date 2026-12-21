@@ -7,6 +7,7 @@ import 'package:messenger/data/local_message_store.dart';
 import 'package:messenger/data/models/chat_wallpaper.dart';
 import 'package:messenger/features/chat/chat_wallpaper_layer.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/chat_colors.dart';
 
 void main() {
   group('ChatWallpaper', () {
@@ -160,8 +161,9 @@ void main() {
           matching: find.byType(ColoredBox),
         ).first,
       );
-      // اللون الغلط بيرجع لخلفية الشات من الثيم (مش لون غامق ثابت).
-      expect(box.color, AppTokens.light.chatBackground);
+      // اللون الغلط بيرجع لخلفية الشات من باليت الشات النهاري (مش توكنز
+      // الوضع الغامق، اللي كانت بتطلع خلفية سودا في الوضع الفاتح).
+      expect(box.color, AppChatColors.light.chatBackground);
     });
   });
 }
