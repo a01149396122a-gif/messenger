@@ -741,6 +741,7 @@ class FakeRepository implements ChatRepository {
     required String userId,
     required String token,
     bool supportsInlineReply = false,
+    String? deviceId,
   }) async {}
 
   @override
