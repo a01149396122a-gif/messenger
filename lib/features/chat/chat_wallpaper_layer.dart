@@ -6,6 +6,7 @@ import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
+import 'chat_doodle_painter.dart';
 
 /// طبقة خلفية المحادثة.
 ///
@@ -33,9 +34,20 @@ class ChatWallpaperLayer extends StatelessWidget {
   Widget _build(BuildContext context) {
     switch (wallpaper.kind) {
       case WallpaperKind.inherit:
-        // الخلفية الافتراضية بتيجي من باليت الشات نفسها، عشان تتغير مع
-        // الوضع النهاري/الليلي من غير شرط هنا.
-        return ColoredBox(color: AppChatColors.of(context).chatBackground);
+        // الخلفية الافتراضية: لون الشات + نقش رموز رفيع باهت. اللون من
+        // الباليت عشان يتغير مع الوضع من غير شرط هنا.
+        final chat = AppChatColors.of(context);
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            ColoredBox(color: chat.chatBackground),
+            CustomPaint(
+              painter: ChatDoodlePainter(
+                color: chat.incomingText.withValues(alpha: 0.065),
+              ),
+            ),
+          ],
+        );
       case WallpaperKind.solid:
         // الافتراضي لازم ييجي من باليت الشات (نهاري/ليلي)، مش من توكنز
         // الوضع الغامق: كان بيرجّع #0B141A في الفاتح، ومع التعتيم 0.45
@@ -71,7 +83,7 @@ class ChatWallpaperLayer extends StatelessWidget {
         return _dimmed(
           context,
           CustomPaint(
-            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: 0.05)),
+            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: 0.065)),
             child: const SizedBox.expand(),
           ),
         );

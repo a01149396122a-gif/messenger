@@ -62,4 +62,9 @@ flutter:
           weight: 600
         - asset: assets/fonts/cairo/Cairo-Bold.ttf
           weight: 700
+    # خط شاشة المحادثة (Noto Naskh Arabic، SIL OFL 1.1): نفس شكل العربي
+    # في واتساب على أندرويد، مشحون جوه التطبيق فمش معتمد على خط الجهاز.
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf
 
