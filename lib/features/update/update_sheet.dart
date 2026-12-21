@@ -227,7 +227,13 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
 
   Future<void> _openPermission() async {
     await _installer.openInstallPermission();
-    // المستخدم رجع من الإعدادات؟ بنعيد المحاولة لما الشاشة ترجع.
+    // مش بنستنى رجوع التطبيق بس: بنعيد الفحص بعد شوية، لأن بعض الأجهزة
+    // بترجع من الإعدادات من غير حدث resume موثوق.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+    if (await _installer.canInstall()) {
+      await _install();
+    }
   }
 
   @override
