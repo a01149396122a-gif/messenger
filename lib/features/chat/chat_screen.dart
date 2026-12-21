@@ -3090,9 +3090,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final metaMs = meta.durationMs ?? 0;
       if (metaMs > 0) duration = Duration(milliseconds: metaMs);
       // المصغرة محتاجة المتصفح: أول فريم عند 0.5 ثانية على canvas.
-      final probe = await probeVideoBytes(media.bytes!, mime: media.mime);
+      var probe = await probeVideoBytes(media.bytes!, mime: media.mime);
       thumbBytes = probe?.thumbnail;
       duration ??= probe?.duration;
+      if (thumbBytes == null) {
+        // محاولة تانية من أول فريم: فيديو قصير أو بِت ريت غريب ممكن ما
+        // يدّيش فريم عند نص ثانية.
+        probe = await probeVideoBytes(
+          media.bytes!,
+          mime: media.mime,
+          seekSeconds: 0,
+        );
+        thumbBytes = probe?.thumbnail;
+        duration ??= probe?.duration;
+      }
+      if (thumbBytes == null) {
+        // مهم يتسجل: من غير كده الفيديو بيتبعت بلا مصغرة والفشل بيعدي صامت.
+        debugPrint('video thumb: المتصفح ما رجّعش فريم — هيتبعت بلا مصغرة');
+      }
     }
     try {
       final path = await MediaService.instance.upload(
@@ -3104,6 +3119,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final thumbPath = thumbBytes != null
           ? await _uploadThumbBytes(thumbBytes)
           : await _uploadThumb(thumb);
+      if (thumbPath == null && (thumbBytes != null || thumb != null)) {
+        // المصغرة اتولدت بس الرفع فشل: الرسالة هتتحفظ من غيرها — بنسجّل
+        // السبب بدل ما يبان كأن التوليد ما اشتغلش.
+        debugPrint('video thumb: رفع المصغرة فشل — الرسالة هتتحفظ بلا مصغرة');
+      }
       final clientId = newClientMessageId();
       final sent = await _insertVideoMessage(
         media: media,
