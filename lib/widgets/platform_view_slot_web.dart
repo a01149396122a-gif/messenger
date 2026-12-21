@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -15,17 +16,24 @@ external JSObject _querySelectorAll(String selector);
 ///
 /// CSS من الصفحة مش بيوصل للـslot لأنه جوه shadow root بتاع `flt-glass-pane`،
 /// فبنوصله من العنصر نفسه: `assignedSlot` هو الـ`<slot>` اللي بيعرضه، وأبوه
-/// هو `flt-platform-view-slot` اللي المحرك بيحرّكه. بنلف على كل عناصر الفيديو
-/// (ممكن يكون فيه أكتر من واحد في الصفحة: فقاعة شات + معاينة محرر).
+/// هو `flt-platform-view-slot` اللي المحرك بيحرّكه. ولو العنصر لسه مش متزرّع
+/// (مفيش assignedSlot)، بنطلع في شجرة الـDOM لحد ما نلاقي الـslot.
+///
+/// بيتنادى كذا مرة بعد الرسم لأن العنصر ممكن يتزرّع بعد أول إطار.
 void pinPlatformViewSlot() {
+  _pin();
+  Future<void>.delayed(const Duration(milliseconds: 150), _pin);
+  Future<void>.delayed(const Duration(milliseconds: 500), _pin);
+}
+
+void _pin() {
   try {
     final list = _querySelectorAll('video');
     final length = list.getProperty<JSNumber?>('length'.toJS)?.toDartInt ?? 0;
     for (var i = 0; i < length; i++) {
       final video = list.callMethod<JSObject?>('item'.toJS, i.toJS);
       if (video == null) continue;
-      final slot = video.getProperty<JSObject?>('assignedSlot'.toJS);
-      final wrapper = slot?.getProperty<JSObject?>('parentElement'.toJS);
+      final wrapper = _slotOf(video);
       if (wrapper == null) continue;
       final style = wrapper.getProperty<JSObject?>('style'.toJS);
       if (style == null) continue;
@@ -35,5 +43,23 @@ void pinPlatformViewSlot() {
     }
   } catch (_) {
     // مش حرج: أسوأ حالة إن العنصر يفضل في مكانه القديم.
+  }
+}
+
+/// بيدوّر على `flt-platform-view-slot` اللي بيحتوي العنصر.
+JSObject? _slotOf(JSObject video) {
+  try {
+    final slot = video.getProperty<JSObject?>('assignedSlot'.toJS);
+    final direct = slot?.getProperty<JSObject?>('parentElement'.toJS);
+    if (direct != null) return direct;
+    JSObject? node = video.getProperty<JSObject?>('parentElement'.toJS);
+    for (var i = 0; i < 8 && node != null; i++) {
+      final tag = node.getProperty<JSString?>('tagName'.toJS)?.toDart;
+      if (tag == 'FLT-PLATFORM-VIEW-SLOT') return node;
+      node = node.getProperty<JSObject?>('parentElement'.toJS);
+    }
+    return null;
+  } catch (_) {
+    return null;
   }
 }
