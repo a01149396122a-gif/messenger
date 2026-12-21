@@ -3110,7 +3110,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: false,
-        barrierColor: context.colors.shadowColor,
+        // الحاجز شفاف والعارض هو اللي بيرسم الكانفس الغامق: كده لما
+        // الصورة تتسحب لتحت الكانفس يبهت ويبان الشات اللي ورا (صف ٣١).
+        barrierColor: Colors.transparent,
         pageBuilder: (_, __, ___) => MediaViewer(
           items: items,
           initialIndex: index < 0 ? 0 : index,
@@ -6115,6 +6117,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return PreferredSize(
       preferredSize: Size.fromHeight(_headerScale * Space.u64 + top),
       child: AppHeader(
+        // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
+        animateTitle: true,
         title: selecting ? '${_selection.length} محدد' : title,
         subtitle: selecting ? null : _headerSubtitle,
         isOnline: selecting ? false : _headerOnline,
