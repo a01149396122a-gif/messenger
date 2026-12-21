@@ -83,10 +83,15 @@ Future<MediaSendChoice?> showMediaSendSheet({
           ),
         ),
       ),
-      child: _MediaSendSheet(
-        kind: kind,
-        progress: progress,
-        preferOriginal: preferOriginal,
+      // Material شفاف جوه الإطار: من غيره ListTile بيحذّر إن خلفيته وموجة
+      // اللمس مش باينة (الحد الذهبي فوقه بيحجبهم).
+      child: Material(
+        type: MaterialType.transparency,
+        child: _MediaSendSheet(
+          kind: kind,
+          progress: progress,
+          preferOriginal: preferOriginal,
+        ),
       ),
     ),
   );

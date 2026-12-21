@@ -638,8 +638,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             SettingsTile(
               icon: Icons.notes_rounded,
               title: 'وصف المجموعة',
-              subtitle: _description ??
-                  (_isAdmin
+              // الوصف بيتعرض في هيدر الشاشة، فالصف بيقول إنه قابل
+              // للتعديل بدل ما يكرر نفس النص مرتين على شاشة واحدة.
+              subtitle: _description != null
+                  ? (_isAdmin ? 'اضغط للتعديل' : _description!)
+                  : (_isAdmin
                       ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
                       : 'مفيش وصف للمجموعة دي'),
               onTap: _isAdmin && !_busy ? _editDescription : null,
