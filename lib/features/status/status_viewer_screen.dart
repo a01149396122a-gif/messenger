@@ -783,7 +783,7 @@ class _StatusCanvas extends StatelessWidget {
     // المعتمدة، و`storyTextOnBright` على أي خلفية فاتحة. الحالات القديمة
     // اتحفظت بخلفيات فاتحة (#FFD166 وغيرها) والأبيض عليها بين 1.4 و2.5:1
     // — يعني نص مش مقروء. الاختيار بالتباين الفعلي مش باللون بس.
-    final ink = _readableInk(color, statusMatWhite, t.storyTextOnBright);    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
+    final ink = _readableInk(color, statusMatWhite, context.colors.storyTextOnBright);    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
     // بينزل بمقاسه من statusTextStyleFor عشان ما يتقطعش، والارتفاع ثابت.
     // المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45، بمقاس واحد لكل
     // الحالات. النص الطويل بيتقصّر بـellipsis على سطور محدودة، مش يصغّر:

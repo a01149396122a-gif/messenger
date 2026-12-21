@@ -1747,8 +1747,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     final unread = chat.unreadCount;
     final isMuted = _flags[chat.id]?.muted ?? false;
+    final isPinned = _flags[chat.id]?.pinned ?? false;
 
-    return ListTile(
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: Sizes.listTileMinHeight),
+      child: ListTile(
       onTap: () => _open(chat),
       // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
       tileColor: _flashChatIds.contains(chat.id)
@@ -1758,11 +1761,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       onLongPress: () => _showChatActions(chat),
       minVerticalPadding: 0,
       horizontalTitleGap: context.spacing.md,
-      // ارتفاع الصف 76 على الأقل (Sizes.listTileMinHeight): 52 أفاتار +
-      // 2 x 12 حشوة رأسية.
-      contentPadding: EdgeInsetsDirectional.symmetric(
-        horizontal: context.spacing.lg,
-        vertical: context.spacing.md,
+      // المواصفة: fromSTEB(16,10,16,10) وارتفاع 76 على الأقل.
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u10,
+        Space.u16,
+        Space.u10,
       ),
       // صورة حقيقية للطرف التاني أو للجروب، والافتراضي زي واتساب:
       // أيقونة شخص على سطح الثيم (والجروب: حرفين بلون الاسم).
@@ -1810,9 +1814,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             Padding(
               padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
               child: Icon(
-                Icons.notifications_off_outlined,
-                size: 16,
+                Icons.volume_off_rounded,
+                size: Sizes.iconXs,
                 color: context.colors.textDisabled,
+              ),
+            ),
+          if (isPinned)
+            Padding(
+              padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
+              child: Icon(
+                Icons.push_pin_rounded,
+                size: Sizes.iconXs,
+                color: context.colors.accentGold,
               ),
             ),
           if (unread > 0)
@@ -1878,6 +1891,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         style: texts.bodyMedium?.copyWith(
           color: unread > 0 ? context.colors.textPrimary : context.colors.textSecondary,
         ),
+      ),
       ),
     );
   }
@@ -1949,12 +1963,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       floatingActionButton: FloatingActionButton(
         onPressed: _busy ? null : _showNewChatSheet,
         tooltip: 'محادثة جديدة',
-        backgroundColor: context.colors.primary,
-        foregroundColor: context.colors.onPrimary,
+        // المواصفة: 56×56، خلفية card، حد ذهبي رفيع، أيقونة ذهبية.
+        backgroundColor: context.colors.card,
+        foregroundColor: context.colors.accentGold,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Radii.r16),
+          side: BorderSide(
+            color: context.colors.accentGoldBorder,
+            width: Sizes.borderWidth,
+          ),
         ),
-        child: const Icon(Icons.chat_rounded),
+        child: const Icon(Icons.chat_rounded, size: Sizes.iconLg),
       ),
       body: Column(
         children: <Widget>[
