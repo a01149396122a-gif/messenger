@@ -112,6 +112,20 @@ class CallUiState {
   }
 }
 
+/// الحالة اللي بتتكتب في الجدول لما المكالمة تنتهي.
+///
+/// «مرفوضة» للحالة الوحيدة الصح: رفض قبل القبول. أي إنهاء بعد ما الصف بقى
+/// عليه `answered_at` هو «انتهت»، حتى لو الحالة المحلية عند اللي بينهي
+/// لسه مش `active`.
+String endStatusFor(CallPhase phase, {required bool answered}) {
+  if (answered) return 'ended';
+  return switch (phase) {
+    CallPhase.outgoing => 'missed',
+    CallPhase.incoming => 'declined',
+    _ => 'ended',
+  };
+}
+
 /// محرك المكالمة الصوتية الفردية (1:1).
 ///
 /// الإشارات (offer / answer / ICE) بتتكتب في جدول `call_signals`، وتريجر على
@@ -744,11 +758,7 @@ class CallService {
     final phase = _state.phase;
     // إلغاء قبل الرد مش "مكالمة انتهت": اللي كان بيرن فاته مكالمة، ولازم
     // تبان في السجل كفائتة.
-    final status = switch (phase) {
-      CallPhase.outgoing => 'missed',
-      CallPhase.incoming => 'declined',
-      _ => 'ended',
-    };
+    final status = endStatusFor(phase, answered: _call?.answeredAt != null);
     await _finish(
       status: status,
       note: phase == CallPhase.outgoing ? 'اتلغت' : 'انتهت المكالمة',
@@ -1431,7 +1441,12 @@ class CallService {
     if (_ending) return;
     _ending = true;
     final call = _call;
-    final wasConnected = _state.phase == CallPhase.active;
+    // «كانت متصلة» بتتقرا من السيرفر كمان: لو الصف عليه answered_at يبقى
+    // الطرفين اتوصلوا فعلًا، حتى لو الحالة المحلية عند الطرف اللي بينهي
+    // لسه مش active (شاشة اتأخرت، أو الحدث جاله متأخر). من غير كده كان
+    // إنهاء مكالمة متصلة بيتكتب declined، والسجل يقول إن حد رفض وهو رد.
+    final wasConnected =
+        _state.phase == CallPhase.active || call?.answeredAt != null;
     final duration = _state.duration;
     final peerId = _state.peerId;
     final peerName = _state.peerName;
