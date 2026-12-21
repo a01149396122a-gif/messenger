@@ -298,7 +298,17 @@ class _GalleryTabState extends State<_GalleryTab>
                   ),
                 )
               else
-                CachedMediaImage(path: thumbPath, fit: BoxFit.cover),
+                // المقاس بيتبعت للفك: من غيره الصورة بتتفك بأبعادها
+                // الأصلية (صورة 12 ميجابكسل = 48 ميجا) عشان تتعرض في
+                // خانة ~120dp جوه الشبكة.
+                LayoutBuilder(
+                  builder: (context, tile) => CachedMediaImage(
+                    path: thumbPath,
+                    width: tile.maxWidth,
+                    height: tile.maxHeight,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               if (message.isVideo)
                 Align(
                   alignment: AlignmentDirectional.bottomStart,
