@@ -420,7 +420,7 @@ only the live database can answer that. The live numbers from 2026-12-21 18:04 E
 |---|---|
 | public tables without RLS | 0 |
 | policies with unwrapped `auth.uid()` (0002) | 0 |
-| public functions without fixed search_path (0011) | **1** — `public.ar_norm_digits(text)`, added after patch_090 |
+| public functions without fixed search_path (0011) | 1 at the time; **0 since 18:06** (`ar_norm_digits` fixed) |
 | anon-executable SECURITY DEFINER functions | 0 |
 | security-definer views | 0 |
 | public storage buckets | 0 |
@@ -439,7 +439,7 @@ Fix for the one open item (not applied: the function belongs to another workstre
 | Confirm email | off | test team creates throwaway accounts constantly, and password-reset mail lands in spam through the project SMTP | owner, one day before public launch |
 | Leaked-password protection | off | Pro-plan feature; the dashboard refuses the save with `available on Pro Plans and up` | owner: upgrade to Pro or accept |
 | Realtime public access | on | the installed build (0.3.136) still opens `avatars` as a public channel; it goes off when a build with `private: true` is proven on a real phone | owner, after installing the new build |
-| `public.ar_norm_digits(text)` search_path | open | added by another workstream after patch_090; one-line fix, handed to the server agent | server agent |
+| `public.ar_norm_digits(text)` search_path | **closed 2026-12-21 18:06** | fixed by the server agent; `proconfig` confirmed and results identical on 5 cases | — |
 | Keystore rotation | decision B recommended | new key pair means one reinstall for everyone; only worth doing before a store listing | owner |
 
 ### Auth rate limits, read 2026-12-21 18:05 (all at Supabase defaults)
@@ -455,3 +455,16 @@ Fix for the one open item (not applied: the function belongs to another workstre
 
 These are the defaults, and they are the reason the missing HaveIBeenPwned check is survivable on Free:
 credential stuffing against the sign-in endpoint is capped at 30 attempts per 5 minutes per IP.
+
+### The remaining `search_path` noise is extension code, not ours
+
+A raw count of `public` functions with no fixed `search_path` shows ~31. Every one of them belongs to
+an extension installed in `public` (`pg_trgm`'s `gtrgm_*`/`gin_*` helpers, `pg_net`). They are not
+ours, they cannot usefully be altered, and the Security Advisor reports them under
+"Extension in Public" instead.
+
+Counted properly (our own functions, extensions excluded) the number is **0**, and it has been 0
+since `ar_norm_digits` was fixed. There was never a SECURITY DEFINER function without a fixed
+`search_path`, so the real exposure from this lint was always zero; it is an improvement item, not a
+blocker. Moving the two extensions out of `public` would silence it but rewrites every reference, so
+it is listed as accepted (section 11, item 11).
