@@ -24,7 +24,8 @@ class _FakeCallRepository extends CallRepository {
   String? get myUid => 'me';
 
   @override
-  Future<List<CallSession>> recentCalls({int limit = 50}) async => calls;
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async =>
+      calls;
 
   @override
   Future<Map<String, String>> namesFor(Iterable<String> uids) async => names;
@@ -37,6 +38,24 @@ class _SlowNamesRepository extends _FakeCallRepository {
   @override
   Future<Map<String, String>> namesFor(Iterable<String> uids) =>
       Completer<Map<String, String>>().future;
+}
+
+/// سجل بيحترم الصفحات: بيرجع `limit` صف من `offset`، زي السيرفر بالظبط.
+/// بيستخدم لإثبات إن المكالمات الأقدم من أول صفحة بتوصل بـ«عرض المزيد».
+class _PagedCallRepository extends _FakeCallRepository {
+  _PagedCallRepository(super.calls, super.names);
+
+  /// الـoffset اللي الشاشة طلبته في كل مرة، عشان نتأكد إنها بتطلب صفحة
+  /// جديدة فعلًا مش بتعيد الأولى.
+  final List<int> offsets = <int>[];
+
+  @override
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async {
+    offsets.add(offset);
+    if (offset >= calls.length) return const <CallSession>[];
+    final end = math.min(offset + limit, calls.length);
+    return calls.sublist(offset, end);
+  }
 }
 
 CallSession _call({
@@ -287,5 +306,45 @@ void main() {
       // مفيش صف ميت: اللمس على الصف بيعمل حاجة.
       expect(tile.onTap, isNotNull);
     }
+  });
+
+  testWidgets('السجل بيعرض المزيد: مكالمة أقدم من أول ٥٠ بتظهر', (tester) async {
+    tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final calls = <CallSession>[
+      for (var i = 0; i < 60; i++)
+        _call(
+          id: 'p$i',
+          status: CallStatus.missed,
+          outgoing: false,
+          at: DateTime(2026, 12, 20, 23, 0).subtract(Duration(minutes: i)),
+        ),
+    ];
+    final repo = _PagedCallRepository(
+      calls,
+      const <String, String>{'peer': 'سارة'},
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: CallHistoryScreen(chatId: 'chat-1', repository: repo),
+    ));
+    await tester.pumpAndSettle();
+
+    // أول صفحة بس: ٥٠ صف، وفي زرار «عرض المزيد».
+    expect(repo.offsets, <int>[0]);
+    await tester.scrollUntilVisible(find.text('عرض المزيد'), 400);
+    expect(find.text('عرض المزيد'), findsOneWidget);
+
+    await tester.tap(find.text('عرض المزيد'));
+    await tester.pumpAndSettle();
+
+    // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
+    expect(repo.offsets, <int>[0, 50]);
+    expect(find.text('عرض المزيد'), findsNothing);
+    await tester.scrollUntilVisible(find.textContaining('امبارح 22:01'), 400);
+    expect(find.textContaining('امبارح 22:01'), findsOneWidget);
   });
 }

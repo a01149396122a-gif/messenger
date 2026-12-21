@@ -42,6 +42,13 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   String _mine = '';
   bool _failed = false;
 
+  /// عدد المكالمات في الصفحة الواحدة، وعدد الصفوف الخام اللي اتجابت من
+  /// السيرفر (قبل فلتر المحادثة) عشان `offset` الصفحة اللي بعدها.
+  static const int _pageSize = 50;
+  int _offset = 0;
+  bool _hasMore = false;
+  bool _loadingMore = false;
+
   @override
   void initState() {
     super.initState();
@@ -59,28 +66,57 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     ));
   }
 
+  List<CallSession> _filterChat(List<CallSession> calls) => widget.chatId == null
+      ? calls
+      : calls.where((call) => call.chatId == widget.chatId).toList();
+
   Future<void> _load() async {
     try {
-      final calls = await _repo.recentCalls();
+      final page = await _repo.recentCalls(limit: _pageSize);
       final mine = _repo.myUid ?? '';
-      final filtered = widget.chatId == null
-          ? calls
-          : calls.where((call) => call.chatId == widget.chatId).toList();
+      final filtered = _filterChat(page);
       if (!mounted) return;
       setState(() {
         _calls = filtered;
         _mine = mine;
         _failed = false;
+        _offset = page.length;
+        _hasMore = page.length == _pageSize;
       });
-      if (filtered.isEmpty) return;
-      final names =
-          await _repo.namesFor(filtered.map((call) => call.peerOf(mine)));
-      if (!mounted) return;
-      setState(() => _names = names);
+      await _loadNames(filtered, mine);
     } catch (_) {
       if (!mounted) return;
       setState(() => _failed = true);
     }
+  }
+
+  /// صفحة كمان تحت القايمة: أي مكالمة أقدم من أول ٥٠ بتظهر بالضغط على
+  /// «عرض المزيد» بدل ما تفضل مستخبية.
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _repo.recentCalls(limit: _pageSize, offset: _offset);
+      final filtered = _filterChat(page);
+      if (!mounted) return;
+      setState(() {
+        _calls = <CallSession>[...?_calls, ...filtered];
+        _offset += page.length;
+        _hasMore = page.length == _pageSize;
+        _loadingMore = false;
+      });
+      await _loadNames(filtered, _mine);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+    }
+  }
+
+  Future<void> _loadNames(List<CallSession> calls, String mine) async {
+    if (calls.isEmpty) return;
+    final names = await _repo.namesFor(calls.map((call) => call.peerOf(mine)));
+    if (!mounted) return;
+    setState(() => _names = <String, String>{..._names, ...names});
   }
 
   @override
@@ -113,9 +149,24 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           : calls.isEmpty
               ? const Center(child: Text('مفيش مكالمات لسه'))
               : ListView.separated(
-                  itemCount: calls.length,
+                  itemCount: calls.length + (_hasMore ? 1 : 0),
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (context, index) {
+                    if (index >= calls.length) {
+                      return ListTile(
+                        onTap: _loadingMore ? null : _loadMore,
+                        title: Center(
+                          child: _loadingMore
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                )
+                              : const Text('عرض المزيد'),
+                        ),
+                      );
+                    }
                     final call = calls[index];
                     final peerName =
                         _names[call.peerOf(_mine)] ?? widget.peerName ?? '';

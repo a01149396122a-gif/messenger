@@ -90,6 +90,26 @@ class CallRepository {
     return CallSession.fromMap(Map<String, dynamic>.from(list.first as Map));
   }
 
+  /// مكالمة جاية عليّ ولسه بترن (أنا المستقبل).
+  ///
+  /// البث على `user:<uid>` بيوصل عادة، بس لو اتأخر أو ضاع (قناة لسه بتشترك،
+  /// شبكة قطعت، الريل تايم واقع) الجدول هو المصدر المضمون: الاستعلام ده
+  /// بيتكرر كل كام ثانية والمكالمة الواردة بتظهر منه.
+  Future<CallSession?> incomingRinging() async {
+    final me = myUid;
+    if (me == null) return null;
+    final rows = await _db
+        .from('call_sessions')
+        .select()
+        .eq('callee_id', me)
+        .eq('status', 'ringing')
+        .order('started_at', ascending: false)
+        .limit(1);
+    final list = rows as List;
+    if (list.isEmpty) return null;
+    return CallSession.fromMap(Map<String, dynamic>.from(list.first as Map));
+  }
+
   Future<void> updateStatus({
     required String callId,
     required String status,
@@ -111,7 +131,11 @@ class CallRepository {
   }
 
   /// آخر المكالمات بتاعتي (صادرة وواردة) من الأحدث.
-  Future<List<CallSession>> recentCalls({int limit = 50}) async {
+  ///
+  /// بترجع صفحة واحدة بس: السجل في التطبيق بيطلب `offset` أكبر لما المستخدم
+  /// يضغط «عرض المزيد». قبل كده كان فيه سقف ٥٠ صف من غير ترقيم، فأي مكالمة
+  /// أقدم من كده كانت بتختفي من السجل خالص (مكالمة فائتة مثلًا).
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async {
     final me = myUid;
     if (me == null) return const <CallSession>[];
     final rows = await _db
@@ -119,7 +143,7 @@ class CallRepository {
         .select()
         .or('caller_id.eq.$me,callee_id.eq.$me')
         .order('started_at', ascending: false)
-        .limit(limit);
+        .range(offset, offset + limit - 1);
     return (rows as List)
         .map((row) => CallSession.fromMap(Map<String, dynamic>.from(row as Map)))
         .toList();
