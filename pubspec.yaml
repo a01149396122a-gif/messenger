@@ -35,6 +35,8 @@ dependencies:
   notification_privacy:
     path: packages/notification_privacy
   crypto: any
+  # تشفير النسخ الاحتياطي: AES-256-GCM (بتتسحب أصلًا كاعتماد غير مباشر)
+  pointycastle: ^4.0.0
   flutter_contacts: ^1.1.9
   firebase_crashlytics: ^4.3.10
   video_player: ^2.14.1
@@ -72,4 +74,3 @@ flutter:
     - family: NotoNaskhArabic
       fonts:
         - asset: assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf
-
