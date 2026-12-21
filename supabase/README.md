@@ -83,3 +83,13 @@ patch_086_rls_initplan_and_outbox_cap.sql  is_allowed مرة واحدة لكل �
 تحويل صورة/فويس/ملف لمحادثة تانية يحفظ نفس الملف بدل ما يترفع نسخة جديدة.
 مفيش توسيع: مسار مش مربوط برسالة في محادثة انت عضو فيها يفضل ممنوع.
 التراجع: `patch_088_forwarded_media_read_ROLLBACK.sql` (اتجرب: السلوك القديم رجع فورًا).
+
+## patch_097 / patch_098 (أداء، من فرع الإشعارات)
+
+- `patch_097_touch_last_seen_throttle.sql`: `touch_last_seen()` بتعمل UPDATE بس لو
+  `last_seen_at` أقدم من ٢٥ ثانية (العميل بينبض كل ٢٠). مسار التخطي 0.40ms مقابل
+  8.33ms للمسار اللي فيه UPDATE.
+- `patch_098_telemetry_retention.sql`: `private.purge_old_telemetry` + كرون يومي
+  04:47 UTC: activity_pings ٣٠ يوم، push_sent ٩٠، b2_usage سنة.
+
+الرقمين اتحوّلوا من 087/088 لأن الأرقام دي كانت مستخدمة (phone_discovery وforwarded_media).
