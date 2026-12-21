@@ -22,9 +22,7 @@ abstract final class ArText {
   /// يطبّع نص للمقارنة. النتيجة صغيرة الحجم وبدون فراغات زايدة.
   static String normalize(String input) {
     if (input.isEmpty) return input;
-    final buffer = StringBuffer();
-    _writeNormalized(input, buffer, null, null);
-    return buffer.toString();
+    return _writeNormalized(input, StringBuffer(), null, null);
   }
 
   /// نفس [normalize] بس بيسجّل مكان كل حرف في النص الأصلي، عشان التظليل
@@ -114,7 +112,17 @@ abstract final class ArText {
       endAt?.add(i + width);
       i += width;
     }
-    return out.toString();
+    // الفراغ اللي في آخر النص مش جزء منه: «  a   b  » = «a b». لازم يتشال
+    // من النص ومن خرايط الفهارس مع بعض، وإلا التظليل يزحف حرف.
+    var text = out.toString();
+    if (text.endsWith(' ')) {
+      text = text.substring(0, text.length - 1);
+      if (startAt != null && startAt.isNotEmpty) {
+        startAt.removeLast();
+        endAt?.removeLast();
+      }
+    }
+    return text;
   }
 
   /// الصيغ اللي ممكن يكون النص متخزَّن بيها. `ar_norm` في القاعدة مش بتحوّل
@@ -134,7 +142,13 @@ abstract final class ArText {
       final noSelectors = _withoutEmojiSelectors(form);
       if (noSelectors != form) variants.add(noSelectors);
     }
-    final out = variants.where((v) => v.trim().length >= 2).toList()..sort();
+    // الحد الأدنى لطول الصيغة موجود عشان الاستعلام بحرف واحد ما يروحش
+    // للسيرفر. الاستعلام اللي ملوش حروف ولا أرقام (إيموجي بس) بياخد كل
+    // صيغه، وإلا «❤️» مش هتدوّر على «❤».
+    final minLength =
+        RegExp(r'[0-9A-Za-z\u0600-\u06FF]').hasMatch(base) ? 2 : 1;
+    final out =
+        variants.where((v) => v.trim().length >= minLength).toList()..sort();
     return out.isEmpty ? <String>[base] : out;
   }
 
@@ -193,9 +207,7 @@ abstract final class ArText {
     if (words.isEmpty) return const <ArMatch>[];
     final starts = <int>[];
     final ends = <int>[];
-    final buffer = StringBuffer();
-    _writeNormalized(text, buffer, starts, ends);
-    final normalized = buffer.toString();
+    final normalized = _writeNormalized(text, StringBuffer(), starts, ends);
     if (normalized.isEmpty) return const <ArMatch>[];
 
     final ranges = <ArMatch>[];
