@@ -102,7 +102,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .showSnackBar(const SnackBar(content: Text('اتمسح')));
     }
   }
-  late bool _phoneLinked = widget.me.phoneHash != null;
+  // الرقم مربوط ولا لأ — بيتقري من السيرفر (my_phone_linked) لأن
+  // profiles.phone_hash بقى دايماً null بعد patch_019.
+  bool _phoneLinked = false;
   bool _contactsDiscovery = false;
 
   @override
@@ -115,6 +117,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }));
     unawaited(_loadCacheSize());
+    unawaited(widget.repository.myPhoneLinked().then((linked) {
+      if (mounted && linked != _phoneLinked) {
+        setState(() => _phoneLinked = linked);
+      }
+    }));
   }
 
   Future<void> _enterInviteCode() async {
@@ -415,7 +422,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _linkPhone() async {
-    final linked = widget.me.phoneHash != null;
+    final linked = _phoneLinked;
     if (linked) {
       final sure = await showDialog<bool>(
         context: context,

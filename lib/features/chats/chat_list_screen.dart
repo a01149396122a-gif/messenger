@@ -687,10 +687,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (names.isEmpty) {
         denied = true;
       } else {
-        // السيرفر بيقبل 500 بصمة في النداء الواحد — بنبعت أول 500 بدل
-        // ما نضرب السقف ونرجع بخطأ.
+        // التقسيم لدفعات (400 بصمة) حاصل في الريبو، فمفيش سقف هنا:
+        // قصّ القايمة على 500 كان بيخلي أي صاحب بعد أول 250 جهة اتصال
+        // يغيب في السكوت.
         final found = await widget.repository.matchContacts(
-          names.keys.take(500).toList(),
+          names.keys.toList(),
         );
         matches = found
             .map((m) => ContactMatch(

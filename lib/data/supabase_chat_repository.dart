@@ -227,6 +227,17 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.rpc('clear_my_phone_hash');
   }
 
+  @override
+  Future<bool> myPhoneLinked() async {
+    try {
+      final result = await _db.rpc('my_phone_linked');
+      return result == true;
+    } catch (_) {
+      // السيرفر لسه على النسخة القديمة (الدالة مش موجودة) — منقفلش الشاشة
+      return false;
+    }
+  }
+
   /// السيرفر بياخد 500 بصمة في الطلب الواحد، ودفتر تليفونات عادي
   /// بيعدّي الرقم ده بسهولة. فبنقسّم هنا (400 عشان نبقى تحت السقف
   /// بهامش) وبنجمع النتايج. من غير التقسيم ده، صاحب ليك ممكن يغيب

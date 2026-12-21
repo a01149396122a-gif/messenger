@@ -41,6 +41,8 @@ class FakeRepository implements ChatRepository {
   final Set<String> left = <String>{};
   final Map<String, String> renamed = <String, String>{};
   final List<ChatMessage> sent = <ChatMessage>[];
+  /// حالة «رقمي مربوط» اللي بترجّعها myPhoneLinked().
+  bool phoneLinked = false;
   int _seq = 100;
 
   @override
@@ -713,11 +715,19 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> setMyPhoneHash(String hash) async {
     calls.add('setMyPhoneHash');
+    phoneLinked = true;
   }
 
   @override
   Future<void> clearMyPhoneHash() async {
     calls.add('clearMyPhoneHash');
+    phoneLinked = false;
+  }
+
+  @override
+  Future<bool> myPhoneLinked() async {
+    calls.add('myPhoneLinked');
+    return phoneLinked;
   }
 
   @override

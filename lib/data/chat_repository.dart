@@ -116,6 +116,10 @@ abstract class ChatRepository {
   /// بيشيل بصمة رقمي.
   Future<void> clearMyPhoneHash();
 
+  /// هل رقمي مربوط؟ البصمة نفسها مش بتوصل للعميل خلاص (patch_019)،
+  /// فالواجهة بتسأل السيرفر على الحالة بس.
+  Future<bool> myPhoneLinked();
+
   /// بيطابق بصمات دفتر التليفونات ويرجّع اللي عندهم حساب.
   Future<List<ContactMatch>> matchContacts(List<String> hashes);
 
