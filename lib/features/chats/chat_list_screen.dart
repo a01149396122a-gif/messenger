@@ -423,6 +423,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 leading: Icon(Icons.mark_chat_read_outlined, color: accent),
                 title: const Text('تحديد كمقروء'),
                 onTap: () => Navigator.of(sheetContext).pop('read'),
+              )
+            else
+              ListTile(
+                leading: Icon(Icons.mark_chat_unread_outlined, color: accent),
+                title: const Text('تحديد كغير مقروء'),
+                onTap: () => Navigator.of(sheetContext).pop('unread'),
               ),
             if (!flags.muted) ...<Widget>[
               ListTile(
@@ -483,6 +489,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     switch (action) {
       case 'read':
         await _markChatRead(chat);
+      case 'unread':
+        await _markChatUnread(chat);
       case 'mute8':
         await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم، مش حركة)
       case 'mute7':
@@ -520,6 +528,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// [forever] = كتم دائم: بنكتب تاريخ بعيد جدًا في نفس العمود، والسيرفر
   /// بيفهمه على إنه مكتوم (مفيش عمود جديد ومفيش تغيير في الداتابيز).
+  /// «تحديد كغير مقروء»: الشارة بترجع عشان المحادثة تفضل في دماغك.
+  Future<void> _markChatUnread(ChatSummary chat) async {
+    if (chat.seq <= 0) return;
+    try {
+      await widget.repository.markUnread(chat.id);
+      if (!mounted) return;
+      _replaceChat(
+        chat.id,
+        (c) => c.copyWith(unreadCount: 1, myLastReadSeq: chat.seq - 1),
+      );
+      _toast('اتعلّمت كغير مقروءة');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
   Future<void> _muteChat(ChatSummary chat, Duration? period,
       {bool forever = false}) async {
     final until =

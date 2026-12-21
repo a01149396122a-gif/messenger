@@ -91,6 +91,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // كارت وصف المجموعة زوّد طول الهيدر، فبنمرّر لحد صف عمر قبل ما
+    // نفتح قائمته.
+    await tester.scrollUntilVisible(find.text('عمر'), 200);
+    await tester.pumpAndSettle();
+
     // قائمة عمر → «شيله من المجموعة» → تأكيد.
     await tester.tap(find.byIcon(Icons.more_vert).last);
     await tester.pumpAndSettle();
