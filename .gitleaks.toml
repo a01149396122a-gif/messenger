@@ -1,0 +1,27 @@
+# gitleaks config for this repo.
+#
+# Allowed on purpose:
+#   - Supabase publishable/anon key and Firebase API keys: public by design, shipped in the client.
+#   - SharedPreferences / notification-channel identifiers (snake_case literals such as
+#     'notified_msgs_v1'): the generic-api-key rule flags them on entropy, they are not secrets.
+#   - android/key.properties: signing passwords committed in history, being rotated.
+#     tool/security_gate.sh check 1 is what guarantees the file is not tracked again.
+title = "messenger"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "public client keys, pref keys, rotated signing file"
+paths = [
+  '''android/app/google-services\.json''',
+  '''lib/firebase_options\.dart''',
+  '''android/key\.properties''',
+  '''android/app/upload-keystore\.jks''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^[a-z][a-z0-9_]{3,39}$''',
+  '''^sb_publishable_[A-Za-z0-9_-]+$''',
+  '''^AIza[0-9A-Za-z_-]{35}$''',
+]

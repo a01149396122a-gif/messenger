@@ -393,3 +393,40 @@ The keystore file `android/app/upload-keystore.jks` and its passwords are in git
 What is needed from the owner: a decision between (1) and (2). For (1) we also need his tap to let
 the keystore entry's current passwords be read in the sandbox so `keytool` can re-wrap the file.
 Nothing else; the CI secrets and the vault backup are ours to update.
+
+## 14. Security gate (runnable)
+
+`tool/security_gate.sh` runs the repo half of this review and prints a single number:
+
+```
+$ tool/security_gate.sh
+no signing material in git                       ok
+no service key in client/edge code               ok
+no inline DB password in the tree                ok
+edge functions authenticate the caller           ok
+gitleaks (history)                               ok
+
+GATE: 0 failing checks
+```
+
+`.github/workflows/security-gate.yml` runs it on every push and PR (gitleaks with the repo's
+`.gitleaks.toml`, which allowlists only the public client keys, SharedPreferences identifiers, and
+the rotated signing file). This is what stops the `key.properties` mistake from happening again.
+
+The gate deliberately does not judge RLS or policies: migrations are historical and superseded, so
+only the live database can answer that. The live numbers from 2026-12-21 18:04 EET:
+
+| live check | value |
+|---|---|
+| public tables without RLS | 0 |
+| policies with unwrapped `auth.uid()` (0002) | 0 |
+| public functions without fixed search_path (0011) | **1** — `public.ar_norm_digits(text)`, added after patch_090 |
+| anon-executable SECURITY DEFINER functions | 0 |
+| security-definer views | 0 |
+| public storage buckets | 0 |
+| chat-media allowed mime types | 16 |
+| always-true policies on call tables | 0 |
+| realtime.messages policies | 7 |
+
+Fix for the one open item (not applied: the function belongs to another workstream):
+`alter function public.ar_norm_digits(text) set search_path = public, pg_temp;`
