@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/models/status.dart';
+import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
 import 'status_delete_dialog.dart';
 import 'status_image.dart';
@@ -55,6 +56,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   late final List<StatusGroup> _groups;
   late int _groupIndex;
   int _itemIndex = 0;
+  final StatusMedia _media = StatusMedia();
 
   final Set<String> _marked = <String>{};
   bool _paused = false;
@@ -84,6 +86,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         if (status == AnimationStatus.completed) _next();
       });
     _loadMuteState();
+    _warmNeighbours();
     // كل فتح بيبدأ بحقل فاضي، حتى لو فيه بقايا من مرة سابقة.
     _reply.clear();
     _replyFocus.addListener(() {
@@ -148,6 +151,25 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     if (_group.seenIds.contains(item.id) || _marked.contains(item.id)) return;
     _marked.add(item.id);
     unawaited(widget.repository.markViewed(item.id).catchError((_) {}));
+  }
+
+  /// بيسخّن لينك قراءة الحالات التانية في نفس المجموعة (وأول حالة في اللي
+  /// بعدها) قبل ما المستخدم يوصلها. من غير ده كل حالة بتفتح على شاشة سودة
+  /// وسبينر لحد ما `media-read-url` يرجع.
+  void _warmNeighbours() {
+    if (_groups.isEmpty) return;
+    final items = _groups[_groupIndex].items;
+    for (var i = 0; i < items.length; i++) {
+      if (i == _itemIndex) continue;
+      final path = items[i].mediaPath;
+      if (path != null && path.isNotEmpty) {
+        unawaited(_media.warmUrl(path));
+      }
+    }
+    if (_groupIndex + 1 < _groups.length) {
+      final next = _groups[_groupIndex + 1].items.first.mediaPath;
+      if (next != null && next.isNotEmpty) unawaited(_media.warmUrl(next));
+    }
   }
 
   void _next() {

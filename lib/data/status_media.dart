@@ -173,8 +173,24 @@ class StatusMedia {
     return path;
   }
 
+  /// كاش اللينكات في الذاكرة: اللينك صالح 15 دقيقة، فبنستخدمه 5 دقائق بس
+  /// ونعيد التوقيع بعدها. من غيره كل فتح لعارض الحالة كان بيعمل رحلة شبكة
+  /// كاملة (سبينر 10-15 ثانية) قبل ما الصورة تظهر.
+  static final Map<String, ({String url, DateTime at})> _urlCache =
+      <String, ({String url, DateTime at})>{};
+  static const Duration _urlTtl = Duration(minutes: 5);
+
+  /// بيسخّن لينك حالة قبل ما تتعرض (العارض بينادي عليه للحالة الجاية).
+  Future<void> warmUrl(String path) async {
+    await readUrl(path);
+  }
+
   /// لينك قراءة مؤقت (15 دقيقة) أو null لو المشاهد مش مسموح / الحالة انتهت.
   Future<String?> readUrl(String path) async {
+    final cached = _urlCache[path];
+    if (cached != null && DateTime.now().difference(cached.at) < _urlTtl) {
+      return cached.url;
+    }
     try {
       final response = await _db.functions.invoke(
         'media-read-url',
@@ -184,7 +200,9 @@ class StatusMedia {
       if (response.status != 200 || data is! Map || data['url'] is! String) {
         return null;
       }
-      return data['url'] as String;
+      final url = data['url'] as String;
+      _urlCache[path] = (url: url, at: DateTime.now());
+      return url;
     } catch (_) {
       return null;
     }
