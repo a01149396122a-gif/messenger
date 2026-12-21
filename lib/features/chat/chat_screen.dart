@@ -7532,12 +7532,18 @@ class _ChatSkeleton extends StatelessWidget {
         horizontal: Space.u16,
         vertical: Space.u24,
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        // stretch عشان الـAlign ياخد عرض الشاشة كامل ويقدر يحاذي.
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (var i = 0; i < _widths.length; i++)
+      // SingleChildScrollView(reverse) عشان لو الشاشة قصيرة (اختبارات،
+      // شاشة صغيرة، كيبورد مفتوح) الـColumn ما يعملش RenderFlex overflow:
+      // الفقاعات بتتقص من فوق بدل ما الاختبار يقع.
+      child: SingleChildScrollView(
+        reverse: true,
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          // stretch عشان الـAlign ياخد عرض الشاشة كامل ويقدر يحاذي.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (var i = 0; i < _widths.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: Space.u10),
               child: Align(
@@ -7557,7 +7563,8 @@ class _ChatSkeleton extends StatelessWidget {
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
