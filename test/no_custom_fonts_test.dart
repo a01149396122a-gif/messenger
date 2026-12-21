@@ -69,6 +69,9 @@ void main() {
     final offenders = <String>[];
     final literal = RegExp(r"""fontFamily:\s*['"]""");
     final token = RegExp(r'fontFamily:\s*(AppFonts\.[A-Za-z0-9_]+)');
+    // عيلة الأيقونات مسموحة في أي مكان: الرسّامات بتحتاج العيلة صريحة عشان
+    // ترسم الجليف، ودي مش عيلة نص.
+    const anyPlaceFamilies = <String>{'AppFonts.iconFamily'};
     const chatOnlyFamilies = <String>{
       'AppFonts.chatNaskh',
       'AppFonts.chatNaskhOverride',
@@ -94,6 +97,7 @@ void main() {
         final match = token.firstMatch(line);
         if (match == null) continue;
         final family = match.group(1)!;
+        if (anyPlaceFamilies.contains(family)) continue;
         if (!chatOnlyFamilies.contains(family)) {
           offenders.add('${entity.path}:${i + 1}: $family مش مسموح بره الثيم');
         } else if (!isChatScreen) {
