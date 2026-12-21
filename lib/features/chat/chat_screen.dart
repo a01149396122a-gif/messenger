@@ -21,6 +21,8 @@ import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
+import 'media_send_sheet.dart';
+import 'media_size_note.dart';
 import '../../data/media_storage.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
@@ -2571,6 +2573,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+
+  /// «٢٨١ ك.ب بدل ٤.٦ م.ب · وفّرت ٩٤٪» — من الحجمين المحفوظين مع الرسالة.
+  ///
+  /// السطر بيظهر بس لما التوفير يعدّي ٥٠٪ (انظر [imageSizeNote])، وبخط
+  /// رمادي صغير. سطر تحت كل صورة بيبقى زحمة، فالرسالة اللي التوفير فيها
+  /// عادي بتبان زي أي صورة.
+  Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
+    if (!message.isImage) return null;
+    final meta = message.metadata;
+    final size = (meta?['size'] as num?)?.toInt() ?? 0;
+    final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
+    final text = imageSizeNote(size: size, originalSize: original);
+    if (text == null) return null;
+    final c = AppChatColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: ChatTypography.timeSize, // design-lint: ok
+          color: c.secondaryText,
+        ),
+      ),
+    );
+  }
+
   Widget _imageBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -3050,37 +3078,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _toast('مش قادر أفتح الملفات');
       return;
     }
-    if (media == null || !mounted) return;
+    if (media == null) return;
+    if (image) {
+      // الضغط صامت: الصورة بتتصغّر وتتحول WebP قبل الرفع من غير أي خطوة
+      // زيادة على المستخدم، والتوفير بيظهر في الفقاعة. اللي عايز الأصل
+      // بيفتح المفتاح من الإعدادات مرة واحدة.
+      media = await _compressImageForSend(media);
+      if (media == null) return;
+    }
+    if (!mounted) return;
     // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
     final caption = await _previewMedia(media);
     if (caption == null || !mounted) return;
     await _sendMedia(media, caption: caption);
-  }
-
-  /// معاينة المرفق قبل الإرسال. بترجّع التعليق (ممكن يكون فاضي)، أو null
-  /// لو المستخدم قفل المعاينة أو رجع.
-  Future<String?> _previewMedia(
-    PickedMedia media, {
-    bool isVideo = false,
-  }) async {
-    if (!mounted) return null;
-    final Widget preview;
-    if (media.isImage) {
-      preview =
-          previewForImage(bytes: media.bytes, path: media.localFile?.path);
-    } else {
-      preview = previewFallback(isVideo: isVideo || media.isVideo);
-    }
-    return Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        builder: (_) => MediaPreviewScreen(
-          preview: preview,
-          name: media.name,
-          size: media.size,
-          isVideo: isVideo || media.isVideo,
-        ),
-      ),
-    );
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
@@ -3129,110 +3139,158 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final caption = await _previewMedia(media, isVideo: true);
     if (caption == null || !mounted) return;
 
-    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
-    // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
-    // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
-    final original = media.localFile;
-    // الضغط والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية — على الويب
-    // الفيديو بيتبعت زي ما هو (والحد ١٥٠ ميجا بيتفرض وقت الاختيار).
-    final native = original != null;
-    File? compressed;
-    // مدة الفيديو: بتيجي مجانًا من الضغط، وبتتعرض كشارة على الفقاعة.
-    Duration? duration;
-    // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
-    // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
-    // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
-    // توفير محسوس.
-    if (native &&
-        media.size <= VideoMedia.maxBytes &&
-        media.size > VideoService.compressFloor &&
-        !AppSettings.instance.videoOriginalQuality.value) {
-      final result = await _compressVideoTo720p(media);
-      if (!mounted) {
-        // خرجنا من الشات أثناء الضغط: نمسح الناتج بدل ما يفضل في الكاش.
-        await VideoService.instance.discard(result?.file);
-        return;
-      }
-      // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
-      if (result != null && result.size > 0 && result.size < media.size) {
-        compressed = result.file;
-        duration = result.duration;
-        final ext = compressed.path.split('.').last.toLowerCase();
-        final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
-        media = PickedMedia(
-          file: compressed,
-          name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
-          mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
-          size: result.size,
-          isVideo: true,
-        );
-      } else {
-        // الناتج مش أصغر من الأصل (أو فاضي): مش هنستخدمه — يبقى يتمسح،
-        // وإلا كل فيديو من النوع ده بيسيب ملف في كاش البلاجن للأبد.
-        await VideoService.instance.discard(result?.file);
-      }
-    }
-    if (native && media.size > VideoMedia.maxBytes) {
-      final result = await _compressVideo(media);
-      if (!mounted) {
-        await VideoService.instance.discard(result?.file);
-        return;
-      }
-      if (result == null) {
-        _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
-        return;
-      }
-      if (!result.fits) {
-        await VideoService.instance.discard(result.file);
-        if (!mounted) return;
-        _toast(_tooLongMessage(result));
-        return;
-      }
-      compressed = result.file;
-      duration = result.duration;
-      final ext = compressed.path.split('.').last.toLowerCase();
-      final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
-      media = PickedMedia(
-        file: compressed,
-        name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
-        mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
-        size: result.size,
-        isVideo: true,
-      );
-    }
 
+    // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا. الشيت بيوري الحجم
+    // الحقيقي قبل وبعد الضغط، والمستخدم بيختار يبعت المضغوط (الافتراضي)
+    // أو الأصلي — والضغط نفسه في الخلفية، مش قافل الإرسال.
+    final original = media.localFile;
+    final choice = await _chooseVideoSend(media);
+    if (choice == null) return;
+    if (!mounted) {
+      await VideoService.instance.discard(choice.compressed);
+      return;
+    }
     await _sendVideo(
-      media,
+      choice.media,
       original: original,
-      compressed: compressed,
-      duration: duration,
+      compressed: choice.compressed,
+      duration: choice.duration,
       caption: caption,
     );
   }
 
-  /// ضغط الفيديو الافتراضي لـ720p مع شريط تقدم واضح.
-  Future<CompressedVideo?> _compressVideoTo720p(PickedMedia media) async {
+  Future<String?> _previewMedia(
+    PickedMedia media, {
+    bool isVideo = false,
+  }) async {
     if (!mounted) return null;
-    setState(() {
-      _videoJobLabel = 'بنضغط الفيديو…';
-      _videoJobProgress = 0;
-    });
-    try {
-      return await VideoService.instance.compressTo720p(
-        video: media.file,
-        onProgress: (progress) {
-          if (!mounted) return;
-          setState(() => _videoJobProgress = progress);
-        },
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _videoJobLabel = null;
-          _videoJobProgress = null;
-        });
-      }
+    final Widget preview;
+    if (media.isImage) {
+      preview =
+          previewForImage(bytes: media.bytes, path: media.localFile?.path);
+    } else {
+      preview = previewFallback(isVideo: isVideo || media.isVideo);
     }
+    return Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => MediaPreviewScreen(
+          preview: preview,
+          name: media.name,
+          size: media.size,
+          isVideo: isVideo || media.isVideo,
+        ),
+      ),
+    );
+  }
+
+  /// ضغط صورة قبل الإرسال من غير أي خطوة إضافية على المستخدم.
+  ///
+  /// الافتراضي مضغوط؛ مفتاح «الجودة الأصلية» في الإعدادات بيلغي الضغط
+  /// خالص. لو الضغط مش متاح أو فشل أو اتأخر، الأصل هو اللي بيتبعت — الإرسال
+  /// ما بيفشلش بسبب الضغط أبدًا.
+  Future<PickedMedia?> _compressImageForSend(PickedMedia original) async {
+    if (AppSettings.instance.imageOriginalQuality.value) return original;
+    final prepared = await MediaService.instance.prepareImageForSend(original);
+    return prepared.preferred;
+  }
+
+  /// اختيار الفيديو: الحجم قبل وبعد، والضغط في الخلفية.
+  ///
+  /// الفيديو الصغير (أقل من ٣ ميجا) بيعدي زي ما هو — إعادة ترميزه وقت
+  /// وبطارية من غير توفير محسوس. واللي أكبر من الحد بيتضغط لحد ما يدخل
+  /// تحت الحد (مفيش اختيار «الأصلي» ساعتها لأنه هيترفض من الباكت).
+  Future<_VideoSendChoice?> _chooseVideoSend(PickedMedia original) async {
+    final native = original.localFile != null;
+    if (!native || original.size <= VideoService.compressFloor) {
+      return _VideoSendChoice(media: original);
+    }
+    if (original.size > VideoMedia.maxBytes) {
+      final result = await _compressVideo(original);
+      if (!mounted) {
+        await VideoService.instance.discard(result?.file);
+        return null;
+      }
+      if (result == null) {
+        _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
+        return null;
+      }
+      if (!result.fits) {
+        await VideoService.instance.discard(result.file);
+        if (!mounted) return null;
+        _toast(_tooLongMessage(result));
+        return null;
+      }
+      return _VideoSendChoice(
+        media: _videoMediaFrom(result),
+        duration: result.duration,
+        compressed: result.file,
+      );
+    }
+
+    final progress = ValueNotifier<MediaSendProgress>(
+      MediaSendProgress(originalBytes: original.size, busy: true, progress: 0),
+    );
+    var cancelled = false;
+    final job = VideoService.instance
+        .compressTo720p(
+      video: original.file,
+      onProgress: (value) {
+        if (cancelled) return;
+        progress.value = MediaSendProgress(
+          originalBytes: original.size,
+          progress: value,
+          busy: true,
+        );
+      },
+    )
+        .then((value) {
+      if (!cancelled) {
+        final smaller = value != null && value.size > 0 && value.size < original.size;
+        progress.value = MediaSendProgress(
+          originalBytes: original.size,
+          compressedBytes: smaller ? value.size : null,
+          busy: false,
+          failed: !smaller,
+        );
+      }
+      return value;
+    });
+    final choice = await showMediaSendSheet(
+      context: context,
+      kind: MediaSendKind.video,
+      progress: progress,
+      preferOriginal: AppSettings.instance.videoOriginalQuality.value,
+    );
+    cancelled = true;
+    progress.dispose();
+    final value = await job;
+    final usable = value != null && value.size > 0 && value.size < original.size;
+    if (choice == null) {
+      await VideoService.instance.discard(value?.file);
+      return null;
+    }
+    if (choice == MediaSendChoice.original || !usable) {
+      await VideoService.instance.discard(value?.file);
+      return _VideoSendChoice(media: original);
+    }
+    return _VideoSendChoice(
+      media: _videoMediaFrom(value),
+      duration: value.duration,
+      compressed: value.file,
+    );
+  }
+
+  /// PickedMedia من ناتج الضغط (الاسم والنوع بيتحددوا من الامتداد الفعلي).
+  PickedMedia _videoMediaFrom(CompressedVideo result) {
+    final ext = result.file.path.split('.').last.toLowerCase();
+    final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
+    return PickedMedia(
+      file: result.file,
+      name: 'فيديو_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
+      mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
+      size: result.size,
+      isVideo: true,
+    );
   }
 
   /// ضغط الفيديو مع شريط تقدم واضح.
@@ -3930,7 +3988,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               'معدّلة',
               style: TextStyle(
                 fontSize: 10, // design-lint: ok
-                color: mine ? c.outgoingTime : c.incomingTime,
+                color: c.secondaryText,
               ),
             ),
           ),
@@ -3953,7 +4011,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   height: 1.15,
                   letterSpacing: 0.1,
                   fontFeatures: const <FontFeature>[ChatTypography.tabular],
-                  color: mine ? c.outgoingTime : c.incomingTime,
+                  color: c.secondaryText,
                 ),
               ),
             ],
@@ -4147,6 +4205,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 // مفيش معاينة).
                 MessageLinkPreview(text: message.content),
               ],
+              // سطر صغير جوه الفقاعة يقول الصورة اتبعتت بحجم كام والتوفير
+              // الحقيقي — بدل شيت تأكيد قبل كل إرسال.
+              if (_imageSizeNote(message, mine: mine) case final note?) note,
               if (isMedia)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.u2),
@@ -5854,4 +5915,13 @@ class MediaViewerCloseButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// قرار إرسال الفيديو: الملف النهائي + المدة + الناتج المؤقت اللي يتمسح.
+class _VideoSendChoice {
+  const _VideoSendChoice({required this.media, this.duration, this.compressed});
+
+  final PickedMedia media;
+  final Duration? duration;
+  final File? compressed;
 }

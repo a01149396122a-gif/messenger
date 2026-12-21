@@ -164,9 +164,16 @@ class VoiceService {
         }
       }
 
+      // AAC احتياطي: مونو ٤٨ ك.ب/ث. الاستيريو ٦٤ كان بيضاعف الحجم مقابل
+      // فرق مش مسموع في فويس واحد.
       final path = '${dir.path}/voice_$stamp.m4a';
       await _recorder.start(
-        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000),
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 48000,
+          numChannels: 1,
+          sampleRate: 44100,
+        ),
         path: path,
       );
       _currentPath = path;

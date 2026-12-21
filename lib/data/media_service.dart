@@ -3,11 +3,10 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../design/app_design.dart';
+import 'image_compressor.dart';
 import 'media_storage.dart';
 import 'permission_service.dart';
 import 'video_media.dart';
@@ -45,6 +44,7 @@ class PickedMedia {
     this.isVideo = false,
     this.width,
     this.height,
+    this.originalSize,
   })  : localFile = file,
         bytes = null;
 
@@ -56,6 +56,7 @@ class PickedMedia {
     this.isVideo = false,
     this.width,
     this.height,
+    this.originalSize,
   })  : bytes = bytes,
         size = bytes.lengthInBytes,
         localFile = null;
@@ -74,6 +75,10 @@ class PickedMedia {
   final int? width;
   final int? height;
 
+  /// حجم الأصل قبل الضغط (null = الملف مرفوع زي ما هو). بيتحفظ مع الرسالة
+  /// عشان الفقاعة تعرض «اتوفر كذا» بشكل حقيقي مش تخمين.
+  final int? originalSize;
+
   Map<String, dynamic> toMetadata(String path) => <String, dynamic>{
         'path': path,
         'name': name,
@@ -81,7 +86,57 @@ class PickedMedia {
         'mime': mime,
         if (width != null) 'width': width,
         if (height != null) 'height': height,
+        if (originalSize != null) 'original_size': originalSize,
       };
+}
+
+/// صورة جاهزة للإرسال: الأصل، ونسخة مضغوطة لو الضغط وفّر فعلًا.
+class PreparedImage {
+  const PreparedImage({required this.original, this.compressed});
+
+  final PickedMedia original;
+  final PickedMedia? compressed;
+
+  /// في نسخة أصغر نعرضها للمستخدم؟
+  bool get hasSmaller => compressed != null && compressed!.size < original.size;
+
+  /// اللي بيتبعت افتراضيًا: المضغوط لو موجود، وإلا الأصل.
+  ///
+  /// المضغوط بياخد `originalSize` بتاع الأصل عشان الفقاعة تعرض التوفير.
+  PickedMedia get preferred {
+    if (!hasSmaller) return original;
+    final c = compressed!;
+    if (c.localFile != null) {
+      return PickedMedia(
+        file: c.localFile!,
+        name: c.name,
+        mime: c.mime,
+        size: c.size,
+        isImage: c.isImage,
+        isVideo: c.isVideo,
+        width: c.width,
+        height: c.height,
+        originalSize: original.size,
+      );
+    }
+    return PickedMedia.fromBytes(
+      bytes: c.bytes!,
+      name: c.name,
+      mime: c.mime,
+      isImage: c.isImage,
+      isVideo: c.isVideo,
+      width: c.width,
+      height: c.height,
+      originalSize: original.size,
+    );
+  }
+
+  /// نسبة التوفير 0..1.
+  double get savedFraction {
+    if (!hasSmaller || original.size <= 0) return 0;
+    final saved = (original.size - compressed!.size) / original.size;
+    return saved <= 0 ? 0 : (saved > 1 ? 1 : saved);
+  }
 }
 
 /// اختيار الصور والملفات، الضغط، الرفع، واللينكات الموقعة.
@@ -135,6 +190,11 @@ class MediaService {
 
   final ImagePicker _picker = ImagePicker();
 
+  /// اختيار صورة من المعرض — زي ما هي من الجهاز.
+  ///
+  /// الضغط **مش** هنا: الشات بيعرض للمستخدم الحجم قبل وبعد ويخليه يختار
+  /// ([prepareImageForSend])، والشاشات التانية اللي محتاجة مقاس معين
+  /// (صورة البروفايل، صورة الجروب) بتقص وتضغط بنفسها.
   Future<PickedMedia?> pickImage() async {
     final picked = await _picker.pickImage(source: ImageSource.gallery);
     if (picked == null) return null;
@@ -153,71 +213,67 @@ class MediaService {
       );
     }
 
-    final original = File(picked.path);
+    final file = File(picked.path);
+    final mime = _mimeOf(picked.name) ?? 'image/jpeg';
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final target = '${original.parent.path}/cmp_$stamp.webp';
-
-    File upload = original;
-    var name = 'صورة_$stamp.webp';
-    var mime = 'image/webp';
-
-    try {
-      // 1080px و65% بصيغة WebP — الـ egress في الخطة المجانية أول حاجة
-      // هتتعب، وWebP بيدي نفس الوضوح بتلت الحجم تقريبًا.
-      //
-      // قبل ما نغيّر الصيغة، قارنّا سكرين شوت عربي (نص 40px على خلفية
-      // سودا) بين JPEG 1280/75 وWebP 1080/65: النص في WebP مش أقل
-      // وضوح، والحجم 23 ك.ب مقابل 72 ك.ب.
-      final compressed = await FlutterImageCompress.compressAndGetFile(
-        original.path,
-        target,
-        minWidth: activeDesign.value.images.messageImageWidth,
-        minHeight: activeDesign.value.images.messageImageWidth,
-        quality: activeDesign.value.images.compressionQuality,
-        format: CompressFormat.webp,
-      );
-      if (compressed != null) {
-        upload = File(compressed.path);
-      } else {
-        // لو WebP مش متاح على الجهاز، بنرجع لـ JPEG بنفس المقاس
-        final fallback = await FlutterImageCompress.compressAndGetFile(
-          original.path,
-          '${original.parent.path}/cmp_$stamp.jpg',
-          minWidth: 1080,
-          minHeight: 1080,
-          quality: 70,
-          format: CompressFormat.jpeg,
-        );
-        if (fallback != null) {
-          upload = File(fallback.path);
-          name = 'صورة_$stamp.jpg';
-          mime = 'image/jpeg';
-        }
-      }
-    } catch (_) {
-      // لو الضغط فشل بنرفع الأصل — أحسن من إننا نمنع الإرسال.
-      // ساعتها لازم الاسم والنوع يوصفوا الملف الحقيقي.
-      final lower = original.path.toLowerCase();
-      if (lower.endsWith('.png')) {
-        name = 'صورة_$stamp.png';
-        mime = 'image/png';
-      } else if (lower.endsWith('.webp')) {
-        name = 'صورة_$stamp.webp';
-        mime = 'image/webp';
-      } else {
-        name = 'صورة_$stamp.jpg';
-        mime = 'image/jpeg';
-      }
-    }
-
-    final size = await upload.length();
+    final ext = mime == 'image/png'
+        ? 'png'
+        : (mime == 'image/webp' ? 'webp' : 'jpg');
     return PickedMedia(
-      file: upload,
-      name: name,
+      file: file,
+      name: 'صورة_$stamp.$ext',
       mime: mime,
-      size: size,
+      size: await file.length(),
       isImage: true,
     );
+  }
+
+  /// نسخة مضغوطة من الصورة + الأصل، عشان المستخدم يختار.
+  ///
+  /// بيرجع الأصل بس لو الضغط مش متاح أو مش مستاهل (صورة صغيرة أصلاً) أو
+  /// فشل/اتأخر — الإرسال ما بيقفش بسبب الضغط أبدًا.
+  Future<PreparedImage> prepareImageForSend(PickedMedia original) async {
+    if (!original.isImage) return PreparedImage(original: original);
+    try {
+      final compressed = original.localFile != null
+          ? await ImageCompressor.compressFile(
+              file: original.localFile!,
+              name: original.name,
+              mime: original.mime,
+              size: original.size,
+            )
+          : (original.bytes != null
+              ? await ImageCompressor.compressBytes(
+                  bytes: original.bytes!,
+                  name: original.name,
+                  mime: original.mime,
+                )
+              : null);
+      if (compressed == null) return PreparedImage(original: original);
+      final media = compressed.file != null
+          ? PickedMedia(
+              file: compressed.file!,
+              name: compressed.name,
+              mime: compressed.mime,
+              size: compressed.size,
+              isImage: true,
+              width: compressed.width,
+              height: compressed.height,
+              originalSize: original.size,
+            )
+          : PickedMedia.fromBytes(
+              bytes: compressed.bytes!,
+              name: compressed.name,
+              mime: compressed.mime,
+              isImage: true,
+              width: compressed.width,
+              height: compressed.height,
+              originalSize: original.size,
+            );
+      return PreparedImage(original: original, compressed: media);
+    } catch (_) {
+      return PreparedImage(original: original);
+    }
   }
 
   /// الامتدادات المسموحة — نفس قائمة الباكت في patch_022 بالظبط.

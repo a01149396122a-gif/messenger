@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../data/image_compressor.dart';
 import '../../data/status_media.dart';
 import '../../data/video_meta.dart';
 import '../../data/status_repository.dart';
@@ -115,6 +116,20 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       declared: file.mimeType,
       video: isVideo,
     );
+    // الصور بتتصغّر وتتحول WebP هنا كمان: الحالات بتاخد أكبر الصور، ولو
+    // سيبناها زي ما هي بنخسر أكتر توفير في التطبيق كله. الفيديو ليه
+    // مساره (حد ٥٠ ميجا) ومش بيتضغط هنا.
+    if (!isVideo) {
+      final compressed = await _compressStatusImage(file, bytes, mime);
+      if (compressed != null) {
+        return StatusMediaBytes(
+          bytes: compressed.bytes!,
+          name: compressed.name,
+          mime: compressed.mime,
+          previewPath: file.path,
+        );
+      }
+    }
     return StatusMediaBytes(
       bytes: bytes,
       name: file.name,
@@ -122,6 +137,38 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       isVideo: isVideo,
       previewPath: file.path,
     );
+  }
+
+
+
+  /// ضغط صورة الحالة — من الملف على الموبايل ومن البايتات على الويب.
+  ///
+  /// بيرجع null لو الضغط مش متاح أو مش مستاهل، واللي بينادي بيرفع الأصل.
+  Future<CompressedImage?> _compressStatusImage(
+    XFile file,
+    Uint8List bytes,
+    String mime,
+  ) async {
+    try {
+      if (!kIsWeb && file.path.isNotEmpty) {
+        final local = File(file.path);
+        if (await local.exists()) {
+          return ImageCompressor.compressFile(
+            file: local,
+            name: file.name,
+            mime: mime,
+            size: bytes.length,
+          );
+        }
+      }
+      return ImageCompressor.compressBytes(
+        bytes: bytes,
+        name: file.name,
+        mime: mime,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// الحد الموحّد للميديا في التطبيق: ١٥٠ ميجا (قرار صاحب المشروع 2026-12-21).
