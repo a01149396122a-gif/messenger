@@ -4409,7 +4409,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       _openStickerPicker,
                     ),
                     Expanded(
-                      child: TextField(
+                      // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
+                      // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
+                      // لأن الكيبورد هو اللي بيحدد.
+                      child: CallbackShortcuts(
+                        bindings: kIsWeb
+                            ? <ShortcutActivator, VoidCallback>{
+                                const SingleActivator(LogicalKeyboardKey.enter):
+                                    _send,
+                              }
+                            : const <ShortcutActivator, VoidCallback>{},
+                        child: TextField(
                         controller: _input,
                         onChanged: (_) {
                           _signalTyping();
@@ -4420,7 +4430,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // لـ4 أسطر وتاكل ~13% من الشاشة. الباقي بيتزحلق جوّه.
                         maxLines: 2,
                         textAlign: TextAlign.right,
-                        textInputAction: TextInputAction.newline,
+                        textInputAction: kIsWeb
+                            ? TextInputAction.done
+                            : TextInputAction.newline,
                         style: TextStyle(
                           fontSize: ChatTypography.messageSize,
                           height: 1.3,
@@ -4440,6 +4452,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           isDense: true,
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 13),
+                        ),
                         ),
                       ),
                     ),
