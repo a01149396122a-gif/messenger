@@ -384,33 +384,6 @@ class CallView extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 10,
-                runSpacing: 8,
-                children: <Widget>[
-                  if (onRetry != null)
-                    FilledButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('جرّب المايك تاني'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: context.colors.primary,
-                        foregroundColor: context.colors.onPrimary,
-                      ),
-                    ),
-                  if (onContinueWithoutMic != null)
-                    OutlinedButton.icon(
-                      onPressed: onContinueWithoutMic,
-                      icon: const Icon(Icons.headset_off, size: 18),
-                      label: const Text('استمر بدون مايك'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: context.colors.textPrimary,
-                      ),
-                    ),
-                ],
-              ),
             ],
             if (state.turnUnavailable &&
                 (state.phase == CallPhase.outgoing ||
@@ -431,6 +404,40 @@ class CallView extends StatelessWidget {
                 ),
               ),
             ),
+            if (state.micError.isNotEmpty &&
+                (state.phase == CallPhase.outgoing ||
+                    state.phase == CallPhase.connecting)) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    if (onRetry != null)
+                      FilledButton.icon(
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('جرّب المايك تاني'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: context.colors.primary,
+                          foregroundColor: context.colors.onPrimary,
+                        ),
+                      ),
+                    if (onContinueWithoutMic != null)
+                      OutlinedButton.icon(
+                        onPressed: onContinueWithoutMic,
+                        icon: const Icon(Icons.headset_off, size: 18),
+                        label: const Text('استمر بدون مايك'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: context.colors.textPrimary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             _Buttons(
               state: state,
               showSpeaker: canToggleSpeaker,
