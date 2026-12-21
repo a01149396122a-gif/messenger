@@ -94,6 +94,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   /// آخر بروفايل محفوظ على الجهاز. بيتعرض لحد ما السيرفر يرد، عشان
   /// الشاشة تفتح على المحادثات بدل حلقة انتظار.
   AppUser? _fastProfile;
+
+  /// آخر محاولة لتحميل البروفايل فشلت (شبكة). بيتحكم في إعادة المحاولة
+  /// التلقائية لما الشبكة ترجع.
+  bool _profileFailed = false;
   StreamSubscription<AuthState>? _sub;
   StreamSubscription<bool>? _networkSub;
   StreamSubscription<AuthState>? _recoverySub;
@@ -110,7 +114,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted || !online) return;
       if (_profileFuture == null) return;
-      setState(_loadProfile);
+      setState(() => _loadProfile());
     });
     _sub = _auth.authStateChanges.listen((state) {
       if (!mounted) return;
@@ -151,10 +155,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<AppUser?> _profileWithCache(String uid) async {
     try {
       final profile = await _repository.getProfile(uid);
+      _profileFailed = false;
       unawaited(PerfLog.mark('boot_profile'));
       if (profile != null) unawaited(ProfileCache.instance.save(profile));
       return profile;
     } catch (e) {
+      _profileFailed = true;
       if (!isOfflineError(e)) rethrow;
       final cached = await ProfileCache.instance.load(uid);
       if (cached == null) rethrow;
@@ -172,8 +178,17 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     setState(() => _fastProfile = cached);
   }
 
-  void _loadProfile() {
+  void _loadProfile({bool force = false}) {
     final user = _user;
+    // الطلب في الطريق أو وصل خلاص؟ مفيش داعي نطلبه تاني.
+    //
+    // ليه: كل إعادة طلب كانت بتعمل future جديد، والـFutureBuilder بيرجع
+    // لحالة «لسه» لحظة، فالقايمة تتشال وتتبني من الأول وتطلب نفس استعلام
+    // المحادثات تاني — ده كان مصدر النداء المكرر في أول تحميل.
+    // (المحاولة الفاشلة أو الطلب الصريح بـforce بيكمّلوا عادي.)
+    if (!force && user != null && _profileFuture != null && !_profileFailed) {
+      return;
+    }
     _profileFuture = user == null ? null : _profileWithCache(user.id);
     MediaDownloadPreferences.instance.useUser(user?.id);
     if (user == null) {
@@ -303,7 +318,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             message: isOfflineError(snap.error!)
                 ? 'مفيش نت — مش قادرين نحمّل بيانات حسابك. جرّب تاني أول ما الشبكة ترجع.'
                 : AuthService.arabicError(snap.error!),
-            onRetry: () => setState(_loadProfile),
+            onRetry: () => setState(() => _loadProfile(force: true)),
           );
         }
         final profile = loaded ? snap.data : null;
@@ -311,7 +326,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           return ProfileSetupScreen(
             repository: _repository,
             authUser: user,
-            onCreated: () => setState(_loadProfile),
+            onCreated: () => setState(() => _loadProfile(force: true)),
           );
         }
 
@@ -449,3 +464,4 @@ class _ErrorScreen extends StatelessWidget {
     );
   }
 }
+
