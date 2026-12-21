@@ -160,20 +160,30 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
       appBar: AppBar(
         backgroundColor: context.colors.mediaCanvas,
         foregroundColor: context.colors.onMedia,
-        title: Text('صورة البروفايل'),
+        elevation: 0,
+        title: Text(
+          'صورة البروفايل',
+          style: context.typography.pageTitle.copyWith(
+            color: context.colors.onMedia,
+          ),
+        ),
         actions: <Widget>[
-          TextButton(
-            onPressed: _busy ? null : _done,
-            child: Text(
-              'تم',
-              style: TextStyle(
+          SizedBox(
+            width: Sizes.touchTargetMin,
+            height: Sizes.touchTargetMin,
+            child: IconButton(
+              tooltip: 'تم',
+              onPressed: _busy ? null : _done,
+              icon: Icon(
+                Icons.check_rounded,
+                size: Sizes.iconLg,
                 color: _busy
-              ? context.colors.onMedia.withValues(alpha: Opacities.a54)
-              : context.colors.onMedia,
-                fontWeight: FontWeight.w600,
+                    ? context.colors.onMedia.withValues(alpha: Opacities.a54)
+                    : context.colors.onMedia,
               ),
             ),
           ),
+          SizedBox(width: Space.u8),
         ],
       ),
       body: SafeArea(
@@ -197,15 +207,26 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
               }
             }
             return Center(
-              child: SizedBox(
+              child: Container(
                 width: side,
                 height: side,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: context.colors.accentGold,
+                    width: Sizes.focusBorderWidth,
+                  ),
+                ),
+                child: ClipOval(
                 child: !_ready || _image == null
-                    ? const Center(
+                    ? Center(
                         child: SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          width: Sizes.iconXl,
+                          height: Sizes.iconXl,
+                          child: CircularProgressIndicator(
+                            strokeWidth: Sizes.focusBorderWidth,
+                            color: context.colors.accentGold,
+                          ),
                         ),
                       )
                     : ClipRect(
@@ -226,17 +247,83 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
                           ),
                         ),
                       ),
+                ),
               ),
             );
           },
         ),
       ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(Space.u20, Space.u12, Space.u20, Space.u20),
-        child: Text(
-          'كبّر أو اسحب لحد ما الصورة تبان جوه المربع',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.colors.textDisabled, fontSize: context.typography.subtitle.fontSize),
+      // الشريط السفلي: حد علوي رفيع على الميديا، «إلغاء» و«حفظ».
+      bottomNavigationBar: Container(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          Space.u16,
+          Space.u12,
+          Space.u16,
+          Space.u12 + MediaQuery.paddingOf(context).bottom,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.mediaCanvas,
+          border: Border(
+            top: BorderSide(
+              color: context.colors.onMediaSoft,
+              width: Sizes.dividerThickness,
+            ),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'كبّر أو اسحب لحد ما الصورة تبان جوه المربع',
+              textAlign: TextAlign.center,
+              style: context.typography.subtitle.copyWith(
+                color: context.colors.onMediaDim,
+              ),
+            ),
+            SizedBox(height: Space.u12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: SizedBox(
+                    height: Sizes.touchTargetMin,
+                    child: TextButton(
+                      onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: context.colors.onMedia,
+                      ),
+                      child: const Text('إلغاء'),
+                    ),
+                  ),
+                ),
+                SizedBox(width: Space.u12),
+                Expanded(
+                  child: SizedBox(
+                    height: Sizes.touchTargetMin,
+                    child: FilledButton(
+                      onPressed: _busy ? null : _done,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.colors.accentGold,
+                        foregroundColor: context.colors.onAccentGold,
+                        shape: const StadiumBorder(),
+                        textStyle: context.texts.labelLarge
+                            ?.merge(context.typography.button),
+                      ),
+                      child: _busy
+                          ? SizedBox(
+                              width: Sizes.iconMd,
+                              height: Sizes.iconMd,
+                              child: CircularProgressIndicator(
+                                strokeWidth: Sizes.focusBorderWidth,
+                                color: context.colors.onAccentGold,
+                              ),
+                            )
+                          : const Text('حفظ'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
