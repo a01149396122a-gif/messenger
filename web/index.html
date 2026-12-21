@@ -28,6 +28,12 @@
     /* شاشة تحميل فورية من HTML: بترسم قبل ما أي حاجة من Flutter تنزل.
        نفس لون التطبيق الداكن عشان مفيش وميض أبيض. */
     :root { color-scheme: dark; }
+    /* خطوط النظام كسلسلة بديلة: لو خط عربي مش جاهز على الجهاز، المتصفح
+       ينزل لأقرب خط فيه عربي بدل ما يعرض مربعات. */
+    html, body {
+      font-family: system-ui, "Segoe UI", Tahoma, Arial, "Noto Sans Arabic",
+        "Noto Naskh Arabic", sans-serif;
+    }
     html, body {
       margin: 0; padding: 0; height: 100%;
       /* التطبيق كله جوه كانفس واحد، والصفحة نفسها مش محتاجة تسكرول. ولما
