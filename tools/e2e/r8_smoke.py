@@ -83,6 +83,11 @@ def login_direct():
     في أول run، hide_kb ضغط BACK والتطبيق قفل نفسه (onActivityFinishing) ورجع
     لللانشر، فالتست فشل والسبب كان الهارنس مش R8. هنا بنقفل الكيبورد بس لو
     التطبيق لسه في المقدمة، وبنرجّعه لو خرج، وبعدها بندوس «دخول».
+
+    الشاشة بتتحرك مع الكيبورد، فإحداثيات الزرار اللي بتتقرا والكيبورد مفتوح
+    بتبقى غلط بعد ما يقفل (ده اللي خلّى الدوسة تقع تحت الزرار في run 50907145594).
+    عشان كده: بنستنى الكيبورد يقفل فعلاً، وبنعيد قراءة الشجرة وندوس تاني لو
+    لسه على شاشة الدخول.
     """
     f = E.edit_fields_wait("r8-login-fields", tries=8)
     if len(f) < 2:
@@ -94,22 +99,36 @@ def login_direct():
     E.tap_xy(f[1]["x"], f[1]["y"], "password")
     E.clear_field()
     E.type_text(E.PASSWORD)
-    if E.kb_shown() and fg_pkg():
+    for _ in range(10):
+        if not E.kb_shown():
+            break
         E.shell("input keyevent 4")
         time.sleep(1)
+    time.sleep(2)
     if not fg_pkg():
         log_fg("after-typing")
         E.launch()
         time.sleep(3)
         E.dismiss_system_dialogs()
-    if not tap_login_button():
-        log_fg("no-login-button")
-        return False
-    time.sleep(8)
-    E.dismiss_system_dialogs()
-    if E.redeem_invite():
-        return True
-    return E.at_chat_list()
+    for attempt in range(3):
+        E.screencap("login-pre-%d" % attempt)
+        if not tap_login_button():
+            log_fg("no-login-button")
+            return False
+        t0 = time.time()
+        while time.time() - t0 < 20:
+            if E.at_chat_list():
+                return True
+            if E.redeem_invite():
+                return True
+            time.sleep(2)
+        print("LOGIN_RETRY %d" % attempt, flush=True)
+        if not fg_pkg():
+            E.launch()
+            time.sleep(4)
+    texts = E.summary(E.nodes(E.ui("login-fail")))
+    print("LOGIN_FAIL_SCREEN %s" % (texts or "")[-160:].replace("\n", " | "), flush=True)
+    return False
 
 
 def log_fg(tag):
