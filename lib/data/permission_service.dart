@@ -203,6 +203,9 @@ class PermissionService {
     return prefs.getBool('$_blockedPrefix${permission.name}') ?? false;
   }
 
+  /// عام: بيتنادى من شرح الإذن على المنصات اللي مش بتقول الحالة.
+  Future<void> markAsked(AppPermission permission) => _markAsked(permission);
+
   Future<void> _markAsked(AppPermission permission) async {
     final prefs = await _preferences();
     final key = '$_askedPrefix${permission.name}';

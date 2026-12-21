@@ -55,8 +55,13 @@ Future<PermissionOutcome> askForPermission(
   if (current == null) {
     // المنصة مش بتقولنا الحالة (مثلًا على الويب): بنشرح للمستخدم إزاي
     // الإذن بيتطلب وإزاي يفتحه، بدل ما السطر يبقى ميّت.
-    if (context.mounted) {
+    //
+    // الشرح مرة واحدة بس: كان بيطلع مع كل ضغطة مايك، وده كان بيخلي
+    // المستخدم يقفل ديالوج قبل كل تسجيل.
+    final asked = await service.hasAsked(permission);
+    if (!asked && context.mounted) {
       await _showUnknownDialog(context, permission, copy);
+      await service.markAsked(permission);
     }
     return PermissionOutcome.unsupported;
   }

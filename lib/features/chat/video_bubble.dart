@@ -456,14 +456,27 @@ class _VideoBubbleState extends State<VideoBubble> {
                       _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => VideoPlayback.instance.stop(_id),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                    iconSize: 18,
-                    color: context.colors.onMedia,
-                    tooltip: 'قفل الفيديو',
-                    icon: const Icon(Icons.close_rounded),
+                  // 48×48 زي عارض الصور + tooltip + Semantics: كان 30×30
+                  // من غير اسم لقارئ الشاشة.
+                  Semantics(
+                    button: true,
+                    label: 'إغلاق الفيديو',
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: IconButton(
+                        onPressed: () => VideoPlayback.instance.stop(_id),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                        iconSize: 22,
+                        color: context.colors.onMedia,
+                        tooltip: 'إغلاق',
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ),
                   ),
                 ],
               ),
