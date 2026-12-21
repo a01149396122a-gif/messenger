@@ -29,6 +29,27 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
   late ChatWallpaper _value = widget.initial;
   bool _busy = false;
 
+  /// ألوان الوضع الفاتح — اللوحة القديمة كانت كلها داكنة، فالمستخدم في
+  /// الفاتح كان بيختار لون ويطلع خلفية سودا.
+  static const List<ChatWallpaper> _lightPresets = <ChatWallpaper>[
+    ChatWallpaper(kind: WallpaperKind.inherit),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EFEAE2'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#E7F0EC'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#F3EDE4'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EAF1F6'),
+    ChatWallpaper(kind: WallpaperKind.solid, colorA: '#F6F1E7'),
+    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EFEAE2', colorB: '#DCE9E2'),
+    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EAF1F6', colorB: '#F6F1E7'),
+    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EFEAE2'),
+    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EAF1F6'),
+  ];
+
+  /// اللوحة اللي تظهر بتتبع وضع التطبيق: فاتحة في الفاتح، داكنة في الغامق.
+  List<ChatWallpaper> get _activePresets =>
+      Theme.of(context).brightness == Brightness.dark
+          ? _presets
+          : _lightPresets;
+
   static const List<ChatWallpaper> _presets = <ChatWallpaper>[
     ChatWallpaper(kind: WallpaperKind.inherit),
     ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0B0E11'),
@@ -94,10 +115,10 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
               height: 92,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: _presets.length,
+                itemCount: _activePresets.length,
                 separatorBuilder: (_, __) => SizedBox(width: context.spacing.md),
                 itemBuilder: (context, index) {
-                  final preset = _presets[index];
+                  final preset = _activePresets[index];
                   final selected = _same(preset, _value);
                   return GestureDetector(
                     onTap: () => setState(() => _value = preset.copyWith(dim: _value.dim)),
