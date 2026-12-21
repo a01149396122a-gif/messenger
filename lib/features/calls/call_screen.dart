@@ -144,6 +144,9 @@ class _CallScreenState extends State<CallScreen> {
           _close();
           return;
         }
+        // الرجوع مش إلغاء والمكالمة لسه بترن: ضغطة رجوع بالغلط (أو إيماءة
+        // الرجوع في أندرويد) كانت بتلغي المكالمة قبل ما الـoffer يطلع.
+        if (_state.phase == CallPhase.outgoing) return;
         unawaited(CallService.instance.hangUp());
       },
       child: CallView(
