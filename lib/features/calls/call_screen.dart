@@ -568,18 +568,40 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
           ),
         );
       },
-      // توهج ذهبي حوالين أفاتار المكالمة (توكن goldGlow).
       child: DecoratedBox(
+        // وهج ذهبي حوالين الأفاتار بس (توكن AppShadows.goldGlow).
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: context.shadows.goldGlow,
         ),
-        child: UserAvatar(
-          uid: widget.state.peerId,
-          name: widget.name,
-          path: widget.state.peerAvatar,
-          radius: Sizes.callAvatarSize / 2,
-          borderColor: CallTokens.callGoldBorder,
+        child: Builder(
+          builder: (inner) {
+            // الأفاتار الافتراضي (لما مفيش صورة) في شاشة المكالمة:
+            // دايرة #10201D وأيقونة شخص #25D3B0 — مش رمادي الباليت.
+            // بنستبدل ألوان الباليت للفرع ده بس، فـ`UserAvatar` بيفضل هو
+            // مصدر الصورة الوحيد ومفيش نسخة تانية من منطق التحميل.
+            final colors = inner.colors;
+            final theme = Theme.of(inner);
+            final extensions = theme.extensions.values
+                .where((extension) => extension is! AppColors)
+                .toList();
+            extensions.add(
+              colors.copyWith(
+                border: CallTokens.callButtonFill,
+                textSecondary: CallTokens.callPersonIcon,
+              ),
+            );
+            return Theme(
+              data: theme.copyWith(extensions: extensions),
+              child: UserAvatar(
+                uid: widget.state.peerId,
+                name: widget.name,
+                path: widget.state.peerAvatar,
+                radius: Sizes.callAvatarSize / 2,
+                borderColor: CallTokens.callGoldBorder,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -757,8 +779,8 @@ class _Buttons extends StatelessWidget {
               child: _CircleButton(
                 icon: Icons.call_end_rounded,
                 label: 'رفض',
-                color: c.danger,
-                foreground: c.onDanger,
+                color: CallTokens.callEndFill,
+                foreground: CallTokens.callOnEnd,
                 solid: true,
                 onTap: onDecline,
               ),
@@ -781,8 +803,8 @@ class _Buttons extends StatelessWidget {
               child: _CircleButton(
                 icon: Icons.call_end_rounded,
                 label: 'إلغاء',
-                color: c.danger,
-                foreground: c.onDanger,
+                color: CallTokens.callEndFill,
+                foreground: CallTokens.callOnEnd,
                 solid: true,
                 onTap: onHangUp,
               ),
@@ -803,12 +825,9 @@ class _Buttons extends StatelessWidget {
             if (showSpeaker)
               Expanded(
                 child: _CircleButton(
-                  icon: state.speakerOn
-                      ? Icons.volume_up_rounded
-                      : Icons.hearing_rounded,
+                  icon: Icons.volume_up_rounded,
                   label: 'مكبر الصوت',
                   active: state.speakerOn,
-                  glow: state.speakerOn,
                   onTap: onSpeaker,
                 ),
               ),
@@ -816,8 +835,8 @@ class _Buttons extends StatelessWidget {
               child: _CircleButton(
                 icon: Icons.call_end_rounded,
                 label: 'إنهاء',
-                color: c.danger,
-                foreground: c.onDanger,
+                color: CallTokens.callEndFill,
+                foreground: CallTokens.callOnEnd,
                 solid: true,
                 onTap: onHangUp,
               ),
@@ -845,7 +864,6 @@ class _CircleButton extends StatelessWidget {
     this.foreground,
     this.active = false,
     this.solid = false,
-    this.glow = false,
   });
 
   final IconData icon;
@@ -859,9 +877,6 @@ class _CircleButton extends StatelessWidget {
   final Color? foreground;
   final bool active;
   final bool solid;
-
-  /// توهج ذهبي حوالين الزرار (مكبر الصوت لما يكون مفعّل).
-  final bool glow;
 
   @override
   Widget build(BuildContext context) {
@@ -897,9 +912,9 @@ class _CircleButton extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              boxShadow: glow
-                  ? context.shadows.goldGlow
-                  : (solid ? context.shadows.floating : null),
+              boxShadow: solid
+                  ? context.shadows.floating
+                  : (active ? context.shadows.goldGlow : null),
             ),
             child: Material(
               color: fill,

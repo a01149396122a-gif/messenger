@@ -26,6 +26,9 @@ abstract final class CallTokens {
   static const Color callStatusText = Color(0xFFD3DFDB);
   static const Color callTextDisabled = Color(0xFF849994);
 
+  /// لون أيقونة الشخص في الأفاتار الافتراضي (مفيش صورة).
+  static const Color callPersonIcon = Color(0xFF25D3B0);
+
   /// خلفية الزرار العادي، وخلفية زرار الإنهاء.
   static const Color callButtonFill = Color(0xFF10201D);
   static const Color callEndFill = Color(0xFFB42318);
