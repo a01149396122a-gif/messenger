@@ -3341,12 +3341,31 @@ class _ChatScreenState extends State<ChatScreen>
   /// السطر بيظهر بس لما التوفير يعدّي ٥٠٪ (انظر [imageSizeNote])، وبخط
   /// رمادي صغير. سطر تحت كل صورة بيبقى زحمة، فالرسالة اللي التوفير فيها
   /// عادي بتبان زي أي صورة.
+  /// فيديو محتواه مجرد اسم الملف (يعني مفيش تعليق كتبه المستخدم).
+  bool _isVideoNameOnly(ChatMessage message) {
+    if (!message.isVideo) return false;
+    final String text = message.content.trim();
+    if (text.isEmpty) return true;
+    final String name = (message.attachmentName ?? '').trim();
+    final String lastPath =
+        (message.attachmentPath ?? '').split('/').last.trim();
+    return text == name || (lastPath.isNotEmpty && text == lastPath);
+  }
+
   Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
     if (!message.isImage) return null;
     final meta = message.metadata;
     final size = (meta?['size'] as num?)?.toInt() ?? 0;
     final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
-    final text = imageSizeNote(size: size, originalSize: original);
+    final text = imageSizeNote(
+      size: size,
+      originalSize: original,
+      // عزل اتجاهي لكل قياس: «٢.٦ م.ب بدل ٢٠٢٦ م.ب · وفّرت ٨٩٪» كانت بتطلع
+      // مقطّعة ومرتّبة غلط لأن الأرقام والوحدات والنقطة والفاصلة كلهم
+      // محايدين جوه جملة عربية. FSI…PDI (U+2068/U+2069) بيعزل كل قياس
+      // لوحده ويحلّ اتجاهه من أول حرف قوي فيه، فالسطر بيتقرا صح.
+      format: (int bytes) => '\u2068${AppSettings.formatBytes(bytes)}\u2069',
+    );
     if (text == null) return null;
     final c = AppChatColors.of(context);
     return Padding(
@@ -3362,6 +3381,9 @@ class _ChatScreenState extends State<ChatScreen>
         // سطرين بحد أقصى: النص الطويل كان بيعمل ٢–٣ سطور ويكسر الفقاعة.
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+        // اتجاه صريح: السطر عربي بالكامل، ومش عايزينه يورث اتجاه غلط.
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.start,
         style: TextStyle(
           fontSize: ChatTypography.timeSize, // design-lint: ok
           color: c.secondaryText,
@@ -3390,12 +3412,22 @@ class _ChatScreenState extends State<ChatScreen>
         borderRadius: BorderRadius.circular(Radii.r10),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 262),
-          child: CachedMediaImage(
-            path: path,
-            fit: BoxFit.contain,
-            onTap: () => unawaited(_showImage(path)),
-            placeholder: _mediaSkeleton(width: 200, height: 150),
-            errorWidget: _mediaBroken(width: 120, height: 90),
+          child: Stack(
+            children: <Widget>[
+              // الهيكل ورا الصورة: الـplaceholder بيختفي أول ما اللينك
+              // يوصل، وImage.network بيرسم فاضي لحد أول فريم — فالمربع
+              // كان بيفضل لون واحد ٢ ثانية.
+              Positioned.fill(
+                child: _mediaSkeleton(width: 200, height: 150),
+              ),
+              CachedMediaImage(
+                path: path,
+                fit: BoxFit.contain,
+                onTap: () => unawaited(_showImage(path)),
+                placeholder: _mediaSkeleton(width: 200, height: 150),
+                errorWidget: _mediaBroken(width: 120, height: 90),
+              ),
+            ],
           ),
         ),
       );
@@ -3408,16 +3440,26 @@ class _ChatScreenState extends State<ChatScreen>
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.r10),
-      child: CachedMediaImage(
-        path: path,
-        width: box.width,
-        height: box.height,
-        fit: box.fit,
-        onTap: () => unawaited(_showImage(path)),
-        placeholder:
-            _mediaSkeleton(width: box.width, height: box.height ?? box.width),
-        errorWidget:
-            _mediaBroken(width: box.width, height: box.height ?? box.width),
+      child: Stack(
+        children: <Widget>[
+          // نفس السبب: الهيكل بيفضل تحت الصورة لحد ما أول فريم يترسم،
+          // فمفيش لحظة «مربع فاضي» بين اللينك والرسم.
+          Positioned.fill(
+            child: _mediaSkeleton(
+                width: box.width, height: box.height ?? box.width),
+          ),
+          CachedMediaImage(
+            path: path,
+            width: box.width,
+            height: box.height,
+            fit: box.fit,
+            onTap: () => unawaited(_showImage(path)),
+            placeholder: _mediaSkeleton(
+                width: box.width, height: box.height ?? box.width),
+            errorWidget:
+                _mediaBroken(width: box.width, height: box.height ?? box.width),
+          ),
+        ],
       ),
     );
   }
@@ -3427,10 +3469,17 @@ class _ChatScreenState extends State<ChatScreen>
   /// السبينر الافتراضي بياخد لون العلامة (أخضر غامق) على فقاعة خضرا، فكان
   /// الصندوق بيبان **فاضي تمامًا** وهو فعليًا بيحمّل.
   Widget _mediaSkeleton({required double width, required double height}) {
+    // لون الهيكل العام كان قريب جدًا من لون الفقاعة، فالمربع كان بيبان
+    // «لون واحد فاضي» ثانية ونص قبل ما الصورة تظهر. بنخلط لون النص
+    // الشفاف على سطح الفقاعة عشان الفرق يبان في أي باليت وأي وضع.
+    final Color base = Color.alphaBlend(
+      context.colors.textSecondary.withValues(alpha: Opacities.a16),
+      context.colors.skeletonBase,
+    );
     return Container(
       width: width,
       height: height,
-      color: context.colors.skeletonBase,
+      color: base,
       alignment: Alignment.center,
       child: SizedBox(
         width: Space.u24,
@@ -5351,7 +5400,9 @@ class _ChatScreenState extends State<ChatScreen>
                 ),
               if (message.isFile && !message.isVideo) _fileBubble(message),
               if (message.isVoice) _voiceBubble(message),
-              if (!isMedia) ...<Widget>[
+              // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
+              // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
+              if (!isMedia && !_isVideoNameOnly(message)) ...<Widget>[
                 _messageText(message, mine: mine),
                 // كارت معاينة اللينك تحت النص (لينك واحد بس، ومفيش حاجة لو
                 // مفيش معاينة).
@@ -7431,9 +7482,7 @@ class _ChatSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      reverse: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: Space.u16,
         vertical: Space.u24,
