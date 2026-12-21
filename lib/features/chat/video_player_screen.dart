@@ -49,11 +49,16 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
   void initState() {
     super.initState();
     VideoPlayback.instance.play(_id);
+    // الفقاعة بتوقف نفسها لما الشاشة الكاملة تفتح، وبتكمّل لما تتقفل.
+    VideoPlayback.instance.expanded.value = _id;
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    if (VideoPlayback.instance.expanded.value == _id) {
+      VideoPlayback.instance.expanded.value = null;
+    }
     VideoPlayback.instance.stop(_id);
     _disposeController();
     super.dispose();
@@ -249,6 +254,19 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         if (height > maxHeight) {
           height = maxHeight;
           width = height * ratio;
+        }
+        if (kIsWeb) {
+          // الويب: العنصر بياخد المساحة كلها وobject-fit: contain بيتولى
+          // النسبة (بيتحط في platform_view_slot) — فمفيش قص ولا إزاحة.
+          return SizedBox(
+            width: constraints.maxWidth,
+            height: maxHeight,
+            child: VideoSurface(
+              controller: controller,
+              width: constraints.maxWidth,
+              height: maxHeight,
+            ),
+          );
         }
         return VideoSurface(controller: controller, width: width, height: height);
       },
