@@ -60,23 +60,50 @@ void main() {
   });
 
   test('مفيش عيلة خط مكتوبة في الشاشات', () {
+    // القاعدة: Cairo هي الخط الافتراضي للتطبيق كله، وNoto Naskh مسموح على
+    // شاشة المحادثة بس، وأي عيلة تانية بتفشل.
+    //
+    // اللي بيتفحص هو اسم العيلة اللي الشاشة بتكتبه بنفسها: نص حرفي
+    // ('Cairo'، 'Roboto'، …) أو توكن من AppFonts. تمرير عيلة أيقونة جاهزة
+    // (icon.fontFamily) مش كتابة اسم عيلة، فمسموح.
     final offenders = <String>[];
+    final literal = RegExp(r"""fontFamily:\s*['"]""");
+    final token = RegExp(r'fontFamily:\s*(AppFonts\.[A-Za-z0-9_]+)');
+    const chatOnlyFamilies = <String>{
+      'AppFonts.chatNaskh',
+      'AppFonts.chatNaskhOverride',
+    };
+
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      // ملفات الثيم والإعداد بس هي اللي بتعرف اسم العيلة.
+      // ملفات الثيم والإعداد هي اللي بتعرف اسم العيلة.
       if (entity.path.startsWith('lib/theme/') ||
           entity.path.startsWith('lib/design/')) {
         continue;
       }
-      final source = entity
-          .readAsLinesSync()
-          .where((line) {
-            final t = line.trimLeft();
-            return !t.startsWith('//') && !t.startsWith('///');
-          })
-          .join('\n');
-      for (final needle in <String>['fontFamily:', 'GoogleFonts', 'google_fonts']) {
-        if (source.contains(needle)) {
+      final isChatScreen = entity.path.startsWith('lib/features/chat/');
+      final lines = entity.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        final trimmed = line.trimLeft();
+        if (trimmed.startsWith('//')) continue;
+        if (literal.hasMatch(line)) {
+          offenders.add('${entity.path}:${i + 1}: عيلة نص حرفية');
+          continue;
+        }
+        final match = token.firstMatch(line);
+        if (match == null) continue;
+        final family = match.group(1)!;
+        if (!chatOnlyFamilies.contains(family)) {
+          offenders.add('${entity.path}:${i + 1}: $family مش مسموح بره الثيم');
+        } else if (!isChatScreen) {
+          offenders.add(
+            '${entity.path}:${i + 1}: $family مسموح على شاشة المحادثة بس',
+          );
+        }
+      }
+      for (final needle in <String>['GoogleFonts', 'google_fonts']) {
+        if (lines.any((line) => line.contains(needle))) {
           offenders.add('${entity.path}: $needle');
         }
       }
@@ -84,7 +111,8 @@ void main() {
     expect(
       offenders,
       isEmpty,
-      reason: 'عيلة الخط بتتحدد في الثيم بس:\n${offenders.join('\n')}',
+      reason: 'الخط الافتراضي Cairo من الثيم، وNoto Naskh للشات بس:\n'
+          '${offenders.join('\n')}',
     );
   });
 }
