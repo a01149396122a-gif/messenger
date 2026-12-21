@@ -79,7 +79,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             decoration: BoxDecoration(
               color: context.colors.card,
               borderRadius: BorderRadius.circular(context.radii.lg),
-              border: Border.all(color: context.colors.danger.withValues(alpha: 0.4)),
+              border: Border.all(color: context.colors.danger.withValues(alpha: Opacities.a40)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

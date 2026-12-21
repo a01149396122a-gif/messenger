@@ -53,12 +53,12 @@ class AppLockService {
   /// فترات السماح المتاحة في الإعدادات.
   static const List<Duration> graceOptions = <Duration>[
     Duration.zero,
-    Duration(minutes: 1),
-    Duration(minutes: 5),
-    Duration(minutes: 15),
+    Duration(minutes: 1), // design-lint: ok — فترة سماح القفل، مش مدة حركة
+    Duration(minutes: 5), // design-lint: ok — فترة سماح القفل، مش مدة حركة
+    Duration(minutes: 15), // design-lint: ok — فترة سماح القفل، مش مدة حركة
   ];
 
-  static const Duration defaultGrace = Duration(minutes: 1);
+  static const Duration defaultGrace = Duration(minutes: 1); // design-lint: ok — فترة سماح القفل، مش مدة حركة
 
   /// هل القفل متسجّل على الجهاز ده؟
   final ValueNotifier<bool> enabled = ValueNotifier<bool>(false);

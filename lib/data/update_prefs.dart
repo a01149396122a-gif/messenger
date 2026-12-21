@@ -21,7 +21,7 @@ class UpdatePrefs {
   static const Duration remindAfter = Duration(days: 3);
 
   /// مش بنسأل السيرفر أكتر من كده في اليوم العادي.
-  static const Duration checkInterval = Duration(hours: 6);
+  static const Duration checkInterval = Duration(hours: 6); // design-lint: ok — فاصل فحص التحديث، مش مدة حركة
 
   final SharedPreferences? _prefs;
   final DateTime Function() _now;

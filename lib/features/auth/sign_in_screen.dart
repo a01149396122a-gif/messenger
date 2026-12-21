@@ -147,7 +147,7 @@ class _SignInScreenState extends State<SignInScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(Space.u24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
               child: Form(
               key: _formKey,
               child: Column(

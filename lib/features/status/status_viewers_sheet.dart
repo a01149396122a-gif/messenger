@@ -100,7 +100,7 @@ class StatusViewersSheet extends StatelessWidget {
                                   Container(
                                     height: 22,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
+                                      horizontal: Space.u8,
                                     ),
                                     decoration: BoxDecoration(
                                       color: t.brandPrimary,

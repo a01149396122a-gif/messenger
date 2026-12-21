@@ -120,7 +120,7 @@ class VoiceRecorderWeb {
     try {
       // onstop ممكن ما يوصلش لو التاب اتقفل/التراك وقف فجأة.
       await stopped.future
-          .timeout(const Duration(seconds: 10)); // design-lint: ok
+          .timeout(const Duration(seconds: 10)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     } catch (_) {}
     final stream = _stream;
     _stream = null;

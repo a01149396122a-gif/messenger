@@ -97,7 +97,7 @@ class SupabaseMediaStorage implements MediaStorage {
 
   /// اللينكات بتعيش 15 دقيقة زي ما هتعيش على B2 — نفس السلوك في
   /// الاتنين معناه إن تجربة "اللينك مات" بتتصلح قبل التحويل مش بعده.
-  static const Duration readUrlLifetime = Duration(minutes: 15);
+  static const Duration readUrlLifetime = Duration(minutes: 15); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   @override
   Future<String> upload({
@@ -166,7 +166,7 @@ class B2MediaStorage implements MediaStorage {
 
   final SupabaseClient _client;
 
-  static const Duration readUrlLifetime = Duration(minutes: 15);
+  static const Duration readUrlLifetime = Duration(minutes: 15); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// نفس شكل المسار الحالي بالحرف — مفيش حاجة في العميل بتتغير.
   static String pathFor({

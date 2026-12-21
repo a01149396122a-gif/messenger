@@ -487,7 +487,7 @@ class NotificationService with WidgetsBindingObserver {
     final uid = _uid;
     if (uid == null) return;
 
-    await Future<void>.delayed(const Duration(milliseconds: 1200)); // design-lint: ok
+    await Future<void>.delayed(const Duration(milliseconds: 1200)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     if (chatId == _activeChatId) return;
 
     final keys = <String>[

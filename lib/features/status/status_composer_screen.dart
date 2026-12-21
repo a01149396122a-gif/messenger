@@ -586,7 +586,7 @@ class _Header extends StatelessWidget {
             ),
             const SizedBox(width: Space.u4),
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
+              padding: const EdgeInsetsDirectional.only(end: Space.u4),
               child: SizedBox(
                 width: 72,
                 height: 48,
@@ -715,7 +715,7 @@ class _BottomBar extends StatelessWidget {
         return Container(
           height: 60,
           color: statusInkFF111815,
-          padding: EdgeInsetsDirectional.only(start: 4, end: edge),
+          padding: EdgeInsetsDirectional.only(start: Space.u4, end: edge),
           child: Row(
             children: <Widget>[
               SizedBox(
@@ -750,8 +750,8 @@ class _BottomBar extends StatelessWidget {
                 width: 1,
                 height: 24,
                 margin: EdgeInsetsDirectional.only(
-                  start: compact ? 2 : 4,
-                  end: compact ? 6 : 8,
+                  start: compact ? Space.u2 : Space.u4,
+                  end: compact ? Space.u6 : Space.u8,
                 ),
                 color: statusInkFF3D4F47,
               ),
@@ -898,7 +898,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
       // فريم مش صفر بالظبط: بعض الملفات أول فريم فيها أسود.
       // مش حركة: نقطة سحب عشان الفريم يترسم مش يطلع أسود.
       await controller
-          .seekTo(const Duration(milliseconds: 1)); // design-lint: ok
+          .seekTo(const Duration(milliseconds: 1)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       await controller.pause();
       if (!mounted) {
         await controller.dispose();

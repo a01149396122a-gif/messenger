@@ -178,7 +178,7 @@ class StatusMedia {
   /// كاملة (سبينر 10-15 ثانية) قبل ما الصورة تظهر.
   static final Map<String, ({String url, DateTime at})> _urlCache =
       <String, ({String url, DateTime at})>{};
-  static const Duration _urlTtl = Duration(minutes: 5);
+  static const Duration _urlTtl = Duration(minutes: 5); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// بيسخّن لينك حالة قبل ما تتعرض (العارض بينادي عليه للحالة الجاية).
   Future<void> warmUrl(String path) async {

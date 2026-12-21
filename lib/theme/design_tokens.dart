@@ -76,8 +76,8 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onMediaDim,
     required this.dangerOnMedia,
     required this.mediaCanvas,
-
-
+    required this.selectedRowBg,
+    required this.unreadHighlightBg,
   });
 
   final Color surface;
@@ -131,7 +131,8 @@ class AppColors extends ThemeExtension<AppColors> {
   /// ستارة خفيفة (0x33) فوق الصور والفيديو.
   final Color mediaScrimSoft;
 
-  /// ستارة قوية (0xA6) للعارض ملء الشاشة.
+  /// ستارة العارض ملء الشاشة: 0xA6 في الفاتح و0xB3 في الغامق (أغمق ستارة
+  /// في التطبيق).
   final Color mediaScrimStrong;
 
   /// خلفية شفافة بيضاء خفيفة فوق الميديا (أزرار وأقراص).
@@ -148,6 +149,21 @@ class AppColors extends ThemeExtension<AppColors> {
 
   /// خلفية محرّر الحالة (غامقة دايمًا).
   final Color mediaCanvas;
+
+  /// خلفية الصف المحدد (اختيار محادثة، عنصر مختار في شيت).
+  ///
+  /// لون معتم محسوب من [primary] فوق [surface] — مش شفافية فوق خلفية
+  /// مجهولة، عشان التباين يبقى مضمون مهما كانت الخلفية تحته.
+  final Color selectedRowBg;
+
+  /// خلفية الصف اللي فيه رسائل لسه مقروءتش — أهدى من [selectedRowBg].
+  final Color unreadHighlightBg;
+
+  /// اسم بديل لـ[mediaCanvas] في شاشات المكالمات.
+  ///
+  /// الكانفس الغامق واحد: المكالمة والعارض بيقعدوا على نفس اللون، فالalias
+  /// ده موثّق هنا بدل ما يتكرر رقم لون تاني في شاشة المكالمة.
+  Color get callCanvas => mediaCanvas;
 
   /// Canonical key-value snapshot used by automated parity & contrast tests.
   Map<String, Color> toMap() => <String, Color>{
@@ -199,8 +215,8 @@ class AppColors extends ThemeExtension<AppColors> {
         'onMediaDim': onMediaDim,
         'dangerOnMedia': dangerOnMedia,
         'mediaCanvas': mediaCanvas,
-
-
+        'selectedRowBg': selectedRowBg,
+        'unreadHighlightBg': unreadHighlightBg,
       };
 
   @override
@@ -253,8 +269,8 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onMediaDim,
     Color? dangerOnMedia,
     Color? mediaCanvas,
-
-
+    Color? selectedRowBg,
+    Color? unreadHighlightBg,
   }) {
     return AppColors(
       surface: surface ?? this.surface,
@@ -306,8 +322,8 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: onMediaDim ?? this.onMediaDim,
       dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
       mediaCanvas: mediaCanvas ?? this.mediaCanvas,
-
-
+      selectedRowBg: selectedRowBg ?? this.selectedRowBg,
+      unreadHighlightBg: unreadHighlightBg ?? this.unreadHighlightBg,
     );
   }
 
@@ -377,7 +393,9 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
       dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
-
+      selectedRowBg: Color.lerp(selectedRowBg, other.selectedRowBg, t)!,
+      unreadHighlightBg:
+          Color.lerp(unreadHighlightBg, other.unreadHighlightBg, t)!,
     );
   }
 }
@@ -603,7 +621,11 @@ class AppTypography extends ThemeExtension<AppTypography> {
 /// ============================================================================
 
 /// Spacing scale: every gap, padding, margin and fixed block height.
-/// 2pt grid; steps above 32 are layout blocks (skeletons, media placeholders).
+///
+/// الأساس مضاعفات 2 (u2/u4/u6/u8/u10…) عشان الخط العربي المشحون محتاج فراغ
+/// أوسع شوية من اللاتيني. فيه خطوات فردية مقصودة (u1/u3/u13/u18/u22) للفواصل
+/// الرفيعة والفراغات المحسوبة، والخطوات فوق 32 بلوكات تخطيط (سكيلتون، مساحات
+/// ميديا) مش فراغ بين عنصرين.
 abstract final class Space {
   static const double u0 = 0;
   static const double u1 = 1;
@@ -680,6 +702,56 @@ abstract final class Sizes {
   static const double ringSpread = 2;
   static const double textShadowBlur = 6;
   static const Offset textShadowOffset = Offset(0, 2);
+}
+
+/// Opacity steps for overlays, tints and shadows.
+///
+/// الشفافية قيمة تصميم زي أي قيمة تانية: مفيش `0.45` مكتوب في شاشة. الاسم
+/// بيقول الشدة (a45 = 45%)، والخطوة بتتضاف هنا أول ما التصميم يحتاجها —
+/// مش قبل كده.
+abstract final class Opacities {
+  static const double a05 = 0.05;
+  static const double a06 = 0.06;
+  static const double a08 = 0.08;
+  static const double a12 = 0.12;
+  static const double a14 = 0.14;
+  static const double a16 = 0.16;
+  static const double a25 = 0.25;
+  static const double a28 = 0.28;
+  static const double a35 = 0.35;
+  static const double a40 = 0.40;
+  static const double a45 = 0.45;
+  static const double a54 = 0.54;
+  static const double a55 = 0.55;
+  static const double a60 = 0.60;
+  static const double a80 = 0.80;
+}
+
+/// Layout widths: how wide a column of content is allowed to get.
+///
+/// على شاشة عريضة العمود بيتوقف عند حد أقصى بدل ما يتمدد؛ نفس الحدود دي
+/// مستخدمة في الشاشات وفي أي ودجت جديد، ومفيش رقم عرض مكتوب في شاشة.
+abstract final class Layout {
+  /// أقصى عرض لنموذج (تسجيل الدخول، إنشاء حساب).
+  static const double maxWidthForm = 420;
+
+  /// أقصى عرض لعمود قايمة (الإعدادات، جهات الاتصال).
+  static const double maxWidthList = 560;
+
+  /// أقصى عرض لعمود المحادثة — الباقي فراغ على الجانبين.
+  static const double maxWidthChat = 800;
+
+  /// أقصى عرض لشيت سفلي أو حوار.
+  static const double maxWidthSheet = 400;
+
+  /// سقف عرض فقاعة على الشاشات العريضة (الفقاعة نفسها نسبة من العرض).
+  static const double bubbleMaxWidthWide = 320;
+
+  /// عروض الشاشة اللي عندها التخطيط بيتحول (تابلت، ديسكتوب).
+  static const List<double> webBreakpoints = <double>[600, 900, 1200];
+
+  /// فوق نسبة التكبير دي التخطيط بيتحول للمقاس المضغوط.
+  static const double textScaleCompactThreshold = 1.6;
 }
 
 /// Strict 4/8/12/16/24/32 spacing scale.
@@ -943,6 +1015,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
     required this.bubbleTailHeight,
     required this.messageMaxWidthFraction,
     required this.borderWidth,
+    required this.iconXxl,
+    required this.ringSpread,
+    required this.textShadowBlur,
+    required this.textShadowOffset,
   });
 
   final double iconXs;
@@ -965,6 +1041,18 @@ class AppSizes extends ThemeExtension<AppSizes> {
   final double messageMaxWidthFraction;
   final double borderWidth;
 
+  /// أكبر أيقونة في التطبيق (أفاتار كبير، أيقونة نجاح).
+  final double iconXxl;
+
+  /// سُمك حلقة التمييز حوالين الفقاعة أو الصورة.
+  final double ringSpread;
+
+  /// نعومة ظل النص فوق الميديا.
+  final double textShadowBlur;
+
+  /// إزاحة ظل النص فوق الميديا.
+  final Offset textShadowOffset;
+
   static const AppSizes base = AppSizes(
     iconXs: Sizes.iconXs,
     iconSm: Sizes.iconSm,
@@ -985,9 +1073,13 @@ class AppSizes extends ThemeExtension<AppSizes> {
     bubbleTailHeight: Sizes.bubbleTailHeight,
     messageMaxWidthFraction: Sizes.messageMaxWidthFraction,
     borderWidth: Sizes.borderWidth,
+    iconXxl: Sizes.iconXxl,
+    ringSpread: Sizes.ringSpread,
+    textShadowBlur: Sizes.textShadowBlur,
+    textShadowOffset: Sizes.textShadowOffset,
   );
 
-  Map<String, double> toMap() => <String, double>{
+  Map<String, Object> toMap() => <String, Object>{
         'iconXs': iconXs,
         'iconSm': iconSm,
         'iconMd': iconMd,
@@ -1007,6 +1099,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
         'bubbleTailHeight': bubbleTailHeight,
         'messageMaxWidthFraction': messageMaxWidthFraction,
         'borderWidth': borderWidth,
+        'iconXxl': iconXxl,
+        'ringSpread': ringSpread,
+        'textShadowBlur': textShadowBlur,
+        'textShadowOffset': textShadowOffset,
       };
 
   @override
@@ -1030,6 +1126,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
     double? bubbleTailHeight,
     double? messageMaxWidthFraction,
     double? borderWidth,
+    double? iconXxl,
+    double? ringSpread,
+    double? textShadowBlur,
+    Offset? textShadowOffset,
   }) {
     return AppSizes(
       iconXs: iconXs ?? this.iconXs,
@@ -1052,6 +1152,10 @@ class AppSizes extends ThemeExtension<AppSizes> {
       messageMaxWidthFraction:
           messageMaxWidthFraction ?? this.messageMaxWidthFraction,
       borderWidth: borderWidth ?? this.borderWidth,
+      iconXxl: iconXxl ?? this.iconXxl,
+      ringSpread: ringSpread ?? this.ringSpread,
+      textShadowBlur: textShadowBlur ?? this.textShadowBlur,
+      textShadowOffset: textShadowOffset ?? this.textShadowOffset,
     );
   }
 
@@ -1087,6 +1191,11 @@ class AppSizes extends ThemeExtension<AppSizes> {
         t,
       )!,
       borderWidth: lerpDouble(borderWidth, other.borderWidth, t)!,
+      iconXxl: lerpDouble(iconXxl, other.iconXxl, t)!,
+      ringSpread: lerpDouble(ringSpread, other.ringSpread, t)!,
+      textShadowBlur: lerpDouble(textShadowBlur, other.textShadowBlur, t)!,
+      textShadowOffset:
+          Offset.lerp(textShadowOffset, other.textShadowOffset, t)!,
     );
   }
 }
@@ -1110,11 +1219,18 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.decelerateCurve,
     required this.storyText,
     required this.storyImage,
+    required this.pulse,
+    required this.callPulse,
+    required this.highlightHold,
+    required this.toastHold,
+    required this.staggerStep,
+    required this.popCurve,
+    required this.exitCurve,
+    required this.pressedScale,
+    required this.pressedOverlay,
+    required this.hoverOverlay,
     this.enterCurve = Curves.easeOutCubic,
-    this.exitCurve = motionExitCubic,
-    this.popCurve = motionPopCubic,
     this.stripHold = const Duration(milliseconds: 2500),
-    this.staggerStep = const Duration(milliseconds: 40),
     this.locked = false,
   });
 
@@ -1132,20 +1248,41 @@ class AppMotion extends ThemeExtension<AppMotion> {
   /// مدة عرض حالة الصورة/الفيديو.
   final Duration storyImage;
 
+  /// دورة نبضة خفيفة في الخلفية (نقطة «متصل»، عنصر بينتظر).
+  final Duration pulse;
+
+  /// دورة نبضة زر المكالمة الواردة.
+  final Duration callPulse;
+
+  /// قد إيه التمييز بيفضل ظاهر بعد القفز لرسالة (أو بعد إشارة).
+  final Duration highlightHold;
+
+  /// قد إيه شريط صغير (توست/سنيك بار) بيفضل قبل ما يختفي.
+  final Duration toastHold;
+
+  /// الفرق بين ظهور عنصر والتالي في قايمة بتظهر بالتتابع.
+  final Duration staggerStep;
+
+  /// منحنى الظهور المفاجئ (pop) — بيرجع شوية لورا قبل ما يستقر.
+  final Curve popCurve;
+
+  /// منحنى الخروج — بيبدأ سريع ويهدى في الآخر.
+  final Curve exitCurve;
+
+  /// نسبة تصغير العنصر وهو مضغوط.
+  final double pressedScale;
+
+  /// شفافية طبقة الضغط فوق العنصر.
+  final double pressedOverlay;
+
+  /// شفافية طبقة المرور بالماوس فوق العنصر (ويب).
+  final double hoverOverlay;
+
   /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
   final Curve enterCurve;
 
-  /// منحنى الخروج: cubic(0.4, 0, 1, 1).
-  final Curve exitCurve;
-
-  /// منحنى الـpop: cubic(0.34, 1.56, 0.64, 1).
-  final Curve popCurve;
-
   /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
   final Duration stripHold;
-
-  /// فارق التتابع بين عنصر والتاني في نفس الظهور.
-  final Duration staggerStep;
 
   /// مفتاح قفل الحركة: true يعني كل المدد صفر وكل المنحنيات linear.
   final bool locked;
@@ -1160,6 +1297,16 @@ class AppMotion extends ThemeExtension<AppMotion> {
     decelerateCurve: Curves.fastOutSlowIn,
     storyText: Duration(seconds: 5),
     storyImage: Duration(seconds: 7),
+    pulse: Duration(milliseconds: 1600),
+    callPulse: Duration(milliseconds: 2000),
+    highlightHold: Duration(milliseconds: 1200),
+    toastHold: Duration(milliseconds: 4000),
+    staggerStep: Duration(milliseconds: 40),
+    popCurve: Cubic(0.34, 1.56, 0.64, 1.0),
+    exitCurve: Cubic(0.4, 0, 1, 1),
+    pressedScale: 0.97,
+    pressedOverlay: Opacities.a08,
+    hoverOverlay: Opacities.a06,
   );
 
   /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
@@ -1173,11 +1320,18 @@ class AppMotion extends ThemeExtension<AppMotion> {
     decelerateCurve: Curves.linear,
     storyText: Duration.zero,
     storyImage: Duration.zero,
-    enterCurve: Curves.linear,
-    exitCurve: Curves.linear,
-    popCurve: Curves.linear,
-    stripHold: Duration.zero,
+    pulse: Duration.zero,
+    callPulse: Duration.zero,
+    highlightHold: Duration.zero,
+    toastHold: Duration.zero,
     staggerStep: Duration.zero,
+    popCurve: Curves.linear,
+    exitCurve: Curves.linear,
+    pressedScale: 1,
+    pressedOverlay: 0,
+    hoverOverlay: 0,
+    enterCurve: Curves.linear,
+    stripHold: Duration.zero,
     locked: true,
   );
 
@@ -1213,11 +1367,18 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'decelerateCurve': decelerateCurve,
         'storyText': storyText,
         'storyImage': storyImage,
-        'enterCurve': enterCurve,
-        'exitCurve': exitCurve,
-        'popCurve': popCurve,
-        'stripHold': stripHold,
+        'pulse': pulse,
+        'callPulse': callPulse,
+        'highlightHold': highlightHold,
+        'toastHold': toastHold,
         'staggerStep': staggerStep,
+        'popCurve': popCurve,
+        'exitCurve': exitCurve,
+        'pressedScale': pressedScale,
+        'pressedOverlay': pressedOverlay,
+        'hoverOverlay': hoverOverlay,
+        'enterCurve': enterCurve,
+        'stripHold': stripHold,
         'locked': locked,
       };
 
@@ -1238,11 +1399,18 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? decelerateCurve,
     Duration? storyText,
     Duration? storyImage,
-    Curve? enterCurve,
-    Curve? exitCurve,
-    Curve? popCurve,
-    Duration? stripHold,
+    Duration? pulse,
+    Duration? callPulse,
+    Duration? highlightHold,
+    Duration? toastHold,
     Duration? staggerStep,
+    Curve? popCurve,
+    Curve? exitCurve,
+    double? pressedScale,
+    double? pressedOverlay,
+    double? hoverOverlay,
+    Curve? enterCurve,
+    Duration? stripHold,
     bool? locked,
   }) {
     return AppMotion(
@@ -1255,11 +1423,18 @@ class AppMotion extends ThemeExtension<AppMotion> {
       decelerateCurve: decelerateCurve ?? this.decelerateCurve,
       storyText: storyText ?? this.storyText,
       storyImage: storyImage ?? this.storyImage,
-      enterCurve: enterCurve ?? this.enterCurve,
-      exitCurve: exitCurve ?? this.exitCurve,
-      popCurve: popCurve ?? this.popCurve,
-      stripHold: stripHold ?? this.stripHold,
+      pulse: pulse ?? this.pulse,
+      callPulse: callPulse ?? this.callPulse,
+      highlightHold: highlightHold ?? this.highlightHold,
+      toastHold: toastHold ?? this.toastHold,
       staggerStep: staggerStep ?? this.staggerStep,
+      popCurve: popCurve ?? this.popCurve,
+      exitCurve: exitCurve ?? this.exitCurve,
+      pressedScale: pressedScale ?? this.pressedScale,
+      pressedOverlay: pressedOverlay ?? this.pressedOverlay,
+      hoverOverlay: hoverOverlay ?? this.hoverOverlay,
+      enterCurve: enterCurve ?? this.enterCurve,
+      stripHold: stripHold ?? this.stripHold,
       locked: locked ?? this.locked,
     );
   }
@@ -1279,17 +1454,27 @@ class AppMotion extends ThemeExtension<AppMotion> {
       decelerateCurve: t < 0.5 ? decelerateCurve : other.decelerateCurve,
       storyText: t < 0.5 ? storyText : other.storyText,
       storyImage: t < 0.5 ? storyImage : other.storyImage,
-      enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
-      exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
-      popCurve: t < 0.5 ? popCurve : other.popCurve,
-      stripHold: _lerpDuration(stripHold, other.stripHold, t),
+      pulse: _lerpDuration(pulse, other.pulse, t),
+      callPulse: _lerpDuration(callPulse, other.callPulse, t),
+      highlightHold: _lerpDuration(highlightHold, other.highlightHold, t),
+      toastHold: _lerpDuration(toastHold, other.toastHold, t),
       staggerStep: _lerpDuration(staggerStep, other.staggerStep, t),
+      popCurve: t < 0.5 ? popCurve : other.popCurve,
+      exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
+      pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
+      pressedOverlay: lerpDouble(pressedOverlay, other.pressedOverlay, t)!,
+      hoverOverlay: lerpDouble(hoverOverlay, other.hoverOverlay, t)!,
+      enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
+      stripHold: _lerpDuration(stripHold, other.stripHold, t),
       locked: t < 0.5 ? locked : other.locked,
     );
   }
 }
 
-/// Concise typed accessors on BuildContext; fail loudly if theme lacks tokens.
+/// اختصارات مطبوعة على BuildContext بتقرأ التوكنز من ثيم التطبيق.
+///
+/// لو الودجت اترسمت بره الثيم (حوار مخصص أو شجرة اختبار) بترجع القيم
+/// الافتراضية بدل ما تقع: سقوط صامت مقصود ومكتوب هنا، مش استثناء بيترمي.
 extension AppTokensContext on BuildContext {
   T _ext<T extends ThemeExtension<T>>(T fallback) =>
       Theme.of(this).extension<T>() ?? fallback;

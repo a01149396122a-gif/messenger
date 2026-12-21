@@ -175,8 +175,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     // لون الخطر بدرجة مقروءة على خلفية الشاشة (تباين مقاس 8.25:1 داكن،
     // 7.85:1 فاتح) — ده مش لون من الباليت الأساسي.
     final danger = settingsDark(context)
-        ? const Color(0xFFFF8A94) // design-lint: ok
-        : const Color(0xFFA31515); // design-lint: ok
+        ? const Color(0xFFFF8A94) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+        : const Color(0xFFA31515); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
       body: DesktopSettingsBody(

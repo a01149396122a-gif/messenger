@@ -147,7 +147,7 @@ class _MediaViewerState extends State<MediaViewer>
     _lastTap[index] = (at: now, at_: position);
     if (last == null) return;
     final quick = now.difference(last.at) <
-        const Duration(milliseconds: 300); // design-lint: ok
+        const Duration(milliseconds: 300); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     final near = (position - last.at_).distance < 40;
     if (!quick || !near) return;
     _lastTap.remove(index);
@@ -367,7 +367,7 @@ class _MediaViewerState extends State<MediaViewer>
   }) {
     final c = context.colors;
     return Material(
-      color: c.shadowColor.withValues(alpha: 0.35),
+      color: c.shadowColor.withValues(alpha: Opacities.a35),
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: IconButton(
@@ -382,7 +382,7 @@ class _MediaViewerState extends State<MediaViewer>
     final c = context.colors;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-      color: c.shadowColor.withValues(alpha: 0.55),
+      color: c.shadowColor.withValues(alpha: Opacities.a55),
       child: Row(
         children: <Widget>[
           IconButton(
@@ -406,7 +406,7 @@ class _MediaViewerState extends State<MediaViewer>
                   Text(
                     '${_safeIndex + 1} من ${widget.items.length}',
                     style: context.typography.meta
-                        .copyWith(color: c.onMedia.withValues(alpha: 0.8)),
+                        .copyWith(color: c.onMedia.withValues(alpha: Opacities.a80)),
                   ),
               ],
             ),
@@ -420,7 +420,7 @@ class _MediaViewerState extends State<MediaViewer>
     final c = context.colors;
     return Container(
       padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
-      color: c.shadowColor.withValues(alpha: 0.55),
+      color: c.shadowColor.withValues(alpha: Opacities.a55),
       // زرين بالنص: لو الخط كبير أو الشاشة ضيقة، النص بيتقص بدل ما الشريط
       // يطفح برّه الشاشة.
       child: Row(

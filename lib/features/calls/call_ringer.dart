@@ -40,7 +40,7 @@ class CallRinger {
     _haptics?.cancel();
     // الاهتزاز على الموبايل بس: الويب مش بيدعمه بشكل موثوق.
     if (kIsWeb) return;
-    _haptics = Timer.periodic(const Duration(milliseconds: 1500), (_) { // design-lint: ok
+    _haptics = Timer.periodic(const Duration(milliseconds: 1500), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(HapticFeedback.heavyImpact());
     });
   }

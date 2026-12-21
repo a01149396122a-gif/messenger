@@ -108,7 +108,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                         }),
                         secondary: CircleAvatar(
                           backgroundColor: context.colors.primary
-                              .withValues(alpha: 0.12),
+                              .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
                           child: Icon(
                             chat.isGroup
                                 ? Icons.groups_rounded

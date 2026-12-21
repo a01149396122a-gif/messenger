@@ -229,7 +229,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     await _installer.openInstallPermission();
     // مش بنستنى رجوع التطبيق بس: بنعيد الفحص بعد شوية، لأن بعض الأجهزة
     // بترجع من الإعدادات من غير حدث resume موثوق.
-    await Future<void>.delayed(const Duration(seconds: 2));
+    await Future<void>.delayed(const Duration(seconds: 2)); // design-lint: ok — مؤقت، مش حركة
     if (!mounted) return;
     if (await _installer.canInstall()) {
       await _install();

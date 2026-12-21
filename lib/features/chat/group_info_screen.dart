@@ -207,7 +207,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ..showSnackBar(
           SnackBar(
             content: Text(text),
-            duration: const Duration(seconds: 8), // design-lint: ok
+            duration: const Duration(seconds: 8), // design-lint: ok (مؤقت أو مهلة، مش حركة)
             action: SnackBarAction(
               label: 'جرّب تاني',
               onPressed: () => _runMemberCall(action, member),

@@ -115,7 +115,7 @@ class _CallScreenState extends State<CallScreen> {
     // فيه قرار للمستخدم (جرّب تاني/إعدادات/رسالة صوتية)؟ ما ينفعش نقفلها
     // لوحدنا. شاشة الانتهاء العادية بس هي اللي بتقفل بعد ثانيتين.
     if (state.offersAction) return;
-    _closeTimer = Timer(const Duration(seconds: 2), _close); // design-lint: ok
+    _closeTimer = Timer(const Duration(seconds: 2), _close); // design-lint: ok (مؤقت أو مهلة، مش حركة)
   }
 
   /// بتقفل شاشة المكالمة وترجّع المستخدم لمكانه.
@@ -296,7 +296,7 @@ class CallView extends StatelessWidget {
                       label: const Text('ابعت رسالة صوتية بدلًا من كده'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: context.colors.primary,
-                        side: BorderSide(color: context.colors.primary.withValues(alpha: 0.45)),
+                        side: BorderSide(color: context.colors.primary.withValues(alpha: Opacities.a45)),
                       ),
                     ),
                   ],
@@ -352,7 +352,7 @@ class CallView extends StatelessWidget {
               // المدة ما تتحركش كل ثانية.
               style: isActive
                   ? theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 18, // design-lint: ok
+                      fontSize: 18, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                       fontWeight: FontWeight.w500,
                       color: context.colors.primary,
                       fontFeatures: const <FontFeature>[
@@ -496,7 +496,7 @@ class _Avatar extends StatelessWidget {
   ///
   /// لما `UserAvatar` المشترك (lib/features/common/user_avatar.dart) ينزل
   /// على الفرع مع الدمج، السطر ده بيتحول لـ
-  /// `UserAvatar(name: name, radius: 54, borderColor: context.colors.primary.withValues(alpha: 0.45))`
+  /// `UserAvatar(name: name, radius: 54, borderColor: context.colors.primary.withValues(alpha: Opacities.a45))`
   /// وبس.
   @override
   Widget build(BuildContext context) {
@@ -507,7 +507,7 @@ class _Avatar extends StatelessWidget {
       name: name,
       path: state.peerAvatar,
       radius: 54,
-      borderColor: context.colors.primary.withValues(alpha: 0.45),
+      borderColor: context.colors.primary.withValues(alpha: Opacities.a45),
     );
   }
 }

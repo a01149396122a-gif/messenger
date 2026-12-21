@@ -379,9 +379,8 @@ class SupabaseChatRepository implements ChatRepository {
       <String, Future<String?>>{};
   final Map<String, ({DateTime at, String? path})> _avatarPathRecent =
       <String, ({DateTime at, String? path})>{};
-  // design-lint: ok — صلاحية كاش، مش مدة حركة.
-  static const Duration _avatarPathFreshFor = Duration(seconds: 30);
-
+  static const Duration _avatarPathFreshFor = Duration(seconds: 30); // design-lint: ok — مؤقت/مهلة، مش حركة
+ // design-lint: ok — صلاحية كاش، مش مدة حركة
   /// بيتنادى لما صورة حد تتغير، عشان الكاش ما يفضلش قديم.
   void forgetAvatarPath(String uid) {
     _avatarPathRecent.remove(uid);
@@ -522,10 +521,9 @@ class SupabaseChatRepository implements ChatRepository {
   /// والإشعارات)، وكل طلب كان بيروح للسيرفر لوحده لأن _chatsInFlight
   /// بيتفضّى أول ما يخلص. نافذة قصيرة (٣ ثواني) بتخلي التحميل الواحد
   /// يطلع بطلب واحد، وأي تحديث بعد كده لسه بيجيب بيانات جديدة.
-  // design-lint: ok — صلاحية كاش، مش مدة حركة.
-  static const Duration _chatsFreshFor = Duration(seconds: 3);
+  static const Duration _chatsFreshFor = Duration(seconds: 3); // design-lint: ok — مؤقت/مهلة، مش حركة
   final Map<String, ({DateTime at, List<Map<String, dynamic>> rows})>
-      _chatsRecent = <String, ({DateTime at, List<Map<String, dynamic>> rows})>{};
+      _chatsRecent = <String, ({DateTime at, List<Map<String, dynamic>> rows})>{}; // design-lint: ok — صلاحية كاش، مش مدة حركة
 
   /// بيتنادى بعد أي تغيير في محادثة (إرسال رسالة، وصول رسالة، قراءة):
   /// النافذة القصيرة بتاعة القايمة ما لازم تخدمش صف قديم، خصوصًا على
@@ -1019,7 +1017,7 @@ class SupabaseChatRepository implements ChatRepository {
       // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
       // بدل مطاردة كل seq لوحده.
       signalDebounce?.cancel();
-      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok
+      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(catchUp());
       });
     }

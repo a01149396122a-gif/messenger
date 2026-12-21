@@ -71,7 +71,7 @@ class ChatWallpaperLayer extends StatelessWidget {
         return _dimmed(
           context,
           CustomPaint(
-            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: 0.05)),
+            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: Opacities.a05)),
             child: const SizedBox.expand(),
           ),
         );
@@ -105,7 +105,7 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return null;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return null;
-    return Color(0xFF000000 | value); // design-lint: ok
+    return Color(0xFF000000 | value); // design-lint: ok (لون محسوب من قيمة المستخدم)
   }
 
   static Color _parse(String? hex, Color fallback) {
@@ -114,7 +114,7 @@ class ChatWallpaperLayer extends StatelessWidget {
     if (cleaned.length != 6) return fallback;
     final value = int.tryParse(cleaned, radix: 16);
     if (value == null) return fallback;
-    return Color(0xFF000000 | value); // design-lint: ok
+    return Color(0xFF000000 | value); // design-lint: ok (لون محسوب من قيمة المستخدم)
   }
 }
 

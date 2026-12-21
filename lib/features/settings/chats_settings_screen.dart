@@ -183,6 +183,6 @@ class _WallpaperSwatch extends StatelessWidget {
       return null;
     final parsed = int.tryParse(value.substring(1), radix: 16);
     if (parsed == null) return null;
-    return Color(0xFF000000 | parsed); // design-lint: ok
+    return Color(0xFF000000 | parsed); // design-lint: ok (لون محسوب من قيمة المستخدم)
   }
 }

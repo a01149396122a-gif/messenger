@@ -202,9 +202,15 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       reactionBg: c.card,
       reactionBorder: c.border,
       reactionText: c.textPrimary,
-      reactionSelectedBg: c.primary.withValues(alpha: 0.16),
+      // الشارة المختارة: خلفية معتمة بلون primary ونص onPrimary.
+      //
+      // قبل كده كانت primary بشفافية 0.16 والنص primary: فوق chatCanvas في
+      // الفاتح التباين كان 4.15:1 وفوق الفقاعة الصادرة في الغامق 3.21:1 —
+      // الاتنين تحت 4.5. الخلفية المعتمة بتضمن التباين مهما كانت الخلفية
+      // اللي تحت الشارة (كانفس، فقاعة واردة، فقاعة صادرة، كارت).
+      reactionSelectedBg: c.primary,
       reactionSelectedBorder: c.primary,
-      reactionSelectedText: c.primary,
+      reactionSelectedText: c.onPrimary,
       topBarBg: c.card,
       inputBarBg: c.card,
       barDivider: c.border,
@@ -219,7 +225,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
           ? const <BoxShadow>[]
           : <BoxShadow>[
               BoxShadow(
-                color: c.shadowColor.withValues(alpha: 0.08),
+                color: c.shadowColor.withValues(alpha: Opacities.a08),
                 blurRadius: 2,
                 offset: const Offset(0, 1),
               ),

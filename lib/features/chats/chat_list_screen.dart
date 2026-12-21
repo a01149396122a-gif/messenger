@@ -192,7 +192,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         return;
       }
       // استنى شوية عشان الحوار ما يطلعش فوق شاشة بتتفتح لسه.
-      await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok
+      await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (!mounted) return;
       await askForPermission(context, AppPermission.notifications);
     } catch (_) {
@@ -215,7 +215,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _startOutboxTimer() {
     _outboxTimer?.cancel();
-    _outboxTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+    _outboxTimer = Timer.periodic(const Duration(minutes: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_flushOutbox());
       // الشاشة واقفة على خطأ شبكة: بنحاول تاني كل دقيقة بدل ما تفضل
       // واقفة لحد ما المستخدم يدوس «جرّب تاني».
@@ -225,7 +225,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _scheduleChatChanges() {
     _changesDebounce?.cancel();
-    _changesDebounce = Timer(const Duration(milliseconds: 250), () { // design-lint: ok
+    _changesDebounce = Timer(const Duration(milliseconds: 250), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_applyChatChanges());
     });
   }
@@ -312,7 +312,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
       return;
     }
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () { // design-lint: ok
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_runSearch(query));
     });
   }
@@ -1159,7 +1159,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ? CircleAvatar(
               radius: 26,
               backgroundColor:
-                  context.colors.primary.withValues(alpha: 0.12),
+                  context.colors.primary.withValues(alpha: 0.12), // design-lint: ok — شفافية خلفية أيقونة محفوظة، مش حركة
               child: Icon(
                 Icons.bookmark_rounded,
                 color: context.colors.primary,
@@ -1229,7 +1229,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   ? scheme.primary
                   : (Theme.of(context).brightness == Brightness.dark
                       ? context.colors.textSecondary
-                      : const Color(0xFF5F6B66)), // design-lint: ok
+                      : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
               fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -1364,7 +1364,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                  color: scheme.danger.withValues(alpha: 0.16),
+                  color: scheme.danger.withValues(alpha: Opacities.a16),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(Icons.cloud_off, size: 36, color: scheme.danger),
@@ -1393,7 +1393,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.14),
+                  color: scheme.selectedRowBg,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(

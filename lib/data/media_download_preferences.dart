@@ -49,7 +49,7 @@ class MediaDownloadPreferences {
     final probe = _probe;
     if (probe != null &&
         _checkedAt != null &&
-        now.difference(_checkedAt!) < const Duration(seconds: 1)) { // design-lint: ok
+        now.difference(_checkedAt!) < const Duration(seconds: 1)) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       return probe;
     }
     _checkedAt = now;

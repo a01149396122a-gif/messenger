@@ -168,7 +168,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
               'تم',
               style: TextStyle(
                 color: _busy
-              ? context.colors.onMedia.withValues(alpha: 0.54)
+              ? context.colors.onMedia.withValues(alpha: Opacities.a54)
               : context.colors.onMedia,
                 fontWeight: FontWeight.w600,
               ),

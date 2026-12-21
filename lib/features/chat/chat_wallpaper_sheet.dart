@@ -185,7 +185,7 @@ class _PresetSwatch extends StatelessWidget {
       if (hex == null) return fallback;
       final value = int.tryParse(hex.replaceAll('#', ''), radix: 16);
       if (value == null) return fallback;
-      return Color(0xFF000000 | value); // design-lint: ok
+      return Color(0xFF000000 | value); // design-lint: ok (لون محسوب من قيمة المستخدم)
     }
 
     final a = parse(preset.colorA, context.colors.surface);

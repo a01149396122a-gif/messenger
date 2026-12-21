@@ -23,7 +23,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
   late Future<List<AppUser>> _contacts = _fetch();
   bool _saving = false;
 
-  static const _timeout = Duration(seconds: 12); // design-lint: ok
+  static const _timeout = Duration(seconds: 12); // design-lint: ok (مؤقت أو مهلة، مش حركة)
   static final _usernamePattern = RegExp(r'^[a-z0-9_]{3,20}$');
 
   /// من غير مهلة، السبينر بيفضل يلف للأبد لو السيرفر ساكت.

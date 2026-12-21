@@ -23,7 +23,7 @@ void showChatSnack(
       // persist بيبقى true تلقائيًا لما فيه action، والرسالة بتفضل على
       // الشاشة للأبد — ده اللي كان بيحصل مع رسالة الميك.
       persist: false,
-      duration: const Duration(seconds: 6), // design-lint: ok
+      duration: const Duration(seconds: 6), // design-lint: ok (مؤقت أو مهلة، مش حركة)
       margin: EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, bottomInset + Space.u8),
       action: SnackBarAction(
         label: actionLabel,
