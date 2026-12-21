@@ -524,7 +524,7 @@ class CallService {
       canFallback: false,
     ));
     try {
-      await _preparePeer(allowNoMic: true);
+      await _preparePeer(allowNoMic: true, answering: !iAmCaller);
       _awaitingMediaChoice = false;
       if (iAmCaller) {
         final offer = await _pc!.createOffer();
@@ -799,6 +799,11 @@ class CallService {
     // الرفض مالوش معنى بعد القبول: لو ضغطة رفض وصلت متأخرة (إشعار قديم،
     // أو شاشة واردة اتكررت) مش بنقفل مكالمة شغالة بيها.
     if (_state.phase != CallPhase.incoming || _accepting) return;
+    // والصف نفسه ممكن يقول إن المكالمة اتقبلت خلاص.
+    if (_call?.answeredAt != null) {
+      await hangUp();
+      return;
+    }
     await _finish(status: 'declined', note: 'مرفوضة', reason: 'declined');
   }
 
@@ -846,7 +851,7 @@ class CallService {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed) return;
       // رفض من إشعار لصف مش بيرن خلاص (اتقبل أو اتوصل): مش بنلمسه.
-      if (call.status != CallStatus.ringing) return;
+      if (call.status != CallStatus.ringing || call.answeredAt != null) return;
       // أنا المتصل في الصف ده: إشعار «رفض» جالي متأخر مش معناه إني رفضت.
       // دي إلغاء من المتصل، ولو مايكي فشل تبقى فشلت.
       if (call.callerId == _myUid) {
@@ -1053,7 +1058,10 @@ class CallService {
     return out;
   }
 
-  Future<void> _preparePeer({bool allowNoMic = false}) async {
+  Future<void> _preparePeer({
+    bool allowNoMic = false,
+    bool answering = false,
+  }) async {
     if (_pc != null) return;
     // صوت طبيعي: مانع الصدى بس. كتم الضجيج وتعديل الكسب بيتشالوا عشان
     // الصوت يفضل طبيعي زي مكالمة عادية (قرار صاحب المشروع).
@@ -1121,8 +1129,10 @@ class CallService {
       for (final track in local.getAudioTracks()) {
         await pc.addTrack(track, local);
       }
-    } else {
-      // سماع بس: بنعلن إننا نستقبل صوت ومش بنبعت حاجة.
+    } else if (!answering) {
+      // سماع بس (إحنا اللي بنبعت offer): بنعلن إننا نستقبل صوت ومش بنبعت
+      // حاجة. اللي بيرد answer مابيضيفش ترانسيفر: الـm-lines لازم تيجي من
+      // الـoffer بالترتيب، وإلا الـanswer يترفض.
       await pc.addTransceiver(
         kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
         init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
@@ -1608,6 +1618,21 @@ class CallService {
     // مكالمة وصلت فعلًا وخلصت: «انتهت المكالمة» والمدة، مش «مرفوضة».
     // أي رفض/فشل بيوصل بعد ما الطرفين اتوصلوا بيتقري كنهاية عادية، والصف
     // بيتقفل ended، فالسجل والشاشة ما يقولوش إن حد رفض وهو رد.
+    // رفض على مكالمة اتقبلت = تناقض. لو الصف على السيرفر عليه answered_at،
+    // أي مسار بيحاول يكتب declined بيتحول لإنهاء عادي. ده بيمنع أي حدث
+    // متأخر أو مؤقت إنه يقفل مكالمة شغالة ويكتب «مرفوضة».
+    if (status == 'declined' && call != null && !call.isClosed) {
+      try {
+        final fresh = await _repo.loadCall(call.id);
+        if (fresh != null && fresh.answeredAt != null) {
+          status = 'ended';
+          note = 'انتهت المكالمة';
+          reason = 'hangup';
+        }
+      } catch (_) {
+        // مقدرناش نتأكد: بنكمل بالحالة المحلية
+      }
+    }
     if (wasConnected) {
       status = 'ended';
       note = 'انتهت المكالمة';
