@@ -211,15 +211,23 @@ def measure_boot():
 
     log("== warm start")
     warm = []
+    warm_disp = []
     for i in range(3):
         E.shell("input keyevent 3")
         time.sleep(4)
+        clear_logcat()
         d = am_start()
-        log("PERF warm_start run=%d total=%s wait=%s" % (i + 1, d.get("total"), d.get("wait")))
+        time.sleep(2)
+        dd = displayed_ms()
+        log("PERF warm_start run=%d total=%s wait=%s displayed=%s"
+            % (i + 1, d.get("total"), d.get("wait"), dd))
         if d.get("total") is not None:
             warm.append(d["total"])
+        if dd:
+            warm_disp.append(dd)
         time.sleep(3)
     RESULTS["warm_start_total_ms"] = stats(warm)
+    RESULTS["warm_start_displayed_ms"] = stats(warm_disp)
 
 
 # ---------- أدوات شاشة ----------
@@ -506,6 +514,23 @@ def measure_send():
     log("PERF send", json.dumps(RESULTS["send_ms"]))
 
 
+def quiet_system():
+    """نسكّت النظام قبل أي قياس.
+
+    إعلانات جوجل (زي «New in Gmail») كانت بتظهر فوق التطبيق أثناء القياس،
+    فخطوة تجهيز المحادثة تفشل وكل قياسات المحادثة تتخطى. تعطيل التطبيقات
+    اللي بتعمل الإعلانات + وضع عدم الإزعاج بيخلي الجلسة نظيفة ومتكررة.
+    """
+    for pkg in ("com.google.android.gm", "com.google.android.apps.photos",
+                "com.google.android.youtube", "com.android.vending",
+                "com.google.android.apps.maps"):
+        E.shell("pm disable-user --user 0 %s" % pkg)
+    E.shell("settings put global heads_up_notifications_enabled 0")
+    E.shell("cmd notification set_dnd on")
+    E.shell("settings put secure show_ime_with_hard_keyboard 0")
+    log("system quieted")
+
+
 def main():
     log("=== PERF start", time.strftime("%F %T"), "label", LABEL)
     E.adb("wait-for-device", timeout=300)
@@ -516,6 +541,7 @@ def main():
     E.shell("wm dismiss-keyguard")
     E.shell("input keyevent 82")
     E.shell("pm grant %s android.permission.POST_NOTIFICATIONS" % PKG)
+    quiet_system()
     RESULTS["screen"] = list(E.screen_size())
     apk = os.environ.get("PERF_APK_BYTES")
     if apk:
