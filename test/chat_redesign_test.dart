@@ -159,8 +159,9 @@ void main() {
           matching: find.byType(SizedBox),
         ).first,
       );
-      expect(size.width, 46);
-      expect(size.height, 46);
+      // هدف اللمس 48 (touch_target_audit_test بيمنع أقل من كده).
+      expect(size.width, 48);
+      expect(size.height, 48);
     });
   });
 
