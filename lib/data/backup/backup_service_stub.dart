@@ -9,6 +9,9 @@ class BackupService {
 
   final int iterations;
 
+  Future<String> resolveTarget(String preferred, String fileName) async =>
+      preferred;
+
   Future<BackupResult> create({
     required String targetPath,
     required String password,
