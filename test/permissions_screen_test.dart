@@ -97,15 +97,20 @@ void main() {
 
     // الكروت أطول من ٦٠٠px (تست فيوبورت)، والـListView بيبني اللي في
     // نطاق الكاش بس — فبننزل لكل صف قبل ما نتأكد إنه موجود.
-    for (final title in <String>['الإشعارات', 'الميكروفون', 'الصور', 'الكاميرا']) {
-      await tester.scrollUntilVisible(find.text(title), 160);
-      await tester.pumpAndSettle();
-      expect(find.text(title), findsOneWidget);
-    }
-    expect(find.text('مفتوح'), findsOneWidget);
     // الميكروفون والكاميرا: الستاب بيرجّع «مرفوض» لأي إذن مش في الخريطة.
-    expect(find.text('مقفول — ينفع تطلبه تاني'), findsNWidgets(2));
-    expect(find.text('مقفول نهائيًا — من إعدادات النظام'), findsOneWidget);
+    const closed = 'مقفول — ينفع تطلبه تاني';
+    final expected = <String, String>{
+      'الإشعارات': 'مفتوح',
+      'الميكروفون': closed,
+      'الصور': 'مقفول نهائيًا — من إعدادات النظام',
+      'الكاميرا': closed,
+    };
+    for (final entry in expected.entries) {
+      await tester.scrollUntilVisible(find.text(entry.key), 160);
+      await tester.pumpAndSettle();
+      expect(find.text(entry.key), findsOneWidget);
+      expect(find.text(entry.value), findsOneWidget);
+    }
   });
 
 
