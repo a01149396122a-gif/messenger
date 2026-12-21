@@ -649,6 +649,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         for (final m in cached) {
           _bySeq[m.seq] = m;
         }
+        // أول دفعة رسايل بتدخل بتدرّج 40ms لكل فقاعة (بحد أقصى 120ms)
+        // عشان الشاشة تحس إنها بتترتب، مش إنها ظهرت كلها مرة واحدة.
+        final newest = cached.toList()
+          ..sort((a, b) => b.seq.compareTo(a.seq));
+        final motion = context.motion;
+        for (var i = 0; i < newest.length && i < _staggerCount; i++) {
+          final step = motion.staggerStep * i;
+          _fresh[newest[i].id] = step > motion.fast ? motion.fast : step;
+        }
       });
       _repairMissingMedia(cached);
     }
@@ -740,7 +749,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           }
           for (final m in incoming) {
             // seq أعلى من اللي شفناه = رسالة جديدة فعلًا، مش تحديث.
-            if (m.seq > _maxSeenSeq) _fresh.add(m.id);
+            if (m.seq > _maxSeenSeq) _fresh[m.id] = Duration.zero;
             _bySeq[m.seq] = m;
             if (m.seq > _maxSeenSeq) _maxSeenSeq = m.seq;
           }
@@ -2101,14 +2110,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       localStatus: MessageStatus.sending,
     );
     setState(() {
-      _fresh.add(optimistic.id);
+      _fresh[optimistic.id] = Duration.zero;
       _outgoing.insert(0, optimistic);
       _input.clear();
       _replyingTo = null;
     });
     _lastSavedDraft = '';
     unawaited(_drafts.clear(widget.chat.id));
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // التمرير لآخر رسالة بحركة 200ms بدل القفزة (صف ٨).
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: context.motion.normal,
+        curve: context.motion.decelerateCurve,
+      );
+    }
 
     try {
       // مفيش نت من وجهة نظر المتصفح: مش بنستنى محاولة شبكة معروفة النتيجة،
@@ -2406,10 +2422,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Set<String> _collapsing = <String>{};
 
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
-  final Set<String> _fresh = <String>{};
+  /// القيمة = تأخير الحركة (لتدرّج أول دفعة رسايل لما الشات يفتح).
+  final Map<String, Duration> _fresh = <String, Duration>{};
 
   /// آخر رسالة اترد عليها: شريط الرد بيفضل يعرضها وهو بينطوي.
   ChatMessage? _lastReplyTarget;
+
+  /// عدد الفقاعات اللي بتدخل بتدرّج أول ما الشات يفتح.
+  static const int _staggerCount = 6;
 
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
@@ -4581,8 +4601,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           : AlignmentDirectional.centerEnd,
       child: BubbleEnter(
         key: ValueKey<String>('enter-${message.id}'),
-        fresh: _fresh.contains(message.id),
+        fresh: _fresh.containsKey(message.id),
         outgoing: mine,
+        delay: _fresh[message.id] ?? Duration.zero,
         child: SwipeToReply(
         enabled: !message.isLocal && !_collapsing.contains(message.id),
         onReply: () => setState(() => _replyingTo = message),

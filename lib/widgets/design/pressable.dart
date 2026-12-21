@@ -14,10 +14,14 @@ class Pressable extends StatefulWidget {
     super.key,
     required this.child,
     this.enabled = true,
+    this.scale,
   });
 
   final Widget child;
   final bool enabled;
+
+  /// نسبة التصغير عند الضغط. null = توكن pressedScale (0.97).
+  final double? scale;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -39,7 +43,7 @@ class _PressableState extends State<Pressable> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _down ? motion.pressedScale : 1,
+        scale: _down ? (widget.scale ?? motion.pressedScale) : 1,
         duration: motion.fast,
         curve: motion.standardCurve,
         child: widget.child,

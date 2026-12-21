@@ -17,11 +17,15 @@ class BubbleEnter extends StatefulWidget {
     required this.fresh,
     required this.outgoing,
     required this.child,
+    this.delay = Duration.zero,
   });
 
   final bool fresh;
   final bool outgoing;
   final Widget child;
+
+  /// تأخير بسيط لتدرّج أول دفعة رسايل لما المحادثة تفتح (صف ٥).
+  final Duration delay;
 
   @override
   State<BubbleEnter> createState() => _BubbleEnterState();
@@ -37,10 +41,14 @@ class _BubbleEnterState extends State<BubbleEnter>
   @override
   void initState() {
     super.initState();
-    if (widget.fresh) {
+    if (!widget.fresh) {
+      _controller.value = 1;
+    } else if (widget.delay == Duration.zero) {
       _controller.forward();
     } else {
-      _controller.value = 1;
+      Future<void>.delayed(widget.delay, () {
+        if (mounted) _controller.forward();
+      });
     }
   }
 
