@@ -3404,7 +3404,7 @@ class _ChatScreenState extends State<ChatScreen>
       // رسالة صورة من غير مسار: كانت بتترسم أيقونة غامقة على خلفية غامقة
       // فبتبان مربع فاضي. بنسجّل الحالة كمان عشان تبان في الكونسول.
       debugPrint('chat image without path: ${message.id}');
-      return _mediaBroken(width: box.width, height: box.height);
+      return _mediaBroken(width: box.width, height: box.height ?? box.width);
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.r10),
@@ -3414,8 +3414,10 @@ class _ChatScreenState extends State<ChatScreen>
         height: box.height,
         fit: box.fit,
         onTap: () => unawaited(_showImage(path)),
-        placeholder: _mediaSkeleton(width: box.width, height: box.height),
-        errorWidget: _mediaBroken(width: box.width, height: box.height),
+        placeholder:
+            _mediaSkeleton(width: box.width, height: box.height ?? box.width),
+        errorWidget:
+            _mediaBroken(width: box.width, height: box.height ?? box.width),
       ),
     );
   }
