@@ -59,4 +59,11 @@ void main() {
       expect(find.text('ثبّت المحادثة'), findsWidgets);
     });
   }
+
+  testWidgets('320: «بحث في المحادثة» موجود في قائمة ⋮', (tester) async {
+    await pumpAt(tester, 1.0);
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('بحث في المحادثة'), findsOneWidget);
+  });
 }
