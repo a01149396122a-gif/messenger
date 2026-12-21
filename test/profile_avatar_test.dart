@@ -35,10 +35,11 @@ void main() {
 
     expect(find.byIcon(Icons.person), findsWidgets);
 
-    await tester.tap(find.byIcon(Icons.person).first);
+    // من غير صورة الأفاتار نفسه مش قابل للدوس؛ اللي بيفتح القايمة هو شارة
+    // الكاميرا (نفس الإجراء، وده السلوك المقصود).
+    await tester.tap(find.byIcon(Icons.camera_alt_outlined).first);
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('من المعرض'), 200);
     expect(find.text('من المعرض'), findsOneWidget);
     expect(find.text('من الكاميرا'), findsOneWidget);
     expect(find.text('حذف الصورة'), findsNothing);

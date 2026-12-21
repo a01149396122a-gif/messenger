@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/features/settings/settings_kit.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/chat_wallpaper_store.dart';
@@ -325,7 +326,7 @@ void main() {
     // إعادة فتح الشاشة لازم تعرض اللي محفوظ، مش الافتراضي («الكل»).
     expect(
       find.descendant(
-        of: find.widgetWithText(SettingsTile, 'الحالة'),
+        of: find.widgetWithText(SettingsKitTile, 'الحالة'),
         matching: find.text('محدش'),
       ),
       findsOneWidget,
