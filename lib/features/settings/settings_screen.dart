@@ -225,7 +225,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 compact: true,
                 icon: Icons.system_update_alt,
                 title: 'تحديث التطبيق',
-                subtitle: 'النسخة الحالية $_version',
+                // الرقم لاتيني والجملة عربية: من غير LTR هنا خوارزمية
+                // الاتجاه بتقلب الأجزاء فيطلع «152+0.3.132».
+                subtitle: 'النسخة الحالية \u202A$_version\u202C',
                 value: _checkingUpdate ? 'بيفحص...' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
           ]),

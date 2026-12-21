@@ -29,6 +29,9 @@ class AppChevron extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = color ?? context.accents.metaRead;
+    // في RTL «لقدّام» يعني ناحية الشمال. أيقونة Material كانت بتتقلب لوحدها
+    // في RTL، فالرسم لازم يتقلب زيها وإلا السهم بيشاور للغلط.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return SizedBox(
       width: size,
       height: size,
@@ -36,7 +39,7 @@ class AppChevron extends StatelessWidget {
         painter: _ChevronPainter(
           color: resolved,
           stroke: stroke,
-          pointsToStart: pointsToStart,
+          pointsToStart: pointsToStart != rtl,
         ),
       ),
     );
