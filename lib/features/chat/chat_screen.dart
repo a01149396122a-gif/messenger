@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
@@ -197,9 +198,24 @@ class _ChatScreenState extends State<ChatScreen>
   /// هيكل تحميل، وممنوع تظهر «مفيش رسايل لسه» وهي لسه بتجيب.
   bool _firstPageArrived = false;
 
-  /// قائمة أفعال الرسالة مفتوحة دلوقتي. على الويب الكليك اليمين بيبعت
-  /// Down وUp، فمن غير القفل ده القائمة كانت ممكن تتفتح مرتين فوق بعض.
-  bool _menuOpen = false;
+  /// آخر مرة اتفتحت فيها قائمة أفعال الرسالة.
+  ///
+  /// الكليك اليمين بيوصل من مسارين (Listener على المؤشر + GestureDetector)،
+  /// والقفل الزمني بيمنع قائمتين فوق بعض من غير ما يعلق لو الشيت ما فتحش.
+  DateTime? _lastActionsAt;
+
+  /// أقل مدة بين فتحين متتاليين لنفس القائمة.
+  static const Duration _actionsDedupe =
+      Duration(milliseconds: 500); // design-lint: ok (منع فتح القائمة مرتين، مش حركة)
+
+  /// true لو فيه قائمة اتفتحت في نفس اللحظة دي (فنتجاهل التكرار).
+  bool _actionsTooSoon() {
+    final DateTime now = DateTime.now();
+    final DateTime? last = _lastActionsAt;
+    if (last != null && now.difference(last) < _actionsDedupe) return true;
+    _lastActionsAt = now;
+    return false;
+  }
 
   /// تايمر أول لحظة الفراغ — بيتلغي في dispose عشان ما يفضلش معلّق.
   Timer? _settleTimer;
@@ -2421,8 +2437,7 @@ class _ChatScreenState extends State<ChatScreen>
           );
           if (!mounted) return;
           setState(() => _outboxCount = _outboxCount + 1);
-          // مؤقت المحاولة لازم يتأرّم هنا كمان: الرسالة المؤجلة مش فشل،
-          // فمن غير السطر ده كانت تقعد «بتتبعت» من غير محاولة تانية.
+          // مؤقت المحاولة لازم يتأرّم هنا كمان: الرسالة المؤجلة مش فشل.
           _syncOutboxRetryTimer();
           _toast(rateLimit.message);
           return;
@@ -2512,8 +2527,7 @@ class _ChatScreenState extends State<ChatScreen>
       // للمستخدم إنها محفوظة وهي مش.
       if (!queued) return;
       await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
-      // العدّادات من الطابور نفسه: من غير كده شريط «رسايل فشلت» كان
-      // بيستنى أول flush تاني عشان يظهر.
+      // العدّادات من الطابور نفسه عشان شريط «رسايل فشلت» يظهر على طول.
       if (!mounted) return;
       final pending = await Outbox.instance.forChat(widget.chat.id);
       if (!mounted) return;
@@ -2534,11 +2548,8 @@ class _ChatScreenState extends State<ChatScreen>
   /// «حاول تاني».
   Future<void> _localMessageMenu(ChatMessage message) async {
     final clientId = message.clientMsgId;
-    if (clientId == null || _menuOpen) return;
-    _menuOpen = true;
-    String? action;
-    try {
-      action = await showAppSheet<String>(
+    if (clientId == null || _actionsTooSoon()) return;
+    final action = await showAppSheet<String>(
       context: context,
       // ١٤ بند: على شاشة قصيرة «حذف» كان بيتقطع من تحت. المسافة السفلية
       // الآمنة بتخلي آخر بند بعيد عن حرف الشاشة.
@@ -2560,10 +2571,7 @@ class _ChatScreenState extends State<ChatScreen>
           ],
         ),
       ),
-      );
-    } finally {
-      _menuOpen = false;
-    }
+    );
     if (!mounted) return;
     if (action == 'retry') {
       await _retryOutgoing(message);
@@ -2990,8 +2998,7 @@ class _ChatScreenState extends State<ChatScreen>
     // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
     // بتظهر عليها زي أي رسالة عادية.
     if (message.type == 'system') return;
-    if (_menuOpen) return;
-    _menuOpen = true;
+    if (_actionsTooSoon()) return;
 
     final mine = message.senderId == widget.me.id;
 
@@ -3118,7 +3125,7 @@ class _ChatScreenState extends State<ChatScreen>
           ),
         ),
       ),
-    ).whenComplete(() => _menuOpen = false));
+    ));
   }
 
 
@@ -3870,7 +3877,7 @@ class _ChatScreenState extends State<ChatScreen>
       onSend: (String caption, ValueNotifier<double> progress) async {
         _previewProgress = progress;
         try {
-          await _sendMedia(picked, caption: caption);
+          await _sendMedia(media, caption: caption);
         } finally {
           _previewProgress = null;
         }
@@ -5114,13 +5121,22 @@ class _ChatScreenState extends State<ChatScreen>
         fresh: _fresh.containsKey(message.id),
         outgoing: mine,
         delay: _fresh[message.id] ?? Duration.zero,
-        child: GestureDetector(
-          // كليك يمين (وماوس على الديسكتوب) لازم يتقري **بره**
-          // SwipeToReply: مستمع السحب اللي جوه قاعد على الفقاعة كلها
-          // وبياخد المؤشر الأول، فالقائمة كانت مبتفتحش بالماوس خالص.
+        child: Listener(
+          // الـListener مش بيدخل الـgesture arena خالص، فمفيش حاجة تقدر
+          // تسبقه: كليك يمين بيوصل هنا حتى لو مستمع السحب اللي جوه الفقاعة
+          // كسب الـarena الأول. ده المسار المضمون على الويب.
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (PointerDownEvent event) {
+            if ((event.buttons & kSecondaryMouseButton) == 0) return;
+            debugPrint('chat bubble right-click: ${message.id}');
+            openActions();
+          },
+          child: GestureDetector(
+          // نفس الكليك كمان على GestureDetector (احتياطي): القفل الزمني
+          // بيمنع إنه يفتح القائمة مرتين.
           behavior: HitTestBehavior.translucent,
           // Down وUp الاتنين مربوطين: بعض المتصفحات بتبعت Down بس،
-          // والقفل في _openMessageMenu بيمنع الفتح مرتين.
+          // والقفل الزمني (_actionsTooSoon) بيمنع الفتح مرتين.
           onSecondaryTapDown: (_) => openActions(),
           onSecondaryTap: openActions,
           child: SwipeToReply(
@@ -5373,7 +5389,7 @@ class _ChatScreenState extends State<ChatScreen>
         ),
       )),
       ),
-      )),
+      ))),
       ),
     );
   }
@@ -7366,8 +7382,7 @@ class _ChatSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      // الهيكل مش بيتسكرول: بيملأ من تحت، ولو المساحة أقل من الفقاعات
-      // بيتقص بدل ما يرمي RenderFlex overflow في شاشة قصيرة.
+      // الهيكل مش بيتسكرول: بيملأ من تحت وبيتقص بدل RenderFlex overflow.
       reverse: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(
