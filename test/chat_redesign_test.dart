@@ -167,7 +167,8 @@ void main() {
             )
             .first,
       );
-      expect(material.color, AppChatColors.light.sendBtnBg);
+      // الموجة الذهبية: زر المايك/الإرسال بقى accentGold.
+      expect(material.color, AppTheme.emeraldLight.accentGold);
       final size = tester.getSize(
         find.ancestor(
           of: find.byIcon(Icons.mic_rounded),
@@ -208,13 +209,13 @@ void main() {
           (w) =>
               w is Container &&
               (w.decoration as BoxDecoration?)?.color ==
-                  AppChatColors.light.quoteOutBar,
+                  AppTheme.emeraldLight.accentGold,
         ),
       );
       expect(bar, findsOneWidget);
       final barDecoration =
           tester.widget<Container>(bar).decoration! as BoxDecoration;
-      expect(barDecoration.color, AppChatColors.light.quoteOutBar);
+      expect(barDecoration.color, AppTheme.emeraldLight.accentGold);
       expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
 
       // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 4.
@@ -282,7 +283,8 @@ void main() {
       );
       final decoration = bubble.decoration! as BoxDecoration;
       expect(decoration.color, AppChatColors.light.outgoingBubble);
-      expect(decoration.border, isNull);
+      // المواصفة: إطار ذهبي رفيع حوالين الفقاعة.
+      expect((decoration.border! as Border).top.color, AppTheme.emeraldLight.accentGoldBorder);
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
       // استدارة موحّدة 12 على كل الحواف، والذيل 8×10 بيتحط بـCustomPaint
       // على الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).

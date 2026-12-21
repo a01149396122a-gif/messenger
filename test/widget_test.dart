@@ -23,13 +23,13 @@ void main() {
     final light = AppTheme.emeraldLight;
 
     // الليلي
-    expect(dark.surface, const Color(0xFF0B141A));
-    expect(dark.card, const Color(0xFF111B21));
-    expect(dark.textPrimary, const Color(0xFFE9EDEF));
-    expect(dark.bubbleOutgoingBg, const Color(0xFF005C4B));
+    expect(dark.surface, const Color(0xFF0A1715));
+    expect(dark.card, const Color(0xFF10201D));
+    expect(dark.textPrimary, const Color(0xFFEDF3F1));
+    expect(dark.bubbleOutgoingBg, const Color(0xFF0E3B33));
 
     // النهاري
-    expect(light.surface, const Color(0xFFF5F7F6));
+    expect(light.surface, const Color(0xFFF4F7F6));
     expect(light.card, const Color(0xFFFFFFFF));
     expect(light.textPrimary, const Color(0xFF111B21));
 

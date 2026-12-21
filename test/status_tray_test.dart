@@ -167,16 +167,16 @@ void main() {
       matching: find.byWidgetPredicate(
         (w) =>
             w is SizedBox &&
-            w.width == Sizes.avatarMd &&
-            w.height == Sizes.avatarMd,
+            w.width == Sizes.avatarLg &&
+            w.height == Sizes.avatarLg,
       ),
     );
     expect(circleBox, findsWidgets);
     final mineCenter = tester.getRect(circleBox.first).center;
     final distance = (badgeCenter - mineCenter).distance;
     // الشارة على حافة الحلقة (نصف قطر avatarMd/2) مش فوق المحتوى ولا برة أوي.
-    expect(distance, greaterThanOrEqualTo(Sizes.avatarMd / 2 - 6));
-    expect(distance, lessThan(Sizes.avatarMd / 2 + 10));
+    expect(distance, greaterThanOrEqualTo(Sizes.avatarLg / 2 - 6));
+    expect(distance, lessThan(Sizes.avatarLg / 2 + 10));
   });
 
   for (final size in const <Size>[
