@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/features.dart';
 import 'ar_text.dart';
 import 'auto_download_settings.dart';
+import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'models/app_user.dart';
@@ -653,6 +654,17 @@ class SupabaseChatRepository implements ChatRepository {
       return DateTime.tryParse(raw)?.toLocal();
     }
     return null;
+  }
+
+  @override
+  ChatPresence watchPresence(String chatId) {
+    return ChatPresenceChannel(
+      db: _db,
+      chatId: chatId,
+      // مش مسجّل دخول: القناة بتشتغل للقراءة بس، و`me` الفاضي مش بيتسجّل
+      // في الحضور (القناة بتفلتر الأرقام الفاضية).
+      me: _db.auth.currentUser?.id ?? '',
+    );
   }
 
   // ================= الخصوصية والإعدادات =================

@@ -451,8 +451,11 @@ class _MediaViewerState extends State<MediaViewer>
                               scaleEnabled: zoomed,
                               boundaryMargin:
                                   const EdgeInsets.all(double.infinity),
-                              child: Center(
-                                child: _image(context, index, item),
+                              child: Padding(
+                                padding: _frame(context),
+                                child: Center(
+                                  child: _image(context, index, item),
+                                ),
                               ),
                             ),
                           );
@@ -543,11 +546,29 @@ class _MediaViewerState extends State<MediaViewer>
     );
   }
 
+  /// إطار الصورة: هامش صغير حوالينها، ومسافة فوق وتحت بمقدار الشريطين،
+  /// فالصورة تبان كاملة ومتتغطّاش بالشريط العلوي أو السفلي.
+  EdgeInsetsDirectional _frame(BuildContext context) {
+    final spacing = context.spacing;
+    return EdgeInsetsDirectional.only(
+      top: ChatHeaderMetrics.barHeight + spacing.sm,
+      bottom: spacing.md * 2 + context.sizes.touchTargetMin + spacing.sm,
+      start: spacing.sm,
+      end: spacing.sm,
+    );
+  }
+
   Widget _topBar(BuildContext context) {
     final c = context.colors;
     return Container(
       constraints: const BoxConstraints(minHeight: ChatHeaderMetrics.barHeight),
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+      // فوق بس مش من أول بكسل: النص كان ملزوق في حد الشاشة وبيتقطع من
+      // فوق (اسم المرسل والعداد)، فالهامش العلوي بيدّي مساحة للحروف.
+      padding: EdgeInsetsDirectional.only(
+        top: context.spacing.sm,
+        start: context.spacing.sm,
+        end: context.spacing.sm,
+      ),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
