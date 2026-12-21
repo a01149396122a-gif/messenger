@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/app_update.dart';
@@ -146,6 +147,8 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         },
       );
       if (!mounted) return;
+      // أثر في اللوج: الاختبار الآلي بيستنى العلامة دي بدل ما يخمّن.
+      debugPrint('UPDATE_VERIFIED build=${widget.update.build}');
       setState(() {
         _file = file;
         _phase = _Phase.verifying;
@@ -182,6 +185,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     final file = _file;
     if (file == null) return;
     if (!await _installer.canInstall()) {
+      debugPrint('UPDATE_BLOCKED_INSTALL');
       if (!mounted) return;
       setState(() {
         _phase = _Phase.blocked;
@@ -196,6 +200,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     if (!mounted) return;
     switch (result.outcome) {
       case InstallOutcome.started:
+        debugPrint('UPDATE_INSTALL_STARTED');
         await _prefs.clearPending();
         if (!mounted) break;
         if (widget.embedded) {
@@ -238,7 +243,9 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
           theme.spacing.lg,
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          // الشاشة الكاملة (التحديث الإجباري) بتاخد الطول كله عشان زرار
+          // التنزيل يبقى ثابت تحت، مش معلّق في النص.
+          mainAxisSize: widget.embedded ? MainAxisSize.max : MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
@@ -306,6 +313,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
                   child: const Text('سمحت؟ كمّل التثبيت'),
                 ),
               ),
+            if (widget.embedded) const Spacer(),
             SizedBox(height: theme.spacing.lg),
             Row(
               children: <Widget>[

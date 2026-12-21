@@ -158,15 +158,13 @@ class UpdateGateState extends State<UpdateGate> {
               child: Material(
                 color: Theme.of(context).colorScheme.surface,
                 child: SafeArea(
-                  child: SingleChildScrollView(
-                    child: UpdateSheet(
-                      update: blocking,
-                      blocking: true,
-                      embedded: true,
-                      downloader: widget.downloader,
-                      installer: widget.installer,
-                      prefs: _prefs,
-                    ),
+                  child: UpdateSheet(
+                    update: blocking,
+                    blocking: true,
+                    embedded: true,
+                    downloader: widget.downloader,
+                    installer: widget.installer,
+                    prefs: _prefs,
                   ),
                 ),
               ),
