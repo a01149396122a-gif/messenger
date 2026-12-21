@@ -338,6 +338,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         content: TextField(
           controller: controller,
           autofocus: true,
+          // نفس حد الاسم في شاشة الحساب (40). من غير الحد ده كان ممكن
+          // اسم 500 حرف يتسجل ويقصّ في قوايم المحادثات.
+          inputFormatters: <TextInputFormatter>[
+            LengthLimitingTextInputFormatter(40),
+          ],
           decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
         ),
         actions: [
@@ -353,7 +358,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
 
-    if (result == null || result.isEmpty || result == _displayName) return;
+    if (result == null) return;
+    if (result.isEmpty) {
+      // قبل كده: المستخدم بيمسح الاسم ويدوس حفظ، ومفيش أي حاجة بتحصل.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اكتب اسمك')),
+        );
+      }
+      return;
+    }
+    if (result == _displayName) return;
 
     setState(() => _busy = true);
     try {
@@ -618,7 +633,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // نشيل توكن الإشعارات قبل الخروج، وإلا الجهاز يفضل يستقبل إشعارات
     // الحساب اللي خرج منه.
-    await PushService.instance.unregister(widget.repository);
+    //
+    // ومهما حصل في التنضيف ده، الخروج لازم يكمل: قبل كده فشل إلغاء
+    // التوكن (شبكة، أو Firebase مش جاهز) كان بيوقف الخروج في نصه —
+    // المستخدم بيدوس «خروج» والديلوج بيقفل وهو لسه داخل، من غير أي رسالة.
+    try {
+      await PushService.instance.unregister(widget.repository);
+    } catch (_) {
+      // التوكن هيتلغى في أول محاولة ناجحة بعد كده، أو مع الخروج من
+      // أي جهاز تاني.
+    }
     if (clearCache) {
       try {
         await MediaCache.instance.clear();
@@ -626,7 +650,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // المسح فشل: الخروج بيكمل، والكاش بيتشال من الإعدادات بعدين
       }
     }
-    await widget.auth.signOut();
+    try {
+      await widget.auth.signOut();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
   }

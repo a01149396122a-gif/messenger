@@ -56,7 +56,15 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         // الحساب اتحذف خلاص؛ فشل المسح المحلي مش سبب نقول للمستخدم
         // إن الحذف فشل.
       }
-      await widget.auth.signOut();
+      // الحساب اتحذف خلاص. لو الخروج المحلي فشل (نادر) مش معنى كده إن
+      // الحذف فشل — من غير الفصل ده المستخدم كان بياخد «الحذف متمّش…
+      // الحساب زي ما هو» وهو فعلاً محذوف، ويعيد المحاولة على حساب مش موجود.
+      try {
+        await widget.auth.signOut();
+      } catch (_) {
+        // الجلسة المحلية بتتشال قبل أي نداء شبكة في Supabase، فالفشل هنا
+        // مش بيوقف الحذف.
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'dart:async';
+
 import '../../data/auth_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -26,6 +28,16 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   bool _busy = false;
   bool _done = false;
   String? _error;
+  String? _info;
+
+  /// ثواني قبل ما يبقى مسموح يطلب كود جديد.
+  ///
+  /// من غيرها: الزرار كان بيبعت كود كل مرة يتضغط، والسيرفر بيرد بحد
+  /// الإرسال — يعني المستخدم كان بيقفل الباب على نفسه برسايل زيادة.
+  int _resendIn = 0;
+  Timer? _resendTimer;
+
+  static const int resendCooldownSeconds = 60;
 
   @override
   void initState() {
@@ -34,15 +46,32 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     if (email != null && email.isNotEmpty) _email.text = email;
   }
 
+
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _email.dispose();
     _code.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  void _startCooldown() {
+    _resendTimer?.cancel();
+    _resendIn = resendCooldownSeconds;
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _resendIn = _resendIn > 0 ? _resendIn - 1 : 0;
+      });
+      if (_resendIn == 0) timer.cancel();
+    });
+  }
+
+  Future<void> _sendCode({bool resend = false}) async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
       setState(() => _error = 'اكتب الإيميل اللي سجلت بيه');
@@ -51,15 +80,30 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     setState(() {
       _busy = true;
       _error = null;
+      _info = null;
     });
     try {
       await widget.auth.sendPasswordResetCode(email);
       if (!mounted) return;
-      setState(() => _codeSent = true);
+      setState(() {
+        _codeSent = true;
+        _info = resend ? 'بعتنا كود جديد على $email.' : null;
+        if (resend) _code.text = '';
+      });
+      _startCooldown();
     } catch (e) {
       if (mounted) setState(() => _error = AuthService.arabicError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// هل فيه جلسة دلوقتي؟ (التحقق من الكود بينشئ واحدة.)
+  bool get _hasSession {
+    try {
+      return widget.auth.currentUser != null;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -112,7 +156,12 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
             SizedBox(height: context.spacing.sm),
             if (_done) ...<Widget>[
               Text(
-                'اتغيرت. ادخل بالباسورد الجديد.',
+                // التحقق من الكود بيعمل جلسة، فالمستخدم بقى داخل خلاص.
+                // قبل كده كانت الرسالة بتقوله «ادخل بالباسورد الجديد»
+                // وهو فعلاً داخل، وده كان بيلخبطه.
+                _hasSession
+                    ? 'اتغيرت، وانت داخل على حسابك دلوقتي.'
+                    : 'اتغيرت. ادخل بالباسورد الجديد.',
                 style: context.texts.bodyLarge,
               ),
               SizedBox(height: context.spacing.lg),
@@ -145,7 +194,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ],
               SizedBox(height: context.spacing.lg),
               FilledButton(
-                onPressed: _busy ? null : _sendCode,
+                onPressed: _busy ? null : () => _sendCode(),
                 child: _busy
                     ? const SizedBox(
                         height: 20,
@@ -199,9 +248,23 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                       )
                     : const Text('غيّر الباسورد'),
               ),
+              if (_info != null) ...<Widget>[
+                SizedBox(height: context.spacing.sm),
+                Text(
+                  _info!,
+                  style: context.texts.bodySmall
+                      ?.copyWith(color: context.colors.primary),
+                ),
+              ],
               TextButton(
-                onPressed: _busy ? null : _sendCode,
-                child: const Text('ماجاتليش — ابعت تاني'),
+                onPressed: _busy || _resendIn > 0
+                    ? null
+                    : () => _sendCode(resend: true),
+                child: Text(
+                  _resendIn > 0
+                      ? 'ابعت تاني بعد $_resendIn ثانية'
+                      : 'ماجاتليش — ابعت تاني',
+                ),
               ),
             ],
           ],
