@@ -2271,8 +2271,36 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final visible = _filtered(chats);
     final showHits = _searching && _hitsQuery.isNotEmpty;
     if (visible.isEmpty && _searching && !showHits) {
+      // سطر واحد من غير طريق خروج كان بيسيب المستخدم واقف في بحث فاضي.
       return Center(
-        child: Text('مفيش محادثة بالاسم ده', style: texts.bodyMedium),
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.search_off_rounded,
+                  size: Sizes.iconXxl, color: context.colors.textDisabled),
+              SizedBox(height: context.spacing.sm),
+              Text('مفيش محادثة بالاسم ده', style: texts.titleMedium),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'جرّب حرف أقل، أو امسح البحث وارجع للقايمة.',
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
+              ),
+              SizedBox(height: context.spacing.md),
+              TextButton(
+                onPressed: () => setState(() {
+                  _searchQuery.clear();
+                  _hits = <MessageSearchHit>[];
+                  _hitsQuery = '';
+                }),
+                child: const Text('امسح البحث'),
+              ),
+            ],
+          ),
+        ),
       );
     }
     // كل المحادثات مؤرشفة: القايمة الرئيسية فاضية بس فيه حاجة تتشاف.
