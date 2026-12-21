@@ -63,13 +63,29 @@ class _MediaViewerState extends State<MediaViewer>
   );
   final Map<int, String?> _urls = <int, String?>{};
 
-  MediaViewerItem get _current =>
-      widget.items[_index.clamp(0, widget.items.length - 1)];
+  /// أي index برّه المدى بيتقص عند القراءة كمان، مش عند التعيين بس:
+  /// العارض بيتبني تاني لو قايمة الصور اتغيّرت (صور بتتشال/بتتحمّل)،
+  /// وساعتها `_index` القديم ممكن يبقى أكبر من الطول الجديد والعدّاد
+  /// يطلع «9 / 5».
+  int get _safeIndex {
+    final n = widget.items.length;
+    if (n <= 0) return 0;
+    return _index.clamp(0, n - 1);
+  }
+
+  MediaViewerItem get _current => widget.items[_safeIndex];
 
   @override
   void initState() {
     super.initState();
     _warmUrls();
+  }
+
+  @override
+  void didUpdateWidget(MediaViewer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final n = widget.items.length;
+    if (n > 0 && _index > n - 1) _index = n - 1;
   }
 
   @override
@@ -139,11 +155,11 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   Future<void> _save() async {
-    var url = kIsWeb ? _urls[_index] : null;
+    var url = kIsWeb ? _urls[_safeIndex] : null;
     if (kIsWeb && (url == null || url.isEmpty) && widget.resolveUrl != null) {
       // ممكن اللينك الموقّع ما يكونش اتحلّ لسه — بنجيبه قبل الحفظ.
       url = await widget.resolveUrl!(_current.path);
-      if (mounted && url != null) setState(() => _urls[_index] = url);
+      if (mounted && url != null) setState(() => _urls[_safeIndex] = url);
     }
     final ok = await media_io.saveMediaToDevice(
       url: url,
@@ -157,7 +173,7 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   Future<void> _share() async {
-    final url = kIsWeb ? _urls[_index] : null;
+    final url = kIsWeb ? _urls[_safeIndex] : null;
     final ok = await media_io.shareMedia(
       url: url,
       filePath: kIsWeb ? null : _current.path,
@@ -200,12 +216,22 @@ class _MediaViewerState extends State<MediaViewer>
                     event.position,
                     MediaQuery.of(context),
                   ),
-                  child: InteractiveViewer(
-                    transformationController: _controllerFor(index),
-                    minScale: 1,
-                    maxScale: 4,
-                    boundaryMargin: const EdgeInsets.all(double.infinity),
-                    child: Center(child: _image(context, index, item)),
+                  child: ValueListenableBuilder<Matrix4>(
+                    valueListenable: _controllerFor(index),
+                    builder: (context, matrix, _) {
+                      // السحب بيمشي على الصورة بس لما تكون مكبّرة؛ عند 1.0
+                      // الـPageView ياخده عشان يقلّب. من غير كده السحب كان
+                      // بيزح الصورة برّه الشاشة والعداد ما بيتحركش.
+                      final zoomed = matrix.getMaxScaleOnAxis() > 1.01;
+                      return InteractiveViewer(
+                        transformationController: _controllerFor(index),
+                        minScale: 1,
+                        maxScale: 4,
+                        panEnabled: zoomed,
+                        boundaryMargin: const EdgeInsets.all(double.infinity),
+                        child: Center(child: _image(context, index, item)),
+                      );
+                    },
                   ),
                 );
               },
@@ -254,7 +280,7 @@ class _MediaViewerState extends State<MediaViewer>
                   ),
                 if (widget.items.length > 1)
                   Text(
-                    '${_index + 1} / ${widget.items.length}',
+                    '${_safeIndex + 1} / ${widget.items.length}',
                     style: context.typography.meta
                         .copyWith(color: c.onMedia.withValues(alpha: 0.8)),
                   ),
@@ -302,6 +328,21 @@ class _MediaViewerState extends State<MediaViewer>
       return Image.network(
         url,
         fit: BoxFit.scaleDown,
+        // ممنوع شاشة سودة: سبينر لحد ما الصورة توصل، وبعدها fade قصير.
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return const Center(child: CircularProgressIndicator());
+        },
+        frameBuilder: (context, child, frame, wasSyncLoaded) {
+          if (wasSyncLoaded || frame != null) {
+            return AnimatedOpacity(
+              opacity: 1,
+              duration: context.motion.fast,
+              child: child,
+            );
+          }
+          return const Center(child: CircularProgressIndicator());
+        },
         errorBuilder: (_, __, ___) => _broken(context),
       );
     }
