@@ -79,10 +79,47 @@ class VideoBubble extends StatefulWidget {
 
 class _VideoBubbleState extends State<VideoBubble>
  {
-  /// أقصى وقت نستناه لملف الفيديو المحلي قبل ما نعتبره فشل ونعرض زرار
-  /// المحاولة تاني. من غير السقف ده، شبكة واقفة = سبينر بيلف للأبد.
+  /// سقف انتظار تجهيز المشغل — زمن فريمات حقيقي، من غير أي Timer.
+  ///
+  /// من غير السقف ده، شبكة واقفة = سبينر بيلف للأبد. وبنقيسه من
+  /// `currentSystemFrameTimeStamp` (زمن حقيقي) مش بعدد الفريمات، عشان
+  /// معدل الشاشة ما يغيّرش المهلة، ومفيش Timer يفضل معلّق بعد إغلاق الشاشة.
   static const Duration _localFileTimeout =
       Duration(seconds: 60); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  bool _loadWatchdog = false;
+  Duration? _loadStartedAt;
+
+  /// مراقب التحميل: بيمشي مع الفريمات اللي السبينر بيرسمها، ولو عدّى
+  /// السقف بيسيب حالة التحميل ويعرض «جرّب تاني».
+  void _watchLoading() {
+    if (_loadWatchdog) return;
+    _loadWatchdog = true;
+    final binding = WidgetsBinding.instance;
+    _loadStartedAt ??= binding.currentSystemFrameTimeStamp;
+    void step() {
+      if (!mounted) return;
+      if (!_loading) {
+        _loadWatchdog = false;
+        _loadStartedAt = null;
+        return;
+      }
+      final started = _loadStartedAt;
+      if (started != null &&
+          binding.currentSystemFrameTimeStamp - started >= _localFileTimeout) {
+        _loadWatchdog = false;
+        _loadStartedAt = null;
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+        return;
+      }
+      binding.addPostFrameCallback((_) => step());
+    }
+
+    binding.addPostFrameCallback((_) => step());
+  }
 
   VideoPlayerController? _controller;
   bool _loading = false;
@@ -257,11 +294,7 @@ class _VideoBubbleState extends State<VideoBubble>
         }
         controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
-        // مهلة للانتظار: من غيرها سبينر التحميل بيلف للأبد لو الشبكة
-        // واقفة أو الملف مش موجود، والاختبارات بتفشل بـpumpAndSettle timed out.
-        final file = await MediaCache.instance
-            .getStreamed(path)
-            .timeout(_localFileTimeout, onTimeout: () => null);
+        final file = await MediaCache.instance.getStreamed(path);
         if (file == null || !await file.exists()) {
           if (!mounted) return;
           setState(() {
@@ -369,6 +402,7 @@ class _VideoBubbleState extends State<VideoBubble>
     if (controller != null && controller.value.isInitialized) {
       body = _playing(controller, width);
     } else if (_loading) {
+      _watchLoading();
       // بنجهّز المشغل: الفريم والشارة بيفضلوا زي ما هما، ودايرة تحميل
       // فوقهم — بدل ما المصغرة تختفي ويطلع نص.
       body = Stack(

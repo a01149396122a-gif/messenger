@@ -96,19 +96,9 @@ class _MediaViewerState extends State<MediaViewer>
   /// فالتقليب بين الصور مش بيعمل تنزيل تاني.
   final Map<String, Future<File?>> _files = <String, Future<File?>>{};
 
-  /// أقصى وقت نستناه لتحويل مسار التخزين لملف محلي.
-  ///
-  /// من غير المهلة دي، مسار مش موجود (أو شبكة واقفة) بيسيب الشاشة على
-  /// سبينر مالوش نهاية: حركة شغالة على البطارية للأبد، والاختبارات بتفشل
-  /// بـpumpAndSettle timed out. بعد المهلة بنعرض «الصورة مش موجودة»،
-  /// والتنزيل بيكمل في الكاش لوحده فالصورة تظهر في أول إعادة بناء.
-  static const Duration _resolveTimeout =
-      Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
-
   Future<File?> _fileFor(String path) => _files.putIfAbsent(
         path,
-        () => (widget.resolveFile ?? _cachedFile)(path)
-            .timeout(_resolveTimeout, onTimeout: () => null),
+        () => (widget.resolveFile ?? _cachedFile)(path),
       );
 
   static Future<File?> _cachedFile(String path) =>
@@ -652,7 +642,7 @@ class _MediaViewerState extends State<MediaViewer>
         final file = snapshot.data;
         if (file == null) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return _waiting(context, item.path);
           }
           return _broken(context);
         }
@@ -665,6 +655,46 @@ class _MediaViewerState extends State<MediaViewer>
         );
       },
     );
+  }
+
+  /// المسارات اللي سيبنا الانتظار عليها بعد ما عدّت المهلة.
+  final Set<String> _gaveUpPaths = <String>{};
+
+  /// المسارات اللي فيه لها سلسلة عدّ شغالة (سلسلة واحدة لكل مسار).
+  final Set<String> _waitChains = <String>{};
+  final Map<String, Duration> _waitStartedAt = <String, Duration>{};
+
+  /// مهلة انتظار الصورة — زمن حقيقي مش عدد فريمات.
+  static const Duration _resolveTimeout =
+      Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
+
+  /// سبينر التحميل بسقف زمني، من غير أي Timer.
+  ///
+  /// ليه مش `Future.timeout`؟ لأنها بتعمل Timer جوّاه، والTimer بيفضل معلّق
+  /// لو الشاشة اتقفلت قبل ما التحميل يخلص (وده اللي ضرب `!timersPending`).
+  /// وليه مش عدّ فريمات؟ لأن عدد الفريمات بيتغير مع معدل الشاشة (١٢٠ هرتز
+  /// يعني نص المهلة). بنقيس زمن الفريمات نفسه من `currentSystemFrameTimeStamp`
+  /// — ده زمن حقيقي على الجهاز، وفي الاختبارات بيتقدّم مع كل pump، فالسقف
+  /// ٢٠ ثانية في الحالتين.
+  Widget _waiting(BuildContext context, String path) {
+    if (_gaveUpPaths.contains(path)) return _broken(context);
+    final binding = WidgetsBinding.instance;
+    if (_waitChains.add(path)) {
+      _waitStartedAt[path] = binding.currentSystemFrameTimeStamp;
+      void step() {
+        if (!mounted || _gaveUpPaths.contains(path)) return;
+        final started = _waitStartedAt[path];
+        if (started == null) return;
+        if (binding.currentSystemFrameTimeStamp - started >= _resolveTimeout) {
+          setState(() => _gaveUpPaths.add(path));
+          return;
+        }
+        binding.addPostFrameCallback((_) => step());
+      }
+
+      binding.addPostFrameCallback((_) => step());
+    }
+    return const Center(child: CircularProgressIndicator());
   }
 
   Widget _broken(BuildContext context) => Icon(
