@@ -189,7 +189,14 @@ async function sendFcm(
   if (res.ok) return { token, ok: true, dead: false };
 
   const detail = await res.text().catch(() => "");
-  const dead = detail.includes("UNREGISTERED") || detail.includes('"status":"NOT_FOUND"');
+  // توكن ميت: جوجل بترجّع UNREGISTERED أو NOT_FOUND. وفيه حالة تالتة:
+  // INVALID_ARGUMENT لما التوكن نفسه يكون تالف — بس بنقبلها **بس** لو
+  // نص الرسالة بيقول إنها عن التوكن، عشان ما نمسحش أجهزة سليمة لو السبب
+  // في الحمولة (طلب غلط) مش في التوكن.
+  const dead =
+    detail.includes("UNREGISTERED") ||
+    detail.includes('"status":"NOT_FOUND"') ||
+    detail.includes("registration token is not a valid");
   return { token, ok: false, dead };
 }
 
