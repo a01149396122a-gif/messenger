@@ -36,6 +36,20 @@ class PerfLog {
     return record(name, DateTime.now().difference(start).inMilliseconds);
   }
 
+  /// علامة خطوة إقلاع من غير أي كتابة على القرص.
+  ///
+  /// `record` بيكتب في SharedPreferences، وستة كتابات جوه مسار الإقلاع
+  /// بتتقاس عليهم السرعة نفسها. دي بتطبع في لوج البناء اللي فيه
+  /// PERF_TRACE بس، فبتدينا رقم لكل خطوة من غير ما نبطّأ الإقلاع.
+  static void step(String name) {
+    if (!kPerfTrace) return;
+    final start = _bootStart;
+    if (start == null) return;
+    debugPrint(
+      '[perf] $name: ${DateTime.now().difference(start).inMilliseconds}ms',
+    );
+  }
+
   /// بيسجل قياس واحد بالمللي ثانية.
   static Future<void> record(String name, int ms) async {
     if (kDebugMode || kPerfTrace) debugPrint('[perf] $name: ${ms}ms');

@@ -59,6 +59,7 @@ Future<void> main() async {
       // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة ولا تقارير أخطاء
     }
   }
+  PerfLog.step('boot_firebase');
 
   await Supabase.initialize(
     url: SupabaseConfig.supabaseUrl,
@@ -66,11 +67,13 @@ Future<void> main() async {
     // (نفس المفتاح القديم اللي اسمه anon key).
     publishableKey: SupabaseConfig.supabaseAnonKey,
   );
+  PerfLog.step('boot_supabase');
 
 
   // إشعارات الرسايل: القناة بس. إذن الإشعارات (أندرويد 13+) بيتطلب
   // بعد تسجيل الدخول ومعاه شرح بالعربي — مش على شاشة فاضية.
   await NotificationService.instance.init();
+  PerfLog.step('boot_notifications');
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
   // مكالمات: اشتراك CallKit بيتعمل في app.dart جوه دورة حياة التطبيق،
@@ -93,12 +96,15 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
+  PerfLog.step('boot_theme');
   // إعدادات الجهاز (نغمة/اهتزاز/معاينة/حجم خط/عدّاد الشبكة) قبل أول إطار،
   // عشان الشاشة ما تفتحش بحجم خط افتراضي وبعدين تنط.
   await AppSettings.instance.load();
+  PerfLog.step('boot_settings');
   // قفل التطبيق قبل أول إطار: الحالة بتتقرأ من التخزين، فلو القفل مفعّل
   // التطبيق بيفتح على شاشة القفل من غير ما محتوى يبان لحظة.
   await AppLockService.instance.load();
+  PerfLog.step('boot_applock');
   runApp(const MessengerApp());
 }
 
