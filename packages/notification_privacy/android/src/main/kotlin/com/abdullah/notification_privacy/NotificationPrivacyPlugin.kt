@@ -64,12 +64,16 @@ class NotificationPrivacyPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
             val original = active.notification
             val smallIcon = original.smallIcon ?: return false
 
-            val publicBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(ctx, original.channelId)
-            } else {
-                @Suppress("DEPRECATION")
-                Notification.Builder(ctx)
-            }
+            // على أندرويد 8+ الإشعار لازم يتنشر على نفس القناة، وقبل كده
+            // مفيش قنوات أصلًا.
+            val channelId = original.channelId
+            val publicBuilder =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channelId != null) {
+                    Notification.Builder(ctx, channelId)
+                } else {
+                    @Suppress("DEPRECATION")
+                    Notification.Builder(ctx)
+                }
             val publicNotification = publicBuilder
                 .setSmallIcon(smallIcon)
                 .setContentTitle(title)
