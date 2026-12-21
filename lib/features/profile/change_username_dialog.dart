@@ -141,7 +141,38 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('اسم المستخدم'),
+      // حوار 460 بـr20 وحد ذهبي.
+      backgroundColor: context.colors.card,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u24,
+      ),
+      contentPadding: const EdgeInsets.all(Space.u20),
+      titlePadding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u20,
+        Space.u20,
+        Space.u20,
+        Space.u8,
+      ),
+      actionsPadding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u20,
+        0,
+        Space.u20,
+        Space.u20,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r20),
+        side: BorderSide(
+          color: context.colors.accentGoldBorder,
+          width: Sizes.borderWidth,
+        ),
+      ),
+      title: Text(
+        'اسم المستخدم',
+        style: context.typography.dialogTitle.copyWith(
+          color: context.colors.textPrimary,
+        ),
+      ),
       content: _content(context),
       actions: _actions(context),
     );
@@ -232,17 +263,17 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
     return <Widget>[
       TextButton(
         onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+          foregroundColor: context.colors.textSecondary,
+        ),
         child: const Text('إلغاء'),
       ),
-      TextButton(
-        onPressed: _busy ? null : _save,
-        child: _busy
-            ? const SizedBox(
-                height: 18,
-                width: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Text('حفظ'),
+      settingsPrimaryButton(
+        context,
+        label: 'حفظ',
+        loading: _busy,
+        onPressed: _save,
       ),
     ];
   }

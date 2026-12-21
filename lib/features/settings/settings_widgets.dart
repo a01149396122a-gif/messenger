@@ -274,13 +274,13 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
                   required bool isFocused,
                   required int? maxLength}) =>
               null,
-          decoration: InputDecoration(
+          decoration: settingsFieldDecoration(
+            context,
             labelText: widget.labelText,
-            hintText: settingsHintText(context, widget.hintText),
+            hintText: widget.hintText,
             prefixText: widget.prefixText,
             helperText:
                 '${Ar.number(count)} من ${Ar.number(widget.maxLength)} حرف',
-            helperMaxLines: 1,
           ),
         );
   }
