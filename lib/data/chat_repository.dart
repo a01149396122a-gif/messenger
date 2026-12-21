@@ -391,6 +391,15 @@ abstract class ChatRepository {
     int limit = 50,
   });
 
+  /// رسايل الوسائط في محادثة (صور/فيديو/ملفات/صوت) — الأحدث الأول.
+  ///
+  /// البحث بالكلمة مش بيلاقي صورة من غير تعليق، فده طريق تاني: تختار
+  /// النوع وتشوف وسايط المحادثة من غير ما تمرّر عليها.
+  Future<List<ChatMessage>> chatMediaMessages({
+    required String chatId,
+    int limit = 200,
+  });
+
   /// بحث في كل المحادثات اللي أنا عضو فيها.
   Future<List<MessageSearchHit>> searchAllMessages(
     String query, {

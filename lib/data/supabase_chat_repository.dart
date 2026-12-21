@@ -1556,6 +1556,22 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> chatMediaMessages({
+    required String chatId,
+    int limit = 200,
+  }) async {
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .neq('type', 'text')
+        .order('seq', ascending: false)
+        .limit(limit);
+    return rows
+        .map((row) => ChatMessage.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList();
+  }
+
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
     required String query,

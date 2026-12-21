@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/search_messages_sheet.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
 import 'package:messenger/features/settings/notifications_settings_screen.dart';
@@ -288,6 +289,39 @@ void main() {
     await tester.tap(find.byTooltip('رجوع للمحادثات'));
     await tester.pumpAndSettle();
     expect(find.text('سارة'), findsOneWidget);
+  });
+
+  testWidgets('بحث المحادثة بيفلتر الوسائط من غير كلمة', (tester) async {
+    final image = ChatMessage(
+      id: 'm-img',
+      chatId: 'chat-1',
+      seq: 4,
+      senderId: 'friend',
+      content: '',
+      type: 'image',
+      createdAt: DateTime(2026, 12, 21, 11),
+    );
+    final text = message(id: 'm-txt', chatId: 'chat-1', seq: 3, content: 'كلام');
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[text, image],
+      },
+    );
+    await tester.pumpWidget(app(Scaffold(
+      body: SearchMessagesSheet(repository: repo, chatId: 'chat-1'),
+    )));
+    await tester.pumpAndSettle();
+
+    // من غير كلمة ومن غير فلتر: مفيش نتايج، بس الشاشة بتقول تعمل إيه.
+    expect(find.text('دوّر في المحادثة'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'صور'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('chatMediaMessages:chat-1'));
+    // الصورة ظهرت، والرسالة النصية اتشالت بالفلتر.
+    expect(find.byType(ListTile), findsOneWidget);
+    expect(find.text('كلام'), findsNothing);
   });
 
   testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {

@@ -379,6 +379,18 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> chatMediaMessages({
+    required String chatId,
+    int limit = 200,
+  }) async {
+    calls.add('chatMediaMessages:$chatId');
+    final all = _messages[chatId] ?? <ChatMessage>[];
+    final media = all.where((m) => m.type != 'text').toList()
+      ..sort((a, b) => b.seq.compareTo(a.seq));
+    return media.take(limit).toList();
+  }
+
+  @override
   Future<void> clearChat(String chatId) async {
     calls.add('clearChat:$chatId');
     cleared.add(chatId);
