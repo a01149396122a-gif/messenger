@@ -450,7 +450,10 @@ class SupabaseChatRepository implements ChatRepository {
 
     controller = StreamController<AvatarUpdate>.broadcast(
       onListen: () {
-        channel = _db.channel('avatars')
+        channel = _db.channel(
+          'avatars',
+          opts: const RealtimeChannelConfig(private: true),
+        )
           ..onPostgresChanges(
             event: PostgresChangeEvent.all,
             schema: 'public',
@@ -1698,7 +1701,12 @@ class SupabaseChatRepository implements ChatRepository {
     late final StreamController<String> controller;
     controller = StreamController<String>.broadcast(
       onListen: () {
-        channel = _db.channel('reactions:$chatId')
+        // قناة خاصة كمان: Postgres Changes مش بيفلتر DELETE بـRLS، فقناة
+        // عامة معناها إن المشترك يستقبل حذف تفاعلات محادثات مش بتاعته.
+        channel = _db.channel(
+          'reactions:$chatId',
+          opts: const RealtimeChannelConfig(private: true),
+        )
           ..onPostgresChanges(
             event: PostgresChangeEvent.all,
             schema: 'public',
