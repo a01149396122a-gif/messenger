@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -27,6 +28,15 @@ class _FakeCallRepository extends CallRepository {
 
   @override
   Future<Map<String, String>> namesFor(Iterable<String> uids) async => names;
+}
+
+/// نفس السجل بس أسماء الأطراف ما بترجعش: بيثبت إن القايمة بتظهر قبلها.
+class _SlowNamesRepository extends _FakeCallRepository {
+  _SlowNamesRepository(super.calls, super.names);
+
+  @override
+  Future<Map<String, String>> namesFor(Iterable<String> uids) =>
+      Completer<Map<String, String>>().future;
 }
 
 CallSession _call({
@@ -244,6 +254,38 @@ void main() {
           reason: 'اسم الطرف ${_contrast(name.style!.color!, bg).toStringAsFixed(2)}:1',
         );
       });
+    }
+  });
+
+  testWidgets('412: الصفوف بتظهر قبل الأسماء وكل صف بيتلمس', (tester) async {
+    tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final at = DateTime.now();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: CallHistoryScreen(
+        chatId: 'chat-1',
+        repository: _SlowNamesRepository(
+          <CallSession>[
+            _call(id: 'a', status: CallStatus.missed, outgoing: true, at: at),
+            _call(id: 'b', status: CallStatus.missed, outgoing: false, at: at),
+            _call(id: 'c', status: CallStatus.ended, outgoing: true, at: at),
+          ],
+          const <String, String>{},
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect(tiles.length, 3);
+    for (final tile in tiles) {
+      // مفيش صف ميت: اللمس على الصف بيعمل حاجة.
+      expect(tile.onTap, isNotNull);
     }
   });
 }
