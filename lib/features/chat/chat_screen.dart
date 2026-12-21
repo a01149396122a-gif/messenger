@@ -2433,9 +2433,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     return InkWell(
-      onTap: () async {
-        final url = await _urlFor(message);
-        if (url != null) await _openUrl(url);
+      onTap: () {
+        // على الويب لازم نفتح من **جوه** حدث الضغط: أي `await` قبل
+        // الفتح بيخلي المتصفح يعتبره مش من تفاعل مستخدم، فيفتح تاب
+        // about:blank ومش بينزّل حاجة. لو اللينك جاهز في الكاش بنفتح
+        // على طول، ولو مش جاهز بنجهّزه ونفتح.
+        final cached = _signedUrls[message.id]?.url;
+        if (cached != null) {
+          unawaited(_openUrl(cached));
+          return;
+        }
+        unawaited(() async {
+          final url = await _urlFor(message);
+          if (!mounted) return;
+          if (url == null) {
+            _toast('مش قادر أفتح الملف');
+            return;
+          }
+          await _openUrl(url);
+        }());
       },
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -3462,7 +3478,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
-              if (message.isSticker) _stickerBubble(message),
+              // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
+              // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
+              if (message.isSticker || message.stickerPackId != null)
+                _stickerBubble(message),
               if (message.isImage) _imageBubble(message),
               // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
               // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
