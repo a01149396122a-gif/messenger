@@ -71,7 +71,8 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
           return const SizedBox.shrink();
         }
         final preview = snapshot.data;
-        if (preview == null || !preview.isUseful) return const SizedBox.shrink();
+        if (preview == null || !preview.isUseful)
+          return const SizedBox.shrink();
         return _card(preview, url);
       },
     );
@@ -109,48 +110,50 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                 ColoredBox(
                   color: context.colors.card,
                   child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.sm,
-                    vertical: context.spacing.sm,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      if (site != null && site.isNotEmpty)
-                        Text(
-                          site,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          // اللينك/الدومين اتجاهه LTR دايماً: في RTL الشرطة
-                          // الأخيرة كانت بتتنقل لأول النص فيتقري مقلوب.
-                          textDirection: TextDirection.ltr,
-                          textAlign: TextAlign.right,
-                          style: context.texts.labelSmall!.copyWith(color: context.colors.primary),
-                        ),
-                      SizedBox(height: context.spacing.xs),
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.texts.labelMedium!.copyWith(
-                          color: context.colors.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (description != null && description.isNotEmpty) ...<Widget>[
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.sm,
+                      vertical: context.spacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (site != null && site.isNotEmpty)
+                          Text(
+                            site,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            // اللينك/الدومين اتجاهه LTR دايماً: في RTL الشرطة
+                            // الأخيرة كانت بتتنقل لأول النص فيتقري مقلوب.
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.right,
+                            style: context.texts.labelSmall!
+                                .copyWith(color: context.colors.primary),
+                          ),
                         SizedBox(height: context.spacing.xs),
                         Text(
-                          description,
+                          title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: context.texts.labelSmall!.copyWith(
-                            color: context.colors.textSecondary,
+                          style: context.texts.labelMedium!.copyWith(
+                            color: context.colors.textPrimary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
+                        if (description != null &&
+                            description.isNotEmpty) ...<Widget>[
+                          SizedBox(height: context.spacing.xs),
+                          Text(
+                            description,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.labelSmall!.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
+                    ),
                   ),
                 ),
               ],
@@ -186,6 +189,19 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
 
 /// صورة الكارت: بتتحمّل لوحدها أول ما الرسالة تظهر، فبتسأل إعداد التنزيل
 /// التلقائي الأول. مقفول = مفيش صورة (العنوان والوصف بيفضلوا زي ما هما).
+/// عرض فك ترميز صورة كارت اللينك، بالبكسل.
+///
+/// الكارت ارتفاعه ثابت ١١٠ وعرضه عرض الرسالة، لكن صورة المعاينة بتيجي من
+/// المواقع بأبعادها الأصلية (١٢٠٠×٦٣٠ أو أكبر). من غير cacheWidth فلاتر
+/// بيفكها بأبعادها الأصلية ويصغّرها بعدين، فكل كارت في الشاشة بياكل ذاكرة
+/// أكبر من اللي بيعرضه بمرات. السقف ١٠٨٠ بكسل عشان الشاشات الكبيرة.
+int previewThumbDecodeWidth(double logicalWidth, double devicePixelRatio) {
+  final px = (logicalWidth * devicePixelRatio).round();
+  if (px < 240) return 240;
+  if (px > 1080) return 1080;
+  return px;
+}
+
 class _PreviewThumb extends StatefulWidget {
   const _PreviewThumb({required this.image});
 
@@ -218,23 +234,35 @@ class _PreviewThumbState extends State<_PreviewThumb> {
   @override
   Widget build(BuildContext context) {
     if (!_checked || !_allowed) return const SizedBox.shrink();
-    return Image.network(
-      widget.image,
-      height: 110,
-      width: double.infinity,
-      fit: BoxFit.cover,
-      errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
-          const SizedBox.shrink(),
-      loadingBuilder: (
-        BuildContext context,
-        Widget child,
-        ImageChunkEvent? progress,
-      ) {
-        if (progress == null) return child;
-        return SizedBox(
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        return Image.network(
+          widget.image,
           height: 110,
           width: double.infinity,
-          child: ColoredBox(color: context.colors.card),
+          fit: BoxFit.cover,
+          cacheWidth: previewThumbDecodeWidth(
+            width,
+            MediaQuery.devicePixelRatioOf(context),
+          ),
+          errorBuilder:
+              (BuildContext context, Object error, StackTrace? stack) =>
+                  const SizedBox.shrink(),
+          loadingBuilder: (
+            BuildContext context,
+            Widget child,
+            ImageChunkEvent? progress,
+          ) {
+            if (progress == null) return child;
+            return SizedBox(
+              height: 110,
+              width: double.infinity,
+              child: ColoredBox(color: context.colors.card),
+            );
+          },
         );
       },
     );
