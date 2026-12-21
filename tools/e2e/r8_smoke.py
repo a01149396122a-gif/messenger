@@ -36,6 +36,55 @@ def write():
     print("WROTE", p)
 
 
+def fg_pkg():
+    out = E.shell(
+        "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -3"
+    ).stdout or ""
+    return E.PKG in out
+
+
+def login_direct():
+    """دخول من غير ما نضغط BACK على شاشة الدخول.
+
+    في أول run، hide_kb ضغط BACK والتطبيق قفل نفسه (onActivityFinishing) ورجع
+    لللانشر، فالتست فشل والسبب كان الهارنس مش R8. هنا بنقفل الكيبورد بس لو
+    التطبيق لسه في المقدمة، وبنرجّعه لو خرج، وبعدها بندوس «دخول».
+    """
+    f = E.edit_fields_wait("r8-login-fields", tries=8)
+    if len(f) < 2:
+        return False
+    E.tap_xy(f[0]["x"], f[0]["y"], "email")
+    E.clear_field()
+    E.type_text(E.EMAIL)
+    f = E.edit_fields_wait("r8-login-fields2", tries=4) or f
+    E.tap_xy(f[1]["x"], f[1]["y"], "password")
+    E.clear_field()
+    E.type_text(E.PASSWORD)
+    if E.kb_shown() and fg_pkg():
+        E.shell("input keyevent 4")
+        time.sleep(1)
+    if not fg_pkg():
+        log_fg("after-typing")
+        E.launch()
+        time.sleep(3)
+        E.dismiss_system_dialogs()
+    if not E.tap("دخول", timeout=20, label="login"):
+        log_fg("no-login-button")
+        return False
+    time.sleep(8)
+    E.dismiss_system_dialogs()
+    if E.redeem_invite():
+        return True
+    return E.at_chat_list()
+
+
+def log_fg(tag):
+    out = E.shell(
+        "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -3"
+    ).stdout or ""
+    print("FG %s %s" % (tag, out.strip().replace("\n", " | ")[:150]), flush=True)
+
+
 def main():
     E.adb("wait-for-device", timeout=300)
     for _ in range(60):
@@ -77,7 +126,7 @@ def main():
     logged = False
     if E.wait_for("الإيميل", timeout=30, tag="signin"):
         E.screencap("signin")
-        logged = E.login_or_signup(E.EMAIL, E.PASSWORD, E.ME_USER, E.ME_NAME, "r8")
+        logged = login_direct()
     else:
         logged = E.at_chat_list()
     if not logged and E.at_chat_list():
