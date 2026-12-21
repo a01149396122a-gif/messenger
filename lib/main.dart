@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'data/app_lock_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
 import 'data/crash_reporting.dart';
@@ -79,6 +80,9 @@ Future<void> main() async {
   // إعدادات الجهاز (نغمة/اهتزاز/معاينة/حجم خط/عدّاد الشبكة) قبل أول إطار،
   // عشان الشاشة ما تفتحش بحجم خط افتراضي وبعدين تنط.
   await AppSettings.instance.load();
+  // قفل التطبيق قبل أول إطار: الحالة بتتقرأ من التخزين، فلو القفل مفعّل
+  // التطبيق بيفتح على شاشة القفل من غير ما محتوى يبان لحظة.
+  await AppLockService.instance.load();
   runApp(const MessengerApp());
 }
 

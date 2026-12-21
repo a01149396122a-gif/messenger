@@ -10,6 +10,9 @@ import 'keep_alive_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
 import 'notified_log.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import 'app_lock_service.dart';
 import 'app_settings.dart';
 
 /// إشعارات الرسايل الجديدة جوه التطبيق (من غير Firebase).
@@ -288,10 +291,24 @@ class NotificationService with WidgetsBindingObserver {
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 
+  /// نص الإشعار اللي بيتعرض فعلاً.
+  ///
+  /// القاعدة: النص بيبان بس لو المعاينة مفعّلة **والتطبيق مفتوح**. غير كده
+  /// الإشعار بيقول «رسالة جديدة» والاسم بس في العنوان. دالة صريحة عشان
+  /// الاختبارات تتحقق من السلوك من غير بلجن إشعارات.
+  @visibleForTesting
+  static String visibleBody(
+    String text, {
+    required bool previewEnabled,
+    required bool locked,
+  }) {
+    if (!previewEnabled || locked) return 'رسالة جديدة';
+    final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isEmpty) return 'رسالة جديدة';
+    return flat;
+  }
+
   String _preview(String text) {
-    // معاينة الرسالة مقفولة من الإعدادات: بنقول "رسالة جديدة" بدل النص،
-    // عشان الإشعار ما يفضحش محتوى الرسالة لو حد شايف الشاشة.
-    if (!AppSettings.instance.notificationPreview.value) return 'رسالة جديدة';
     final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (flat.isEmpty) return 'رسالة جديدة';
     if (flat.length <= _previewLimit) return flat;
@@ -307,16 +324,24 @@ class NotificationService with WidgetsBindingObserver {
     final options = AppSettings.instance;
     final sound = options.notificationSound.value;
     final vibrate = options.notificationVibrate.value;
-    final preview = options.notificationPreview.value;
+    // نص الرسالة بيبان بس لو المستخدم فعّل المعاينة **والتطبيق مفتوح**.
+    // القفل هو الحد الفاصل: والتطبيق مقفول، الإشعار بيقول اسم المرسل بس.
+    final visible = visibleBody(
+      body,
+      previewEnabled: options.notificationPreview.value,
+      locked: AppLockService.instance.isLocked,
+    );
     final channel = sound && vibrate ? _channelId : '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
-    final displayBody = preview ? body : 'افتح التطبيق';
+    final displayBody = visible;
     try {
       await _plugin.show(
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
         // بدل ما يتكدسوا، وبنفس الـ tag اللي FCM بيبعته (chat_<id>) عشان
         // المسارين يكتبوا فوق بعض مش جنب بعض.
         id: 0,
-        title: preview ? title : 'رسالة جديدة',
+        // العنوان دايمًا اسم المرسل (أو اسم الجروب · المرسل): اسم واحد
+        // مش محتوى، وهو اللي بيخلي المستخدم يعرف مين كلّم من غير ما يفتح.
+        title: title,
         body: displayBody,
         payload: chatId,
         notificationDetails: NotificationDetails(

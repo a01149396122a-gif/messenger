@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../common/user_avatar.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
+import 'app_lock_settings_screen.dart';
 import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
 import 'data_storage_screen.dart';
@@ -133,6 +134,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'الظهور وعلامات القراءة والمحظورون',
                 onTap: () => _open(
                     PrivacySettingsScreen(repository: widget.repository))),
+            SettingsTile(
+                compact: true,
+                icon: Icons.fingerprint,
+                title: 'قفل التطبيق',
+                subtitle: 'رقم سري أو بصمة قبل ما يفتح',
+                onTap: () => _open(const AppLockSettingsScreen())),
             SettingsTile(
                 compact: true,
                 icon: Icons.notifications_none,

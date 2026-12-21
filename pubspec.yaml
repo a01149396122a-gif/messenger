@@ -29,6 +29,8 @@ dependencies:
   audio_waveforms: ^3.0.1
   path_provider: any
   google_sign_in: ^6.2.2
+  # قفل التطبيق: بصمة الإصبع (BiometricPrompt على أندرويد)
+  local_auth: ^2.3.0
   crypto: any
   flutter_contacts: ^1.1.9
   firebase_crashlytics: ^4.3.10

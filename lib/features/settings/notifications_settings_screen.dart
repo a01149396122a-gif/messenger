@@ -98,10 +98,10 @@ class _NotificationsSettingsScreenState
                 valueListenable: AppSettings.instance.notificationPreview,
                 builder: (context, value, _) => SettingsSwitchTile(
                   icon: Icons.visibility_outlined,
-                  title: 'معاينة الرسالة',
+                  title: 'نص الرسالة في الإشعار',
                   subtitle: value
-                      ? 'نص الرسالة بيبان في الإشعار'
-                      : 'بيبان "رسالة جديدة" بس — أأمن لو حد شايف شاشتك',
+                      ? 'اسم المرسل والنص — والنص بيبان والتطبيق مفتوح بس'
+                      : 'اسم المرسل بس، والنص مخفي لحد ما تفتح التطبيق',
                   value: value,
                   onChanged: (next) =>
                       AppSettings.instance.setNotificationPreview(next),

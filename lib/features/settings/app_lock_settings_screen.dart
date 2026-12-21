@@ -1,0 +1,319 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../data/app_lock_service.dart';
+import '../../theme/app_theme.dart';
+import 'settings_widgets.dart';
+
+/// إعدادات قفل التطبيق.
+///
+/// كل اللي هنا بيتحفظ على الجهاز (`AppLockService`)، لأن القفل بيخص الجهاز
+/// نفسه مش الحساب: نفس الحساب على تليفون تاني له رقمه السري الخاص.
+class AppLockSettingsScreen extends StatefulWidget {
+  const AppLockSettingsScreen({super.key});
+
+  @override
+  State<AppLockSettingsScreen> createState() => _AppLockSettingsScreenState();
+}
+
+class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
+  final AppLockService _service = AppLockService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_service.refreshBiometricAvailability());
+  }
+
+  Future<void> _toggleLock(bool next) async {
+    if (next) {
+      final pin = await _askNewPin(context);
+      if (pin == null) return;
+      await _service.enableWithPin(pin);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('قفل التطبيق اتفعّل. الرقم السري محفوظ على الجهاز.'),
+      ));
+      return;
+    }
+    final pin = await _askPin(context, title: 'اكتب الرقم السري');
+    if (pin == null) return;
+    if (!_service.verifyPin(pin)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرقم غلط — القفل فضل شغال.')),
+      );
+      return;
+    }
+    await _service.disableLock();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('قفل التطبيق اتقفل.')),
+      );
+    }
+  }
+
+  Future<void> _changePin() async {
+    final current = await _askPin(context, title: 'الرقم السري الحالي');
+    if (current == null) return;
+    if (!_service.verifyPin(current)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرقم الحالي غلط.')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    final next = await _askNewPin(context);
+    if (next == null) return;
+    await _service.changePin(next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('الرقم السري اتغيّر.')),
+    );
+  }
+
+  Future<void> _toggleBiometric(bool next) async {
+    if (next) {
+      final ok = await _service.refreshBiometricAvailability();
+      if (!ok) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('مفيش بصمة متسجلة على الجهاز. سجّلها من إعدادات أندرويد الأول.'),
+        ));
+        return;
+      }
+      // تأكيد بالبصمة نفسها قبل ما نفعّلها: لو البصمة مش بتشتغل، المستخدم
+      // بيكتشفها هنا مش وهو مقفول بره التطبيق.
+      final result = await _service.unlockWithBiometrics();
+      if (!mounted) return;
+      if (result.isSuccess) {
+        await _service.setBiometricEnabled(true);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('البصمة مفتحتش. جرّب تاني.')),
+      );
+      return;
+    }
+    await _service.setBiometricEnabled(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const SettingsAppBar('قفل التطبيق'),
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(
+          child: ListView(
+            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+            children: <Widget>[
+              const SettingsSectionLabel('القفل'),
+              SettingsCard(children: <Widget>[
+                ValueListenableBuilder<bool>(
+                  valueListenable: _service.enabled,
+                  builder: (context, on, _) => SettingsSwitchTile(
+                    icon: Icons.lock_outline,
+                    title: 'قفل التطبيق',
+                    subtitle: on
+                        ? 'محتاج رقم سري أو بصمة عشان يفتح'
+                        : 'اتقفل برقم سري (أو بصمة) قبل ما أي حد يفتحه',
+                    value: on,
+                    onChanged: _toggleLock,
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: _service.enabled,
+                  builder: (context, on, _) => SettingsTile(
+                    icon: Icons.pin_outlined,
+                    title: 'الرقم السري',
+                    subtitle: 'غيّر الرقم السري',
+                    showChevron: on,
+                    onTap: on ? _changePin : null,
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: _service.enabled,
+                  builder: (context, on, _) => ValueListenableBuilder<bool>(
+                    valueListenable: _service.biometricAvailable,
+                    builder: (context, available, __) =>
+                        ValueListenableBuilder<bool>(
+                      valueListenable: _service.biometricEnabled,
+                      builder: (context, bioOn, ___) => SettingsSwitchTile(
+                        icon: Icons.fingerprint,
+                        title: 'فتح بالبصمة',
+                        subtitle: !on
+                            ? 'بيشتغل لما القفل يتفعّل'
+                            : (available
+                                ? 'بصمة إيدك تفتح التطبيق من غير رقم'
+                                : 'مفيش بصمة متسجلة على الجهاز'),
+                        value: bioOn && on,
+                        onChanged: on && available ? _toggleBiometric : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+              const SettingsSectionLabel('فترة السماح'),
+              SettingsCard(children: <Widget>[
+                for (final option in AppLockService.graceOptions)
+                  ValueListenableBuilder<Duration>(
+                    valueListenable: _service.grace,
+                    builder: (context, current, _) => SettingsRadioTile<Duration>(
+                      value: option,
+                      groupValue: current,
+                      title: AppLockService.graceLabel(option),
+                      subtitle: option == Duration.zero
+                          ? 'بيقفل أول ما تسيب التطبيق'
+                          : 'لو رجعت قبل ما تخلص، مش هيسألك تاني',
+                      onSelected: (picked) => _service.setGrace(picked),
+                    ),
+                  ),
+              ]),
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  context.spacing.xl,
+                  context.spacing.lg,
+                  context.spacing.xl,
+                  0,
+                ),
+                child: Text(
+                  'القفل بيفضل شغال حتى لو التطبيق اتقفل أو النظام قتله. لو نسيت الرقم السري، '
+                  'شاشة القفل فيها «نسيت الرقم السري؟» وتفتحها بكلمة سر حسابك — محادثاتك مش بتتمسح.',
+                  style: context.texts.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// حوار إدخال الرقم السري الحالي.
+Future<String?> _askPin(BuildContext context, {required String title}) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: <TextInputFormatter>[
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(AppLockService.maxPinLength),
+        ],
+        decoration: const InputDecoration(hintText: '••••'),
+        onSubmitted: (value) => Navigator.of(context).pop(value),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(controller.text),
+          child: const Text('تأكيد'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// حوار رقم سري جديد + تأكيده.
+Future<String?> _askNewPin(BuildContext context) {
+  return showDialog<String>(
+    context: context,
+    builder: (context) => const _NewPinDialog(),
+  );
+}
+
+class _NewPinDialog extends StatefulWidget {
+  const _NewPinDialog();
+
+  @override
+  State<_NewPinDialog> createState() => _NewPinDialogState();
+}
+
+class _NewPinDialogState extends State<_NewPinDialog> {
+  final TextEditingController _first = TextEditingController();
+  final TextEditingController _second = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _second.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final pin = _first.text;
+    if (pin.length < AppLockService.minPinLength) {
+      setState(() => _error =
+          'الرقم السري لازم ${AppLockService.minPinLength} أرقام على الأقل.');
+      return;
+    }
+    if (pin != _second.text) {
+      setState(() => _error = 'الرقمين مش زي بعض.');
+      return;
+    }
+    Navigator.of(context).pop(pin);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('رقم سري جديد'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          TextField(
+            controller: _first,
+            autofocus: true,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(AppLockService.maxPinLength),
+            ],
+            decoration: const InputDecoration(labelText: 'الرقم السري'),
+          ),
+          TextField(
+            controller: _second,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(AppLockService.maxPinLength),
+            ],
+            decoration: const InputDecoration(labelText: 'تأكيد الرقم'),
+            onSubmitted: (_) => _submit(),
+          ),
+          if (_error != null)
+            Padding(
+              padding: EdgeInsets.only(top: context.spacing.sm),
+              child: Text(
+                _error!,
+                style: context.texts.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('حفظ')),
+      ],
+    );
+  }
+}
