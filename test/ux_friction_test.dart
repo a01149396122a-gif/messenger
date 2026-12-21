@@ -172,6 +172,29 @@ void main() {
     expect(repo.calls, contains('setChatPin:chat-1:true'));
   });
 
+  testWidgets('شيت الخيارات بيسع على شاشة 320 وبخط كبير', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    // الشيت بيتسكرول، فمفيش بند بيتقص ولا الشاشة بتطفح.
+    expect(find.text('امسح المحادثة عندي'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('مسح المحادثة من القايمة بيسأل الأول وبعدها بينفذ',
       (tester) async {
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
