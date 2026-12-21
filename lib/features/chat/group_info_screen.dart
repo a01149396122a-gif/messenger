@@ -47,7 +47,8 @@ String groupActionErrorText(Object error) {
       if (lower.contains('transfer ownership first')) {
         return 'سلّم ملكية المجموعة لحد تاني الأول.';
       }
-      if (lower.contains('chat is full')) return 'المجموعة وصلت الحد الأقصى للأعضاء.';
+      if (lower.contains('chat is full'))
+        return 'المجموعة وصلت الحد الأقصى للأعضاء.';
       if (lower.contains('not a member')) return 'العضو مش موجود في المجموعة.';
       if (lower.contains('user not found')) return 'مفيش حد بالاسم ده.';
       if (lower.contains('invite_required')) {
@@ -218,7 +219,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     try {
       final user = await widget.repository.findByUsername(username);
       if (user == null) {
-        _toast('مفيش حد بالاسم ده');
+        // صفر نتايج مش معناها إن الاسم غلط: لو الحساب لسه ما فعّلش كود
+        // الدعوة، `profiles_public` بيتفلتر وبيرجع فاضي لأي يوزر. بنقول
+        // السبب الحقيقي بدل «مفيش حد بالاسم ده».
+        final allowed = await AuthService().inviteActivated();
+        if (!mounted) return;
+        _toast(allowed == false
+            ? 'فعّل كود الدعوة الأول عشان تقدر تلاقي حد.'
+            : 'مفيش حد بالاسم ده');
         return;
       }
       if (_members.any((m) => m.userId == user.id)) {
@@ -292,7 +300,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     try {
       if (action == 'remove') {
         // سطر تشخيصي: لو مفيش طلب شبكة، اللوج ده هيقول آخر خطوة وصلها.
-        debugPrint('memberAction: removeMember ${member.userId} في ${widget.chat.id}');
+        debugPrint(
+            'memberAction: removeMember ${member.userId} في ${widget.chat.id}');
         await widget.repository
             .removeMember(chatId: widget.chat.id, uid: member.userId);
         if (!mounted) return;
@@ -310,8 +319,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         );
         if (!mounted) return;
         setState(() {
-          final index =
-              _members.indexWhere((m) => m.userId == member.userId);
+          final index = _members.indexWhere((m) => m.userId == member.userId);
           if (index >= 0) {
             _members[index] = ChatMemberInfo(
               userId: member.userId,
@@ -334,7 +342,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ..showSnackBar(
           SnackBar(
             content: Text(text),
-            duration: const Duration(seconds: 8), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+            duration: const Duration(
+                seconds: 8), // design-lint: ok (مؤقت أو مهلة، مش حركة)
             action: SnackBarAction(
               label: 'جرّب تاني',
               onPressed: () => _runMemberCall(action, member),
@@ -428,77 +437,68 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           child: ListView(
             padding: EdgeInsets.only(bottom: context.spacing.xxl),
             children: <Widget>[
-              _headerCard(title),
-              _quickActions(),
-              _settingsCard(),
-              _membersSection(),
-              if (canLeave) _leaveCard(),
+              SizedBox(height: context.spacing.lg),
+              Center(
+                child: UserAvatar(
+                  uid: null,
+                  chatId: widget.chat.id,
+                  isGroup: widget.chat.isGroup,
+                  name: title,
+                  path: widget.chat.photoUrl,
+                  radius: context.sizes.avatarLg / 2,
+                ),
+              ),
               SizedBox(height: context.spacing.md),
+              Center(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: context.texts.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+              ),
+              SizedBox(height: context.spacing.xs),
+              Center(
+                child: Text(
+                  widget.chat.isGroup
+                      ? groupMembersLabel(_members.length)
+                      : '@${_members.firstWhere(
+                            (m) => m.userId != widget.me.id,
+                            orElse: () => _members.first,
+                          ).username}',
+                  style: context.texts.bodySmall?.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ),
+              SizedBox(height: context.spacing.lg),
+              if (widget.chat.isGroup) ...<Widget>[
+                SettingsCard(children: <Widget>[
+                  SettingsTile(
+                    icon: Icons.notes_rounded,
+                    title: 'وصف المجموعة',
+                    subtitle: _description ??
+                        (_isAdmin
+                            ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
+                            : 'مفيش وصف للمجموعة دي'),
+                    onTap: _isAdmin && !_busy ? _editDescription : null,
+                  ),
+                ]),
+                SizedBox(height: context.spacing.lg),
+              ],
+              if (widget.chat.isGroup) _actions(canLeave: canLeave),
+              SizedBox(height: context.spacing.lg),
+              _mediaCard(),
+              SizedBox(height: context.spacing.lg),
+              SettingsSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
+              SettingsCard(
+                  children: <Widget>[for (final m in _members) _memberTile(m)]),
+              SizedBox(height: context.spacing.xl),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// كارت الرأس: أفاتار ١٢٠، الاسم، الوصف، وعدد الأعضاء.
-  Widget _headerCard(String title) {
-    final colors = context.colors;
-    final typography = context.typography;
-    return Container(
-      margin: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.lg,
-        top: context.spacing.md,
-      ),
-      padding: EdgeInsets.all(context.spacing.lg),
-      decoration: BoxDecoration(
-        color: colors.accentGoldSubtle,
-        borderRadius: BorderRadius.circular(context.radii.lg),
-        border: Border.all(
-          color: colors.accentGoldBorder,
-          width: context.sizes.borderWidth,
-        ),
-        boxShadow: context.shadows.card,
-      ),
-      child: Column(
-        children: <Widget>[
-          UserAvatar(
-            uid: null,
-            chatId: widget.chat.id,
-            isGroup: widget.chat.isGroup,
-            name: title,
-            path: widget.chat.photoUrl,
-            radius: Sizes.callAvatarSize / 2,
-          ),
-          SizedBox(height: context.spacing.md),
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: typography.pageTitle.copyWith(color: colors.textPrimary),
-          ),
-          SizedBox(height: context.spacing.xs),
-          Text(
-            widget.chat.isGroup
-                ? (_description ??
-                    (_isAdmin
-                        ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
-                        : 'مفيش وصف للمجموعة دي'))
-                : '@${_members.firstWhere(
-                    (m) => m.userId != widget.me.id,
-                    orElse: () => _members.first,
-                  ).username}',
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: typography.subtitle.copyWith(color: colors.textSecondary),
-          ),
-          SizedBox(height: context.spacing.xs),
-          Text(
-            _membersLabel,
-            style: typography.meta.copyWith(color: colors.textSecondary),
           ),
         ],
       ),

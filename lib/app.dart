@@ -29,6 +29,7 @@ import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
 import 'config/features.dart';
 import 'features/auth/invite_code_dialog.dart';
+import 'features/auth/invite_lock_banner.dart';
 import 'features/auth/new_password_screen.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
@@ -54,66 +55,66 @@ class MessengerApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeModeService.instance.mode,
       builder: (context, mode, _) => MaterialApp(
-      title: appBranding.appName,
-      // زر الرجوع الافتراضي يقول «رجوع» لقارئ الشاشة زي زر المحادثة.
-      // التطبيق عربي بس: من غير locale صريح فلاتر بياخد لغة النظام، وعلى
-      // الويب بقت en-US — وده اللي بيخلّي الصفحة تعلن lang=en-US واتجاهها
-      // ltr (سكرول القوايم والاتجاه العام بيتأثروا).
-      locale: const Locale('ar'),
-      supportedLocales: const <Locale>[Locale('ar')],
-      localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-        ArabicMaterialLocalizations.delegate,
-        _ArabicCupertinoLocalizations.delegate,
-        DefaultWidgetsLocalizations.delegate,
-      ],
-      debugShowCheckedModeBanner: false,
-      // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
-      navigatorKey: callNavigatorKey,
-      // المحادثة بتعرف من هنا امتى بقت هي اللي قدام المستخدم (شوف
-      // appRouteObserver): من غيره إشعارات بتوصل عن شات مفتوح قدامه.
-      navigatorObservers: <NavigatorObserver>[appRouteObserver],
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: mode,
-      // تبديل الوضع/الباليت بيمشي على مدة الحركة (320ms) مش الافتراضي.
-      themeAnimationDuration: activeDesign.value.effectiveMotion.slow,
-      themeAnimationCurve: activeDesign.value.effectiveMotion.standardCurve,
-      // RTL من أول يوم
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        // التولتيب: الافتراضي أبيض على أسود، فكان بيطلع صندوق أبيض بيغطي
-        // الهيدر الغامق. بنلوّنه من باليت التطبيق في الوضعين.
-        child: Theme(
-          data: Theme.of(context).copyWith(
-            tooltipTheme: TooltipThemeData(
-              decoration: BoxDecoration(
-                color: context.colors.card,
-                borderRadius: BorderRadius.circular(Radii.r8),
-                border: Border.all(color: context.colors.border),
-              ),
-              textStyle: context.typography.meta
-                  .copyWith(color: context.colors.textPrimary),
-              padding: EdgeInsetsDirectional.symmetric(
-                horizontal: Space.u12,
-                vertical: Space.u8,
+        title: appBranding.appName,
+        // زر الرجوع الافتراضي يقول «رجوع» لقارئ الشاشة زي زر المحادثة.
+        // التطبيق عربي بس: من غير locale صريح فلاتر بياخد لغة النظام، وعلى
+        // الويب بقت en-US — وده اللي بيخلّي الصفحة تعلن lang=en-US واتجاهها
+        // ltr (سكرول القوايم والاتجاه العام بيتأثروا).
+        locale: const Locale('ar'),
+        supportedLocales: const <Locale>[Locale('ar')],
+        localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+          ArabicMaterialLocalizations.delegate,
+          _ArabicCupertinoLocalizations.delegate,
+          DefaultWidgetsLocalizations.delegate,
+        ],
+        debugShowCheckedModeBanner: false,
+        // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
+        navigatorKey: callNavigatorKey,
+        // المحادثة بتعرف من هنا امتى بقت هي اللي قدام المستخدم (شوف
+        // appRouteObserver): من غيره إشعارات بتوصل عن شات مفتوح قدامه.
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: mode,
+        // تبديل الوضع/الباليت بيمشي على مدة الحركة (320ms) مش الافتراضي.
+        themeAnimationDuration: activeDesign.value.effectiveMotion.slow,
+        themeAnimationCurve: activeDesign.value.effectiveMotion.standardCurve,
+        // RTL من أول يوم
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          // التولتيب: الافتراضي أبيض على أسود، فكان بيطلع صندوق أبيض بيغطي
+          // الهيدر الغامق. بنلوّنه من باليت التطبيق في الوضعين.
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              tooltipTheme: TooltipThemeData(
+                decoration: BoxDecoration(
+                  color: context.colors.card,
+                  borderRadius: BorderRadius.circular(Radii.r8),
+                  border: Border.all(color: context.colors.border),
+                ),
+                textStyle: context.typography.meta
+                    .copyWith(color: context.colors.textPrimary),
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u12,
+                  vertical: Space.u8,
+                ),
               ),
             ),
-          ),
-          // تكبير الخط على مستوى التطبيق: خط النظام × إعداد التطبيق.
-          // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
-          // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
-          child: AppTextScale(
-          child: CallScreenHost(
-            // بوابة القفل جوّه حاضنة المكالمات وفوق كل الشاشات: القفل
-            // بيغطي المحتوى، والمكالمة الواردة بتفضل تظهر فوقه.
-            child: AppLockGate(
-              child: UpdateGate(child: child ?? const SizedBox.shrink()),
+            // تكبير الخط على مستوى التطبيق: خط النظام × إعداد التطبيق.
+            // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
+            // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
+            child: AppTextScale(
+              child: CallScreenHost(
+                // بوابة القفل جوّه حاضنة المكالمات وفوق كل الشاشات: القفل
+                // بيغطي المحتوى، والمكالمة الواردة بتفضل تظهر فوقه.
+                child: AppLockGate(
+                  child: UpdateGate(child: child ?? const SizedBox.shrink()),
+                ),
+              ),
             ),
-          ),
           ),
         ),
-      ),
-      home: const AuthGate(),
+        home: const AuthGate(),
       ),
     );
   }
@@ -259,6 +260,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     setState(() => _fastProfile = cached);
   }
 
+  /// نتيجة بوابة كود الدعوة: `true` = مفيش شاشة تتفرض على المستخدم.
+  ///
+  /// لو السؤال نفسه فشل بسبب الشبكة، بنكمّل ونعيد السؤال أول ما النت
+  /// يرجع. ولو المستخدم داس «بعدين» قبل كده، الشاشة الكاملة ما ترجعش
+  /// تاني حتى بعد reload — الكود يفضل متاح من الإعدادات.
+  Future<bool?> _inviteGate(String userId) async {
+    final activated = await _auth.inviteActivated().catchError((Object e) {
+      if (isOfflineError(e)) return true;
+      throw e;
+    });
+    if (activated != false) return activated;
+    return !(await invitePromptDismissed(userId));
+  }
+
   void _loadProfile({bool force = false}) {
     final user = _user;
     // الطلب في الطريق أو وصل خلاص؟ مفيش داعي نطلبه تاني.
@@ -280,10 +295,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (user != null) {
       // الكود لسه ما اتفعّلش؟ لو السؤال نفسه فشل بسبب الشبكة، مش بنقفل
       // التطبيق: بنكمّل ونعيد السؤال أول ما النت يرجع.
-      _inviteFuture ??= _auth.inviteActivated().catchError((Object e) {
-        if (isOfflineError(e)) return true;
-        throw e;
-      }).whenComplete(() => unawaited(PerfLog.mark('boot_invite')));
+      _inviteFuture ??= _inviteGate(user.id)
+          .whenComplete(() => unawaited(PerfLog.mark('boot_invite')));
       unawaited(_loadDownloadSettings());
     }
 
@@ -317,7 +330,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       LocalMessageStore.currentUser = user.id;
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
-      unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      unawaited(NotificationService.instance
+          .start(uid: user.id, repository: _repository));
       // القفل بيتبع الحساب اللي فعّله: حساب تاني على نفس الجهاز بيصفّره
       // بدل ما يقفله على رقم مش بتاعه.
       unawaited(AppLockService.instance.bindAccount(user.id));
@@ -398,7 +412,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     super.didChangeMetrics();
     final binding = WidgetsBinding.instance;
     binding.scheduleFrame();
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    unawaited(Future<void>.delayed(
+        const Duration(milliseconds: 120), // design-lint: ok (مؤقت، مش حركة)
+        () {
       if (!mounted) return;
       WidgetsBinding.instance.scheduleFrame();
     }));
@@ -455,10 +471,36 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                 body: SafeArea(
                   child: InviteCodePrompt(
                     repository: _repository,
-                    subtitle: 'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
-                    onDone: (_) => setState(() => _invitePromptHandledFor = user.id),
+                    subtitle:
+                        'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
+                    onDone: (_) {
+                      // «بعدين» بيتحفظ في الجهاز: الشاشة ما ترجعش تاني
+                      // بعد reload، والكود يفضل متاح من الإعدادات.
+                      unawaited(markInvitePromptDismissed(user.id));
+                      setState(() => _invitePromptHandledFor = user.id);
+                    },
                   ),
                 ),
+              );
+            }
+            // الحساب لسه مش مفعّل (وداس «بعدين» قبل كده): الشاشة الكاملة
+            // ما ترجعش تزعجه، بس الشريط بيفضل فوق المحادثات يقول له ليه
+            // البحث وبدء المحادثة مش شغالين.
+            if (invite.data == false) {
+              return Column(
+                children: <Widget>[
+                  InviteLockBanner(
+                    onActivate: () =>
+                        showInviteCodeDialog(context, _repository),
+                  ),
+                  Expanded(
+                    child: ChatListScreen(
+                      repository: _repository,
+                      auth: _auth,
+                      me: me,
+                    ),
+                  ),
+                ],
               );
             }
             return ChatListScreen(
@@ -496,7 +538,8 @@ class _LoadingScreenState extends State<_LoadingScreen> {
     super.initState();
     // مش حركة: ده نص بيظهر لو الانتظار طال، عشان المستخدم يعرف إن فيه
     // حاجة بتحصل ببطء بدل ما يفضل قاعد على شاشة ساكتة.
-    _slowTimer = Timer(const Duration(seconds: 10), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    _slowTimer = Timer(const Duration(seconds: 10), // design-lint: ok (مؤقت)
+        () {
       if (mounted) setState(() => _slow = true);
     });
   }
@@ -559,7 +602,8 @@ class _ErrorScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.error),
+              Icon(Icons.error_outline,
+                  size: 48, color: Theme.of(context).colorScheme.error),
               const SizedBox(height: Space.u12),
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: Space.u16),

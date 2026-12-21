@@ -2,10 +2,37 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
+
+/// مفتاح «المستخدم داس بعدين» في SharedPreferences، لكل مستخدم لوحده.
+const String _kInvitePromptDismissed = 'invite_prompt_dismissed_';
+
+/// هل المستخدم قفل شاشة كود الدعوة قبل كده؟ لو آه، الشاشة الكاملة ما
+/// تظهرش تاني بعد reload — الكود يفضل متاح من الإعدادات وقت ما يحبه.
+Future<bool> invitePromptDismissed(String userId) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('$_kInvitePromptDismissed$userId') ?? false;
+  } on Exception {
+    // مفيش تخزين؟ منعرضهاش مرتين في نفس الجلسة على الأقل.
+    return false;
+  }
+}
+
+/// بيسجّل إن المستخدم شاف الشاشة وقفلها.
+Future<void> markInvitePromptDismissed(String userId) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_kInvitePromptDismissed$userId', true);
+  } on Exception {
+    // أسوأ حالة: الشاشة تظهر تاني. مش مستاهل تعطيل أي حاجة.
+  }
+}
 
 /// خانة كود الدعوة.
 ///
@@ -155,6 +182,18 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
             ),
           ),
           SizedBox(height: context.spacing.sm),
+          Text(
+            // «بعدين» مش خيار محايد: من غير تفعيل، البحث عن مستخدم
+            // بيرجع صفر نتايج وبدء محادثة أو مجموعة بيفشل. بنقول ده صريح
+            // بدل ما المستخدم يدوس ويقع في شاشة معطّلة وهو مش فاهم.
+            'لحد ما تفعّل الكود، مش هتقدر تبدأ محادثة أو تعمل مجموعة. '
+            'تقدر تدخله من الإعدادات في أي وقت.',
+            style: context.texts.bodySmall?.copyWith(
+              color: context.colors.accentGold,
+              height: 1.5,
+            ),
+          ),
+          SizedBox(height: context.spacing.xs),
           Text(
             // «الكود لكل محادثة ولا مرة واحدة؟» كان سؤال مفتوح. الحقيقة:
             // بيتفعّل مرة واحدة على الحساب، وبعدها تقدر تبدأ محادثات.
