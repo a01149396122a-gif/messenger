@@ -428,6 +428,9 @@ class NotificationService with WidgetsBindingObserver {
     // الـisolate الخلفي بيبدأ بإعدادات افتراضية، فبنقرا إعدادات الجهاز
     // (نغمة/اهتزاز/معاينة) قبل العرض عشان نحترم اختيار المستخدم.
     await AppSettings.instance.load();
+    // وحالة القفل كمان: الإشعار بيوصل والتطبيق مقتول، فلازم نعرف إنه مقفول
+    // عشان النص يفضل مخفي (load بتقرا من التخزين وتعتبره مقفول).
+    await AppLockService.instance.load();
     if (!await NotifiedLog.instance.claimAny(keys)) return;
 
     final sender = '${data['sender_name'] ?? ''}';
