@@ -175,7 +175,8 @@ class UpdateGateState extends State<UpdateGate> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) =>
+      UpdateGateScope(state: this, child: widget.child);
 }
 
 /// الوصول لبوابة التحديث من أي مكان (شاشة الإعدادات مثلًا).

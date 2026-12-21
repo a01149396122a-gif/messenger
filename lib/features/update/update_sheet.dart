@@ -62,7 +62,7 @@ class UpdateSheet extends StatefulWidget {
 
 enum _Phase { idle, downloading, verifying, ready, installing, blocked, failed }
 
-class _UpdateSheetState extends State<UpdateSheet> {
+class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
   late final UpdateDownloader _downloader =
       widget.downloader ?? UpdateDownloader();
   late final UpdateInstaller _installer =
@@ -78,8 +78,24 @@ class _UpdateSheetState extends State<UpdateSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _total = widget.update.verification.sizeBytes;
     unawaited(_resumeIfStarted());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// المستخدم راح للإعدادات وسمح بالتثبيت ورجع: بنكمّل لوحده بدل ما يبدأ
+  /// من الأول. الملف متحقق منه أصلاً.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _phase == _Phase.blocked) {
+      unawaited(_install());
+    }
   }
 
   /// لو كان فيه تنزيل بدأ قبل كده، بنكمّل من اللي نزل بدل ما نبدأ من الأول.
@@ -270,6 +286,14 @@ class _UpdateSheetState extends State<UpdateSheet> {
                 style: theme.texts.bodySmall.copyWith(color: theme.colors.danger),
               ),
             ],
+            if (_phase == _Phase.blocked)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: _install,
+                  child: const Text('سمحت؟ كمّل التثبيت'),
+                ),
+              ),
             SizedBox(height: theme.spacing.lg),
             Row(
               children: <Widget>[
@@ -314,8 +338,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
         );
       case _Phase.blocked:
         return FilledButton(
-          onPressed: _install,
-          child: const Text('كمّل التثبيت'),
+          onPressed: _openPermission,
+          child: const Text('افتح الإعدادات'),
         );
       case _Phase.ready:
       case _Phase.failed:

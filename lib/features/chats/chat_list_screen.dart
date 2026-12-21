@@ -16,6 +16,12 @@ import '../../data/supabase_status_repository.dart';
 import '../permissions/permission_prompt.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
+import '../../data/app_update.dart';
+import '../../data/update_notice.dart';
+import '../../data/update_prefs.dart';
+import '../update/update_banner.dart';
+import '../update/update_gate.dart';
+import '../update/update_sheet.dart';
 import '../common/highlighted_text.dart';
 import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
@@ -1245,8 +1251,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         tooltip: 'محادثة جديدة',
         child: const Icon(Icons.chat_bubble_outline),
       ),
-      body: _buildBody(chats),
+      body: Column(
+        children: <Widget>[
+          // شريط التحديث الهادي: بيظهر بس لو فيه نسخة أحدث، ومش بيمنع
+          // استخدام التطبيق.
+          UpdateBanner(
+            onOpen: _openUpdate,
+            onDismiss: (update) async {
+              await UpdatePrefs().dismiss(update.build);
+              UpdateNotice.clear();
+            },
+          ),
+          Expanded(child: _buildBody(chats)),
+        ],
+      ),
     );
+  }
+
+  Future<void> _openUpdate(AppUpdate update) async {
+    final gate = UpdateGateScope.maybeOf(context);
+    if (gate != null) {
+      await gate.openSheet(update);
+      return;
+    }
+    await UpdateSheet.show(context, update: update);
   }
 
   Widget _buildBody(List<ChatSummary>? chats) {

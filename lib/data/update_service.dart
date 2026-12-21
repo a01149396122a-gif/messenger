@@ -43,11 +43,14 @@ class UpdateService {
     AppConfigService? configService,
     http.Client? httpClient,
     Future<int> Function()? buildLoader,
+    Future<AppConfig?> Function()? configLoader,
   })  : _config = configService ?? AppConfigService(),
         _http = httpClient ?? http.Client(),
-        _buildLoader = buildLoader;
+        _buildLoader = buildLoader,
+        _configLoader = configLoader;
 
   final AppConfigService _config;
+  final Future<AppConfig?> Function()? _configLoader;
   final http.Client _http;
   final Future<int> Function()? _buildLoader;
 
@@ -59,7 +62,8 @@ class UpdateService {
         ? await _buildLoader!()
         : await _config.installedBuild();
 
-    final config = await _config.load();
+    final config =
+        _configLoader != null ? await _configLoader!() : await _config.load();
     if (config == null) return UpdateCheck(installedBuild: installed);
     if (!config.outdated(installed) || config.downloadUrl.isEmpty) {
       return UpdateCheck(installedBuild: installed, config: config);
