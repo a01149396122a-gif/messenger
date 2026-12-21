@@ -8,6 +8,7 @@ import '../../config/features.dart';
 import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
+import '../../data/app_version.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 import '../settings/settings_widgets.dart';
@@ -46,12 +47,21 @@ class _SignInScreenState extends State<SignInScreen> {
   /// اللي واقف عند الزرار تحت يشوف الرسالة بدل ما تطلع فوق الشاشة.
   final GlobalKey _errorKey = GlobalKey();
   String? _revealedError;
+
+  /// رقم البناء: المختبرين بيتأكدوا بيه إنهم على النسخة الجديدة قبل الدخول.
+  String? _version;
   bool _needsConfirm = false;
 
   @override
   void initState() {
     super.initState();
     _info = widget.notice;
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final label = await AppVersion.label();
+    if (mounted && label != null) setState(() => _version = label);
   }
 
   @override
@@ -135,12 +145,8 @@ class _SignInScreenState extends State<SignInScreen> {
             _isSignUp = false;
           });
         }
-        // بعد النجاح الحقول بتفضل في الشجرة (وفي DOM على الويب) بقيمها —
-        // بما فيها الباسورد كنص صريح. بنفضّيها على طول.
-        _clearCredentials();
       } else {
         await widget.auth.signIn(_email.text.trim(), _password.text);
-        _clearCredentials();
       }
     } catch (e) {
       if (mounted) {
@@ -155,14 +161,6 @@ class _SignInScreenState extends State<SignInScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  /// بيفضّي بيانات الدخول من الحقول بعد النجاح: مفيش سبب إن الباسورد
-  /// يفضل مخزّن في الكونترولر (وفي DOM على الويب) بعد ما العملية تخلص.
-  void _clearCredentials() {
-    _password.clear();
-    _confirm.clear();
-    _email.clear();
   }
 
   /// إعادة إرسال لينك تأكيد الإيميل.
@@ -284,6 +282,8 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // الـpromotion مابيشتغلش على حقل جوه closure، فبنمسك القيمة محليًا.
+    final version = _version;
     // رسالة خطأ جديدة = نسكرول لها مرة واحدة عشان تبان، حتى لو المستخدم
     // كان واقف عند الزرار تحت الشاشة.
     if (_error != null && _error != _revealedError) {
@@ -706,6 +706,33 @@ class _SignInScreenState extends State<SignInScreen> {
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall,
                   ),
+                  // رقم البناء: المختبر بيتأكد إنه على النسخة الجديدة قبل
+                  // ما يسجّل دخول، بدل ما يدوّر في الإعدادات.
+                  if (version != null) ...[
+                    SizedBox(height: context.spacing.xs),
+                    // الجزء اللاتيني في مقطع LTR لوحده: من غيره الـbidi
+                    // بيقلب «0.3.57+77» في سياق عربي.
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          'نسخة',
+                          style: context.typography.caption.copyWith(
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                        SizedBox(width: Space.u4),
+                        // الرقم في مقطع LTR لوحده عشان الـbidi ميعكسوش.
+                        Text(
+                          version,
+                          textDirection: TextDirection.ltr,
+                          style: context.typography.caption.copyWith(
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

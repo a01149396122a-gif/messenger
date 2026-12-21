@@ -784,9 +784,12 @@ Future<void> showScopeSheet({
             ),
             child: SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              // نفس ستايل الزرار الأساسي (Pressable + ذهبي) زي باقي الشيتات،
+              // بدل FilledButton تيل افتراضي ملزوق في الحد.
+              child: settingsPrimaryButton(
+                sheetContext,
+                label: 'تم',
                 onPressed: () => Navigator.of(sheetContext).pop(),
-                child: const Text('تم'),
               ),
             ),
           ),

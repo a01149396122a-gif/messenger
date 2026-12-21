@@ -11,6 +11,11 @@ class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
   @override
+  /// ألوان الباليت للعرض: نسخة الوضع الغامق عشان النقط تفضل بنفس اللون
+  /// في الفاتح والغامق.
+  AppColors _paletteOf(ThemePreset preset) =>
+      preset == ThemePreset.emerald ? AppTheme.emeraldDark : AppTheme.oceanDark;
+
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
@@ -28,8 +33,7 @@ class AppearanceScreen extends StatelessWidget {
             // وفيها عينتان 24: primary وaccentGold.
             const SettingsSectionLabel('باليت التطبيق'),
             ValueListenableBuilder<ThemePreset>(
-              // activePreset هو الـValueNotifier اللي الشاشات بتسمع عليه.
-              valueListenable: activePreset,
+              valueListenable: ThemePresetService.instance.value,
               builder: (context, preset, _) => Padding(
                 padding: EdgeInsetsDirectional.symmetric(
                   horizontal: Space.u16,
@@ -74,20 +78,13 @@ class AppearanceScreen extends StatelessWidget {
                                   Row(
                                     children: <Widget>[
                                       for (final dot in <Color>[
-                                        // لون الباليت نفسها مش الباليت النشطة.
-                                        (option == ThemePreset.emerald
-                                                ? (Theme.of(context)
-                                                            .brightness ==
-                                                        Brightness.dark
-                                                    ? AppTheme.emeraldDark
-                                                    : AppTheme.emeraldLight)
-                                                : (Theme.of(context)
-                                                            .brightness ==
-                                                        Brightness.dark
-                                                    ? AppTheme.oceanDark
-                                                    : AppTheme.oceanLight))
-                                            .primary,
-                                        context.colors.accentGold,
+                                        // ألوان الباليت نفسها (نسخة الوضع
+                                        // الغامق دايمًا: هي الألوان المشبعة)،
+                                        // مش ألوان الثيم النشط — قبل كده في
+                                        // الوضع الفاتح كانت النقطة الذهبية
+                                        // بتطلع بنّي والنقط بتتغير مع الثيم.
+                                        _paletteOf(option).primary,
+                                        _paletteOf(option).accentGold,
                                       ])
                                         Padding(
                                           padding: EdgeInsetsDirectional.only(
