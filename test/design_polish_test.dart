@@ -55,7 +55,8 @@ void main() {
       expect(m.enterCurve, Curves.easeOutCubic);
       expect(m.exitCurve, const Cubic(0.4, 0, 1, 1));
       expect(m.popCurve, const Cubic(0.34, 1.56, 0.64, 1));
-      expect(m.stripHold, const Duration(milliseconds: 2500));
+      // مهل العرض بقت في AppTiming (مش متأثرة بمفتاح الحركة).
+      expect(AppTiming.base.stripHold, const Duration(milliseconds: 2500));
     });
 
     testWidgets('شاشة بتاخد مدتها من التوكنز بتاخد صفر لما الحركة تقفل',

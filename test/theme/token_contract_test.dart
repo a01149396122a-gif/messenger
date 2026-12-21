@@ -53,13 +53,14 @@ void main() {
     expect(m.normal, const Duration(milliseconds: 200));
     expect(m.slow, const Duration(milliseconds: 320));
     expect(m.skeleton, const Duration(milliseconds: 1200));
-    expect(m.storyText, const Duration(seconds: 5));
-    expect(m.storyImage, const Duration(seconds: 7));
+    // مهل العرض بقت في AppTiming ومش بتتأثر بمفتاح الحركة.
+    expect(AppTiming.base.storyText, const Duration(seconds: 5));
+    expect(AppTiming.base.storyImage, const Duration(seconds: 7));
     expect(m.pulse, const Duration(milliseconds: 900));
     expect(m.callPulse, const Duration(milliseconds: 1600));
-    expect(m.highlightHold, const Duration(milliseconds: 600));
-    expect(m.toastHold, const Duration(milliseconds: 2500));
-    expect(m.stripHold, const Duration(milliseconds: 2500));
+    expect(AppTiming.base.highlightHold, const Duration(milliseconds: 600));
+    expect(AppTiming.base.toastHold, const Duration(milliseconds: 2500));
+    expect(AppTiming.base.stripHold, const Duration(milliseconds: 2500));
     expect(m.staggerStep, const Duration(milliseconds: 20));
     expect(m.pressedScale, 0.97);
     expect(m.locked, isFalse);
