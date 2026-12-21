@@ -181,12 +181,30 @@
   <script>
     (function () {
       var scheduled = false;
+
+      // العنصر مخفي فعلًا ومش بيتشاف للمستخدم؟ الشرط ده مقصود: مفيش أي
+      // عنصر ظاهر بيتبس عليه، فمفيش خطر إننا نخفي حقل حقيقي.
+      function hiddenScaffold(el) {
+        if (el.closest('flt-text-editing-host')) return true;
+        if ((el.getAttribute('type') || '').toLowerCase() === 'submit') {
+          var r = el.getBoundingClientRect();
+          return (r.width === 0 && r.height === 0) ||
+              el.getAttribute('tabindex') === '-1';
+        }
+        return false;
+      }
+
       function patch() {
         scheduled = false;
+        // flt-text-editing-host: مرايا الحقول اللي المحرك بيعملها.
+        // input[type=submit]: زرار «Submit» المخفي اللي جوه الفورم بتاع كل
+        // حقل — قارئ الشاشة كان بيقراه مع إنه ٠×٠.
         var nodes = document.querySelectorAll(
-          'flt-text-editing-host input, flt-text-editing-host textarea');
+          'flt-text-editing-host input, flt-text-editing-host textarea, ' +
+          'input[type="submit"]');
         for (var i = 0; i < nodes.length; i++) {
           var el = nodes[i];
+          if (!hiddenScaffold(el)) continue;
           if (el.getAttribute('aria-hidden') !== 'true') {
             el.setAttribute('aria-hidden', 'true');
           }
