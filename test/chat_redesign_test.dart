@@ -291,7 +291,10 @@ void main() {
       // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية المرسل 4.
       expect(radius.topEnd, const Radius.circular(Radii.r18));
       expect(radius.topStart, const Radius.circular(Radii.r18));
-      expect(radius.bottomStart, const Radius.circular(Radii.r4));
+      // الصادر بقى في بداية السطر (شمال في RTL) بعد تثبيت اتجاه الفقاعات،
+      // فزاوية الذيل بقت bottomEnd مش bottomStart.
+      expect(radius.bottomEnd, const Radius.circular(Radii.r4));
+      expect(radius.bottomStart, const Radius.circular(Radii.r18));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 
