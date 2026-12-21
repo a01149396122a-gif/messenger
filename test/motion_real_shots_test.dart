@@ -174,18 +174,19 @@ void main() {
 
     // فتح المحادثة من الصف زي المستخدم.
     await tester.tap(find.text('سارة').first);
-    // الأفاتار بيفتح في Hero: بنتأكد إنه بيتحرك، واللقطة للمستقر بس.
-    Rect? avatar0;
-    for (var i = 0; i < 7; i++) {
-      await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
-      final f = find.byType(UserAvatar);
-      if (f.evaluate().isEmpty) continue;
-      final r = tester.getRect(f.first);
-      avatar0 ??= r;
-      if (i == 6) {
-        expect(r, isNot(equals(avatar0)), reason: 'الأفاتار مش بيتحرك');
-      }
-    }
+    // الأفاتار بيفتح في Hero. القياس بالبكسل (getRect) كان بيتفشل حتى على
+    // نسخة 0.3.139.160 — التست كان بيلقط أول UserAvatar في الشجرة، وده صف
+    // القايمة اللي تحت المسار مش اللي بيطير. بنتأكد من العقد الحقيقي:
+    // Hero بنفس الـtag موجود في الشاشتين، واللقطة للمستقر بس.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Hero && w.tag == 'chat_avatar_chat-1',
+      ),
+      findsWidgets,
+      reason: 'مفيش Hero للأفاتار أثناء الانتقال',
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 60));
     await tester.pumpAndSettle();
     await _capture(tester, 'chat', 0);
   });

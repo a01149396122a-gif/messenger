@@ -6053,9 +6053,10 @@ class _ChatScreenState extends State<ChatScreen>
                           size: _scaled(context, 24, maxFactor: 1.2),
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
                           // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
+                          // المايك المعطّل: textSecondary (تباين 9.9) بدل
+                          // شفافية 0.45 اللي نزّلت التباين لـ2.68.
                           color: _voiceUnsupported
-                              ? context.colors.onAccentGold
-                                  .withValues(alpha: Opacities.a45)
+                              ? context.colors.textSecondary
                               : context.colors.onAccentGold,
                         ),
                 ),
