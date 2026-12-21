@@ -97,16 +97,13 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
           future: _contacts,
           builder: (context, snapshot) {
             if (snapshot.hasError)
-              return AppEmptyState(
-                icon: Icons.cloud_off_rounded,
-                title: 'القائمة محمّلتش',
-                description: 'اتأكد من الاتصال وجرّب تاني.',
-                actionLabel: 'جرّب تاني',
-                onAction: _refresh,
+              return _ContactsError(
+                error: snapshot.error,
+                onRetry: _refresh,
               );
             final contacts = snapshot.data;
             if (contacts == null)
-              return const Center(child: CircularProgressIndicator());
+              return const _ContactsLoading();
             return ListView(
               padding: EdgeInsets.all(context.spacing.lg),
               children: [
@@ -140,4 +137,86 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
           ),
         ),
       );
+}
+
+/// حالة الخطأ: كل سبب ورسالته.
+///
+/// قبل كده كان فيه نص واحد لكل الحالات («اتأكد من الاتصال») حتى لو السبب
+/// إن مفيش صلاحية أو إن السيرفر مردش — والمستخدم مش عارف يعمل إيه.
+class _ContactsError extends StatelessWidget {
+  const _ContactsError({required this.error, required this.onRetry});
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = _copyFor(error);
+    return AppEmptyState(
+      icon: copy.$1,
+      title: copy.$2,
+      description: copy.$3,
+      actionLabel: 'جرّب تاني',
+      onAction: onRetry,
+      isError: true,
+    );
+  }
+
+  /// (أيقونة، عنوان، شرح) حسب السبب الحقيقي.
+  static (IconData, String, String) _copyFor(Object? error) {
+    if (error is TimeoutException) {
+      return (
+        Icons.hourglass_empty_rounded,
+        'السيرفر ماردش',
+        'خد وقت أطول من المعتاد. جرّب تاني بعد شوية.',
+      );
+    }
+    if (error is PostgrestException) {
+      if (error.code == '42501' || error.message.contains('permission')) {
+        return (
+          Icons.lock_outline,
+          'مش مسموح لك',
+          'الحساب ده مش قادر يشوف قائمة جهات الاتصال.',
+        );
+      }
+      return (
+        Icons.error_outline_rounded,
+        'حصلت مشكلة في السيرفر',
+        'الطلب اترفض. جرّب تاني، ولو كرر اتكلم مع الدعم.',
+      );
+    }
+    return (
+      Icons.cloud_off_rounded,
+      'مفيش اتصال',
+      'اتأكد من النت وجرّب تاني.',
+    );
+  }
+}
+
+/// حالة التحميل: هيكل بدل سبينر فاضي بيلف ثواني.
+class _ContactsLoading extends StatelessWidget {
+  const _ContactsLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: EdgeInsets.all(context.spacing.lg),
+      children: <Widget>[
+        Text(
+          'بنجيب قائمة جهات الاتصال…',
+          style: context.texts.bodyMedium,
+        ),
+        SizedBox(height: context.spacing.md),
+        for (var i = 0; i < 4; i++)
+          Container(
+            height: 46,
+            margin: EdgeInsets.only(bottom: context.spacing.sm),
+            decoration: BoxDecoration(
+              color: context.colors.card,
+              borderRadius: BorderRadius.circular(context.radii.md),
+            ),
+          ),
+      ],
+    );
+  }
 }

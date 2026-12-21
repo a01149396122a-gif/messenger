@@ -63,6 +63,7 @@ class ArabicCountedField extends StatefulWidget {
     this.onChanged,
     this.enableSuggestions = true,
     this.keyboardType,
+    this.inputFormatters,
   });
 
   final int maxLength;
@@ -78,6 +79,9 @@ class ArabicCountedField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final bool enableSuggestions;
   final TextInputType? keyboardType;
+
+  /// فلاتر الكتابة (مثلاً: اسم المستخدم حروف إنجليزي وأرقام و _ بس).
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   State<ArabicCountedField> createState() => _ArabicCountedFieldState();
@@ -116,6 +120,7 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
           textDirection: widget.textDirection,
           enableSuggestions: widget.enableSuggestions,
           autocorrect: widget.enableSuggestions,
+          inputFormatters: widget.inputFormatters,
           validator: widget.validator,
           onChanged: widget.onChanged,
           buildCounter: (context,

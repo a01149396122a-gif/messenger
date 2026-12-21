@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -99,8 +100,9 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
     final value = _controller.text.trim().toLowerCase();
     if (!kUsernamePattern.hasMatch(value)) {
       setState(() => _error =
-          'اسم المستخدم من $kUsernameMinLength لـ $kUsernameMaxLength حرف: '
-          'a-z و 0-9 و _ بس');
+          'اسم المستخدم من ${arabicDigits(kUsernameMinLength)} لـ '
+          '${arabicDigits(kUsernameMaxLength)} حرف: '
+          'حروف إنجليزي وأرقام و _ بس');
       return;
     }
     if (value == widget.current.toLowerCase()) {
@@ -170,7 +172,8 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          'أصحابك بيلاقوك بالاسم ده. اختر اسم تحبه، وتقدر تغيّره بعدين.',
+          'أصحابك بيلاقوك بالاسم ده. اختر اسم تحبه — التغيير مسموح مرة كل '
+          'أسبوعين.',
           style: context.texts.bodySmall,
         ),
         const SizedBox(height: 12),
@@ -182,9 +185,21 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
           prefixText: '@',
           textDirection: TextDirection.ltr,
           enableSuggestions: false,
+          inputFormatters: <TextInputFormatter>[
+            FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9_]')),
+          ],
           onChanged: (_) {
             if (_error != null) setState(() => _error = null);
           },
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'حروف إنجليزي وأرقام و _ بس، من '
+          '${arabicDigits(kUsernameMinLength)} لـ '
+          '${arabicDigits(kUsernameMaxLength)} حرف.',
+          style: context.texts.bodySmall?.copyWith(
+            color: context.colors.textSecondary,
+          ),
         ),
         if (_error != null) ...<Widget>[
           const SizedBox(height: 8),

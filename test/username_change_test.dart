@@ -83,8 +83,29 @@ void main() {
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('من 3 لـ 20 حرف'), findsOneWidget);
+    expect(find.textContaining('من ٣ لـ ٢٠ حرف'), findsOneWidget);
     expect(repo.calls.any((c) => c.startsWith('changeUsername:')), isFalse);
+  });
+
+  testWidgets('الحقل بيفلتر الحروف الغلط أثناء الكتابة', (tester) async {
+    final repo = FakeRepository();
+    await pumpProfile(tester, repo);
+    await openDialog(tester);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'WEB TEST!',
+    );
+    await tester.pumpAndSettle();
+
+    // المسافة والعلامة اتشالوا، والحروف الكبيرة بتتحول صغيرة عند الحفظ.
+    expect(find.text('WEBTEST'), findsOneWidget);
+    await tester.tap(find.text('حفظ'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.contains('changeUsername:webtest'), isTrue);
   });
 
   testWidgets('قبل الأسبوعين بيقول فاضل كام يوم ومفيش حفظ', (tester) async {
