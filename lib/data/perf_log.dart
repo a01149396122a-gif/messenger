@@ -14,6 +14,20 @@ class PerfLog {
   static const int _max = 100;
   static const String _key = 'perf_v1';
 
+  /// لحظة بداية التشغيل — بتتسجل أول سطر في main عشان كل القياسات
+  /// تبدأ من نفس النقطة، مش من أول مرة الكلاس ده بيتحمّل.
+  static DateTime? _bootStart;
+
+  /// بتبدأ عدّاد الإقلاع (بتتنادى مرة واحدة في أول main).
+  static void beginBoot(DateTime at) => _bootStart = at;
+
+  /// بتسجل مرحلة من مراحل الإقلاع: المللي ثانية من بداية التشغيل.
+  static Future<void> mark(String name) {
+    final start = _bootStart;
+    if (start == null) return Future<void>.value();
+    return record(name, DateTime.now().difference(start).inMilliseconds);
+  }
+
   /// بيسجل قياس واحد بالمللي ثانية.
   static Future<void> record(String name, int ms) async {
     if (kDebugMode) debugPrint('[perf] $name: ${ms}ms');
@@ -71,3 +85,4 @@ class PerfLog {
     return (total / values.length).round();
   }
 }
+
