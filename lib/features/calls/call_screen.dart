@@ -282,10 +282,24 @@ class CallView extends StatelessWidget {
                         style: typo.displayTitle.copyWith(color: c.onMedia),
                       ),
                       const SizedBox(height: Space.u8),
-                      Text(
-                        statusLine,
-                        textAlign: TextAlign.center,
-                        style: typo.subtitle.copyWith(color: c.onMediaDim),
+                      // نص الحالة بيدخل بـfade وحركة صغيرة لما المرحلة تتغير (صف ٣٣).
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey<CallPhase>(state.phase),
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: context.motion.normal,
+                        curve: context.motion.standardCurve,
+                        builder: (context, t, child) => Opacity(
+                          opacity: t,
+                          child: Transform.translate(
+                            offset: Offset(0, Space.u4 * (1 - t)),
+                            child: child,
+                          ),
+                        ),
+                        child: Text(
+                          statusLine,
+                          textAlign: TextAlign.center,
+                          style: typo.subtitle.copyWith(color: c.onMediaDim),
+                        ),
                       ),
                       if (isActive || (ended && state.duration > Duration.zero)) ...<Widget>[
                         const SizedBox(height: Space.u8),
