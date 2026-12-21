@@ -25,8 +25,16 @@ const ACCOUNT_CAP_BYTES = Number(Deno.env.get("MEDIA_ACCOUNT_CAP_BYTES") ?? "") 
 type B2Creds = { slot: number; endpoint: string; bucket: string; region: string; keyId: string; appKey: string };
 
 function credsFor(slot: number): B2Creds | null {
-  const suffix = slot === 1 ? "" : `_${slot}`;
-  const read = (name: string) => (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+  // الحساب الأول بيقرا `_1` الأول وبعدين الاسم القديم من غير لاحقة، عشان
+  // الانتقال لتسمية موحّدة (B2_KEY_ID_1 …) مايتطلبش تغيير لحظي للأسرار.
+  const suffixes = slot === 1 ? ["_1", ""] : [`_${slot}`];
+  const read = (name: string) => {
+    for (const suffix of suffixes) {
+      const value = (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+      if (value) return value;
+    }
+    return "";
+  };
   const endpoint = read("B2_ENDPOINT").replace(/\/+$/, "");
   const bucket = read("B2_BUCKET");
   const region = read("B2_REGION");
@@ -93,8 +101,8 @@ Deno.serve(async (req) => {
   }
 
   const ext = (fileName.split(".").pop() ?? "").toLowerCase();
-  // الحد 50MB لكل المسارات بدون استثناء (قرار المستخدم 2026-12-20).
-  const limit = 50 * MB;
+  // الحد 150MB لكل المسارات بدون استثناء (قرار المستخدم 2026-12-21).
+  const limit = 150 * MB;
 
   // الحساب اللي عليه الملف: مسار قديم مالوش صف = الحساب الأول.
   let slot = DEFAULT_SLOT;

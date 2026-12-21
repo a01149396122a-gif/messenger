@@ -56,16 +56,23 @@ create table if not exists public.b2_usage (
 );
 
 alter table public.b2_usage add column if not exists slot smallint not null default 1;
+-- القياس بقى على كل النسخ المخزّنة (اللي B2 بيحاسب عليها) مش على الأوبجكت
+-- الحالي بس، فالسطر بقى فيه الرقمين.
+alter table public.b2_usage add column if not exists versions integer not null default 0;
+alter table public.b2_usage add column if not exists versions_bytes bigint not null default 0;
 revoke all on public.b2_usage from public, anon, authenticated;
 
 -- ===== اختيار حساب لرفع جديد =====
 -- بيرجّع رقم الحساب اللي اتحجز، أو null لو كل الحسابات وصلت السقف.
+-- p_slots = الحسابات المضبوطة فعلاً في الأسرار. حساب لسه مااتعملش مابيدخلش
+-- الاختيار، عشان الرفع مايقعش على حساب مالوش مفاتيح.
 -- الحجز بيتم قبل الرفع: الحجم المعلن بيتحسب على الحساب، فمفيش حساب بيتعدّى
 -- السقف بهدوء. الرفع اللي بيفشل بعد كده بيتشال حجزه في media_release_slot.
 create or replace function public.media_reserve_slot(
   p_path  text,
   p_bytes bigint,
-  p_cap   bigint
+  p_cap   bigint,
+  p_slots smallint[] default null
 )
 returns smallint
 language plpgsql
@@ -95,6 +102,7 @@ begin
     into v_slot
     from public.media_storage_accounts a
    where not a.disabled
+     and (p_slots is null or a.slot = any (p_slots))
      and (v_cap = 0 or a.used_bytes + v_bytes <= v_cap)
    order by a.used_bytes asc, a.slot asc
    limit 1;
@@ -216,14 +224,14 @@ as $$
 $$;
 
 -- ===== الصلاحيات: السيرفر بس =====
-revoke all on function public.media_reserve_slot(text, bigint, bigint) from public, anon, authenticated;
+revoke all on function public.media_reserve_slot(text, bigint, bigint, smallint[]) from public, anon, authenticated;
 revoke all on function public.media_slot_for(text) from public, anon, authenticated;
 revoke all on function public.media_slots_for(text[]) from public, anon, authenticated;
 revoke all on function public.media_release_slot(text) from public, anon, authenticated;
 revoke all on function public.media_release_slots(text[]) from public, anon, authenticated;
 revoke all on function public.media_set_usage(smallint, bigint) from public, anon, authenticated;
 
-grant execute on function public.media_reserve_slot(text, bigint, bigint) to service_role;
+grant execute on function public.media_reserve_slot(text, bigint, bigint, smallint[]) to service_role;
 grant execute on function public.media_slot_for(text) to service_role;
 grant execute on function public.media_slots_for(text[]) to service_role;
 grant execute on function public.media_release_slot(text) to service_role;

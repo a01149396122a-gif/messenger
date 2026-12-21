@@ -23,8 +23,16 @@ const ACCOUNT_CAP_BYTES = Number(Deno.env.get("MEDIA_ACCOUNT_CAP_BYTES") ?? "") 
 type B2Creds = { slot: number; endpoint: string; bucket: string; region: string; keyId: string; appKey: string };
 
 function credsFor(slot: number): B2Creds | null {
-  const suffix = slot === 1 ? "" : `_${slot}`;
-  const read = (name: string) => (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+  // الحساب الأول بيقرا `_1` الأول وبعدين الاسم القديم من غير لاحقة، عشان
+  // الانتقال لتسمية موحّدة (B2_KEY_ID_1 …) مايتطلبش تغيير لحظي للأسرار.
+  const suffixes = slot === 1 ? ["_1", ""] : [`_${slot}`];
+  const read = (name: string) => {
+    for (const suffix of suffixes) {
+      const value = (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+      if (value) return value;
+    }
+    return "";
+  };
   const endpoint = read("B2_ENDPOINT").replace(/\/+$/, "");
   const bucket = read("B2_BUCKET");
   const region = read("B2_REGION");
@@ -102,12 +110,49 @@ Deno.serve(async (req) => {
   const creds = credsFor(slot);
   if (!creds) return json({ error: "storage_not_configured", slot }, 503);
   const aws = awsFor(creds);
+  const account: B2Creds = creds;
+
+  // B2 مابيمسحش الأوبجكت: الـDELETE بيسيب نسخة مخفية أو علامة حذف، والمساحة
+  // بتفضل محسوبة. عشان الحذف يرجّع مساحة فعلًا، بنمسح نسخ المفتاح ده كلها.
+  async function purgeVersions(target: string): Promise<number> {
+    let removed = 0;
+    let marker = "";
+    for (let page = 0; page < 10; page++) {
+      const qs = new URLSearchParams({ versions: "", prefix: target, "max-keys": "100" });
+      if (marker) qs.set("key-marker", marker);
+      const list = await aws.fetch(`${baseFor(account)}?${qs.toString()}`, { method: "GET" });
+      if (!list.ok) break;
+      const xml = await list.text();
+      const ids: string[] = [];
+      for (const tag of ["Version", "DeleteMarker"]) {
+        for (const block of xml.split(`<${tag}>`).slice(1)) {
+          const key = (block.match(/<Key>([^<]*)<\/Key>/) ?? [])[1];
+          const id = (block.match(/<VersionId>([^<]*)<\/VersionId>/) ?? [])[1];
+          if (key === target && id) ids.push(id);
+        }
+      }
+      for (const id of ids) {
+        const del = await aws.fetch(
+          `${baseFor(account)}/${target}?versionId=${encodeURIComponent(id)}`,
+          { method: "DELETE" },
+        );
+        if (del.ok || del.status === 404) removed++;
+      }
+      const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+      const next = (xml.match(/<NextKeyMarker>([^<]*)<\/NextKeyMarker>/) ?? [])[1] ?? "";
+      if (!truncated || !next) break;
+      marker = next;
+    }
+    return removed;
+  }
 
   const res = await aws.fetch(`${baseFor(creds)}/${path}`, { method: "DELETE" });
   if (res.status === 404 || res.ok) {
+    const purged = await purgeVersions(path);
     // حرّر الحجز عشان الحساب يستقبل نفس الحجم تاني.
     const { error: relErr } = await admin.rpc("media_release_slot", { p_path: path });
     if (relErr) console.log(JSON.stringify({ event: "media_release_failed", path, error: relErr.message }));
+    if (purged === 0) console.log(JSON.stringify({ event: "media_delete_versions_left", path }));
   }
   if (res.status === 404) return json({ deleted: true, already: true });
   if (!res.ok) return json({ error: "delete_failed", status: res.status }, 500);

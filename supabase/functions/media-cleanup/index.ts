@@ -32,8 +32,16 @@ const SLOTS = [1, 2, 3];
 type B2Creds = { slot: number; endpoint: string; bucket: string; region: string; keyId: string; appKey: string };
 
 function credsFor(slot: number): B2Creds | null {
-  const suffix = slot === 1 ? "" : `_${slot}`;
-  const read = (name: string) => (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+  // الحساب الأول بيقرا `_1` الأول وبعدين الاسم القديم من غير لاحقة، عشان
+  // الانتقال لتسمية موحّدة (B2_KEY_ID_1 …) مايتطلبش تغيير لحظي للأسرار.
+  const suffixes = slot === 1 ? ["_1", ""] : [`_${slot}`];
+  const read = (name: string) => {
+    for (const suffix of suffixes) {
+      const value = (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+      if (value) return value;
+    }
+    return "";
+  };
   const endpoint = read("B2_ENDPOINT").replace(/\/+$/, "");
   const bucket = read("B2_BUCKET");
   const region = read("B2_REGION");
@@ -162,6 +170,73 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return keys;
   }
 
+  // كل النسخ المخزّنة (مش الأوبجكت الحالي بس). B2 بيحاسب على كل النسخ،
+  // وكل DELETE بيعمل "علامة حذف" مش مسح — فالحجم الحقيقي = مجموع النسخ.
+  async function listVersions(
+    slot: number,
+    prefix: string,
+  ): Promise<{ versions: number; bytes: number; markers: number } | { error: string }> {
+    const client = clients.get(slot);
+    if (!client) return { error: `slot_not_configured ${slot}` };
+    let versions = 0, bytes = 0, markers = 0, token = "";
+    for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      const qs = new URLSearchParams({ versions: "", "max-keys": "1000" });
+      if (prefix) qs.set("prefix", prefix);
+      if (token) qs.set("key-marker", token);
+      const res = await client.aws.fetch(`${client.base}?${qs.toString()}`, { method: "GET" });
+      if (!res.ok) return { error: `list_versions_failed ${res.status}` };
+      const xml = await res.text();
+      for (const block of xml.split("<Version>").slice(1)) {
+        const size = Number(xmlValues(block, "Size")[0] ?? "0");
+        versions += 1;
+        if (Number.isFinite(size)) bytes += size;
+      }
+      markers += xml.split("<DeleteMarker>").length - 1;
+      const truncated = xmlValues(xml, "IsTruncated")[0] === "true";
+      token = xmlValues(xml, "NextKeyMarker")[0] ?? "";
+      if (!truncated || !token) break;
+    }
+    return { versions, bytes, markers };
+  }
+
+  // نسخة واحدة لكل إدخال، عشان نقدر نمسح نسخة بعينها بـ versionId.
+  async function listVersionEntries(
+    slot: number,
+    prefix: string,
+  ): Promise<{ key: string; versionId: string; latest: boolean; bytes: number; at: number }[] | { error: string }> {
+    const client = clients.get(slot);
+    if (!client) return { error: `slot_not_configured ${slot}` };
+    const out: { key: string; versionId: string; latest: boolean; bytes: number; at: number }[] = [];
+    let token = "";
+    for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      const qs = new URLSearchParams({ versions: "", "max-keys": "1000" });
+      if (prefix) qs.set("prefix", prefix);
+      if (token) qs.set("key-marker", token);
+      const res = await client.aws.fetch(`${client.base}?${qs.toString()}`, { method: "GET" });
+      if (!res.ok) return { error: `list_versions_failed ${res.status}` };
+      const xml = await res.text();
+      for (const tag of ["Version", "DeleteMarker"]) {
+        for (const block of xml.split(`<${tag}>`).slice(1)) {
+          const key = xmlValues(block, "Key")[0];
+          const versionId = xmlValues(block, "VersionId")[0];
+          if (!key || !versionId) continue;
+          const when = xmlValues(block, "LastModified")[0];
+          out.push({
+            key,
+            versionId,
+            latest: xmlValues(block, "IsLatest")[0] === "true",
+            bytes: Number(xmlValues(block, "Size")[0] ?? "0") || 0,
+            at: when ? Date.parse(when) : 0,
+          });
+        }
+      }
+      const truncated = xmlValues(xml, "IsTruncated")[0] === "true";
+      token = xmlValues(xml, "NextKeyMarker")[0] ?? "";
+      if (!truncated || !token) break;
+    }
+    return out;
+  }
+
   // حذف مسارات من الحساب اللي عليهم فعلًا. الحساب بييجي من الجدول، مش من التخمين،
   // وبعد الحذف بيتحرر الحجز عشان المساحة ترجع للحساب.
   async function deleteB2(keys: string[]): Promise<{ deleted: number; failed: string[]; per_slot: Record<string, number> }> {
@@ -207,7 +282,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // ===== ٤) قياس الاستهلاك =====
   if (mode === "usage") {
-    const MAX_OBJECT_BYTES = 50 * 1024 * 1024;
+    const MAX_OBJECT_BYTES = 150 * 1024 * 1024;
     const results: Record<string, unknown>[] = [];
 
     for (const acc of accounts) {
@@ -217,12 +292,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
         continue;
       }
       const bytes = listed.reduce((sum, o) => sum + o.size, 0);
-      const percent = Math.round((bytes / CAP_BYTES) * 10000) / 100;
+      // B2 بيحاسب على كل النسخ المخزّنة، مش على الأوبجكت الحالي بس. القياس
+      // القديم كان بياخد الأوبجكت الحالي (١٢٩ ملف / ٦.٢ ميجا) والبكت الحقيقي
+      // كان ٢٣٩ ملف / ٣١٦.٨ ميجا — أغلبها نسخ قديمة وعلامات حذف.
+      const allVersions = await listVersions(acc.slot, "");
+      const storedBytes = "error" in allVersions ? bytes : allVersions.bytes;
+      const versionCount = "error" in allVersions ? 0 : allVersions.versions;
+      const markerCount = "error" in allVersions ? 0 : allVersions.markers;
+      const percent = Math.round((storedBytes / CAP_BYTES) * 10000) / 100;
       const alert = percent >= ALERT_PERCENT;
-      const capReached = bytes >= CAP_BYTES;
+      const capReached = storedBytes >= CAP_BYTES;
 
       // حذف أي أوبجكت تعدّى حد نوعه (تحقق بعد الرفع، لأن presign مش بيفرض الحجم).
-      // الحد 50MB لكل الأنواع (قرار المستخدم 2026-12-20)، مفيش استثناء بالامتداد.
+      // الحد 150MB لكل الأنواع (قرار المستخدم 2026-12-21)، مفيش استثناء بالامتداد.
       const overLimit = listed.filter((o) => o.size > MAX_OBJECT_BYTES).slice(0, MAX_PATHS);
       let oversizeDeleted = 0;
       if (overLimit.length > 0) {
@@ -231,31 +313,39 @@ Deno.serve(async (req: Request): Promise<Response> => {
         console.log(JSON.stringify({ event: "b2_oversize_deleted", slot: acc.slot, count: r.deleted }));
       }
 
-      await admin.from("b2_usage").insert({
+      const { error: usageInsertErr } = await admin.from("b2_usage").insert({
         slot: acc.slot,
-        bytes,
+        bytes: storedBytes,
         objects: listed.length,
+        versions: versionCount,
+        versions_bytes: storedBytes,
         cap_bytes: CAP_BYTES,
         percent,
         alert,
         cap_reached: capReached,
-        oversize_deleted: oversizeDeleted,
       });
+      if (usageInsertErr) {
+        // من غير اللوج ده القياس بيفشل في صمت (زي ما حصل قبل كده).
+        console.log(JSON.stringify({ event: "b2_usage_insert_failed", slot: acc.slot, error: usageInsertErr.message }));
+      }
 
       // القياس الحقيقي بيصحّح عدّاد الحجز اللي media-upload-url بيختار بيه.
-      const { error: usageErr } = await admin.rpc("media_set_usage", { p_slot: acc.slot, p_bytes: bytes });
+      const { error: usageErr } = await admin.rpc("media_set_usage", { p_slot: acc.slot, p_bytes: storedBytes });
       if (usageErr) console.log(JSON.stringify({ event: "media_set_usage_failed", slot: acc.slot, error: usageErr.message }));
 
       if (capReached) {
-        console.log(JSON.stringify({ event: "b2_storage_cap_reached", slot: acc.slot, bytes, cap_bytes: CAP_BYTES }));
+        console.log(JSON.stringify({ event: "b2_storage_cap_reached", slot: acc.slot, bytes: storedBytes, objects: listed.length, versions: versionCount, cap_bytes: CAP_BYTES }));
       } else if (alert) {
-        console.log(JSON.stringify({ event: "b2_storage_alert_80", slot: acc.slot, bytes, percent }));
+        console.log(JSON.stringify({ event: "b2_storage_alert_80", slot: acc.slot, bytes: storedBytes, percent }));
       }
 
       results.push({
         slot: acc.slot,
-        bytes,
+        bytes: storedBytes,
+        current_bytes: bytes,
         objects: listed.length,
+        versions: versionCount,
+        delete_markers: markerCount,
         cap_bytes: CAP_BYTES,
         percent,
         alert,
@@ -338,6 +428,35 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
     return json({ mode: "status_sweep", older_than_hours: hours, results: out });
+  }
+
+  // ===== ٥) مسح النسخ القديمة =====
+  // B2 مابيمسحش الأوبجكت لما تمسحه: بيسيب نسخة مخفية أو علامة حذف، والمساحة
+  // بتفضل محسوبة على الحساب. الوضع ده بيمسح كل نسخة قديمة (مش الأحدث) أقدم
+  // من المدة، فالمساحة بترجع فعلًا.
+  if (mode === "versions_sweep") {
+    const hours = Number.isFinite(body?.older_than_hours) ? Math.max(Number(body.older_than_hours), 0) : 24;
+    const cutoffTs = Date.now() - hours * 60 * 60 * 1000;
+    const results: Record<string, unknown>[] = [];
+    for (const acc of accounts) {
+      const client = clients.get(acc.slot);
+      if (!client) { results.push({ slot: acc.slot, error: "slot_not_configured" }); continue; }
+      const entries = await listVersionEntries(acc.slot, "");
+      if ("error" in entries) { results.push({ slot: acc.slot, error: entries.error }); continue; }
+      const stale = entries.filter((e) => !e.latest && e.at > 0 && e.at < cutoffTs).slice(0, MAX_PATHS);
+      let deleted = 0;
+      const failed: string[] = [];
+      for (const entry of stale) {
+        const res = await client.aws.fetch(
+          `${client.base}/${entry.key}?versionId=${encodeURIComponent(entry.versionId)}`,
+          { method: "DELETE" },
+        );
+        if (res.ok || res.status === 404) deleted++;
+        else failed.push(`${entry.key}@${entry.versionId}`);
+      }
+      results.push({ slot: acc.slot, versions: entries.length, stale: stale.length, deleted, failed: failed.length });
+    }
+    return json({ mode: "versions_sweep", older_than_hours: hours, results });
   }
 
   // ===== ٣) مسح يتامى B2 =====

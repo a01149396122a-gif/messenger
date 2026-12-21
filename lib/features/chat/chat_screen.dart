@@ -821,8 +821,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           content: item.permanentError ??
               (item.tooLarge
                   ? (videoTooLarge
-                      ? 'الفيديو أكبر من الحد (٥٠ ميجا) — مش هينفع يتبعت.'
-                      : 'الملف أكبر من الحد (١٠ ميجا) — مش هينفع يتبعت.')
+                      ? 'الفيديو أكبر من الحد (١٥٠ ميجا) — مش هينفع يتبعت.'
+                      : 'الملف أكبر من الحد (١٥٠ ميجا) — مش هينفع يتبعت.')
                   : 'الملف ده ضاع من الجهاز قبل ما يتبعت. ابعته تاني.'),
           createdAt: item.createdAt,
           clientMsgId: item.clientMsgId,
@@ -2853,7 +2853,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.image_outlined),
               title: const Text('صورة من المعرض'),
-              subtitle: const Text('أقصى 50 ميجا'),
+              subtitle: const Text('أقصى ١٥٠ ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _pickAndSend(image: true);
@@ -2862,7 +2862,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
               title: const Text('فيديو من المعرض'),
-              subtitle: const Text('أقصى 50 ميجا'),
+              subtitle: const Text('أقصى ١٥٠ ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(_pickAndSendVideo(camera: false));
@@ -2871,7 +2871,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
               title: const Text('تصوير فيديو'),
-              subtitle: const Text('أقصى 50 ميجا'),
+              subtitle: const Text('أقصى ١٥٠ ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(_pickAndSendVideo(camera: true));
@@ -2933,7 +2933,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
   ///
-  /// حد الـ٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
+  /// حد الـ١٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
   /// الملف). الفيديو اللي أكبر من كده مش بيتحول لرسالة فاشلة: بيتبعت
   /// كمرفق عادي، بيتعلّم `playable: false`، فبيتعرض كملف من غير مشغل.
   Future<void> _pickAndSendVideo({required bool camera}) async {
@@ -2977,7 +2977,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
     final original = media.localFile;
     // الضغط والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية — على الويب
-    // الفيديو بيتبعت زي ما هو (والحد ٥٠ ميجا بيتفرض وقت الاختيار).
+    // الفيديو بيتبعت زي ما هو (والحد ١٥٠ ميجا بيتفرض وقت الاختيار).
     final native = original != null;
     File? compressed;
     // مدة الفيديو: بتيجي مجانًا من الضغط، وبتتعرض كشارة على الفقاعة.
@@ -3202,7 +3202,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // فشل دائم: نفس الملف هيفشل بنفس الشكل كل مرة.
       if (MediaService.isTooLargeError(e)) {
-        _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
+        _toast('الفيديو أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
       if (isOfflineError(e) && media.localFile == null) {
@@ -3523,8 +3523,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           );
           _toast(
             limit == MediaService.maxVideoBytes
-                ? 'الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
-                : 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
+                ? 'الفيديو أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.'
+                : 'الملف أكبر من ١٥٠ ميجا — مش هينفع يتبعت. اختار ملف أصغر.',
           );
         }
         return;

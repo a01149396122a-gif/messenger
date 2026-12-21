@@ -62,9 +62,9 @@ void main() {
   });
 
   group('حد الحجم', () {
-    test('الفيديو ٥٠ ميجا والباقي ١٠', () {
-      expect(VideoMedia.maxBytes, 50 * 1024 * 1024);
-      expect(MediaService.maxUploadBytes, 10 * 1024 * 1024);
+    test('كل الأنواع ١٥٠ ميجا', () {
+      expect(VideoMedia.maxBytes, 150 * 1024 * 1024);
+      expect(MediaService.maxUploadBytes, 150 * 1024 * 1024);
       expect(MediaService.limitFor(mime: 'video/mp4'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'video/quicktime'), VideoMedia.maxBytes);
       expect(MediaService.limitFor(mime: 'image/jpeg'), MediaService.maxUploadBytes);
@@ -83,10 +83,10 @@ void main() {
       expect(MediaService.isTooLargeError(const FormatException('x')), isFalse);
     });
 
-    test('الحد بيتفرض على الكلاينت قبل أي رفع: ٥٠ ميجا بالظبط بيعدي', () {
+    test('الحد بيتفرض على الكلاينت قبل أي رفع: ١٥٠ ميجا بالظبط بيعدي', () {
       const videoLimit = VideoMedia.maxBytes;
-      expect(videoLimit > videoLimit, isFalse, reason: '٥٠ ميجا مسموح');
-      expect(videoLimit + 1 > videoLimit, isTrue, reason: '٥٠ ميجا وبايت مرفوض');
+      expect(videoLimit > videoLimit, isFalse, reason: '١٥٠ ميجا مسموح');
+      expect(videoLimit + 1 > videoLimit, isTrue, reason: '١٥٠ ميجا وبايت مرفوض');
       expect(MediaService.limitFor(mime: 'video/quicktime'), videoLimit);
     });
   });

@@ -26,14 +26,23 @@ const TTL_SECONDS = 900;
 // كل حساب له مفاتيحه ودلوه وبكته. الحساب الأول بيقرا الأسماء القديمة
 // (B2_KEY_ID … ) عشان مفيش سر قايم يتغير؛ التاني والتالت بزيادة `_2` و`_3`.
 const DEFAULT_SLOT = 1;
+const SLOTS = [1, 2, 3];
 // سقف ناعم لكل حساب: B2 بيدي ١٠ جيجا مجانًا لكل حساب، ونسيب هامش أمان.
 const ACCOUNT_CAP_BYTES = Number(Deno.env.get("MEDIA_ACCOUNT_CAP_BYTES") ?? "") || 9_500_000_000;
 
 type B2Creds = { slot: number; endpoint: string; bucket: string; region: string; keyId: string; appKey: string };
 
 function credsFor(slot: number): B2Creds | null {
-  const suffix = slot === 1 ? "" : `_${slot}`;
-  const read = (name: string) => (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+  // الحساب الأول بيقرا `_1` الأول وبعدين الاسم القديم من غير لاحقة، عشان
+  // الانتقال لتسمية موحّدة (B2_KEY_ID_1 …) مايتطلبش تغيير لحظي للأسرار.
+  const suffixes = slot === 1 ? ["_1", ""] : [`_${slot}`];
+  const read = (name: string) => {
+    for (const suffix of suffixes) {
+      const value = (Deno.env.get(`${name}${suffix}`) ?? "").trim();
+      if (value) return value;
+    }
+    return "";
+  };
   const endpoint = read("B2_ENDPOINT").replace(/\/+$/, "");
   const bucket = read("B2_BUCKET");
   const region = read("B2_REGION");
@@ -58,26 +67,27 @@ function baseFor(creds: B2Creds) {
 const MB = 1024 * 1024;
 
 // حدود مسارات الحالة والأفاتار: صور بس.
+// الحد ١٥٠ ميجا لكل الأنواع (قرار المستخدم 2026-12-21)، بدل ١٠/٥٠.
 const AVATAR_MIME = new Set<string>(["image/jpeg", "image/png"]);
 const STATUS_MIME = new Set<string>(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/x-m4v", "video/webm"]);
 
 const ALLOWED = new Map<string, number>([
-  ["image/jpeg", 50 * MB],
-  ["image/png", 50 * MB],
-  ["image/webp", 50 * MB],
-  ["audio/mp4", 50 * MB],
-  ["audio/aac", 50 * MB],
-  ["audio/ogg", 50 * MB],
-  ["audio/mpeg", 50 * MB],
-  ["application/pdf", 50 * MB],
-  ["application/msword", 50 * MB],
-  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", 50 * MB],
-  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 50 * MB],
-  ["text/plain", 50 * MB],
-  ["video/mp4", 50 * MB],
-  ["video/quicktime", 50 * MB],
-  ["video/x-m4v", 50 * MB],
-  ["video/webm", 50 * MB],
+  ["image/jpeg", 150 * MB],
+  ["image/png", 150 * MB],
+  ["image/webp", 150 * MB],
+  ["audio/mp4", 150 * MB],
+  ["audio/aac", 150 * MB],
+  ["audio/ogg", 150 * MB],
+  ["audio/mpeg", 150 * MB],
+  ["application/pdf", 150 * MB],
+  ["application/msword", 150 * MB],
+  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", 150 * MB],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 150 * MB],
+  ["text/plain", 150 * MB],
+  ["video/mp4", 150 * MB],
+  ["video/quicktime", 150 * MB],
+  ["video/x-m4v", 150 * MB],
+  ["video/webm", 150 * MB],
 ]);
 
 const BY_EXT = new Map<string, string>([
@@ -166,10 +176,14 @@ Deno.serve(async (req) => {
   // والعميل بيترجم 403 storage_cap_exceeded لنفس رسالة "مساحة التخزين خلصت".
   let slot = DEFAULT_SLOT;
   let reserved = false;
+  // الحسابات اللي ليها مفاتيح بس. حساب لسه مااتعملش مايتحجزش له، وإلا الرفع
+  // بيرجع للحساب الأول كل مرة.
+  const configuredSlots = SLOTS.filter((candidate) => credsFor(candidate) !== null);
   const { data: slotRow, error: slotErr } = await admin.rpc("media_reserve_slot", {
     p_path: path,
     p_bytes: body.size,
     p_cap: ACCOUNT_CAP_BYTES,
+    p_slots: configuredSlots,
   });
   if (!slotErr) {
     if (slotRow === null) {

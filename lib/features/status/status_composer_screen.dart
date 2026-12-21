@@ -123,8 +123,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     );
   }
 
-  /// الحد الموحّد للميديا في التطبيق: ٥٠ ميجا (قرار صاحب المشروع).
-  static const int maxMediaBytes = 50 * 1024 * 1024;
+  /// الحد الموحّد للميديا في التطبيق: ١٥٠ ميجا (قرار صاحب المشروع 2026-12-21).
+  static const int maxMediaBytes = 150 * 1024 * 1024;
 
   /// المعاينة بتغيّر شجرة الواجهة (حقل النص بيتشال ويرجع)، ولازم نقفل
   /// الإدخال قبلها وإلا محرك الويب بيسيب نسخة قديمة من الـinput في الصفحة
@@ -154,8 +154,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       if (media.size > maxMediaBytes) {
         setState(() {
           _error = media!.isVideo
-              ? 'الفيديو أكبر من 50 ميجا'
-              : 'الصورة أكبر من 50 ميجا';
+              ? 'الفيديو أكبر من ١٥٠ ميجا'
+              : 'الصورة أكبر من ١٥٠ ميجا';
         });
         return;
       }
