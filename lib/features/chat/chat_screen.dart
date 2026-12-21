@@ -4548,6 +4548,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           value: 'wallpaper',
           child: Text('خلفية المحادثة'),
         ),
+        // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
+        // عشان الوظايف تفضل موجودة مش مخفية.
+        if (MediaQuery.sizeOf(context).width < 400)
+          const PopupMenuItem<String>(
+            value: 'search',
+            child: Text('دوّر في الشات'),
+          ),
+        if (MediaQuery.sizeOf(context).width < 400 && !widget.chat.isGroup)
+          const PopupMenuItem<String>(
+            value: 'callHistory',
+            child: Text('سجل المكالمات'),
+          ),
         if (!widget.chat.isGroup)
           PopupMenuItem<String>(
             value: 'block',
@@ -4584,11 +4596,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // لفوق، والاتنين «عضوان».
         ? groupMembersLabel(widget.chat.members.length)
         : (presence.known ? presence.label : '');
+    // على عرض ضيق (320) الهيدر بيزحم العنوان: زر الرجوع + الأفاتار + 4
+    // أزرار على اليمين بيسيبوا ~25px للاسم. فبنلمّ الأزرار الثانوية جوه
+    // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
+    final compact = MediaQuery.sizeOf(context).width < 400;
     return <Widget>[
       _backButton(c),
-      const SizedBox(width: 8),
+      const SizedBox(width: 6),
       _headerAvatar(c, online: online),
-      const SizedBox(width: 10),
+      const SizedBox(width: 8),
       Expanded(
         child: GestureDetector(
           // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
@@ -4629,13 +4645,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
-      // مكالمة صوتية وسجلها — للمحادثات الفردية بس
+      // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
+      // السجل والبحث بينتقلوا لقائمة الخيارات عشان الاسم ياخد مساحته.
       if (!widget.chat.isGroup)
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
-      if (!widget.chat.isGroup)
+      if (!compact && !widget.chat.isGroup)
         _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
-      _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
-      const SizedBox(width: 16),
+      if (!compact) _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
+      const SizedBox(width: 8),
       _moreButton(c),
     ];
   }
