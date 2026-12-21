@@ -19,7 +19,12 @@ void main() {
     // هو اللي بيورّي حجم الخط المختار.
     Text preview() => tester.widget<Text>(find.text('إزيك، أخبار الشغل إيه؟'));
     final before = preview().style?.fontSize;
-    await tester.tap(find.text(AppSettings.textScaleLabel(AppSettings.textScaleOptions.last)));
+    // الشاشة بقت أطول (شبكة ٣×٣ للخلفيات)، فبنمرّر لحد الصف قبل الضغط.
+    final option = find
+        .text(AppSettings.textScaleLabel(AppSettings.textScaleOptions.last));
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
     await tester.pumpAndSettle();
     final after = preview().style?.fontSize;
     expect(after, isNot(before));

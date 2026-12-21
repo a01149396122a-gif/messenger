@@ -92,132 +92,144 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-      appBar: const SettingsAppBar('المحادثات', divider: true),
-      body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: Space.u16,
-          vertical: Space.u12,
-        ),
-        children: <Widget>[
-          const SettingsSectionLabel('خلفية المحادثات'),
-          Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: context.spacing.lg),
-            child: Wrap(
-              spacing: context.spacing.sm,
-              runSpacing: context.spacing.sm,
-              children: <Widget>[
-                // شبكة ٣×٣ بالظبط: البريستات في الداتا ١٠، والعاشر كان
-                // بيقع لوحده في صف تاني مقطوع.
-                for (final preset in _presets.take(9))
-                  _WallpaperSwatch(
-                    wallpaper: preset,
-                    selected: _same(preset, _selected),
-                    onTap: _busy ? null : () => _setDefault(preset),
-                  ),
-              ],
+        appBar: const SettingsAppBar('المحادثات', divider: true),
+        body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+              child: ListView(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: Space.u16,
+              vertical: Space.u12,
             ),
-          ),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.xl,
-              context.spacing.md,
-              context.spacing.xl,
-              0,
-            ),
-            child: Text(
-              'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
-              style: context.texts.bodySmall,
-            ),
-          ),
-          const SettingsSectionLabel('حجم الخط'),
-          ValueListenableBuilder<double>(
-            valueListenable: AppSettings.instance.textScale,
-            builder: (context, scale, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SettingsCard(
-                  children: <Widget>[
-                    for (final option in AppSettings.textScaleOptions)
-                      SettingsRadioTile<double>(
-                        value: option,
-                        groupValue: scale,
-                        title: AppSettings.textScaleLabel(option),
-                        onSelected: (value) =>
-                            AppSettings.instance.setTextScale(value),
-                      ),
-                  ],
-                ),
-                Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    context.spacing.lg,
-                    context.spacing.md,
-                    context.spacing.lg,
-                    0,
-                  ),
-                  // المعاينة زرار: بتفتح معاينة محادثة بالخلفية وحجم الخط
-                  // المختارين. قبل كده كانت صندوق نص ميّت.
-                  child: Semantics(
-                    button: true,
-                    label: 'معاينة المحادثة بالخلفية وحجم الخط المختارين',
-                    child: InkWell(
-                      onTap: _openPreview,
-                      borderRadius: BorderRadius.circular(context.radii.lg),
-                      child: Container(
-                        padding: EdgeInsets.all(context.spacing.lg),
-                        decoration: BoxDecoration(
-                          color: context.colors.card,
-                          borderRadius:
-                              BorderRadius.circular(context.radii.lg),
-                          border: Border.all(color: context.colors.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.visibility_outlined,
-                                  size: Sizes.iconSm,
-                                  color: context.colors.primary,
-                                ),
-                                SizedBox(width: context.spacing.xs),
-                                Text(
-                                  'معاينة',
-                                  style: context.texts.titleSmall,
-                                ),
-                                const Spacer(),
-                                Icon(
-                                  Icons.chevron_left,
-                                  textDirection: TextDirection.ltr,
-                                  size: Sizes.iconMd,
-                                  color: context.colors.textDisabled,
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: context.spacing.sm),
-                            _WallpaperPreview(
-                              wallpaper: _selected,
-                              scale: scale,
-                              height: 96, // design-lint: ok (ارتفاع معاينة مصغّرة)
-                              bubbles: const <_PreviewLine>[
-                                _PreviewLine('إزيك، أخبار الشغل إيه؟', true),
-                                _PreviewLine('تمام — بنخلص ونتكلم', false),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+            children: <Widget>[
+              const SettingsSectionLabel('خلفية المحادثات'),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                // شبكة ٣×٣ ثابتة على أي عرض: العرض الأقصى = ٣ سواتش + فاصلين،
+                // فمستحيل صف رابع ياخد سواتش زيادة، ومستحيل سواتش يقع لوحده.
+                // البريستات في الداتا ١٠ والعاشر مش معروض هنا.
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 3 * // design-lint: ok (٣ أعمدة × عرض السواتش)
+                              _swatchWidth +
+                          2 * context.spacing.sm,
+                    ),
+                    child: Wrap(
+                      spacing: context.spacing.sm,
+                      runSpacing: context.spacing.sm,
+                      children: <Widget>[
+                        for (final preset in _presets.take(9))
+                          _WallpaperSwatch(
+                            wallpaper: preset,
+                            selected: _same(preset, _selected),
+                            onTap: _busy ? null : () => _setDefault(preset),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      )),
-      ),
+              ),
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  context.spacing.xl,
+                  context.spacing.md,
+                  context.spacing.xl,
+                  0,
+                ),
+                child: Text(
+                  'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
+                  style: context.texts.bodySmall,
+                ),
+              ),
+              const SettingsSectionLabel('حجم الخط'),
+              ValueListenableBuilder<double>(
+                valueListenable: AppSettings.instance.textScale,
+                builder: (context, scale, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    SettingsCard(
+                      children: <Widget>[
+                        for (final option in AppSettings.textScaleOptions)
+                          SettingsRadioTile<double>(
+                            value: option,
+                            groupValue: scale,
+                            title: AppSettings.textScaleLabel(option),
+                            onSelected: (value) =>
+                                AppSettings.instance.setTextScale(value),
+                          ),
+                      ],
+                    ),
+                    Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        context.spacing.lg,
+                        context.spacing.md,
+                        context.spacing.lg,
+                        0,
+                      ),
+                      // المعاينة زرار: بتفتح معاينة محادثة بالخلفية وحجم الخط
+                      // المختارين. قبل كده كانت صندوق نص ميّت.
+                      child: Semantics(
+                        button: true,
+                        label: 'معاينة المحادثة بالخلفية وحجم الخط المختارين',
+                        child: InkWell(
+                          onTap: _openPreview,
+                          borderRadius: BorderRadius.circular(context.radii.lg),
+                          child: Container(
+                            padding: EdgeInsets.all(context.spacing.lg),
+                            decoration: BoxDecoration(
+                              color: context.colors.card,
+                              borderRadius:
+                                  BorderRadius.circular(context.radii.lg),
+                              border: Border.all(color: context.colors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.visibility_outlined,
+                                      size: Sizes.iconSm,
+                                      color: context.colors.primary,
+                                    ),
+                                    SizedBox(width: context.spacing.xs),
+                                    Text(
+                                      'معاينة',
+                                      style: context.texts.titleSmall,
+                                    ),
+                                    const Spacer(),
+                                    Icon(
+                                      Icons.chevron_left,
+                                      textDirection: TextDirection.ltr,
+                                      size: Sizes.iconMd,
+                                      color: context.colors.textDisabled,
+                                    ),
+                                  ],
+                                ),
+                                SizedBox(height: context.spacing.sm),
+                                _WallpaperPreview(
+                                  wallpaper: _selected,
+                                  scale: scale,
+                                  height:
+                                      96, // design-lint: ok (ارتفاع معاينة مصغّرة)
+                                  bubbles: const <_PreviewLine>[
+                                    _PreviewLine(
+                                        'إزيك، أخبار الشغل إيه؟', true),
+                                    _PreviewLine('تمام — بنخلص ونتكلم', false),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          )),
+        ),
       ),
     );
   }
@@ -263,47 +275,47 @@ class _WallpaperPreview extends StatelessWidget {
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (final line in bubbles)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: context.spacing.xs,
-                        left: line.incoming ? 0 : context.spacing.xxl,
-                        right: line.incoming ? context.spacing.xxl : 0,
-                      ),
-                      child: Align(
-                        alignment: line.incoming
-                            ? AlignmentDirectional.centerStart
-                            : AlignmentDirectional.centerEnd,
-                        child: Container(
-                          padding: EdgeInsetsDirectional.symmetric(
-                            horizontal: context.spacing.sm,
-                            vertical: context.spacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: line.incoming
-                                ? chat.incomingBubble
-                                : chat.outgoingBubble,
-                            borderRadius: BorderRadius.circular(
-                              context.radii.md,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final line in bubbles)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: context.spacing.xs,
+                          left: line.incoming ? 0 : context.spacing.xxl,
+                          right: line.incoming ? context.spacing.xxl : 0,
+                        ),
+                        child: Align(
+                          alignment: line.incoming
+                              ? AlignmentDirectional.centerStart
+                              : AlignmentDirectional.centerEnd,
+                          child: Container(
+                            padding: EdgeInsetsDirectional.symmetric(
+                              horizontal: context.spacing.sm,
+                              vertical: context.spacing.xs,
                             ),
-                          ),
-                          child: Text(
-                            line.text,
-                            style: context.texts.bodyMedium?.copyWith(
+                            decoration: BoxDecoration(
                               color: line.incoming
-                                  ? chat.incomingText
-                                  : chat.outgoingText,
-                              fontSize: (context.texts.bodyMedium?.fontSize ??
-                                      14) *
-                                  scale,
+                                  ? chat.incomingBubble
+                                  : chat.outgoingBubble,
+                              borderRadius: BorderRadius.circular(
+                                context.radii.md,
+                              ),
+                            ),
+                            child: Text(
+                              line.text,
+                              style: context.texts.bodyMedium?.copyWith(
+                                color: line.incoming
+                                    ? chat.incomingText
+                                    : chat.outgoingText,
+                                fontSize:
+                                    (context.texts.bodyMedium?.fontSize ?? 14) *
+                                        scale,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
                 ),
               ),
             ),
@@ -363,6 +375,11 @@ class _ChatPreviewSheet extends StatelessWidget {
 }
 
 /// مربع لون خلفية.
+/// مقاس السواتش الواحد. ٣ × العرض + الفواصل لازم يفضلوا أقل من عرض
+/// الشاشة، فالـWrap بيلفّ بعد التالت على كل الأجهزة.
+const double _swatchWidth = 64; // design-lint: ok (مقاس سواتش الخلفية)
+const double _swatchHeight = 88; // design-lint: ok (مقاس سواتش الخلفية)
+
 class _WallpaperSwatch extends StatelessWidget {
   const _WallpaperSwatch({
     required this.wallpaper,
@@ -385,8 +402,8 @@ class _WallpaperSwatch extends StatelessWidget {
         onTap: onTap,
         borderRadius: radius,
         child: Container(
-          width: 64, // design-lint: ok (مقاس سواتش الخلفية)
-          height: 88, // design-lint: ok (مقاس سواتش الخلفية)
+          width: _swatchWidth,
+          height: _swatchHeight,
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(

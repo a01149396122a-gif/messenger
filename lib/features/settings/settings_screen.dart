@@ -116,8 +116,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content:
-                Text('مش قادر أفحص التحديث دلوقتي — اتأكد من النت وجرّب تاني.')),
+            content: Text(
+                'مش قادر أفحص التحديث دلوقتي — اتأكد من النت وجرّب تاني.')),
       );
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
@@ -204,131 +204,140 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-      appBar: const SettingsAppBar('الإعدادات', divider: true),
-      body: DesktopSettingsBody(child: SettingsScrollFade(child: Scrollbar(
-        controller: _scroll,
-        thumbVisibility: true,
-        child: ListView(
-        controller: _scroll,
-        padding: EdgeInsets.only(bottom: Space.u24),
-        children: <Widget>[
-          _buildHeader(context),
-          // المواصفة: ٤ مجموعات بينهم u20، وكل مجموعة sectionHeader + كارت.
-          const SettingsSectionLabel('الحساب والخصوصية'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.person_outline_rounded,
-                title: 'الحساب',
-                subtitle: 'الاسم والنبذة',
-                onTap: _openAccount),
-            SettingsTile(
-                icon: Icons.lock_outline_rounded,
-                title: 'الخصوصية',
-                subtitle: 'الظهور وعلامات القراءة والمحظورون',
-                onTap: () => _open(
-                    PrivacySettingsScreen(repository: widget.repository))),
-            SettingsTile(
-                icon: Icons.fingerprint,
-                title: 'قفل التطبيق',
-                subtitle: 'رقم سري أو بصمة قبل ما يفتح',
-                onTap: () => _open(const AppLockSettingsScreen())),
-          ]),
-          const SettingsSectionLabel('الإشعارات والبيانات'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.notifications_none_rounded,
-                title: 'الإشعارات',
-                subtitle: 'النغمة والاهتزاز والمعاينة',
-                onTap: () => _open(const NotificationsSettingsScreen())),
-            SettingsTile(
-                icon: Icons.data_usage_rounded,
-                title: 'البيانات والتخزين',
-                subtitle: 'التحميل التلقائي واستهلاك الشبكة والكاش',
-                onTap: () =>
-                    _open(DataStorageScreen(repository: widget.repository))),
-          ]),
-          const SettingsSectionLabel('الشكل والمحادثات'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.palette_outlined,
-                title: 'المظهر',
-                subtitle: ThemeModeService.label(
-                    ThemeModeService.instance.mode.value),
-                onTap: () => _open(const AppearanceScreen())),
-            SettingsTile(
-                icon: Icons.chat_outlined,
-                title: 'المحادثات',
-                subtitle: 'الخلفية وحجم الخط',
-                onTap: () =>
-                    _open(ChatsSettingsScreen(repository: widget.repository))),
-          ]),
-          const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.help_outline_rounded,
-                title: 'المساعدة',
-                subtitle: 'أسئلة شائعة والأذونات',
-                onTap: () => _open(const HelpScreen())),
-            // اللغة: «العربية» بس، بدون سهم زي المواصفة.
-            //
-            // قبل كده الصف كان بيفتح شاشة كاملة جواها بند واحد ومفيش
-            // منها أي اختيار: المستخدم بيروح ويرجع على الفاضي. دلوقتي
-            // بيقول الحقيقة في سطر مكانه.
-            // الصف معلومة مش إجراء: مفيش لغات تانية تختارها، فمفيش
-            // onTap ومفيش سنيكبار مفاجئ بيوعد بحاجة مش موجودة.
-            const SettingsTile(
-                icon: Icons.language_rounded,
-                title: 'اللغة',
-                subtitle: 'العربية فقط حاليًا',
-                showChevron: false),
-            SettingsTile(
-                icon: Icons.system_update_alt_rounded,
-                title: 'تحديث التطبيق',
-                // LRI/PDI حوالين الرقم: من غيرهم الـbidi بيقلب
-                // «0.3.139+166» لـ«166+0.3.139» في سياق عربي.
-                subtitle:
-                    'النسخة الحالية \u2066${_version ?? 'غير معروفة'}\u2069',
-                value: _checkingUpdate ? 'بيفحص…' : null,
-                onTap: _checkingUpdate ? null : _checkUpdate),
-          ]),
-          _buildDeveloperCard(context),
-          // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.
-          Padding(
-            padding: EdgeInsetsDirectional.only(
-              top: Space.u20,
-              bottom: Space.u12,
-            ),
-            child: Center(
-              // LRI/PDI حوالين الرقم بدل Directionality على السطر كله: كده
-              // الكلمة عربي والرقم بترتيبه اللاتيني من غير قلب.
-              child: Text(
-                _version == null ? '' : 'رسايل \u2066$_version\u2069',
-                textAlign: TextAlign.center,
-                style: context.typography.caption
-                    .copyWith(color: context.colors.textDisabled),
-              ),
-            ),
-          ),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.logout_rounded,
-                iconColor: context.colors.danger,
-                titleColor: context.colors.danger,
-                titleStyle: context.typography.button
-                    .copyWith(color: context.colors.danger),
-                title: 'تسجيل الخروج',
-                showChevron: false,
-                onTap:
-                    _signingOut || widget.onSignOut == null ? null : _signOut),
-            SettingsTile(
-                icon: Icons.devices_other_outlined,
-                title: 'اخرج من كل الأجهزة',
-                subtitle: 'يقفل حسابك على الجهاز ده وعلى كل جهاز تاني',
-                showChevron: false,
-                onTap: _signingOut ? null : _signOutEverywhere),
-          ]),
-        ],
-      )))),
+        appBar: const SettingsAppBar('الإعدادات', divider: true),
+        body: DesktopSettingsBody(
+            child: SettingsScrollFade(
+                child: Scrollbar(
+                    controller: _scroll,
+                    thumbVisibility: true,
+                    child: ListView(
+                      controller: _scroll,
+                      padding: EdgeInsets.only(bottom: Space.u24),
+                      children: <Widget>[
+                        _buildHeader(context),
+                        // المواصفة: ٤ مجموعات بينهم u20، وكل مجموعة sectionHeader + كارت.
+                        const SettingsSectionLabel('الحساب والخصوصية'),
+                        SettingsCard(children: [
+                          SettingsTile(
+                              icon: Icons.person_outline_rounded,
+                              title: 'الحساب',
+                              subtitle: 'الاسم والنبذة',
+                              onTap: _openAccount),
+                          SettingsTile(
+                              icon: Icons.lock_outline_rounded,
+                              title: 'الخصوصية',
+                              subtitle: 'الظهور وعلامات القراءة والمحظورون',
+                              onTap: () => _open(PrivacySettingsScreen(
+                                  repository: widget.repository))),
+                          SettingsTile(
+                              icon: Icons.fingerprint,
+                              title: 'قفل التطبيق',
+                              subtitle: 'رقم سري أو بصمة قبل ما يفتح',
+                              onTap: () =>
+                                  _open(const AppLockSettingsScreen())),
+                        ]),
+                        const SettingsSectionLabel('الإشعارات والبيانات'),
+                        SettingsCard(children: [
+                          SettingsTile(
+                              icon: Icons.notifications_none_rounded,
+                              title: 'الإشعارات',
+                              subtitle: 'النغمة والاهتزاز والمعاينة',
+                              onTap: () =>
+                                  _open(const NotificationsSettingsScreen())),
+                          SettingsTile(
+                              icon: Icons.data_usage_rounded,
+                              title: 'البيانات والتخزين',
+                              subtitle:
+                                  'التحميل التلقائي واستهلاك الشبكة والكاش',
+                              onTap: () => _open(DataStorageScreen(
+                                  repository: widget.repository))),
+                        ]),
+                        const SettingsSectionLabel('الشكل والمحادثات'),
+                        SettingsCard(children: [
+                          SettingsTile(
+                              icon: Icons.palette_outlined,
+                              title: 'المظهر',
+                              subtitle: ThemeModeService.label(
+                                  ThemeModeService.instance.mode.value),
+                              onTap: () => _open(const AppearanceScreen())),
+                          SettingsTile(
+                              icon: Icons.chat_outlined,
+                              title: 'المحادثات',
+                              subtitle: 'الخلفية وحجم الخط',
+                              onTap: () => _open(ChatsSettingsScreen(
+                                  repository: widget.repository))),
+                        ]),
+                        const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
+                        SettingsCard(children: [
+                          SettingsTile(
+                              icon: Icons.help_outline_rounded,
+                              title: 'المساعدة',
+                              subtitle: 'أسئلة شائعة والأذونات',
+                              onTap: () => _open(const HelpScreen())),
+                          // اللغة: «العربية» بس، بدون سهم زي المواصفة.
+                          //
+                          // قبل كده الصف كان بيفتح شاشة كاملة جواها بند واحد ومفيش
+                          // منها أي اختيار: المستخدم بيروح ويرجع على الفاضي. دلوقتي
+                          // بيقول الحقيقة في سطر مكانه.
+                          // الصف معلومة مش إجراء: مفيش لغات تانية تختارها، فمفيش
+                          // onTap ومفيش سنيكبار مفاجئ بيوعد بحاجة مش موجودة.
+                          const SettingsTile(
+                              icon: Icons.language_rounded,
+                              title: 'اللغة',
+                              subtitle: 'العربية فقط حاليًا',
+                              showChevron: false),
+                          SettingsTile(
+                              icon: Icons.system_update_alt_rounded,
+                              title: 'تحديث التطبيق',
+                              // LRI/PDI حوالين الرقم: من غيرهم الـbidi بيقلب
+                              // «0.3.139+166» لـ«166+0.3.139» في سياق عربي.
+                              subtitle:
+                                  'النسخة الحالية \u2066${_version ?? 'غير معروفة'}\u2069',
+                              value: _checkingUpdate ? 'بيفحص…' : null,
+                              onTap: _checkingUpdate ? null : _checkUpdate),
+                        ]),
+                        _buildDeveloperCard(context),
+                        // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            top: Space.u20,
+                            bottom: Space.u12,
+                          ),
+                          child: Center(
+                            // LRI/PDI حوالين الرقم بدل Directionality على السطر كله: كده
+                            // الكلمة عربي والرقم بترتيبه اللاتيني من غير قلب.
+                            child: Text(
+                              _version == null
+                                  ? ''
+                                  : 'رسايل \u2066$_version\u2069',
+                              textAlign: TextAlign.center,
+                              style: context.typography.caption
+                                  .copyWith(color: context.colors.textDisabled),
+                            ),
+                          ),
+                        ),
+                        SettingsCard(children: [
+                          SettingsTile(
+                              icon: Icons.logout_rounded,
+                              iconColor: context.colors.danger,
+                              titleColor: context.colors.danger,
+                              titleStyle: context.typography.button
+                                  .copyWith(color: context.colors.danger),
+                              title: 'تسجيل الخروج',
+                              showChevron: false,
+                              onTap: _signingOut || widget.onSignOut == null
+                                  ? null
+                                  : _signOut),
+                          SettingsTile(
+                              icon: Icons.devices_other_outlined,
+                              title: 'اخرج من كل الأجهزة',
+                              subtitle:
+                                  'يقفل حسابك على الجهاز ده وعلى كل جهاز تاني',
+                              showChevron: false,
+                              onTap: _signingOut ? null : _signOutEverywhere),
+                        ]),
+                      ],
+                    )))),
       ),
     );
   }
@@ -363,81 +372,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Padding(
               padding: const EdgeInsets.all(Space.u16),
               child: Row(
-          children: <Widget>[
-            Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                UserAvatar(
-                  uid: widget.me.id,
-                  name: _displayName,
-                  path: widget.me.avatarUrl,
-                  radius: Space.u32,
-                ),
-                // شارة الكاميرا جوه الكارت نفسه: الضغط على الكارت بيفتح
-                // الحساب، فمفيش عنصر ميت في النص.
-                PositionedDirectional(
-                  bottom: -Space.u2,
-                  end: -Space.u2,
-                  child: Container(
-                    width: Sizes.iconMd,
-                    height: Sizes.iconMd,
-                    decoration: BoxDecoration(
-                      color: context.colors.card,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: context.colors.border,
-                        width: Sizes.borderWidth,
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.photo_camera_outlined,
-                      size: Sizes.tickIconState,
-                      color: context.colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(width: context.spacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    _displayName,
-                    style: context.typography.pageTitle.copyWith(
-                      color: context.colors.textPrimary,
-                    ),
-                    // على التابلت الاسم الطويل بيلف سطرين بدل ما يتقص.
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  SizedBox(height: context.spacing.xs),
-                  Text(
-                    '@$_username',
-                    textDirection: TextDirection.ltr,
-                    style: context.typography.caption.copyWith(
-                      color: context.colors.textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (about != null && about.isNotEmpty)
-                    Text(
-                      about,
-                      style: context.typography.subtitle.copyWith(
-                        color: context.colors.textSecondary,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      UserAvatar(
+                        uid: widget.me.id,
+                        name: _displayName,
+                        path: widget.me.avatarUrl,
+                        radius: Space.u32,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      // شارة الكاميرا جوه الكارت نفسه: الضغط على الكارت بيفتح
+                      // الحساب، فمفيش عنصر ميت في النص.
+                      PositionedDirectional(
+                        bottom: -Space.u2,
+                        end: -Space.u2,
+                        child: Container(
+                          width: Sizes.iconMd,
+                          height: Sizes.iconMd,
+                          decoration: BoxDecoration(
+                            color: context.colors.card,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: context.colors.border,
+                              width: Sizes.borderWidth,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.photo_camera_outlined,
+                            size: Sizes.tickIconState,
+                            color: context.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(width: context.spacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          _displayName,
+                          style: context.typography.pageTitle.copyWith(
+                            color: context.colors.textPrimary,
+                          ),
+                          // على التابلت الاسم الطويل بيلف سطرين بدل ما يتقص.
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        SizedBox(height: context.spacing.xs),
+                        Text(
+                          '@$_username',
+                          textDirection: TextDirection.ltr,
+                          style: context.typography.caption.copyWith(
+                            color: context.colors.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (about != null && about.isNotEmpty)
+                          Text(
+                            about,
+                            style: context.typography.subtitle.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
                     ),
+                  ),
+                  Icon(Icons.chevron_left,
+                      textDirection: TextDirection.ltr,
+                      size: Sizes.iconMd,
+                      color: context.colors.textDisabled),
                 ],
-              ),
-            ),
-            Icon(Icons.chevron_left,
-                textDirection: TextDirection.ltr,
-                size: Sizes.iconMd, color: context.colors.textDisabled),
-          ],
               ),
             ),
           ),
@@ -475,67 +485,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
               // قيود العرض اللي جاية من الأب (مش معتمد على tight width).
               child: Center(
                 child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            Text(
-              'حقوق التطوير والدعم',
-              style: context.typography.caption.copyWith(
-                color: context.colors.textSecondary,
-              ),
-            ),
-            SizedBox(height: context.spacing.xs),
-            // الأيقونات أيقونات Material مش حروف: الحروف ★/❄/✪ بتطلع
-            // مربع فاضي على أي خط مش فيه الرمز، والأيقونات موجودة في كل
-            // الأجهزة. Semantics بيدّي قارئ الشاشة اللقب بالرموز الأصلية.
-            Semantics(
-              label: '❄✪✦الإمبراطور✦✪❄',
-              excludeSemantics: true,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  // أيقونات Material مكتوبة صريحة (مش لستة IconData في
-                  // وقت التشغيل) عشان tree-shaking بتاع الأيقونات في بناء
-                  // الويب يشوفها ويضمّنها — غير كده بتطلع رموز غلط.
-                  for (final IconData icon in _devIconsStart)
-                    Padding(
-                      padding: EdgeInsetsDirectional.only(end: Space.u2),
-                      child: Icon(
-                        icon,
-                        size: Sizes.iconXs,
-                        color: context.colors.accentGold,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      'حقوق التطوير والدعم',
+                      style: context.typography.caption.copyWith(
+                        color: context.colors.textSecondary,
                       ),
                     ),
-                  Text(
-                    'الإمبراطور',
-                    style: context.typography.chatTitle.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: context.colors.accentGold,
-                    ),
-                  ),
-                  for (final IconData icon in _devIconsEnd)
-                    Padding(
-                      padding: EdgeInsetsDirectional.only(start: Space.u2),
-                      child: Icon(
-                        icon,
-                        size: Sizes.iconXs,
-                        color: context.colors.accentGold,
+                    SizedBox(height: context.spacing.xs),
+                    // الأيقونات أيقونات Material مش حروف: الحروف ★/❄/✪ بتطلع
+                    // مربع فاضي على أي خط مش فيه الرمز، والأيقونات موجودة في كل
+                    // الأجهزة. Semantics بيدّي قارئ الشاشة اللقب بالرموز الأصلية.
+                    Semantics(
+                      label: '❄✪✦الإمبراطور✦✪❄',
+                      excludeSemantics: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          // أيقونات Material مكتوبة صريحة (مش لستة IconData في
+                          // وقت التشغيل) عشان tree-shaking بتاع الأيقونات في بناء
+                          // الويب يشوفها ويضمّنها — غير كده بتطلع رموز غلط.
+                          for (final IconData icon in _devIconsStart)
+                            Padding(
+                              padding:
+                                  EdgeInsetsDirectional.only(end: Space.u2),
+                              child: Icon(
+                                icon,
+                                size: Sizes.iconXs,
+                                color: context.colors.accentGold,
+                              ),
+                            ),
+                          Text(
+                            'الإمبراطور',
+                            style: context.typography.chatTitle.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: context.colors.accentGold,
+                            ),
+                          ),
+                          for (final IconData icon in _devIconsEnd)
+                            Padding(
+                              padding:
+                                  EdgeInsetsDirectional.only(start: Space.u2),
+                              child: Icon(
+                                icon,
+                                size: Sizes.iconXs,
+                                color: context.colors.accentGold,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                ],
-              ),
-            ),
-            SizedBox(height: context.spacing.xs),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Text(
-                '+201120269070', // numerals-lint: ok (رقم تليفون)
-                style: context.typography.subtitle.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: context.colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
+                    SizedBox(height: context.spacing.xs),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '+201120269070', // numerals-lint: ok (رقم تليفون)
+                        style: context.typography.subtitle.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: context.colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -581,7 +593,8 @@ class _CornerPainter extends CustomPainter {
   static const double _arm = 14;
 
   /// سمك الخط.
-  static const double _stroke = 1.2; // design-lint: ok (سُمك زاوية L من مواصفة المطور)
+  static const double _stroke =
+      1.2; // design-lint: ok (سُمك زاوية L من مواصفة المطور)
 
   @override
   void paint(Canvas canvas, Size size) {

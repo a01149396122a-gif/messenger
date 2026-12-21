@@ -57,7 +57,8 @@ Future<void> _loadAppFonts() async {
     // موجود بنكمّل بخط الاختبار الافتراضي بدل ما الاختبار يقع.
     final file = File(path);
     if (!file.existsSync()) continue;
-    loader.addFont(Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)));
+    loader.addFont(
+        Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)));
     loaded++;
   }
   if (loaded > 0) await loader.load();
@@ -250,12 +251,14 @@ void main() {
       // بدل ensureVisible اللي كان بيسيبه على حرف الشاشة.
       await tester.scrollUntilVisible(find.text('اللغة'), 200);
       await tester.pumpAndSettle();
-      // صف اللغة بقى معلوماتي: مفيش شاشة جواه اختيار واحد. الضغط بيقول
-      // الحقيقة في تنبيه بدل ما يفتح شاشة فاضية.
-      expect(find.text('العربية فقط'), findsOneWidget);
+      // صف اللغة بقى معلوماتي بالكامل: بيقول «العربية فقط حاليًا» في وصفه،
+      // ومفيش عليه onTap — فالضغط مايفتحش شاشة ومايطلعش سنيكبار بيوعد
+      // باختيار مش موجود.
+      expect(find.text('العربية فقط حاليًا'), findsOneWidget);
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('مفيش لغات تانية'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('اللغة'), findsOneWidget);
     });
   });
 

@@ -10,7 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// منصة بترد على الميكروفون والصور، وبترمي على الإشعارات — يعني الإشعارات
-/// هي الوحيدة اللي المفروض تبان «مش متاح على الجهاز ده».
+/// هي الوحيدة اللي المفروض تبان «محتاج إذن» (المنصة مردّتش على حالتها).
 class _PartialGateway extends PermissionGateway {
   @override
   Future<PermissionState> status(AppPermission permission) async {
@@ -90,15 +90,13 @@ void main() {
     );
   });
 
-  testWidgets('المساعدة فيها أسئلة وإصدار وحالة أذونات حقيقية',
-      (tester) async {
+  testWidgets('المساعدة فيها أسئلة وإصدار وحالة أذونات حقيقية', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: HelpScreen(
         service: PermissionService(
           gateway: _PartialGateway(),
-          preferences: () async =>
-              SharedPreferences.getInstance(),
+          preferences: () async => SharedPreferences.getInstance(),
         ),
       ),
     ));
@@ -107,7 +105,7 @@ void main() {
     expect(find.text('مش لاقي رسالة وصلتني'), findsOneWidget);
     expect(find.text('مفعّل'), findsOneWidget);
     expect(find.text('مقفول'), findsOneWidget);
-    expect(find.text('مش متاح على الجهاز ده'), findsOneWidget);
+    expect(find.text('محتاج إذن'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('0.3.46+66'), 200);
     expect(find.text('0.3.46+66'), findsOneWidget);
   });

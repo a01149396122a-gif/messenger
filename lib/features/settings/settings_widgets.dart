@@ -13,15 +13,15 @@ bool settingsDark(BuildContext context) =>
 
 /// لون الإجراء الهدّام: مقاس على خلفية الشاشة (8.25:1 داكن، 7.85:1 فاتح).
 Color settingsDanger(BuildContext context) => settingsDark(context)
-    ? const Color(0xFFFF8A94) // design-lint: ok — لون إجراء هدّام مقاس على خلفية الشاشة
+    ? const Color(
+        0xFFFF8A94) // design-lint: ok — لون إجراء هدّام مقاس على خلفية الشاشة
     : const Color(0xFFA31515); // design-lint: ok — نفس اللون في الوضع الفاتح
 
 /// الـhintText فوق تكبير 1.6 بيتقص جوّه الحقل (النص بيدخل تحت الكلمة
 /// الإرشادية فبتطلع مقطوعة)، فبنشيله ونسيب الحقل فاضي — نفس قاعدة كومبوزر
 /// المحادثة. الحقل نفسه بيفضل زي ما هو، اللي بيتشال الكلمة الإرشادية بس.
 String? settingsHintText(BuildContext context, String? hint) =>
-    MediaQuery.textScalerOf(context).scale(1) >
-            Layout.textScaleCompactThreshold
+    MediaQuery.textScalerOf(context).scale(1) > Layout.textScaleCompactThreshold
         ? null
         : hint;
 
@@ -58,8 +58,7 @@ InputDecoration settingsFieldDecoration(
     focusedBorder:
         edge(context.colors.accentGoldBorder, Sizes.focusBorderWidth),
     errorBorder: edge(context.colors.danger, Sizes.borderWidth),
-    focusedErrorBorder:
-        edge(context.colors.danger, Sizes.focusBorderWidth),
+    focusedErrorBorder: edge(context.colors.danger, Sizes.focusBorderWidth),
   );
 }
 
@@ -157,8 +156,7 @@ TextButton destructiveTextButton(
     TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(foregroundColor: settingsDanger(context)),
-      child: Text(label,
-          style: const TextStyle(fontWeight: FontWeight.w700)),
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
 
 class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -258,31 +256,30 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
   Widget build(BuildContext context) {
     final count = _controller.text.length;
     return TextFormField(
-          controller: _controller,
-          autofocus: widget.autofocus,
-          maxLength: widget.maxLength,
-          maxLines: widget.maxLines,
-          keyboardType: widget.keyboardType,
-          textDirection: widget.textDirection,
-          enableSuggestions: widget.enableSuggestions,
-          autocorrect: widget.enableSuggestions,
-          inputFormatters: widget.inputFormatters,
-          validator: widget.validator,
-          onChanged: widget.onChanged,
-          buildCounter: (context,
-                  {required int currentLength,
-                  required bool isFocused,
-                  required int? maxLength}) =>
-              null,
-          decoration: settingsFieldDecoration(
-            context,
-            labelText: widget.labelText,
-            hintText: widget.hintText,
-            prefixText: widget.prefixText,
-            helperText:
-                '${Ar.number(count)} من ${Ar.number(widget.maxLength)} حرف',
-          ),
-        );
+      controller: _controller,
+      autofocus: widget.autofocus,
+      maxLength: widget.maxLength,
+      maxLines: widget.maxLines,
+      keyboardType: widget.keyboardType,
+      textDirection: widget.textDirection,
+      enableSuggestions: widget.enableSuggestions,
+      autocorrect: widget.enableSuggestions,
+      inputFormatters: widget.inputFormatters,
+      validator: widget.validator,
+      onChanged: widget.onChanged,
+      buildCounter: (context,
+              {required int currentLength,
+              required bool isFocused,
+              required int? maxLength}) =>
+          null,
+      decoration: settingsFieldDecoration(
+        context,
+        labelText: widget.labelText,
+        hintText: widget.hintText,
+        prefixText: widget.prefixText,
+        helperText: '${Ar.number(count)} من ${Ar.number(widget.maxLength)} حرف',
+      ),
+    );
   }
 }
 
@@ -300,11 +297,9 @@ class SettingsScrollFade extends StatefulWidget {
 class _SettingsScrollFadeState extends State<SettingsScrollFade> {
   bool _show = false;
 
-
-
   bool _update(ScrollMetrics metrics) {
-    final show =
-        metrics.maxScrollExtent > 0 && metrics.pixels < metrics.maxScrollExtent - 1;
+    final show = metrics.maxScrollExtent > 0 &&
+        metrics.pixels < metrics.maxScrollExtent - 1;
     if (show == _show) return false;
     // جاي من الـlayout، فالتحديث بعد الفريم.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -422,8 +417,7 @@ class SettingsCard extends StatelessWidget {
       rows.add(children[i]);
     }
     return Padding(
-      padding: EdgeInsetsDirectional.symmetric(
-          horizontal: context.spacing.lg),
+      padding: EdgeInsetsDirectional.symmetric(horizontal: context.spacing.lg),
       // المواصفة: كارت r16 بحد border وظل card.
       child: Container(
         decoration: BoxDecoration(
@@ -535,18 +529,20 @@ class SettingsTile extends StatelessWidget {
               if (value != null)
                 Flexible(
                   child: Text(
-                  value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.texts.bodySmall?.copyWith(
-                    fontSize: privacyValue ? 14 : null,
-                    color: privacyValue
-                        ? (settingsDark(context)
-                            ? const Color(0xFF9EAAB1) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-                            : const Color(0xFF54656F)) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-                        : context.colors.textDisabled,
+                    value!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodySmall?.copyWith(
+                      fontSize: privacyValue ? 14 : null,
+                      color: privacyValue
+                          ? (settingsDark(context)
+                              ? const Color(
+                                  0xFF9EAAB1) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+                              : const Color(
+                                  0xFF54656F)) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+                          : context.colors.textDisabled,
+                    ),
                   ),
-                ),
                 ),
               if (showChevron) ...<Widget>[
                 SizedBox(width: context.spacing.xs),
@@ -554,7 +550,8 @@ class SettingsTile extends StatelessWidget {
                 // فبنثبّته ltr عشان يشاور للقدام (شمال في واجهة عربية).
                 Icon(Icons.chevron_left,
                     textDirection: TextDirection.ltr,
-                    size: Sizes.iconMd, color: context.colors.textDisabled),
+                    size: Sizes.iconMd,
+                    color: context.colors.textDisabled),
               ],
             ],
           ),
@@ -585,15 +582,27 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final thumbOn = dark
+          ? const Color(0xFF0B141A)
+          : Colors
+              .white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final thumbOff = dark
+          ? const Color(0xFF8696A0)
+          : Colors
+              .white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final trackOn = dark
+          ? const Color(0xFF00A884)
+          : const Color(
+              0xFF008069); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final trackOff = dark
+          ? const Color(0xFF2F3B43)
+          : const Color(
+              0xFFD1D7DB); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
-        contentPadding: const EdgeInsetsDirectional.only(
-        start: Space.u16, end: Space.u12),
+        contentPadding:
+            const EdgeInsetsDirectional.only(start: Space.u16, end: Space.u12),
         leading: Icon(icon, size: 22, color: context.colors.textSecondary),
         title: Text(title, style: context.texts.bodyLarge),
         subtitle: subtitle == null
@@ -740,63 +749,64 @@ Future<void> showScopeSheet({
       // يوصل 2.0 — من غير سكرول آخر خيار بيتقص.
       child: SingleChildScrollView(
         child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              sheetContext.spacing.xl,
-              0,
-              sheetContext.spacing.xl,
-              sheetContext.spacing.sm,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(title, style: sheetContext.texts.titleMedium),
-                SizedBox(height: sheetContext.spacing.xs),
-                Text(subtitle, style: sheetContext.texts.bodySmall),
-              ],
-            ),
-          ),
-          for (final option in options)
-            ListTile(
-              onTap: () async {
-                Navigator.of(sheetContext).pop();
-                await onPicked(option);
-              },
-              title: Text(labelOf(option), style: sheetContext.texts.bodyLarge),
-              subtitle: Text(
-                descriptionOf(option),
-                style: sheetContext.texts.bodySmall,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                sheetContext.spacing.xl,
+                0,
+                sheetContext.spacing.xl,
+                sheetContext.spacing.sm,
               ),
-              trailing: option == current
-                  ? Icon(Icons.check,
-                      size: 20, color: sheetContext.colors.primary)
-                  : null,
-            ),
-          // «تم» صريح: الشيت كان بيتقفل بالاختيار بس، واللي عايز يخرج من
-          // غير ما يغيّر حاجة كان بيدوّر على زرار ومش بيجيبه.
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              sheetContext.spacing.xl,
-              sheetContext.spacing.sm,
-              sheetContext.spacing.xl,
-              0,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              // نفس ستايل الزرار الأساسي (Pressable + ذهبي) زي باقي الشيتات،
-              // بدل FilledButton تيل افتراضي ملزوق في الحد.
-              child: settingsPrimaryButton(
-                sheetContext,
-                label: 'تم',
-                onPressed: () => Navigator.of(sheetContext).pop(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(title, style: sheetContext.texts.titleMedium),
+                  SizedBox(height: sheetContext.spacing.xs),
+                  Text(subtitle, style: sheetContext.texts.bodySmall),
+                ],
               ),
             ),
-          ),
-          SizedBox(height: sheetContext.spacing.md),
-        ],
+            for (final option in options)
+              ListTile(
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await onPicked(option);
+                },
+                title:
+                    Text(labelOf(option), style: sheetContext.texts.bodyLarge),
+                subtitle: Text(
+                  descriptionOf(option),
+                  style: sheetContext.texts.bodySmall,
+                ),
+                trailing: option == current
+                    ? Icon(Icons.check,
+                        size: 20, color: sheetContext.colors.primary)
+                    : null,
+              ),
+            // «تم» صريح: الشيت كان بيتقفل بالاختيار بس، واللي عايز يخرج من
+            // غير ما يغيّر حاجة كان بيدوّر على زرار ومش بيجيبه.
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                sheetContext.spacing.xl,
+                sheetContext.spacing.sm,
+                sheetContext.spacing.xl,
+                0,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                // نفس ستايل الزرار الأساسي (Pressable + ذهبي) زي باقي الشيتات،
+                // بدل FilledButton تيل افتراضي ملزوق في الحد.
+                child: settingsPrimaryButton(
+                  sheetContext,
+                  label: 'تم',
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                ),
+              ),
+            ),
+            SizedBox(height: sheetContext.spacing.md),
+          ],
         ),
       ),
     ),

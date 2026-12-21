@@ -23,7 +23,8 @@ class HelpScreen extends StatefulWidget {
 }
 
 class _HelpScreenState extends State<HelpScreen> {
-  PermissionService get _service => widget.service ?? PermissionService.instance;
+  PermissionService get _service =>
+      widget.service ?? PermissionService.instance;
 
   static const List<AppPermission> _order = <AppPermission>[
     AppPermission.microphone,
@@ -75,9 +76,9 @@ class _HelpScreenState extends State<HelpScreen> {
     final states = <AppPermission, PermissionState?>{};
     for (final permission in _order) {
       // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
-      states[permission] = await _service
-          .status(permission)
-          .timeout(const Duration(seconds: 5), onTimeout: () => null); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      states[permission] = await _service.status(permission).timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => null); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     }
     if (!mounted) return;
     setState(() {
@@ -109,84 +110,85 @@ class _HelpScreenState extends State<HelpScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-      appBar: const SettingsAppBar('المساعدة', divider: true),
-      body: DesktopSettingsBody(
-        child: SettingsScrollFade(
-          child: ListView(
-            padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: Space.u16,
-          vertical: Space.u12,
-        ),
-            children: <Widget>[
-              const SettingsSectionLabel('أسئلة شائعة'),
-              SettingsCard(
-                children: <Widget>[
-                  for (final (question, answer) in _faq)
-                    ExpansionTile(
-                      leading: Icon(Icons.help_outline,
-                          size: 22, color: context.colors.textSecondary),
-                      title: Text(question, style: context.texts.bodyLarge),
-                      childrenPadding: EdgeInsetsDirectional.only(
-                        start: context.spacing.lg,
-                        end: context.spacing.lg,
-                        bottom: context.spacing.md,
-                      ),
-                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(answer, style: context.texts.bodySmall),
-                      ],
-                    ),
-                ],
+        appBar: const SettingsAppBar('المساعدة', divider: true),
+        body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+            child: ListView(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u16,
+                vertical: Space.u12,
               ),
-              const SettingsSectionLabel('الأذونات'),
-              SettingsCard(
-                children: <Widget>[
-                  for (final permission in _order)
+              children: <Widget>[
+                const SettingsSectionLabel('أسئلة شائعة'),
+                SettingsCard(
+                  children: <Widget>[
+                    for (final (question, answer) in _faq)
+                      ExpansionTile(
+                        leading: Icon(Icons.help_outline,
+                            size: 22, color: context.colors.textSecondary),
+                        title: Text(question, style: context.texts.bodyLarge),
+                        childrenPadding: EdgeInsetsDirectional.only(
+                          start: context.spacing.lg,
+                          end: context.spacing.lg,
+                          bottom: context.spacing.md,
+                        ),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(answer, style: context.texts.bodySmall),
+                        ],
+                      ),
+                  ],
+                ),
+                const SettingsSectionLabel('الأذونات'),
+                SettingsCard(
+                  children: <Widget>[
+                    for (final permission in _order)
+                      SettingsTile(
+                        icon: switch (permission) {
+                          AppPermission.microphone => Icons.mic_none,
+                          AppPermission.photos => Icons.photo_outlined,
+                          AppPermission.notifications =>
+                            Icons.notifications_none,
+                          AppPermission.camera => Icons.photo_camera_outlined,
+                        },
+                        title: _permissionTitle(permission),
+                        subtitle: _loading
+                            ? 'بنتأكد…'
+                            : _permissionState(_states[permission]),
+                        showChevron: false,
+                      ),
                     SettingsTile(
-                      icon: switch (permission) {
-                        AppPermission.microphone => Icons.mic_none,
-                        AppPermission.photos => Icons.photo_outlined,
-                        AppPermission.notifications => Icons.notifications_none,
-                        AppPermission.camera => Icons.photo_camera_outlined,
-                      },
-                      title: _permissionTitle(permission),
-                      subtitle: _loading
-                          ? 'بنتأكد…'
-                          : _permissionState(_states[permission]),
+                      icon: Icons.settings_outlined,
+                      title: 'إعدادات الأذونات',
+                      subtitle: 'تفتح شاشة الأذونات وإعدادات الجهاز',
+                      onTap: () => Navigator.of(context).push(
+                        AppPageRoute<void>(
+                            builder: (_) => const PermissionsScreen()),
+                      ),
+                    ),
+                  ],
+                ),
+                const SettingsSectionLabel('معلومات التطبيق'),
+                SettingsCard(
+                  children: <Widget>[
+                    SettingsTile(
+                      icon: Icons.info_outline,
+                      title: 'إصدار التطبيق',
+                      value: _version ?? 'غير متاح',
                       showChevron: false,
                     ),
-                  SettingsTile(
-                    icon: Icons.settings_outlined,
-                    title: 'إعدادات الأذونات',
-                    subtitle: 'تفتح شاشة الأذونات وإعدادات الجهاز',
-                    onTap: () => Navigator.of(context).push(
-                      AppPageRoute<void>(
-                          builder: (_) => const PermissionsScreen()),
+                    const SettingsTile(
+                      icon: Icons.chat_bubble_outline,
+                      title: 'رسايل',
+                      subtitle: 'محادثة بينك وبين أصحابك',
+                      showChevron: false,
                     ),
-                  ),
-                ],
-              ),
-              const SettingsSectionLabel('معلومات التطبيق'),
-              SettingsCard(
-                children: <Widget>[
-                  SettingsTile(
-                    icon: Icons.info_outline,
-                    title: 'إصدار التطبيق',
-                    value: _version ?? 'غير متاح',
-                    showChevron: false,
-                  ),
-                  const SettingsTile(
-                    icon: Icons.chat_bubble_outline,
-                    title: 'رسايل',
-                    subtitle: 'محادثة بينك وبين أصحابك',
-                    showChevron: false,
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

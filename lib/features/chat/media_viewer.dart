@@ -21,12 +21,17 @@ const int viewerDecodeWidth = 4096;
 class MediaViewerItem {
   const MediaViewerItem({
     required this.path,
+    this.thumbPath,
     this.senderName = '',
     this.width,
     this.height,
   });
 
   final String path;
+
+  /// مسار النسخة المصغّرة (نفس الباكت). لو موجودة بتتعرض فورًا والصورة
+  /// الكاملة بتيجي بعدها، بدل سبينر على الشاشة لحد ما ٢–٣ ميجا توصل.
+  final String? thumbPath;
   final String senderName;
   final double? width;
   final double? height;
@@ -110,6 +115,10 @@ class _MediaViewerState extends State<MediaViewer>
   }
   final Map<int, String?> _urls = <int, String?>{};
 
+  /// لينك المصغّرة لكل index (ويب بس) — بيتحلّ قبل لينك الأصل عشان
+  /// تظهر بسرعة.
+  final Map<int, String?> _thumbUrls = <int, String?>{};
+
   /// ملفات الصور على الجهاز: مسار التخزين ← الملف. بيتحسب مرة لكل مسار،
   /// فالتقليب بين الصور مش بيعمل تنزيل تاني.
   final Map<String, Future<File?>> _files = <String, Future<File?>>{};
@@ -170,6 +179,8 @@ class _MediaViewerState extends State<MediaViewer>
     super.initState();
     _dragAnim.addListener(_onDragTick);
     _zoomAnim.addListener(_onZoomTick);
+    // المصغّرة الأول: طلبها بيسبق طلب الأصل بنفس اللحظة.
+    _warmThumbUrls();
     _warmUrls();
   }
 
@@ -219,6 +230,17 @@ class _MediaViewerState extends State<MediaViewer>
 
   TransformationController _controllerFor(int index) =>
       _zoom.putIfAbsent(index, () => TransformationController());
+
+  void _warmThumbUrls() {
+    if (!kIsWeb || widget.resolveUrl == null) return;
+    for (var i = 0; i < widget.items.length; i++) {
+      final thumb = widget.items[i].thumbPath;
+      if (thumb == null || thumb.isEmpty) continue;
+      unawaited(widget.resolveUrl!(thumb).then((url) {
+        if (mounted) setState(() => _thumbUrls[i] = url);
+      }));
+    }
+  }
 
   void _warmUrls() {
     if (!kIsWeb || widget.resolveUrl == null) return;
@@ -682,7 +704,53 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   /// الصورة نفسها: من الملف المحلي، وعلى الويب من اللينك الموقّع.
+  /// الصورة المعروضة: المصغّرة تحت (لو موجودة) والصورة الكاملة فوقها.
+  ///
+  /// المصغّرة بتبان فورًا، والكاملة بتيجي بعدها؛ والسبينر بيفضل جوّه الإطار
+  /// على الصورة الكبيرة بس، مش شاشة لودينج.
   Widget _image(BuildContext context, int index, MediaViewerItem item) {
+    final thumb = item.thumbPath;
+    final full = _fullImage(context, index, item);
+    if (thumb == null || thumb.isEmpty) return full;
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        if (kIsWeb) _thumbNetwork(context, index) else _thumbFile(context, thumb),
+        full,
+      ],
+    );
+  }
+
+  /// المصغّرة على الويب: لينك موقّع زي الأصل، ولو فشلت بنسيب الأصل يكمّل.
+  Widget _thumbNetwork(BuildContext context, int index) {
+    final url = _thumbUrls[index];
+    if (url == null || url.isEmpty) return const SizedBox.shrink();
+    return Image.network(
+      url,
+      fit: BoxFit.scaleDown,
+      cacheWidth: _decodeWidth(context),
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    );
+  }
+
+  /// المصغّرة على الموبايل: ملف من الكاش أو تنزيل صغير.
+  Widget _thumbFile(BuildContext context, String path) {
+    return FutureBuilder<File?>(
+      future: _fileFor(path),
+      builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
+        final file = snapshot.data;
+        if (file == null) return const SizedBox.shrink();
+        return Image.file(
+          file,
+          fit: BoxFit.scaleDown,
+          cacheWidth: _decodeWidth(context),
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        );
+      },
+    );
+  }
+
+  Widget _fullImage(BuildContext context, int index, MediaViewerItem item) {
     if (kIsWeb) {
       final url = _urls[index];
       if (url == null || url.isEmpty) {

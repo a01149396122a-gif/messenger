@@ -82,7 +82,8 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
       if (!ok) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('مفيش بصمة متسجلة على الجهاز. سجّلها من إعدادات أندرويد الأول.'),
+          content: Text(
+              'مفيش بصمة متسجلة على الجهاز. سجّلها من إعدادات أندرويد الأول.'),
         ));
         return;
       }
@@ -106,94 +107,95 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
   Widget build(BuildContext context) {
     return BlockSemantics(
       child: Scaffold(
-      appBar: const SettingsAppBar('قفل التطبيق', divider: true),
-      body: DesktopSettingsBody(
-        child: SettingsScrollFade(
-          child: ListView(
-            padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: Space.u16,
-          vertical: Space.u12,
-        ),
-            children: <Widget>[
-              const SettingsSectionLabel('القفل'),
-              SettingsCard(children: <Widget>[
-                ValueListenableBuilder<bool>(
-                  valueListenable: _service.enabled,
-                  builder: (context, on, _) => SettingsSwitchTile(
-                    icon: Icons.lock_outline,
-                    title: 'قفل التطبيق',
-                    subtitle: on
-                        ? 'محتاج رقم سري أو بصمة عشان يفتح'
-                        : 'اتقفل برقم سري (أو بصمة) قبل ما أي حد يفتحه',
-                    value: on,
-                    onChanged: _toggleLock,
+        appBar: const SettingsAppBar('قفل التطبيق', divider: true),
+        body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+            child: ListView(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u16,
+                vertical: Space.u12,
+              ),
+              children: <Widget>[
+                const SettingsSectionLabel('القفل'),
+                SettingsCard(children: <Widget>[
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _service.enabled,
+                    builder: (context, on, _) => SettingsSwitchTile(
+                      icon: Icons.lock_outline,
+                      title: 'قفل التطبيق',
+                      subtitle: on
+                          ? 'محتاج رقم سري أو بصمة عشان يفتح'
+                          : 'اتقفل برقم سري (أو بصمة) قبل ما أي حد يفتحه',
+                      value: on,
+                      onChanged: _toggleLock,
+                    ),
                   ),
-                ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _service.enabled,
-                  builder: (context, on, _) => SettingsTile(
-                    icon: Icons.pin_outlined,
-                    title: 'الرقم السري',
-                    subtitle: 'غيّر الرقم السري',
-                    showChevron: on,
-                    onTap: on ? _changePin : null,
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _service.enabled,
+                    builder: (context, on, _) => SettingsTile(
+                      icon: Icons.pin_outlined,
+                      title: 'الرقم السري',
+                      subtitle: 'غيّر الرقم السري',
+                      showChevron: on,
+                      onTap: on ? _changePin : null,
+                    ),
                   ),
-                ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _service.enabled,
-                  builder: (context, on, _) => ValueListenableBuilder<bool>(
-                    valueListenable: _service.biometricAvailable,
-                    builder: (context, available, __) =>
-                        ValueListenableBuilder<bool>(
-                      valueListenable: _service.biometricEnabled,
-                      builder: (context, bioOn, ___) => SettingsSwitchTile(
-                        icon: Icons.fingerprint,
-                        title: 'فتح بالبصمة',
-                        subtitle: !on
-                            ? 'بيشتغل لما القفل يتفعّل'
-                            : (available
-                                ? 'بصمة إيدك تفتح التطبيق من غير رقم'
-                                : 'مفيش بصمة متسجلة على الجهاز'),
-                        value: bioOn && on,
-                        onChanged: on && available ? _toggleBiometric : null,
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _service.enabled,
+                    builder: (context, on, _) => ValueListenableBuilder<bool>(
+                      valueListenable: _service.biometricAvailable,
+                      builder: (context, available, __) =>
+                          ValueListenableBuilder<bool>(
+                        valueListenable: _service.biometricEnabled,
+                        builder: (context, bioOn, ___) => SettingsSwitchTile(
+                          icon: Icons.fingerprint,
+                          title: 'فتح بالبصمة',
+                          subtitle: !on
+                              ? 'بيشتغل لما القفل يتفعّل'
+                              : (available
+                                  ? 'بصمة إيدك تفتح التطبيق من غير رقم'
+                                  : 'مفيش بصمة متسجلة على الجهاز'),
+                          value: bioOn && on,
+                          onChanged: on && available ? _toggleBiometric : null,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ]),
-              const SettingsSectionLabel('فترة السماح'),
-              SettingsCard(children: <Widget>[
-                for (final option in AppLockService.graceOptions)
-                  ValueListenableBuilder<Duration>(
-                    valueListenable: _service.grace,
-                    builder: (context, current, _) => SettingsRadioTile<Duration>(
-                      value: option,
-                      groupValue: current,
-                      title: AppLockService.graceLabel(option),
-                      subtitle: option == Duration.zero
-                          ? 'بيقفل أول ما تسيب التطبيق'
-                          : 'لو رجعت قبل ما تخلص، مش هيسألك تاني',
-                      onSelected: (picked) => _service.setGrace(picked),
+                ]),
+                const SettingsSectionLabel('فترة السماح'),
+                SettingsCard(children: <Widget>[
+                  for (final option in AppLockService.graceOptions)
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: _service.grace,
+                      builder: (context, current, _) =>
+                          SettingsRadioTile<Duration>(
+                        value: option,
+                        groupValue: current,
+                        title: AppLockService.graceLabel(option),
+                        subtitle: option == Duration.zero
+                            ? 'بيقفل أول ما تسيب التطبيق'
+                            : 'لو رجعت قبل ما تخلص، مش هيسألك تاني',
+                        onSelected: (picked) => _service.setGrace(picked),
+                      ),
                     ),
+                ]),
+                Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    context.spacing.xl,
+                    context.spacing.lg,
+                    context.spacing.xl,
+                    0,
                   ),
-              ]),
-              Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  context.spacing.xl,
-                  context.spacing.lg,
-                  context.spacing.xl,
-                  0,
+                  child: Text(
+                    'القفل بيفضل شغال حتى لو التطبيق اتقفل أو النظام قتله. لو نسيت الرقم السري، '
+                    'شاشة القفل فيها «نسيت الرقم السري؟» وتفتحها بكلمة سر حسابك — محادثاتك مش بتتمسح.',
+                    style: context.texts.bodySmall,
+                  ),
                 ),
-                child: Text(
-                  'القفل بيفضل شغال حتى لو التطبيق اتقفل أو النظام قتله. لو نسيت الرقم السري، '
-                  'شاشة القفل فيها «نسيت الرقم السري؟» وتفتحها بكلمة سر حسابك — محادثاتك مش بتتمسح.',
-                  style: context.texts.bodySmall,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

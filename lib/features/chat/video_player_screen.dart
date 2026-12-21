@@ -13,6 +13,7 @@ import '../../data/models/message.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
+import 'cached_media_image.dart';
 import 'video_bubble.dart' show VideoPlayback;
 import 'media_io_stub.dart'
     if (dart.library.html) 'media_io_web.dart'
@@ -373,7 +374,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
     }
     final controller = _controller;
     if (controller == null || _loading) {
-      return Column(
+      final loading = Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           SizedBox(
@@ -389,6 +390,23 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             'بنجهّز الفيديو…',
             style: context.typography.body.copyWith(color: colors.onMediaDim),
           ),
+        ],
+      );
+      // المصغّرة بتتحط ورا اللودينج: المستخدم بيشوف شكل الفيديو فورًا بدل
+      // شاشة سودة لحد ما الملف الكامل (٥–٢٠ ميجا) يوصل.
+      final thumb = widget.message.thumbnailPath;
+      if (thumb == null || thumb.isEmpty) return loading;
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          CachedMediaImage(
+            path: thumb,
+            fit: BoxFit.contain,
+            alwaysLoad: true,
+            placeholder: const SizedBox.shrink(),
+            errorWidget: const SizedBox.shrink(),
+          ),
+          Center(child: loading),
         ],
       );
     }

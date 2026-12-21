@@ -1330,7 +1330,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(context.motion.highlightHold, () {
+        Future<void>.delayed(AppTiming.base.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -3824,12 +3824,13 @@ class _ChatScreenState extends State<ChatScreen>
     if (!mounted) return;
     // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
     // الشاشة بتفضل مفتوحة لحد ما الإرسال يخلص (مؤشر رفع جواها).
+    final PickedMedia picked = media;
     await _previewMedia(
-      media,
+      picked,
       onSend: (String caption, ValueNotifier<double> progress) async {
         _previewProgress = progress;
         try {
-          await _sendMedia(media, caption: caption);
+          await _sendMedia(picked, caption: caption);
         } finally {
           _previewProgress = null;
         }
@@ -4947,6 +4948,8 @@ class _ChatScreenState extends State<ChatScreen>
         double lastLine = 0; // ignore: unused_local_variable
         double widest = 0;
         double textH = 0;
+        // عرض الفقاعة النهائي (أوسع سطر أو عرض الميتا، ومحدود بالمتاح).
+        double full = 0;
         if (avail.isFinite && avail > 0) {
           final TextPainter tp = TextPainter(
             text: TextSpan(text: text, style: measureStyle),

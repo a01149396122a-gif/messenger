@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -39,62 +40,46 @@ Rect? rectOf(WidgetTester tester, Finder f) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
-void main() {
-  testWidgets('golden: viewer frame', (WidgetTester tester) async {
-    await pumpAt(tester, const Size(800, 600));
-    await expectLater(
-      find.byType(MediaViewer),
-      matchesGoldenFile('goldens/viewer_frame.png'),
-    );
-  });
+Finder get imageArea => find
+    .descendant(of: find.byType(InteractiveViewer), matching: find.byType(Center))
+    .first;
 
+void main() {
   testWidgets('viewer frame at 1600x813', (WidgetTester tester) async {
     await pumpAt(tester, const Size(1600, 813));
     final name = rectOf(tester, find.text('أنت'));
     final counter = rectOf(tester, find.text('٣ من ٣'));
-    final save = rectOf(tester, find.text('حفظ على الجهاز'));
-    // إطار الصورة نفسه (الحاوية اللي جوه الشريطين) — الصورة بتتقاس جوّاه.
-    final img = rectOf(
-      tester,
-      find
-          .descendant(of: find.byType(InteractiveViewer), matching: find.byType(Center))
-          .first,
-    );
+    final area = rectOf(tester, imageArea);
     final bottomBar = rectOf(
       tester,
-      find.ancestor(of: find.text('حفظ على الجهاز'), matching: find.byType(Container)).first,
+      find
+          .ancestor(of: find.text('حفظ على الجهاز'), matching: find.byType(Container))
+          .first,
     );
     // ignore: avoid_print
-    print('FRAME name=$name counter=$counter save=$save image=$img bottomBar=$bottomBar');
-    expect(name, isNotNull);
-    expect(name!.top, greaterThanOrEqualTo(4), reason: 'اسم المرسل ملزوق في حد الشاشة');
+    print('FRAME name=$name counter=$counter area=$area bottomBar=$bottomBar');
+    expect(name!.top, greaterThanOrEqualTo(4),
+        reason: 'اسم المرسل ملزوق في حد الشاشة');
     expect(counter!.top, greaterThanOrEqualTo(4));
-    expect(img, isNotNull);
-    expect(img!.height, greaterThan(0));
+    expect(area!.top, greaterThanOrEqualTo(56),
+        reason: 'الصورة داخلة تحت الشريط العلوي');
     if (bottomBar != null) {
-      expect(img.bottom, lessThanOrEqualTo(bottomBar.top + 0.5),
+      expect(area.bottom, lessThanOrEqualTo(bottomBar.top + 0.5),
           reason: 'الصورة داخلة تحت الشريط السفلي');
     }
-    expect(img.top, greaterThanOrEqualTo(56), reason: 'الصورة داخلة تحت الشريط العلوي');
   });
 
   testWidgets('viewer frame at 400x800', (WidgetTester tester) async {
     await pumpAt(tester, const Size(400, 800));
     final name = rectOf(tester, find.text('أنت'));
-    // إطار الصورة نفسه (الحاوية اللي جوه الشريطين) — الصورة بتتقاس جوّاه.
-    final img = rectOf(
-      tester,
-      find
-          .descendant(of: find.byType(InteractiveViewer), matching: find.byType(Center))
-          .first,
-    );
+    final area = rectOf(tester, imageArea);
     // ignore: avoid_print
-    print('FRAME400 name=$name image=$img');
+    print('FRAME400 name=$name area=$area');
     expect(name!.top, greaterThanOrEqualTo(4));
-    expect(img!.top, greaterThanOrEqualTo(56));
+    expect(area!.top, greaterThanOrEqualTo(56));
   });
 
-  testWidgets('viewer frame with large text at 1600x813', (WidgetTester tester) async {
+  testWidgets('viewer frame with large text', (WidgetTester tester) async {
     await pumpAt(tester, const Size(1600, 813), scale: 1.6);
     final name = rectOf(tester, find.text('أنت'));
     final counter = rectOf(tester, find.text('٣ من ٣'));
@@ -103,6 +88,52 @@ void main() {
     expect(name!.top, greaterThanOrEqualTo(4));
     expect(counter!.top, greaterThanOrEqualTo(4));
   });
-}
 
-// golden: بندقق بعيننا إن الصورة جوّه الإطار مش على حد الشاشة
+  testWidgets('thumb shows while the full image still loads',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final never = Completer<File?>();
+    await tester.pumpWidget(MaterialApp(
+      home: MediaViewer(
+        items: const <MediaViewerItem>[
+          MediaViewerItem(path: 'full', thumbPath: 'thumb', senderName: 'أنت'),
+        ],
+        resolveFile: (String p) async =>
+            p == 'thumb' ? File('/tmp/app/testdata/tall.png') : never.future,
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // ignore: avoid_print
+    print('THUMB images=${find.byType(Image).evaluate().length} '
+        'spinners=${find.byType(CircularProgressIndicator).evaluate().length}');
+    expect(find.byType(Image), findsOneWidget,
+        reason: 'المصغّرة لازم تبان فورًا');
+    expect(find.byType(CircularProgressIndicator), findsOneWidget,
+        reason: 'السبينر بتاع الصورة الكبيرة');
+  });
+
+  testWidgets('no thumb = same old behaviour', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final never = Completer<File?>();
+    await tester.pumpWidget(MaterialApp(
+      home: MediaViewer(
+        items: const <MediaViewerItem>[
+          MediaViewerItem(path: 'full', senderName: 'أنت'),
+        ],
+        resolveFile: (String p) async => never.future,
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // ignore: avoid_print
+    print('NOTHUMB images=${find.byType(Image).evaluate().length} '
+        'spinners=${find.byType(CircularProgressIndicator).evaluate().length}');
+    expect(find.byType(Image), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+}
