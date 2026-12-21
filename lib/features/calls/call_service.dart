@@ -261,6 +261,10 @@ class CallService {
   /// والمتصل يقدر يجرّب المايك تاني أو يلغي.
   bool _mediaFailed = false;
 
+  /// اتبعت offer فعلًا (بصوت أو سماع بس). بيفرق بين «مستنيين قرار
+  /// المستخدم في المايك» و«إحنا في اتصال بيتظبط».
+  bool _offerSent = false;
+
   Timer? _ringTimer;
   Timer? _connectTimer;
   Timer? _durationTimer;
@@ -428,6 +432,7 @@ class CallService {
         kind: 'offer',
         payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
+      _offerSent = true;
     } catch (error) {
       // المستخدم لغى المكالمة قبل ما الميديا تجهز: مفيش حاجة نعملها،
       // وممنوع نطلّع رسالة مايك على مكالمة اتلغت.
@@ -483,6 +488,7 @@ class CallService {
         kind: 'offer',
         payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
+      _offerSent = true;
       if (answered) _startConnectTimer();
     } catch (error) {
       _mediaFailed = true;
@@ -498,7 +504,7 @@ class CallService {
   ///
   /// ده الخيار اللي بيتعرض لما المايك مرفوض: المكالمة بتفضل قايمة وترن،
   /// والـoffer بيتبني بترانسيفر استقبال بس.
-  Future<void> continueWithoutMic() async {
+  Future<void> continueWithoutMic({String? keepWarning}) async {
     final call = _call;
     if (call == null || call.isClosed) return;
     final answered = _state.phase == CallPhase.connecting;
@@ -519,7 +525,13 @@ class CallService {
         kind: 'offer',
         payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
+      _offerSent = true;
       if (answered) _startConnectTimer();
+      // المكالمة ماشية سماع بس: بنسيب التحذير ظاهر عشان المستخدم يقدر
+      // يجرّب المايك تاني في أي وقت من غير ما يقطع المكالمة.
+      if (keepWarning != null && keepWarning.isNotEmpty) {
+        _setState(_state.copyWith(micError: keepWarning, canRetry: true));
+      }
     } catch (error) {
       _mediaFailed = true;
       _setState(_state.copyWith(
@@ -716,7 +728,22 @@ class CallService {
         );
         return;
       }
-      await _preparePeer();
+      try {
+        await _preparePeer();
+      } catch (error) {
+        // المايك فشل بعد القبول: المكالمة مقبولة فعلًا ومسجلة accepted،
+        // فممنوع نقفلها. بنكمّل سماع بس (ترانسيفر استقبال) ونسيب للمستخدم
+        // خيار «جرّب المايك تاني».
+        _mediaFailed = true;
+        final message = startErrorMessage(error);
+        _setState(_state.copyWith(
+          note: 'بيتوصل…',
+          micError: message,
+          canRetry: true,
+        ));
+        await continueWithoutMic(keepWarning: message);
+        return;
+      }
       // الإشارة (offer) ممكن تكون اتكتبت قبل ما نشترك: بنسحبها من الجدول.
       await _drainSignals();
       if (!_remoteDescriptionSet) {
@@ -1141,10 +1168,10 @@ class CallService {
   }
 
   void _startConnectTimer() {
-    // مفيش مايك: إحنا مستنيين المستخدم يختار «جرّب تاني» أو «استمر بدون
-    // مايك»، مش مستنيين اتصال. مؤقت الاتصال هنا كان بيقفل المكالمة قبل ما
-    // ياخد قراره.
-    if (_mediaFailed) return;
+    // مفيش مايك ومفيش offer لسه: إحنا مستنيين المستخدم يختار «جرّب تاني»
+    // أو «استمر بدون مايك»، مش مستنيين اتصال. مؤقت الاتصال هنا كان بيقفل
+    // المكالمة قبل ما ياخد قراره.
+    if (_mediaFailed && !_offerSent) return;
     _connectTimer?.cancel();
     _connectTimer = Timer(connectTimeout, () {
       if (_state.phase != CallPhase.connecting) return;
@@ -1642,6 +1669,7 @@ class CallService {
       await _releasePeer();
       await _closeChatChannel();
       _ending = false;
+    _offerSent = false;
     }
   }
 
