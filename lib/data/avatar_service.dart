@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_service.dart';
 import 'permission_service.dart';
 
 /// عميل HTTP واحد لرفع/تنزيل صور البروفايل (نفس سبب media_cache).
@@ -226,7 +227,7 @@ class AvatarService {
     // الكاميرا محتاجة إذن وقت التشغيل قبل فتح كاميرا النظام.
     if (source == ImageSource.camera &&
         !await PermissionService.instance.ensureCamera()) {
-      return null;
+      throw const CameraPermissionDenied();
     }
     final picked = await _picker.pickImage(
       source: source,
@@ -245,7 +246,7 @@ class AvatarService {
     // نفس إذن الكاميرا قبل فتحها.
     if (source == ImageSource.camera &&
         !await PermissionService.instance.ensureCamera()) {
-      return null;
+      throw const CameraPermissionDenied();
     }
     final picked = await _picker.pickImage(
       source: source,

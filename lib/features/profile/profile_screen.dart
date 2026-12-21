@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
+import '../../data/media_service.dart';
 import '../../data/permission_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
@@ -196,6 +197,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Uint8List? raw;
     try {
       raw = await AvatarService.instance.pickBytes(source: source);
+    } on CameraPermissionDenied {
+      // زرار الكاميرا كان بيبان ميّت لما الإذن يترفض.
+      if (mounted) {
+        final blocked =
+            await PermissionService.instance.status(AppPermission.camera) ==
+                PermissionState.permanentlyDenied;
+        if (!mounted) return;
+        _toast(
+          'محتاج إذن الكاميرا عشان تصوّر',
+          actionLabel: blocked ? 'الإعدادات' : null,
+          onAction: blocked
+              ? () => PermissionService.instance.openSettings()
+              : null,
+        );
+      }
+      return;
     } catch (_) {
       if (mounted) _toast('مش قادر أفتح الكاميرا/المعرض');
       return;
@@ -271,9 +288,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _toast(String message) {
+  void _toast(String message, {String? actionLabel, VoidCallback? onAction}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        // persist الافتراضي true لما فيه زرار — الرسالة بتفضل على الشاشة
+        // للأبد. بنقفلها بعد ٦ ثواني زي باقي رسايل التطبيق.
+        persist: false,
+        duration: const Duration(seconds: 6), // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        action: actionLabel == null
+            ? null
+            : SnackBarAction(
+                label: actionLabel,
+                onPressed: () {
+                  messenger.hideCurrentSnackBar();
+                  onAction?.call();
+                },
+              ),
+      ),
+    );
   }
 
   /// تغيير اسم المستخدم: حوار واحد بيتولى الصيغة والتفرّد وقاعدة

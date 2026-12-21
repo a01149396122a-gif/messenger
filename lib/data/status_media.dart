@@ -29,6 +29,11 @@ class StatusMediaBytes {
   int get size => bytes.length;
 }
 
+/// الملف المختار أكبر من حد الميديا: بيترفض قبل ما يتقرا في الذاكرة.
+class StatusMediaTooLarge implements Exception {
+  const StatusMediaTooLarge();
+}
+
 /// نوع الملف اللي بنعلنه للسيرفر (`content_type` في media-upload-url والـPUT).
 ///
 /// `XFile.mimeType` بيرجع null على أندرويد كتير، ووقتها الاعتماد على امتداد
