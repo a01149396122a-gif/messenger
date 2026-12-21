@@ -53,6 +53,7 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
             itemBuilder: (context, index) {
               final item = entries[index];
               final when = item.startedAt;
+              final theme = Theme.of(context);
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -66,7 +67,7 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                             // في السطر العربي. الصيغة نفسها من Ar: يوم/شهر
                             // وساعة ٢٤ بأرقام عربية-هندية.
                             : '\u2066${Ar.dayMonth(when)} ${Ar.clock(when)}\u2069',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
                       // الحكم في سطر واحد قبل التفاصيل: المسار، ولو فشلت
@@ -93,6 +94,14 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                             ),
                         ],
                       ),
+                      if (item.failureHintAr.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Text(
+                          item.failureHintAr,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: theme.colorScheme.error),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       for (final line in item.linesAr)
                         Padding(

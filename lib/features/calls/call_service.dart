@@ -287,6 +287,11 @@ class CallService {
   int _iceRetries = 0;
   static const int _maxIceRetries = 1;
 
+  /// عدادات للتشخيص: مرشحات relay المحلية، مرشحات الطرف التاني، ومصدر
+  /// سيرفرات الوسيط (الدالة ولا الاحتياطي المكتوب في الكود).
+  int _localRelayCandidates = 0;
+  int _remoteCandidates = 0;
+
   /// الرنين اتبعت والمستقبل بيرن، بس مايك المتصل فشل: الجلسة بتفضل قايمة
   /// والمتصل يقدر يجرّب المايك تاني أو يلغي.
   bool _mediaFailed = false;
@@ -1070,6 +1075,20 @@ class CallService {
         }
       } catch (error) {
         debugPrint('ice-servers call failed: $error');
+        // كود الرد مهم للتشخيص: 401/403 = صلاحية أو دعوة، 429 = حدود،
+        // 5xx = مشكلة عند الدالة نفسها.
+        var status = 0;
+        var message = '';
+        try {
+          status = ((error as dynamic).status as int?) ?? 0;
+        } catch (_) {}
+        try {
+          message = ((error as dynamic).message as String?) ?? '';
+        } catch (_) {}
+        _diag = _diag.copyWith(
+          iceHttpStatus: status,
+          iceError: message.length > 80 ? message.substring(0, 80) : message,
+        );
       }
     }
 
@@ -1092,6 +1111,10 @@ class CallService {
                 _urlsOf(server).every((url) => url.startsWith('stun:')))
             .toList();
     _turnServers = turn;
+    _diag = _diag.copyWith(
+      turnServers: turn.length,
+      iceSource: _iceFetchedAt != null ? 'function' : 'fallback',
+    );
     // مفيش سيرفر وسيط متاح خالص: بنحاول مباشر ونقول للمستخدم. الكوتة
     // مش سبب نمنع TURN (شوف shouldEscalateToTurn).
     _turnUnavailable = _turnServers.isEmpty;
@@ -1352,7 +1375,11 @@ class CallService {
 
     pc.onIceCandidate = (candidate) {
       if (candidate.candidate == null) return;
-      if (candidate.candidate!.contains('typ relay')) _relayInPlay = true;
+      if (candidate.candidate!.contains('typ relay')) {
+        _relayInPlay = true;
+        _localRelayCandidates++;
+        _diag = _diag.copyWith(localRelayCandidates: _localRelayCandidates);
+      }
       _localCandidates.add(<String, dynamic>{
         'candidate': candidate.candidate,
         'sdpMid': candidate.sdpMid,
@@ -1908,6 +1935,8 @@ class CallService {
           final candidate = item['candidate'] as String?;
           if (candidate == null || candidate.isEmpty) continue;
           if (candidate.contains('typ relay')) _relayInPlay = true;
+          _remoteCandidates++;
+          _diag = _diag.copyWith(remoteCandidates: _remoteCandidates);
           final ice = RTCIceCandidate(
             candidate,
             item['sdpMid'] as String?,
@@ -2159,6 +2188,8 @@ class CallService {
     _relayInPlay = false;
     _diag = const CallDiagnostics();
     _iceRetries = 0;
+    _localRelayCandidates = 0;
+    _remoteCandidates = 0;
     _policy = const CallIcePolicy(
       kind: CallNetworkKind.unknown,
       relayOnly: false,

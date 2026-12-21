@@ -31,6 +31,12 @@ class CallDiagnostics {
     this.lossPercent = 0,
     this.audioBytes = 0,
     this.endReason = '',
+    this.turnServers = 0,
+    this.iceSource = '',
+    this.iceHttpStatus = 0,
+    this.iceError = '',
+    this.localRelayCandidates = 0,
+    this.remoteCandidates = 0,
   });
 
   final String callId;
@@ -52,6 +58,20 @@ class CallDiagnostics {
   final double lossPercent;
   final int audioBytes;
   final String endReason;
+
+  /// عدد سيرفرات TURN اللي التطبيق شافها، ومن فين جت.
+  /// [iceSource]: 'function' (من ice-servers) أو 'fallback' (المكتوب في الكود).
+  final int turnServers;
+  final String iceSource;
+
+  /// نتيجة نداء ice-servers لو فشل: كود HTTP ورسالة قصيرة.
+  final int iceHttpStatus;
+  final String iceError;
+
+  /// عدد مرشحات relay اللي اتجمعت محليًا (صفر = TURN مش بيرد من الشبكة دي)
+  /// وعدد مرشحات الطرف التاني (صفر = الإشارات ما وصلتش).
+  final int localRelayCandidates;
+  final int remoteCandidates;
 
   /// عدّى على السيرفر الوسيط فعلًا؟
   bool get usedRelay =>
@@ -91,6 +111,12 @@ class CallDiagnostics {
     double? lossPercent,
     int? audioBytes,
     String? endReason,
+    int? turnServers,
+    String? iceSource,
+    int? iceHttpStatus,
+    String? iceError,
+    int? localRelayCandidates,
+    int? remoteCandidates,
   }) {
     return CallDiagnostics(
       callId: callId ?? this.callId,
@@ -110,6 +136,12 @@ class CallDiagnostics {
       lossPercent: lossPercent ?? this.lossPercent,
       audioBytes: audioBytes ?? this.audioBytes,
       endReason: endReason ?? this.endReason,
+      turnServers: turnServers ?? this.turnServers,
+      iceSource: iceSource ?? this.iceSource,
+      iceHttpStatus: iceHttpStatus ?? this.iceHttpStatus,
+      iceError: iceError ?? this.iceError,
+      localRelayCandidates: localRelayCandidates ?? this.localRelayCandidates,
+      remoteCandidates: remoteCandidates ?? this.remoteCandidates,
     );
   }
 
@@ -131,6 +163,12 @@ class CallDiagnostics {
         'loss': lossPercent,
         'bytes': audioBytes,
         'end_reason': endReason,
+        'turn_servers': turnServers,
+        'ice_source': iceSource,
+        'ice_status': iceHttpStatus,
+        'ice_error': iceError,
+        'relay_local': localRelayCandidates,
+        'remote_cand': remoteCandidates,
       };
 
   static CallNetworkKind? _kindFromName(Object? name) {
@@ -163,6 +201,12 @@ class CallDiagnostics {
       lossPercent: num2(map['loss']),
       audioBytes: (map['bytes'] as num?)?.toInt() ?? 0,
       endReason: (map['end_reason'] as String?) ?? '',
+      turnServers: (map['turn_servers'] as num?)?.toInt() ?? 0,
+      iceSource: (map['ice_source'] as String?) ?? '',
+      iceHttpStatus: (map['ice_status'] as num?)?.toInt() ?? 0,
+      iceError: (map['ice_error'] as String?) ?? '',
+      localRelayCandidates: (map['relay_local'] as num?)?.toInt() ?? 0,
+      remoteCandidates: (map['remote_cand'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -186,6 +230,30 @@ class CallDiagnostics {
         'disconnected',
         'stale',
       }.contains(endReason);
+
+  /// لو الاتصال فشل: أقرب سبب من الأدلة اللي عندنا، مش تخمين.
+  ///
+  /// الترتيب مقصود: مفيش سيرفر وسيط خالص → مشكلة إعداد/صلاحية؛ فيه سيرفر
+  /// بس مفيش مرشح relay محلي → الشبكة بتمنع TURN؛ فيه مرشح محلي بس مفيش
+  /// مرشحات من الطرف التاني → الإشارات هي اللي ما وصلتش.
+  String get failureHintAr {
+    if (!failed) return '';
+    if (turnServers == 0) {
+      final why = iceHttpStatus > 0
+          ? 'نداء ice-servers رجّع $iceHttpStatus${iceError.isEmpty ? '' : ' ($iceError)'}'
+          : 'نداء ice-servers فشل';
+      return 'مفيش سيرفر وسيط متاح للتطبيق: $why';
+    }
+    if (localRelayCandidates == 0) {
+      return 'السيرفر الوسيط متاح بس ما رجّعش أي مسار من الشبكة دي (TURN محجوب أو مش بيسمح)';
+    }
+    if (remoteCandidates == 0) {
+      return answerReceivedAt == null
+          ? 'مفيش answer من الطرف التاني (الإشارات ما وصلتش)'
+          : 'الطرف التاني بعت answer بس مفيش مرشحات منه (الإشارات ناقصة)';
+    }
+    return 'المسارات موجودة على الطرفين والاتصال فشل (شبكة أو حجب في النص)';
+  }
 
   /// سبب النهاية بجملة مفهومة بدل كود.
   String get reasonAr => switch (endReason) {
@@ -234,6 +302,10 @@ class CallDiagnostics {
       'التذبذب (jitter): ${iso(Ar.digits(jitterMs.round().toString()))} مللي',
       'فقد الباكت: ${iso('${Ar.digits(lossPercent.toStringAsFixed(1))}%')}',
       'محاولات إعادة ICE: ${iso(Ar.digits('$iceRetries'))}',
+      'سيرفرات الوسيط: ${iso(Ar.digits('$turnServers'))}'
+          '${iceSource == 'function' ? ' (من الدالة)' : iceSource == 'fallback' ? ' (احتياطي مكتوب في الكود)' : ''}',
+      'مرشحات relay محلية: ${iso(Ar.digits('$localRelayCandidates'))}',
+      'مرشحات من الطرف التاني: ${iso(Ar.digits('$remoteCandidates'))}',
       if (endReason.isNotEmpty) 'سبب النهاية: $endReason',
     ];
   }

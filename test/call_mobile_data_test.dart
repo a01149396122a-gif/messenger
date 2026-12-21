@@ -127,4 +127,57 @@ void main() {
       expect(text, contains('٢.٠'));
     });
   });
+
+  group('تلميح سبب الفشل', () {
+    CallDiagnostics failedWith({
+      int turnServers = 4,
+      int iceHttpStatus = 0,
+      String iceError = '',
+      int localRelay = 1,
+      int remote = 2,
+      DateTime? answer,
+    }) {
+      return CallDiagnostics(
+        endReason: 'ice_failed',
+        turnServers: turnServers,
+        iceHttpStatus: iceHttpStatus,
+        iceError: iceError,
+        localRelayCandidates: localRelay,
+        remoteCandidates: remote,
+        answerReceivedAt: answer,
+      );
+    }
+
+    test('مفيش سيرفر وسيط: بيقول كود نداء ice-servers', () {
+      final hint = failedWith(turnServers: 0, iceHttpStatus: 403).failureHintAr;
+      expect(hint, contains('مفيش سيرفر وسيط'));
+      expect(hint, contains('403'));
+    });
+
+    test('سيرفر متاح بس مفيش relay محلي: المشكلة في الشبكة', () {
+      final hint = failedWith(localRelay: 0).failureHintAr;
+      expect(hint, contains('TURN'));
+      expect(hint, contains('الشبكة'));
+    });
+
+    test('مفيش مرشحات من الطرف التاني: المشكلة في الإشارات', () {
+      final hint = failedWith(remote: 0, answer: null).failureHintAr;
+      expect(hint, contains('answer'));
+      final hint2 = failedWith(
+        remote: 0,
+        answer: DateTime(2026, 12, 21, 12),
+      ).failureHintAr;
+      expect(hint2, contains('مرشحات'));
+    });
+
+    test('كل المسارات موجودة والاتصال فشل', () {
+      final hint = failedWith().failureHintAr;
+      expect(hint, contains('الاتصال فشل'));
+    });
+
+    test('مكالمة ناجحة ملهاش تلميح فشل', () {
+      const ok = CallDiagnostics(endReason: 'hangup', turnServers: 4);
+      expect(ok.failureHintAr, isEmpty);
+    });
+  });
 }

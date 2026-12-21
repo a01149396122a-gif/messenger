@@ -46,6 +46,10 @@ void main() {
         rttMs: 147,
         jitterMs: 9,
         lossPercent: 0.4,
+        turnServers: 4,
+        iceSource: 'function',
+        localRelayCandidates: 1,
+        remoteCandidates: 2,
         endReason: 'hangup',
       ),
       CallDiagnostics(
@@ -61,16 +65,28 @@ void main() {
         rttMs: 34,
         jitterMs: 3,
         lossPercent: 0,
+        turnServers: 4,
+        iceSource: 'function',
+        localRelayCandidates: 0,
+        remoteCandidates: 3,
         endReason: 'no_answer',
       ),
     ];
+    // الحالة اللي بتوجع: فشل ICE مع TURN متاح بس مفيش مسار relay من
+    // الشبكة دي. التلميح لازم يقول كده صريح.
     items.add(CallDiagnostics(
       callId: 'c',
       networkKind: CallNetworkKind.cellular,
       relayOnly: true,
       startedAt: start.subtract(const Duration(hours: 6)),
       offerSentAt: start.subtract(const Duration(hours: 6)).add(const Duration(milliseconds: 500)),
+      answerReceivedAt:
+          start.subtract(const Duration(hours: 6)).add(const Duration(seconds: 2)),
       iceRetries: 1,
+      turnServers: 4,
+      iceSource: 'function',
+      localRelayCandidates: 0,
+      remoteCandidates: 2,
       endReason: 'ice_failed',
     ));
     SharedPreferences.setMockInitialValues(<String, Object>{
@@ -135,6 +151,12 @@ void main() {
     // ١٢ ساعة صباحًا/مساءً مش مقبول: مفيش AM/PM ولا ساعة أكبر من ٢٣.
     expect(find.textContaining('AM'), findsNothing);
     expect(find.textContaining('PM'), findsNothing);
+
+    // التلميح بيحدد السبب من غير تخمين.
+    expect(
+      find.textContaining('السيرفر الوسيط متاح بس ما رجّعش أي مسار'),
+      findsOneWidget,
+    );
 
     await expectLater(
       find.byType(CallDiagnosticsScreen),
