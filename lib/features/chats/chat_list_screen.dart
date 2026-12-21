@@ -723,7 +723,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   itemCount: matches.length,
                   itemBuilder: (_, index) {
                     final m = matches[index];
-                                    final scheme = context.colors;
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor: context.colors.border,

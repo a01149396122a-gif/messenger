@@ -40,24 +40,31 @@ class CallRepository {
     return CallSession.fromMap(Map<String, dynamic>.from(row));
   }
 
-  /// أي مكالمة رنين قديمة (أكتر من ٩٠ ثانية) في المحادثة دي بتتقفل.
-  /// من غير ده صف معلّق بيمنع أي مكالمة جديدة توصل.
-  Future<void> closeStaleCalls({required String chatId}) async {
+  /// أي مكالمة رنين قديمة (أكتر من ٦٠ ثانية) ليّا بتتقفل «فائتة / مفيش رد».
+  ///
+  /// من غير ده صف رنين معلّق بيفضل في الجدول للأبد، وأي مكالمة جديدة بتلاقي
+  /// «مشغول». بنقفلها في أي محادثة (أنا متصل أو مستقبل)، والنداء بيحصل عند
+  /// بدء مكالمة جديدة، فمش محتاجين كرون على السيرفر.
+  Future<void> closeStaleCalls({String? chatId}) async {
+    final me = myUid;
+    if (me == null) return;
+    final now = DateTime.now().toUtc().toIso8601String();
     final cutoff = DateTime.now()
         .toUtc()
-        .subtract(const Duration(seconds: 90)) // design-lint: ok
+        .subtract(const Duration(seconds: 60)) // design-lint: ok
         .toIso8601String();
     try {
-      await _db
-          .from('call_sessions')
-          .update({
-            'status': 'ended',
-            'ended_at': DateTime.now().toUtc().toIso8601String(),
-            'end_reason': 'stale',
-          })
-          .eq('chat_id', chatId)
+      var query = _db.from('call_sessions').update({
+        'status': 'missed',
+        'ended_at': now,
+        'ended_by': me,
+        'end_reason': 'no_answer',
+      });
+      if (chatId != null) query = query.eq('chat_id', chatId);
+      await query
           .eq('status', 'ringing')
-          .lt('started_at', cutoff);
+          .lt('started_at', cutoff)
+          .or('caller_id.eq.$me,callee_id.eq.$me');
     } catch (_) {
       // لو فشل (شبكة مثلًا) بنكمل: الصف القديم هيتقفل في المحاولة الجاية
     }
@@ -90,6 +97,26 @@ class CallRepository {
     return CallSession.fromMap(Map<String, dynamic>.from(list.first as Map));
   }
 
+  /// مكالمة جاية عليّ ولسه بترن (أنا المستقبل).
+  ///
+  /// البث على `user:<uid>` بيوصل عادة، بس لو اتأخر أو ضاع (قناة لسه بتشترك،
+  /// شبكة قطعت، الريل تايم واقع) الجدول هو المصدر المضمون: الاستعلام ده
+  /// بيتكرر كل كام ثانية والمكالمة الواردة بتظهر منه.
+  Future<CallSession?> incomingRinging() async {
+    final me = myUid;
+    if (me == null) return null;
+    final rows = await _db
+        .from('call_sessions')
+        .select()
+        .eq('callee_id', me)
+        .eq('status', 'ringing')
+        .order('started_at', ascending: false)
+        .limit(1);
+    final list = rows as List;
+    if (list.isEmpty) return null;
+    return CallSession.fromMap(Map<String, dynamic>.from(list.first as Map));
+  }
+
   Future<void> updateStatus({
     required String callId,
     required String status,
@@ -111,7 +138,11 @@ class CallRepository {
   }
 
   /// آخر المكالمات بتاعتي (صادرة وواردة) من الأحدث.
-  Future<List<CallSession>> recentCalls({int limit = 50}) async {
+  ///
+  /// بترجع صفحة واحدة بس: السجل في التطبيق بيطلب `offset` أكبر لما المستخدم
+  /// يضغط «عرض المزيد». قبل كده كان فيه سقف ٥٠ صف من غير ترقيم، فأي مكالمة
+  /// أقدم من كده كانت بتختفي من السجل خالص (مكالمة فائتة مثلًا).
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async {
     final me = myUid;
     if (me == null) return const <CallSession>[];
     final rows = await _db
@@ -119,7 +150,7 @@ class CallRepository {
         .select()
         .or('caller_id.eq.$me,callee_id.eq.$me')
         .order('started_at', ascending: false)
-        .limit(limit);
+        .range(offset, offset + limit - 1);
     return (rows as List)
         .map((row) => CallSession.fromMap(Map<String, dynamic>.from(row as Map)))
         .toList();

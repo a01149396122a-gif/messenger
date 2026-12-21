@@ -62,6 +62,26 @@
       font-size: 15px; font-weight: 600; cursor: pointer;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* فيديو الـplatform view على الويب عنصر DOM، والمحرك بيحطه
+       `position: absolute` + `transform: translate(x,y)` من غير ما يحدد
+       left/top. يعني مكانه بيبدأ من "الموضع الطبيعي" للعنصر جوه أبوه، وده
+       في RTL يبدأ من الحافة اليمين — فالفيديو كان بيطلع معكوس أفقيًا على
+       يمين الشاشة (1084 بدل 12) وبينقص منه جزء.
+       الحل: نثبّت نقطة الأصل على الشمال (left/top = 0) ونجبر اتجاه
+       الحاويات على LTR. الاتجاه هنا للـhost بس؛ النص العربي جوه الكانفس
+       مش بيتأثر، والكانفاس نفسه مش بيعتمد على direction. */
+    flt-glass-pane,
+    flt-scene-host,
+    flt-platform-view-slot,
+    flt-clip,
+    flt-text-editing-host {
+      direction: ltr;
+    }
+    flt-platform-view-slot {
+      left: 0;
+      top: 0;
+    }
     @media (prefers-reduced-motion: reduce) {
       #boot .ring { animation-duration: 3s; }
     }

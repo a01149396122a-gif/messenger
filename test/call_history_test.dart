@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -22,10 +24,38 @@ class _FakeCallRepository extends CallRepository {
   String? get myUid => 'me';
 
   @override
-  Future<List<CallSession>> recentCalls({int limit = 50}) async => calls;
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async =>
+      calls;
 
   @override
   Future<Map<String, String>> namesFor(Iterable<String> uids) async => names;
+}
+
+/// نفس السجل بس أسماء الأطراف ما بترجعش: بيثبت إن القايمة بتظهر قبلها.
+class _SlowNamesRepository extends _FakeCallRepository {
+  _SlowNamesRepository(super.calls, super.names);
+
+  @override
+  Future<Map<String, String>> namesFor(Iterable<String> uids) =>
+      Completer<Map<String, String>>().future;
+}
+
+/// سجل بيحترم الصفحات: بيرجع `limit` صف من `offset`، زي السيرفر بالظبط.
+/// بيستخدم لإثبات إن المكالمات الأقدم من أول صفحة بتوصل بـ«عرض المزيد».
+class _PagedCallRepository extends _FakeCallRepository {
+  _PagedCallRepository(super.calls, super.names);
+
+  /// الـoffset اللي الشاشة طلبته في كل مرة، عشان نتأكد إنها بتطلب صفحة
+  /// جديدة فعلًا مش بتعيد الأولى.
+  final List<int> offsets = <int>[];
+
+  @override
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async {
+    offsets.add(offset);
+    if (offset >= calls.length) return const <CallSession>[];
+    final end = math.min(offset + limit, calls.length);
+    return calls.sublist(offset, end);
+  }
 }
 
 CallSession _call({
@@ -34,6 +64,7 @@ CallSession _call({
   required bool outgoing,
   required DateTime at,
   int? duration,
+  String? endReason,
 }) {
   return CallSession(
     id: id,
@@ -43,7 +74,19 @@ CallSession _call({
     status: status,
     startedAt: at,
     durationSeconds: duration,
+    endReason: endReason,
   );
+}
+
+
+/// تباين WCAG بين لونين.
+double _contrast(Color a, Color b) {
+  double channel(double c) =>
+      c <= 0.03928 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+  double lum(Color c) =>
+      0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+  return (math.max(lum(a), lum(b)) + 0.05) /
+      (math.min(lum(a), lum(b)) + 0.05);
 }
 
 Future<void> _loadFonts() async {
@@ -142,5 +185,166 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('مفيش مكالمات لسه'), findsOneWidget);
+  });
+
+  testWidgets('مكالمة لغاها المتصل قبل الرد: «ألغيتها» عنده و«فائتة» عند التاني',
+      (tester) async {
+    final at = DateTime.now();
+    final canceled = <CallSession>[
+      _call(
+        id: 'c-cancel',
+        status: CallStatus.missed,
+        outgoing: true,
+        at: at,
+        endReason: 'canceled',
+      ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: CallHistoryScreen(
+        chatId: 'chat-1',
+        repository: _FakeCallRepository(canceled, const <String, String>{'peer': 'سارة'}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ألغيتها'), findsOneWidget);
+  });
+
+  testWidgets('نفس المكالمة الملغية عند المستقبل: «مكالمة فائتة»', (tester) async {
+    final at = DateTime.now();
+    final incoming = <CallSession>[
+      _call(
+        id: 'c-cancel-2',
+        status: CallStatus.missed,
+        outgoing: false,
+        at: at,
+        endReason: 'canceled',
+      ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: CallHistoryScreen(
+        chatId: 'chat-1',
+        repository: _FakeCallRepository(incoming, const <String, String>{'peer': 'سارة'}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
+  });
+
+  group('تباين سجل المكالمات (4.5:1 على الأقل)', () {
+    for (final brightness in <Brightness>[Brightness.light, Brightness.dark]) {
+      testWidgets('وقت المكالمة والاسم مقروئين ($brightness)', (tester) async {
+        final calls = <CallSession>[
+          _call(
+            id: 'c-c',
+            status: CallStatus.missed,
+            outgoing: true,
+            at: DateTime(2026, 12, 21, 1, 5),
+            endReason: 'canceled',
+          ),
+        ];
+        await tester.pumpWidget(MaterialApp(
+          theme: brightness == Brightness.dark
+              ? AppTheme.dark()
+              : AppTheme.light(),
+          home: CallHistoryScreen(
+            chatId: 'chat-1',
+            repository: _FakeCallRepository(
+              calls,
+              const <String, String>{'peer': 'سارة'},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final bg =
+            tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
+        final time = tester.widget<Text>(find.textContaining('01:05'));
+        final name = tester.widget<Text>(find.text('سارة'));
+        expect(
+          _contrast(time.style!.color!, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'وقت المكالمة ${_contrast(time.style!.color!, bg).toStringAsFixed(2)}:1',
+        );
+        expect(
+          _contrast(name.style!.color!, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'اسم الطرف ${_contrast(name.style!.color!, bg).toStringAsFixed(2)}:1',
+        );
+      });
+    }
+  });
+
+  testWidgets('412: الصفوف بتظهر قبل الأسماء وكل صف بيتلمس', (tester) async {
+    tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final at = DateTime.now();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: CallHistoryScreen(
+        chatId: 'chat-1',
+        repository: _SlowNamesRepository(
+          <CallSession>[
+            _call(id: 'a', status: CallStatus.missed, outgoing: true, at: at),
+            _call(id: 'b', status: CallStatus.missed, outgoing: false, at: at),
+            _call(id: 'c', status: CallStatus.ended, outgoing: true, at: at),
+          ],
+          const <String, String>{},
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect(tiles.length, 3);
+    for (final tile in tiles) {
+      // مفيش صف ميت: اللمس على الصف بيعمل حاجة.
+      expect(tile.onTap, isNotNull);
+    }
+  });
+
+  testWidgets('السجل بيعرض المزيد: مكالمة أقدم من أول ٥٠ بتظهر', (tester) async {
+    tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final calls = <CallSession>[
+      for (var i = 0; i < 60; i++)
+        _call(
+          id: 'p$i',
+          status: CallStatus.missed,
+          outgoing: false,
+          at: DateTime(2026, 12, 20, 23, 0).subtract(Duration(minutes: i)),
+        ),
+    ];
+    final repo = _PagedCallRepository(
+      calls,
+      const <String, String>{'peer': 'سارة'},
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: CallHistoryScreen(chatId: 'chat-1', repository: repo),
+    ));
+    await tester.pumpAndSettle();
+
+    // أول صفحة بس: ٥٠ صف، وفي زرار «عرض المزيد».
+    expect(repo.offsets, <int>[0]);
+    await tester.scrollUntilVisible(find.text('عرض المزيد'), 400);
+    expect(find.text('عرض المزيد'), findsOneWidget);
+
+    await tester.tap(find.text('عرض المزيد'));
+    await tester.pumpAndSettle();
+
+    // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
+    expect(repo.offsets, <int>[0, 50]);
+    expect(find.text('عرض المزيد'), findsNothing);
+    await tester.scrollUntilVisible(find.textContaining('امبارح 22:01'), 400);
+    expect(find.textContaining('امبارح 22:01'), findsOneWidget);
   });
 }

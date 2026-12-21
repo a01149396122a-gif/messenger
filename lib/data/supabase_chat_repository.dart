@@ -106,6 +106,9 @@ class SupabaseChatRepository implements ChatRepository {
   /// والفشل المتكرر بيملأ اللوج من غير فايدة.
   bool _typingFailureLogged = false;
 
+  /// بيتسجل مرة واحدة: شكل حمولة «بيكتب» لو وصلت بشكل غير متوقع.
+  bool _typingShapeLogged = false;
+
   Future<void> sendTypingSignal(String chatId) async {
     if (_db.auth.currentUser == null) return;
     try {
@@ -249,6 +252,24 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<DateTime?> usernameChangedAt() async {
+    final result = await _db.rpc('username_change_status');
+    if (result is! Map) return null;
+    final raw = result['changed_at'];
+    if (raw is! String) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  @override
+  Future<void> changeUsername(String username) async {
+    // الدالة بترجع void، وبترمي رسالة عربية لو الصيغة غلط أو الاسم محجوز
+    // أو الأسبوعين ما كملوش.
+    await _db.rpc('change_username', params: {
+      'p_username': username.trim().toLowerCase(),
+    });
+  }
+
+  @override
   Future<void> touchLastSeen() async {
     try {
       await _db.rpc('touch_last_seen');
@@ -271,7 +292,29 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.rpc('unregister_device_token', params: {'p_token': token});
   }
 
-  @override
+  Future<bool?> usernameAvailable(String username) async {
+    try {
+      final result = await _db.rpc(
+        'username_available',
+        params: {'p_username': username.trim().toLowerCase()},
+      );
+      return result == true;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String> renameUsername(String username) async {
+    final result = await _db.rpc(
+      'rename_username',
+      params: {'p_username': username.trim().toLowerCase()},
+    );
+    if (result is! String || result.isEmpty) {
+      throw StateError('تغيير الاسم ماتأكدش من السيرفر');
+    }
+    return result;
+  }
+
   Future<void> updateDisplayName(String uid, String displayName) async {
     await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
   }
@@ -460,7 +503,9 @@ class SupabaseChatRepository implements ChatRepository {
     await _db
         .from('profiles')
         .update(<String, dynamic>{'about': text.isEmpty ? null : text})
-        .eq('id', me);
+        .eq('id', me)
+        .select('id')
+        .single();
   }
 
   @override
@@ -805,7 +850,14 @@ class SupabaseChatRepository implements ChatRepository {
             // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
             .onBroadcast(event: 'typing', callback: (payload) {
           final signal = _signalOf(payload);
-          if (signal != null) _typingController(chatId).add(signal);
+          if (signal == null) {
+            if (!_typingShapeLogged) {
+              _typingShapeLogged = true;
+              debugPrint('typing payload shape: $payload');
+            }
+            return;
+          }
+          _typingController(chatId).add(signal);
         })
             .onBroadcast(event: 'read_receipt', callback: (payload) {
           final signal = _signalOf(payload);
@@ -871,7 +923,18 @@ class SupabaseChatRepository implements ChatRepository {
   /// الإشارة جوه payload.payload (شكل الرسالة)، أو في الجذر لو جت مسطّحة.
   Map<String, dynamic>? _signalOf(Map<String, dynamic> payload) {
     final inner = payload['payload'];
-    if (inner is Map) return Map<String, dynamic>.from(inner);
+    if (inner is Map) {
+      var map = Map<String, dynamic>.from(inner);
+      // السيرفر بيبعت {event, chat_id, user_id}، وممكن توصل متداخلة جوه
+      // مفتاح تاني. بنفكّها لحد ما نلاقي user_id بدل ما نرمي الحدث.
+      for (var depth = 0; depth < 3; depth++) {
+        if (map.containsKey('user_id') || map.containsKey('seq')) break;
+        final nested = map['payload'];
+        if (nested is! Map) break;
+        map = Map<String, dynamic>.from(nested);
+      }
+      return map;
+    }
     if (payload.containsKey('seq') ||
         payload.containsKey('user_id') ||
         payload.containsKey('message_id')) {
@@ -1397,6 +1460,20 @@ class SupabaseChatRepository implements ChatRepository {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
     return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
+  }
+
+  @override
+  Future<List<AppUser>> blockedUsers() async {
+    final rows = await _db.rpc('list_blocked_users');
+    return <AppUser>[
+      for (final row in rows as List)
+        AppUser(
+          id: (row as Map)['user_id'] as String? ?? '',
+          username: row['username'] as String? ?? '',
+          displayName: (row['display_name'] as String?) ?? '',
+          onboarded: true,
+        ),
+    ];
   }
 
   @override

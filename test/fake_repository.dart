@@ -13,6 +13,7 @@ import 'package:messenger/data/models/profile_card.dart';
 /// من غير أي شبكة. الهدف إن الاختبار يشغّل الشاشات الحقيقية، مش نسخة
 /// منها.
 class FakeRepository implements ChatRepository {
+
   FakeRepository({
     List<ChatSummary>? chats,
     Map<String, List<ChatMessage>>? messages,
@@ -33,6 +34,8 @@ class FakeRepository implements ChatRepository {
   final List<String> calls = <String>[];
 
   final Set<String> starred = <String>{};
+  /// أسماء محجوزة في الاختبارات.
+  final Set<String> takenUsernames = <String>{};
   final Set<String> cleared = <String>{};
   final Set<String> left = <String>{};
   final Map<String, String> renamed = <String, String>{};
@@ -345,6 +348,20 @@ class FakeRepository implements ChatRepository {
   Future<List<String>> myBlockedIds() async => blocked.toList();
 
   @override
+  Future<List<AppUser>> blockedUsers() async {
+    calls.add('blockedUsers');
+    return <AppUser>[
+      for (final id in blocked)
+        AppUser(
+          id: id,
+          username: id == me.id ? me.username : id,
+          displayName: id == me.id ? me.displayName : 'صاحب',
+          onboarded: true,
+        ),
+    ];
+  }
+
+  @override
   Future<int> myBlockedCount() async => blocked.length;
 
   @override
@@ -532,6 +549,16 @@ class FakeRepository implements ChatRepository {
   @override
   Stream<AvatarUpdate> watchAvatarUpdates() => avatarUpdates.stream;
 
+  Future<bool?> usernameAvailable(String username) async {
+    calls.add('usernameAvailable:$username');
+    return !takenUsernames.contains(username);
+  }
+
+  Future<String> renameUsername(String username) async {
+    calls.add('renameUsername:$username');
+    return username;
+  }
+
   @override
   Future<void> updateDisplayName(String uid, String displayName) async {
     calls.add('updateDisplayName:$displayName');
@@ -599,6 +626,20 @@ class FakeRepository implements ChatRepository {
 
   @override
   Future<bool> isUsernameFree(String username) async => true;
+
+  /// آخر تغيير لاسم المستخدم في الاختبار. `null` = يقدر يغيّره دلوقتي.
+  DateTime? usernameChangedAtValue;
+
+  @override
+  Future<DateTime?> usernameChangedAt() async {
+    calls.add('usernameChangedAt');
+    return usernameChangedAtValue;
+  }
+
+  @override
+  Future<void> changeUsername(String username) async {
+    calls.add('changeUsername:$username');
+  }
 
   @override
   Future<void> claimUsername({required String username, required String displayName}) async {

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -36,6 +38,24 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   bool _busy = false;
 
   bool get _isAdmin => widget.chat.isAdmin;
+
+  /// نص الخطأ من السيرفر لو موجود (زي «admins only» أو «cannot remove an
+  /// owner»)، وإلا النص العربي العام. الرسالة العامة بتخلي المستخدم يفتكر
+  /// إن الزرار بايظ بدل ما يعرف السبب الحقيقي.
+  String _errorText(Object error) {
+    if (error is PostgrestException) {
+      final raw = error.message.trim();
+      if (raw.isNotEmpty) {
+        if (raw.contains('groups only')) return 'ده مش جروب.';
+        if (raw.contains('admins only')) return 'الأدمن بس اللي يقدر يعمل ده.';
+        if (raw.contains('cannot remove an owner')) {
+          return 'مينفعش تشيل مالك المجموعة.';
+        }
+        return raw;
+      }
+    }
+    return AuthService.arabicError(error);
+  }
 
   void _toast(String text) {
     if (!mounted) return;
@@ -103,7 +123,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       });
       _toast('اتضاف');
     } catch (e) {
-      _toast(AuthService.arabicError(e));
+      _toast(_errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,12 +148,23 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ],
         ),
       );
-      if (sure != true) return;
+      if (sure != true) {
+        debugPrint('memberAction($action): اتلغى من الديالوج');
+        return;
+      }
     }
+    // النداء نفسه في دالة مستقلة عشان أي فشل يوصل للمستخدم بنص السيرفر
+    // ومعاه «جرّب تاني»، ومفيش حالة صامتة.
+    await _runMemberCall(action, member);
+  }
+
+  Future<void> _runMemberCall(String action, ChatMemberInfo member) async {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
       if (action == 'remove') {
+        // سطر تشخيصي: لو مفيش طلب شبكة، اللوج ده هيقول آخر خطوة وصلها.
+        debugPrint('memberAction: removeMember ${member.userId} في ${widget.chat.id}');
         await widget.repository
             .removeMember(chatId: widget.chat.id, uid: member.userId);
         if (!mounted) return;
@@ -167,7 +198,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       }
       _toast('تم');
     } catch (e) {
-      _toast(AuthService.arabicError(e));
+      debugPrint('memberAction($action) فشل: $e');
+      if (!mounted) return;
+      final text = _errorText(e);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(text),
+            duration: const Duration(seconds: 8), // design-lint: ok
+            action: SnackBarAction(
+              label: 'جرّب تاني',
+              onPressed: () => _runMemberCall(action, member),
+            ),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -201,7 +246,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       // true = خرج، فشاشة المحادثة بتقفل نفسها.
       Navigator.of(context).pop(true);
     } catch (e) {
-      _toast(AuthService.arabicError(e));
+      _toast(_errorText(e));
       if (mounted) setState(() => _busy = false);
     }
   }

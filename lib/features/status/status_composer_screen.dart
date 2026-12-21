@@ -1,9 +1,14 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
+import '../../widgets/video_surface.dart';
 import 'status_tokens.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
@@ -40,6 +45,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   bool _previewing = false;
   String? _error;
 
+  /// مدة الفيديو بالملي ثانية — بتتجاب من معاينة الفيديو وبتتحط في صف
+  /// الحالة (`duration_ms`)، عشان العارض يعرف يشغّلها لآخرها.
+  int? _videoDurationMs;
+
   bool get _isImage => _picked != null;
   bool get _isVideo => _picked?.isVideo ?? false;
 
@@ -69,10 +78,15 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   /// على الويب محرك فلاتر بيسيب عنصر input مخفي في الـDOM بيحمل آخر قيمة،
   /// وبيفضل يتقرا كـtextbox في شجرة الوصول حتى بعد ما الشاشة تقفل. الـunfocus
   /// لوحده مش كفاية — لازم نصّرح للمحرك إن الإدخال خلص.
-  void _releaseTextInput() {
+  void _releaseTextInput({bool clear = false}) {
     FocusManager.instance.primaryFocus?.unfocus();
-    _text.clear();
-    _caption.clear();
+    if (clear) {
+      _text.clear();
+      _caption.clear();
+    }
+    // hide بيخفي الكيبورد بس؛ clearClient هو اللي بيفصل العميل عن المحرك
+    // فيمسح عنصر input/f‌orm اللي بيتكرر في الـDOM مع كل فتح وقفل.
+    SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   }
 
@@ -102,13 +116,23 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       name: file.name,
       mime: mime,
       isVideo: video,
+      previewPath: file.path,
     );
   }
 
   /// الحد الموحّد للميديا في التطبيق: ٥٠ ميجا (قرار صاحب المشروع).
   static const int maxMediaBytes = 50 * 1024 * 1024;
 
+  /// المعاينة بتغيّر شجرة الواجهة (حقل النص بيتشال ويرجع)، ولازم نقفل
+  /// الإدخال قبلها وإلا محرك الويب بيسيب نسخة قديمة من الـinput في الصفحة
+  /// والكتابة بتروحلها بدل الحقل الظاهر.
+  void _togglePreview() {
+    _releaseTextInput();
+    setState(() => _previewing = !_previewing);
+  }
+
   Future<void> _pick({bool video = false}) async {
+    _releaseTextInput();
     final picker = widget.pickMedia ?? _defaultPicker;
     try {
       final media = await picker(video: video);
@@ -129,7 +153,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     }
   }
 
-  void _removeImage() => setState(() => _picked = null);
+  void _removeImage() => setState(() {
+        _picked = null;
+        _videoDurationMs = null;
+      });
 
   Future<void> _publish() async {
     if (!_canPublish) return;
@@ -138,21 +165,25 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       _error = null;
     });
     try {
-      if (_isImage) {
-        await widget.repository.publishMedia(
-          media: _picked!,
-          caption: _caption.text,
-        );
-      } else {
-        await widget.repository.publishText(
-          text: _text.text,
-          backgroundColor: statusBackgroundColors[_colorIndex],
-        );
-      }
+      // سقف زمني: طلب شبكة معلّق ما يسيبش الشاشة عالقة من غير نجاح ولا فشل.
+      await Future<void>.delayed(Duration.zero).then((_) async {
+        if (_isImage) {
+          await widget.repository.publishMedia(
+            media: _picked!,
+            caption: _caption.text,
+            durationMs: _picked!.isVideo ? _videoDurationMs : null,
+          );
+        } else {
+          await widget.repository.publishText(
+            text: _text.text,
+            backgroundColor: statusBackgroundColors[_colorIndex],
+          );
+        }
+      }).timeout(statusPublishTimeout);
       if (!mounted) return;
       // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
-      _releaseTextInput();
+      _releaseTextInput(clear: true);
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
@@ -160,6 +191,11 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         _publishing = false;
         _error = 'النشر فشل، جرّب تاني';
       });
+      // الرسالة السطرية تحت الحقل ممكن تطلع برة الشاشة مع الكيبورد مفتوح،
+      // فبنقولها كمان في SnackBar يبان في أي حالة.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('النشر فشل، جرّب تاني')),
+      );
     }
   }
 
@@ -190,10 +226,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           children: <Widget>[
             _Header(
               onClose: () {
-                _releaseTextInput();
+                _releaseTextInput(clear: true);
                 Navigator.of(context).maybePop();
               },
-              onPreview: () => setState(() => _previewing = !_previewing),
+              onPreview: _togglePreview,
               onPublish: _canPublish ? _publish : null,
               publishing: _publishing,
               previewing: _previewing,
@@ -295,17 +331,25 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        const Icon(
-                          Icons.videocam_outlined,
-                          size: 56,
-                          color: statusMatWhite70,
+                        Expanded(
+                          child: _VideoFramePreview(
+                            path: media.previewPath,
+                            onDuration: (duration) {
+                              final ms = duration.inMilliseconds;
+                              if (ms > 0 && mounted) {
+                                setState(() => _videoDurationMs = ms);
+                              }
+                            },
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
-                          style: const TextStyle(
-                            color: statusMatWhite70,
-                            fontSize: statusFont13,
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
+                            style: const TextStyle(
+                              color: statusMatWhite70,
+                              fontSize: statusFont13,
+                            ),
                           ),
                         ),
                       ],
@@ -335,7 +379,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 icon: const Icon(Icons.sync_rounded, color: statusMatWhite),
               ),
               IconButton(
-                tooltip: 'شيل الصورة',
+                tooltip: _isVideo ? 'شيل الفيديو' : 'شيل الصورة',
                 onPressed: _removeImage,
                 icon: const Icon(Icons.close_rounded, color: statusMatWhite),
               ),
@@ -688,6 +732,99 @@ class _ColorSwatch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// معاينة الفيديو قبل النشر: فريم حقيقي من الفيديو، مش أيقونة كاميرا.
+///
+/// على الويب بنستخدم الـblob URL اللي المنتقي رجّعه، وعلى الموبايل الملف
+/// المؤقت — الاتنين بيتفتحوا في مشغل، بنسحب أول فريم وبنوقّف، فالمستخدم
+/// بيشوف اللي هينشره فعلًا. وبنرجّع المدة للمحرر عشان تتحط في `duration_ms`
+/// في صف الحالة.
+class _VideoFramePreview extends StatefulWidget {
+  const _VideoFramePreview({required this.path, this.onDuration});
+
+  final String? path;
+  final ValueChanged<Duration>? onDuration;
+
+  @override
+  State<_VideoFramePreview> createState() => _VideoFramePreviewState();
+}
+
+class _VideoFramePreviewState extends State<_VideoFramePreview> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final path = widget.path;
+    if (path == null || path.isEmpty) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+    try {
+      final controller = kIsWeb
+          ? VideoPlayerController.networkUrl(Uri.parse(path))
+          : VideoPlayerController.file(File(path));
+      await controller.initialize();
+      // فريم مش صفر بالظبط: بعض الملفات أول فريم فيها أسود.
+      // مش حركة: نقطة سحب عشان الفريم يترسم مش يطلع أسود.
+      await controller.seekTo(const Duration(milliseconds: 1)); // design-lint: ok
+      await controller.pause();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _controller = controller);
+      final duration = controller.value.duration;
+      if (duration.inMilliseconds > 0) widget.onDuration?.call(duration);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      // لسه بيحمّل، أو فشل: بديل بسيط بدل مساحة فاضية.
+      return Center(
+        child: Icon(
+          _failed ? Icons.videocam_outlined : Icons.hourglass_empty_rounded,
+          size: 40,
+          color: statusMatWhite54,
+        ),
+      );
+    }
+    final ratio = controller.value.aspectRatio;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var width = constraints.maxWidth;
+        var height = width / ratio;
+        if (constraints.maxHeight.isFinite && height > constraints.maxHeight) {
+          height = constraints.maxHeight;
+          width = height * ratio;
+        }
+        return Center(
+          child: VideoSurface(
+            controller: controller,
+            width: width,
+            height: height,
+          ),
+        );
+      },
     );
   }
 }

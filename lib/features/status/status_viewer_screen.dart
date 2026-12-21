@@ -96,6 +96,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     WidgetsBinding.instance.removeObserver(this);
     _progress.dispose();
     _replyFocus.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     _reply.dispose();
     _replyFocus.dispose();
@@ -211,6 +212,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     FocusScope.of(context).unfocus();
     // على الويب عنصر الإدخال المخفي بيفضل في الـDOM بقيمة الرد وبيتقرا
     // كـtextbox بعد قفل العارض، فلازم نقفل الإدخال مع المحرك صراحةً.
+    SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     Navigator.of(context).maybePop();
   }

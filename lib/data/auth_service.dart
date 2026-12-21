@@ -227,6 +227,11 @@ class AuthService {
       }
       if (error.message.contains('لازم تسلّم')) return 'لازم تسلّم الملكية لحد تاني الأول.';
       if (error.message.contains('الأدمن')) return 'الأدمن مش مسموح له بالعملية دي.';
+      // رسالة عربية جاهزة من الدالة نفسها (زي رفض اسم المستخدم):
+      // نعرضها زي ما هي بدل ما نغلّفها بـ«خطأ في الداتابيز».
+      if (RegExp(r'[\u0600-\u06FF]').hasMatch(error.message)) {
+        return error.message;
+      }
       return 'خطأ في الداتابيز: ${error.message}';
     }
     return 'حصل خطأ غير متوقع، جرب تاني.';

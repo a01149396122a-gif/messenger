@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../widgets/video_surface.dart';
+
 import '../../data/status_media.dart';
 import 'status_tokens.dart';
 
@@ -202,11 +204,25 @@ class _StatusVideoState extends State<StatusVideo> {
         ),
       );
     }
-    return Center(
-      child: AspectRatio(
-        aspectRatio: controller.value.aspectRatio,
-        child: VideoPlayer(controller),
-      ),
+    // على الويب عنصر الفيديو بيتحط بمقاس صريح (شوف VideoSurface)، وعشان
+    // كده بنحسب المقاس من المساحة المتاحة بدل AspectRatio.
+    final ratio = controller.value.aspectRatio;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var width = constraints.maxWidth;
+        var height = width / ratio;
+        if (constraints.maxHeight.isFinite && height > constraints.maxHeight) {
+          height = constraints.maxHeight;
+          width = height * ratio;
+        }
+        return Center(
+          child: VideoSurface(
+            controller: controller,
+            width: width,
+            height: height,
+          ),
+        );
+      },
     );
   }
 }

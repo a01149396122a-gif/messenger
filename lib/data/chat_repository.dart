@@ -98,6 +98,14 @@ abstract class ChatRepository {
   /// تثبيت اسم المستخدم لأول مرة (الصف نفسه بيتعمل تلقائي عند التسجيل).
   Future<void> claimUsername({required String username, required String displayName});
 
+  /// آخر مرة اتغيّر فيها اسم المستخدم (`null` = ما اتغيرش من أول مرة).
+  /// الواجهة بتستخدمها تعرض للمستخدم فاضل قد إيه قبل ما يحاول.
+  Future<DateTime?> usernameChangedAt();
+
+  /// تغيير اسم المستخدم. السيرفر هو اللي بيفرض الصيغة والتفرّد وقاعدة
+  /// «مرة كل أسبوعين» ويرمي رسالة عربية واضحة لو مش مسموح.
+  Future<void> changeUsername(String username);
+
   /// بيستخدم كود دعوة للحساب الحالي. بيرجع true لو الحساب بقى مسموح.
   Future<bool> redeemInvite(String code);
 
@@ -257,6 +265,9 @@ abstract class ChatRepository {
     required String text,
   });
   Future<void> deleteMessage({required String chatId, required String messageId});
+
+  /// كل المحظورين ببياناتهم من دالة واحدة على السيرفر.
+  Future<List<AppUser>> blockedUsers();
 
   // ---------- الأعضاء ----------
   Future<void> addMember({required String chatId, required String uid});

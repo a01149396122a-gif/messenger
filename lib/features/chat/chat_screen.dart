@@ -1436,11 +1436,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           style: context.typography.body,
         ),
         actions: <Widget>[
+          // الفعل الخطير أحمر ومفصول عن الآمن، والآمن هو الافتراضي
+          // (autofocus) — قبل كده الاتنين كانوا بنفس اللون وجنب بعض،
+          // فضغطة غلط حظرت حساب حقيقي.
           TextButton(
+            autofocus: true,
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('إلغاء'),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: context.colors.danger,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(blocking ? 'احظر' : 'إلغاء الحظر'),
           ),
@@ -1512,8 +1519,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
     if (result == null) return;
+    // الشيت بيرجّع نفس القيمة اللي اتمررت له لو المستخدم مالمسش حاجة، فلو
+    // كتبناها على السيرفر كنا بنرجّع الخلفية القديمة بعد ما تتمسح. بنقارن
+    // قبل الـsetState عشان منكتبش نفس القيمة مرتين.
+    final previous = _wallpaper;
     setState(() => _wallpaper = result);
-    await _wallpapers.set(widget.chat.id, result);
+    if (result != previous) await _wallpapers.set(widget.chat.id, result);
   }
 
   Future<void> _refreshReadCeiling() async {
@@ -2203,229 +2214,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _memberAction(
-    String action,
-    ChatMemberInfo member, {
-    required List<ChatMemberInfo> members,
-    required VoidCallback refresh,
-  }) async {
-    if (action == 'remove') {
-      final sure = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-              'تشيل ${member.displayName.isEmpty ? member.username : member.displayName}؟'),
-          content: const Text('هيخرج من المجموعة ومش هيشوف الرسايل الجديدة.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('لا'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('شيله'),
-            ),
-          ],
-        ),
-      );
-      if (sure != true) return;
-    }
 
-    try {
-      if (action == 'remove') {
-        await widget.repository
-            .removeMember(chatId: widget.chat.id, uid: member.userId);
-        members.removeWhere((m) => m.userId == member.userId);
-      } else {
-        final role = roleFromString(action);
-        await widget.repository.setMemberRole(
-          chatId: widget.chat.id,
-          uid: member.userId,
-          role: role,
-        );
-        final index = members.indexWhere((m) => m.userId == member.userId);
-        if (index >= 0) {
-          members[index] = ChatMemberInfo(
-            userId: member.userId,
-            role: role,
-            username: member.username,
-            displayName: member.displayName,
-            lastReadSeq: member.lastReadSeq,
-          );
-        }
-      }
-      refresh();
-      _toast('تم');
-    } catch (e) {
-      _toast(AuthService.arabicError(e));
-    }
-  }
 
-  Future<void> _addMember(
-      List<ChatMemberInfo> members, VoidCallback refresh) async {
-    final controller = TextEditingController();
-    final username = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('أضف عضو'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textDirection: TextDirection.ltr,
-          decoration:
-              const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(controller.text.trim().toLowerCase()),
-            child: const Text('ضيف'),
-          ),
-        ],
-      ),
-    );
-    if (username == null || username.isEmpty) return;
-
-    try {
-      final user = await widget.repository.findByUsername(username);
-      if (user == null) {
-        _toast('مفيش حد بالاسم ده');
-        return;
-      }
-      if (members.any((m) => m.userId == user.id)) {
-        _toast('العضو ده موجود بالفعل');
-        return;
-      }
-      await widget.repository.addMember(chatId: widget.chat.id, uid: user.id);
-      members.add(ChatMemberInfo(
-        userId: user.id,
-        role: ChatRole.member,
-        username: user.username,
-        displayName: user.displayName,
-      ));
-      refresh();
-      _toast('اتضاف');
-    } catch (e) {
-      _toast(AuthService.arabicError(e));
-    }
-  }
-
-  void _showMembers() {
-    final members = List<ChatMemberInfo>.from(widget.chat.members);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            final refresh = () => setSheetState(() {});
-            return SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      20.0,
-                      context.spacing.lg,
-                      20.0,
-                      context.spacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'الأعضاء (${members.length})',
-                            style: context.typography.pageTitle,
-                          ),
-                        ),
-                        if (widget.chat.isAdmin)
-                          TextButton.icon(
-                            onPressed: () => _addMember(members, refresh),
-                            icon: const Icon(Icons.person_add_alt_1, size: 18),
-                            label: const Text('أضف'),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: members.length,
-                      itemBuilder: (_, index) {
-                        final m = members[index];
-                        // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز
-                        // بترفض، فمنعرضهاش من الأصل.
-                        final canManage = widget.chat.isAdmin &&
-                            m.userId != widget.me.id &&
-                            m.role != ChatRole.owner;
-                        final isMe = m.userId == widget.me.id;
-                        return ListTile(
-                          leading: UserAvatar(
-                            uid: m.userId,
-                            name: m.displayName.isEmpty
-                                ? m.username
-                                : m.displayName,
-                            path: m.avatarUrl,
-                            radius: 20,
-                          ),
-                          title: Text(
-                            m.displayName.isEmpty ? m.username : m.displayName,
-                            style: context.typography.bodyStrong,
-                          ),
-                          subtitle: Text(
-                            '@${m.username} · ${roleToArabic(m.role)}${isMe ? ' · انت' : ''}',
-                            style: context.typography.meta,
-                          ),
-                          trailing: canManage
-                              ? PopupMenuButton<String>(
-                                  icon: Icon(Icons.more_vert,
-                                      color: context.colors.textSecondary),
-                                  onSelected: (value) => _memberAction(
-                                    value,
-                                    m,
-                                    members: members,
-                                    refresh: refresh,
-                                  ),
-                                  itemBuilder: (_) => [
-                                    if (m.role != ChatRole.admin)
-                                      const PopupMenuItem<String>(
-                                        value: 'admin',
-                                        child: Text('خليه أدمن'),
-                                      ),
-                                    if (m.role != ChatRole.member)
-                                      const PopupMenuItem<String>(
-                                        value: 'member',
-                                        child: Text('خليه عضو'),
-                                      ),
-                                    if (m.role != ChatRole.reader)
-                                      const PopupMenuItem<String>(
-                                        value: 'reader',
-                                        child: Text('خليه قارئ (يقرأ بس)'),
-                                      ),
-                                    const PopupMenuItem<String>(
-                                      value: 'remove',
-                                      child: Text('شيله من المجموعة'),
-                                    ),
-                                  ],
-                                )
-                              : null,
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(height: context.spacing.sm),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
 
   String _clock(DateTime at) {
     final local = at.toLocal();
@@ -2748,9 +2538,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     return InkWell(
-      onTap: () async {
-        final url = await _urlFor(message);
-        if (url != null) await _openUrl(url);
+      onTap: () {
+        // على الويب لازم نفتح من **جوه** حدث الضغط: أي `await` قبل
+        // الفتح بيخلي المتصفح يعتبره مش من تفاعل مستخدم، فيفتح تاب
+        // about:blank ومش بينزّل حاجة. لو اللينك جاهز في الكاش بنفتح
+        // على طول، ولو مش جاهز بنجهّزه ونفتح.
+        final cached = _signedUrls[message.id]?.url;
+        if (cached != null) {
+          unawaited(_openUrl(cached));
+          return;
+        }
+        unawaited(() async {
+          final url = await _urlFor(message);
+          if (!mounted) return;
+          if (url == null) {
+            _toast('مش قادر أفتح الملف');
+            return;
+          }
+          await _openUrl(url);
+        }());
       },
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2945,9 +2751,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (_sendingMedia) return;
-    if (kIsWeb) {
-      // ضغط الفيديو والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية.
-      _toast('إرسال الفيديو من المتصفح لسه مش متاح — استخدم التطبيق.');
+    if (kIsWeb && camera) {
+      // الكاميرا من المتصفح مش مدعومة في منتقي الفيديو؛ الاختيار من
+      // الجهاز شغال عادي.
+      _toast('تصوير الفيديو من المتصفح مش متاح — اختار فيديو من جهازك.');
       return;
     }
 
@@ -2977,17 +2784,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
     // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
     // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
-    final original = media.file;
+    final original = media.localFile;
+    // الضغط والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية — على الويب
+    // الفيديو بيتبعت زي ما هو (والحد ٥٠ ميجا بيتفرض وقت الاختيار).
+    final native = original != null;
     File? compressed;
     // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
     // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
     // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
     // توفير محسوس.
-    if (media.size <= VideoMedia.maxBytes &&
+    if (native &&
+        media.size <= VideoMedia.maxBytes &&
         media.size > VideoService.compressFloor &&
         !AppSettings.instance.videoOriginalQuality.value) {
       final result = await _compressVideoTo720p(media);
-      if (!mounted) return;
+      if (!mounted) {
+        // خرجنا من الشات أثناء الضغط: نمسح الناتج بدل ما يفضل في الكاش.
+        await VideoService.instance.discard(result?.file);
+        return;
+      }
       // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
       if (result != null && result.size > 0 && result.size < media.size) {
         compressed = result.file;
@@ -3000,11 +2815,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           size: result.size,
           isVideo: true,
         );
+      } else {
+        // الناتج مش أصغر من الأصل (أو فاضي): مش هنستخدمه — يبقى يتمسح،
+        // وإلا كل فيديو من النوع ده بيسيب ملف في كاش البلاجن للأبد.
+        await VideoService.instance.discard(result?.file);
       }
     }
-    if (media.size > VideoMedia.maxBytes) {
+    if (native && media.size > VideoMedia.maxBytes) {
       final result = await _compressVideo(media);
-      if (!mounted) return;
+      if (!mounted) {
+        await VideoService.instance.discard(result?.file);
+        return;
+      }
       if (result == null) {
         _toast('مش قادر أضغط الفيديو ده — جرّب فيديو أصغر.');
         return;
@@ -3110,8 +2932,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
+    // على الويب مفيش ملف ولا بلاجن أصلية: الفيديو بيتعرض ببديل بسيط لحد
+    // ما يتشغّل.
     final thumb =
-        await VideoService.instance.thumbnailFor(original ?? media.file);
+        original == null ? null : await VideoService.instance.thumbnailFor(original);
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -3120,18 +2944,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
       final thumbPath = await _uploadThumb(thumb);
-      final sent = await widget.repository.sendMessage(
-        chatId: widget.chat.id,
-        senderId: widget.me.id,
-        text: VideoMedia.displayName(media.name),
-        clientMsgId: newClientMessageId(),
-        type: 'file',
-        metadata: <String, dynamic>{
-          ...media.toMetadata(path),
-          if (thumbPath != null) 'thumb': thumbPath,
-          ...?_replyMetadata(replyTo),
-        },
+      final clientId = newClientMessageId();
+      final sent = await _insertVideoMessage(
+        media: media,
+        path: path,
+        thumbPath: thumbPath,
         replyTo: replyTo,
+        clientId: clientId,
       );
       if (!mounted) return;
       if (sent != null) {
@@ -3147,7 +2966,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
-      if (isOfflineError(e)) {
+      if (isOfflineError(e) && media.localFile == null) {
+        // على الويب مفيش طابور ملفات على القرص.
+        _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
+      } else if (isOfflineError(e)) {
         await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
       } else {
         _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
@@ -3158,6 +2980,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await VideoService.instance.discard(thumb);
       await VideoService.instance.discard(compressed);
       if (mounted) setState(() => _sendingMedia = false);
+    }
+  }
+
+  /// بتخزّن رسالة الفيديو بنوع `video`.
+  ///
+  /// لو الداتابيز لسه على القيد القديم (`messages_type_check` من غير
+  /// video) بترجع لـ`file` بنفس البيانات — الصورة والمشغل بيعتمدوا على
+  /// الـmime مش على النوع، فالإرسال ما بيفشلش أبداً بسبب القيد.
+  Future<ChatMessage?> _insertVideoMessage({
+    required PickedMedia media,
+    required String path,
+    required String? thumbPath,
+    required String? replyTo,
+    required String clientId,
+  }) async {
+    Map<String, dynamic> metadata() => <String, dynamic>{
+          ...media.toMetadata(path),
+          if (thumbPath != null) 'thumb': thumbPath,
+          ...?_replyMetadata(replyTo),
+        };
+    Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
+          chatId: widget.chat.id,
+          senderId: widget.me.id,
+          text: VideoMedia.displayName(media.name),
+          clientMsgId: clientId,
+          type: type,
+          metadata: metadata(),
+          replyTo: replyTo,
+        );
+    try {
+      return await insert('video');
+    } on PostgrestException catch (e) {
+      if (e.code != '23514') rethrow;
+      return insert('file');
     }
   }
 
@@ -3775,7 +3631,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
-              if (message.isSticker) _stickerBubble(message),
+              // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
+              // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
+              if (message.isSticker || message.stickerPackId != null)
+                _stickerBubble(message),
               if (message.isImage) _imageBubble(message),
               // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
               // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
@@ -3988,7 +3847,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null || !mounted) return;
+    if (file == null) {
+      // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
+      // موجود على التخزين مش إن الزرار بايظ.
+      if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
+      return;
+    }
+    if (!mounted) return;
     final url = file.path;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
@@ -4011,6 +3876,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return '$m:${sec.toString().padLeft(2, '0')}';
   }
 
+  /// امتدادات الصوت المعروفة. رسالة نوعها voice ومسارها مش صوت = صف
+  /// خربان، ومكانه مش زرار تشغيل بيرجع 400.
+  static const Set<String> _audioExtensions = <String>{
+    'mp3',
+    'm4a',
+    'aac',
+    'ogg',
+    'opus',
+    'wav',
+    'webm',
+  };
+
+  static bool _looksLikeAudio(String path) {
+    final clean = path.split('?').first;
+    final dot = clean.lastIndexOf('.');
+    if (dot < 0 || dot == clean.length - 1) return false;
+    return _audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
+  }
+
   Widget _voiceBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -4019,8 +3903,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     final path = message.attachmentPath;
+    // نوع الرسالة في الداتابيز 'voice' بس الملف مش صوت (ملصق أو صورة
+    // اتحفظوا بالنوع الغلط). زرار التشغيل هنا كنترول مالوش وجود — بياخد
+    // 400 NoSuchKey ويفضل صامت.
+    if (path == null || !_looksLikeAudio(path)) {
+      return _expiredMedia(
+        'المرفق ده مش صوت — مفيش حاجة تتشغّل',
+        Icons.volume_off_outlined,
+      );
+    }
     final playing = _playingVoiceUrl != null &&
-        path != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
     final total = message.voiceSeconds > 0
         ? Duration(seconds: message.voiceSeconds) // design-lint: ok
@@ -4499,7 +4391,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       _openStickerPicker,
                     ),
                     Expanded(
-                      child: TextField(
+                      // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
+                      // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
+                      // لأن الكيبورد هو اللي بيحدد.
+                      child: CallbackShortcuts(
+                        bindings: kIsWeb
+                            ? <ShortcutActivator, VoidCallback>{
+                                const SingleActivator(LogicalKeyboardKey.enter):
+                                    _send,
+                              }
+                            : const <ShortcutActivator, VoidCallback>{},
+                        child: TextField(
                         controller: _input,
                         onChanged: (_) {
                           _signalTyping();
@@ -4510,7 +4412,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // لـ4 أسطر وتاكل ~13% من الشاشة. الباقي بيتزحلق جوّه.
                         maxLines: 2,
                         textAlign: TextAlign.right,
-                        textInputAction: TextInputAction.newline,
+                        textInputAction: kIsWeb
+                            ? TextInputAction.done
+                            : TextInputAction.newline,
                         style: TextStyle(
                           fontSize: ChatTypography.messageSize, // design-lint: ok
                           height: 1.3,
@@ -4530,6 +4434,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           isDense: true,
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 13),
+                        ),
                         ),
                       ),
                     ),
@@ -4726,17 +4631,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _headerAvatar(c, online: online),
       const SizedBox(width: 8),
       Expanded(
-        child: GestureDetector(
-          // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
-          // بالأعضاء وإضافة/إزالة/خروج — قبل كده الضغط على الهيدر مكانش
-          // بيعمل أي حاجة، وإدارة الأعضاء كانت مخفية ورا أيقونة.
-          onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
+        // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
+        // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
+        // بتتقص — وأول لمسة كانت بتروح للعنوان. هنا بنحسب المساحة
+        // المتاحة ونسيب الاسم دايماً، ونسقط سطر الحالة لو مش كفاية.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scaler = MediaQuery.textScalerOf(context);
+            final titleHeight =
+                scaler.scale(ChatTypography.titleSize) * 1.2;
+            final statusHeight =
+                scaler.scale(ChatTypography.statusSize) * 1.2 + 2;
+            final roomForStatus =
+                subtitle.isNotEmpty && constraints.maxHeight >= titleHeight + statusHeight;
+            return GestureDetector(
+              // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
+              // بالأعضاء وإضافة/إزالة/خروج.
+              onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
+              // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
+              behavior: HitTestBehavior.translucent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
               Text(
                 title,
                 maxLines: 1,
@@ -4748,21 +4666,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   color: c.incomingText,
                 ),
               ),
-              if (subtitle.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: ChatTypography.statusSize, // design-lint: ok
-                    height: 1.2,
-                    color: online ? c.online : c.secondaryText,
-                  ),
-                ),
-              ],
-            ],
-          ),
+                  if (roomForStatus) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: ChatTypography.statusSize, // design-lint: ok
+                        height: 1.2,
+                        color: online ? c.online : c.secondaryText,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+
         ),
       ),
       // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
@@ -4801,7 +4723,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _headerAction(c, Icons.star_border, 'حفظ', _starSelection),
       _headerAction(c, Icons.delete_outline, 'حذف', _deleteSelection),
       if (widget.chat.isGroup)
-        _headerAction(c, Icons.group_outlined, 'الأعضاء', _showMembers),
+        _headerAction(c, Icons.group_outlined, 'الأعضاء', _openGroupInfo),
     ];
   }
 
