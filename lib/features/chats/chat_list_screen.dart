@@ -449,12 +449,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // عند إعادة المزامنة نحافظ على عدد الصفحات المفتوحة.
       final loaded = _chats?.length ?? 0;
       final want = loaded > _pageSize ? loaded : _pageSize;
-      final chats = await widget.repository.loadChats(limit: want);
-      // الحالة دي إضافية: لو الترحيل لسه ما اتطبقش، القائمة تفضل شغالة
-      Map<String, ChatFlags> flags = <String, ChatFlags>{};
-      try {
-        flags = await widget.repository.loadChatFlags();
-      } catch (_) {}
+      // القايمة والرايات بيتمّوا مع بعض: الاتنين مستقلين، وواحد ورا
+      // التاني كان بيضيف رحلة شبكة كاملة (≈ نصف زمن فتح القايمة).
+      final results = await Future.wait<Object?>([
+        widget.repository.loadChats(limit: want),
+        // الحالة دي إضافية: لو الترحيل لسه ما اتطبقش، القائمة تفضل شغالة
+        widget.repository.loadChatFlags().catchError(
+          (Object _) => <String, ChatFlags>{},
+        ),
+      ]);
+      final chats = results[0] as List<ChatSummary>;
+      final flags = (results[1] as Map<String, ChatFlags>?) ??
+          <String, ChatFlags>{};
       if (!mounted || generation != _fullLoadGeneration) return;
       NotificationService.instance.setMutedChats(
         flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),

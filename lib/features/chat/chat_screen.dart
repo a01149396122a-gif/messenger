@@ -1835,7 +1835,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           DateTime.now().difference(optimistic.createdAt).inMilliseconds,
         ));
         unawaited(_refreshReadCeiling());
-        unawaited(_loadReactions());
+        // بعد الإرسال بنسأل بس عن الردود اللي لسه ما شفناهاش: الردود
+        // القديمة مش بتتغيّر لأن الرسالة بترجع بردود فاضية.
+        unawaited(_loadReactions(onlyMissing: true));
       }
     } catch (e) {
       if (!mounted) return;
