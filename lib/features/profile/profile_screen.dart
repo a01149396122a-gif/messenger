@@ -665,34 +665,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: _avatarBusy ? null : _avatarOptions,
                   ),
                   PositionedDirectional(
-                    bottom: -2,
-                    end: -2,
+                    bottom: -9,
+                    end: -9,
                     child: GestureDetector(
                       onTap: _avatarBusy ? null : _avatarOptions,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.colors.primary,
-                          border: Border.all(
-                            color: Theme.of(context).scaffoldBackgroundColor,
-                            width: 3,
+                      behavior: HitTestBehavior.opaque,
+                      // الدايرة شكلها 34، لكن هدف اللمس 48 (الحشو
+                      // حوالين الدايرة نفسه بيتضغط كمان).
+                      child: SizedBox(
+                        width: context.sizes.touchTargetMin,
+                        height: context.sizes.touchTargetMin,
+                        child: Center(
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.colors.primary,
+                              border: Border.all(
+                                color: Theme.of(context).scaffoldBackgroundColor,
+                                width: 3,
+                              ),
+                            ),
+                            child: _avatarBusy
+                                ? Padding(
+                                    padding: const EdgeInsets.all(Space.u8),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: context.colors.onPrimary,
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.photo_camera,
+                                    size: 17,
+                                    color: context.colors.onPrimary,
+                                  ),
                           ),
                         ),
-                        child: _avatarBusy
-                            ? Padding(
-                                padding: const EdgeInsets.all(Space.u8),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: context.colors.onPrimary,
-                                ),
-                              )
-                            : Icon(
-                                Icons.photo_camera,
-                                size: 17,
-                                color: context.colors.onPrimary,
-                              ),
                       ),
                     ),
                   ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../theme/design_tokens.dart';
 import 'call_screen.dart';
 import 'call_service.dart';
 
@@ -46,7 +47,8 @@ class _CallScreenHostState extends State<CallScreenHost> {
     if (shouldShow && _route == null) {
       final route = PageRouteBuilder<void>(
         opaque: true,
-        transitionDuration: const Duration(milliseconds: 180), // design-lint: ok
+        transitionDuration: AppMotion.base.normal,
+        reverseTransitionDuration: AppMotion.base.fast,
         pageBuilder: (_, __, ___) => const CallScreen(),
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),

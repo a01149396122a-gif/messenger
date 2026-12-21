@@ -373,6 +373,19 @@ class AppTheme {
           TextButton.styleFrom(foregroundColor: colors.primary),
         ),
       ),
+      // كل هدف لمس 48 على الأقل: زر الأيقونة بياخد نفس الحجم على كل
+      // المنصات (مش 40 على الديسكتوب)، ومهما كان شكل الأيقونة صغير
+      // المساحة اللي بتتضغط بتفضل 48.
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll<Size>(
+            Size(sizes.touchTargetMin, sizes.touchTargetMin),
+          ),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
+        ),
+      ),
       // شيبس البحث والفلاتر: حد رفيع واستدارة كاملة.
       chipTheme: ChipThemeData(
         backgroundColor: colors.card,

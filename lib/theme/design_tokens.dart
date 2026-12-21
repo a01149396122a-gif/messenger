@@ -1091,6 +1091,12 @@ class AppSizes extends ThemeExtension<AppSizes> {
   }
 }
 
+/// منحنى الخروج: بيبدأ سريع ويهدى في الآخر (بدون ارتداد).
+const Cubic motionExitCubic = Cubic(0.4, 0, 1, 1);
+
+/// منحنى الـpop: زيادة بسيطة بعد الهدف وبعدها استقرار.
+const Cubic motionPopCubic = Cubic(0.34, 1.56, 0.64, 1);
+
 /// Motion durations and curves for transitions and shimmer loaders.
 @immutable
 class AppMotion extends ThemeExtension<AppMotion> {
@@ -1104,6 +1110,12 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.decelerateCurve,
     required this.storyText,
     required this.storyImage,
+    this.enterCurve = Curves.easeOutCubic,
+    this.exitCurve = motionExitCubic,
+    this.popCurve = motionPopCubic,
+    this.stripHold = const Duration(milliseconds: 2500),
+    this.staggerStep = const Duration(milliseconds: 40),
+    this.locked = false,
   });
 
   final Duration fast;
@@ -1119,6 +1131,24 @@ class AppMotion extends ThemeExtension<AppMotion> {
 
   /// مدة عرض حالة الصورة/الفيديو.
   final Duration storyImage;
+
+  /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
+  final Curve enterCurve;
+
+  /// منحنى الخروج: cubic(0.4, 0, 1, 1).
+  final Curve exitCurve;
+
+  /// منحنى الـpop: cubic(0.34, 1.56, 0.64, 1).
+  final Curve popCurve;
+
+  /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
+  final Duration stripHold;
+
+  /// فارق التتابع بين عنصر والتاني في نفس الظهور.
+  final Duration staggerStep;
+
+  /// مفتاح قفل الحركة: true يعني كل المدد صفر وكل المنحنيات linear.
+  final bool locked;
 
   static const AppMotion base = AppMotion(
     fast: Duration(milliseconds: 120),
@@ -1143,7 +1173,35 @@ class AppMotion extends ThemeExtension<AppMotion> {
     decelerateCurve: Curves.linear,
     storyText: Duration.zero,
     storyImage: Duration.zero,
+    enterCurve: Curves.linear,
+    exitCurve: Curves.linear,
+    popCurve: Curves.linear,
+    stripHold: Duration.zero,
+    staggerStep: Duration.zero,
+    locked: true,
   );
+
+  /// كل المدد اللي الشاشات بتستخدمها، في مكان واحد للاختبار والتدقيق.
+  List<Duration> get durations => <Duration>[
+        fast,
+        normal,
+        slow,
+        skeleton,
+        storyText,
+        storyImage,
+        stripHold,
+        staggerStep,
+      ];
+
+  /// كل المنحنيات اللي الشاشات بتستخدمها.
+  List<Curve> get curves => <Curve>[
+        standardCurve,
+        emphasizedCurve,
+        decelerateCurve,
+        enterCurve,
+        exitCurve,
+        popCurve,
+      ];
 
   Map<String, Object> toMap() => <String, Object>{
         'fast': fast,
@@ -1155,6 +1213,12 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'decelerateCurve': decelerateCurve,
         'storyText': storyText,
         'storyImage': storyImage,
+        'enterCurve': enterCurve,
+        'exitCurve': exitCurve,
+        'popCurve': popCurve,
+        'stripHold': stripHold,
+        'staggerStep': staggerStep,
+        'locked': locked,
       };
 
   static Duration _lerpDuration(Duration a, Duration b, double t) {
@@ -1174,6 +1238,12 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? decelerateCurve,
     Duration? storyText,
     Duration? storyImage,
+    Curve? enterCurve,
+    Curve? exitCurve,
+    Curve? popCurve,
+    Duration? stripHold,
+    Duration? staggerStep,
+    bool? locked,
   }) {
     return AppMotion(
       fast: fast ?? this.fast,
@@ -1185,6 +1255,12 @@ class AppMotion extends ThemeExtension<AppMotion> {
       decelerateCurve: decelerateCurve ?? this.decelerateCurve,
       storyText: storyText ?? this.storyText,
       storyImage: storyImage ?? this.storyImage,
+      enterCurve: enterCurve ?? this.enterCurve,
+      exitCurve: exitCurve ?? this.exitCurve,
+      popCurve: popCurve ?? this.popCurve,
+      stripHold: stripHold ?? this.stripHold,
+      staggerStep: staggerStep ?? this.staggerStep,
+      locked: locked ?? this.locked,
     );
   }
 
@@ -1203,6 +1279,12 @@ class AppMotion extends ThemeExtension<AppMotion> {
       decelerateCurve: t < 0.5 ? decelerateCurve : other.decelerateCurve,
       storyText: t < 0.5 ? storyText : other.storyText,
       storyImage: t < 0.5 ? storyImage : other.storyImage,
+      enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
+      exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
+      popCurve: t < 0.5 ? popCurve : other.popCurve,
+      stripHold: _lerpDuration(stripHold, other.stripHold, t),
+      staggerStep: _lerpDuration(staggerStep, other.staggerStep, t),
+      locked: t < 0.5 ? locked : other.locked,
     );
   }
 }
