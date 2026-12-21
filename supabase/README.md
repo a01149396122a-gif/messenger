@@ -32,6 +32,7 @@ patch_024_wallpapers.sql            خلفية المحادثة لكل مستخ�
 patch_083_pinned_presence_and_status_media.sql  my_pinned_messages + chat_presence (كانوا ناقصين) + تنظيف ميديا الحالات من B2
 patch_084_b2_usage_cron.sql       قياس استهلاك B2 مرة كل يوم (كان بالنداء اليدوي بس)
 patch_085_perf_indexes.sql         فهرسين بعد قياس أداء: activity_pings(user_id, created_at) و allowed_emails(lower(email))
+patch_086_rls_initplan_and_outbox_cap.sql  is_allowed مرة واحدة لكل استعلام + dispatch(5) في مسار حفظ الرسالة
 ```
 
 `005_file_voice_migration_rollback.sql` مش جزء من الترتيب — ده رجوع للخلف لو احتجناه.
