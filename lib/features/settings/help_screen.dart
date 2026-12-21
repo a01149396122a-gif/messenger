@@ -77,8 +77,8 @@ class _HelpScreenState extends State<HelpScreen> {
     for (final permission in _order) {
       // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
       states[permission] = await _service.status(permission).timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => null); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+          const Duration(seconds: 5), // design-lint: ok (مهلة، مش حركة)
+          onTimeout: () => null);
     }
     if (!mounted) return;
     setState(() {

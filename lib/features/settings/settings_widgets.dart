@@ -582,22 +582,18 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = dark
-          ? const Color(0xFF0B141A)
-          : Colors
-              .white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-      final thumbOff = dark
-          ? const Color(0xFF8696A0)
-          : Colors
-              .white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-      final trackOn = dark
-          ? const Color(0xFF00A884)
-          : const Color(
-              0xFF008069); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-      final trackOff = dark
-          ? const Color(0xFF2F3B43)
-          : const Color(
-              0xFFD1D7DB); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      // ألوان الإجراء (ثمب السويتش) مقصودة ومش من الباليت، فكل واحدة
+      // معلّمة على سطرها — التعليق لازم يفضل على نفس سطر اللون.
+      const thumbOnDark = Color(0xFF0B141A); // design-lint: ok (ثمب مقصود)
+      const thumbOffDark = Color(0xFF8696A0); // design-lint: ok (ثمب مقصود)
+      const trackOnDark = Color(0xFF00A884); // design-lint: ok (ثمب مقصود)
+      const trackOnLight = Color(0xFF008069); // design-lint: ok (ثمب مقصود)
+      const trackOffDark = Color(0xFF2F3B43); // design-lint: ok (ثمب مقصود)
+      const trackOffLight = Color(0xFFD1D7DB); // design-lint: ok (ثمب مقصود)
+      final thumbOn = dark ? thumbOnDark : Colors.white; // design-lint: ok (ثمب)
+      final thumbOff = dark ? thumbOffDark : Colors.white; // design-lint: ok (ثمب)
+      final trackOn = dark ? trackOnDark : trackOnLight;
+      final trackOff = dark ? trackOffDark : trackOffLight;
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),

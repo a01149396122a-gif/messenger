@@ -185,6 +185,7 @@ const AppImageSettings appImageSettings = AppImageSettings(
 
 /// خلفيات المحادثة الجاهزة — بيانات، مش مرسومة جوه أي ويدجت.
 /// الشيت بيقرا من هنا، فأي خلفية جديدة بتتضاف في السطر ده بس.
+/// ٩ بريستات بالظبط عشان تترص ٣×٣ في شاشة الإعدادات من غير صف مقطوع.
 const List<ChatWallpaper> appWallpaperPresetsLight = <ChatWallpaper>[
     ChatWallpaper(kind: WallpaperKind.inherit),
     ChatWallpaper(kind: WallpaperKind.solid, colorA: '#EFEAE2'),
@@ -195,7 +196,6 @@ const List<ChatWallpaper> appWallpaperPresetsLight = <ChatWallpaper>[
     ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EFEAE2', colorB: '#DCE9E2'),
     ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#EAF1F6', colorB: '#F6F1E7'),
     ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EFEAE2'),
-    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#EAF1F6'),
 ];
 
 const List<ChatWallpaper> appWallpaperPresetsDark = <ChatWallpaper>[
@@ -208,7 +208,6 @@ const List<ChatWallpaper> appWallpaperPresetsDark = <ChatWallpaper>[
     ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#0B0E11', colorB: '#072229'),
     ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#101820', colorB: '#1A1410'),
     ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#0B0E11'),
-    ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#101820'),
 ];
 
 /// كل البريستات المتاحة. المصمم بيضيف بريست جديد هنا بس.
@@ -221,11 +220,7 @@ final Map<String, AppDesign> appDesigns = <String, AppDesign>{
     typography: AppTypography.standard(),
     spacing: AppSpacing.base,
     radii: AppRadii.base,
-    shadows: AppShadows.fromColor(
-      AppTheme.emeraldLight.shadowColor,
-      isDark: false,
-      accentGold: AppTheme.emeraldLight.accentGold,
-    ),
+    shadows: AppShadows.fromColor(AppTheme.emeraldLight.shadowColor, isDark: false),
     sizes: AppSizes.base,
     motion: AppMotion.base,
     images: appImageSettings,
@@ -238,11 +233,7 @@ final Map<String, AppDesign> appDesigns = <String, AppDesign>{
     typography: AppTypography.standard(),
     spacing: AppSpacing.base,
     radii: AppRadii.base,
-    shadows: AppShadows.fromColor(
-      AppTheme.oceanLight.shadowColor,
-      isDark: false,
-      accentGold: AppTheme.oceanLight.accentGold,
-    ),
+    shadows: AppShadows.fromColor(AppTheme.oceanLight.shadowColor, isDark: false),
     sizes: AppSizes.base,
     motion: AppMotion.base,
     images: appImageSettings,

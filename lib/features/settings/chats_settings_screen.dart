@@ -106,7 +106,7 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
                 padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
                 // شبكة ٣×٣ ثابتة على أي عرض: العرض الأقصى = ٣ سواتش + فاصلين،
                 // فمستحيل صف رابع ياخد سواتش زيادة، ومستحيل سواتش يقع لوحده.
-                // البريستات في الداتا ١٠ والعاشر مش معروض هنا.
+                // الداتا فيها ٩ بريستات بالظبط.
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
@@ -118,7 +118,7 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
                       spacing: context.spacing.sm,
                       runSpacing: context.spacing.sm,
                       children: <Widget>[
-                        for (final preset in _presets.take(9))
+                        for (final preset in _presets)
                           _WallpaperSwatch(
                             wallpaper: preset,
                             selected: _same(preset, _selected),
