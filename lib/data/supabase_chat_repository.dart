@@ -376,6 +376,7 @@ class SupabaseChatRepository implements ChatRepository {
       <String, Future<String?>>{};
   final Map<String, ({DateTime at, String? path})> _avatarPathRecent =
       <String, ({DateTime at, String? path})>{};
+  // design-lint: ok — صلاحية كاش، مش مدة حركة.
   static const Duration _avatarPathFreshFor = Duration(seconds: 30);
 
   /// بيتنادى لما صورة حد تتغير، عشان الكاش ما يفضلش قديم.
@@ -518,6 +519,7 @@ class SupabaseChatRepository implements ChatRepository {
   /// والإشعارات)، وكل طلب كان بيروح للسيرفر لوحده لأن _chatsInFlight
   /// بيتفضّى أول ما يخلص. نافذة قصيرة (٣ ثواني) بتخلي التحميل الواحد
   /// يطلع بطلب واحد، وأي تحديث بعد كده لسه بيجيب بيانات جديدة.
+  // design-lint: ok — صلاحية كاش، مش مدة حركة.
   static const Duration _chatsFreshFor = Duration(seconds: 3);
   final Map<String, ({DateTime at, List<Map<String, dynamic>> rows})>
       _chatsRecent = <String, ({DateTime at, List<Map<String, dynamic>> rows})>{};

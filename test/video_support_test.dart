@@ -169,7 +169,8 @@ void main() {
     });
 
     test('فيديو أكبر من الحد بيتحسب فشل دائم بالحد الصح', () {
-      const size = 51 * 1024 * 1024;
+      // الحد بقى ١٥٠ ميجا، فالحجم اللي بيكسره لازم يبقى فوق الـ١٥٠.
+      const size = 151 * 1024 * 1024;
       expect(size > MediaService.limitFor(mime: 'video/mp4'), isTrue);
       // نفس الحجم ده لو كان صورة كان عدّى الحد بكتير برضه
       expect(size > MediaService.limitFor(mime: 'image/jpeg'), isTrue);
@@ -180,14 +181,21 @@ void main() {
     const max = VideoMedia.maxBytes;
 
     test('البِت ريت بيتحسب من المدة والحجم المستهدف', () {
-      // دقيقة واحدة في ٥٠ ميجا = حوالي ٦.٣ ميجابت/ث (ناقص الصوت)
+      // دقيقة واحدة: الحد (١٥٠ ميجا) كان هيطلع ~١٩ ميجابت/ث، وده مش ضغط
+      // خالص — فالسقف ٦ ميجابت/ث هو اللي بيحكم على المقاطع القصيرة.
       final minute = VideoService.bitrateFor(
         duration: const Duration(minutes: 1),
         maxBytes: max,
         hasAudio: true,
       )!;
-      expect(minute, greaterThan(6000000));
-      expect(minute, lessThan(6600000));
+      expect(minute, VideoService.maxVideoBitrate);
+      // والفيديوهات الطويلة لسه بتنزل تحت الحد لأن حسابها أقل من السقف.
+      final long = VideoService.bitrateFor(
+        duration: const Duration(minutes: 40),
+        maxBytes: max,
+        hasAudio: true,
+      )!;
+      expect(long, lessThan(VideoService.maxVideoBitrate));
 
       // ١٠ دقايق بنفس الحجم = بِت ريت أقل بكتير
       final ten = VideoService.bitrateFor(
@@ -218,16 +226,19 @@ void main() {
     });
 
     test('فيديو طويل جدًا بياخد أقل بِت ريت مسموح', () {
-      final hour = VideoService.bitrateFor(
-        duration: const Duration(hours: 1),
+      // ٣ ساعات: الحساب بينزل تحت الأرضية فيترجع للأرضية. (ساعة واحدة
+      // على حد ١٥٠ ميجا لسه فوق الأرضية، فمش بتثبت حاجة.)
+      final long = VideoService.bitrateFor(
+        duration: const Duration(hours: 3),
         maxBytes: max,
         hasAudio: true,
       );
-      expect(hour, VideoService.minVideoBitrate);
+      expect(long, VideoService.minVideoBitrate);
     });
 
     test('من غير صوت البِت ريت بيكبر بمقدار الصوت', () {
-      const duration = Duration(minutes: 2);
+      // ١٠ دقايق: الحساب تحت سقف الـ٦ ميجا، فالصوت بيفرق فعلاً.
+      const duration = Duration(minutes: 10);
       final withAudio = VideoService.bitrateFor(
         duration: duration,
         maxBytes: max,

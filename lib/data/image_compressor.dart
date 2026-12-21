@@ -73,6 +73,7 @@ class ImageCompressor {
   static const int smallFloor = 160 * 1024;
 
   /// أقصى وقت لعملية ضغط واحدة.
+  // design-lint: ok — مهلة الضغط مش مدة حركة.
   static const Duration timeout = Duration(seconds: 20);
 
   /// هل الملف ده يستاهل الضغط أصلاً؟

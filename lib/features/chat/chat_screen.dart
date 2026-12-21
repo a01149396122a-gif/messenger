@@ -2806,7 +2806,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (text == null) return null;
     final c = AppChatColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(top: Space.u2),
       child: Text(
         text,
         style: TextStyle(
@@ -4405,7 +4405,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (message.replyTo != null) _replyQuote(message),
               if (message.isForwarded)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
+                  padding: const EdgeInsets.only(bottom: Space.u3),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
@@ -4414,7 +4414,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         size: 13,
                         color: context.colors.textSecondary,
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: Space.u4),
                       Text(
                         'تم التحويل',
                         style: TextStyle(

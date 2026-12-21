@@ -39,6 +39,7 @@ Future<WebEncodedImage?> encodeImageBytes(
   required String mime,
   required int maxEdge,
   required double quality,
+  // design-lint: ok — مهلة الضغط مش مدة حركة.
   Duration timeout = const Duration(seconds: 15),
 }) async {
   try {

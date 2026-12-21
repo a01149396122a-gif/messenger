@@ -55,11 +55,15 @@ void main() {
         of: find.byType(ListView),
         matching: find.byType(Scrollable),
       );
+      // السحب بالإيد مش مضمون يوصل لآخر القايمة (القايمة lazy والحد الأقصى
+      // بيكبر وهي بتبني)، وبيرمي hit-test لو نقطة السحب وقعت على عنصر
+      // بياكل الـgesture. بنحرّك الموضع نفسه لحد آخر القايمة فعلاً.
       for (var attempt = 0; attempt < 8; attempt++) {
-        await tester.drag(find.byType(ListView), const Offset(0, -4000));
-        await tester.pumpAndSettle();
         final position = tester.state<ScrollableState>(scrollable).position;
-        if (position.pixels >= position.maxScrollExtent) break;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final after = tester.state<ScrollableState>(scrollable).position;
+        if (after.pixels >= after.maxScrollExtent) break;
       }
 
       final fab = tester.getRect(find.byType(FloatingActionButton));

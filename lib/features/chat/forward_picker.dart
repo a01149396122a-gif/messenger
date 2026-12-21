@@ -60,7 +60,8 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
       child: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            padding: const EdgeInsets.fromLTRB(
+                Space.u16, Space.u12, Space.u16, Space.u6),
             child: Row(
               children: <Widget>[
                 Text('تحويل لـ', style: context.typography.dialogTitle),
@@ -73,7 +74,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
             child: TextField(
               controller: _search,
               onChanged: (_) => setState(() {}),
@@ -84,7 +85,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: Space.u6),
           Expanded(
             child: chats.isEmpty
                 ? Center(
@@ -137,7 +138,8 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(
+                  Space.u16, Space.u8, Space.u16, Space.u12),
               child: Row(
                 children: <Widget>[
                   Expanded(

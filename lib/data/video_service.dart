@@ -66,6 +66,16 @@ class VideoService {
   /// الصوت بيتعاد ترميزه AAC بنفس المعدل في المرحلتين.
   static const int audioBitrate = 96000;
 
+  /// سقف البِت ريت للفيديو المضغوط: 720p مش محتاج أكتر من كده.
+  ///
+  /// [bitrateFor] بيحسب البِت ريت اللي يخلّي الملف يدخل تحت الحد، وده صح
+  /// للفيديوهات الطويلة. لكن لما الحد بقى ١٥٠ ميجا، دقيقة واحدة كانت
+  /// بتطلع ~١٩ ميجابت/ث — يعني الفيديو مايتضغطش خالص (قياس فعلي: ٦ ثواني
+  /// على ١٩ ميجا = ١٠.٢ ميجا، وعلى ٦ ميجا = ٤.٥ ميجا). السقف ده بيرجّع
+  /// السلوك اللي كان وقت ما الحد كان ٥٠ ميجا، والفيديوهات الطويلة لسه
+  /// بتنزل تحت الحد لأن حسابها أصلاً أقل من السقف.
+  static const int maxVideoBitrate = 6000000;
+
   Directory? _dir;
 
   Future<Directory> _thumbDir() async {
@@ -223,7 +233,9 @@ class VideoService {
     final total = (maxBytes * fill * 8) / seconds;
     final audio = hasAudio ? audioBitrate : 0;
     final video = (total - audio).round();
-    return video < minVideoBitrate ? minVideoBitrate : video;
+    if (video < minVideoBitrate) return minVideoBitrate;
+    if (video > maxVideoBitrate) return maxVideoBitrate;
+    return video;
   }
 
   /// دقة العرض المناسبة للبِت ريت: بِت ريت قليل مع 720p بيطلع مربعات،

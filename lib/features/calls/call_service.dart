@@ -339,6 +339,7 @@ class CallService {
     if (!_foreground) return;
     _fastPollUntil = null;
     _reconnectSub ??= UserRealtime.instance.reconnected.listen((_) {
+      // design-lint: ok — نافذة استقصاء بعد إعادة الاتصال، مش حركة.
       _fastPollUntil = DateTime.now().add(const Duration(seconds: 20));
       _scheduleIncomingPoll(immediate: true);
     });
@@ -358,6 +359,7 @@ class CallService {
         (_fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!));
     final delay = immediate
         ? Duration.zero
+        // design-lint: ok — دورات استقصاء الشبكة، مش حركة.
         : (fast ? const Duration(seconds: 4) : const Duration(seconds: 30));
     _incomingTimer = Timer(delay, () {
       unawaited(_pollIncoming());
