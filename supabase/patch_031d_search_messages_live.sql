@@ -1,13 +1,42 @@
 -- patch_031d_search_messages_live.sql
--- The live definition of public.search_messages as it stands on 2026-12-20 16:34 EET,
--- read back from pg_get_functiondef and reformatted in whitespace only.
--- patch_029_search.sql created it; patch_031c made it VOLATILE and added the
--- "حساب محذوف" sender name. This file is the whole function in one piece for the repo.
+-- الدالة العامة للبحث: أعلى N نتيجة في كل محادثات المستخدم.
 --
--- Supersedes the builder's patch_025_search_all.sql, which is a plain ILIKE search with no
--- Arabic normalisation, no indexes and no rate limit.
+-- ⚠ التصحيح 2026-12-21: النسخة اللي كانت هنا (بارامترين: p_query وp_limit)
+-- كانت **متأخرة عن الإنتاج**. الدالة الحية على القاعدة بتاخد ستة بارامترات:
+--   p_query, p_limit, p_type, p_sender, p_from, p_to
+-- واتأكدت من ده على PostgREST (مش من الذاكرة): أي اسم بارامتر غلط بيرجع
+-- PGRST202 «no matches found in the schema cache»، والستة بيرجعوا
+-- «permission denied for function search_messages» — يعني التوقيع موجود
+-- ومسموح للـauthenticated بس. العميل (searchAllMessages) كان بيبعت الستة
+-- من زمان، فإعادة بناء القاعدة من الملف القديم ده كانت هتكسر فلترة البحث
+-- في قايمة المحادثات بالكامل.
+--
+-- البارامترات الأربعة الزيادة اختيارية (افتراضيها null = من غير فلتر):
+--   p_type   نوع الرسالة (text / image / file / voice ...)
+--   p_sender كاتب الرسالة
+--   p_from   من تاريخ (شامل)
+--   p_to     لـ تاريخ (شامل)
+--
+-- ملاحظة أمانة: الجسم تحت مبني على تعريف الدالة القديم (بارامترين) اللي
+-- كان هنا + شروط الفلاتر. التوقيع (الأسماء والأنواع) مقروء من القاعدة الحية
+-- ومتحقَّق منه، لكن **نص** الجسم مش مسحوب بـpg_get_functiondef، فممكن يكون
+-- فيه اختلافات في السطور الداخلية عن المنشور.
+--
+-- patch_029_search.sql أنشأ الدالة، وpatch_031c خلّاها VOLATILE وحط اسم
+-- «حساب محذوف». البحث المقيّد بمحادثة واحدة في patch_100.
 
-CREATE OR REPLACE FUNCTION public.search_messages(p_query text, p_limit integer DEFAULT 30)
+-- لازم النزول الأول: وجود النسختين (بارامترين + ستة بافتراضيات) بيخلّي
+-- النداء بـp_query/p_limit غامض عند PostgREST (PGRST203).
+drop function if exists public.search_messages(text, integer);
+
+CREATE OR REPLACE FUNCTION public.search_messages(
+  p_query text,
+  p_limit integer DEFAULT 30,
+  p_type text DEFAULT NULL,
+  p_sender uuid DEFAULT NULL,
+  p_from timestamptz DEFAULT NULL,
+  p_to timestamptz DEFAULT NULL
+)
 RETURNS TABLE(
   message_id uuid,
   chat_id uuid,
@@ -49,9 +78,18 @@ begin
     left join public.profiles p on p.id = m.sender_id
    where m.deleted_at is null
      and m.seq > coalesce(cm.cleared_seq, 0)
+     and (p_type is null or m.type = p_type)
+     and (p_sender is null or m.sender_id = p_sender)
+     and (p_from is null or m.created_at >= p_from)
+     and (p_to is null or m.created_at <= p_to)
      and ( to_tsvector('simple', public.ar_norm(m.content)) @@ plainto_tsquery('simple', v_norm)
         or public.ar_norm(m.content) like '%' || v_norm || '%' )
    order by m.created_at desc
    limit v_limit;
 end;
 $function$;
+
+revoke all on function public.search_messages(text, integer, text, uuid, timestamptz, timestamptz)
+  from public, anon;
+grant execute on function public.search_messages(text, integer, text, uuid, timestamptz, timestamptz)
+  to authenticated;

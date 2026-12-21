@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_lock_service.dart';
+import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
@@ -364,8 +365,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     for (final c in chats) {
       if (c.id == hit.chatId) chat = c;
     }
+    // البحث بيدوّر في كل المحادثات، والقايمة بتتحمّل 50 في المرة. نتيجة من
+    // محادثة لسه ما اتحمّلتش كانت بتضرب توست «مش في القايمة» — يعني نتيجة
+    // ظاهرة ومش قابلة للفتح. بنجيب المحادثة نفسها بدل ما نرفضها.
     if (chat == null) {
-      _toast('المحادثة دي مش في القايمة');
+      try {
+        chat = await widget.repository.loadChat(hit.chatId);
+      } catch (_) {
+        chat = null;
+      }
+      if (!mounted) return;
+    }
+    if (chat == null) {
+      _toast('المحادثة دي مش موجودة');
       return;
     }
     await Navigator.of(context).push(
@@ -395,12 +407,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return true;
     }).toList();
 
-    final q = _searchQuery.text.trim().toLowerCase();
+    // المطابقة على النص المطبَّع (نفس تطبيع البحث في الرسايل): «احمد» بيلاقي
+    // «أحمد»، و«2024» بيلاقي «٢٠٢٤». قبل كده كانت `toLowerCase().contains`
+    // خام، فأي شكل حرف مختلف كان بيخفي المحادثة من النتايج.
+    final q = _searchQuery.text.trim();
     if (!_searching || q.isEmpty) return visible;
     return visible.where((c) {
-      final title = c.titleFor(widget.me.id).toLowerCase();
-      final last = c.lastMessageText.toLowerCase();
-      return title.contains(q) || last.contains(q);
+      return ArText.matches(c.titleFor(widget.me.id), q) ||
+          ArText.matches(c.lastMessageText, q);
     }).toList();
   }
 
