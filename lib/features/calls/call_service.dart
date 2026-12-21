@@ -174,11 +174,13 @@ class CallService {
     },
   ];
 
-  /// كوتة TURN المجانية: ٥٠٠ ميجا إجمالي (مش شهري). بعد كده بنبطل نستخدم
-  /// السيرفر الوسيط ونحاول مباشر.
+  /// كوتة TURN المجانية: ٥٠٠ ميجا في الشهر. العدّاد بيتصفّر مع أول مكالمة
+  /// في شهر جديد، ولما الكوتة تخلص بنفضل نستخدم السيرفر الوسيط لما المباشر
+  /// ما يتصلش. مكالمة بتاكل من الكوتة أحسن من مكالمة مش شغالة خالص.
   static const int turnBudgetBytes = 500 * 1024 * 1024;
 
   static const String _turnBytesKey = 'call_turn_bytes_total';
+  static const String _turnMonthKey = 'call_turn_bytes_month';
 
   /// بت ريت Opus الافتراضي (أعلى من 24k لجودة أحسن)، وبيتخفض تلقائيًا لو
   /// الشبكة تعبت بدل ما المكالمة تقطع.
@@ -191,6 +193,12 @@ class CallService {
 
   /// لو الاتصال ما اتظبطش في المدة دي بعد القبول.
   static const Duration connectTimeout = Duration(seconds: 10); // design-lint: ok
+
+  /// مدة المحاولة المباشرة قبل ما نضيف TURN على نفس الاتصال. اتصال مباشر
+  /// بيتم في أقل من ثانية على نفس الشبكة، فاللي ما تمش في ٣ ثواني محتاج
+  /// سيرفر وسيط على الأغلب. قبل كده كنا بنستنى الـconnectTimeout كامل
+  /// والمستخدم كان ممكن يستنى ٢٠ ثانية قبل ما يعرف إن المكالمة فشلت.
+  static const Duration turnEscalationDelay = Duration(seconds: 3); // design-lint: ok
 
   final CallRepository _repo = CallRepository();
   final StreamController<CallUiState> _states =
@@ -245,6 +253,7 @@ class CallService {
   int _turnBytesUsed = 0;
   int _lastRelayBytes = 0;
   Timer? _usageTimer;
+  Timer? _turnEscalationTimer;
   int _goodSamples = 0;
 
   /// مرشحينا المحليين بيتجمعوا شوية وبعدين يتكتبوا في صف واحد بدل ما كل
@@ -988,9 +997,9 @@ class CallService {
                 _urlsOf(server).every((url) => url.startsWith('stun:')))
             .toList();
     _turnServers = turn;
-    // الكوتة خلصت أو الخدمة مقفولة: بنحاول مباشر ونقول للمستخدم.
-    _turnUnavailable =
-        _turnServers.isEmpty || _turnBytesUsed >= turnBudgetBytes;
+    // مفيش سيرفر وسيط متاح خالص: بنحاول مباشر ونقول للمستخدم. الكوتة
+    // مش سبب نمنع TURN (شوف shouldEscalateToTurn).
+    _turnUnavailable = _turnServers.isEmpty;
     return _stunServers;
   }
 
@@ -1018,7 +1027,21 @@ class CallService {
   Future<void> _loadTurnUsage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _turnBytesUsed = prefs.getInt(_turnBytesKey) ?? 0;
+      final storedMonth = prefs.getString(_turnMonthKey);
+      final storedBytes = prefs.getInt(_turnBytesKey) ?? 0;
+      _turnBytesUsed = turnBytesForMonth(
+        storedMonth: storedMonth,
+        storedBytes: storedBytes,
+        now: DateTime.now(),
+      );
+      // شهر جديد: بنكتب العدّاد صفر ومفتاح الشهر الجديد، عشان السقف ما
+      // يفضلش مقفول للأبد على الجهاز.
+      if (_turnBytesUsed != storedBytes ||
+          storedMonth != _currentTurnMonth()) {
+        _lastRelayBytes = 0;
+        await prefs.setInt(_turnBytesKey, _turnBytesUsed);
+        await prefs.setString(_turnMonthKey, _currentTurnMonth());
+      }
     } catch (_) {
       _turnBytesUsed = 0;
     }
@@ -1028,8 +1051,37 @@ class CallService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_turnBytesKey, _turnBytesUsed);
+      await prefs.setString(_turnMonthKey, _currentTurnMonth());
     } catch (_) {}
   }
+
+  /// مفتاح الشهر الحالي زي `2026-12`.
+  static String _currentTurnMonth([DateTime? at]) {
+    final now = at ?? DateTime.now();
+    final month = now.month < 10 ? '0${now.month}' : '${now.month}';
+    return '${now.year}-$month';
+  }
+
+  /// العدّاد اللي بنبدأ بيه الشهر ده: عدّاد الشهر اللي فات ما بيتحملش على
+  /// الشهر الجديد. مفتاح ناقص أو غير معروف (تحديث من نسخة قديمة) بيبدأ من
+  /// صفر.
+  static int turnBytesForMonth({
+    required String? storedMonth,
+    required int storedBytes,
+    required DateTime now,
+  }) {
+    if (storedMonth != _currentTurnMonth(now)) return 0;
+    return storedBytes < 0 ? 0 : storedBytes;
+  }
+
+  /// هل نضيف TURN دلوقتي؟ المعيار الوحيد وجود سيرفر وسيط. الكوتة ما بتقفلش
+  /// TURN خالص: بنحاول المباشر الأول دايماً، وبعدها الوسيط حتى لو الكوتة
+  /// خلصت.
+  static bool shouldEscalateToTurn({
+    required bool usingTurn,
+    required bool hasTurnServers,
+  }) =>
+      !usingTurn && hasTurnServers;
 
   /// تطبيع رد الدالة: `urls` ممكن تيجي نص أو مصفوفة، والاتنين صالحين
   /// لـRTCPeerConnection. بترجّع صيغة واحدة يستخدمها المحرك.
@@ -1128,6 +1180,11 @@ class CallService {
     _localStream = stream;
 
     await _resolveIceServers();
+    // مفيش سيرفر وسيط خالص: المستخدم لازم يعرف إن المكالمة ممكن تفشل على
+    // شبكات مقفولة. لو فيه وسيط (حتى لو الكوتة خلصت) مفيش داعي للتحذير.
+    if (_turnUnavailable != _state.turnUnavailable) {
+      _setState(_state.copyWith(turnUnavailable: _turnUnavailable));
+    }
     final pc = await createPeerConnection(<String, dynamic>{
       'iceServers': _stunServers,
       'sdpSemantics': 'unified-plan',
@@ -1217,13 +1274,22 @@ class CallService {
     // المكالمة قبل ما ياخد قراره.
     if (_awaitingMediaChoice) return;
     _connectTimer?.cancel();
+    _turnEscalationTimer?.cancel();
+    _turnEscalationTimer = null;
+    // المباشر بياخد ٣ ثواني، وبعدها بنضيف الوسيط على نفس الاتصال بدل ما
+    // نستنى المهلة كاملة. الاتنين بيشتغلوا مع بعض بعد كده.
+    if (shouldEscalateToTurn(
+      usingTurn: _usingTurn,
+      hasTurnServers: _turnServers.isNotEmpty,
+    )) {
+      _turnEscalationTimer = Timer(turnEscalationDelay, () {
+        if (_state.phase != CallPhase.connecting) return;
+        if (_usingTurn) return;
+        unawaited(_escalateToTurn());
+      });
+    }
     _connectTimer = Timer(connectTimeout, () {
       if (_state.phase != CallPhase.connecting) return;
-      // المباشر فشل؟ بنضيف السيرفر الوسيط ونعيد المحاولة مرة واحدة.
-      if (!_usingTurn && !_turnUnavailable && _turnServers.isNotEmpty) {
-        unawaited(_escalateToTurn());
-        return;
-      }
       unawaited(_finish(
         status: 'failed',
         note: _relayInPlay
@@ -1236,10 +1302,13 @@ class CallService {
   }
 
   /// المحاولة التانية: بنضيف TURN على نفس الاتصال ونعيد جمع المرشحين.
-  /// ده بيوفر الكوتة لأننا مش بنستخدم السيرفر الوسيط غير لما المباشر يفشل.
+  /// ده بيوفر الكوتة لأننا مش بنستخدم السيرفر الوسيط غير لما المباشر ما
+  /// يتصلش في `turnEscalationDelay`.
   Future<void> _escalateToTurn() async {
     final pc = _pc;
     if (pc == null) return;
+    _turnEscalationTimer?.cancel();
+    _turnEscalationTimer = null;
     _usingTurn = true;
     _setState(_state.copyWith(
       note: 'بيتوصل عن طريق سيرفر وسيط…',
@@ -1671,6 +1740,8 @@ class CallService {
     _pollTimer = null;
     _ringTimer?.cancel();
     _connectTimer?.cancel();
+    _turnEscalationTimer?.cancel();
+    _turnEscalationTimer = null;
     _dropTimer?.cancel();
     _durationTimer?.cancel();
     _usageTimer?.cancel();
@@ -1791,10 +1862,12 @@ class CallService {
     _pollTimer = null;
     _ringTimer?.cancel();
     _connectTimer?.cancel();
+    _turnEscalationTimer?.cancel();
     _dropTimer?.cancel();
     _durationTimer?.cancel();
     _ringTimer = null;
     _connectTimer = null;
+    _turnEscalationTimer = null;
     _dropTimer = null;
     _durationTimer = null;
     _iceFlush?.cancel();
