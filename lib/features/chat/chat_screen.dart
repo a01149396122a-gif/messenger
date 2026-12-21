@@ -1369,11 +1369,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           style: context.typography.body,
         ),
         actions: <Widget>[
+          // الفعل الخطير أحمر ومفصول عن الآمن، والآمن هو الافتراضي
+          // (autofocus) — قبل كده الاتنين كانوا بنفس اللون وجنب بعض،
+          // فضغطة غلط حظرت حساب حقيقي.
           TextButton(
+            autofocus: true,
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('إلغاء'),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFD93025), // design-lint: ok
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(blocking ? 'احظر' : 'إلغاء الحظر'),
           ),
@@ -2661,9 +2668,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     return InkWell(
-      onTap: () async {
-        final url = await _urlFor(message);
-        if (url != null) await _openUrl(url);
+      onTap: () {
+        // على الويب لازم نفتح من **جوه** حدث الضغط: أي `await` قبل
+        // الفتح بيخلي المتصفح يعتبره مش من تفاعل مستخدم، فيفتح تاب
+        // about:blank ومش بينزّل حاجة. لو اللينك جاهز في الكاش بنفتح
+        // على طول، ولو مش جاهز بنجهّزه ونفتح.
+        final cached = _signedUrls[message.id]?.url;
+        if (cached != null) {
+          unawaited(_openUrl(cached));
+          return;
+        }
+        unawaited(() async {
+          final url = await _urlFor(message);
+          if (!mounted) return;
+          if (url == null) {
+            _toast('مش قادر أفتح الملف');
+            return;
+          }
+          await _openUrl(url);
+        }());
       },
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -3688,7 +3711,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
-              if (message.isSticker) _stickerBubble(message),
+              // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
+              // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
+              if (message.isSticker || message.stickerPackId != null)
+                _stickerBubble(message),
               if (message.isImage) _imageBubble(message),
               // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
               // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
@@ -4652,17 +4678,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _headerAvatar(c, online: online),
       const SizedBox(width: 8),
       Expanded(
-        child: GestureDetector(
-          // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
-          // بالأعضاء وإضافة/إزالة/خروج — قبل كده الضغط على الهيدر مكانش
-          // بيعمل أي حاجة، وإدارة الأعضاء كانت مخفية ورا أيقونة.
-          onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
+        // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
+        // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
+        // بتتقص — وأول لمسة كانت بتروح للعنوان. هنا بنحسب المساحة
+        // المتاحة ونسيب الاسم دايماً، ونسقط سطر الحالة لو مش كفاية.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scaler = MediaQuery.textScalerOf(context);
+            final titleHeight =
+                scaler.scale(ChatTypography.titleSize) * 1.2;
+            final statusHeight =
+                scaler.scale(ChatTypography.statusSize) * 1.2 + 2;
+            final roomForStatus =
+                subtitle.isNotEmpty && constraints.maxHeight >= titleHeight + statusHeight;
+            return GestureDetector(
+              // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
+              // بالأعضاء وإضافة/إزالة/خروج.
+              onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
+              // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
+              behavior: HitTestBehavior.translucent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
               Text(
                 title,
                 maxLines: 1,
@@ -4674,21 +4713,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   color: c.incomingText,
                 ),
               ),
-              if (subtitle.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: ChatTypography.statusSize, // design-lint: ok
-                    height: 1.2,
-                    color: online ? c.online : c.secondaryText,
-                  ),
-                ),
-              ],
-            ],
-          ),
+                  if (roomForStatus) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: ChatTypography.statusSize,
+                        height: 1.2,
+                        color: online ? c.online : c.secondaryText,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
         ),
       ),
       // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
