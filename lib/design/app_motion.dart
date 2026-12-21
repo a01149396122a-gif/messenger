@@ -269,7 +269,7 @@ AppPageRoute<T> appFadePageRoute<T>(WidgetBuilder builder) =>
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
-  bool isScrollControlled = false,
+  bool isScrollControlled = true,
   bool isDismissible = true,
   bool enableDrag = true,
   bool useRootNavigator = false,
@@ -279,6 +279,9 @@ Future<T?> showAppSheet<T>({
   Color? barrierColor,
   BoxConstraints? constraints,
   double? scaleFrom,
+  /// محتوى الشيت بيتلف في تمرير لو أطول من الشاشة. بيتقفل عند الشيتات
+  /// اللي جوّاها قايمة بتسكرول لوحدها (ListView) عشان ما يحصلش تمرير جوه تمرير.
+  bool scrollBody = false,
 }) {
   final motion = context.motion;
 
@@ -292,7 +295,10 @@ Future<T?> showAppSheet<T>({
     showDragHandle: showDragHandle,
     backgroundColor: backgroundColor,
     barrierColor: barrierColor,
-    constraints: constraints,
+    // سقف الارتفاع: ٩٠٪ من الشاشة. من غيره الشيت الطويل بيتقطع من تحت
+    // ومفيش طريقة توصل لآخر عنصر فيه.
+    constraints: constraints ??
+        BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
     // المدد والمنحنيات من التوكنز: 200ms طلوع، 120ms نزول.
     sheetAnimationStyle: AnimationStyle(
       duration: motion.normal,
@@ -302,7 +308,15 @@ Future<T?> showAppSheet<T>({
       reverseCurve: motion.exitCurve,
     ),
     builder: (sheetContext) {
-      final content = builder(sheetContext);
+      Widget content = builder(sheetContext);
+      if (scrollBody) {
+        // تمرير داخلي للشيتات اللي محتواها عمود طويل (قوايم خيارات، شيتات
+        // إعدادات). من غيره آخر عنصر بيتقطع ومفيش طريقة توصله.
+        content = SingleChildScrollView(
+          padding: EdgeInsets.zero,
+          child: content,
+        );
+      }
       if (scaleFrom == null) return content;
       // قايمة الضغط المطول بتكبر وهي طالعة: تبان طالعة من تحت الصباع.
       return TweenAnimationBuilder<double>(

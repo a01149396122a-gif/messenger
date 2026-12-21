@@ -1510,6 +1510,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final accent = context.colors.primary;
     showAppSheet<void>(
       context: context,
+      // آخر بند «مجموعة جديدة» كان بيتقطع على الشاشات القصيرة.
+      scrollBody: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
