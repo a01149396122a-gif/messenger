@@ -7352,7 +7352,11 @@ class _ChatSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
+      // الهيكل مش بيتسكرول: بيملأ من تحت، ولو المساحة أقل من الفقاعات
+      // بيتقص بدل ما يرمي RenderFlex overflow في شاشة قصيرة.
+      reverse: true,
+      physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(
         horizontal: Space.u16,
         vertical: Space.u24,
