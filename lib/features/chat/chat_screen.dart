@@ -4302,78 +4302,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!offline && pending <= 0 && failed <= 0) {
       return const SizedBox.shrink();
     }
-    final waiting = pending == 1 ? 'رسالة مستنية' : '$pending رسايل مستنية';
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.only(
-        right: 20.0,
-        left: 20.0,
-        bottom: context.spacing.xs,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (failed > 0)
-            Row(
-              children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  size: 14,
-                  color: context.colors.danger,
-                ),
-                const SizedBox(width: 6.0),
-                Expanded(
-                  child: Text(
-                    failed == 1
-                        ? 'رسالة السيرفر رفضها'
-                        : '$failed رسايل السيرفر رفضها',
-                    style: context.typography.meta.copyWith(color: context.colors.danger),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _retryFailedOutbox,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child:
-                      Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
-                ),
-              ],
-            ),
-          if (offline || pending > 0)
-            Row(
-              children: [
-                Icon(
-                  offline ? Icons.cloud_off : Icons.cloud_upload_outlined,
-                  size: 14,
-                  color: context.colors.warning,
-                ),
-                const SizedBox(width: 6.0),
-                Expanded(
-                  child: Text(
-                    offline
-                        ? (pending > 0
-                            ? 'مفيش نت — $waiting'
-                            : 'مفيش نت')
-                        : '$waiting — بتحاول تبعت',
-                    style: context.typography.meta.copyWith(color: context.colors.warning),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _retryOutboxNow,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
-                ),
-              ],
-            ),
-        ],
-      ),
+    return OutboxBar(
+      failed: _outboxFailed,
+      pending: _outboxCount,
+      onRetry: _retryFailedOutbox,
     );
   }
 
@@ -5168,4 +5100,96 @@ class _MessageImage extends ImageProvider<_MessageImage> {
 
   @override
   int get hashCode => messageId.hashCode;
+}
+
+/// شريط حالة الطابور اللي فوق الكومبوزر.
+///
+/// السبب والزرار كانوا على طرفي الشاشة (Text متمدّد + TextButton في الآخر):
+/// على 1280 كان بينهم ~1150px، فالعين مش بتربط بينهم. بقوا مجموعة واحدة
+/// متوسّطة بينهم 8-12px، والنص بيلفّ/يتقصّر لو الشاشة ضيقة.
+class OutboxBar extends StatelessWidget {
+  const OutboxBar({
+    super.key,
+    required this.failed,
+    required this.pending,
+    required this.onRetry,
+  });
+
+  final int failed;
+  final int pending;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(
+        right: 20.0,
+        left: 20.0,
+        bottom: context.spacing.xs,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (failed > 0)
+            _row(
+              context,
+              icon: Icons.error_outline_rounded,
+              color: context.colors.danger,
+              label: failed == 1
+                  ? 'رسالة السيرفر رفضها'
+                  : '$failed رسايل السيرفر رفضها',
+              action: TextButton(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
+              ),
+            ),
+          if (pending > 0)
+            _row(
+              context,
+              icon: Icons.cloud_off,
+              color: context.colors.warning,
+              label: pending == 1
+                  ? 'رسالة مستنية النت'
+                  : '$pending رسايل مستنية النت',
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String label,
+    Widget? action,
+  }) {
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6.0),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.meta.copyWith(color: color),
+            ),
+          ),
+          if (action != null) ...<Widget>[
+            SizedBox(width: context.spacing.sm),
+            action,
+          ],
+        ],
+      ),
+    );
+  }
 }
