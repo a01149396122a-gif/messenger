@@ -2466,8 +2466,18 @@ class _ChatScreenState extends State<ChatScreen>
       ),
     );
     if (ok != true || !mounted) return;
-    unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
-    setState(() => _outgoing.removeWhere((m) => m.clientMsgId == clientId));
+    await Outbox.instance.remove(clientId).catchError((Object _) {});
+    if (!mounted) return;
+    // العدّادات بتتقرا من الطابور نفسه: من غير كده شريط «رسايل فشلت»
+    // بيفضل ظاهر بعد ما المستخدم يشيل آخر رسالة.
+    final remaining = await Outbox.instance.forChat(widget.chat.id);
+    if (!mounted) return;
+    setState(() {
+      _outgoing.removeWhere((m) => m.clientMsgId == clientId);
+      _outboxCount = remaining.where((e) => !e.failed).length;
+      _outboxFailed = remaining.where((e) => e.failed).length;
+    });
+    _syncOutboxRetryTimer();
   }
 
   /// بيشغّل/بيقفل مؤقت المحاولة حسب وجود رسايل مستنية.
