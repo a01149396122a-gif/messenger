@@ -285,7 +285,7 @@ def make_media():
         f.write(b"\0")
     log("media bytes:", os.path.getsize(tiny), os.path.getsize(big))
     clip = os.path.join(OUT, "clip.mp4")
-    r = subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=480x640:rate=15", "-t", "4", "-pix_fmt", "yuv420p", clip], capture_output=True, text=True)
+    r = subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=480x640:rate=15", "-t", "10", "-b:v", "5M", "-pix_fmt", "yuv420p", clip], capture_output=True, text=True)
     log("ffmpeg clip rc", r.returncode)
     shell("mkdir -p /sdcard/Pictures /sdcard/Download /sdcard/Movies")
     adb("push", tiny, "/sdcard/Pictures/e2e.jpg")
@@ -732,7 +732,9 @@ def main():
         if MODE == "demo":
             if login_or_signup(EMAIL, PASSWORD, ME_USER, ME_NAME, "demoA"):
                 sc_demo()
+                sc_demo_video()
                 sc_demo2()
+                sc_demo_textsize()
             else:
                 fail("DEMO", "login failed")
             return
@@ -896,6 +898,62 @@ def sc_demo2():
     except Exception as e:  # noqa: BLE001
         fail(where, "exception: %s" % e)
         screencap("demo2-exception")
+
+
+def sc_demo_video():
+    where = "DEMO-VIDEO"
+    try:
+        if not tap_attach():
+            fail(where, "attach button missing")
+            return
+        if not tap("فيديو من المعرض", timeout=10, label="video-pick"):
+            fail(where, "video option missing")
+            return
+        time.sleep(5)
+        screencap("demo-9-video-picker")
+        if not tap("e2e.mp4", timeout=8):
+            w, h = screen_size()
+            ns = nodes(ui("vp"))
+            cands = [n for n in ns if n["y"] > h * 0.2]
+            if cands:
+                tap_xy(cands[0]["x"], cands[0]["y"], "first-video")
+        time.sleep(8)
+        screencap("demo-10-video-bubble")
+        back()
+        time.sleep(3)
+        screencap("demo-12-back-from-video")
+        ok(where)
+    except Exception as e:  # noqa: BLE001
+        fail(where, "exception: %s" % e)
+        screencap("demo-video-exception")
+
+
+def sc_demo_textsize():
+    where = "DEMO-TEXTSIZE"
+    try:
+        if not back_to_chat_list():
+            fail(where, "not on chat list")
+            return
+        if not open_settings():
+            fail(where, "settings did not open")
+            return
+        if not tap("الخلفية وحجم الخط", timeout=10, label="textsize"):
+            fail(where, "text size option missing")
+            return
+        time.sleep(3)
+        screencap("demo-13-textsize")
+        ns = nodes(ui("ts"))
+        opts = [n for n in ns if (n["t"] or n["d"]) and n["y"] > 300]
+        if opts:
+            tap_xy(opts[-1]["x"], opts[-1]["y"], "biggest-option")
+        time.sleep(3)
+        screencap("demo-14-textsize-changed")
+        back()
+        back()
+        ok(where)
+    except Exception as e:  # noqa: BLE001
+        fail(where, "exception: %s" % e)
+        screencap("demo-textsize-exception")
 
 if __name__ == "__main__":
     main()
