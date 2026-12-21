@@ -8,6 +8,7 @@ import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/app_empty_state.dart';
+import '../../widgets/chat_list_skeleton.dart';
 import '../chat/chat_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../design/numerals.dart';
@@ -111,7 +112,9 @@ class _StarredScreenState extends State<StarredScreen> {
       appBar: const SettingsAppBar('المحفوظات'),
       body: DesktopSettingsBody(
         child: items == null
-            ? const Center(child: CircularProgressIndicator())
+            // هيكل تحميل بدل سبينر: الصفحة بتبان بتترتب، ومفيش قفزة في
+            // المقاسات لما الرسايل المحفوظة توصل.
+            ? ChatListSkeleton(rows: 5)
             : items.isEmpty
                 ? AppEmptyState(
                     icon: Icons.bookmark_border_rounded,
@@ -157,12 +160,7 @@ class _StarredScreenState extends State<StarredScreen> {
                           boxShadow: context.shadows.card,
                         ),
                         clipBehavior: Clip.antiAlias,
-                        // ListTile بيرسم خلفيته وripple على أقرب Material؛
-                        // الـDecoratedBox اللي حواليه بيخفيهم، فبنحط Material
-                        // شفاف في النص.
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: ListTile(
+                        child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: Space.u12,
                           vertical: Space.u12,
@@ -187,7 +185,6 @@ class _StarredScreenState extends State<StarredScreen> {
                           onPressed: () => _unstar(m),
                         ),
                         ),
-                          ),
                       );
                     },
                   ),

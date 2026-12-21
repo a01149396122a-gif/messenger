@@ -9,8 +9,10 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/pressable.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../data/models/app_user.dart';
+import '../../data/manual_unread_store.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/user_realtime.dart';
@@ -109,6 +111,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   String? _error;
   bool _loading = true;
   bool _busy = false;
+  /// محادثات علّمتها كغير مقروءة بإيدي (محلي، مش على السيرفر).
+  Set<String> _manualUnread = <String>{};
   StreamSubscription<String>? _pushOpenSub;
 
   /// محادثة اتفتحت من إشعار والتطبيق مقفول: بنستناها لحد ما القفل يتفتح.
@@ -323,7 +327,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!mounted) return;
     setState(() => _flashChatIds.add(chatId));
     _flashTimer?.cancel();
-    _flashTimer = Timer(context.motion.highlightHold, () {
+    _flashTimer = Timer(AppTiming.base.highlightHold, () {
       if (!mounted) return;
       setState(_flashChatIds.clear);
     });
@@ -601,17 +605,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// «تحديد كغير مقروء»: الشارة بترجع عشان المحادثة تفضل في دماغك.
   Future<void> _markChatUnread(ChatSummary chat) async {
     if (chat.seq <= 0) return;
-    try {
-      await widget.repository.markUnread(chat.id);
-      if (!mounted) return;
-      _replaceChat(
-        chat.id,
-        (c) => c.copyWith(unreadCount: 1, myLastReadSeq: chat.seq - 1),
-      );
-      _toast('اتعلّمت كغير مقروءة');
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
-    }
+    // محلي بالكامل: تنزيل last_read_seq على السيرفر كان بيرجّع علامة
+    // «تمت القراءة» عند الطرف التاني.
+    setState(() => _manualUnread = <String>{..._manualUnread, chat.id});
+    await ManualUnreadStore.instance.mark(chat.id);
+    if (mounted) _toast('اتعلّمت كغير مقروءة');
   }
 
   Future<void> _muteChat(ChatSummary chat, Duration? period,
@@ -1736,7 +1734,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   : (chat.isGroup
                       ? chat.photoUrl
                       : chat.otherAvatar(widget.me.id)),
-              radius: Sizes.avatarSm / 2,
+              // نفس مقاس أفاتار صفوف القايمة (52) — نتايج البحث بتظهر
+              // تحت الصفوف في نفس اللستة، فاختلاف المقاس بيبان.
+              radius: Sizes.avatarMd / 2,
             ),
           ),
           title: Text(
@@ -1765,8 +1765,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   /// المحادثة المحلية اللي نتيجة البحث بتخصها — عشان الاسم والصورة.
+  /// `_chats` فاضية قبل أول تحميل، فبنمشي على ليستة فاضية بدل ما نرمي.
   ChatSummary? _chatForHit(String chatId) {
-    for (final chat in _chats) {
+    for (final chat in _chats ?? const <ChatSummary>[]) {
       if (chat.id == chatId) return chat;
     }
     return null;
@@ -2061,26 +2062,44 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.
       // المواصفة: توهج ذهبي على زر المحادثة الجديدة (وممنوع في أي مكان
       // تاني: لا صفوف ولا فقاعات).
-      floatingActionButton: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.r16),
-          boxShadow: context.shadows.goldGlow,
-        ),
-        child: FloatingActionButton(
-        onPressed: _busy ? null : _showNewChatSheet,
-        tooltip: 'محادثة جديدة',
-        // المواصفة: 56×56، خلفية card، حد ذهبي رفيع، أيقونة ذهبية.
-        backgroundColor: context.colors.card,
-        foregroundColor: context.colors.accentGold,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.r16),
-          side: BorderSide(
-            color: context.colors.accentGoldBorder,
-            width: Sizes.borderWidth,
+      // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
+      // ذهبية، وتوهج ذهبي.
+      floatingActionButton: Tooltip(
+        message: 'محادثة جديدة',
+        child: Semantics(
+          button: true,
+          label: 'محادثة جديدة',
+          child: Pressable(
+            enabled: !_busy,
+            scale: 1,
+            child: Material(
+              color: context.colors.card,
+              borderRadius: BorderRadius.circular(Radii.r16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _busy ? null : _showNewChatSheet,
+                child: Container(
+                  key: const Key('new_chat_fab'),
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(Radii.r16),
+                    border: Border.all(
+                      color: context.colors.accentGoldBorder,
+                      width: Sizes.borderWidth,
+                    ),
+                    boxShadow: context.shadows.goldGlow,
+                  ),
+                  child: Icon(
+                    Icons.chat_rounded,
+                    size: Sizes.iconLg,
+                    color: context.colors.accentGold,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-        child: const Icon(Icons.chat_rounded, size: Sizes.iconLg),
-      ),
       ),
       body: Column(
         children: <Widget>[

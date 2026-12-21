@@ -4,8 +4,11 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
+import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
+import '../../widgets/chat_list_skeleton.dart';
 
 /// قايمة المحظورين: تشوفهم وتفك الحظر من هنا.
 ///
@@ -86,7 +89,8 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                 onAction: _load,
               )
             : users == null
-          ? const Center(child: CircularProgressIndicator())
+          // هيكل تحميل بدل سبينر: نفس فكرة قايمة المحادثات.
+          ? ChatListSkeleton(rows: 5)
           : users.isEmpty
               ? AppEmptyState(
                   icon: Icons.block_rounded,
@@ -98,16 +102,20 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                 )
               : ListView.separated(
                   itemCount: users.length,
-                  separatorBuilder: (_, __) =>
-                      Divider(height: 1, color: context.colors.border),
+                  separatorBuilder: (_, __) => Divider(
+                    height: Sizes.dividerThickness,
+                    color: context.colors.border,
+                  ),
                   itemBuilder: (context, index) {
                     final user = users[index];
                     return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: context.colors.border,
-                        child: Icon(
-                          Icons.person,
-                          color: context.colors.textSecondary,
+                      // صورة الشخص زي باقي القوايم بدل أيقونة رمادية ثابتة.
+                      leading: ExcludeSemantics(
+                        child: UserAvatar(
+                          uid: user.id,
+                          name: user.displayName,
+                          path: user.avatarUrl,
+                          radius: Sizes.avatarSm / 2,
                         ),
                       ),
                       title: Text(user.displayName, style: context.texts.titleMedium),

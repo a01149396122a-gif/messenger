@@ -9,6 +9,8 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
+import '../../widgets/chat_list_skeleton.dart';
+import '../common/user_avatar.dart';
 import 'settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 
@@ -122,6 +124,16 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                       child: Text('لسه مفيش حد في القائمة.')),
                 for (final contact in contacts)
                   ListTile(
+                      // صورة الشخص زي باقي القوايم؛ الاسم جنبها فالصورة
+                      // ديكور مش محتاجة تتقرا.
+                      leading: ExcludeSemantics(
+                        child: UserAvatar(
+                          uid: contact.id,
+                          name: contact.displayName,
+                          path: contact.avatarUrl,
+                          radius: Sizes.avatarSm / 2,
+                        ),
+                      ),
                       title: Text(contact.displayName),
                       subtitle: Text('@${contact.username}',
                           textDirection: TextDirection.ltr),
@@ -201,24 +213,8 @@ class _ContactsLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: EdgeInsets.all(context.spacing.lg),
-      children: <Widget>[
-        Text(
-          'بنجيب قائمة جهات الاتصال…',
-          style: context.texts.bodyMedium,
-        ),
-        SizedBox(height: context.spacing.md),
-        for (var i = 0; i < 4; i++)
-          Container(
-            height: 46,
-            margin: EdgeInsets.only(bottom: context.spacing.sm),
-            decoration: BoxDecoration(
-              color: context.colors.card,
-              borderRadius: BorderRadius.circular(context.radii.md),
-            ),
-          ),
-      ],
-    );
+    // هيكل تحميل بنفس شكل الصفوف بدل سبينر بيلف: الشاشة بتبان بتترتب
+    // ومفيش قفزة في المقاسات لما البيانات توصل.
+    return ChatListSkeleton(rows: 5);
   }
 }
