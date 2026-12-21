@@ -22,11 +22,15 @@ void main() {
     return MediaDownloadPreferences(network: () async => raw);
   }
 
-  test('الافتراضي: مفيش أي نوع ميديا بينزل لوحده', () async {
-    final prefs = await prefsFor('wifi');
-    expect(await prefs.permits(MediaKind.images), isFalse);
-    expect(await prefs.permits(MediaKind.video), isFalse);
-    expect(await prefs.permits(MediaKind.statuses), isFalse);
+  test('الافتراضي: صور على الواي فاي بس، والباقي مقفول', () async {
+    final wifi = await prefsFor('wifi');
+    expect(await wifi.permits(MediaKind.images), isTrue);
+    expect(await wifi.permits(MediaKind.video), isFalse);
+    expect(await wifi.permits(MediaKind.statuses), isFalse);
+    final mobile = await prefsFor('mobile');
+    expect(await mobile.permits(MediaKind.images), isFalse);
+    final roaming = await prefsFor('roaming');
+    expect(await roaming.permits(MediaKind.images), isFalse);
   });
 
   test('الصور على واي فاي بس: موبايل ممنوع', () async {
@@ -50,6 +54,7 @@ void main() {
 
   test('كل نوع ليه اختياره: الفيديو مفتوح والصور مقفولة', () async {
     final prefs = await prefsFor('wifi', networks: <MediaKind, Set<MediaNetwork>>{
+      MediaKind.images: <MediaNetwork>{},
       MediaKind.video: <MediaNetwork>{MediaNetwork.wifi},
     });
     expect(await prefs.permits(MediaKind.video), isTrue);
@@ -77,11 +82,13 @@ void main() {
     await settings.seedFromLegacy(const <MediaNetwork>{MediaNetwork.wifi});
     expect(settings.networksFor(MediaKind.images), <MediaNetwork>{MediaNetwork.wifi});
     expect(settings.networksFor(MediaKind.video), isEmpty);
-    // القيمة الافتراضية القديمة (كل الشبكات) مش اختيار: مفيش تفعيل.
+    // القيمة الافتراضية القديمة (كل الشبكات) مش اختيار: بنسيب الحالة
+    // الأولى (واي فاي بس).
     SharedPreferences.setMockInitialValues(<String, Object>{});
     AutoDownloadSettings.instance.resetForTest();
     await settings.seedFromLegacy(const <MediaNetwork>{...MediaNetwork.values});
-    expect(settings.networksFor(MediaKind.images), isEmpty);
+    expect(settings.networksFor(MediaKind.images),
+        <MediaNetwork>{MediaNetwork.wifi});
   });
 
   test('الاختيار بيتحفظ على الجهاز ويرجع بعد إعادة التحميل', () async {

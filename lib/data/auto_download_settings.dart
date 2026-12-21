@@ -35,9 +35,11 @@ String mediaKindHint(MediaKind kind) => switch (kind) {
 /// الجهاز والشبكة اللي هو عليها)، وكمان عشان تشتغل من غير نت ومن غير ما
 /// تعتمد على صف في السيرفر.
 ///
-/// **الافتراضي: مفيش أي شبكة** — مفيش ميديا بتنزل لوحدها غير لما المستخدم
-/// يفعّلها بنفسه. قبل كده كان الافتراضي كل الشبكات، وده كان معناه إن أول
-/// تشغيل بيستهلك نت من غير إذن.
+/// **الافتراضي: صور على الواي فاي بس، والباقي مقفول.** صور الشات على
+/// الواي فاي مش بتكلّف المستخدم نت، والشات اللي كل صورة فيه محتاجة دوسة
+/// بيبان مكسور؛ إنما بيانات الموبايل والتجوال والفيديو والحالات مفيش حاجة
+/// بتنزل عليها غير لما هو يفعّلها. قبل كده كان الافتراضي كل الشبكات لكل
+/// حاجة، وده كان معناه إن أول تشغيل بيستهلك نت من غير إذن.
 class AutoDownloadSettings {
   AutoDownloadSettings._();
 
@@ -48,9 +50,15 @@ class AutoDownloadSettings {
   /// بيتغير مع أي تعديل، والشاشات بتسمع عليه عشان تعرض القيمة الجديدة.
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
-  final Map<MediaKind, Set<MediaNetwork>> _networks = <MediaKind, Set<MediaNetwork>>{
-    for (final kind in MediaKind.values) kind: <MediaNetwork>{},
-  };
+  /// الحالة الأولى: صور على الواي فاي، وكل حاجة تانية مقفولة.
+  static Map<MediaKind, Set<MediaNetwork>> _initial() =>
+      <MediaKind, Set<MediaNetwork>>{
+        MediaKind.images: <MediaNetwork>{MediaNetwork.wifi},
+        MediaKind.video: <MediaNetwork>{},
+        MediaKind.statuses: <MediaNetwork>{},
+      };
+
+  final Map<MediaKind, Set<MediaNetwork>> _networks = _initial();
 
   bool _loaded = false;
 
@@ -64,18 +72,12 @@ class AutoDownloadSettings {
   void resetForTest() {
     _loaded = false;
     _stored = false;
-    for (final kind in MediaKind.values) {
-      _networks[kind] = <MediaNetwork>{};
-    }
+    _networks.addAll(_initial());
     revision.value++;
   }
 
   Set<MediaNetwork> networksFor(MediaKind kind) =>
       Set<MediaNetwork>.of(_networks[kind] ?? const <MediaNetwork>{});
-
-  /// كل حاجة مقفولة؟ الشاشة بتعرض السطر ده كحالة عامة.
-  bool get allOff => MediaKind.values
-      .every((kind) => (_networks[kind] ?? const <MediaNetwork>{}).isEmpty);
 
   Future<void> load() async {
     if (_loaded) return;
@@ -83,7 +85,11 @@ class AutoDownloadSettings {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
-      if (raw == null || raw.isEmpty) return;
+      if (raw == null || raw.isEmpty) {
+        // أول تشغيل: الحالة الأولى (صور على الواي فاي، الباقي مقفول).
+        revision.value++;
+        return;
+      }
       _stored = true;
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
