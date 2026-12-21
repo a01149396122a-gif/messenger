@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
 import '../../config/features.dart';
@@ -20,7 +21,9 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final _formKey = GlobalKey<FormState>();
+  /// مفتاح الفورم بيتجدد مع تبديل الدخول/التسجيل: حالات الخطأ القديمة كانت
+  /// بتفضل معلّقة تحت الحقول، فتظهر تحت الحقل الغلط بعد التبديل.
+  GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
@@ -88,7 +91,7 @@ class _SignInScreenState extends State<SignInScreen> {
           return;
         }
         final res = await widget.auth.signUp(
-          _email.text,
+          _email.text.trim(),
           _password.text,
           _displayName.text.isEmpty ? 'مستخدم' : _displayName.text,
           _username.text,
@@ -100,7 +103,7 @@ class _SignInScreenState extends State<SignInScreen> {
           });
         }
       } else {
-        await widget.auth.signIn(_email.text, _password.text);
+        await widget.auth.signIn(_email.text.trim(), _password.text);
       }
     } catch (e) {
       if (mounted) setState(() => _error = AuthService.arabicError(e));
@@ -316,6 +319,15 @@ class _SignInScreenState extends State<SignInScreen> {
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
                     textDirection: TextDirection.ltr,
+                    // ملء تلقائي من المتصفح/النظام، ومن غير تصحيح تلقائي
+                    // أو مسافات: المسافة جوه الإيميل كانت بتخليه «مش
+                    // صحيح» من غير ما المستخدم يشوفها.
+                    autofillHints: const <String>[AutofillHints.email],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                    ],
                     decoration: const InputDecoration(labelText: 'الإيميل', hintText: 'you@example.com'),
                     validator: (v) {
                       final value = (v ?? '').trim();
@@ -329,6 +341,11 @@ class _SignInScreenState extends State<SignInScreen> {
                   TextFormField(
                     controller: _password,
                     obscureText: !_showPassword,
+                    autofillHints: <String>[
+                      _isSignUp
+                          ? AutofillHints.newPassword
+                          : AutofillHints.password,
+                    ],
                     textInputAction: TextInputAction.done,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
@@ -457,6 +474,9 @@ class _SignInScreenState extends State<SignInScreen> {
                               _isSignUp = !_isSignUp;
                               _error = null;
                               _info = null;
+                              // فورم جديد = مفيش رسايل خطأ معلّقة من
+                              // الشاشة التانية، والقيم المكتوبة بتفضل.
+                              _formKey = GlobalKey<FormState>();
                             }),
                     child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
                   ),
