@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../design/app_design.dart';
 import 'media_storage.dart';
+import 'permission_service.dart';
 import 'video_media.dart';
 
 /// نوع ملف مش مسموح في باكت chat-media.
@@ -333,6 +334,9 @@ class MediaService {
   /// التصوير بيمشي على كاميرا النظام، فمفيش إذن كاميرا في التطبيق نفسه
   /// (ومفيش `CAMERA` في المانيفست) — نفس أسلوب الصور.
   Future<PickedMedia?> pickVideo({bool camera = false}) async {
+    // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات)، فلازم الإذن
+    // قبل فتح كاميرا النظام، وإلا الطلب بيرجع مرفوض من غير أي شرح.
+    if (camera && !await PermissionService.instance.ensureCamera()) return null;
     final picked = await _picker.pickVideo(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
