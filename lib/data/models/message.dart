@@ -63,7 +63,18 @@ class ChatMessage {
   /// صاحب الرسالة حساب اتحذف (sender_id بقى null في الداتابيز).
   bool get isDeletedSender => senderId.isEmpty;
 
-  String? get attachmentPath => metadata?['path'] as String?;
+  /// مسار المرفق جوه التخزين.
+  ///
+  /// المصدر الأول `metadata['path']` (المسار الكامل). رسائل قديمة كانت
+  /// بتحفظ المسار في `content` نفسه، فبنسقط عليه — بشرط إنه يشبه مسار
+  /// فعلًا: اسم ملف لوحده بيتسبب في `400 bad_path` من `media-read-url`،
+  /// ومفيش ميديا هتشتغل بيه، فالأفضل نرجّع null بدل طلب فاشل.
+  String? get attachmentPath {
+    final stored = metadata?['path'];
+    if (stored is String && stored.trim().isNotEmpty) return stored.trim();
+    final fallback = content.trim();
+    return VideoMedia.looksLikeStoragePath(fallback) ? fallback : null;
+  }
   String? get attachmentName => metadata?['name'] as String?;
   String? get attachmentMime => metadata?['mime'] as String?;
   int get attachmentSize => (metadata?['size'] as num?)?.toInt() ?? 0;
