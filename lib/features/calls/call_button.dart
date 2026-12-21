@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../data/permission_service.dart';
-import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
 
 /// زرار المكالمة الصوتية اللي بيتحط في هيدر المحادثة.
@@ -65,22 +63,9 @@ class VoiceCall {
       ));
       return;
     }
-    // إذن الميكروفون على المنصات اللي مفيهاش قناة الأذونات (الويب) بيرمي
-    // MissingPluginException — قبل كده كان بيوقف بدء المكالمة في صمت.
-    // على الويب المتصفح نفسه هو اللي بيطلب الإذن وقت getUserMedia.
-    PermissionOutcome? outcome;
-    try {
-      outcome = await askForPermission(context, AppPermission.microphone);
-    } catch (_) {
-      outcome = null;
-    }
-    if (outcome == PermissionOutcome.denied ||
-        outcome == PermissionOutcome.blocked) {
-      messenger?.showSnackBar(const SnackBar(
-        content: Text('المكالمة محتاجة إذن الميكروفون'),
-      ));
-      return;
-    }
+    // مفيش بوابة إذن هنا: الرنين بيتبعت للطرف التاني الأول حتى لو مايك
+    // المتصل فيه مشكلة. المايك بيتطلب جوه startCall بعد ما الجلسة تتسجل،
+    // ولو فشل بيبان السبب في شاشة المكالمة مع إعادة محاولة أو إلغاء.
     await CallService.instance.startCall(
       chatId: chatId,
       calleeId: peerId,

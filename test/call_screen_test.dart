@@ -325,4 +325,91 @@ void main() {
       }
     });
   });
+
+  group('كل حالة في الوضعين: مفيش لون ثابت تحت الحد', () {
+    final states = <String, CallUiState>{
+      'بيرن': const CallUiState(phase: CallPhase.outgoing, peerName: 'سارة', note: 'بيرن…'),
+      'مايك فشل والرنين شغال': const CallUiState(
+        phase: CallPhase.outgoing,
+        peerName: 'سارة',
+        note: 'الميكروفون مش بيرد — اسمح له أو اقفل أي برنامج تاني بيستخدمه',
+        canFallback: true,
+        canRetry: true,
+      ),
+      'بيتوصل': const CallUiState(phase: CallPhase.connecting, peerName: 'سارة'),
+      'واردة': const CallUiState(phase: CallPhase.incoming, peerName: 'سارة'),
+      'جارية': const CallUiState(
+        phase: CallPhase.active,
+        peerName: 'سارة',
+        duration: Duration(seconds: 83),
+      ),
+      'انتهت': const CallUiState(
+        phase: CallPhase.ended,
+        peerName: 'سارة',
+        note: 'انتهت المكالمة',
+      ),
+      'فشل الاتصال': const CallUiState(
+        phase: CallPhase.ended,
+        peerName: 'سارة',
+        note: 'مفيش اتصال مباشر — جرّب شبكة تانية',
+        canFallback: true,
+        canRetry: true,
+      ),
+    };
+
+    Color bgBehind(WidgetTester tester, Element element, Color fallback) {
+      Color? found;
+      element.visitAncestorElements((ancestor) {
+        final widget = ancestor.widget;
+        if (widget is Material && widget.color != null &&
+            widget.color!.a > 0) {
+          found = widget.color;
+          return false;
+        }
+        return true;
+      });
+      return found ?? fallback;
+    }
+
+    for (final brightness in <Brightness>[Brightness.light, Brightness.dark]) {
+      for (final entry in states.entries) {
+        testWidgets('${entry.key} ($brightness)', (tester) async {
+          tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+          tester.view.devicePixelRatio = 2;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpWidget(_host(entry.value, brightness: brightness));
+          await tester.pump(const Duration(milliseconds: 50));
+
+          final scaffold =
+              tester.widget<Scaffold>(find.byType(Scaffold).first);
+          final page = scaffold.backgroundColor!;
+
+          for (final element in find.byType(Text).evaluate()) {
+            final text = element.widget as Text;
+            final color = text.style?.color;
+            if (color == null || text.data == null) continue;
+            final ratio = _contrast(color, bgBehind(tester, element, page));
+            expect(
+              ratio,
+              greaterThanOrEqualTo(4.5),
+              reason: 'نص «${text.data}» تباينه ${ratio.toStringAsFixed(2)}:1',
+            );
+          }
+
+          for (final element in find.byType(Icon).evaluate()) {
+            final icon = element.widget as Icon;
+            final color = icon.color;
+            if (color == null) continue;
+            final ratio = _contrast(color, bgBehind(tester, element, page));
+            expect(
+              ratio,
+              greaterThanOrEqualTo(3.0),
+              reason: 'أيقونة ${icon.icon?.codePoint} تباينها ${ratio.toStringAsFixed(2)}:1',
+            );
+          }
+        });
+      }
+    }
+  });
 }
