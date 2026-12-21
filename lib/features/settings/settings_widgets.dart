@@ -20,12 +20,17 @@ Color settingsDanger(BuildContext context) => settingsDark(context)
 /// بيخلي كل الأيقونات على نفس المحور (قبل كده أيقونة عريضة وأيقونة رفيعة
 /// كانوا بيدفعوا النص بمسافات مختلفة).
 const double settingsIconBox = 24;
+
+/// الفاصل بين صندوق الأيقونة ونص الصف. ثابت واحد بيتحط على كل ListTile في
+/// الإعدادات، وعنوان القسم بيستخدمه هو كمان — كده العمود واحد بالبناء مش
+/// بحساب ممكن يختلف مع أي تغيير في ListTile.
+const double settingsTitleGap = 16;
 const double settingsIconGlyph = 22;
 
 /// مسافة بداية عمود النص في الإعدادات = حشوة الكارت + حشوة الصف + صندوق
 /// الأيقونة + الفاصل. عنوان القسم وكل عناوين الصفوف بيستخدموها.
 double settingsTextColumnInset(BuildContext context) =>
-    context.spacing.lg + context.spacing.lg + settingsIconBox + context.spacing.lg;
+    context.spacing.lg + context.spacing.lg + settingsIconBox + settingsTitleGap;
 
 /// زرار إجراء هدّام: لون ووزن مختلفين عن «إلغاء» عشان ميبقوش شبه بعض.
 TextButton destructiveTextButton(
@@ -351,6 +356,7 @@ class SettingsTile extends StatelessWidget {
     final color = iconColor ?? context.colors.textSecondary;
     return ListTile(
       onTap: onTap,
+      horizontalTitleGap: settingsTitleGap,
       visualDensity: compact ? const VisualDensity(vertical: -2) : null,
       contentPadding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
@@ -433,6 +439,7 @@ class SettingsSwitchTile extends StatelessWidget {
       final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
       return MergeSemantics(
           child: ListTile(
+        horizontalTitleGap: settingsTitleGap,
         onTap: onChanged == null ? null : () => onChanged!(!value),
         contentPadding: const EdgeInsetsDirectional.only(
         start: Space.u16, end: Space.u12),
@@ -461,6 +468,7 @@ class SettingsSwitchTile extends StatelessWidget {
       ));
     }
     return SwitchListTile.adaptive(
+      horizontalTitleGap: settingsTitleGap,
       contentPadding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
         end: context.spacing.md,

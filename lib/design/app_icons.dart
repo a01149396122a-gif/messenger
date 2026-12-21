@@ -57,9 +57,12 @@ abstract final class AppIcons {
   static const IconData device = Icons.phone_android_outlined;
 
   // ===== عناصر تحكّم =====
-  static const IconData check = Icons.check_outlined;
-  static const IconData radioOn = Icons.radio_button_checked_outlined;
-  static const IconData radioOff = Icons.radio_button_unchecked_outlined;
+  // استثناء مقصود: علامة الصح وزر الاختيار المخططين أضعف بصريًا من
+  // المليانين على 22dp — المليان هو اللي بيتقري. القاعدة «مخطط دايمًا»
+  // بتتوقف عند الحالة دي، والاستثناء مكتوب هنا بدل ما يبقى صامت.
+  static const IconData check = Icons.check;
+  static const IconData radioOn = Icons.radio_button_checked;
+  static const IconData radioOff = Icons.radio_button_unchecked;
 
   /// أيقونات ليها نسخة مخطط فعلًا. لو أيقونة في الخريطة مش هنا، معناها
   /// إن Material ملهاش نسخة مخطط ودي استثناء لازم يتبلّغ عنه.
