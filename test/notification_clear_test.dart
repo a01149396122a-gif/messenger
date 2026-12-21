@@ -247,7 +247,7 @@ void main() {
     );
     expect(
       NotificationService.summaryText(chats: 11, messages: 11),
-      '11 محادثة · 11 رسالة جديدة',
+      '١١ محادثة · ١١ رسالة جديدة',
     );
     expect(
       NotificationService.summaryText(chats: 2, messages: 1),

@@ -392,7 +392,7 @@ void main() {
       expect(auth.resendCalls, 1);
       expect(auth.codesSentTo.last, 'a@b.com');
       expect(
-        find.text('بعتنا لينك تأكيد جديد على a@b.com. لو مش لاقيه، بص في الـ Spam.'),
+        find.text('بعتنا لينك تأكيد جديد على a@b.com. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.'),
         findsOneWidget,
       );
     });
@@ -410,7 +410,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
-      expect(find.text('محاولات كتير، استنى شوية وجرب.'), findsOneWidget);
+      expect(find.text('محاولات كتير، استنى شوية وجرّب.'), findsOneWidget);
       expect(find.text('ابعت لينك التأكيد تاني'), findsNothing);
     });
 
