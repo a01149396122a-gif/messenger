@@ -29,6 +29,10 @@ class RecordedVoice {
 ///
 /// التسجيل بيتحفظ في مجلد الكاش المؤقت (مش في ذاكرة التطبيق الدائمة)،
 /// وبيترفع على نفس الباكت ونفس المسار اللي الصور بترفع عليه.
+/// نتيجة محاولة بدء التسجيل. سبب الفشل مهم: «مفيش ميك» و«الإذن مرفوض»
+/// و«الميك مشغول» بيعالجوا بطرق مختلفة، والمستخدم لازم يعرف أي واحد.
+enum VoiceStartResult { ok, denied, noDevice, busy, unsupported, failed }
+
 class VoiceService {
   VoiceService._();
 
@@ -94,10 +98,18 @@ class VoiceService {
   /// لكن مش كل المشغلات بتشغله بره أندرويد، فمش بنخاطر بمنصة تانية.
   /// ولو إنكودر Opus مش متاح على الجهاز (أندرويد قديم) بنرجع لـAAC في نفس
   /// الضغطة — التسجيل ما بيفشلش أبدًا.
-  Future<bool> start() async {
-    if (_recording) return true;
+  Future<bool> start() async => await startDetailed() == VoiceStartResult.ok;
+
+  /// زي [start] بس بترجّع سبب الفشل بدل true/false.
+  ///
+  /// على الويب `getUserMedia` بيرمي `NotFoundError` لما الجهاز مالوش ميك،
+  /// و`NotAllowedError` لما الإذن مرفوض، و`NotReadableError` لما الميك
+  /// مشغول. قبل كده كلهم كانوا بيرجعوا false ورسالة واحدة («محتاج إذن
+  /// الميكروفون») — أو ولا حاجة خالص.
+  Future<VoiceStartResult> startDetailed() async {
+    if (_recording) return VoiceStartResult.ok;
     try {
-      if (!await _recorder.hasPermission()) return false;
+      if (!await _recorder.hasPermission()) return VoiceStartResult.denied;
       final dir = await getTemporaryDirectory();
       final stamp = DateTime.now().millisecondsSinceEpoch;
 
@@ -117,7 +129,7 @@ class VoiceService {
           _currentMime = 'audio/ogg';
           _startedAt = DateTime.now();
           _recording = true;
-          return true;
+          return VoiceStartResult.ok;
         } catch (_) {
           // إنكودر Opus مش موجود: نكمل بـAAC تحت.
           try {
@@ -136,12 +148,34 @@ class VoiceService {
       _currentMime = 'audio/mp4';
       _startedAt = DateTime.now();
       _recording = true;
-      return true;
-    } catch (_) {
+      return VoiceStartResult.ok;
+    } catch (e) {
       _recording = false;
       _currentPath = null;
-      return false;
+      return _classify(e);
     }
+  }
+
+  /// للاختبارات: نفس التصنيف المستخدم في [startDetailed].
+  static VoiceStartResult classifyForTest(Object error) => _classify(error);
+
+  /// تصنيف خطأ المنصة إلى سبب يفهمه المستخدم.
+  static VoiceStartResult _classify(Object error) {
+    final text = error.toString().toLowerCase();
+    bool has(List<String> keys) => keys.any(text.contains);
+    if (has(<String>['notfounderror', 'device not found', 'no audio input', 'requested device not found'])) {
+      return VoiceStartResult.noDevice;
+    }
+    if (has(<String>['notallowederror', 'permission denied', 'permission_denied', 'not allowed'])) {
+      return VoiceStartResult.denied;
+    }
+    if (has(<String>['notreadableerror', 'trackstart', 'device in use', 'busy'])) {
+      return VoiceStartResult.busy;
+    }
+    if (has(<String>['unsupported', 'not supported', 'notsupported', 'not implemented'])) {
+      return VoiceStartResult.unsupported;
+    }
+    return VoiceStartResult.failed;
   }
 
   /// بيوقف التسجيل ويرجع الملف. بيرجع null لو مفيش تسجيل أو حصل خطأ.

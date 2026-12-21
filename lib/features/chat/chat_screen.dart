@@ -214,6 +214,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;
+
+  /// التسجيل مش مدعوم على المنصة دي (متصفح من غير MediaRecorder مثلًا).
+  /// الزرار بيفضل ظاهر بس بيشرح السبب بدل ما يبان ميّت.
+  bool _voiceUnsupported = false;
   int _recSeconds = 0;
   Timer? _recTimer;
   bool _sendingVoice = false;
@@ -3665,12 +3669,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       return;
     }
-    final started = await VoiceService.instance.start();
+    final result = await VoiceService.instance.startDetailed();
     if (!mounted) return;
-    if (!started) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('محتاج إذن الميكروفون عشان تسجل')),
-      );
+    if (result != VoiceStartResult.ok) {
+      // أي ضغطة لازم يكون ليها رد فعل: قبل كده فشل getUserMedia (مفيش
+      // ميك / الإذن مرفوض / الميك مشغول) كان بيعدي من غير أي رسالة.
+      if (result == VoiceStartResult.unsupported) {
+        setState(() => _voiceUnsupported = true);
+      }
+      _voiceProblem(result);
       return;
     }
     setState(() {
@@ -3699,6 +3706,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recording = false;
       _recSeconds = 0;
     });
+  }
+
+  /// رسالة واضحة حسب سبب فشل بدء التسجيل.
+  void _voiceProblem(VoiceStartResult result) {
+    final message = switch (result) {
+      VoiceStartResult.noDevice => 'مفيش ميك متاح على الجهاز',
+      VoiceStartResult.denied =>
+        'الإذن مرفوض — افتح إعدادات المتصفح واسمح بالميك',
+      VoiceStartResult.busy => 'الميك مشغول بتطبيق تاني',
+      VoiceStartResult.unsupported => 'التسجيل مش مدعوم في المتصفح ده',
+      VoiceStartResult.failed => 'مش قادر أبدأ التسجيل — جرّب تاني',
+      VoiceStartResult.ok => '',
+    };
+    if (message.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: result == VoiceStartResult.denied && !kIsWeb
+            ? SnackBarAction(
+                label: 'الإعدادات',
+                onPressed: () => PermissionService.instance.openSettings(),
+              )
+            : null,
+      ),
+    );
   }
 
   Future<void> _finishRecording() async {
@@ -4185,7 +4217,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           Icons.mic_rounded,
                           key: const ValueKey<String>('mic'),
                           size: 24,
-                          color: c.sendBtnIcon,
+                          // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
+                          // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
+                          color: _voiceUnsupported
+                              ? c.sendBtnIcon.withValues(alpha: 0.45)
+                              : c.sendBtnIcon,
                         ),
                 ),
               ),
