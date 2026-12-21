@@ -70,6 +70,7 @@ import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
 import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
+import '../../widgets/design/collapsible_bar.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
@@ -2406,6 +2407,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
   final Set<String> _fresh = <String>{};
 
+  /// آخر رسالة اترد عليها: شريط الرد بيفضل يعرضها وهو بينطوي.
+  ChatMessage? _lastReplyTarget;
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
       context: context,
@@ -3168,8 +3172,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _replyBar() {
-    final target = _replyingTo;
+  Widget _replyBar({ChatMessage? target}) {
+    target ??= _replyingTo;
     if (target == null) return const SizedBox.shrink();
     String text;
     if (target.isImage) {
@@ -6103,6 +6107,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
+    if (_replyingTo != null) _lastReplyTarget = _replyingTo;
     final messages = _visible();
     // الرسايل المؤقتة فوق الكل ومثبتة مكانها: ترتيبها بوقتها المحلي،
     // مش بالـ seq المزيف. من غير كده رسالة مستنية كانت بتقفز فوق رسالة
@@ -6122,50 +6128,62 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           : Padding(
               padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
               // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
-              child: Container(
-                width: Sizes.touchTargetMin,
-                height: Sizes.touchTargetMin,
-                decoration: BoxDecoration(
-                  color: context.colors.card,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: context.colors.border),
-                  boxShadow: context.shadows.floating,
+              // ظهور الزر بحركة (صف ٢٨): من 0.8 لـ1 مع fade في 120ms.
+              child: TweenAnimationBuilder<double>(
+                key: const ValueKey<String>('scroll-down-in'),
+                tween: Tween<double>(begin: 0.8, end: 1),
+                duration: context.motion.fast,
+                curve: context.motion.emphasizedCurve,
+                builder: (context, t, child) => Opacity(
+                  opacity: t,
+                  child: Transform.scale(scale: t, child: child),
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      setState(() => _missedWhileAway = 0);
-                      if (_scroll.hasClients) {
-                        _scroll.animateTo(
-                          0,
-                          duration: context.motion.normal,
-                          curve: context.motion.emphasizedCurve,
-                        );
-                      }
-                    },
-                    child: Center(
-                      child: _missedWhileAway > 0
-                          ? Badge.count(
-                              count: _missedWhileAway,
-                              backgroundColor: context.colors.primary,
-                              textColor: context.colors.onPrimary,
-                              child: const Icon(
+                // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
+                child: Container(
+                  width: Sizes.touchTargetMin,
+                  height: Sizes.touchTargetMin,
+                  decoration: BoxDecoration(
+                    color: context.colors.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.colors.border),
+                    boxShadow: context.shadows.floating,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _missedWhileAway = 0);
+                        if (_scroll.hasClients) {
+                          _scroll.animateTo(
+                            0,
+                            duration: context.motion.normal,
+                            curve: context.motion.emphasizedCurve,
+                          );
+                        }
+                      },
+                      child: Center(
+                        child: _missedWhileAway > 0
+                            ? Badge.count(
+                                count: _missedWhileAway,
+                                backgroundColor: context.colors.primary,
+                                textColor: context.colors.onPrimary,
+                                child: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: Sizes.iconMd,
+                                ),
+                              )
+                            : Icon(
                                 Icons.keyboard_arrow_down_rounded,
                                 size: Sizes.iconMd,
+                                color: context.colors.primary,
                               ),
-                            )
-                          : Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: Sizes.iconMd,
-                              color: context.colors.primary,
-                            ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+            ),
             ),
       appBar: _header(context),
       body: Column(
@@ -6277,11 +6295,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ],
                   ),
           ),
-          if (_replyingTo != null) _replyBar(),
+          CollapsibleBar(
+            visible: _replyingTo != null,
+            child: _replyBar(target: _replyingTo ?? _lastReplyTarget),
+          ),
           _videoJobBar(),
           _uploadBar(),
           _outboxBar(),
-          _typingBar(),
+          CollapsibleBar(visible: _typingNames.isNotEmpty, child: _typingBar()),
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
           KeyedSubtree(key: _composerKey, child: _composer()),
         ],

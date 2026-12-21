@@ -252,7 +252,11 @@ class _UserAvatarState extends State<UserAvatar> {
 
     final ringed = widget.borderColor == null
         ? circle
-        : Container(
+        : AnimatedContainer(
+            // حلقة الحالة: لونها بينتقل في 320ms لما تتشاهد (صف ٢٣)،
+            // من غير أي دوران مستمر — البطارية بتفضل ساكنة.
+            duration: context.motion.slow,
+            curve: context.motion.standardCurve,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(color: widget.borderColor!, width: 2),
