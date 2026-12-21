@@ -43,6 +43,14 @@
          overflow: hidden لوحدها بتخلي scrollLeft صفر دايمًا. */
       overflow: clip;
     }
+    /* بعض نسخ المحرك بتحط overflow على body لوحدها (أو المتصفح بيحسبها
+       hidden لما html عليها clip)، والحاوية اللي بتتسكرول فعلاً هي body.
+       بنثبتها على الاتنين صريح. */
+    html, body {
+      overflow: clip !important;
+      overflow-x: clip !important;
+      overflow-y: clip !important;
+    }
     #boot {
       position: fixed; inset: 0;
       display: flex; flex-direction: column;
