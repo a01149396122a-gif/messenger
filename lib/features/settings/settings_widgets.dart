@@ -323,6 +323,7 @@ class SettingsTile extends StatelessWidget {
     this.titleColor,
     this.showChevron = true,
     this.compact = false,
+    this.subtitleMaxLines = 2,
   });
 
   final IconData icon;
@@ -338,6 +339,10 @@ class SettingsTile extends StatelessWidget {
   final Color? titleColor;
   final bool showChevron;
   final bool compact;
+
+  /// عدد سطور الشرح قبل القص. الافتراضي سطرين؛ الصفوف اللي شرحها ممكن
+  /// يطول (زي النبذة) بترفع الرقم بدل ما النص يتقص من غير ما يبان.
+  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +365,7 @@ class SettingsTile extends StatelessWidget {
           ? null
           : Text(subtitle!,
               style: context.texts.bodySmall,
-              maxLines: 2,
+              maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis),
       trailing: trailing ??
           Row(
@@ -521,7 +526,10 @@ Future<void> showScopeSheet({
     showDragHandle: true,
     backgroundColor: context.colors.surface,
     builder: (sheetContext) => SafeArea(
-      child: Column(
+      // الشيت بيسكرول: الخيارات بتيجي بأوصاف، ومقاس الخط في التطبيق ممكن
+      // يوصل 2.0 — من غير سكرول آخر خيار بيتقص.
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -559,6 +567,7 @@ Future<void> showScopeSheet({
             ),
           SizedBox(height: sheetContext.spacing.md),
         ],
+        ),
       ),
     ),
   );

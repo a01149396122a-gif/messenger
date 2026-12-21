@@ -255,15 +255,11 @@ class AppTheme {
 
     final colorScheme = _scheme(colors, brightness);
 
-    // خطوط بديلة: لو خط النظام ماعندوش الحروف العربية (زي بعض المتصفحات على
-    // الويب) بنطلب من المتصفح/النظام أول خط موجود فيه العربي.
-    const fallbackFamilies = <String>[
-      'Noto Sans Arabic',
-      'Noto Naskh Arabic',
-      'Segoe UI',
-      'Arial',
-      'sans-serif',
-    ];
+    // خط التطبيق: Cairo المشحون مع البايندل (assets/fonts/cairo). مفيش
+    // أي تحميل من النت وقت التشغيل، والخط البديل بيتفعّل بس لو الحرف
+    // مش موجود في Cairo (رموز نادرة أو حروف مش عربية ولا لاتينية).
+    const appFont = AppFonts.family;
+    const fallbackFamilies = AppFonts.fallback;
     final textTheme = TextTheme(
       headlineSmall: typography.displayTitle.copyWith(color: colors.textPrimary),
       titleLarge: typography.pageTitle.copyWith(color: colors.textPrimary),
@@ -273,22 +269,142 @@ class AppTheme {
       bodyMedium: typography.subtitle.copyWith(color: colors.textSecondary),
       bodySmall: typography.meta.copyWith(color: colors.textSecondary),
       labelLarge: typography.button.copyWith(color: colors.onPrimary),
+      labelMedium: typography.caption.copyWith(color: colors.textSecondary),
       labelSmall: typography.badge.copyWith(color: colors.unreadBadgeText),
-    ).apply(fontFamilyFallback: fallbackFamilies);
+    ).apply(fontFamily: appFont, fontFamilyFallback: fallbackFamilies);
+
+    // حواف وأزرار وشيتات: نفس الاستدارة ونفس مساحة اللمس في كل الشاشات.
+    final buttonStyle = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll<Size>(
+        Size(0, sizes.touchTargetMin),
+      ),
+      padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+        EdgeInsetsDirectional.symmetric(
+          horizontal: spacing.lg,
+          vertical: spacing.md,
+        ),
+      ),
+      shape: WidgetStatePropertyAll<OutlinedBorder>(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(radii.md)),
+      ),
+      textStyle: WidgetStatePropertyAll<TextStyle>(
+        typography.button.copyWith(fontFamily: appFont),
+      ),
+    );
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: appFont,
+      fontFamilyFallback: fallbackFamilies,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colors.surface,
       textTheme: textTheme,
+      primaryTextTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: colors.card,
         foregroundColor: colors.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleTextStyle: typography.pageTitle.copyWith(color: colors.textPrimary),
+        centerTitle: false,
+        titleTextStyle: typography.pageTitle.copyWith(
+          color: colors.textPrimary,
+          fontFamily: appFont,
+        ),
         iconTheme: IconThemeData(color: colors.textPrimary, size: sizes.iconLg),
+      ),
+      // صفوف القوايم: نفس المسافة والخط واللون في كل الشاشات. الصفوف
+      // اللي بتحتاج حاجة تانية (زي صف المحادثة) بتعدّلها بنفسها.
+      listTileTheme: ListTileThemeData(
+        contentPadding: EdgeInsetsDirectional.symmetric(
+          horizontal: spacing.lg,
+          vertical: spacing.sm,
+        ),
+        minVerticalPadding: spacing.sm,
+        minLeadingWidth: sizes.iconMd,
+        iconColor: colors.textSecondary,
+        textColor: colors.textPrimary,
+        titleTextStyle: typography.listTitle.copyWith(
+          color: colors.textPrimary,
+          fontFamily: appFont,
+        ),
+        subtitleTextStyle: typography.subtitle.copyWith(
+          color: colors.textSecondary,
+          fontFamily: appFont,
+        ),
+      ),
+      // الشيتات (المرفقات، الملصقات، الحالات): نفس الاستدارة ونفس المقبض
+      // في كل مكان بدل ما كل شاشة ترسم شكلها.
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.card,
+        modalBackgroundColor: colors.card,
+        surfaceTintColor: const Color(0x00000000),
+        modalBarrierColor: colors.scrim,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(radii.xl)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.card,
+        surfaceTintColor: const Color(0x00000000),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radii.lg),
+        ),
+        titleTextStyle: typography.dialogTitle.copyWith(
+          color: colors.textPrimary,
+          fontFamily: appFont,
+        ),
+        contentTextStyle: typography.body.copyWith(
+          color: colors.textSecondary,
+          fontFamily: appFont,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: buttonStyle.merge(
+          OutlinedButton.styleFrom(
+            foregroundColor: colors.textPrimary,
+            side: BorderSide(color: colors.border, width: sizes.borderWidth),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: buttonStyle.merge(
+          TextButton.styleFrom(foregroundColor: colors.primary),
+        ),
+      ),
+      // شيبس البحث والفلاتر: حد رفيع واستدارة كاملة.
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.card,
+        selectedColor: colors.primary,
+        disabledColor: colors.card,
+        side: BorderSide(color: colors.border, width: sizes.borderWidth),
+        labelStyle: typography.caption.copyWith(
+          color: colors.textPrimary,
+          fontFamily: appFont,
+        ),
+        secondaryLabelStyle: typography.caption.copyWith(
+          color: colors.onPrimary,
+          fontFamily: appFont,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radii.pill),
+        ),
+        padding: EdgeInsetsDirectional.symmetric(
+          horizontal: spacing.sm,
+          vertical: spacing.xs,
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: colors.card,
+        contentTextStyle: typography.body.copyWith(
+          color: colors.textPrimary,
+          fontFamily: appFont,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radii.md),
+        ),
       ),
       cardTheme: CardThemeData(
         color: colors.card,
@@ -299,7 +415,8 @@ class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: colors.border,
+        // فاصل أهدى من الحد الكامل: الحد الغامق كان بيقسّم القايمة لصناديق.
+        color: colors.border.withValues(alpha: isDark ? 0.45 : 0.40),
         thickness: sizes.dividerThickness,
         space: sizes.dividerThickness,
       ),

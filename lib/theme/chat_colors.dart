@@ -386,16 +386,19 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
 /// مقاسات الخط في شاشة المحادثة.
 abstract final class ChatTypography {
   /// نص الرسالة.
+  ///
+  /// الخط العربي المشحون (Cairo) بيحتاج ارتفاع سطر أوسع من الخط اللاتيني:
+  /// 1.3 كان بيخلّي سطرين ورا بعض يلزقوا في الفقاعة.
   static const double messageSize = 16;
-  static const double messageHeight = 1.3;
+  static const double messageHeight = 1.5;
 
   /// الوقت جوه الفقاعة — أرقام بعرض متساوٍ عشان الفقاعة ماتتغيرش بين
   /// 10:11 و10:48.
-  static const double timeSize = 11.5;
+  static const double timeSize = 12;
   static const FontFeature tabular = FontFeature.tabularFigures();
 
   /// شيب التاريخ.
-  static const double dateSize = 12;
+  static const double dateSize = 12.5;
 
   /// اسم المرسل في الجروب.
   static const double senderSize = 13;
@@ -405,6 +408,6 @@ abstract final class ChatTypography {
   static const double quoteBodySize = 13;
 
   /// الهيدر.
-  static const double titleSize = 17;
+  static const double titleSize = 17.5;
   static const double statusSize = 12;
 }

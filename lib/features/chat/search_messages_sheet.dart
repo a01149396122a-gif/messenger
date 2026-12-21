@@ -6,6 +6,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_empty_state.dart';
 import '../common/highlighted_text.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
@@ -141,13 +142,18 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
               ),
             Expanded(
               child: _results.isEmpty
-                  ? Center(
-                      child: Text(
-                        _query.text.trim().isEmpty
-                            ? 'اكتب كلمة وانا أدوّر'
-                            : 'مفيش رسايل فيها الكلمة دي',
-                        style: texts.bodyMedium,
-                      ),
+                  ? AppEmptyState(
+                      icon: _query.text.trim().isEmpty
+                          ? Icons.search
+                          : Icons.search_off_rounded,
+                      title: _query.text.trim().isEmpty
+                          ? 'دوّر في المحادثة'
+                          : 'مفيش نتايج',
+                      description: _query.text.trim().isEmpty
+                          ? 'اكتب كلمة أو جزء من رسالة، وهتلاقي كل مكان '
+                              'اتقالت فيه.'
+                          : 'مفيش رسالة فيها «${_query.text.trim()}». جرّب '
+                              'كلمة أقصر أو جزء منها.',
                     )
                   : ListView.builder(
                       itemCount: _results.length,

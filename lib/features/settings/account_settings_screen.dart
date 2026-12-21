@@ -202,6 +202,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               SettingsTile(
                 icon: Icons.info_outline,
                 title: 'النبذة',
+                // النبذة ممكن تكون أطول من سطرين: بنسيب لها ٤ سطور قبل
+                // القص بدل ما تبان مقطوعة عند أول سطرين.
+                subtitleMaxLines: 4,
                 subtitle: _loadingAbout
                     ? 'بنحمّل النبذة…'
                     : !_loaded
@@ -227,16 +230,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
           SizedBox(height: context.spacing.xl),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
             child: OutlinedButton.icon(
-              icon: const Icon(Icons.delete_outline, size: 20),
+              icon: Icon(Icons.delete_outline, size: context.sizes.iconMd),
               label: const Text('حذف حسابي'),
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: Size.fromHeight(context.sizes.touchTargetMin),
                 foregroundColor: danger,
                 side: BorderSide(color: danger),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius:
+                        BorderRadius.circular(context.radii.md)),
               ),
               onPressed: _busy
                   ? null

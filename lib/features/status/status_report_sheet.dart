@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
 import 'status_tokens.dart';
 
 /// أسباب الإبلاغ المتاحة.
@@ -136,7 +137,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                     backgroundColor: t.dangerFill,
                     foregroundColor: t.onDangerFill,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(context.radii.xl),
                     ),
                   ),
                   child: _sending

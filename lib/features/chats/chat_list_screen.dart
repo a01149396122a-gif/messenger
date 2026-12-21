@@ -1089,11 +1089,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     return ListTile(
       onTap: () => _open(chat),
-      // صف ثابت 76dp: 52dp أفاتار + حشوة رأسية 12.
+      // صف ثابت: 52dp أفاتار + حشوة رأسية 12.
       minVerticalPadding: 0,
+      horizontalTitleGap: context.spacing.md,
       contentPadding: EdgeInsetsDirectional.symmetric(
         horizontal: context.spacing.lg,
-        vertical: context.spacing.md,
+        vertical: context.spacing.sm,
       ),
       // صورة حقيقية للطرف التاني أو للجروب، والافتراضي زي واتساب:
       // أيقونة شخص على سطح الثيم (والجروب: حرفين بلون الاسم).
@@ -1130,7 +1131,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             Container(
               margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
               padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-              constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+              constraints: BoxConstraints(
+                minWidth: context.sizes.unreadBadgeMin,
+                minHeight: context.sizes.unreadBadgeMin,
+              ),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: context.colors.unreadBadgeBg,

@@ -229,7 +229,7 @@ void main() {
   });
 
   group('الفقاعات', () {
-    testWidgets('أقصى عرض 78% وزاوية الذيل 4 والباقي 16', (tester) async {
+    testWidgets('أقصى عرض 78% وزاوية الذيل والزاوية الأساسية من التوكنز', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -260,8 +260,8 @@ void main() {
       expect(decoration.color, AppChatColors.light.outgoingBubble);
       expect(decoration.border, isNull);
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
-      expect(radius.topEnd, const Radius.circular(4));
-      expect(radius.topStart, const Radius.circular(16));
+      expect(radius.topEnd, Radius.circular(AppRadii.base.bubbleTail));
+      expect(radius.topStart, Radius.circular(AppRadii.base.bubble));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 

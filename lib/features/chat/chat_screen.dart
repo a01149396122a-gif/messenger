@@ -75,6 +75,7 @@ class ChatScreen extends StatefulWidget {
     required this.me,
     required this.chat,
     this.initialMessageId,
+    this.enterSends = kIsWeb,
   });
 
   final ChatRepository repository;
@@ -83,6 +84,13 @@ class ChatScreen extends StatefulWidget {
 
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
   final String? initialMessageId;
+
+  /// Enter يبعت وShift+Enter سطر جديد. مفتوح على الويب زي واتساب ويب،
+  /// ومقفول على الموبايل لأن الكيبورد بيبعت سطر جديد بنفسه.
+  ///
+  /// معامل مش ثابت على kIsWeb عشان الاختبار يقدر يشغّل نفس المسار على
+  /// الآلة (اختبار الويب في CI مش بيشتغل أصلًا).
+  final bool enterSends;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -112,6 +120,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     }
   }
+
+  /// Shift+Enter اتضغط: السطر الجديد الجاي مقصود ومش إرسال.
+  bool _keepNewline = false;
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
@@ -1709,9 +1720,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _handleRemoved() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('اتشلت من المجموعة دي.')),
-    );
+    _toast('اتشلت من المجموعة دي.');
     Navigator.of(context).maybePop();
   }
 
@@ -2875,59 +2884,141 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// شيت المرفقات: نفس الأكشنز الخمسة، بس بصفوف واضحة — أيقونة في مربع
+  /// ملون، عنوان، وسطر توضيحي، ومساحة لمس 48+ لكل صف.
   void _showAttachSheet() {
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: const Text('صورة من المعرض'),
-              subtitle: const Text('أقصى ١٥٠ ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: true);
-              },
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        final texts = sheetContext.texts;
+        final spacing = sheetContext.spacing;
+        final radii = sheetContext.radii;
+        final sizes = sheetContext.sizes;
+
+        Widget option({
+          required IconData icon,
+          required String label,
+          String? hint,
+          required VoidCallback onTap,
+        }) {
+          return InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(radii.md),
+            child: Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: spacing.lg,
+                vertical: spacing.sm,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: sizes.touchTargetMin,
+                    height: sizes.touchTargetMin,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(radii.md),
+                    ),
+                    child: Icon(icon, size: sizes.iconLg, color: colors.primary),
+                  ),
+                  SizedBox(width: spacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          label,
+                          style: texts.titleMedium?.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (hint != null)
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(top: spacing.xs),
+                            child: Text(
+                              hint,
+                              style: texts.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: const Text('فيديو من المعرض'),
-              subtitle: const Text('أقصى ١٥٠ ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_pickAndSendVideo(camera: false));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('تصوير فيديو'),
-              subtitle: const Text('أقصى ١٥٠ ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_pickAndSendVideo(camera: true));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.attach_file),
-              title: const Text('ملف'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: false);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.emoji_emotions_outlined),
-              title: const Text('ملصق'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_openStickerPicker());
-              },
-            ),
-          ],
-        ),
-      ),
+          );
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  spacing.lg,
+                  spacing.xs,
+                  spacing.lg,
+                  spacing.sm,
+                ),
+                child: Text(
+                  'إرفاق',
+                  style: texts.titleLarge?.copyWith(color: colors.textPrimary),
+                ),
+              ),
+              option(
+                icon: Icons.image_outlined,
+                label: 'صورة من المعرض',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndSend(image: true);
+                },
+              ),
+              option(
+                icon: Icons.video_library_outlined,
+                label: 'فيديو من المعرض',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_pickAndSendVideo(camera: false));
+                },
+              ),
+              option(
+                icon: Icons.videocam_outlined,
+                label: 'تصوير فيديو',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_pickAndSendVideo(camera: true));
+                },
+              ),
+              option(
+                icon: Icons.attach_file,
+                label: 'ملف',
+                hint: 'PDF، Word، Excel، نص أو صوت',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndSend(image: false);
+                },
+              ),
+              option(
+                icon: Icons.emoji_emotions_outlined,
+                label: 'ملصق',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_openStickerPicker());
+                },
+              ),
+              SizedBox(height: spacing.sm),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -3980,11 +4071,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Container(
           key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
           margin: EdgeInsetsDirectional.only(
-            start: 12,
-            end: 12,
+            start: context.spacing.md,
+            end: context.spacing.md,
             top: gapBefore,
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
+          // والنص كان قريب من حواف الفقاعة.
+          padding: EdgeInsetsDirectional.fromSTEB(
+            context.spacing.md,
+            context.spacing.sm,
+            context.spacing.md,
+            context.spacing.xs,
+          ),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
@@ -3995,10 +4093,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(mine ? 16 : tail),
-              topEnd: Radius.circular(mine ? tail : 16),
-              bottomStart: const Radius.circular(16),
-              bottomEnd: const Radius.circular(16),
+              topStart: Radius.circular(mine ? context.radii.bubble : tail),
+              topEnd: Radius.circular(mine ? tail : context.radii.bubble),
+              bottomStart: Radius.circular(context.radii.bubble),
+              bottomEnd: Radius.circular(context.radii.bubble),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
             boxShadow: highlighted
@@ -4206,9 +4304,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recSeconds = 0;
     });
     if (clip == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('التسجيل قصير أوي — جرب تاني')),
-      );
+      _toast('التسجيل قصير أوي — جرّب تاني');
       return;
     }
     await _sendVoice(clip);
@@ -4784,6 +4880,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Enter على الويب = إرسال، Shift+Enter = سطر جديد.
+  KeyEventResult _onComposerKey(FocusNode node, KeyEvent event) {
+    if (!widget.enterSends) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final isEnter = key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    if (!isEnter) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      // سطر جديد مقصود: الحقل هيكتبه، والحارس تحت لازم يسيبه.
+      _keepNewline = true;
+      return KeyEventResult.ignored;
+    }
+    if (_input.text.trim().isEmpty) return KeyEventResult.handled;
+    _send();
+    return KeyEventResult.handled;
+  }
+
   Widget _composerIcon(
     AppChatColors c,
     IconData icon,
@@ -4920,16 +5034,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
                       // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
                       // لأن الكيبورد هو اللي بيحدد.
-                      child: CallbackShortcuts(
-                        bindings: kIsWeb
-                            ? <ShortcutActivator, VoidCallback>{
-                                const SingleActivator(LogicalKeyboardKey.enter):
-                                    _send,
-                              }
-                            : const <ShortcutActivator, VoidCallback>{},
+                      //
+                      // CallbackShortcuts مكانش بيلقط الـEnter: حقل متعدد
+                      // السطور بيستهلكه الأول وبيحط سطر جديد، فالرسالة
+                      // مكانتش بتتبعت. Focus على الحقل بياخد المفتاح قبل
+                      // ما يتكتب، والدالة بترجّع handled عشان مفيش سطر
+                      // جديد يتضاف بعد الإرسال.
+                      child: Focus(
+                        onKeyEvent: _onComposerKey,
                         child: TextField(
                         controller: _input,
-                        onChanged: (_) {
+                        onChanged: (value) {
+                          // حارس تاني لو المتصفح كتب السطر الجديد قبل ما
+                          // يوصلنا المفتاح: نشيله ونبعت بدل ما الفقاعة تبقى
+                          // فاضية بسطر.
+                          if (_keepNewline) {
+                            _keepNewline = false;
+                          } else if (widget.enterSends &&
+                              value.endsWith('\n')) {
+                            final text = value.substring(0, value.length - 1);
+                            _input.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            );
+                            _send();
+                            return;
+                          }
                           _signalTyping();
                           _saveDraftSoon();
                         },
@@ -4943,7 +5075,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             : TextInputAction.newline,
                         style: TextStyle(
                           fontSize: ChatTypography.messageSize, // design-lint: ok
-                          height: 1.3,
+                          height: ChatTypography.messageHeight,
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
@@ -4957,7 +5089,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
                             fontSize: ChatTypography.messageSize, // design-lint: ok
-                            height: 1.3,
+                            height: ChatTypography.messageHeight,
                             color: c.secondaryText,
                           ),
                           filled: false,
