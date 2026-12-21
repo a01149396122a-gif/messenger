@@ -40,9 +40,20 @@ InputDecoration settingsFieldDecoration(
   OutlineInputBorder edge(Color color, double width) => OutlineInputBorder(
         borderRadius: radius,
         borderSide: BorderSide(color: color, width: width),
+        // فاصل أوسع حوالين الليبل العائم بدل 4px الافتراضية: النص بيلمس
+        // الخط وباين كأنه ملزوق في الحد.
+        gapPadding: 8,
       );
   return InputDecoration(
-    labelText: labelText,
+    // الليبل العائم بيتحط في نص الحد بالظبط، والحروف العربية مالهاش
+    // هبوط في سطرها فبتطلع قاعدة على الخط. الـPadding ده بيرفع النص
+    // لفوق شوية فيبان طالع فوق الحد بدل ما يبقى عليه.
+    label: labelText == null
+        ? null
+        : Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: Space.u4),
+            child: Text(labelText),
+          ),
     hintText: settingsHintText(context, hintText),
     prefixText: prefixText,
     helperText: helperText,
@@ -590,8 +601,10 @@ class SettingsSwitchTile extends StatelessWidget {
       const trackOnLight = Color(0xFF008069); // design-lint: ok (ثمب مقصود)
       const trackOffDark = Color(0xFF2F3B43); // design-lint: ok (ثمب مقصود)
       const trackOffLight = Color(0xFFD1D7DB); // design-lint: ok (ثمب مقصود)
-      final thumbOn = dark ? thumbOnDark : Colors.white; // design-lint: ok (ثمب)
-      final thumbOff = dark ? thumbOffDark : Colors.white; // design-lint: ok (ثمب)
+      final thumbOn =
+          dark ? thumbOnDark : Colors.white; // design-lint: ok (ثمب)
+      final thumbOff =
+          dark ? thumbOffDark : Colors.white; // design-lint: ok (ثمب)
       final trackOn = dark ? trackOnDark : trackOnLight;
       final trackOff = dark ? trackOffDark : trackOffLight;
       return MergeSemantics(

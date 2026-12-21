@@ -742,7 +742,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     const SizedBox(height: Space.u8),
                     Text(
-                      'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
+                      'الدخول بالإيميل بس، ومش مطلوب رقم موبايل.',
                       textAlign: TextAlign.center,
                       style: context.texts.bodySmall,
                     ),
