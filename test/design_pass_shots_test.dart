@@ -26,6 +26,7 @@ import 'package:messenger/features/settings/help_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
@@ -290,9 +291,14 @@ Widget _app({required bool dark, required Widget home}) {
   return MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: dark ? AppTheme.dark() : AppTheme.light(),
+    // التطبيق بيورّث Cairo لكل نص من غير عائلة صريحة (عن طريق الثيم)،
+    // واللقطة لازم تحاكي ده؛ من غيره النص بيطلع مربعات في الاختبار.
     builder: (context, child) => Directionality(
       textDirection: TextDirection.rtl,
-      child: child ?? const SizedBox.shrink(),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(fontFamily: 'Cairo'),
+        child: child ?? const SizedBox.shrink(),
+      ),
     ),
     home: home,
   );
@@ -337,7 +343,9 @@ void main() {
           me: _me,
           initialName: 'عبدالله',
         ),
-    'dp_help': () => const HelpScreen(),
+    'dp_help': () => HelpScreen(
+          service: PermissionService(gateway: _NoPlatformGateway()),
+        ),
     'dp_group': () => GroupInfoScreen(
           repository: _chatsRepo(),
           chat: _groupChat(),
@@ -351,11 +359,34 @@ void main() {
           repository: FakeStatusRepository(feed: _feed()),
           me: _me,
         ),
-    'dp_permissions': () => const PermissionsScreen(),
+    'dp_permissions': () => PermissionsScreen(
+          service: PermissionService(gateway: _NoPlatformGateway()),
+        ),
     'dp_signin': () => SignInScreen(auth: AuthService()),
-    'dp_search': () => SearchMessagesSheet(
-          repository: _chatRepo(),
-          chatId: 'chat-1',
+    // شيت البحث بيتفتح في bottom sheet بارتفاع محدود؛ في اللقطة بنحاكي
+    // ده بغلاف بارتفاع ثابت بدل ما يترسم على الشاشة كلها.
+    'dp_search': () => Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              height: 560,
+              child: SearchMessagesSheet(
+                repository: _chatRepo(),
+                chatId: 'chat-1',
+              ),
+            ),
+          ),
+        ),
+    'dp_firstrun': () => ProfileSetupScreen(
+          repository: FakeRepository(me: _me),
+          authUser: User(
+            id: 'me',
+            appMetadata: const <String, dynamic>{},
+            userMetadata: const <String, dynamic>{},
+            aud: 'authenticated',
+            createdAt: '2026-12-01T00:00:00Z',
+          ),
+          onCreated: () {},
         ),
     'dp_starred': () => StarredScreen(repository: _chatsRepo()),
     'dp_chats_empty': () => ChatListScreen(
@@ -513,6 +544,38 @@ StatusFeed _feed() {
     },
     mySeenIds: const <String>{},
   );
+}
+
+/// منصة مش موجودة (زي الاختبار): الحالة بترجع فورًا بدل ما تسيب مؤقت
+/// معلّق، فالشاشة بتترسم وهي بتقول «مش متاح على الجهاز ده».
+class _NoPlatformGateway implements PermissionGateway {
+  const _NoPlatformGateway();
+
+  @override
+  Future<PermissionState> status(AppPermission permission) async =>
+      throw UnsupportedError('no platform channel');
+
+  @override
+  Future<PermissionState> request(AppPermission permission) async =>
+      throw UnsupportedError('no platform channel');
+
+  @override
+  Future<void> openAppSettings() async {}
+
+  @override
+  Future<void> openNotificationSettings() async {}
+
+  @override
+  Future<bool> openAutostartSettings() async => false;
+
+  @override
+  Future<DeviceVendor> deviceVendor() async => DeviceVendor.unknown;
+
+  @override
+  Future<bool> isIgnoringBatteryOptimizations() async => false;
+
+  @override
+  Future<void> requestIgnoreBatteryOptimizations() async {}
 }
 
 const String _longBio =

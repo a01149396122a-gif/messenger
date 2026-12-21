@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
+import '../settings/settings_widgets.dart';
 
 /// أول مرة يدخل بعد التسجيل: يختار username فريد.
 class ProfileSetupScreen extends StatefulWidget {
@@ -90,11 +91,15 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // أول تشغيل: نفس لغة باقي الشاشات — عمود بحجم مقروء في النص،
+    // ومسافات من التوكنز بدل أرقام مثبتة.
     return Scaffold(
-      appBar: AppBar(title: const Text('بروفايلك'), automaticallyImplyLeading: false),
+      appBar: const SettingsAppBar('بروفايلك', back: false),
       body: SafeArea(
+        child: DesktopSettingsBody(
+        child: SettingsScrollFade(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(context.spacing.xl),
           child: Form(
             key: _formKey,
             child: Column(
@@ -188,6 +193,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
               ],
             ),
           ),
+        ),
+        ),
         ),
       ),
     );
