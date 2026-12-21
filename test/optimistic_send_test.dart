@@ -72,6 +72,17 @@ void main() {
     expect(find.text('هتفشل'), findsOneWidget);
     expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
 
+    // الرسالة العائمة بتقعد 6 ثواني فوق الكومبوزر وممكن تغطي الرسالة،
+    // فبنسيبها تروح قبل الضغطة.
+    await tester.pump(const Duration(seconds: 7)); // design-lint: ok
+    await tester.pumpAndSettle();
+
+    // الرسالة العائمة بتقعد فوق الكومبوزر وممكن تغطي آخر فقاعة لحد ما
+    // تروح؛ بنقفلها قبل الضغطة على الرسالة.
+    tester
+        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('هتفشل'));
     await tester.pumpAndSettle();
 
