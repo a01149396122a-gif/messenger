@@ -18,6 +18,7 @@ import 'data/outbox.dart';
 import 'data/perf_log.dart';
 import 'data/profile_cache.dart';
 import 'data/presence_service.dart';
+import 'data/self_setup_channel.dart';
 import 'data/theme_mode_service.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
@@ -26,6 +27,7 @@ import 'features/auth/invite_code_dialog.dart';
 import 'features/auth/new_password_screen.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
+import 'features/calls/call_foreground_guard.dart';
 import 'features/calls/call_navigator.dart';
 import 'features/calls/call_service.dart';
 import 'features/chats/chat_list_screen.dart';
@@ -106,6 +108,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // الضبط الذاتي — صفر تدخّل من المستخدم:
+    // ١) خدمة أمامية شغّالة طول المكالمة بس، بتتظبط لوحدها.
+    // ٢) فحص صلاحية الشاشة الكاملة في الخلفية؛ لو ناقصة بتتسجل في اللوج
+    //    بس، ومفيش أي كارت أو طلب.
+    CallForegroundGuard.instance.start(CallService.instance);
+    unawaited(SelfSetupChannel.logFullScreenIntent());
     _user = _auth.currentUser;
     _loadProfile();
     // أول ما الشبكة ترجع بنعيد تحميل البروفايل لو كان فشل: من غير كده
@@ -464,4 +472,5 @@ class _ErrorScreen extends StatelessWidget {
     );
   }
 }
+
 
