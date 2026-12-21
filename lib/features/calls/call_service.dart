@@ -239,6 +239,10 @@ class CallService {
   /// offer/answer/ICE إنهم يتلخبطوا.
   Future<void> _chain = Future<void>.value();
   int _lastSignalId = 0;
+
+  /// إشارات اتطبقت من البث نفسه (بقت شايلة الـpayload من patch_089) عشان
+  /// القراءة من الجدول ما تطبقهاش تاني.
+  final Set<int> _appliedSignalIds = <int>{};
   bool _remoteDescriptionSet = false;
   final List<RTCIceCandidate> _pendingCandidates = <RTCIceCandidate>[];
 
@@ -1619,6 +1623,23 @@ class CallService {
             if (map == null) return;
             if (map['call_id'] != _call?.id) return;
             if (map['from_user'] == _myUid) return;
+            // البث بقى شايل الإشارة نفسها: بنطبقها فورًا من غير رحلة قراءة.
+            // لو وصلت مش بالترتيب (أو مفيش payload لسه) بنرجع للجدول.
+            final signalId = (map['signal_id'] as num?)?.toInt();
+            final payload = map['payload'];
+            final kind = map['kind'] as String?;
+            if (signalId != null &&
+                kind != null &&
+                payload is Map &&
+                signalId == _lastSignalId + 1 &&
+                _pc != null) {
+              _enqueue(() => _applyBroadcastSignal(
+                    signalId: signalId,
+                    kind: kind,
+                    payload: Map<String, dynamic>.from(payload),
+                  ));
+              return;
+            }
             _enqueue(_drainSignals);
           },
         )
@@ -1705,6 +1726,31 @@ class CallService {
     }
   }
 
+  /// تطبيق إشارة وصلت جاهزة في البث (بدون قراءة من الجدول).
+  Future<void> _applyBroadcastSignal({
+    required int signalId,
+    required String kind,
+    required Map<String, dynamic> payload,
+  }) async {
+    final call = _call;
+    if (call == null || _pc == null) return;
+    if (signalId <= _lastSignalId) return;
+    try {
+      await _applySignal(CallSignalRow.fromMap(<String, dynamic>{
+        'id': signalId,
+        'call_id': call.id,
+        'from_user': payload['from_user'] ?? '',
+        'kind': kind,
+        'payload': payload,
+      }));
+      _appliedSignalIds.add(signalId);
+      _lastSignalId = signalId;
+    } catch (_) {
+      // التطبيق فشل: القراءة من الجدول هي اللي هتحاول تاني
+      unawaited(_drainSignals());
+    }
+  }
+
   Future<void> _drainSignals() async {
     final call = _call;
     if (call == null) return;
@@ -1716,6 +1762,7 @@ class CallService {
     for (final row in rows) {
       if (row.id > _lastSignalId) _lastSignalId = row.id;
       if (row.fromUser == _myUid) continue;
+      if (_appliedSignalIds.remove(row.id)) continue;
       await _applySignal(row);
     }
   }
@@ -2014,6 +2061,7 @@ class CallService {
     );
     _call = null;
     _lastSignalId = 0;
+    _appliedSignalIds.clear();
     _remoteDescriptionSet = false;
     _pendingCandidates.clear();
     _ending = false;
