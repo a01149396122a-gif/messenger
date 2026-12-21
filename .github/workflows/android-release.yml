@@ -36,14 +36,24 @@ jobs:
       - run: flutter pub get
       - run: flutter build apk --release
 
+      - name: Rename APK to app-release-<version>.apk
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          NAME="${V%%+*}"
+          cp build/app/outputs/flutter-apk/app-release.apk "app-release-${NAME}.apk"
+          ls -l app-release-*.apk
+          echo "APK_NAME=app-release-${NAME}.apk" >> "$GITHUB_ENV"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: messenger-apk-${{ steps.v.outputs.version }}
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            app-release-*.apk
 
       - name: Attach to release (tags only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: app-release-*.apk
