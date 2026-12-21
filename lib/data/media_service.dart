@@ -426,6 +426,8 @@ class MediaService {
   static String permanentUploadMessage(Object error) {
     if (error is MediaUploadRejected) return error.message;
     if (error is MediaStorageFull) return MediaStorageFull.message;
-    return 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت';
+    // من غير رقم: الحالة دي بتشمل الفيديو (٥٠) والملفات (١٥٠)، وأي رقم
+    // ثابت هنا هيبقى غلط في نص الحالات.
+    return 'الملف أكبر من الحد المسموح — مش هينفع يتبعت';
   }
 }
