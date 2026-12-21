@@ -79,7 +79,7 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       viewerCanvas: isDark ? c.shadowColor : c.textPrimary,
       // ثابت #111B21 على الخلفيات الفاتحة للحالة النصية: الأبيض فوق
       // #FFD166 أو #7BD1A6 أو #C9A7FF بيسقط تحت تباين 4.5:1.
-      storyTextOnBright: const Color(0xFF111B21),
+      storyTextOnBright: c.storyTextOnBright,
     );
   }
 
@@ -160,10 +160,10 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
 ///
 /// مش بنضيفها لـ ThemeData.extensions عشان مالمسش ملفات الثيم المشتركة —
 /// النتيجة نفسها: مصدر واحد للألوان، والوضع بيتحدد من brightness.
-StatusTokens statusTokensOf(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? StatusTokens.dark
-        : StatusTokens.light;
+StatusTokens statusTokensOf(BuildContext context) => StatusTokens.from(
+      context.colors,
+      brightness: Theme.of(context).brightness,
+    );
 
 /// خلفيات الحالة النصية الثمانية (HEX المعتمد).
 ///

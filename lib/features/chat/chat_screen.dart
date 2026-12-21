@@ -403,6 +403,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// آخر حالة شبكة معروفة من المتصفح (navigator.onLine).
   bool _online = true;
 
+  /// تركيز حقل الكتابة: الحد بيتحول ذهبي 2 عند التركيز (المواصفة).
+  final FocusNode _composerFocus = FocusNode();
+  bool _composerFocused = false;
+
   /// مؤقت بيحاول يفرّغ الطابور كل 10 ثواني — بيشتغل بس لما يكون فيه
   /// رسايل مستنية، عشان ما يفضلش يصحي الجهاز على الفاضي.
   Timer? _outboxRetry;
@@ -508,6 +512,10 @@ class _ChatScreenState extends State<ChatScreen>
     // الشبكة: أول ما المتصفح يقول إن النت رجع، بنحاول نبعت فورًا بدل ما
     // نستنى المستخدم يقفل الشات ويفتحه تاني.
     NetworkStatus.instance.start();
+    _composerFocus.addListener(() {
+      if (!mounted || _composerFocused == _composerFocus.hasFocus) return;
+      setState(() => _composerFocused = _composerFocus.hasFocus);
+    });
     _online = NetworkStatus.instance.isOnline;
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
@@ -640,6 +648,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_flushRead());
     _draftTimer?.cancel();
     _settleTimer?.cancel();
+    _composerFocus.dispose();
     unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
     final draft = _input.text;
@@ -4832,7 +4841,11 @@ class _ChatScreenState extends State<ChatScreen>
       height: 1.5, // design-lint: ok (ارتفاع السطر 1.5 للنص العربي)
       letterSpacing: 0,
       leadingDistribution: TextLeadingDistribution.even,
-      color: mine ? c.outgoingText : c.incomingText,
+      // المواصفة: الرسالة المحذوفة نص مائل بلون معطّل.
+      fontStyle: message.isDeleted ? FontStyle.italic : null,
+      color: message.isDeleted
+          ? context.colors.textDisabled
+          : (mine ? c.outgoingText : c.incomingText),
     );
     final long = text.length > 700 || '\n'.allMatches(text).length > 10;
     final expanded = _expandedMessages.contains(message.id);
@@ -5191,6 +5204,10 @@ class _ChatScreenState extends State<ChatScreen>
                         onTap: () => _react(message, e.key),
                         onLongPress: () => _showReactors(message, e.key),
                         child: Container(
+                          // المواصفة: شارة التفاعلات 24 على الأقل.
+                          constraints: const BoxConstraints(
+                            minHeight: Space.u24,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: Space.u8,
                             vertical: Space.u1,
@@ -5520,8 +5537,9 @@ class _ChatScreenState extends State<ChatScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              height: 34,
-              width: 34,
+              // المواصفة: زر التشغيل 36 (توكن 36 الوحيد حاليًا).
+              height: Sizes.avatarChatHeader,
+              width: Sizes.avatarChatHeader,
               decoration: BoxDecoration(
                 // المواصفة: زر التشغيل ذهبي بأيقونة onAccentGold.
                 color: context.colors.accentGold,
@@ -6186,7 +6204,14 @@ class _ChatScreenState extends State<ChatScreen>
           decoration: BoxDecoration(
             color: c.inputFieldBg,
             borderRadius: BorderRadius.circular(Radii.r24),
-            border: Border.all(color: c.inputFieldBorder),
+            border: Border.all(
+              color: _composerFocused
+                  ? context.colors.accentGoldBorder
+                  : c.inputFieldBorder,
+              width: _composerFocused
+                  ? Sizes.focusBorderWidth
+                  : Sizes.borderWidth,
+            ),
           ),
           padding: const EdgeInsets.all(Space.u4),
           child: Row(
@@ -6213,6 +6238,7 @@ class _ChatScreenState extends State<ChatScreen>
                         onKeyEvent: _onComposerKey,
                         child: TextField(
                         controller: _input,
+                        focusNode: _composerFocus,
                         onChanged: (value) {
                           // حارس تاني لو المتصفح كتب السطر الجديد قبل ما
                           // يوصلنا المفتاح: نشيله ونبعت بدل ما الفقاعة تبقى
@@ -6713,11 +6739,23 @@ class _ChatScreenState extends State<ChatScreen>
                       ),
                       Center(
                         child: _settled
-                            ? Text(
-                                'مفيش رسايل لسه — ابدأ الكلام',
-                                style: TextStyle(
-                                  color: context.colors.textDisabled,
-                                ),
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  // المواصفة: الحالة الفاضية بأيقونة ذهبية.
+                                  Icon(
+                                    Icons.waving_hand_outlined,
+                                    size: Sizes.iconXxl,
+                                    color: context.colors.accentGold,
+                                  ),
+                                  SizedBox(height: context.spacing.sm),
+                                  Text(
+                                    'مفيش رسايل لسه — ابدأ الكلام',
+                                    style: TextStyle(
+                                      color: context.colors.textDisabled,
+                                    ),
+                                  ),
+                                ],
                               )
                             // مفيش سبينر: أنيميشن مالوش نهاية بيمنع pumpAndSettle
                             // في التستات، والشاشة أصلًا بتفضى لجزء من الثانية.

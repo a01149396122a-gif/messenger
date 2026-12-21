@@ -2165,6 +2165,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               repository: _statuses,
               me: widget.me,
               refreshTick: _statusTick,
+              // المواصفة: عنوان «شريط الحالات» فوق الشريط.
+              showTitle: true,
             );
           }
           final listIndex = afterCard - trayCount;

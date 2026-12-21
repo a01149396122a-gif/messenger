@@ -291,6 +291,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _checkingUpdate ? 'بيفحص…' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
           ]),
+          _buildDeveloperCard(context),
           // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.
           Padding(
             padding: EdgeInsetsDirectional.only(
@@ -333,9 +334,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildHeader(BuildContext context) {
     final about = _about;
-    // كارت البروفايل: ٩٦ ارتفاع (أفاتار ٦٤ + حشو ١٦ فوق وتحت)، حد وظل
-    // الكارت العادي. لون الـaccent الذهبي مستني توكنز accentGoldSubtle /
-    // accentGoldBorder (مش موجودة في design_tokens لحد دلوقتي).
+    // كارت البروفايل: ٩٦ ارتفاع (أفاتار ٦٤ + حشو ١٦ فوق وتحت)، خلفية
+    // accentGoldSubtle وحد accentGoldBorder وظل الكارت العادي.
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         context.spacing.lg,
@@ -343,10 +343,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         context.spacing.lg,
         Space.u16,
       ),
-      child: AppCard(
-        onTap: _openAccount,
-        padding: const EdgeInsets.all(Space.u16),
-        child: Row(
+      child: Container(
+        decoration: BoxDecoration(
+          color: context.colors.accentGoldSubtle,
+          borderRadius: BorderRadius.circular(Radii.r16),
+          border: Border.all(
+            color: context.colors.accentGoldBorder,
+            width: Sizes.borderWidth,
+          ),
+          boxShadow: context.shadows.card,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(Radii.r16),
+          child: InkWell(
+            onTap: _openAccount,
+            borderRadius: BorderRadius.circular(Radii.r16),
+            child: Padding(
+              padding: const EdgeInsets.all(Space.u16),
+              child: Row(
           children: <Widget>[
             Stack(
               clipBehavior: Clip.none,
@@ -418,10 +433,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            // chevron_left بيتقلب في RTL، فبنثبّته ltr عشان يشاور للقدام.
             Icon(Icons.chevron_left,
                 textDirection: TextDirection.ltr,
                 size: Sizes.iconMd, color: context.colors.textDisabled),
+          ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// بطاقة المطور: معتمدة من صاحب المشروع. خلفية وحد ذهبيين، ومحتوى
+  /// ثابت (لقب ورقم) مش بيتغير مع الحساب.
+  Widget _buildDeveloperCard(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u16,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(Space.u16),
+        decoration: BoxDecoration(
+          color: context.colors.accentGoldSubtle,
+          borderRadius: BorderRadius.circular(Radii.r16),
+          border: Border.all(
+            color: context.colors.accentGoldBorder,
+            width: Sizes.borderWidth,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'حقوق التطوير والدعم',
+              style: context.typography.caption.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
+            SizedBox(height: context.spacing.xs),
+            Text(
+              '❄✪✦الإمبراطور✦✪❄',
+              style: context.typography.chatTitle.copyWith(
+                fontWeight: FontWeight.w700,
+                color: context.colors.accentGold,
+              ),
+            ),
+            SizedBox(height: context.spacing.xs),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                '+201120269070', // numerals-lint: ok (رقم تليفون)
+                style: context.typography.subtitle.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.textPrimary,
+                ),
+              ),
+            ),
           ],
         ),
       ),

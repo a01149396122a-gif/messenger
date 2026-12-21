@@ -30,6 +30,9 @@ class StatusTray extends StatefulWidget {
     this.refreshTick = 0,
     this.now,
     this.avatarImages,
+    this.header,
+    this.showTitle = false,
+    this.title = 'شريط الحالات',
   });
 
   final StatusRepository repository;
@@ -39,6 +42,16 @@ class StatusTray extends StatefulWidget {
 
   /// للقطات والاختبارات: صور أفاتار جاهزة بالـid، بدل تحميلها من الشبكة.
   final Map<String, ImageProvider>? avatarImages;
+
+  /// عنصر اختياري فوق الشريط (بانر مثلًا) بيتحط قبل الصفوف.
+  final Widget? header;
+
+  /// لما يتفتح، الشريط بيرسم عنوانه بنفسه. الافتراضي مقفول عشان ما
+  /// يتغيّرش شكل أي شاشة موجودة.
+  final bool showTitle;
+
+  /// نص العنوان لما [showTitle] مفتوح.
+  final String title;
 
   @override
   State<StatusTray> createState() => StatusTrayState();
@@ -396,7 +409,7 @@ class StatusTrayState extends State<StatusTray> {
     // يفضل ثابت والاسم يتقص (كان بيفضل u108 فبيطلع overflow ٢px على 2.0).
     final extra =
         MediaQuery.textScalerOf(context).scale(Space.u16) - Space.u16;
-    return SizedBox(
+    final strip = SizedBox(
       // المواصفة: شريط الحالات u108 (أفاتار 52 + الحلقة + الاسم).
       height: Space.u108 + extra,
       child: ListView.separated(
@@ -411,6 +424,32 @@ class StatusTrayState extends State<StatusTray> {
         separatorBuilder: (_, __) => SizedBox(width: spacing.md),
         itemBuilder: (context, index) => children[index],
       ),
+    );
+
+    // العنوان والهيدر اختياريين: الشريط في قايمة المحادثات بيرسم عنوانه،
+    // وفي أي شاشة تانية الافتراضي مقفول فالشكل زي ما هو.
+    if (!widget.showTitle && widget.header == null) return strip;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (widget.header != null) widget.header!,
+        if (widget.showTitle)
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              Space.u16,
+              Space.u12,
+              Space.u16,
+              Space.u6,
+            ),
+            child: Text(
+              widget.title,
+              style: context.typography.sectionHeader
+                  .copyWith(color: context.colors.textSecondary),
+            ),
+          ),
+        strip,
+      ],
     );
   }
 }

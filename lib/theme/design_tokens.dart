@@ -857,6 +857,9 @@ abstract final class Sizes {
   /// قطر زر الإرسال/المايك الدائري في الكومبوزر.
   static const double sendButton = 48;
 
+  /// قطر زر التشغيل الدائري جوه الرسالة الصوتية (جوّه هدف ٤٨).
+  static const double voicePlayButton = 36;
+
   /// المسافة بين رسالتين من نفس المرسل.
   static const double messageGapSameSender = 2;
 

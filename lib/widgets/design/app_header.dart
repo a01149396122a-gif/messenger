@@ -65,6 +65,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const <AppHeaderAction>[],
     this.trailingWidgets = const <Widget>[],
     this.leading,
+    this.titleStyle,
     this.onTitleTap,
     this.barHeight = height,
     this.scale = 1,
@@ -74,6 +75,10 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final String title;
+
+  /// ستايل العنوان لو الشاشة عايزة مقاس/وزن مختلف (زي «رسايل» 21 w700 في
+  /// قائمة المحادثات). null = ستايل المحادثة الافتراضي.
+  final TextStyle? titleStyle;
 
   /// أيقونة صغيرة قبل العنوان.
   final IconData? titleIcon;
@@ -255,10 +260,11 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                         title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: context.chatMessageText.copyWith(
-                                          color: tokens.textPrimary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                        style: titleStyle ??
+                                            context.chatMessageText.copyWith(
+                                              color: tokens.textPrimary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                         ),
                                       ),
                                     ),
