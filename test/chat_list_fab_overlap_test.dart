@@ -32,7 +32,7 @@ void main() {
     Size(390, 800),
     Size(320, 640),
   ]) {
-    for (final count in const <int>[10, 15]) {
+    for (final count in const <int>[3, 10, 15]) {
     testWidgets('الـFAB مش بيركب على آخر صف — ${size.width.toInt()} · $count محادثة', (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       tester.view.physicalSize = size;
