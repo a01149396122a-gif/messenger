@@ -315,7 +315,9 @@ void main() {
     Future<void> openSignUp(WidgetTester tester, FakeAuth auth) async {
       await tester.pumpWidget(signInApp(auth));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('معنديش حساب — أعمل واحد'));
+      await tester.ensureVisible(find.text('معنديش حساب — أعمل واحد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('معنديش حساب — أعمل واحد'));
       await tester.pumpAndSettle();
     }
 
@@ -376,7 +378,10 @@ void main() {
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
           find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
-      await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
+      // فيوبورت التست 600px، فالزرار تحت الحافة — لازم تمرير قبله.
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
       expect(
@@ -407,7 +412,10 @@ void main() {
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
           find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
-      await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
+      // فيوبورت التست 600px، فالزرار تحت الحافة — لازم تمرير قبله.
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
       expect(find.text('محاولات كتير، استنى شوية وجرّب.'), findsOneWidget);

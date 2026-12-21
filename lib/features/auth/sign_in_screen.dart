@@ -43,6 +43,10 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _showPassword = false;
   String? _error;
   String? _info;
+  /// مفتاح شريط الخطأ: بنسكرول له لما رسالة جديدة تظهر، عشان المستخدم
+  /// اللي واقف عند الزرار تحت يشوف الرسالة بدل ما تطلع فوق الشاشة.
+  final GlobalKey _errorKey = GlobalKey();
+  String? _revealedError;
   bool _needsConfirm = false;
 
   @override
@@ -269,6 +273,22 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // رسالة خطأ جديدة = نسكرول لها مرة واحدة عشان تبان، حتى لو المستخدم
+    // كان واقف عند الزرار تحت الشاشة.
+    if (_error != null && _error != _revealedError) {
+      _revealedError = _error;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final errorContext = _errorKey.currentContext;
+        if (errorContext != null && errorContext.mounted) {
+          Scrollable.ensureVisible(
+            errorContext,
+            alignment: 0.1, // design-lint: ok (نسبة محاذاة سكرول، مش قيمة بصرية)
+            duration: context.motion.normal,
+            curve: context.motion.standardCurve,
+          );
+        }
+      });
+    }
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -603,7 +623,10 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   if (_error != null) ...[
                     const SizedBox(height: Space.u16),
-                    settingsErrorBar(context, _error!),
+                    KeyedSubtree(
+                      key: _errorKey,
+                      child: settingsErrorBar(context, _error!),
+                    ),
                   ],
                   if (_info != null) ...[
                     const SizedBox(height: Space.u16),
