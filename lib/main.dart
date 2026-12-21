@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
+import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
 import 'data/notification_service.dart';
 import 'data/perf_log.dart';
@@ -26,6 +27,12 @@ Future<void> main() async {
       DateTime.now().difference(coldStart).inMilliseconds,
     );
   });
+
+  // قياس الضغط على الجهاز: بيشتغل بس لو البناء اتعمل بـ
+  // --dart-define=MEDIA_BENCH=1 (شغل قياس، مش في نسخة المستخدم).
+  if (mediaBenchEnabled) {
+    Future<void>.microtask(runMediaBench);
+  }
 
   if (!SupabaseConfig.isConfigured) {
     runApp(const SetupNeededApp());
