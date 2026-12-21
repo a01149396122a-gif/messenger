@@ -1401,6 +1401,14 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatArchived(String chatId, bool archived) async {
+    await _db.rpc('set_chat_archived', params: {
+      'p_chat': chatId,
+      'p_archived': archived,
+    });
+  }
+
+  @override
   Future<void> setChatDisappearing(String chatId, int seconds) async {
     // اسم الباراميتر بالحرف: أي اسم تاني بيرجع PGRST202 والنداء بيعدّي
     // كأنه نجح من غير ما الإعداد يتغير.

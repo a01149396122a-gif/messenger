@@ -267,9 +267,14 @@ class ChatSummary {
 }
 
 
-/// حالة الكتم والتثبيت لمحادثة، من my_chat_flags().
+/// حالة الكتم والتثبيت والأرشفة لمحادثة، من my_chat_flags().
 class ChatFlags {
-  const ChatFlags({this.mutedUntil, this.pinnedAt, this.wallpaper});
+  const ChatFlags({
+    this.mutedUntil,
+    this.pinnedAt,
+    this.wallpaper,
+    this.archivedAt,
+  });
 
   final DateTime? mutedUntil;
   final DateTime? pinnedAt;
@@ -277,12 +282,17 @@ class ChatFlags {
   /// خلفية المحادثة زي ما جاية من السيرفر (null = الافتراضي).
   final Map<String, dynamic>? wallpaper;
 
+  /// وقت الأرشفة (null = مش مؤرشفة). الأرشفة شخصية: بتخصني أنا بس.
+  final DateTime? archivedAt;
+
   bool get muted {
     final until = mutedUntil;
     return until != null && until.isAfter(DateTime.now());
   }
 
   bool get pinned => pinnedAt != null;
+
+  bool get archived => archivedAt != null;
 
   factory ChatFlags.fromMap(Map<String, dynamic> map) => ChatFlags(
         mutedUntil: map['muted_until'] is String
@@ -293,6 +303,9 @@ class ChatFlags {
             : null,
         wallpaper: map['wallpaper'] is Map
             ? Map<String, dynamic>.from(map['wallpaper'] as Map)
+            : null,
+        archivedAt: map['archived_at'] is String
+            ? DateTime.tryParse(map['archived_at'] as String)?.toLocal()
             : null,
       );
 }

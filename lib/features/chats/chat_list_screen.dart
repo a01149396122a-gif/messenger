@@ -78,6 +78,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Map<String, String> _drafts = <String, String>{};
   final DraftStore _draftStore = DraftStore();
 
+  /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
+  bool _showArchived = false;
+
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
 
@@ -458,6 +461,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 onTap: () => Navigator.of(sheetContext).pop('leave'),
               ),
             ListTile(
+              leading: Icon(
+                flags.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+                color: accent,
+              ),
+              title: Text(flags.archived ? 'رجّعها للقايمة' : 'أرشفة'),
+              onTap: () => Navigator.of(sheetContext).pop('archive'),
+            ),
+            ListTile(
               leading: Icon(Icons.cleaning_services_outlined, color: accent),
               title: const Text('امسح المحادثة عندي'),
               onTap: () => Navigator.of(sheetContext).pop('clear'),
@@ -484,6 +495,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         await _pinChat(chat, !flags.pinned);
       case 'leave':
         await _leaveChat(chat);
+      case 'archive':
+        await _setArchived(chat, !flags.archived);
       case 'clear':
         await _clearChat(chat);
     }
@@ -649,6 +662,44 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// أرشفة/رجوع. المؤرشفة بتختفي من القايمة الرئيسية وبتظهر في شاشة
+  /// الأرشيف، والرسايل بتوصل عادي — الأرشفة تنظيم مش كتم.
+  Future<void> _setArchived(ChatSummary chat, bool archived) async {
+    final previous = _flags[chat.id];
+    try {
+      setState(() {
+        _flags = <String, ChatFlags>{
+          ..._flags,
+          chat.id: ChatFlags(
+            mutedUntil: previous?.mutedUntil,
+            pinnedAt: previous?.pinnedAt,
+            wallpaper: previous?.wallpaper,
+            archivedAt: archived ? DateTime.now() : null,
+          ),
+        };
+      });
+      await widget.repository.setChatArchived(chat.id, archived);
+      if (!mounted) return;
+      _toast(archived ? 'اتأرشفت' : 'رجعت للقايمة');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        final restored = <String, ChatFlags>{..._flags};
+        if (previous != null) {
+          restored[chat.id] = previous;
+        } else {
+          restored.remove(chat.id);
+        }
+        _flags = restored;
+      });
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// عدد المحادثات المؤرشفة — بيظهر زرار الأرشيف في الهيدر بس لو فيه.
+  int get _archivedCount =>
+      _flags.values.where((f) => f.archived).length;
+
   /// بيستبدل صف في القايمة بالنسخة المعدّلة منه.
   void _replaceChat(String id, ChatSummary Function(ChatSummary) update) {
     final list = _chats;
@@ -664,6 +715,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// المكان اللي المستخدم بيتوقع يشوفه، مش بس يمنع الإرسال.
   List<ChatSummary> _filtered(List<ChatSummary> chats) {
     final visible = chats.where((c) {
+      // الأرشيف شاشة لوحده: القايمة الرئيسية مش بتعرض المؤرشفة، وشاشة
+      // الأرشيف مش بتعرض غيرها.
+      final archived = _flags[c.id]?.archived ?? false;
+      if (archived != _showArchived) return false;
       if (c.isGroup || _blocked.isEmpty) return true;
       for (final id in c.memberIds) {
         if (id != widget.me.id && _blocked.contains(id)) return false;
@@ -1561,7 +1616,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return Scaffold(
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
       appBar: AppHeader(
-        title: appBranding.appName,
+        title: _showArchived ? 'المؤرشفة' : appBranding.appName,
         search: _searching
             ? AppHeaderSearch(
                 controller: _searchQuery,
@@ -1574,6 +1629,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               )
             : null,
         actions: <AppHeaderAction>[
+          // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
+          if (_showArchived || _archivedCount > 0)
+            AppHeaderAction(
+              icon: _showArchived
+                  ? Icons.unarchive_outlined
+                  : Icons.archive_outlined,
+              tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
+              onPressed: () => setState(() => _showArchived = !_showArchived),
+            ),
           if (!_searching)
             AppHeaderAction(
               icon: Icons.search_rounded,
@@ -1737,6 +1801,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (visible.isEmpty && _searching && !showHits) {
       return Center(
         child: Text('مفيش محادثة بالاسم ده', style: texts.bodyMedium),
+      );
+    }
+    if (visible.isEmpty && _showArchived) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.archive_outlined,
+                  size: Sizes.iconXxl, color: scheme.primary),
+              SizedBox(height: context.spacing.sm),
+              Text('مفيش محادثات مؤرشفة', style: texts.titleLarge),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'الأرشفة بتخفي المحادثة من القايمة من غير ما تمسح رسايلها. '
+                'تقدر ترجعها من نفس المكان.',
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
+              ),
+              SizedBox(height: context.spacing.md),
+              TextButton(
+                onPressed: () => setState(() => _showArchived = false),
+                child: const Text('ارجع للمحادثات'),
+              ),
+            ],
+          ),
+        ),
       );
     }
 

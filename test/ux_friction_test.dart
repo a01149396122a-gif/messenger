@@ -243,6 +243,53 @@ void main() {
     expect(repo.cleared, contains('chat-1'));
   });
 
+  testWidgets('الأرشفة بتخفي المحادثة وترجعها', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+    expect(find.text('سارة'), findsOneWidget);
+    // مفيش زرار أرشيف قبل ما يكون فيه حاجة مؤرشفة.
+    expect(find.byTooltip('المؤرشفة'), findsNothing);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('أرشفة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أرشفة'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('setChatArchived:chat-1:true'));
+    // اختفت من القايمة الرئيسية والمجموعة لسه.
+    expect(find.text('سارة'), findsNothing);
+    expect(find.text('الشلة'), findsOneWidget);
+
+    // زرار الأرشيف بان، وبيفتح شاشة المؤرشفة.
+    await tester.tap(find.byTooltip('المؤرشفة'));
+    await tester.pumpAndSettle();
+    expect(find.text('سارة'), findsOneWidget);
+    expect(find.text('الشلة'), findsNothing);
+
+    // الرجوع من الأرشيف.
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('رجّعها للقايمة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رجّعها للقايمة'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatArchived:chat-1:false'));
+    expect(find.text('مفيش محادثات مؤرشفة'), findsOneWidget);
+
+    // رجوع للقايمة الرئيسية: سارة موجودة تاني.
+    await tester.tap(find.byTooltip('رجوع للمحادثات'));
+    await tester.pumpAndSettle();
+    expect(find.text('سارة'), findsOneWidget);
+  });
+
   testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {
     final repo = FakeRepository();
     await tester.pumpWidget(app(SettingsScreen(

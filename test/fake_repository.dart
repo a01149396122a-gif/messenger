@@ -441,6 +441,11 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatArchived(String chatId, bool archived) async {
+    calls.add('setChatArchived:$chatId:$archived');
+  }
+
+  @override
   Future<void> setChatPhoto({required String chatId, String? path}) async {
     calls.add('setChatPhoto:$chatId');
   }

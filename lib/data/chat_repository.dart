@@ -315,6 +315,9 @@ abstract class ChatRepository {
   /// تثبيت المحادثة في أول القائمة أو شيلها.
   Future<void> setChatPin(String chatId, bool pinned);
 
+  /// أرشفة المحادثة أو رجوعها. شخصية: بتخفيها من قايمتي أنا بس.
+  Future<void> setChatArchived(String chatId, bool archived);
+
   /// تغيير مدة اختفاء الرسائل في المحادثة (0 / 86400 / 604800 ثانية).
   ///
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
