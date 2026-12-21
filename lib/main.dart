@@ -73,10 +73,8 @@ Future<void> main() async {
   await NotificationService.instance.init();
   // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
   NotificationService.instance.onOpenChat = PushService.instance.openChat;
-  // مكالمات: من غير الاشتراك ده، شاشة المكالمة الواردة بتظهر على القفل
-  // والمستخدم بيدوس «قبول» أو «رفض» ومفيش حاجة بتحصل — المكالمة كانت
-  // بتفضل ترنّ لحد ما الوقت يخلص. الاشتراك كان مكتوب بس محدش بينادي عليه.
-  unawaited(CallKitService.instance.init());
+  // مكالمات: اشتراك CallKit بيتعمل في app.dart جوه دورة حياة التطبيق،
+  // مش هنا — مكان واحد بس عشان محدش يظبط حاجة في الاتنين.
   // الويب: الإشعار بيطلع من الـservice worker، والدوس عليه بيوصل هنا
   // (لينك ?chat=<id> أو رسالة من الـSW). على الموبايل دي دالة فاضية.
   listenForNotificationClicks();
