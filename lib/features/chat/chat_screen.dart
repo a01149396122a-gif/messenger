@@ -33,6 +33,7 @@ import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
 import '../../data/network_status.dart';
 import '../../data/send_rate_limit.dart';
+import '../../data/saved_chat.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
@@ -57,6 +58,7 @@ import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
 import 'media_preview_screen.dart';
+import 'forward_picker.dart';
 import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
@@ -366,6 +368,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
+    unawaited(VoiceService.instance.bindUser(widget.me.id));
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
@@ -1489,6 +1493,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// مين يقدر يثبت: أي عضو في الفردية، وأدمن/مالك في المجموعة.
   bool get _canPin => !widget.chat.isGroup || widget.chat.isAdmin;
 
+  /// المحفوظات: جروب بعضو واحد (أنا)، بس مش جروب في الواجهة.
+  bool get _isSavedChat => SavedChat.isSaved(widget.chat, widget.me.id);
+
   /// نسخ الرسايل النصية المختارة.
   Future<void> _copySelection() async {
     final texts = _visible()
@@ -2293,69 +2300,62 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// تحويل رسالة نصية لمحادثة تانية.
+  /// تحويل رسالة (نص أو ميديا) لمحادثة واحدة أو أكتر.
   ///
-  /// النص بس هو اللي بيتحول. الصور والصوت مش بتتحول لأن الملف متخزن
-  /// في مسار تابع للمحادثة الأصلية، ونقل ملكية ملف لمحادثة تانية قرار
-  /// تاني مش حابب أعمله من غير ما نتكلم فيه.
+  /// الميديا مش بتترفع تاني: نفس مسار التخزين بيتحفظ في الرسالة الجديدة،
+  /// فالملف واحد على السيرفر مهما اتحوّل لناس كتير. العلامة `forwarded`
+  /// في الـ metadata هي اللي بتخلي الفقاعة تقول «تم التحويل».
   Future<void> _forwardMessage(ChatMessage message) async {
     List<ChatSummary> chats;
     try {
-      chats = await widget.repository.loadChats();
+      chats = await widget.repository.loadChats(limit: 200);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
       return;
     }
-    chats = chats.where((c) => c.id != widget.chat.id).toList();
+    chats = chats.where((c) => c.id != widget.chat.id && c.canWrite).toList();
     if (!mounted) return;
     if (chats.isEmpty) {
       _toast('مفيش محادثة تانية تحوّلها');
       return;
     }
 
-    final target = await showDialog<ChatSummary>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('حوّلها لمين؟'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: chats.length,
-            itemBuilder: (_, index) {
-              final chat = chats[index];
-              return ListTile(
-                title: Text(chat.titleFor(widget.me.id), style: context.typography.body),
-                subtitle: Text(
-                  chat.lastMessageText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.typography.meta,
-                ),
-                onTap: () => Navigator.of(dialogContext).pop(chat),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-        ],
-      ),
+    final targets = await showForwardPicker(
+      context,
+      chats: chats,
+      meId: widget.me.id,
     );
-    if (target == null) return;
+    if (targets == null || targets.isEmpty) return;
 
-    try {
-      await widget.repository.sendMessage(
-        chatId: target.id,
-        senderId: widget.me.id,
-        text: message.content,
-      );
-      if (mounted) _toast('اتحوّلت');
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+    // الميتاداتا كلها زي ما هي (path/name/mime/size/thumb) + علامة التحويل.
+    final metadata = <String, dynamic>{
+      ...?message.metadata,
+      'forwarded': true,
+    };
+    final type = message.type == 'system' ? 'text' : message.type;
+    var sent = 0;
+    var failed = 0;
+    for (final chatId in targets) {
+      try {
+        await widget.repository.sendMessage(
+          chatId: chatId,
+          senderId: widget.me.id,
+          text: message.content,
+          type: type,
+          metadata: metadata,
+        );
+        sent++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    if (failed == 0) {
+      _toast(sent == 1 ? 'اتحوّلت' : 'اتحوّلت لـ$sent محادثة');
+    } else if (sent == 0) {
+      _toast('التحويل فشل — جرّب تاني');
+    } else {
+      _toast('اتحوّلت لـ$sent وفشلت في $failed');
     }
   }
 
@@ -2566,10 +2566,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _toggleStar(message);
                   },
                 ),
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
+              if (!message.isDeleted)
                 ListTile(
                   leading: const Icon(Icons.forward_outlined),
-                  title: const Text('حوّلها لمحادثة تانية'),
+                  title: const Text('تحويل'),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _forwardMessage(message);
@@ -4399,6 +4399,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               if (message.replyTo != null) _replyQuote(message),
+              if (message.isForwarded)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.forward_rounded,
+                        size: 13,
+                        color: context.colors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'تم التحويل',
+                        style: TextStyle(
+                          fontSize: 11, // design-lint: ok
+                          fontStyle: FontStyle.italic,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
               // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
               if (message.isSticker || message.stickerPackId != null)
@@ -4672,27 +4695,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null) {
+    String? url = file?.path;
+    if (url == null && kIsWeb) {
+      // على الويب مفيش ملفات على القرص (dart:io مش موجود)، فبنشغّل اللينك
+      // الموقّع مباشرة. قبل كده الفويس على الويب كان بيقول «مش موجود على
+      // السيرفر» والملف موجود فعلًا.
+      final signed = await MediaService.instance.signedUrl(path);
+      if (signed != null && signed.isNotEmpty) url = signed;
+    }
+    if (url == null) {
       // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
       // موجود على التخزين مش إن الزرار بايظ.
       if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
       return;
     }
     if (!mounted) return;
-    final url = file.path;
+    final direct = kIsWeb && file == null;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
       if (mounted) setState(() => _playingVoiceUrl = null);
       return;
     }
     setState(() => _playingVoiceUrl = url);
-    await VoiceService.instance.playFile(url);
+    if (direct) {
+      await VoiceService.instance.play(url);
+    } else {
+      await VoiceService.instance.playFile(url);
+    }
     // لما الأغنية تخلص، الزر يرجع لحالته
     await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok
     if (!mounted) return;
     if (!VoiceService.instance.isPlaying && _playingVoiceUrl == url) {
       setState(() => _playingVoiceUrl = null);
     }
+  }
+
+  /// «1x» و«1.5x» و«2x» — زي واتساب، من غير «2.0x».
+  String _speedLabel(double speed) {
+    if (speed == speed.roundToDouble()) return '${speed.round()}x';
+    return '${speed.toStringAsFixed(1)}x';
   }
 
   String _durationLabel(int seconds) {
@@ -4812,7 +4853,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     borderRadius: BorderRadius.circular(context.radii.pill),
                   ),
                   child: Text(
-                    '${VoiceService.instance.speed == 1.0 ? "1" : VoiceService.instance.speed.toStringAsFixed(1)}x',
+                    _speedLabel(VoiceService.instance.speed),
                     style: context.typography.meta.copyWith(color: context.colors.primary),
                   ),
                 ),
@@ -5574,12 +5615,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             value: 'block',
             child: Text(_otherBlocked ? 'إلغاء الحظر' : 'حظر'),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin)
+        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
           const PopupMenuItem<String>(
             value: 'rename',
             child: Text('اسم المجموعة'),
           ),
-        if (widget.chat.isGroup && widget.chat.isAdmin)
+        if (widget.chat.isGroup && widget.chat.isAdmin && !_isSavedChat)
           const PopupMenuItem<String>(
             value: 'photo',
             child: Text('صورة المجموعة'),
@@ -5600,11 +5641,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Widget> _conversationHeader(AppChatColors c, String title) {
     final presence = _otherPresence;
     final online = !widget.chat.isGroup && presence.online;
-    final subtitle = widget.chat.isGroup
-        // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
-        // لفوق، والاتنين «عضوان».
-        ? groupMembersLabel(widget.chat.members.length)
-        : (presence.known ? presence.label : '');
+    final subtitle = _isSavedChat
+        ? 'ملاحظاتك ولينكاتك'
+        : widget.chat.isGroup
+            // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+            // لفوق، والاتنين «عضوان».
+            ? groupMembersLabel(widget.chat.members.length)
+            : (presence.known ? presence.label : '');
     // على عرض ضيق (320) الهيدر بيزحم العنوان: زر الرجوع + الأفاتار + 4
     // أزرار على اليمين بيسيبوا ~25px للاسم. فبنلمّ الأزرار الثانوية جوه
     // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
@@ -5633,7 +5676,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             return GestureDetector(
               // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
               // بالأعضاء وإضافة/إزالة/خروج.
-              onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
+              onTap: _isSavedChat
+                  ? null
+                  : (widget.chat.isGroup ? _openGroupInfo : _openContactProfile),
               // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
               behavior: HitTestBehavior.translucent,
               child: Column(

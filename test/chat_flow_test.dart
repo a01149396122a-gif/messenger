@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -190,15 +191,84 @@ void main() {
 
     await tester.longPress(find.text('حوّلني'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حوّلها لمحادثة تانية'));
+    await tester.tap(find.text('تحويل'));
     await tester.pumpAndSettle();
 
-    // المحادثة التانية بس اللي تظهر في القايمة (الأصلية مستبعدة)
-    final target = find.widgetWithText(ListTile, 'سارة');
-    expect(target, findsOneWidget);
-    await tester.tap(target);
+    // شيت الاختيار: المحادثة الأصلية مستبعدة، والتانية موجودة
+    expect(find.text('تحويل لـ'), findsOneWidget);
+    final row = find.widgetWithText(CheckboxListTile, 'سارة');
+    expect(row, findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('حوّل (1)'));
     await tester.pumpAndSettle();
 
     expect(repo.calls.any((c) => c == 'sendMessage:حوّلني'), isTrue);
+    final forwarded = repo.sent.single;
+    expect(forwarded.chatId, 'chat-2');
+    expect(forwarded.isForwarded, isTrue);
+  });
+
+  testWidgets('تحويل ميديا بيعيد استخدام نفس مسار الملف — مفيش رفع تاني', (tester) async {
+    const path = 'chat-1/me/photo-1.png';
+    final media = ChatMessage(
+      id: 'm2',
+      chatId: 'chat-1',
+      seq: 2,
+      senderId: 'friend',
+      content: path,
+      type: 'file',
+      createdAt: DateTime(2026, 12, 20, 10, 31),
+      metadata: const <String, dynamic>{
+        'path': path,
+        'name': 'photo-1.png',
+        'mime': 'image/png',
+        'size': 2048,
+      },
+    );
+    final repo = FakeRepository(
+      chats: [directChat(), directChat(id: 'chat-2')],
+      messages: {'chat-1': [media]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('photo-1.png'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تحويل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'سارة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حوّل (1)'));
+    await tester.pumpAndSettle();
+
+    final forwarded = repo.sent.single;
+    expect(forwarded.type, 'file');
+    expect(forwarded.metadata?['path'], path, reason: 'نفس الملف في التخزين');
+    expect(forwarded.metadata?['mime'], 'image/png');
+    expect(forwarded.isForwarded, isTrue);
+    // التحويل ما بينادي أي رفع: الإرسال بس
+    expect(repo.calls.where((c) => c.startsWith('sendMessage:')).length, 1);
+  });
+
+  testWidgets('الرسالة المحوّلة عليها علامة «تم التحويل»', (tester) async {
+    final forwarded = ChatMessage(
+      id: 'm3',
+      chatId: 'chat-1',
+      seq: 3,
+      senderId: 'friend',
+      content: 'وصلت من مكان تاني',
+      createdAt: DateTime(2026, 12, 20, 10, 32),
+      metadata: const <String, dynamic>{'forwarded': true},
+    );
+    final repo = FakeRepository(
+      chats: [directChat()],
+      messages: {'chat-1': [forwarded]},
+    );
+    await tester.pumpWidget(chatApp(repo, directChat()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('تم التحويل'), findsOneWidget);
   });
 }

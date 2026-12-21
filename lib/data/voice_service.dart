@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'voice_recorder_web_stub.dart'
     if (dart.library.html) 'voice_recorder_web.dart';
@@ -97,11 +98,44 @@ class VoiceService {
 
   double get speed => _player.speed;
 
-  Future<void> setSpeed(double value) async {
+  /// مفتاح السرعة المحفوظة لكل مستخدم على الجهاز.
+  ///
+  /// السرعة تفضيل شخصي: حساب تاني على نفس الجهاز لازم يبدأ من 1x،
+  /// والمستخدم لازم يلاقي اختياره زي ما هو بعد قفل التطبيق.
+  static const String _speedPrefsPrefix = 'voice_speed_v1_';
+
+  String _speedScope = 'anon';
+  bool _speedLoaded = false;
+
+  /// بتربط السرعة بالمستخدم الحالي وتحمّل آخر اختيار ليه.
+  Future<void> bindUser(String uid) async {
+    final scope = uid.isEmpty ? 'anon' : uid;
+    if (_speedLoaded && _speedScope == scope) return;
+    _speedScope = scope;
+    _speedLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getDouble('$_speedPrefsPrefix$scope');
+      if (stored != null && speeds.contains(stored)) {
+        await setSpeed(stored, persist: false);
+      }
+    } catch (_) {
+      // مفيش تفضيل محفوظ — 1x
+    }
+  }
+
+  Future<void> setSpeed(double value, {bool persist = true}) async {
     try {
       await _player.setSpeed(value);
     } catch (_) {
       // مش حرج
+    }
+    if (!persist) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('$_speedPrefsPrefix$_speedScope', value);
+    } catch (_) {
+      // السرعة شغالة في الجلسة دي بس
     }
   }
 
