@@ -215,28 +215,42 @@ class SupabaseChatRepository implements ChatRepository {
 
     final seen = <String>{};
     final out = <ContactMatch>[];
+    var succeeded = 0;
+    Object? firstFailure;
 
     for (var start = 0; start < hashes.length; start += _contactBatch) {
       final end = (start + _contactBatch < hashes.length)
           ? start + _contactBatch
           : hashes.length;
       final batch = hashes.sublist(start, end);
-      final rows = await _db.rpc('match_contacts', params: {'p_hashes': batch});
-      if (rows is! List) continue;
-      for (final row in rows) {
-        if (row is! Map) continue;
-        final map = Map<String, dynamic>.from(row);
-        final id = map['user_id'] as String?;
-        if (id == null || !seen.add(id)) continue;
-        out.add(ContactMatch(
-          userId: id,
-          username: (map['username'] as String?) ?? '',
-          displayName: (map['display_name'] as String?) ?? '',
-          contactName: '',
-          hash: map['phone_hash'] as String?,
-        ));
+      try {
+        final rows =
+            await _db.rpc('match_contacts', params: {'p_hashes': batch});
+        succeeded++;
+        if (rows is! List) continue;
+        for (final row in rows) {
+          if (row is! Map) continue;
+          final map = Map<String, dynamic>.from(row);
+          final id = map['user_id'] as String?;
+          if (id == null || !seen.add(id)) continue;
+          out.add(ContactMatch(
+            userId: id,
+            username: (map['username'] as String?) ?? '',
+            displayName: (map['display_name'] as String?) ?? '',
+            contactName: '',
+            hash: map['phone_hash'] as String?,
+          ));
+        }
+      } catch (error, stack) {
+        // دفعة واحدة فشلت (حد معدل، شبكة) مش بتلغي الباقي: بنكمّل ونرجّع
+        // اللي نجح. غير كده دفتر كبير كان بيرجع صفر نتايج لو دفعة واحدة
+        // وقعت، والمستخدم يفتكر إن مفيش حد من معارفه على التطبيق.
+        firstFailure ??= error;
+        CrashReporting.record(error, stack, reason: 'match_contacts');
       }
     }
+    // كل الدفعات فشلت: ده خطأ حقيقي، مش "مفيش نتايج".
+    if (succeeded == 0 && firstFailure != null) throw firstFailure;
     return out;
   }
 
@@ -975,6 +989,13 @@ class SupabaseChatRepository implements ChatRepository {
         _channelStatus.remove(chatId);
         _chatChannels.remove(chatId);
         if (current != null) await _db.removeChannel(current);
+        // بعد ما القناة اتقفلت مفيش حد هيبعت إشارة تاني، فمفيش داعي نسيب
+        // controller لكل محادثة اتفتحت في الجلسة. اللي عنده الـ stream
+        // بيتقفل معاه، واللي يفتح تاني بيلاقي واحد جديد.
+        final typing = _typingSignals.remove(chatId);
+        if (typing != null) unawaited(typing.close());
+        final receipts = _receiptSignals.remove(chatId);
+        if (receipts != null) unawaited(receipts.close());
       },
     );
 
