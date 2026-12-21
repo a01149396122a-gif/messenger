@@ -2317,8 +2317,16 @@ class _ChatScreenState extends State<ChatScreen>
       }
       // خطأ حقيقي (صلاحيات، محادثة اتشالت): الرسالة بتفضل ظاهرة بزر
       // إعادة محاولة بدل ما تختفي.
+      //
+      // وبتتحفظ في الطابور كـfailed كمان: الفقاعة لوحدها في الذاكرة كانت
+      // بتختفي مع أول قفل للتطبيق، والمستخدم فاكر إنه بعت أو إن كلامه ضاع.
+      // الفقاعة بتتعلّم فاشلة على طول (الشاشة مش بتستنى القرص)، والحفظ
+      // في الطابور بيكمّل في الخلفية.
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
       _toast(AuthService.arabicError(e));
+      unawaited(
+        _persistFailedSend(clientId, text, optimistic, replyTo, replyMeta),
+      );
     }
   }
 
@@ -2363,6 +2371,99 @@ class _ChatScreenState extends State<ChatScreen>
       });
     }
     _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
+  }
+
+  /// بتحفظ رسالة فشلت فشل حقيقي (مش شبكة) في الطابور كـfailed.
+  ///
+  /// من غير كده الفقاعة كانت بتعيش في الذاكرة بس: المستخدم يقفل التطبيق
+  /// وتختفي، ويحسب إنها اتبعتت. في الطابور بتفضل ظاهرة بزر «حاول تاني»
+  /// لحد ما يقرر، ومش بتتبعت لوحدها (الطابور بيتخطى الـfailed).
+  Future<void> _persistFailedSend(
+    String clientId,
+    String text,
+    ChatMessage optimistic,
+    String? replyTo,
+    Map<String, dynamic>? replyMeta,
+  ) async {
+    try {
+      final queued = await Outbox.instance.enqueue(OutboxItem(
+        clientMsgId: clientId,
+        chatId: widget.chat.id,
+        text: text,
+        createdAt: optimistic.createdAt,
+        type: optimistic.type,
+        replyTo: replyTo,
+        metadata: replyMeta,
+      ));
+      // الطابور مليان: الفقاعة بتفضل في الذاكرة بس — أحسن من إننا نقول
+      // للمستخدم إنها محفوظة وهي مش.
+      if (!queued) return;
+      await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
+    } catch (_) {
+      // الطابور مش متاح: أسوأ حالة إن الفقاعة تعيش لحد ما الشات يتقفل.
+    }
+  }
+
+  /// قائمة الرسالة اللي لسه على الجهاز (فشلت أو مستنية النت).
+  ///
+  /// الرسالة الفاشلة بقيت محفوظة، فلازم يبقى فيه طريقة يشيلها بيها
+  /// المستخدم — وإلا فقاعة فاشلة تفضل في الشات للأبد ومفيش غير
+  /// «حاول تاني».
+  Future<void> _localMessageMenu(ChatMessage message) async {
+    final clientId = message.clientMsgId;
+    if (clientId == null) return;
+    final action = await showAppSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.refresh_rounded),
+              title: const Text('حاول تاني'),
+              onTap: () => Navigator.of(sheetContext).pop('retry'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('شيل الرسالة'),
+              onTap: () => Navigator.of(sheetContext).pop('remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'retry') {
+      await _retryOutgoing(message);
+    } else if (action == 'remove') {
+      await _dismissLocalMessage(message);
+    }
+  }
+
+  /// شيل رسالة لسه على الجهاز (فشلت ومش هتتبعت).
+  Future<void> _dismissLocalMessage(ChatMessage message) async {
+    final clientId = message.clientMsgId;
+    if (clientId == null) return;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('شيل الرسالة؟'),
+        content: const Text('الرسالة دي ما اتبعتتش. لو شلتها هتختفي ومش هتتبعت.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('شيل'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
+    setState(() => _outgoing.removeWhere((m) => m.clientMsgId == clientId));
   }
 
   /// بيشغّل/بيقفل مؤقت المحاولة حسب وجود رسايل مستنية.
@@ -2454,6 +2555,15 @@ class _ChatScreenState extends State<ChatScreen>
       }
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
       _toast(AuthService.arabicError(e));
+      // نفس اللي بيحصل في الإرسال الأول: الفشل بيتحفظ عشان ما يضيعش
+      // مع قفل التطبيق.
+      unawaited(_persistFailedSend(
+        clientId,
+        message.content,
+        message,
+        message.replyTo,
+        message.metadata,
+      ));
     }
   }
 
@@ -4812,11 +4922,14 @@ class _ChatScreenState extends State<ChatScreen>
         // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
-        onLongPress: message.isLocal ? null : () => _openMessageMenu(message),
+        onLongPress: message.isLocal
+            ? () => _localMessageMenu(message)
+            : () => _openMessageMenu(message),
         // على الويب/الديسكتوب: كليك يمين يفتح نفس القائمة، والضغط
         // المطول بيفضل للموبايل.
-        onSecondaryTap:
-            message.isLocal ? null : () => _openMessageMenu(message),
+        onSecondaryTap: message.isLocal
+            ? () => _localMessageMenu(message)
+            : () => _openMessageMenu(message),
         onTap: message.localStatus == MessageStatus.failed
             ? () => _retryOutgoing(message)
             : _selection.isEmpty
