@@ -102,46 +102,7 @@ void main() {
     expect(find.text('مقفول نهائيًا — من إعدادات النظام'), findsOneWidget);
   });
 
-  testWidgets('مستخدم شاومي بيشوف مدخل إعدادات شاومي', (tester) async {
-    final gateway = _StubGateway(
-      <AppPermission, PermissionState>{
-        AppPermission.notifications: PermissionState.granted,
-      },
-      vendor: const DeviceVendor(
-        manufacturer: 'Xiaomi',
-        brand: 'Redmi',
-        sdkInt: 34,
-      ),
-    );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: PermissionsScreen(
-          service: PermissionService(gateway: gateway),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('إعدادات شاومي'), findsOneWidget);
-  });
-
-  testWidgets('جهاز مش شاومي مبيشوفش مدخل شاومي', (tester) async {
-    final gateway = _StubGateway(<AppPermission, PermissionState>{
-      AppPermission.notifications: PermissionState.granted,
-    });
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: PermissionsScreen(
-          service: PermissionService(gateway: gateway),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('إعدادات شاومي'), findsNothing);
-  });
 
   testWidgets('حالة مش معروفة: السطر بيشرح إزاي يفعّل الإذن مش بيقفل',
       (tester) async {

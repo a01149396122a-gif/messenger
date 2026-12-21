@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
 import 'permission_prompt.dart';
-import 'xiaomi_guide_screen.dart';
 
 /// قسم الأذونات في البروفايل: حالة كل إذن، وطريق مباشر لإعدادات النظام.
 ///
@@ -33,7 +32,6 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   final Map<AppPermission, PermissionState?> _states =
       <AppPermission, PermissionState?>{};
   bool _loading = true;
-  bool _xiaomi = false;
 
   @override
   void initState() {
@@ -58,13 +56,11 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     for (final permission in _order) {
       states[permission] = await _service.refresh(permission);
     }
-    final vendor = await _service.deviceVendor();
     if (!mounted) return;
     setState(() {
       _states
         ..clear()
         ..addAll(states);
-      _xiaomi = vendor.isXiaomi;
       _loading = false;
     });
   }
@@ -126,32 +122,6 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                       ],
                     ),
                   ),
-                  if (_xiaomi) ...<Widget>[
-                    const SizedBox(height: 24),
-                    Card(
-                      elevation: 0,
-                      color: context.colors.card,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(context.radii.lg),
-                        side: BorderSide(color: context.colors.border),
-                      ),
-                      child: ListTile(
-                        leading: Icon(Icons.bolt_outlined,
-                            color: context.colors.primary),
-                        title: const Text('إعدادات شاومي'),
-                        subtitle: Text(
-                          'خطوتين بيمنعوا النظام إنه يقتل التطبيق في الخلفية',
-                          style: context.typography.meta,
-                        ),
-                        trailing: const Icon(Icons.chevron_right, size: 20),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => XiaomiGuideScreen(service: _service),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
       ),

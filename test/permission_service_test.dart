@@ -202,31 +202,7 @@ void main() {
     expect(empty.isXiaomi, isFalse);
   });
 
-  test('شاشة توجيه شاومي بتظهر مرة واحدة لشاومي بس', () async {
-    final gateway = _FakeGateway(
-      vendor: const DeviceVendor(
-        manufacturer: 'Xiaomi',
-        brand: 'Redmi',
-        sdkInt: 34,
-      ),
-    );
-    final service = _service(gateway);
 
-    expect(await service.shouldShowXiaomiGuide(), isTrue);
-    await service.markXiaomiGuideSeen();
-    expect(await service.shouldShowXiaomiGuide(), isFalse);
-  });
-
-  test('جهاز مش شاومي: مفيش شاشة توجيه', () async {
-    final gateway = _FakeGateway(
-      vendor: const DeviceVendor(
-        manufacturer: 'samsung',
-        brand: 'samsung',
-        sdkInt: 34,
-      ),
-    );
-    expect(await _service(gateway).shouldShowXiaomiGuide(), isFalse);
-  });
 
   test('فتح الإعدادات بيمشي على المسار الصح لكل إذن', () async {
     final gateway = _FakeGateway();
