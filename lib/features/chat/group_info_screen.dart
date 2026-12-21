@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -147,12 +148,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ],
         ),
       );
-      if (sure != true) return;
+      if (sure != true) {
+        debugPrint('memberAction($action): اتلغى من الديالوج');
+        return;
+      }
     }
     if (!mounted) return;
     setState(() => _busy = true);
     try {
       if (action == 'remove') {
+        // سطر تشخيصي: لو مفيش طلب شبكة، اللوج ده هيقول آخر خطوة وصلها.
+        debugPrint('memberAction: removeMember ${member.userId} في ${widget.chat.id}');
         await widget.repository
             .removeMember(chatId: widget.chat.id, uid: member.userId);
         if (!mounted) return;
@@ -186,6 +192,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       }
       _toast('تم');
     } catch (e) {
+      debugPrint('memberAction($action) فشل: $e');
       _toast(_errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
