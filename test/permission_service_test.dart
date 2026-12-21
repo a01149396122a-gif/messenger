@@ -8,12 +8,11 @@ class _FakeGateway implements PermissionGateway {
   _FakeGateway({
     this.current = PermissionState.denied,
     this.answer = PermissionState.denied,
-    this.vendor = DeviceVendor.unknown,
   });
 
   PermissionState current;
   PermissionState answer;
-  DeviceVendor vendor;
+  DeviceVendor vendor = DeviceVendor.unknown;
   bool unsupported = false;
   bool autostartOpens = true;
   bool ignoringBattery = false;

@@ -2,11 +2,9 @@
 library;
 
 import 'dart:async';
-import 'dart:js_interop';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web/web.dart' as web;
 
 import 'package:messenger/data/models/chat_summary.dart';

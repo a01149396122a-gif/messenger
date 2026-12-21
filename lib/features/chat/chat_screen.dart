@@ -6200,47 +6200,6 @@ class _ChatScreenState extends State<ChatScreen>
           .scale(value)
           .clamp(value, value * maxFactor);
 
-  Widget _headerAction(
-    AppChatColors c,
-    IconData icon,
-    String tooltip,
-    VoidCallback onTap,
-  ) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      padding: EdgeInsets.zero,
-      // 48×48 على الأقل حتى لو الأيقونة نفسها أصغر.
-      constraints: BoxConstraints.tightFor(
-        width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
-        height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
-      ),
-      icon: Icon(
-        icon,
-        size: _scaled(context, Sizes.iconLg, maxFactor: 1.5),
-        color: c.topBarIcon,
-      ),
-    );
-  }
-
-  /// سهم الرجوع: `arrow_back` بتتعكس لوحدها في RTL فبتشاور لليمين.
-  Widget _backButton(AppChatColors c) {
-    return IconButton(
-      tooltip: 'رجوع',
-      onPressed: () => Navigator.of(context).maybePop(),
-      padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 28, maxFactor: 1.5).clamp(
-            context.sizes.touchTargetMin, double.infinity),
-        height: _scaled(context, 40, maxFactor: 1.5).clamp(
-            context.sizes.touchTargetMin, double.infinity),
-      ),
-      icon: Icon(Icons.arrow_back_rounded,
-          textDirection: TextDirection.rtl,
-          size: _scaled(context, 24, maxFactor: 1.5), color: c.topBarIcon),
-    );
-  }
-
   Widget _headerAvatar(AppChatColors c, {required bool online}) {
     final uid = widget.chat.otherUid(widget.me.id);
     // الجروب: صورة الجروب (ومعاها التغيير المحلي). الفردية: صورة الطرف التاني.
@@ -6481,19 +6440,6 @@ class _ChatScreenState extends State<ChatScreen>
         actions: selecting ? _selectionActions(c) : _conversationActions(c),
       ),
     );
-  }
-
-  /// صورة الأفاتار للهيدر المشترك. الهيدر بياخد ImageProvider، وده اللي
-  /// عندنا: لينك مباشر أو ملف محلي. المسارات اللي محتاجة توقيع/كاش
-  /// (UserAvatar) بترجع null فيظهر الحرف الأول بدلها.
-  ImageProvider? get _headerAvatarProvider {
-    final String? path = widget.chat.isGroup
-        ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
-        : widget.chat.otherAvatar(widget.me.id);
-    if (path == null || path.trim().isEmpty) return null;
-    if (path.startsWith('http')) return NetworkImage(path);
-    final File file = File(path);
-    return file.existsSync() ? FileImage(file) : null;
   }
 
   @override

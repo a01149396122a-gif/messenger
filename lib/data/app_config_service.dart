@@ -123,7 +123,7 @@ class AppConfigService {
   Future<AppConfig?> _loadOverride() async {
     try {
       final body = _feedLoader != null
-          ? await _feedLoader!()
+          ? await _feedLoader()
           : await _fetchText(Uri.parse(AppConfig.feedOverride));
       if (body.isEmpty) return null;
       final json = AppConfig.decodeFeed(body);

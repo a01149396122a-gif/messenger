@@ -170,7 +170,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       if (!kIsWeb && file.path.isNotEmpty) {
         final local = File(file.path);
         if (await local.exists()) {
-          return ImageCompressor.compressFile(
+          return await ImageCompressor.compressFile(
             file: local,
             name: file.name,
             mime: mime,
@@ -178,7 +178,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           );
         }
       }
-      return ImageCompressor.compressBytes(
+      return await ImageCompressor.compressBytes(
         bytes: bytes,
         name: file.name,
         mime: mime,
