@@ -306,9 +306,9 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'الباسورد'), 'secret1');
+          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'أكد الباسورد'), 'secret1');
+          find.widgetWithText(TextFormField, 'أكد كلمة السر'), 'secret1');
       await tester.pump();
     }
 
@@ -375,7 +375,7 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'الباسورد'), 'secret1');
+          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
       await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
@@ -406,7 +406,7 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
-          find.widgetWithText(TextFormField, 'الباسورد'), 'secret1');
+          find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
       await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
@@ -552,7 +552,7 @@ void main() {
 
     testWidgets('فشل الخروج نفسه بيقول للمستخدم بدل ما يفضل ساكت',
         (tester) async {
-      final auth = FakeAuth()..signOutError = AuthException('network is down');
+      final auth = FakeAuth()..signOutError = AuthException('Failed host lookup: network is down');
       final repo = FakeRepository();
       await tester.pumpWidget(MaterialApp(
         theme: AppTheme.dark(),
@@ -579,7 +579,7 @@ void main() {
 
       expect(auth.signOutCalls, 1);
       // الرسالة بقت عربي: «الخروج مكملش. جرّب تاني.»
-      expect(find.textContaining('الخروج مكملش'), findsOneWidget);
+      expect(find.textContaining('مفيش نت'), findsOneWidget);
     });
   });
 
@@ -657,7 +657,7 @@ void main() {
     testWidgets('فشل الطرد بيقول للمستخدم السبب', (tester) async {
       final auth = FakeAuth()
         ..sessionCountValue = 2
-        ..signOutEverywhereError = AuthException('network is down');
+        ..signOutEverywhereError = AuthException('Failed host lookup: network is down');
       await openSettings(tester, auth);
 
       await tester.tap(find.text('اخرج من كل الأجهزة'));
