@@ -4938,10 +4938,12 @@ class _ChatScreenState extends State<ChatScreen>
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     final highlighted = _highlightedMessageId == message.id;
     // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
-    final isMedia = message.isImage ||
-        message.isFile ||
-        message.isVoice ||
-        message.isSticker;
+    // المحذوفة بتتعرض كنص بس: مفيش ميديا ولا ملصق لمحتوى اتشال.
+    final isMedia = !message.isDeleted &&
+        (message.isImage ||
+            message.isFile ||
+            message.isVoice ||
+            message.isSticker);
 
     // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
     // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
