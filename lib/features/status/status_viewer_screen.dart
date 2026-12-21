@@ -1335,7 +1335,6 @@ class _ReplyBar extends StatelessWidget {
                           )
                         : Icon(
                             Icons.send_rounded,
-                            textDirection: TextDirection.rtl,
                             size: Sizes.iconMd,
                             color:
                                 offline ? c.onMediaDim : tokens.onBrandPrimary,

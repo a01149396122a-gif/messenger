@@ -592,7 +592,6 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   ),
                   child: Icon(
                     Icons.send_rounded,
-                    textDirection: TextDirection.rtl,
                     semanticLabel: 'نشر الحالة',
                     size: 20,
                     color: t.onBrandPrimary,
