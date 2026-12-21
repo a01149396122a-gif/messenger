@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/app_empty_state.dart';
+import '../settings/settings_widgets.dart';
 import 'call_button.dart';
 import 'call_kit_service.dart';
 import 'call_models.dart';
@@ -124,8 +126,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     final calls = _calls;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text('سجل المكالمات'),
+      appBar: SettingsAppBar(
+        'سجل المكالمات',
         actions: <Widget>[
           IconButton(
             tooltip: 'إعدادات المكالمات',
@@ -134,20 +136,27 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
         ],
       ),
-      body: calls == null
+      body: DesktopSettingsBody(
+        child: calls == null
           ? Center(
               child: _failed
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'مش قادر أجيب سجل المكالمات دلوقتي',
-                        textAlign: TextAlign.center,
-                      ),
+                  ? AppEmptyState(
+                      icon: Icons.cloud_off_rounded,
+                      title: 'مش قادر أجيب السجل',
+                      description: 'السجل محتاج نت. جرّب تاني لما الشبكة ترجع.',
+                      isError: true,
+                      actionLabel: 'جرّب تاني',
+                      onAction: _load,
                     )
                   : const CircularProgressIndicator(),
             )
           : calls.isEmpty
-              ? const Center(child: Text('مفيش مكالمات لسه'))
+              ? const AppEmptyState(
+                  icon: Icons.call_outlined,
+                  title: 'مفيش مكالمات لسه',
+                  description: 'أول مكالمة صوتية بينك وبين حد هتظهر هنا '
+                      'بوقتها ومدتها، وتقدر ترد تتصل بضغطة على الصف.',
+                )
               : ListView.separated(
                   itemCount: calls.length + (_hasMore ? 1 : 0),
                   separatorBuilder: (_, __) => const Divider(height: 1),
@@ -187,6 +196,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                     );
                   },
                 ),
+      ),
     );
   }
 }
