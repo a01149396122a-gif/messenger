@@ -423,6 +423,9 @@ class Outbox {
         final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
         if (index < 0) return;
         final item = _items[index];
+        // متعلم عليه خلاص: مفيش داعي نعيد بناء العنصر ونكتب الملف تاني كل
+        // مرة حد يسأل (كل دورة تفريغ كانت بتعمل كتابة قرص للعناصر دي).
+        if (item.lostFile) return;
         _items[index] = OutboxItem(
           clientMsgId: item.clientMsgId,
           chatId: item.chatId,

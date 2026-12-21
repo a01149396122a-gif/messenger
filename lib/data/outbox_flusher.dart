@@ -73,8 +73,9 @@ class OutboxFlusher {
       final now = DateTime.now();
       for (final item in items) {
         // فشل دائم معروف: مش بنحاول تاني ولا بنأجّل.
-        // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا).
-        if (item.tooLarge || item.failed) continue;
+        // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا، أو ملفه ضاع خلاص
+        //  — الأخير كان بيتعالج كل دورة كتابة على القرص من غير فايدة.)
+        if (item.tooLarge || item.failed || item.lostFile) continue;
         final next = item.nextAttemptAt;
         if (next != null && next.isAfter(now)) continue;
         try {
