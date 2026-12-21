@@ -849,15 +849,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       final ctx = _bubbleKeys[messageId]?.currentContext;
       if (ctx != null) {
-        Scrollable.ensureVisible(ctx, duration: context.motion.normal, alignment: 0.35);
+        Scrollable.ensureVisible(
+          ctx,
+          duration: context.motion.normal,
+          alignment: 0.35,
+        );
         setState(() => _highlightedMessageId = messageId);
         Future<void>.delayed(const Duration(milliseconds: 1400), () { // design-lint: ok
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
         });
-      } else if (attempt < 3) {
-        _scrollToBubble(messageId, attempt: attempt + 1);
+        return;
+      }
+      // الفقاعة مش مبنية لسه: القايمة معكوسة وبناء العنصر بياخد أكتر من
+      // فريم على الشات الطويل، و3 محاولات مكانوش كفاية (نتيجة البحث
+      // كانت بتقفل البحث وتفضل القايمة مكانها). بنحاول أطول شوية بفاصل
+      // صغير بدل ما نستسلم.
+      if (attempt < 12) {
+        Future<void>.delayed(const Duration(milliseconds: 60), () { // design-lint: ok
+          if (mounted) _scrollToBubble(messageId, attempt: attempt + 1);
+        });
       }
     });
   }
