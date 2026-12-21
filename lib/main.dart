@@ -11,7 +11,6 @@ import 'data/app_lock_service.dart';
 import 'features/calls/call_kit_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
-import 'data/theme_preset_service.dart';
 import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
@@ -21,6 +20,7 @@ import 'data/push_service.dart';
 import 'firebase_options.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
+import 'theme/arabic_material_localizations.dart';
 
 Future<void> main() async {
   final coldStart = DateTime.now();
@@ -94,7 +94,6 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
-  await ThemePresetService.instance.load();
   // إعدادات الجهاز (نغمة/اهتزاز/معاينة/حجم خط/عدّاد الشبكة) قبل أول إطار،
   // عشان الشاشة ما تفتحش بحجم خط افتراضي وبعدين تنط.
   await AppSettings.instance.load();
@@ -113,6 +112,13 @@ class SetupNeededApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      // نفس سبب app.dart: شاشة الطوارئ دي كمان لازم تعلن عربي.
+      locale: const Locale('ar'),
+      supportedLocales: const <Locale>[Locale('ar')],
+      localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+        ArabicMaterialLocalizations.delegate,
+        DefaultWidgetsLocalizations.delegate,
+      ],
       theme: AppTheme.dark(),
       home: const Directionality(
         textDirection: TextDirection.rtl,
