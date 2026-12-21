@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/auto_download_settings.dart';
+import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
@@ -119,6 +120,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // ٢) فحص صلاحية الشاشة الكاملة في الخلفية؛ لو ناقصة بتتسجل في اللوج
     //    بس، ومفيش أي كارت أو طلب.
     CallForegroundGuard.instance.start(CallService.instance);
+    // القفل بيوقف نبضة «أنا هنا»: حد يشوفك أونلاين والتطبيق مقفول قدامك
+    // معناه إنه فاكرك شايف الرسالة. أول ما تفتح القفل بترجع النبضة.
+    AppLockService.instance.locked.addListener(_onLockChanged);
     unawaited(SelfSetupChannel.logFullScreenIntent());
     _user = _auth.currentUser;
     _loadProfile();
@@ -263,6 +267,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
+  /// القفل اتفتح أو اتقفل: الحضور يتبع الحالة.
+  void _onLockChanged() {
+    if (_user == null) return;
+    if (AppLockService.instance.isLocked) {
+      PresenceService.instance.stop();
+    } else {
+      PresenceService.instance.start(() => _repository.touchLastSeen());
+    }
+  }
+
   Future<void> _loadDownloadSettings() async {
     try {
       await _repository.loadPrivacySettings();
@@ -277,6 +291,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _sub?.cancel();
     _recoverySub?.cancel();
     PresenceService.instance.stop();
+    AppLockService.instance.locked.removeListener(_onLockChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
