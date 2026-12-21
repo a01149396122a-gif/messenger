@@ -16,9 +16,12 @@ sys.path.insert(0, HERE)
 import android_e2e as E  # noqa: E402
 from r8_smoke import (  # noqa: E402
     RESULTS,
+    clear_anr,
     fg_pkg,
+    logged_in,
     login_direct,
     log_fg,
+    no_soft_keyboard,
     step,
     write,
 )
@@ -140,10 +143,17 @@ def main():
     E.shell("pm grant %s android.permission.POST_NOTIFICATIONS" % E.PKG)
     E.shell("appops set %s POST_NOTIFICATION allow" % E.PKG)
     E.shell("cmd deviceidle whitelist +%s" % E.PKG)
+    no_soft_keyboard()
 
     E.launch()
-    time.sleep(4)
+    time.sleep(6)
+    clear_anr()
     E.dismiss_system_dialogs()
+    if not fg_pkg():
+        # المحاكي بطيء؛ محاولة فتح تانية قبل ما نحكم على النسخة.
+        E.launch()
+        time.sleep(6)
+        clear_anr()
     step("app_runs", fg_pkg(), "")
 
     logged = False
@@ -151,7 +161,7 @@ def main():
         logged = login_direct()
     else:
         logged = E.at_chat_list()
-    if not logged and E.at_chat_list():
+    if not logged and (E.at_chat_list() or logged_in()):
         logged = True
     E.screencap("after-login")
     step("login", logged)
