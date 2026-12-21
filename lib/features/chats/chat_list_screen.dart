@@ -120,6 +120,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// اتسجل قياس «القايمة وصلت» مرة واحدة في التشغيل ده.
   bool _bootMarked = false;
 
+  /// تاريخ الكتم الدائم. نفس عمود muted_until، وأبعد من أي «النهاردة».
+  static final DateTime _foreverUntil = DateTime.utc(9999, 12, 31);
+
   /// حجم صفحة قايمة المحادثات. القايمة مش مسقوفة: بتيجي صفحة صفحة مع
   /// التمرير، عشان صاحب 300 محادثة يشوفهم كلهم.
   static const int _pageSize = 50;
@@ -429,6 +432,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 title: const Text('اكتم أسبوع'),
                 onTap: () => Navigator.of(sheetContext).pop('mute7'),
               ),
+              ListTile(
+                leading: Icon(Icons.notifications_off_outlined, color: accent),
+                title: const Text('اكتم دائماً'),
+                onTap: () => Navigator.of(sheetContext).pop('muteForever'),
+              ),
             ] else
               ListTile(
                 leading: Icon(Icons.notifications_active_outlined, color: accent),
@@ -468,6 +476,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم، مش حركة)
       case 'mute7':
         await _muteChat(chat, const Duration(days: 7)); // design-lint: ok (مدة كتم، مش حركة)
+      case 'muteForever':
+        await _muteChat(chat, null, forever: true);
       case 'unmute':
         await _muteChat(chat, null);
       case 'pin':
@@ -495,8 +505,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
-  Future<void> _muteChat(ChatSummary chat, Duration? period) async {
-    final until = period == null ? null : DateTime.now().add(period);
+  /// [forever] = كتم دائم: بنكتب تاريخ بعيد جدًا في نفس العمود، والسيرفر
+  /// بيفهمه على إنه مكتوم (مفيش عمود جديد ومفيش تغيير في الداتابيز).
+  Future<void> _muteChat(ChatSummary chat, Duration? period,
+      {bool forever = false}) async {
+    final until =
+        forever ? _foreverUntil : (period == null ? null : DateTime.now().add(period));
     final previous = _flags[chat.id];
     try {
       // الشكل بيتغير في السطر فورًا، والسيرفر بيثبّت بعدها.
@@ -515,7 +529,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         _flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
       );
       if (!mounted) return;
-      _toast(until == null ? 'اتشال الكتم' : 'اتكتمت');
+      _toast(until == null
+          ? 'اتشال الكتم'
+          : (forever ? 'اتكتمت دائماً' : 'اتكتمت'));
     } catch (e) {
       if (!mounted) return;
       setState(() {

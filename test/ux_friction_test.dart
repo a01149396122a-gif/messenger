@@ -172,6 +172,30 @@ void main() {
     expect(repo.calls, contains('setChatPin:chat-1:true'));
   });
 
+  testWidgets('كتم دائم بيتكتب بتاريخ بعيد في نفس العمود', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('اكتم دائماً'), findsOneWidget);
+    await tester.tap(find.text('اكتم دائماً'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatMute:chat-1'));
+    // العلامة بانت في الصف على طول، والكتم بيفضل مفتوح مش بيقفل بعد ٨ ساعات.
+    expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('شيل الكتم'), findsOneWidget);
+    expect(find.text('اكتم دائماً'), findsNothing);
+  });
+
   testWidgets('شيت الخيارات بيسع على شاشة 320 وبخط كبير', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1.0;
@@ -207,6 +231,8 @@ void main() {
     await settleHome(tester);
 
     await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('امسح المحادثة عندي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('امسح المحادثة عندي'));
     await tester.pumpAndSettle();
