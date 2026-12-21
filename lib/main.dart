@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -50,8 +52,6 @@ Future<void> main() async {
         await Firebase.initializeApp(options: FirebaseConfig.options);
       }
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
-      // بعد initializeApp: التقاط أخطاء الواجهة والـ zone الرئيسي.
-      await CrashReporting.init();
     } catch (_) {
       // من غير Firebase التطبيق شغال، بس مفيش إشعارات بعيدة ولا تقارير أخطاء
     }
@@ -67,9 +67,10 @@ Future<void> main() async {
 
   // إشعارات الرسايل: القناة بس. إذن الإشعارات (أندرويد 13+) بيتطلب
   // بعد تسجيل الدخول ومعاه شرح بالعربي — مش على شاشة فاضية.
-  await NotificationService.instance.init();
-  // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
-  NotificationService.instance.onOpenChat = PushService.instance.openChat;
+  //
+  // التهيئة اتأجلت لبعد أول فريم (شوف تحت): مفيش إشعار هيوصل في أول
+  // 200 مللي ثانية، ومفيش داعي المستخدم يستنى إنشاء القنوات وتحميل
+  // الإعدادات قبل ما يشوف أي حاجة.
 
   // أندرويد 15 بيفرض edge-to-edge؛ بنقولها صريح ونخلي الأشرطة شفافة
   // عشان الشريط السفلي ما يغطّيش مربع الكتابة ولا الأزرار.
@@ -92,6 +93,18 @@ Future<void> main() async {
   // التطبيق بيفتح على شاشة القفل من غير ما محتوى يبان لحظة.
   await AppLockService.instance.load();
   runApp(const MessengerApp());
+  // الحاجات اللي مش شرط لأول فريم بتتعمل بعده: التقاط الأخطاء وخدمة
+  // الإشعارات. كانت بتتعمل قبل runApp وبتزود الإقلاع البارد من غير أي
+  // فايدة يشوفها المستخدم.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(CrashReporting.init());
+    unawaited(
+      NotificationService.instance.init().then((_) {
+        // الدوس على إشعار محلي يمشي في نفس مسار الدوس على إشعار FCM.
+        NotificationService.instance.onOpenChat = PushService.instance.openChat;
+      }),
+    );
+  });
   // قياس الفريمات والذاكرة وعدّاد المؤقتات: بيشتغل بس لو البناء اتعمل بـ
   // --dart-define=PERF_TRACE=true، وصفر تكلفة في نسخة المستخدم.
   FrameMetrics.start();

@@ -396,10 +396,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // الرسائل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
     // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
     _disappearingSeconds = widget.chat.disappearingSeconds;
-    _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
-      PerfLog.tick('chat.expiry');
-      _pruneExpired();
-    });
+    _syncExpiryTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) => _pruneExpired());
     _disappearingSub = widget.repository
         .disappearingSignals(widget.chat.id)
@@ -407,6 +404,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final seconds = signal['seconds'];
       if (!mounted || seconds is! num) return;
       setState(() => _disappearingSeconds = seconds.toInt());
+      _syncExpiryTimer();
     });
     unawaited(_loadFlags());
     unawaited(_loadWallpaper());
@@ -448,6 +446,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;
       setState(() => _typers[event.userId] = event.at);
+      _ensureTypingSweep();
     });
     _receiptSub = _typing.receipts.listen((seq) {
       // في الجروب الإشارة دي بتيجي من عضو واحد، والقاعدة إن العلامة
@@ -508,6 +507,89 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
       });
     });
+  }
+
+  /// مؤقت قص الرسايل المختفية: بيتشغّل بس لما يكون فيه اختفاء مفعّل.
+  ///
+  /// قبل كده كان مؤقت كل 15 ثانية شغال في كل محادثة، بيدوّر على رسايل
+  /// منتهية حتى لو المحادثة مفيهاش اختفاء أصلًا — 4 صحوات في الدقيقة
+  /// ببلاش في أغلب المحادثات.
+  void _syncExpiryTimer() {
+    final needed = _disappearingSeconds > 0;
+    if (needed && _expiryTimer == null) {
+      _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
+        PerfLog.tick('chat.expiry');
+        _pruneExpired();
+      });
+    } else if (!needed && _expiryTimer != null) {
+      _expiryTimer!.cancel();
+      _expiryTimer = null;
+    }
+  }
+
+  /// ماسح «بيكتب»: بيتفتح مع أول إشارة وبيقفل نفسه أول ما مفيش حد بيكتب.
+  ///
+  /// قبل كده كان مؤقت كل ثانيتين شغال طول ما المحادثة مفتوحة، بيمسح
+  /// خريطة فاضية 30 مرة في الدقيقة.
+  void _ensureTypingSweep() {
+    if (_typingSweep != null) return;
+    _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      PerfLog.tick('chat.typing_sweep');
+      if (!mounted) return;
+      if (_typers.isEmpty) {
+        _typingSweep?.cancel();
+        _typingSweep = null;
+        return;
+      }
+      final cutoff = DateTime.now().subtract(_typingLifetime);
+      final stale = _typers.entries
+          .where((e) => e.value.isBefore(cutoff))
+          .map((e) => e.key)
+          .toList();
+      if (stale.isEmpty) return;
+      setState(() {
+        for (final uid in stale) {
+          _typers.remove(uid);
+        }
+      });
+    });
+  }
+
+  /// مؤقتات المحادثة الدوريّة: بتوقف واحنا في الخلفية وترجع مع الرجوع.
+  ///
+  /// كلها بتضرب الشبكة أو بتعمل شغل مالهوش لازمة والتطبيق مش على
+  /// الشاشة: علامات القراءة (كل دقيقة)، إعادة الاشتراك (كل 30 ثانية)،
+  /// صحة القناة (كل 5 دقايق)، وآخر ظهور (كل 30 ثانية). في الخلفية
+  /// الإشعارات مسؤولية FCM، وأول ما نرجع بنسأل عن كل حاجة مرة واحدة.
+  void _startBackgroundTimers() {
+    if (_tickTimer == null) {
+      _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        PerfLog.tick('chat.ceilings');
+        unawaited(_refreshCeilings());
+      });
+    }
+    _startCatchUp();
+    _startChannelHealthCheck();
+    if (!widget.chat.isGroup && _presenceTimer == null) {
+      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        PerfLog.tick('chat.presence');
+        unawaited(_refreshPresence());
+      });
+    }
+  }
+
+  void _stopBackgroundTimers() {
+    _tickTimer?.cancel();
+    _tickTimer = null;
+    _stopCatchUp();
+    _healthTimer?.cancel();
+    _healthTimer = null;
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    _typingSweep?.cancel();
+    _typingSweep = null;
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
   }
 
   /// الحفظ بيتم بعد ثانيتين من آخر تغيير، أو فورًا لما الشات يتقفل
@@ -600,6 +682,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listen();
+      _startBackgroundTimers();
+      _syncExpiryTimer();
+      unawaited(_pruneExpired());
       unawaited(_refreshPresence());
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
@@ -612,6 +697,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_flushRead());
       unawaited(_flushCacheSave());
       _stopListening();
+      _stopBackgroundTimers();
       // الفيديو مش بيتشغل واحنا في الخلفية: الصوت بيكمل والجهاز مش شايف
       // حاجة، والمستخدم فاكر إن الفيديو وقف.
       VideoPlayback.instance.stopAll();
