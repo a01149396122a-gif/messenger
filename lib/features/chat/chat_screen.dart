@@ -192,6 +192,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// أول لحظة في الشاشة: القايمة فاضية لحد ما الرسايل توصل، فبنعرض تحميل
   /// مش «مفيش رسايل لسه». من غيره المستخدم بيشوف رسالة فراغ كاذبة ٢-٥ ثواني.
   bool _settled = false;
+
+  /// تايمر أول لحظة الفراغ — بيتلغي في dispose عشان ما يفضلش معلّق.
+  Timer? _settleTimer;
   bool _hasMore = true;
 
   /// آخر revision محفوظ للمحادثة — بيتقرأ من الكاش وبيتبعت للمزامنة.
@@ -502,7 +505,7 @@ class _ChatScreenState extends State<ChatScreen>
     });
     unawaited(_flushOutbox());
     // بعد ٩٠٠ مللي: لو لسه فاضية، ساعتها بس «مفيش رسايل لسه» بتظهر.
-    Timer(const Duration(milliseconds: 900), () {
+    _settleTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _settled = true);
     });
     // الشبكة: أول ما المتصفح يقول إن النت رجع، بنحاول نبعت فورًا بدل ما
@@ -639,6 +642,7 @@ class _ChatScreenState extends State<ChatScreen>
     // الجاية والطرف التاني بيشوف ✓ رمادي دقايق بعد ما الرسالة اتقرأت.
     unawaited(_flushRead());
     _draftTimer?.cancel();
+    _settleTimer?.cancel();
     unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
     final draft = _input.text;
