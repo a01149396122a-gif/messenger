@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 
 BASE = "https://mgfjceiordojeptwtspy.supabase.co"
@@ -151,13 +152,12 @@ def new_account(tag):
 
 
 def send_message(sender, chat_id, text):
-    stamp = int(time.time() * 1000)
     row = api("/rest/v1/messages", "POST", token=sender["token"], prefer="return=representation", body={
         "chat_id": chat_id,
         "sender_id": sender["uid"],
         "content": text,
         "type": "text",
-        "client_msg_id": f"1111{stamp:08d}-2222-4333-8444-{stamp:012d}"[-36:],
+        "client_msg_id": str(uuid.uuid4()),
     })
     log("SENT", text, "seq", row[0].get("seq") if row else "?")
     return row
