@@ -37,15 +37,24 @@ tap_text_if() {
 # تحت) — بنضغط آخر واحد.
 login_once() {
   local tag=$1 xy
+  # ١) الإيميل: الحقل الأول. بنفضّي الحقل الأول (محاولة تانية ممكن تلاقي
+  #    نص قديم) وبعدها بنكتب.
   dump_ui "ui-login-$tag.xml"
   xy=$(python3 ci/parse_field.py "$OUT/ui-login-$tag.xml" 0); echo "EMAIL_FIELD $xy"
   adb shell input tap $xy; sleep 2
+  adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
   adb shell input text "$E2E_EMAIL"; sleep 2
-  adb shell input keyevent 111; sleep 1
-  xy=$(python3 ci/parse_field.py "$OUT/ui-login-$tag.xml" 1); echo "PASS_FIELD $xy"
+  adb shell input keyevent 111; sleep 2
+  # ٢) كلمة السر: **بعد** ما نقرا الشجرة تاني. لما الكيبورد يفتح/يقفل
+  #    الحقول بتتحرك لفوق ~٩٠ بكسل، فالإحداثي القديم كان بيرجع على حقل
+  #    الإيميل والنص بيتكتب فوقه (ده اللي كان بيخلي الدخول يفشل).
+  dump_ui "ui-login-b-$tag.xml"
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-b-$tag.xml" 1); echo "PASS_FIELD $xy"
   adb shell input tap $xy; sleep 2
+  adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
   adb shell input text "$E2E_PASSWORD"; sleep 2
-  adb shell input keyevent 4; sleep 2
+  adb shell input keyevent 111; sleep 2
+  # ٣) «دخول» ظاهر مرتين (تاب فوق وزر تحت) — بنضغط آخر واحد من شجرة جديدة.
   dump_ui "ui-login2-$tag.xml"
   xy=$(python3 ci/parse_tap_last.py "$OUT/ui-login2-$tag.xml" "دخول" "تسجيل الدخول"); echo "LOGIN_BUTTON $xy"
   adb shell input tap $xy
