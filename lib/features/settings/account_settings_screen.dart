@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
-import '../../theme/app_theme.dart';
+import '../profile/change_username_dialog.dart';
 import '../profile/delete_account_screen.dart';
+import 'settings_kit.dart';
 import 'settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
@@ -38,11 +42,103 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   String? _about;
   bool _busy = false;
   bool _loaded = false;
+  bool _inviting = false;
+  DateTime? _usernameChangedAt;
 
   @override
   void initState() {
     super.initState();
     _load();
+    unawaited(_loadUsernameCooldown());
+  }
+
+  /// آخر مرة اتغيّر فيها اسم المستخدم: المصدر هو السيرفر مش رقم في الواجهة.
+  Future<void> _loadUsernameCooldown() async {
+    try {
+      final at = await widget.repository.usernameChangedAt();
+      if (mounted) setState(() => _usernameChangedAt = at);
+    } catch (_) {
+      // من غير العدّاد الشاشة شغالة: السيرفر هو اللي بيرفض التغيير المبكر.
+    }
+  }
+
+  /// «باقي N يوم» لو لسه في فترة الانتظار، وإلا null.
+  String? get _cooldownLabel {
+    final at = _usernameChangedAt;
+    if (at == null) return null;
+    final left = at.add(kUsernameChangeCooldown).difference(DateTime.now());
+    if (left.isNegative || left.inHours < 24) return null;
+    return 'باقي ${Ar.number(left.inDays)} يوم وتقدر تغيّره';
+  }
+
+  Future<void> _editUsername() async {
+    final next = await showChangeUsernameDialog(
+      context: context,
+      repository: widget.repository,
+      current: _username,
+    );
+    if (!mounted || next == null) return;
+    setState(() => _username = next);
+    _toast('اسم المستخدم بقى @$next');
+    await _loadUsernameCooldown();
+  }
+
+  /// كود دعوة لصاحب: بيتعمل من السيرفر وبيتنسخ فورًا.
+  Future<void> _createInvite() async {
+    setState(() => _inviting = true);
+    try {
+      final code = await widget.repository.createInvite();
+      await Clipboard.setData(ClipboardData(text: code));
+      _toast('الكود اتنسخ');
+    } catch (_) {
+      _toast('مش قادر أعمل كود دلوقتي، جرّب تاني.');
+    } finally {
+      if (mounted) setState(() => _inviting = false);
+    }
+  }
+
+  /// تغيير كلمة السر من غير ما تسيب الشاشة (نفس مسار الاسترجاع).
+  Future<void> _changePassword() async {
+    final controller = TextEditingController();
+    final result = await showAppDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تغيير كلمة السر'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: true,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(labelText: 'كلمة السر الجديدة'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || result == null || result.isEmpty) return;
+    if (result.length < 6) {
+      _toast('كلمة السر قصيرة');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.auth.updatePassword(result);
+      if (mounted) _toast('كلمة السر اتغيرت');
+    } catch (error) {
+      _toast(AuthService.arabicError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _load() async {
@@ -173,107 +269,122 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final about = _about;
-    // تباين مقاس على خلفية الشاشة: 8.25:1 في الداكن و7.85:1 في الفاتح
-    // (النص الصغير محتاج 4.5:1، وده بيعدّي بمسافة مريحة).
-    // لون الخطر بدرجة مقروءة على خلفية الشاشة (تباين مقاس 8.25:1 داكن،
-    // 7.85:1 فاتح) — ده مش لون من الباليت الأساسي.
-    final danger = settingsDark(context)
-        ? const Color(0xFFFF8A94) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-        : const Color(0xFFA31515); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+    final c = context.colors;
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          SizedBox(height: context.spacing.xl),
-          Center(
-            child: Text(
-              '@$_username',
-              textDirection: TextDirection.ltr,
-              style: context.texts.bodySmall,
-            ),
-          ),
-          SizedBox(height: context.spacing.xl),
-          SettingsCard(
+        child: SettingsScrollFade(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: Space.u24),
             children: <Widget>[
-              SettingsTile(
-                icon: Icons.badge_outlined,
-                title: 'الاسم',
-                subtitle: _name,
-                onTap: _busy ? null : _editName,
+              const SettingsKitLabel('الحساب'),
+              SettingsKitCard(
+                children: <Widget>[
+                  SettingsKitTile(
+                    icon: Icons.badge_outlined,
+                    title: 'الاسم',
+                    subtitle: _name,
+                    onTap: _busy ? null : _editName,
+                  ),
+                  SettingsKitTile(
+                    icon: Icons.alternate_email_rounded,
+                    title: 'اسم المستخدم',
+                    subtitle: _username.isEmpty ? null : '@$_username',
+                    value: _cooldownLabel,
+                    onTap: _busy ? null : _editUsername,
+                  ),
+                  SettingsKitTile(
+                    icon: Icons.info_outline,
+                    title: 'النبذة',
+                    // النبذة ممكن تكون أطول من سطرين: بنسيب لها ٤ سطور قبل
+                    // القص بدل ما تبان مقطوعة عند أول سطرين.
+                    subtitle: _loadingAbout
+                        ? 'بنحمّل النبذة…'
+                        : !_loaded
+                            ? 'النبذة محمّلتش. اضغط وحاول تاني.'
+                            : (about == null || about.isEmpty)
+                                ? 'اكتب حاجة عنك (${Ar.number(AccountSettingsScreen.aboutMaxLength)} حرف كحد أقصى)'
+                                : about,
+                    onTap: _busy || _loadingAbout
+                        ? null
+                        : (_loaded ? _editAbout : _load),
+                  ),
+                ],
               ),
-              SettingsTile(
-                icon: Icons.info_outline,
-                title: 'النبذة',
-                // النبذة ممكن تكون أطول من سطرين: بنسيب لها ٤ سطور قبل
-                // القص بدل ما تبان مقطوعة عند أول سطرين.
-                subtitleMaxLines: 4,
-                subtitle: _loadingAbout
-                    ? 'بنحمّل النبذة…'
-                    : !_loaded
-                        ? 'النبذة محمّلتش. اضغط وحاول تاني.'
-                        : (about == null || about.isEmpty)
-                            ? 'اكتب حاجة عنك (${Ar.number(AccountSettingsScreen.aboutMaxLength)} حرف كحد أقصى)'
-                            : about,
-                onTap: _busy || _loadingAbout
-                    ? null
-                    : (_loaded ? _editAbout : _load),
+              const SettingsKitLabel('الدعوات والأمان'),
+              SettingsKitCard(
+                children: <Widget>[
+                  SettingsKitTile(
+                    icon: Icons.person_add_alt_outlined,
+                    title: 'دعوة صديق',
+                    subtitle: _inviting
+                        ? 'بنعمل الكود…'
+                        : 'اعمل كود وابعته لصاحبك',
+                    onTap: _busy || _inviting ? null : _createInvite,
+                  ),
+                  SettingsKitTile(
+                    icon: Icons.lock_outline_rounded,
+                    title: 'تغيير كلمة السر',
+                    subtitle: 'كلمة سر جديدة لحسابك',
+                    onTap: _busy ? null : _changePassword,
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u24,
+                  Space.u16,
+                  Space.u24,
+                  0,
+                ),
+                child: Text(
+                  'تقدر تحدد مين يشوف نبذتك من شاشة الخصوصية.',
+                  textAlign: TextAlign.center,
+                  style: context.texts.bodySmall?.copyWith(
+                    color: c.textSecondary,
+                  ),
+                ),
+              ),
+              const SettingsKitLabel('منطقة الخطر'),
+              SettingsKitCard(
+                children: <Widget>[
+                  SettingsKitTile(
+                    icon: Icons.delete_outline_rounded,
+                    title: 'حذف حسابي',
+                    subtitle: 'حذف نهائي — مش بيترجع',
+                    titleColor: c.danger,
+                    iconColor: c.danger,
+                    onTap: _busy
+                        ? null
+                        : () => Navigator.of(context).push(AppPageRoute<void>(
+                              builder: (_) =>
+                                  DeleteAccountScreen(auth: widget.auth),
+                            )),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u24,
+                  Space.u12,
+                  Space.u24,
+                  0,
+                ),
+                child: Text(
+                  // الزرار كان جنب تعديل الاسم والنبذة من غير أي كلام عن
+                  // نتيجته. العواقب لازم تبان قبل ما تدوس، مش بعدها.
+                  'حذف الحساب بيمسح حسابك وبياناته نهائيًا، ومش هتقدر ترجع '
+                  'فيه بعد التأكيد.',
+                  textAlign: TextAlign.center,
+                  style: context.texts.bodySmall?.copyWith(
+                    color: c.textSecondary,
+                    height: 1.5,
+                  ),
+                ),
               ),
             ],
           ),
-          SizedBox(height: context.spacing.lg),
-          Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: context.spacing.xl),
-            child: Text(
-              'تقدر تحدد مين يشوف نبذتك من شاشة الخصوصية.',
-              textAlign: TextAlign.center,
-              style: context.texts.bodySmall,
-            ),
-          ),
-          SizedBox(height: context.spacing.xl),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-            child: OutlinedButton.icon(
-              icon: Icon(Icons.delete_outline, size: context.sizes.iconMd),
-              label: const Text('حذف حسابي'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: Size.fromHeight(context.sizes.touchTargetMin),
-                foregroundColor: danger,
-                side: BorderSide(color: danger),
-                shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(context.radii.md)),
-              ),
-              onPressed: _busy
-                  ? null
-                  : () => Navigator.of(context).push(AppPageRoute<void>(
-                        builder: (_) => DeleteAccountScreen(auth: widget.auth),
-                      )),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.lg,
-              context.spacing.sm,
-              context.spacing.lg,
-              0,
-            ),
-            child: Text(
-              // الزرار كان جنب تعديل الاسم والنبذة من غير أي كلام عن
-              // نتيجته. العواقب لازم تبان قبل ما تدوس، مش بعدها.
-              'حذف الحساب بيمسح حسابك وبياناته نهائيًا، ومش هتقدر ترجع '
-              'فيه بعد التأكيد.',
-              textAlign: TextAlign.center,
-              style: context.texts.bodySmall?.copyWith(
-                color: context.colors.textSecondary,
-                height: 1.5,
-              ),
-            ),
-          ),
-        ],
-      )),
+        ),
       ),
     );
   }

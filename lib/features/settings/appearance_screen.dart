@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/theme_mode_service.dart';
+import '../../data/theme_preset_service.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
@@ -21,6 +22,88 @@ class AppearanceScreen extends StatelessWidget {
           vertical: Space.u12,
         ),
           children: <Widget>[
+            // بطاقتا الباليت: النشطة accentGoldSubtle بحد 2 accentGoldBorder،
+            // وفيها عينتان 24: primary وaccentGold.
+            const SettingsSectionLabel('باليت التطبيق'),
+            ValueListenableBuilder<ThemePreset>(
+              valueListenable: ThemePresetService.instance.value,
+              builder: (context, preset, _) => Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.u16,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    for (final option in ThemePreset.values)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: option == ThemePreset.emerald ? 0 : Space.u8,
+                            end: option == ThemePreset.emerald ? Space.u8 : 0,
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(Radii.r16),
+                            onTap: () =>
+                                ThemePresetService.instance.set(option),
+                            child: Container(
+                              constraints: const BoxConstraints(
+                                minHeight: Space.u72,
+                              ),
+                              padding: const EdgeInsets.all(Space.u12),
+                              decoration: BoxDecoration(
+                                color: preset == option
+                                    ? context.colors.accentGoldSubtle
+                                    : context.colors.card,
+                                borderRadius: BorderRadius.circular(Radii.r16),
+                                border: Border.all(
+                                  color: preset == option
+                                      ? context.colors.accentGoldBorder
+                                      : context.colors.border,
+                                  width: preset == option
+                                      ? Sizes.focusBorderWidth
+                                      : Sizes.borderWidth,
+                                ),
+                                boxShadow: context.shadows.card,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      for (final dot in <Color>[
+                                        context.colors.primary,
+                                        context.colors.accentGold,
+                                      ])
+                                        Padding(
+                                          padding: EdgeInsetsDirectional.only(
+                                            end: Space.u6,
+                                          ),
+                                          child: Container(
+                                            width: Space.u24,
+                                            height: Space.u24,
+                                            decoration: BoxDecoration(
+                                              color: dot,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  SizedBox(height: context.spacing.xs),
+                                  Text(
+                                    ThemePresetService.label(option),
+                                    style: context.typography.listTitle,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
             const SettingsSectionLabel('ألوان التطبيق'),
             SettingsCard(
               children: <Widget>[

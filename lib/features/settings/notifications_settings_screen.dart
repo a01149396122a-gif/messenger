@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_settings.dart';
+import '../../data/permission_service.dart';
 import '../../data/self_setup_channel.dart';
-import '../../theme/app_theme.dart';
+import 'settings_kit.dart';
 import 'settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 
 /// الإشعارات: نغمة، اهتزاز، معاينة.
 ///
@@ -35,10 +39,20 @@ class _NotificationsSettingsScreenState
     }
   }
 
+  /// حالة إذن الإشعارات من النظام: بتحكم في الصف اللي فوق.
+  PermissionState? _permission;
+
   @override
   void initState() {
     super.initState();
     AppSettings.instance.load();
+    unawaited(_loadPermission());
+  }
+
+  Future<void> _loadPermission() async {
+    final state =
+        await PermissionService.instance.status(AppPermission.notifications);
+    if (mounted) setState(() => _permission = state);
   }
 
   Future<void> _openSystemSettings() async {
@@ -50,6 +64,7 @@ class _NotificationsSettingsScreenState
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('افتح إشعارات رسايل من إعدادات الجهاز.')));
     }
+    if (mounted) await _loadPermission();
   }
 
   /// البند الوحيد اللي المستخدم بيدوسه بنفسه: بيفتح حوار النظام بتاع
@@ -63,82 +78,133 @@ class _NotificationsSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final permission = _permission;
+    final granted = permission == PermissionState.granted;
     return Scaffold(
       appBar: const SettingsAppBar('الإشعارات'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          const SettingsSectionLabel('الرسايل'),
-          SettingsCard(
+        child: SettingsScrollFade(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: Space.u24),
             children: <Widget>[
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.instance.notificationSound,
-                builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.volume_up_outlined,
-                  title: 'النغمة',
-                  subtitle: 'صوت لما توصلك رسالة',
-                  value: value,
-                  onChanged: (next) =>
-                      AppSettings.instance.setNotificationSound(next),
-                ),
+              const SettingsKitLabel('الرسايل'),
+              SettingsKitCard(
+                children: <Widget>[
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppSettings.instance.notificationSound,
+                    builder: (context, value, _) => SettingsKitSwitch(
+                      icon: Icons.volume_up_outlined,
+                      title: 'النغمة',
+                      subtitle: 'صوت لما توصلك رسالة',
+                      value: value,
+                      onChanged: (next) =>
+                          AppSettings.instance.setNotificationSound(next),
+                    ),
+                  ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppSettings.instance.notificationVibrate,
+                    builder: (context, value, _) => SettingsKitSwitch(
+                      icon: Icons.vibration,
+                      title: 'الاهتزاز',
+                      subtitle: 'اهتزاز مع الإشعار',
+                      value: value,
+                      onChanged: (next) =>
+                          AppSettings.instance.setNotificationVibrate(next),
+                    ),
+                  ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppSettings.instance.notificationPreview,
+                    builder: (context, value, _) => SettingsKitSwitch(
+                      icon: Icons.visibility_outlined,
+                      title: 'نص الرسالة في الإشعار',
+                      subtitle: value
+                          ? 'اسم المرسل والنص — والنص بيبان والتطبيق مفتوح بس'
+                          : 'اسم المرسل بس، والنص مخفي لحد ما تفتح التطبيق',
+                      value: value,
+                      onChanged: (next) =>
+                          AppSettings.instance.setNotificationPreview(next),
+                    ),
+                  ),
+                ],
               ),
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.instance.notificationVibrate,
-                builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.vibration,
-                  title: 'الاهتزاز',
-                  subtitle: 'اهتزاز مع الإشعار',
-                  value: value,
-                  onChanged: (next) =>
-                      AppSettings.instance.setNotificationVibrate(next),
-                ),
+              const SettingsKitLabel('الإشعارات في الخلفية'),
+              SettingsKitCard(
+                children: <Widget>[
+                  SettingsKitTile(
+                    icon: Icons.battery_saver_outlined,
+                    title: 'مش بتوصلك إشعارات؟',
+                    subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
+                    onTap: _openBatteryExemption,
+                  ),
+                ],
               ),
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.instance.notificationPreview,
-                builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.visibility_outlined,
-                  title: 'نص الرسالة في الإشعار',
-                  subtitle: value
-                      ? 'اسم المرسل والنص — والنص بيبان والتطبيق مفتوح بس'
-                      : 'اسم المرسل بس، والنص مخفي لحد ما تفتح التطبيق',
-                  value: value,
-                  onChanged: (next) =>
-                      AppSettings.instance.setNotificationPreview(next),
+              const SettingsKitLabel('إذن النظام'),
+              SettingsKitCard(
+                children: <Widget>[
+                  // حالة الإذن بتتقال بالكلام واللون مع بعض: أخضر لما مفعّل،
+                  // تحذيري لما مقفول، ومعاه زرار إصلاح بيفتح إعدادات النظام.
+                  SettingsKitTile(
+                    icon: granted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    title: 'إشعارات النظام',
+                    subtitle: _systemSettingsHint(context),
+                    value: permission == null
+                        ? null
+                        : (granted ? 'مفعّل' : 'مقفول'),
+                    titleColor: granted ? null : c.warning,
+                    iconColor: granted ? c.success : c.warning,
+                    onTap: _openSystemSettings,
+                    showChevron: false,
+                  ),
+                  if (permission != null && !granted)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        Space.u16,
+                        Space.u0,
+                        Space.u16,
+                        Space.u12,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _openSystemSettings,
+                          icon: Icon(
+                            Icons.settings_outlined,
+                            size: Sizes.iconSm,
+                          ),
+                          label: const Text('افتح إعدادات الإشعارات'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(Space.u48),
+                            foregroundColor: c.warning,
+                            side: BorderSide(color: c.warning),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(Radii.r12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u24,
+                  Space.u16,
+                  Space.u24,
+                  0,
+                ),
+                child: Text(
+                  'مفاتيح النغمة والاهتزاز والمعاينة للإشعارات اللي بيعرضها التطبيق وهو شغّال. لما يكون مقفول، الإشعار بيظهر من غير نص الرسالة.',
+                  style: context.texts.bodySmall?.copyWith(
+                    color: c.textSecondary,
+                  ),
                 ),
               ),
             ],
           ),
-          const SettingsSectionLabel('الإشعارات في الخلفية'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.battery_saver_outlined,
-                title: 'مش بتوصلك إشعارات؟',
-                subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
-                onTap: _openBatteryExemption),
-          ]),
-          const SettingsSectionLabel('التطبيق مقفول'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.settings_outlined,
-                title: 'إشعارات النظام',
-                subtitle: _systemSettingsHint(context),
-                onTap: _openSystemSettings)
-          ]),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.xl,
-              context.spacing.lg,
-              context.spacing.xl,
-              0,
-            ),
-            child: Text(
-              'مفاتيح النغمة والاهتزاز والمعاينة للإشعارات اللي بيعرضها التطبيق وهو شغّال. لما يكون مقفول، الإشعار بيظهر من غير نص الرسالة.',
-              style: context.texts.bodySmall,
-            ),
-          ),
-        ],
-      )),
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'data/app_lock_service.dart';
 import 'features/calls/call_kit_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
+import 'data/theme_preset_service.dart';
 import 'data/web_notification_open.dart';
 import 'dev/media_bench.dart';
 import 'data/crash_reporting.dart';
@@ -93,6 +94,7 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
+  await ThemePresetService.instance.load();
   // إعدادات الجهاز (نغمة/اهتزاز/معاينة/حجم خط/عدّاد الشبكة) قبل أول إطار،
   // عشان الشاشة ما تفتحش بحجم خط افتراضي وبعدين تنط.
   await AppSettings.instance.load();

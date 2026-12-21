@@ -6,9 +6,11 @@ import '../../design/app_motion.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/privacy_settings.dart';
-import '../../theme/app_theme.dart';
 import '../profile/blocked_users_screen.dart';
+import 'settings_kit.dart';
 import 'settings_widgets.dart';
+import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 import 'privacy_contacts_screen.dart';
 
 /// الخصوصية لوحدها: كل بند بيتحفظ على السيرفر لحظة ما تغيّره.
@@ -120,151 +122,176 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Scaffold(
       appBar: const SettingsAppBar('الخصوصية'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _loadFailed
-              ? Center(
-                  child: OutlinedButton(
-                      onPressed: _load,
-                      child: const Text('الخصوصية محمّلتش. جرّب تاني')))
-              : ListView(
-                  padding: EdgeInsets.only(bottom: context.spacing.xxl),
-                  children: <Widget>[
-                    // «الكل» كانت كلمة من غير تعريف، وكل بند افتراضيًا
-                    // عليها من غير ما حد يقول للمستخدم.
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        context.spacing.xl,
-                        context.spacing.md,
-                        context.spacing.xl,
-                        context.spacing.xs,
-                      ),
-                      child: Text(
-                        '«الكل» معناه أي حد في التطبيق — حتى اللي مش من '
-                        'أصحابك. كل بند تحت تقدر تضيّقه لوحده، والتغيير '
-                        'بيتحفظ على طول.',
-                        style: context.texts.bodySmall?.copyWith(
-                          color: context.colors.textSecondary,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                    const SettingsSectionLabel('مين يشوف إيه'),
-                    SettingsCard(
+        child: SettingsScrollFade(
+          child: _loading
+              ? const _PrivacySkeleton()
+              : _loadFailed
+                  ? Center(
+                      child: OutlinedButton(
+                          onPressed: _load,
+                          child: const Text('الخصوصية محمّلتش. جرّب تاني')))
+                  : ListView(
+                      padding: const EdgeInsets.only(bottom: Space.u24),
                       children: <Widget>[
-                        SettingsTile(
-                          icon: Icons.schedule,
-                          title: 'آخر ظهور',
-                          privacyValue: true,
-                          value: privacyScopeLabel(_privacy.lastSeen),
-                          onTap: () => _pick(
-                            field: 'last_seen',
-                            title: 'مين يشوف آخر ظهورك؟',
-                            subtitle: 'آخر وقت فتحت فيه التطبيق.',
-                            current: _privacy.lastSeen,
-                            apply: (scope) =>
-                                _privacy.copyWith(lastSeen: scope),
+                        // «الكل» كانت كلمة من غير تعريف، وكل بند افتراضيًا
+                        // عليها من غير ما حد يقول للمستخدم.
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            Space.u24,
+                            Space.u12,
+                            Space.u24,
+                            Space.u8,
+                          ),
+                          child: Text(
+                            '«الكل» معناه أي حد في التطبيق — حتى اللي مش من '
+                            'أصحابك. كل بند تحت تقدر تضيّقه لوحده، والتغيير '
+                            'بيتحفظ على طول.',
+                            style: context.texts.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                              height: 1.5,
+                            ),
                           ),
                         ),
-                        SettingsTile(
-                          icon: Icons.account_circle_outlined,
-                          title: 'الصورة الشخصية',
-                          privacyValue: true,
-                          value: privacyScopeLabel(_privacy.profilePhoto),
-                          onTap: () => _pick(
-                            field: 'profile_photo',
-                            title: 'مين يشوف صورتك؟',
-                            subtitle: 'الصورة بتظهر للي تختارهم بس.',
-                            current: _privacy.profilePhoto,
-                            apply: (scope) =>
-                                _privacy.copyWith(profilePhoto: scope),
-                          ),
+                        const SettingsKitLabel('مين يشوف إيه'),
+                        SettingsKitCard(
+                          children: <Widget>[
+                            SettingsKitTile(
+                              icon: Icons.schedule,
+                              title: 'آخر ظهور',
+                              subtitle: privacyScopeLabel(_privacy.lastSeen),
+                              onTap: () => _pick(
+                                field: 'last_seen',
+                                title: 'مين يشوف آخر ظهورك؟',
+                                subtitle: 'آخر وقت فتحت فيه التطبيق.',
+                                current: _privacy.lastSeen,
+                                apply: (scope) =>
+                                    _privacy.copyWith(lastSeen: scope),
+                              ),
+                            ),
+                            SettingsKitTile(
+                              icon: Icons.account_circle_outlined,
+                              title: 'الصورة الشخصية',
+                              subtitle:
+                                  privacyScopeLabel(_privacy.profilePhoto),
+                              onTap: () => _pick(
+                                field: 'profile_photo',
+                                title: 'مين يشوف صورتك؟',
+                                subtitle: 'الصورة بتظهر للي تختارهم بس.',
+                                current: _privacy.profilePhoto,
+                                apply: (scope) =>
+                                    _privacy.copyWith(profilePhoto: scope),
+                              ),
+                            ),
+                            SettingsKitTile(
+                              icon: Icons.info_outline,
+                              title: 'النبذة',
+                              subtitle: privacyScopeLabel(_privacy.about),
+                              onTap: () => _pick(
+                                field: 'about',
+                                title: 'مين يشوف نبذتك؟',
+                                subtitle: 'النبذة اللي تحت اسمك.',
+                                current: _privacy.about,
+                                apply: (scope) =>
+                                    _privacy.copyWith(about: scope),
+                              ),
+                            ),
+                            SettingsKitTile(
+                              icon: Icons.trip_origin,
+                              title: 'الحالة',
+                              subtitle: privacyScopeLabel(_privacy.status),
+                              onTap: () => _pick(
+                                field: 'status',
+                                title: 'مين يشوف حالتك؟',
+                                subtitle:
+                                    'من الناس اللي بينك وبينهم محادثة، مين يشوف الحالة؟',
+                                current: _privacy.status,
+                                apply: (scope) =>
+                                    _privacy.copyWith(status: scope),
+                              ),
+                            ),
+                          ],
                         ),
-                        SettingsTile(
-                          icon: Icons.info_outline,
-                          title: 'النبذة',
-                          privacyValue: true,
-                          value: privacyScopeLabel(_privacy.about),
-                          onTap: () => _pick(
-                            field: 'about',
-                            title: 'مين يشوف نبذتك؟',
-                            subtitle: 'النبذة اللي تحت اسمك.',
-                            current: _privacy.about,
-                            apply: (scope) => _privacy.copyWith(about: scope),
-                          ),
+                        const SettingsKitLabel('الرسايل'),
+                        SettingsKitCard(
+                          children: <Widget>[
+                            SettingsKitSwitch(
+                              icon: Icons.done_all_rounded,
+                              title: 'علامات القراءة',
+                              subtitle: _privacy.readReceipts
+                                  ? 'لما تقرا رسالة، الطرف التاني بيعرف'
+                                  : 'القراءات الجديدة مش بتتبعت لحد',
+                              value: _privacy.readReceipts,
+                              onChanged: _saving
+                                  ? null
+                                  : (value) => _save(
+                                        _privacy.copyWith(
+                                            readReceipts: value),
+                                        'read_receipts',
+                                      ),
+                            ),
+                            SettingsKitTile(
+                              icon: Icons.person_add_alt_outlined,
+                              title: 'جهات الاتصال',
+                              subtitle: 'الناس اللي انت ضفتهم لقائمة الخصوصية',
+                              onTap: () => Navigator.of(context)
+                                  .push(AppPageRoute<void>(
+                                builder: (_) => PrivacyContactsScreen(
+                                    repository: widget.repository),
+                              )),
+                            ),
+                            SettingsKitTile(
+                              icon: Icons.block_outlined,
+                              title: 'المحظورون',
+                              subtitle: 'مش بيقدروا يبعتوا لك',
+                              value: _blockedCount == null
+                                  ? null
+                                  : Ar.number(_blockedCount!),
+                              onTap: _openBlockedUsers,
+                            ),
+                          ],
                         ),
-                        SettingsTile(
-                          icon: Icons.trip_origin,
-                          title: 'الحالة',
-                          privacyValue: true,
-                          value: privacyScopeLabel(_privacy.status),
-                          onTap: () => _pick(
-                            field: 'status',
-                            title: 'مين يشوف حالتك؟',
-                            subtitle:
-                                'من الناس اللي بينك وبينهم محادثة، مين يشوف الحالة؟',
-                            current: _privacy.status,
-                            apply: (scope) => _privacy.copyWith(status: scope),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            Space.u24,
+                            Space.u16,
+                            Space.u24,
+                            0,
+                          ),
+                          child: Text(
+                            'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.',
+                            style: context.texts.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                              height: 1.45,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SettingsSectionLabel('الرسايل'),
-                    SettingsCard(
-                      children: <Widget>[
-                        SettingsSwitchTile(
-                          icon: Icons.done_all,
-                          title: 'علامات القراءة',
-                          subtitle: _privacy.readReceipts
-                              ? 'لما تقرا رسالة، الطرف التاني بيعرف'
-                              : 'القراءات الجديدة مش بتتبعت لحد',
-                          value: _privacy.readReceipts,
-                          receiptStyle: true,
-                          onChanged: _saving
-                              ? null
-                              : (value) => _save(
-                                  _privacy.copyWith(readReceipts: value),
-                                  'read_receipts'),
-                        ),
-                        SettingsTile(
-                          icon: Icons.person_add_alt_outlined,
-                          title: 'جهات الاتصال',
-                          subtitle: 'الناس اللي انت ضفتهم لقائمة الخصوصية',
-                          onTap: () => Navigator.of(context)
-                              .push(AppPageRoute<void>(
-                            builder: (_) => PrivacyContactsScreen(
-                                repository: widget.repository),
-                          )),
-                        ),
-                        SettingsTile(
-                          icon: Icons.block_outlined,
-                          title: 'المحظورون',
-                          subtitle: 'مش بيقدروا يبعتوا لك',
-                          value: _blockedCount?.toString(),
-                          privacyValue: true,
-                          onTap: _openBlockedUsers,
-                        ),
-                      ],
-                    ),
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        context.spacing.xl,
-                        context.spacing.lg,
-                        context.spacing.xl,
-                        0,
-                      ),
-                      child: Text(
-                        'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.',
-                        style: context.texts.bodySmall
-                            ?.copyWith(fontSize: 12, height: 1.45), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                      ),
-                    ),
-                  ],
-                )),
+        ),
       ),
+    );
+  }
+}
+
+/// هيكل تحميل الخصوصية: نفس ترتيب الكروت، بلوكات رمادية مكان الصفوف.
+class _PrivacySkeleton extends StatelessWidget {
+  const _PrivacySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: Space.u24),
+      children: const <Widget>[
+        SizedBox(height: Space.u8),
+        SettingsKitSkeleton(),
+        SettingsKitSkeleton(),
+        SettingsKitSkeleton(),
+        SettingsKitSkeleton(),
+      ],
     );
   }
 }

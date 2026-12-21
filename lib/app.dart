@@ -23,6 +23,7 @@ import 'data/profile_cache.dart';
 import 'data/presence_service.dart';
 import 'data/self_setup_channel.dart';
 import 'data/theme_mode_service.dart';
+import 'data/theme_preset_service.dart';
 import 'data/delivery_marker.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
@@ -49,7 +50,15 @@ class MessengerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // الوضع الافتراضي داكن، والفاتح/حسب النظام اختياري من الإعدادات.
-    return ValueListenableBuilder<ThemeMode>(
+    return ListenableBuilder(
+      // الوضع والباليت مع بعض: تغيير أي واحد يعيد بناء MaterialApp فورًا،
+      // وMaterialApp بيعمل AnimatedTheme بالمدة اللي تحت.
+      listenable: Listenable.merge(<Listenable>[
+        ThemeModeService.instance.mode,
+        activePreset,
+        activeDesign,
+      ]),
+      builder: (context, _) => ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeModeService.instance.mode,
       builder: (context, mode, _) => MaterialApp(
       title: appBranding.appName,
@@ -87,6 +96,7 @@ class MessengerApp extends StatelessWidget {
         ),
       ),
       home: const AuthGate(),
+      ),
       ),
     );
   }
