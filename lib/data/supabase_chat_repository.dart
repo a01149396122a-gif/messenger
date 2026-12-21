@@ -2011,27 +2011,64 @@ class SupabaseChatRepository implements ChatRepository {
     int offset = 0,
     int limit = 60,
   }) async {
+    try {
+      return await _galleryPage(
+        chatId: chatId,
+        kind: kind,
+        offset: offset,
+        limit: limit,
+        includeUnknownMime: true,
+      );
+    } catch (_) {
+      // صياغة `or` على عمود JSON مش مدعومة في كل إصدارات PostgREST. لو
+      // رفضها، بنرجع للفلتر القديم (بيستبعد الملفات من غير mime) بدل ما
+      // تبويب الملفات كله يقع.
+      if (kind != GalleryKind.file) rethrow;
+      return _galleryPage(
+        chatId: chatId,
+        kind: kind,
+        offset: offset,
+        limit: limit,
+        includeUnknownMime: false,
+      );
+    }
+  }
+
+  Future<GalleryPage> _galleryPage({
+    required String chatId,
+    required GalleryKind kind,
+    required int offset,
+    required int limit,
+    required bool includeUnknownMime,
+  }) async {
     // العدّاد استعلام لوحده (count فقط) والصفحة استعلام تاني — الاتنين
     // بيتنفذوا على السيرفر، فالعميل بيستلم [limit] صف بس مهما كان عدد
     // رسايل المحادثة.
-    final counted = await _galleryTotal(chatId, kind);
-    final rows = await _galleryQuery(chatId, kind)
+    final counted = await _galleryTotal(chatId, kind, includeUnknownMime);
+    final rows = await _galleryQuery(chatId, kind, includeUnknownMime)
         .order('seq', ascending: false)
         .range(offset, offset + limit - 1);
     final items = rows.map(ChatMessage.fromMap).toList(growable: false);
-    // لو العدّاد رجع صفر (إصدار postgrest مختلف) منسيبش المعرض يقف على
-    // صفحة واحدة: أقل حاجة بنعرفها إن فيه عناصر بمقدار اللي اتحمّل.
-    final total = counted < offset + items.length
-        ? offset + items.length
-        : counted;
+    final loadedTo = offset + items.length;
+    // لو العدّاد رجع صفر (إصدار postgrest مختلف أو الرد مش رقم) منسيبش
+    // المعرض يقف على صفحة واحدة: صفحة ممتلئة معناها إن فيه احتمال صفحة
+    // تانية، فبنسيب الترقيم شغال لحد ما صفحة ترجع ناقصة.
+    final total = counted > 0
+        ? (counted < loadedTo ? loadedTo : counted)
+        : (items.length >= limit ? loadedTo + 1 : loadedTo);
     return GalleryPage(items: items, total: total);
   }
 
   /// عدد عناصر المعرض. بيتقرأ من نفس الاستعلام بـ`count=exact` — السيرفر
   /// بيرجّع الرقم في الهيدر، فمفيش صفوف بتتحمّل عشان العدّاد.
-  Future<int> _galleryTotal(String chatId, GalleryKind kind) async {
+  Future<int> _galleryTotal(
+    String chatId,
+    GalleryKind kind,
+    bool includeUnknownMime,
+  ) async {
     final dynamic value =
-        await _galleryQuery(chatId, kind).count(CountOption.exact);
+        await _galleryQuery(chatId, kind, includeUnknownMime)
+            .count(CountOption.exact);
     if (value is int) return value;
     if (value is num) return value.toInt();
     // بعض إصدارات postgrest بترجّع الاستجابة كاملة بدل الرقم.
@@ -2048,6 +2085,7 @@ class SupabaseChatRepository implements ChatRepository {
   PostgrestFilterBuilder<PostgrestList> _galleryQuery(
     String chatId,
     GalleryKind kind,
+    bool includeUnknownMime,
   ) {
     final base = _db
         .from('messages')
@@ -2064,9 +2102,16 @@ class SupabaseChatRepository implements ChatRepository {
         // الفيديو بيتخزن نوعه 'file' والفرق في الـmime (نفس قاعدة ChatMessage.isVideo).
         return base.eq('type', 'file').like('metadata->>mime', 'video/%');
       case GalleryKind.file:
-        return base
-            .eq('type', 'file')
-            .not('metadata->>mime', 'like', 'video/%');
+        if (!includeUnknownMime) {
+          return base
+              .eq('type', 'file')
+              .not('metadata->>mime', 'like', 'video/%');
+        }
+        // `NOT LIKE` على NULL بيرجّع NULL، فالملفات القديمة اللي مالهاش
+        // mime كانت بتغيب عن التبويب خالص. بنضمها صريح.
+        return base.eq('type', 'file').or(
+              'metadata->>mime.is.null,metadata->>mime.not.like.video/*',
+            );
       case GalleryKind.link:
         return base.eq('type', 'text').ilike('content', '%http%');
     }

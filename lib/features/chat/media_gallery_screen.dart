@@ -181,6 +181,9 @@ class _GalleryTabState extends State<_GalleryTab>
   bool _firstLoad = true;
   bool _failed = false;
 
+  /// فشل تحميل صفحة زيادة (مش أول تحميل) — القايمة موجودة بس الترقيم وقف.
+  bool _pageFailed = false;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -199,7 +202,7 @@ class _GalleryTabState extends State<_GalleryTab>
   }
 
   void _maybeLoadMore() {
-    if (!_scroll.hasClients || _loading) return;
+    if (!_scroll.hasClients || _loading || _pageFailed) return;
     if (_items.length >= _total) return;
     final position = _scroll.position;
     if (position.extentAfter <= position.viewportDimension * _prefetchScreens) {
@@ -212,7 +215,8 @@ class _GalleryTabState extends State<_GalleryTab>
   /// فيها بتوقف قبل آخر نقطة (أو التمرير بيحصل بزرار مش بسحب).
   void _prefetchFromIndex(int index) {
     if (index < _items.length - _prefetchItems) return;
-    if (_loading || _items.length >= _total) return;
+    // بعد فشل صفحة، بنستنى ضغطة «جرّب تاني» بدل ما نضرب السيرفر مع كل تمرير.
+    if (_loading || _pageFailed || _items.length >= _total) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _loading) return;
       if (_items.length >= _total) return;
@@ -240,6 +244,7 @@ class _GalleryTabState extends State<_GalleryTab>
         _total = page.total;
         _loading = false;
         _firstLoad = false;
+        _pageFailed = false;
       });
       widget.onTotal(page.total);
     } catch (_) {
@@ -248,6 +253,9 @@ class _GalleryTabState extends State<_GalleryTab>
         _loading = false;
         _firstLoad = false;
         _failed = true;
+        // أول تحميل فشل = شاشة فاضية بزرار محاولة؛ تحميل صفحة زيادة فشل =
+        // القايمة زي ما هي وبندوّر مكان بندخل منه لإعادة المحاولة.
+        _pageFailed = !reset;
       });
     }
   }
@@ -280,9 +288,17 @@ class _GalleryTabState extends State<_GalleryTab>
         mainAxisSpacing: Space.u2,
         crossAxisSpacing: Space.u2,
       ),
-      itemCount: _items.length + (_loading ? 1 : 0),
+      itemCount: _items.length + (_loading || _pageFailed ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) {
+          if (_pageFailed) {
+            return Center(
+              child: TextButton(
+                onPressed: () => _load(reset: false),
+                child: const Text('جرّب تاني'),
+              ),
+            );
+          }
           return const Center(child: CircularProgressIndicator());
         }
         _prefetchFromIndex(index);
@@ -324,6 +340,30 @@ class _GalleryTabState extends State<_GalleryTab>
                     padding: const EdgeInsets.all(Space.u4),
                     child: _VideoBadge(seconds: message.videoSeconds),
                   ),
+                )
+              else if (widget.kind == GalleryKind.video)
+                // ملف mime بتاعه فيديو بس مش قابل للتشغيل (أكبر من الحد):
+                // علامة واضحة بدل ما يبان فيديو عادي.
+                Align(
+                  alignment: AlignmentDirectional.bottomStart,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.u4),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Space.u4,
+                        vertical: Space.u2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.colors.mediaScrim,
+                        borderRadius: BorderRadius.circular(Radii.r4),
+                      ),
+                      child: Icon(
+                        Icons.info_outline_rounded,
+                        size: context.sizes.iconXs,
+                        color: context.colors.onMedia,
+                      ),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -340,13 +380,24 @@ class _GalleryTabState extends State<_GalleryTab>
       color: context.colors.card,
       child: ListView.separated(
       controller: _scroll,
-      itemCount: _items.length + (_loading ? 1 : 0),
+      itemCount: _items.length + (_loading || _pageFailed ? 1 : 0),
       separatorBuilder: (context, index) => Divider(
         height: context.sizes.dividerThickness,
         color: context.colors.border,
       ),
       itemBuilder: (context, index) {
         if (index >= _items.length) {
+          if (_pageFailed) {
+            return Padding(
+              padding: EdgeInsets.all(context.spacing.md),
+              child: Center(
+                child: TextButton(
+                  onPressed: () => _load(reset: false),
+                  child: const Text('جرّب تاني'),
+                ),
+              ),
+            );
+          }
           return Padding(
             padding: EdgeInsets.all(context.spacing.lg),
             child: const Center(child: CircularProgressIndicator()),
@@ -460,6 +511,15 @@ class _GalleryTabState extends State<_GalleryTab>
     }
     if (message.isVideo) {
       await showVideoPlayer(context, message);
+      return;
+    }
+    if (widget.kind == GalleryKind.video) {
+      // في تبويب الفيديو بس: ملف فيديو مش قابل للتشغيل.
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('الملف أكبر من حد التشغيل')),
+        );
       return;
     }
     final path = message.attachmentPath;
