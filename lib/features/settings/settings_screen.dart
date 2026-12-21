@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../data/app_version.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
+import '../common/user_avatar.dart';
 import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'appearance_screen.dart';
@@ -78,13 +79,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadVersion() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      if (mounted && info.version.isNotEmpty)
-        setState(() => _version = info.version);
-    } catch (_) {
-      // Do not display a guessed version when platform metadata is absent.
-    }
+    final label = await AppVersion.label();
+    if (mounted && label != null) setState(() => _version = label);
   }
 
   Future<void> _signOut() async {
@@ -210,8 +206,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         child: Row(
           children: <Widget>[
-            _Avatar(
+            UserAvatar(
+              uid: widget.me.id,
               name: _displayName,
+              path: widget.me.avatarUrl,
               radius: 34,
             ),
             SizedBox(width: context.spacing.lg),
@@ -222,7 +220,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(
                     _displayName,
                     style: context.texts.titleLarge,
-                    maxLines: 1,
+                    // على التابلت الاسم الطويل بيلف سطرين بدل ما يتقص.
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   SizedBox(height: context.spacing.xs),
@@ -277,23 +276,5 @@ class _LanguageScreen extends StatelessWidget {
       );
 }
 
-/// أفاتار: الصورة لو موجودة، وإلا أول حرف من الاسم.
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.name, required this.radius});
-
-  final String name;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: context.colors.card,
-      child: Text(letter,
-          style: context.texts.headlineSmall?.copyWith(
-            color: context.colors.textPrimary,
-          )),
-    );
-  }
-}
+// أفاتار الهيدر بقى `UserAvatar` زي البروفايل: صورة الحساب لو موجودة،
+// ونفس أيقونة الشخص لو مفيش — مفيش حرف ولا دايرة مختلفة بين الشاشتين.
