@@ -278,25 +278,30 @@ class _Keypad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget key(String label, {VoidCallback? onTap, IconData? icon}) {
+    Widget key(String label,
+        {VoidCallback? onTap, IconData? icon, String? semantics}) {
       return Expanded(
         child: Padding(
           padding: EdgeInsets.all(context.spacing.xs),
           child: AspectRatio(
             aspectRatio: 1.6,
-            child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(context.radii.lg),
-              child: InkWell(
+            child: Semantics(
+              button: true,
+              label: semantics ?? label,
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(context.radii.lg),
-                onTap: enabled ? onTap : null,
-                child: Center(
-                  child: icon != null
-                      ? Icon(icon, size: 26)
-                      : Text(
-                          label,
-                          style: context.texts.headlineSmall,
-                        ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(context.radii.lg),
+                  onTap: enabled ? onTap : null,
+                  child: Center(
+                    child: icon != null
+                        ? Icon(icon, size: 26)
+                        : Text(
+                            label,
+                            style: context.texts.headlineSmall,
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -323,9 +328,9 @@ class _Keypad extends StatelessWidget {
             ),
           Row(
             children: <Widget>[
-              key('', icon: Icons.backspace_outlined, onTap: onBackspace),
+              key('', icon: Icons.backspace_outlined, semantics: 'مسح', onTap: onBackspace),
               key('0', onTap: () => onDigit('0')),
-              key('', icon: Icons.check, onTap: onDone),
+              key('', icon: Icons.check, semantics: 'دخول', onTap: onDone),
             ],
           ),
         ],
