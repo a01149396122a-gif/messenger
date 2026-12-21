@@ -34,6 +34,19 @@ class VideoMedia {
     }
   }
 
+  /// هل القيمة دي مسار تخزين فعلًا (`chat/<chat>/<uid>/<file>`)؟
+  ///
+  /// مهم لأن المسار هو هوية الملف: أي حاجة تانية — زي اسم ملف لوحده
+  /// (`clip.mp4`) — بترجع `400 bad_path` من `media-read-url` ومفيش ميديا
+  /// هتشتغل بيها. بنرفضها هنا بدل ما نبعت طلب فاشل.
+  static bool looksLikeStoragePath(String value) {
+    final v = value.trim();
+    if (v.isEmpty || v.length > 512) return false;
+    if (v.contains(' ') || v.contains(r'\') || v.contains(':')) return false;
+    final parts = v.split('/');
+    return parts.length >= 2 && parts.every((part) => part.isNotEmpty);
+  }
+
   /// هل النوع ده فيديو؟
   static bool isVideoMime(String? mime) =>
       mime != null && mime.toLowerCase().startsWith('video/');

@@ -299,6 +299,42 @@ void main() {
       expect(playback.expanded.value, isNull);
     });
 
+    test('اسم الملف لوحده مش مسار تخزين', () {
+      expect(VideoMedia.looksLikeStoragePath('qa-status-4s.mp4'), isFalse);
+      expect(VideoMedia.looksLikeStoragePath(''), isFalse);
+      expect(VideoMedia.looksLikeStoragePath(' /a/b '), isFalse);
+      expect(VideoMedia.looksLikeStoragePath('chat/0e9d/6cdb/17_v.mp4'), isTrue);
+      expect(VideoMedia.looksLikeStoragePath('status/uid/17_v.mp4'), isTrue);
+    });
+
+    test('مسار المرفق من metadata مع سقوط على content', () {
+      ChatMessage message({
+        Map<String, dynamic>? metadata,
+        String content = 'فيديو',
+      }) =>
+          ChatMessage(
+            id: 'm2',
+            chatId: 'c1',
+            seq: 2,
+            senderId: 'u1',
+            content: content,
+            type: 'video',
+            metadata: metadata,
+            createdAt: DateTime(2026, 1, 1),
+          );
+      expect(
+        message(metadata: <String, dynamic>{'path': 'chat/c/u/v.mp4'})
+            .attachmentPath,
+        'chat/c/u/v.mp4',
+      );
+      expect(
+        message(content: 'chat/c/u/old.mp4').attachmentPath,
+        'chat/c/u/old.mp4',
+      );
+      expect(message(content: 'qa-status-4s.mp4').attachmentPath, isNull);
+      expect(message().attachmentPath, isNull);
+    });
+
     test('شارة المدة بتقرا duration من الـmetadata', () {
       ChatMessage message(Map<String, dynamic> metadata) => ChatMessage(
             id: 'm1',

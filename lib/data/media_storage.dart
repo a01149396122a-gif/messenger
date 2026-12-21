@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
+import 'video_media.dart';
 
 /// لينك قراءة مؤقت لمرفق.
 ///
@@ -378,18 +379,32 @@ class FallbackMediaStorage implements MediaStorage {
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
-    if (_isLegacyChatPath(path)) return _legacy.readUrl(path);
-    final primary = await _primary.readUrl(path);
+    // مسار مش مسار (اسم ملف لوحده مثلًا): مفيش داعي ننده السيرفر أصلًا،
+    // لأن الرد معروف — `400 bad_path`.
+    if (!VideoMedia.looksLikeStoragePath(path)) return null;
+    if (_isLegacyChatPath(path)) return _safe(() => _legacy.readUrl(path));
+    final primary = await _safe(() => _primary.readUrl(path));
     if (primary != null) return primary;
-    return _legacy.readUrl(path);
+    // الدالة ممكن ترمي (شبكة، 4xx، CORS) — قبل كده الاستثناء كان بيوقف
+    // السطر اللي بعده، فالمسار القديم ماكانش بيتجرّب خالص.
+    return _safe(() => _legacy.readUrl(path));
+  }
+
+  Future<T?> _safe<T>(Future<T?> Function() call) async {
+    try {
+      return await call();
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
   Future<List<int>?> download(String path) async {
-    if (_isLegacyChatPath(path)) return _legacy.download(path);
-    final primary = await _primary.download(path);
+    if (!VideoMedia.looksLikeStoragePath(path)) return null;
+    if (_isLegacyChatPath(path)) return _safe(() => _legacy.download(path));
+    final primary = await _safe(() => _primary.download(path));
     if (primary != null) return primary;
-    return _legacy.download(path);
+    return _safe(() => _legacy.download(path));
   }
 
   @override
