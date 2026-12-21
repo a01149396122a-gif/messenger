@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/notification_counts.dart';
 import 'package:messenger/data/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -191,5 +192,32 @@ void main() {
       'أهلا بيك',
       reason: 'لو فيه نص (تعليق على صورة) النص هو اللي بيبان',
     );
+  });
+
+  test('شاشة القفل: النسخة العامة بتتبعت حتى والمعاينة مقفولة', () async {
+    // الإعداد الافتراضي (المعاينة مقفولة) كان بيمنع النسخة العامة،
+    // وشاشة القفل كانت بتعرض «محتويات مخفية» — يعني ولا اسم المرسل.
+    final List<MethodCall> publicCalls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('messenger/notification_privacy'),
+      (MethodCall call) async {
+        publicCalls.add(call);
+        return true;
+      },
+    );
+    AppSettings.instance.notificationPreview.value = false;
+
+    await NotificationService.instance.debugShow(
+      chatId: 'c1',
+      title: 'سارة',
+      body: 'نص الرسالة',
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(publicCalls, isNotEmpty);
+    expect(publicCalls.last.arguments['title'], 'سارة');
+    expect(publicCalls.last.arguments['body'], 'رسالة جديدة');
+    expect(publicCalls.last.arguments['tag'], 'chat_c1');
   });
 }

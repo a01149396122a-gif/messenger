@@ -421,15 +421,6 @@ class NotificationService with WidgetsBindingObserver {
   /// النص اللي شاشة قفل الموبايل بتعرضه لما الجسم فيه نص حقيقي.
   static const String safeBody = 'رسالة جديدة';
 
-  /// هل الإشعار ده محتاج نسخة عامة؟ (جسمه فيه نص رسالة)
-  @visibleForTesting
-  static bool needsPublicVersion({
-    required bool previewEnabled,
-    required bool locked,
-  }) {
-    return previewEnabled && !locked;
-  }
-
   @visibleForTesting
   static String visibleBody(
     String text, {
@@ -555,16 +546,19 @@ class NotificationService with WidgetsBindingObserver {
           ),
         ),
       );
-      // شاشة قفل الموبايل: اسم المرسل و«رسالة جديدة» بس، والنص لما
-      // الجهاز يتفتح. لو الجسم أصلًا مفيهوش نص، مفيش حاجة نخفيها.
-      if (visible != safeBody) {
-        unawaited(NotificationPrivacy.addPublicVersion(
-          tag: _chatTag(chatId),
-          id: _chatNotificationId,
-          title: title,
-          body: safeBody,
-        ));
-      }
+      // شاشة قفل الموبايل: لازم نسخة عامة **دايمًا**.
+      //
+      // أندرويد بيبني لكل إشعار نسختين: كاملة، وعامة لشاشة القفل. لو مفيش
+      // نسخة عامة، الشاشة المقفولة بتعرض «محتويات مخفية» — يعني المستخدم مش
+      // شايف حتى اسم اللي كلّمه. وده كان بيحصل في الإعداد الافتراضي (المعاينة
+      // مقفولة): الجسم أصلًا «رسالة جديدة»، فالشرط القديم كان بيمنع النسخة
+      // العامة، والنتيجة عكس المطلوب بالظبط.
+      unawaited(NotificationPrivacy.addPublicVersion(
+        tag: _chatTag(chatId),
+        id: _chatNotificationId,
+        title: title,
+        body: visible,
+      ));
       await _syncSummary(sound: sound, vibrate: vibrate);
       return true;
     } catch (_) {
