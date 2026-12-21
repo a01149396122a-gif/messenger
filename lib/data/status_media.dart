@@ -13,12 +13,18 @@ class StatusMediaBytes {
     required this.name,
     required this.mime,
     this.isVideo = false,
+    this.previewPath,
   });
 
   final Uint8List bytes;
   final String name;
   final String mime;
   final bool isVideo;
+
+  /// مكان الملف الأصلي اللي المنتقي رجّعه: مسار مؤقت على الموبايل، وblob
+  /// URL على الويب. بنستخدمه في معاينة الفيديو قبل النشر (فريم حقيقي) وفي
+  /// حساب مدة الفيديو — البايتات لوحدها مش كفاية من غير `dart:io`.
+  final String? previewPath;
 
   int get size => bytes.length;
 }

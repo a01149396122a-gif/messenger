@@ -1,9 +1,14 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
+import '../../widgets/video_surface.dart';
 import 'status_tokens.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
@@ -39,6 +44,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   bool _publishing = false;
   bool _previewing = false;
   String? _error;
+
+  /// مدة الفيديو بالملي ثانية — بتتجاب من معاينة الفيديو وبتتحط في صف
+  /// الحالة (`duration_ms`)، عشان العارض يعرف يشغّلها لآخرها.
+  int? _videoDurationMs;
 
   bool get _isImage => _picked != null;
   bool get _isVideo => _picked?.isVideo ?? false;
@@ -104,6 +113,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       name: file.name,
       mime: mime,
       isVideo: video,
+      previewPath: file.path,
     );
   }
 
@@ -140,7 +150,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     }
   }
 
-  void _removeImage() => setState(() => _picked = null);
+  void _removeImage() => setState(() {
+        _picked = null;
+        _videoDurationMs = null;
+      });
 
   Future<void> _publish() async {
     if (!_canPublish) return;
@@ -155,6 +168,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           await widget.repository.publishMedia(
             media: _picked!,
             caption: _caption.text,
+            durationMs: _picked!.isVideo ? _videoDurationMs : null,
           );
         } else {
           await widget.repository.publishText(
@@ -314,17 +328,25 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        const Icon(
-                          Icons.videocam_outlined,
-                          size: 56,
-                          color: statusMatWhite70,
+                        Expanded(
+                          child: _VideoFramePreview(
+                            path: media.previewPath,
+                            onDuration: (duration) {
+                              final ms = duration.inMilliseconds;
+                              if (ms > 0 && mounted) {
+                                setState(() => _videoDurationMs = ms);
+                              }
+                            },
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
-                          style: const TextStyle(
-                            color: statusMatWhite70,
-                            fontSize: statusFont13,
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
+                            style: const TextStyle(
+                              color: statusMatWhite70,
+                              fontSize: statusFont13,
+                            ),
                           ),
                         ),
                       ],
@@ -707,6 +729,99 @@ class _ColorSwatch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// معاينة الفيديو قبل النشر: فريم حقيقي من الفيديو، مش أيقونة كاميرا.
+///
+/// على الويب بنستخدم الـblob URL اللي المنتقي رجّعه، وعلى الموبايل الملف
+/// المؤقت — الاتنين بيتفتحوا في مشغل، بنسحب أول فريم وبنوقّف، فالمستخدم
+/// بيشوف اللي هينشره فعلًا. وبنرجّع المدة للمحرر عشان تتحط في `duration_ms`
+/// في صف الحالة.
+class _VideoFramePreview extends StatefulWidget {
+  const _VideoFramePreview({required this.path, this.onDuration});
+
+  final String? path;
+  final ValueChanged<Duration>? onDuration;
+
+  @override
+  State<_VideoFramePreview> createState() => _VideoFramePreviewState();
+}
+
+class _VideoFramePreviewState extends State<_VideoFramePreview> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final path = widget.path;
+    if (path == null || path.isEmpty) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+    try {
+      final controller = kIsWeb
+          ? VideoPlayerController.networkUrl(Uri.parse(path))
+          : VideoPlayerController.file(File(path));
+      await controller.initialize();
+      // فريم مش صفر بالظبط: بعض الملفات أول فريم فيها أسود.
+      // مش حركة: نقطة سحب عشان الفريم يترسم مش يطلع أسود.
+      await controller.seekTo(const Duration(milliseconds: 1)); // design-lint: ok
+      await controller.pause();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _controller = controller);
+      final duration = controller.value.duration;
+      if (duration.inMilliseconds > 0) widget.onDuration?.call(duration);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      // لسه بيحمّل، أو فشل: بديل بسيط بدل مساحة فاضية.
+      return Center(
+        child: Icon(
+          _failed ? Icons.videocam_outlined : Icons.hourglass_empty_rounded,
+          size: 40,
+          color: statusMatWhite54,
+        ),
+      );
+    }
+    final ratio = controller.value.aspectRatio;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var width = constraints.maxWidth;
+        var height = width / ratio;
+        if (constraints.maxHeight.isFinite && height > constraints.maxHeight) {
+          height = constraints.maxHeight;
+          width = height * ratio;
+        }
+        return Center(
+          child: VideoSurface(
+            controller: controller,
+            width: width,
+            height: height,
+          ),
+        );
+      },
     );
   }
 }

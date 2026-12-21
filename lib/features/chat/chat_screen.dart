@@ -2881,9 +2881,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (_sendingMedia) return;
-    if (kIsWeb) {
-      // ضغط الفيديو والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية.
-      _toast('إرسال الفيديو من المتصفح لسه مش متاح — استخدم التطبيق.');
+    if (kIsWeb && camera) {
+      // الكاميرا من المتصفح مش مدعومة في منتقي الفيديو؛ الاختيار من
+      // الجهاز شغال عادي.
+      _toast('تصوير الفيديو من المتصفح مش متاح — اختار فيديو من جهازك.');
       return;
     }
 
@@ -2913,13 +2914,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // فيديو موبايل دقيقة واحدة بيبقى ٨٠–١٥٠ ميجا، فرفضه لأنه أكبر من الحد
     // معناه رفض أغلب فيديوهات المستخدم. بنضغطه على الجهاز أول (720p وبعدين
     // 480p)، والمصغرة بتتولد من الأصل مش من المضغوط.
-    final original = media.file;
+    final original = media.localFile;
+    // الضغط والمصغرة بيحتاجوا ملف على الجهاز وبلجنات أصلية — على الويب
+    // الفيديو بيتبعت زي ما هو (والحد ٥٠ ميجا بيتفرض وقت الاختيار).
+    final native = original != null;
     File? compressed;
     // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
     // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
     // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
     // توفير محسوس.
-    if (media.size <= VideoMedia.maxBytes &&
+    if (native &&
+        media.size <= VideoMedia.maxBytes &&
         media.size > VideoService.compressFloor &&
         !AppSettings.instance.videoOriginalQuality.value) {
       final result = await _compressVideoTo720p(media);
@@ -2938,7 +2943,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       }
     }
-    if (media.size > VideoMedia.maxBytes) {
+    if (native && media.size > VideoMedia.maxBytes) {
       final result = await _compressVideo(media);
       if (!mounted) return;
       if (result == null) {
@@ -3046,8 +3051,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
+    // على الويب مفيش ملف ولا بلاجن أصلية: الفيديو بيتعرض ببديل بسيط لحد
+    // ما يتشغّل.
     final thumb =
-        await VideoService.instance.thumbnailFor(original ?? media.file);
+        original == null ? null : await VideoService.instance.thumbnailFor(original);
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -3056,18 +3063,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
       final thumbPath = await _uploadThumb(thumb);
-      final sent = await widget.repository.sendMessage(
-        chatId: widget.chat.id,
-        senderId: widget.me.id,
-        text: VideoMedia.displayName(media.name),
-        clientMsgId: newClientMessageId(),
-        type: 'file',
-        metadata: <String, dynamic>{
-          ...media.toMetadata(path),
-          if (thumbPath != null) 'thumb': thumbPath,
-          ...?_replyMetadata(replyTo),
-        },
+      final clientId = newClientMessageId();
+      final sent = await _insertVideoMessage(
+        media: media,
+        path: path,
+        thumbPath: thumbPath,
         replyTo: replyTo,
+        clientId: clientId,
       );
       if (!mounted) return;
       if (sent != null) {
@@ -3083,7 +3085,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
-      if (_isOfflineError(e)) {
+      if (_isOfflineError(e) && media.localFile == null) {
+        // على الويب مفيش طابور ملفات على القرص.
+        _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
+      } else if (_isOfflineError(e)) {
         await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
       } else {
         _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
@@ -3094,6 +3099,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await VideoService.instance.discard(thumb);
       await VideoService.instance.discard(compressed);
       if (mounted) setState(() => _sendingMedia = false);
+    }
+  }
+
+  /// بتخزّن رسالة الفيديو بنوع `video`.
+  ///
+  /// لو الداتابيز لسه على القيد القديم (`messages_type_check` من غير
+  /// video) بترجع لـ`file` بنفس البيانات — الصورة والمشغل بيعتمدوا على
+  /// الـmime مش على النوع، فالإرسال ما بيفشلش أبداً بسبب القيد.
+  Future<ChatMessage?> _insertVideoMessage({
+    required PickedMedia media,
+    required String path,
+    required String? thumbPath,
+    required String? replyTo,
+    required String clientId,
+  }) async {
+    Map<String, dynamic> metadata() => <String, dynamic>{
+          ...media.toMetadata(path),
+          if (thumbPath != null) 'thumb': thumbPath,
+          ...?_replyMetadata(replyTo),
+        };
+    Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
+          chatId: widget.chat.id,
+          senderId: widget.me.id,
+          text: VideoMedia.displayName(media.name),
+          clientMsgId: clientId,
+          type: type,
+          metadata: metadata(),
+          replyTo: replyTo,
+        );
+    try {
+      return await insert('video');
+    } on PostgrestException catch (e) {
+      if (e.code != '23514') rethrow;
+      return insert('file');
     }
   }
 

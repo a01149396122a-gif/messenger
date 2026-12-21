@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
+import '../../widgets/video_surface.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import 'cached_media_image.dart';
@@ -368,41 +369,49 @@ class _VideoBubbleState extends State<VideoBubble> {
     final width = maxHeight * ratio < widget.maxWidth
         ? maxHeight * ratio
         : widget.maxWidth;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: SizedBox(
-        width: width,
-        child: Column(
+    // على الويب مفيش قص: ClipRRect بيكسر مكان عنصر الفيديو (شوف VideoSurface).
+    final content = SizedBox(
+      width: width,
+      child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            GestureDetector(
-              onTap: _togglePlay,
-              child: AspectRatio(
-                aspectRatio: ratio,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    VideoPlayer(controller),
-                    if (!value.isPlaying)
-                      Center(
-                        child: Container(
-                          height: 44,
-                          width: 44,
-                          decoration: BoxDecoration(
-                            color: context.colors.mediaScrim,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.play_arrow_rounded,
-                            color: context.colors.onMedia,
-                            size: 28,
+            if (kIsWeb)
+              // مقاس صريح ومفيش Stack: أي طبقة فوق عنصر الفيديو على الويب
+              // مش بتترسم (العنصر فوق الكانفس)، فالأزرار في الشريط تحت.
+              VideoSurface(
+                controller: controller,
+                width: width,
+                height: width / ratio,
+              )
+            else
+              GestureDetector(
+                onTap: _togglePlay,
+                child: AspectRatio(
+                  aspectRatio: ratio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      VideoPlayer(controller),
+                      if (!value.isPlaying)
+                        Center(
+                          child: Container(
+                            height: 44,
+                            width: 44,
+                            decoration: BoxDecoration(
+                              color: context.colors.mediaScrim,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.play_arrow_rounded,
+                              color: context.colors.onMedia,
+                              size: 28,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
             Container(
               color: context.colors.mediaScrim,
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -470,7 +479,11 @@ class _VideoBubbleState extends State<VideoBubble> {
             ),
           ],
         ),
-      ),
+    );
+    if (kIsWeb) return content;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: content,
     );
   }
 }
