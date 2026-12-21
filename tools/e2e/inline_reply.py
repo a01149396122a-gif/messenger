@@ -34,12 +34,20 @@ def _invite_code():
     if env:
         return env.upper()
     here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(os.path.dirname(here), "invite.txt")
-    try:
-        with open(path) as f:
-            return f.read().strip().upper()
-    except OSError:
-        return ""
+    root = os.path.dirname(os.path.dirname(here))
+    for path in (
+        os.path.join(root, "e2e", "invite.txt"),
+        os.path.join(root, "invite.txt"),
+        os.path.join(here, "invite.txt"),
+    ):
+        try:
+            with open(path) as f:
+                code = f.read().strip().upper()
+                if code:
+                    return code
+        except OSError:
+            continue
+    return ""
 
 
 INVITE = _invite_code()
