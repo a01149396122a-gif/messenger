@@ -296,27 +296,15 @@ class CallService {
     ));
 
     try {
-      // الميديا الأول: لو المايك مرفوض أو WebRTC مش شغال، مايتعملش صف
-      // "failed" في الداتابيز من غير داعي، والرسالة تقول السبب بالظبط.
+      // الرنين الأول: الصف بيتكتب في الجدول قبل أي حاجة، والتريجر بيوصل
+      // الإشعار للطرف التاني. قبل كده كنا بنجهّز المايك قبل الصف، فلو
+      // مايك المتصل فيه مشكلة مفيش مكالمة تتسجل أصلًا والمستقبل مايعرفش
+      // إن حد بيتصل بيه.
       if (peerName.trim().isEmpty) unawaited(_fillPeerName(calleeId));
-      await _preparePeer();
-
       final call = await _repo.startCall(chatId: chatId, calleeId: calleeId);
       _call = call;
       _setState(_state.copyWith(callId: call.id));
       _startStatusPolling();
-
-      await _listenChat(chatId);
-
-      final offer = await _pc!.createOffer();
-      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
-      await _pc!.setLocalDescription(tuned);
-      await _repo.sendSignal(
-        callId: call.id,
-        kind: 'offer',
-        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
-      );
-
       _ringTimer = Timer(ringTimeout, () {
         if (_state.phase == CallPhase.outgoing) {
           unawaited(_finish(
@@ -326,12 +314,34 @@ class CallService {
           ));
         }
       });
+
+      await _listenChat(chatId);
+
+      // وبعد ما الطرف التاني بقى بيرن، بنجهّز الميديا (إذن المايك والاتصال).
+      // لو فشلت، bye بيوصل للمستقبل فورًا ويرجع.
+      await _preparePeer();
+
+      final offer = await _pc!.createOffer();
+      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+      await _pc!.setLocalDescription(tuned);
+      await _repo.sendSignal(
+        callId: call.id,
+        kind: 'offer',
+        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
+      );
     } catch (error) {
+      // المستخدم لغى المكالمة قبل ما الميديا تجهز: مفيش حاجة نعملها،
+      // وممنوع نطلّع رسالة مايك على مكالمة اتلغت.
+      if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
+        return;
+      }
       debugPrint('call start failed: $error');
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
         reason: 'start_failed',
+        // سبب الفشل غالبًا المايك: نعرض له الإعدادات وبديل الرسالة الصوتية.
+        canFallback: true,
       );
     }
   }
@@ -596,15 +606,17 @@ class CallService {
       return;
     }
     final phase = _state.phase;
+    // إلغاء قبل الرد مش "مكالمة انتهت": اللي كان بيرن فاته مكالمة، ولازم
+    // تبان في السجل كفائتة.
     final status = switch (phase) {
-      CallPhase.outgoing => 'ended',
+      CallPhase.outgoing => 'missed',
       CallPhase.incoming => 'declined',
       _ => 'ended',
     };
     await _finish(
       status: status,
       note: phase == CallPhase.outgoing ? 'اتلغت' : 'انتهت المكالمة',
-      reason: 'hangup',
+      reason: phase == CallPhase.outgoing ? 'canceled' : 'hangup',
     );
   }
 
@@ -797,6 +809,19 @@ class CallService {
         await stream.dispose();
       } catch (_) {}
       throw StateError('no_audio_track');
+    }
+    // المكالمة اتلغت والمستخدم مستني المتصفح يرد على إذن المايك: بنقفل
+    // الستريم فورًا بدل ما يفضل مفتوح من غير مكالمة.
+    if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
+      for (final track in stream.getTracks()) {
+        try {
+          track.stop();
+        } catch (_) {}
+      }
+      try {
+        await stream.dispose();
+      } catch (_) {}
+      throw StateError('call_aborted');
     }
     _localStream = stream;
 
@@ -1269,10 +1294,12 @@ class CallService {
     final duration = _state.duration;
     final peerId = _state.peerId;
     final peerName = _state.peerName;
-    final retryable = canFallback ||
-        status == 'declined' ||
-        status == 'missed' ||
-        status == 'failed';
+    // الإلغاء مش فشل: مفيش زرار «جرّب تاني»، والشاشة بتقفل لوحدها.
+    final retryable = reason != 'canceled' &&
+        (canFallback ||
+            status == 'declined' ||
+            status == 'missed' ||
+            status == 'failed');
 
     _pollTimer?.cancel();
     _pollTimer = null;

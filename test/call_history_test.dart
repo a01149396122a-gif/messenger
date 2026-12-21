@@ -34,6 +34,7 @@ CallSession _call({
   required bool outgoing,
   required DateTime at,
   int? duration,
+  String? endReason,
 }) {
   return CallSession(
     id: id,
@@ -43,6 +44,7 @@ CallSession _call({
     status: status,
     startedAt: at,
     durationSeconds: duration,
+    endReason: endReason,
   );
 }
 
@@ -142,5 +144,50 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('مفيش مكالمات لسه'), findsOneWidget);
+  });
+
+  testWidgets('مكالمة لغاها المتصل قبل الرد: «ألغيتها» عنده و«فائتة» عند التاني',
+      (tester) async {
+    final at = DateTime.now();
+    final canceled = <CallSession>[
+      _call(
+        id: 'c-cancel',
+        status: CallStatus.missed,
+        outgoing: true,
+        at: at,
+        endReason: 'canceled',
+      ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: CallHistoryScreen(
+        chatId: 'chat-1',
+        repository: _FakeCallRepository(canceled, const <String, String>{'peer': 'سارة'}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ألغيتها'), findsOneWidget);
+  });
+
+  testWidgets('نفس المكالمة الملغية عند المستقبل: «مكالمة فائتة»', (tester) async {
+    final at = DateTime.now();
+    final incoming = <CallSession>[
+      _call(
+        id: 'c-cancel-2',
+        status: CallStatus.missed,
+        outgoing: false,
+        at: at,
+        endReason: 'canceled',
+      ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: CallHistoryScreen(
+        chatId: 'chat-1',
+        repository: _FakeCallRepository(incoming, const <String, String>{'peer': 'سارة'}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
   });
 }
