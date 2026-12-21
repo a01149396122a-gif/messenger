@@ -1199,6 +1199,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _chatMenu(String action) async {
     try {
       switch (action) {
+        case 'search':
+          _openSearch();
         case 'mute8':
           await widget.repository.setChatMute(
             widget.chat.id,
@@ -4555,6 +4557,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         color: _flags.muted ? c.online : c.topBarIcon,
       ),
       itemBuilder: (_) => [
+        // البحث لازم يبقى متاح على كل المقاسات: أيقونة الهيدر بتختفي على
+        // العرض الضيق، فمن غيره مفيش طريقة تدوّر جوه الشات على الموبايل.
+        const PopupMenuItem<String>(
+          value: 'search',
+          child: Text('بحث في المحادثة'),
+        ),
         if (!_flags.muted) ...[
           const PopupMenuItem<String>(
             value: 'mute8',
