@@ -12,8 +12,9 @@
 | 3 | `design/chat-redesign` | إعادة تصميم الشاشة الأكبر — بعد ما التوكنز تستقر | `chat_screen.dart` (كبير)، `chat_bubble`/`media_viewer` |
 | 4 | `fix/notif-*` (الإشعارات: device_id، قناة الاهتزاز، البادج، التجميع، لمّ المعدل) | مستقل عن الشاشات غالبًا | `notification_service`، `main.dart`، `push` functions |
 | 5 | `feat/calls-mobile-data` | بعد الإشعارات عشان مفيش تداخل في `call_service` | `call_service.dart` (مع `fix-call-offer-before-mic` اللي دخل قبل كده) |
-| 6 | شاشة الاسترجاع (recovery) | شاشة جديدة: مفيش تعارض متوقع | `app.dart`، `auth` routes |
-| 7 | `security/prelaunch-audit` (d07df30) | **آخر واحد وبس بعد ما السويتش يتقفل وpatch_094 يتطبّق** | `supabase_chat_repository.dart` (قنوات realtime private)، `supabase/` |
+| 6 | `feat/app-lock` | قفل التطبيق (PIN + بيومترك + فترة سماح + استرجاع بكلمة السر) | `MainActivity` (لازم FlutterFragmentActivity لـlocal_auth — لازم نتأكد إن مفيش حاجة معتمدة على الـActivity العادي)، `app.dart`، صف جديد في الإعدادات → جولدن الإعدادات يتجدّد في CI |
+| 7 | شاشة الاسترجاع (recovery) | شاشة جديدة: مفيش تعارض متوقع | `app.dart`، `auth` routes |
+| 8 | `security/prelaunch-audit` (d07df30) | **آخر واحد وبس بعد ما السويتش يتقفل وpatch_094 يتطبّق** | `supabase_chat_repository.dart` (قنوات realtime private)، `supabase/` |
 
 ## قواعد الدمج
 
