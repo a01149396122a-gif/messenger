@@ -47,9 +47,12 @@ class MediaViewer extends StatefulWidget {
 
 class _MediaViewerState extends State<MediaViewer>
     with SingleTickerProviderStateMixin {
-  late final PageController _pages =
-      PageController(initialPage: widget.initialIndex);
-  late int _index = widget.initialIndex;
+  // أي index برّه المدى بيتقص: PageController بـinitialPage أكبر من
+  // عدد الصور بيدي شاشة سودة، والعداد كان بيطلع «9 / 8».
+  late final int _start =
+      widget.initialIndex.clamp(0, widget.items.length - 1);
+  late final PageController _pages = PageController(initialPage: _start);
+  late int _index = _start;
 
   /// معامل التكبير الحالي لكل صفحة — الدبل تاب بيبدّل بين 1 و2.5.
   final Map<int, TransformationController> _zoom =
@@ -60,7 +63,8 @@ class _MediaViewerState extends State<MediaViewer>
   );
   final Map<int, String?> _urls = <int, String?>{};
 
-  MediaViewerItem get _current => widget.items[_index];
+  MediaViewerItem get _current =>
+      widget.items[_index.clamp(0, widget.items.length - 1)];
 
   @override
   void initState() {
@@ -135,7 +139,12 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   Future<void> _save() async {
-    final url = kIsWeb ? _urls[_index] : null;
+    var url = kIsWeb ? _urls[_index] : null;
+    if (kIsWeb && (url == null || url.isEmpty) && widget.resolveUrl != null) {
+      // ممكن اللينك الموقّع ما يكونش اتحلّ لسه — بنجيبه قبل الحفظ.
+      url = await widget.resolveUrl!(_current.path);
+      if (mounted && url != null) setState(() => _urls[_index] = url);
+    }
     final ok = await media_io.saveMediaToDevice(
       url: url,
       filePath: kIsWeb ? null : _current.path,
@@ -175,7 +184,10 @@ class _MediaViewerState extends State<MediaViewer>
             PageView.builder(
               controller: _pages,
               itemCount: widget.items.length,
-              onPageChanged: (i) => setState(() => _index = i),
+              // العداد ما يعديش الإجمالي أبدًا: أي index برّه المدى بيتقص.
+              onPageChanged: (i) => setState(
+                () => _index = i.clamp(0, widget.items.length - 1),
+              ),
               itemBuilder: (context, index) {
                 final item = widget.items[index];
                 // Listener مش GestureDetector: الـInteractiveViewer بيمسك

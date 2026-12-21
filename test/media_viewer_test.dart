@@ -75,6 +75,13 @@ void main() {
     expect(scale, closeTo(1.0, 0.01));
   });
 
+  testWidgets('العداد ما يعديش عدد الصور', (tester) async {
+    // initialIndex أكبر من المدى: لازم يظهر «8 / 8» مش «9 / 8».
+    await pump(tester, 8, initial: 8);
+    expect(find.text('9 / 8'), findsNothing);
+    expect(find.text('8 / 8'), findsOneWidget);
+  });
+
   testWidgets('حدود التكبير 1..4', (tester) async {
     await pump(tester, 2);
     final viewer = tester.widget<InteractiveViewer>(
