@@ -7,9 +7,11 @@ import '../../design/app_motion.dart';
 import '../../data/app_settings.dart';
 import '../../data/auto_download_settings.dart';
 import '../../data/chat_repository.dart';
+import '../../data/backup/backup.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/privacy_settings.dart';
 import '../../theme/app_theme.dart';
+import 'backup_screen.dart';
 import 'settings_widgets.dart';
 
 /// البيانات والتخزين: التحميل التلقائي للميديا، استهلاك الشبكة، الكاش.
@@ -264,6 +266,23 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   ),
                 ],
               ),
+              if (backupSupported) ...<Widget>[
+                const SettingsSectionLabel('النسخة الاحتياطية'),
+                SettingsCard(
+                  children: <Widget>[
+                    SettingsTile(
+                      icon: Icons.backup_outlined,
+                      title: 'نسخة احتياطية',
+                      subtitle: 'ملف واحد مشفّر بباسورد — ينفع على جهاز تاني',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BackupScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SettingsSectionLabel('الاستهلاك'),
               SettingsCard(
                 children: <Widget>[
