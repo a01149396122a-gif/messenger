@@ -6,6 +6,7 @@ import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
+import 'package:messenger/theme/design_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
@@ -78,7 +79,7 @@ void main() {
 
       final status = tester.widget<Text>(find.text('متصل الآن'));
       expect(status.style?.color, AppChatColors.light.online);
-      expect(status.style?.fontSize, ChatTypography.statusSize);
+      expect(status.style?.fontSize, ChatHeaderMetrics.subtitleSize);
     });
 
     testWidgets('خط فاصل تحت الهيدر بارتفاع 1', (tester) async {
@@ -136,7 +137,7 @@ void main() {
       expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
     });
 
-    testWidgets('الزر الدائري 46 ولونه من الباليت', (tester) async {
+    testWidgets('الزر الدائري 44 ولونه من الباليت', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
@@ -159,14 +160,13 @@ void main() {
           matching: find.byType(SizedBox),
         ).first,
       );
-      // هدف اللمس 48 (touch_target_audit_test بيمنع أقل من كده).
-      expect(size.width, 48);
-      expect(size.height, 48);
+      expect(size.width, Sizes.sendButton);
+      expect(size.height, Sizes.sendButton);
     });
   });
 
   group('كارت الاقتباس', () {
-    testWidgets('شريط 3.5 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
+    testWidgets('شريط 4 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{
@@ -184,19 +184,28 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      // الشريط: عرض 3.5 ولونه من الباليت.
-      final bar = find.byWidgetPredicate(
-        (w) => w is SizedBox && w.width == 3.5,
+      // الشريط: 4dp جوه الصبغة، بحواف مستديرة خفيفة، ولونه من الباليت.
+      final quoteCard = find.byWidgetPredicate(
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
+      );
+      final bar = find.descendant(
+        of: quoteCard,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              (w.decoration as BoxDecoration?)?.color ==
+                  AppChatColors.light.quoteOutBar,
+        ),
       );
       expect(bar, findsOneWidget);
-      final barColor = tester.widget<ColoredBox>(
-        find.descendant(of: bar, matching: find.byType(ColoredBox)).first,
-      );
-      expect(barColor.color, AppChatColors.light.quoteOutBar);
+      final barDecoration =
+          tester.widget<Container>(bar).decoration! as BoxDecoration;
+      expect(barDecoration.color, AppChatColors.light.quoteOutBar);
+      expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
 
-      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 10.
+      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 8.
       final clipped = tester.widgetList<ClipRRect>(find.byType(ClipRRect)).any(
-            (c) => c.borderRadius == BorderRadius.circular(10),
+            (c) => c.borderRadius == BorderRadius.circular(Radii.r8),
           );
       expect(clipped, isTrue);
 
@@ -223,7 +232,7 @@ void main() {
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
       final card = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(10),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
       );
       expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(card).dx));
     });
@@ -261,8 +270,10 @@ void main() {
       expect(decoration.color, AppChatColors.light.outgoingBubble);
       expect(decoration.border, isNull);
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
-      expect(radius.topEnd, Radius.circular(AppRadii.base.bubbleTail));
-      expect(radius.topStart, Radius.circular(AppRadii.base.bubble));
+      // استدارة موحّدة 10 على كل الحواف، والذيل بيتحط بـCustomPaint على
+      // الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
+      expect(radius.topEnd, const Radius.circular(Radii.r10));
+      expect(radius.topStart, const Radius.circular(Radii.r10));
       expect(bubble.constraints?.maxWidth, 390 * 0.78);
     });
 

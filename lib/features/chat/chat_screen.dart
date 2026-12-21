@@ -65,6 +65,7 @@ import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
+import '../../widgets/design/app_header.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
@@ -2706,26 +2707,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Padding(
         padding: const EdgeInsets.only(bottom: Space.u6),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.r10),
+          borderRadius: BorderRadius.circular(Radii.r8),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // أول عنصر في RTL = أقصى اليمين، فالشريط ثابت هناك
-                  // وبيمتد بكامل ارتفاع الكارت.
-                  SizedBox(
-                    width: 3.5,
-                    child: ColoredBox(
-                      color: mine ? c.quoteOutBar : c.quoteInBar,
+                  // الشريط جوه الصبغة نفسها وبحشوة حواليه، فمش بيلمس
+                  // الحواف المستديرة ولا بيبان كبسولة بره البلوك.
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: Space.u6,
+                      top: Space.u3,
+                      bottom: Space.u3,
+                    ),
+                    child: Container(
+                      width: Space.u4 + 0.6,
+                      decoration: BoxDecoration(
+                        color: mine ? c.quoteOutBar : c.quoteInBar,
+                        borderRadius: BorderRadius.circular(Radii.r2),
+                      ),
                     ),
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Space.u10,
-                        vertical: Space.u6,
+                      // نفس حشوة البداية للاسم والنص: النص مش لازق في
+                      // الشريط.
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        Space.u8,
+                        Space.u6,
+                        Space.u10,
+                        Space.u8,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4050,36 +4063,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else {
       label = '${local.day}/${local.month}/${local.year}';
     }
-    // فاصل اليوم: شريط رفيع في النص، مش شيب ممتلئ.
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.u14, bottom: Space.u12),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Container(
-              height: Sizes.dividerThickness,
-              color: c.barDivider,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.u10),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: ChatTypography.dateSize, // design-lint: ok
-                fontWeight: FontWeight.w600,
-                height: 1.2,
-                color: c.dateChipText,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Container(
-              height: Sizes.dividerThickness,
-              color: c.barDivider,
-            ),
-          ),
-        ],
+    // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
+    return Container(
+      margin: const EdgeInsets.only(top: Space.u14, bottom: Space.u12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.u14,
+        vertical: Space.u6,
+      ),
+      decoration: BoxDecoration(
+        color: c.dateChipBg,
+        borderRadius: BorderRadius.circular(Radii.r16),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: ChatTypography.dateSize + 0.5, // design-lint: ok
+          fontWeight: FontWeight.w500,
+          height: 1.2,
+          color: c.dateChipText,
+        ),
       ),
     );
   }
@@ -4155,7 +4157,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (lastSeen == null) return presence.label;
     final diff = DateTime.now().difference(lastSeen);
     if (diff.inHours < 24) return presence.label;
-    return 'آخر ظهور ${lastSeen.day}/${lastSeen.month}';
+    // تاريخ نسبي مش رقم مجرد: أيام، وبعد شهر شهور، وبعد سنة سنوات.
+    if (diff.inDays < 30) {
+      final days = diff.inDays;
+      return 'آخر ظهور قبل $days ${days == 1 ? 'يوم' : 'يوم'}';
+    }
+    final months = (diff.inDays / 30).floor();
+    if (months < 12) {
+      return 'آخر ظهور قبل $months ${months == 1 ? 'شهر' : 'شهور'}';
+    }
+    final years = (months / 12).floor();
+    return 'آخر ظهور قبل $years ${years == 1 ? 'سنة' : 'سنين'}';
   }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
@@ -4275,10 +4287,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (mine) ...<Widget>[
-                _tick(message),
-                const SizedBox(width: Space.u4),
-              ],
               Text(
                 _clock(message.createdAt),
                 style: TextStyle(
@@ -4290,6 +4298,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   color: mine ? c.outgoingTime : c.incomingTime,
                 ),
               ),
+              if (mine) ...<Widget>[
+                const SizedBox(width: Space.u4),
+                _tick(message),
+              ],
             ],
           ),
         ),
@@ -4302,6 +4314,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final text = message.content;
     final style = TextStyle(
       fontSize: ChatTypography.messageSize, // design-lint: ok
+      fontWeight: ChatTypography.messageWeight,
       height: ChatTypography.messageHeight,
       color: mine ? c.outgoingText : c.incomingText,
     );
@@ -4309,19 +4322,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final expanded = _expandedMessages.contains(message.id);
     // النص والوقت في Wrap واحد: الرسالة القصيرة بياخد وقتها جنبها على نفس
     // السطر، والطويلة بينزل وقتها سطر لوحده في ناحية النهاية (الشمال).
-    final body = Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: 6,
-      children: <Widget>[
-        Text(
-          text,
-          style: style,
-          maxLines: long && !expanded ? 10 : null,
-          overflow: long && !expanded ? TextOverflow.ellipsis : null,
-        ),
-        _meta(message, mine: mine),
-      ],
+    // الوقت جوه نفس النص كـWidgetSpan: بيقعد في آخر سطر النص زي واتساب،
+    // ولو مفيش مكان بينزل سطر لوحده لوحده بدل ما الفقاعة تتطوّل سطر كامل.
+    final body = Text.rich(
+      TextSpan(
+        children: <InlineSpan>[
+          TextSpan(text: text),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.bottom,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: Space.u6),
+              child: _meta(message, mine: mine),
+            ),
+          ),
+        ],
+      ),
+      style: style,
+      maxLines: long && !expanded ? 10 : null,
+      overflow: long && !expanded ? TextOverflow.ellipsis : null,
     );
     if (!long) return body;
     return Column(
@@ -4411,37 +4429,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
           // والنص كان قريب من حواف الفقاعة.
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: Space.u12,
-            vertical: Space.u10,
+          padding: const EdgeInsetsDirectional.only(
+            start: Space.u12,
+            end: Space.u12,
+            top: Space.u8,
+            bottom: Space.u6,
           ),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
-            maxWidth: (MediaQuery.of(context).size.width *
-                    activeDesign.value.images.bubbleMaxWidthFraction)
-                .clamp(0.0, Layout.bubbleMaxWidthWide),
+            maxWidth: MediaQuery.of(context).size.width *
+                Sizes.messageMaxWidthFraction,
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
-            // الزاوية اللي ناحية اتجاه الرسالة هي الذيل (أصغر)، والتلاتة
-            // التانية بزاوية الفقاعة.
+            // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(
-                  mine ? context.radii.bubble : context.radii.bubbleTail),
-              topEnd: Radius.circular(
-                  mine ? context.radii.bubbleTail : context.radii.bubble),
-              bottomStart: Radius.circular(context.radii.bubble),
-              bottomEnd: Radius.circular(context.radii.bubble),
+              topStart: Radius.circular(Radii.r10),
+              topEnd: Radius.circular(Radii.r10),
+              bottomStart: Radius.circular(Radii.r10),
+              bottomEnd: Radius.circular(Radii.r10),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
+            // الصادر من غير ظل: لونه بيفصله. الوارد بس هو اللي عليه ظل خفيف.
             boxShadow: highlighted
                 ? <BoxShadow>[
                     BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
                   ]
-                : c.bubbleShadow,
+                : (mine ? const <BoxShadow>[] : c.bubbleShadow),
           ),
-          child: Column(
+          child: CustomPaint(
+            foregroundPainter: _BubbleTailPainter(
+              color: mine ? c.outgoingBubble : c.incomingBubble,
+              mine: mine,
+            ),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -4562,6 +4584,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
             ],
+          ),
           ),
         ),
       ),
@@ -5383,29 +5406,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
       // فوقه متوسّطة في النص.
       padding: EdgeInsets.symmetric(
-        horizontal: Space.u8 + _sideInset(context),
+        horizontal: Space.u16 + _sideInset(context),
         vertical: Space.u8,
       ),
       child: SafeArea(
         top: false,
         // كبسولة واحدة: المايك/الإرسال في دايرة 44 على اليمين، الحقل في
         // النص، والمرفقات والإيموجي على الشمال.
-        child: Container(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Expanded(
+              child: Container(
           constraints: BoxConstraints(
-            minHeight: _scaled(context, Sizes.sendButton + Space.u4,
-                maxFactor: 1.2),
+            minHeight: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
           ),
           decoration: BoxDecoration(
             color: c.inputFieldBg,
-            borderRadius: BorderRadius.circular(Radii.pill),
+            borderRadius: BorderRadius.circular(Radii.r22),
             border: Border.all(color: c.inputFieldBorder),
           ),
           padding: const EdgeInsets.all(Space.u4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              // في RTL أول عنصر = يمين الكبسولة.
-              _composerAction(c),
+              // في RTL أول عنصر = يمين الكبسولة: الإيموجي.
+              _composerIcon(
+                c,
+                Icons.emoji_emotions_outlined,
+                'ملصقات وإيموجي',
+                _openStickerPicker,
+              ),
                     Expanded(
                       // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
                       // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
@@ -5465,7 +5496,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   : 'اكتب رسالة...',
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
-                            fontSize: ChatTypography.messageSize, // design-lint: ok
+                            fontSize: ChatTypography.messageSize + 1, // design-lint: ok
                             height: ChatTypography.messageHeight,
                             color: c.secondaryText,
                           ),
@@ -5482,18 +5513,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
               _composerIcon(
                 c,
-                Icons.emoji_emotions_outlined,
-                'ملصقات وإيموجي',
-                _openStickerPicker,
-              ),
-              _composerIcon(
-                c,
                 Icons.attach_file_rounded,
                 'مرفقات',
                 _sendingMedia ? null : _showAttachSheet,
               ),
+              _composerIcon(
+                c,
+                Icons.photo_camera_outlined,
+                'كاميرا',
+                _sendingMedia ? null : _showAttachSheet,
+              ),
             ],
           ),
+              ),
+            ),
+            const SizedBox(width: Space.u8),
+            // المايك/الإرسال بره الكبسولة على الشمال، زي المرجع.
+            _composerAction(c),
+          ],
         ),
       ),
     );
@@ -5602,15 +5639,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
         : widget.chat.otherAvatar(widget.me.id);
     return SizedBox(
-      width: _scaled(context, Sizes.avatarChatHeader, maxFactor: 1.2),
-      height: _scaled(context, Sizes.avatarChatHeader, maxFactor: 1.2),
+      width: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
+      height: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
       child: UserAvatar(
         uid: widget.chat.isGroup ? null : uid,
         chatId: widget.chat.isGroup ? widget.chat.id : null,
         isGroup: widget.chat.isGroup,
         name: widget.chat.titleFor(widget.me.id),
         path: path,
-        radius: Sizes.avatarChatHeader / 2,
+        radius: ChatHeaderMetrics.avatar / 2,
         online: online,
         onlineColor: c.online,
         onlineBorderColor: c.topBarBg,
@@ -5618,17 +5655,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _moreButton(AppChatColors c) {
-    return PopupMenuButton<String>(
-      tooltip: 'خيارات المحادثة',
-      padding: EdgeInsets.zero,
-      onSelected: _chatMenu,
-      icon: Icon(
-        _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
-        size: _scaled(context, 22, maxFactor: 1.5),
-        color: _flags.muted ? c.online : c.topBarIcon,
-      ),
-      itemBuilder: (_) => [
+  /// عناصر قائمة خيارات المحادثة (نفس البنود اللي كانت في زرار النقط).
+  List<PopupMenuEntry<String>> _chatMenuItems() => <PopupMenuEntry<String>>[
         // البحث لازم يبقى متاح على كل المقاسات: أيقونة الهيدر بتختفي على
         // العرض الضيق، فمن غيره مفيش طريقة تدوّر جوه الشات على الموبايل.
         const PopupMenuItem<String>(
@@ -5698,183 +5726,129 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           value: 'clear',
           child: Text('امسح المحادثة عندي'),
         ),
-      ],
+  ];
+
+  /// قائمة خيارات المحادثة من هيدر AppHeader: الأزرار هناك أيقونة + دالة،
+  /// فبنفتح نفس القائمة برمجيًا تحت الزرار.
+  Future<void> _openChatMenu() async {
+    final OverlayState overlay = Overlay.of(context);
+    final RenderBox box = overlay.context.findRenderObject()! as RenderBox;
+    final Size size = box.size;
+    final String? value = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        Space.u8,
+        MediaQuery.paddingOf(context).top + Space.u48,
+        Space.u8,
+        size.height - MediaQuery.paddingOf(context).top - Space.u48,
+      ),
+      items: _chatMenuItems(),
     );
+    if (value != null) _chatMenu(value);
   }
 
-  List<Widget> _conversationHeader(AppChatColors c, String title) {
-    final presence = _otherPresence;
-    final online = !widget.chat.isGroup && presence.online;
-    final subtitle = _isSavedChat
-        ? 'ملاحظاتك ولينكاتك'
-        : widget.chat.isGroup
-            // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
-            // لفوق، والاتنين «عضوان».
-            ? groupMembersLabel(widget.chat.members.length)
-            : (presence.known ? presence.label : '');
-    // على عرض ضيق (320) الهيدر بيزحم العنوان: زر الرجوع + الأفاتار + 4
-    // أزرار على اليمين بيسيبوا ~25px للاسم. فبنلمّ الأزرار الثانوية جوه
-    // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
-    // العرض «الفعلي» بعد التكبير: على 412 مع تكبير 2.0 الهيدر محتاج نفس
-    // المساحة اللي محتاجها على 206، فبيبقى مضغوط زي شاشة ضيقة.
-    final compact = _compactHeader(context);
-    return <Widget>[
-      _backButton(c),
-      const SizedBox(width: ChatHeaderMetrics.backGap),
-      _headerAvatar(c, online: online),
-      const SizedBox(width: ChatHeaderMetrics.avatarGap),
-      Expanded(
-        // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
-        // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
-        // بتتقص — وأول لمسة كانت بتروح للعنوان. هنا بنحسب المساحة
-        // المتاحة ونسيب الاسم دايماً، ونسقط سطر الحالة لو مش كفاية.
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scaler = MediaQuery.textScalerOf(context);
-            final titleHeight =
-                scaler.scale(ChatTypography.titleSize) * 1.2;
-            final statusHeight =
-                scaler.scale(ChatTypography.statusSize) * 1.2 + 2;
-            final roomForStatus =
-                subtitle.isNotEmpty && constraints.maxHeight >= titleHeight + statusHeight;
-            return GestureDetector(
-              // الفردي: بروفايل الطرف التاني. الجروب: شاشة معلومات المحادثة
-              // بالأعضاء وإضافة/إزالة/خروج.
-              onTap: _isSavedChat
-                  ? null
-                  : (widget.chat.isGroup ? _openGroupInfo : _openContactProfile),
-              // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
-              behavior: HitTestBehavior.translucent,
-              // الهدف 48 طولاً على الأقل حتى لو النص أقصر؛ الفراغ حوالين
-              // النص برّه الصندوق ده لسه مش هدف.
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: context.sizes.touchTargetMin,
-                ),
-                child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: ChatHeaderMetrics.titleSize, // design-lint: ok
-                  fontWeight: ChatHeaderMetrics.titleWeight,
-                  height: 1.2,
-                  color: c.incomingText,
-                ),
-              ),
-                  if (roomForStatus) ...<Widget>[
-                    const SizedBox(height: ChatHeaderMetrics.subtitleGap),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      softWrap: false,
-                      // السطر ما يتقطعش بنقط: النص قصير من الأساس، والفيد
-                      // بيغطي أي حالة حرف زيادة.
-                      overflow: TextOverflow.fade,
-                      style: TextStyle(
-                        fontSize: ChatHeaderMetrics.subtitleSize, // design-lint: ok
-                        fontWeight: FontWeight.w400,
-                        height: 1.2,
-                        color: online ? c.online : c.secondaryText,
-                      ),
-                    ),
-                    ],
-                  ],
-                ),
-              ),
-            );
-          },
 
+  /// هل الطرف التاني متصل دلوقتي (بيتحكم في لون سطر الحالة).
+  bool get _headerOnline =>
+      !widget.chat.isGroup && _otherPresence.online;
+
+  /// سطر الحالة تحت الاسم في الهيدر.
+  String get _headerSubtitle => widget.chat.isGroup
+      // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+      // لفوق، والاتنين «عضوان».
+      ? groupMembersLabel(widget.chat.members.length)
+      : _shortPresenceLabel;
+
+  /// أزرار الناحية التانية من الهيدر، بترتيب RTL: تليفون، بحث، قائمة.
+  /// مفيش مكالمة فيديو: التطبيق فيه مكالمات صوت بس، والزرار كان بيوعد
+  /// بحاجة مش موجودة.
+  List<AppHeaderAction> _conversationActions(AppChatColors c) {
+    final bool compact = _compactHeader(context);
+    return <AppHeaderAction>[
+      if (!compact && !widget.chat.isGroup)
+        AppHeaderAction(
+          icon: Icons.call,
+          tooltip: 'مكالمة صوتية',
+          onPressed: _startVoiceCall,
         ),
+      if (!compact)
+        AppHeaderAction(
+          icon: Icons.search,
+          tooltip: 'دوّر في الشات',
+          onPressed: _openSearch,
+        ),
+      AppHeaderAction(
+        icon: _flags.muted ? Icons.notifications_off_outlined : Icons.more_vert,
+        tooltip: 'خيارات المحادثة',
+        color: _flags.muted ? c.online : null,
+        onPressed: _openChatMenu,
       ),
-      // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
-      // السجل والبحث بينتقلوا لقائمة الخيارات عشان الاسم ياخد مساحته.
-      if (!compact && !widget.chat.isGroup)
-        _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
-      if (!compact && !widget.chat.isGroup)
-        _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
-      if (!compact) _headerAction(c, Icons.search, 'دوّر في الشات', _openSearch),
-      const SizedBox(width: Space.u8),
-      _moreButton(c),
     ];
   }
 
-  List<Widget> _selectionHeader(AppChatColors c) {
-    return <Widget>[
-      IconButton(
-        tooltip: 'إلغاء التحديد',
-        onPressed: () => setState(_selection.clear),
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 32, height: 40),
-        icon: Icon(Icons.close, size: 24, color: c.topBarIcon),
+  /// زر إلغاء التحديد المتعدد (بيحل مكان الرجوع في هيدر التحديد).
+  Widget _cancelSelectionButton(AppChatColors c) {
+    return IconButton(
+      tooltip: 'إلغاء التحديد',
+      onPressed: () => setState(_selection.clear),
+      padding: EdgeInsets.zero,
+      constraints: BoxConstraints.tightFor(
+        width: _scaled(context, ChatHeaderMetrics.actionTapTarget, maxFactor: 1.2),
+        height: _scaled(context, ChatHeaderMetrics.actionTapTarget, maxFactor: 1.2),
       ),
-      const SizedBox(width: Space.u8),
-      Expanded(
-        child: Text(
-          '${_selection.length} محدد',
-          style: TextStyle(
-            fontSize: ChatTypography.titleSize, // design-lint: ok
-            fontWeight: FontWeight.w600,
-            color: c.incomingText,
-          ),
-        ),
-      ),
-      _headerAction(c, Icons.copy_all_outlined, 'نسخ', _copySelection),
-      _headerAction(c, Icons.star_border, 'حفظ', _starSelection),
-      _headerAction(c, Icons.delete_outline, 'حذف', _deleteSelection),
+      icon: Icon(Icons.close, size: ChatHeaderMetrics.actionIcon, color: c.topBarIcon),
+    );
+  }
+
+  List<AppHeaderAction> _selectionActions(AppChatColors c) {
+    return <AppHeaderAction>[
+      AppHeaderAction(
+          icon: Icons.copy_all_outlined, tooltip: 'نسخ', onPressed: _copySelection),
+      AppHeaderAction(
+          icon: Icons.star_border, tooltip: 'حفظ', onPressed: _starSelection),
+      AppHeaderAction(
+          icon: Icons.delete_outline, tooltip: 'حذف', onPressed: _deleteSelection),
       if (widget.chat.isGroup)
-        _headerAction(c, Icons.group_outlined, 'الأعضاء', _openGroupInfo),
+        AppHeaderAction(
+            icon: Icons.group_outlined,
+            tooltip: 'الأعضاء',
+            onPressed: _openGroupInfo),
     ];
   }
 
   /// هيدر المحادثة: مش AppBar — الترتيب والحشو والخط الفاصل محدّدين
   /// بالظبط، وفي RTL أول عنصر في الـ Row بيبقى أقصى اليمين.
   PreferredSizeWidget _header(BuildContext context) {
-    final c = AppChatColors.of(context);
-    final top = MediaQuery.paddingOf(context).top;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
-
+    final AppChatColors c = AppChatColors.of(context);
+    final double top = MediaQuery.paddingOf(context).top;
+    final bool selecting = _selection.isNotEmpty;
+    final String title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
     return PreferredSize(
-      preferredSize: Size.fromHeight(61 + top),
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-          statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-        ),
-        child: ColoredBox(
-          color: c.topBarBg,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: EdgeInsets.only(top: top),
-                child: SizedBox(
-                  height: ChatHeaderMetrics.barHeight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: ChatHeaderMetrics.edgePadding),
-                    child: Row(
-                      children: _selection.isNotEmpty
-                          ? _selectionHeader(c)
-                          : _conversationHeader(c, title),
-                    ),
-                  ),
-                ),
-              ),
-              // خط فاصل 1px بين الهيدر والمحادثة.
-              Container(height: 1, color: c.barDivider),
-            ],
-          ),
-        ),
+      preferredSize: Size.fromHeight(AppHeader.height + top),
+      child: AppHeader(
+        title: selecting ? '${_selection.length} محدد' : title,
+        subtitle: selecting ? null : _headerSubtitle,
+        isOnline: selecting ? false : _headerOnline,
+        onBack: () => Navigator.of(context).maybePop(),
+        avatarWidget: selecting ? null : _headerAvatar(c, online: _headerOnline),
+        initials: widget.chat.titleFor(widget.me.id),
+        leading: selecting ? _cancelSelectionButton(c) : null,
+        actions: selecting ? _selectionActions(c) : _conversationActions(c),
       ),
     );
+  }
+
+  /// صورة الأفاتار للهيدر المشترك. الهيدر بياخد ImageProvider، وده اللي
+  /// عندنا: لينك مباشر أو ملف محلي. المسارات اللي محتاجة توقيع/كاش
+  /// (UserAvatar) بترجع null فيظهر الحرف الأول بدلها.
+  ImageProvider? get _headerAvatarProvider {
+    final String? path = widget.chat.isGroup
+        ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
+        : widget.chat.otherAvatar(widget.me.id);
+    if (path == null || path.trim().isEmpty) return null;
+    if (path.startsWith('http')) return NetworkImage(path);
+    final File file = File(path);
+    return file.existsSync() ? FileImage(file) : null;
   }
 
   @override
@@ -5889,7 +5863,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return Theme(
-      data: chatTheme(context),
+      data: Theme.of(context).copyWith(
+        textTheme: Theme.of(context)
+            .textTheme
+            .apply(fontFamily: AppFonts.chatNaskhOverride ?? AppFonts.chatNaskh),
+      ),
       child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
@@ -6277,4 +6255,42 @@ class _VideoSendChoice {
   final PickedMedia media;
   final Duration? duration;
   final File? compressed;
+}
+
+/// ذيل الفقاعة: منحنى صغير على الزاوية السفلية الخارجية، بنفس لون الفقاعة،
+/// مرسوم بره حدودها (مفيش قص على الحاوية).
+class _BubbleTailPainter extends CustomPainter {
+  const _BubbleTailPainter({required this.color, required this.mine});
+
+  final Color color;
+  final bool mine;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final double w = size.width;
+    final double h = size.height;
+    final Path path = Path();
+    if (mine) {
+      // الصادر بيتحاذى على الشمال، فالذيل عند الحرف الشمال تحت.
+      path
+        ..moveTo(Radii.r10, h - Space.u8)
+        ..quadraticBezierTo(-Space.u2, h - Space.u4, -Space.u6, h + Space.u6)
+        ..quadraticBezierTo(Space.u2, h, Radii.r10, h)
+        ..close();
+    } else {
+      path
+        ..moveTo(w - Radii.r10, h - Space.u8)
+        ..quadraticBezierTo(w + Space.u2, h - Space.u4, w + Space.u6, h + Space.u6)
+        ..quadraticBezierTo(w - Space.u2, h, w - Radii.r10, h)
+        ..close();
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_BubbleTailPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.mine != mine;
 }

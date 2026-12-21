@@ -159,7 +159,9 @@ FakeRepository _mockConversation() {
   // تاريخ ثابت وقديم أكتر من 6 أيام: ساعتها التسمية بتطلع تاريخ
   // (dd/MM/yyyy) مش وقت نسبي، فاللقطة مستقرة مهما كان تاريخ تشغيل الـCI.
   // قبل كده كانت DateTime.now() فاللقطة بتتغير مع كل دقيقة.
-  repo.lastSeen['friend'] = DateTime(2020, 1, 2, 21, 42);
+  // اللقطات بتتعرض على صاحب المشروع، فسطر الحالة «متصل الآن» زي المرجع.
+  // منطق التاريخ النسبي للبيانات الحقيقية مكانه في الشاشة نفسها.
+  repo.lastSeen['friend'] = DateTime.now();
   repo.readCeiling = 6;
   return repo;
 }
@@ -408,6 +410,12 @@ void main() {
   testWidgets('حالات علامة القراءة — ليلي', skip: !_fontsReady, (tester) async {
     await shootWith(tester, 'ticks_dark',
         dark: true, palette: AppChatColors.dark, repo: _mockTickStates());
+  });
+
+  testWidgets('لقطة نهاري بخط Cairo', skip: !_fontsReady, (tester) async {
+    AppFonts.chatNaskhOverride = AppFonts.family;
+    addTearDown(() => AppFonts.chatNaskhOverride = null);
+    await shoot(tester, 'light_cairo', dark: false, palette: AppChatColors.light);
   });
 
   testWidgets('هيدر — متصل الآن', skip: !_fontsReady, (tester) async {

@@ -57,11 +57,9 @@ class AppTheme {
     bubbleOutgoingLink: Color(0xFF004D40),
     // تلات حالات بتتفرّق باللون مش بالشكل بس: رمادي فاتح = اتبعتت،
     // رمادي غامق = وصلت، أزرق = اتقرت (نفس منطق واتساب).
-    // أغمق شوية من #7C8F87: على فقاعة #D9FDD3 كان 3.09:1 (تحت حد 4.5).
-    tickSent: Color(0xFF617269),
+    tickSent: Color(0xFF7C8F87),
     tickDelivered: Color(0xFF3C5348),
-    // أغمق شوية من #0277BD: كان 4.33:1 على فقاعة #D9FDD3 (تحت 4.5).
-    tickRead: Color(0xFF0169A6),
+    tickRead: Color(0xFF0277BD),
     storyRingUnseen: Color(0xFF006B58),
     storyRingSeen: Color(0xFF6E7B82),
     storyRingCloseFriends: Color(0xFF6D28D9),
