@@ -296,27 +296,15 @@ class CallService {
     ));
 
     try {
-      // الميديا الأول: لو المايك مرفوض أو WebRTC مش شغال، مايتعملش صف
-      // "failed" في الداتابيز من غير داعي، والرسالة تقول السبب بالظبط.
+      // الرنين الأول: الصف بيتكتب في الجدول قبل أي حاجة، والتريجر بيوصل
+      // الإشعار للطرف التاني. قبل كده كنا بنجهّز المايك قبل الصف، فلو
+      // مايك المتصل فيه مشكلة مفيش مكالمة تتسجل أصلًا والمستقبل مايعرفش
+      // إن حد بيتصل بيه.
       if (peerName.trim().isEmpty) unawaited(_fillPeerName(calleeId));
-      await _preparePeer();
-
       final call = await _repo.startCall(chatId: chatId, calleeId: calleeId);
       _call = call;
       _setState(_state.copyWith(callId: call.id));
       _startStatusPolling();
-
-      await _listenChat(chatId);
-
-      final offer = await _pc!.createOffer();
-      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
-      await _pc!.setLocalDescription(tuned);
-      await _repo.sendSignal(
-        callId: call.id,
-        kind: 'offer',
-        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
-      );
-
       _ringTimer = Timer(ringTimeout, () {
         if (_state.phase == CallPhase.outgoing) {
           unawaited(_finish(
@@ -326,12 +314,29 @@ class CallService {
           ));
         }
       });
+
+      await _listenChat(chatId);
+
+      // وبعد ما الطرف التاني بقى بيرن، بنجهّز الميديا (إذن المايك والاتصال).
+      // لو فشلت، bye بيوصل للمستقبل فورًا ويرجع.
+      await _preparePeer();
+
+      final offer = await _pc!.createOffer();
+      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+      await _pc!.setLocalDescription(tuned);
+      await _repo.sendSignal(
+        callId: call.id,
+        kind: 'offer',
+        payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
+      );
     } catch (error) {
       debugPrint('call start failed: $error');
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
         reason: 'start_failed',
+        // سبب الفشل غالبًا المايك: نعرض له الإعدادات وبديل الرسالة الصوتية.
+        canFallback: true,
       );
     }
   }
