@@ -46,6 +46,7 @@ import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
+import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
@@ -2491,37 +2492,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// عرض الصورة بالحجم الكامل جوه التطبيق — من الملف المحلي، مش لينك.
+  /// عارض الصور: كل صور المحادثة في تمرير واحد، مع عدّاد واسم المرسل
+  /// وحفظ/مشاركة.
   Future<void> _showImage(String path) async {
-    // على الويب مفيش ملف على القرص: بنعرض من لينك موقّع.
-    final String? url =
-        kIsWeb ? await MediaService.instance.signedUrl(path) : null;
-    final file = kIsWeb ? null : await MediaCache.instance.get(path);
-    if (!mounted) return;
-    if (kIsWeb && (url == null || url.isEmpty)) return;
-    if (!kIsWeb && file == null) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: context.colors.shadowColor,
-        insetPadding: const EdgeInsets.all(8),
-        child: Stack(
-          children: [
-            InteractiveViewer(
-              minScale: 1,
-              maxScale: 4,
-              child: Center(
-                child: kIsWeb ? Image.network(url!) : Image.file(file!),
-              ),
-            ),
-            Positioned(
-              top: 4,
-              left: 4,
-              child: MediaViewerCloseButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-              ),
-            ),
-          ],
+    final images = _visible()
+        .where((m) => m.isImage && (m.attachmentPath ?? '').isNotEmpty)
+        .toList();
+    final items = <MediaViewerItem>[
+      for (final m in images)
+        MediaViewerItem(
+          path: m.attachmentPath!,
+          senderName: m.senderId == widget.me.id
+              ? 'انت'
+              : widget.chat.nameOf(m.senderId),
+          width: (m.metadata?['width'] as num?)?.toDouble(),
+          height: (m.metadata?['height'] as num?)?.toDouble(),
+        ),
+    ];
+    if (items.isEmpty) return;
+    final index = items.indexWhere((i) => i.path == path).clamp(0, items.length - 1);
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: context.colors.shadowColor,
+        pageBuilder: (_, __, ___) => MediaViewer(
+          items: items,
+          initialIndex: index < 0 ? 0 : index,
+          resolveUrl: kIsWeb ? MediaService.instance.signedUrl : null,
         ),
       ),
     );

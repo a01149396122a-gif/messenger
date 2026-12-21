@@ -1,0 +1,86 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/features/chat/media_viewer.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+/// عارض الصور: عدّاد + اسم المرسل + تكبير 1↔4 + دبل تاب 1↔2.5.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory dir;
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('viewer');
+  });
+
+  Future<void> pump(WidgetTester tester, int count, {int initial = 0}) async {
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final items = <MediaViewerItem>[
+      for (var i = 0; i < count; i++)
+        MediaViewerItem(
+          path: '${dir.path}/p$i.jpg',
+          senderName: i == 0 ? 'سارة' : 'عمر',
+        ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: MediaViewer(items: items, initialIndex: initial),
+    ));
+    await tester.pump();
+  }
+
+  testWidgets('العداد واسم المرسل بيظهروا', (tester) async {
+    await pump(tester, 5, initial: 1);
+    expect(find.text('2 / 5'), findsOneWidget);
+    expect(find.text('عمر'), findsOneWidget);
+    expect(find.text('حفظ على الجهاز'), findsOneWidget);
+    expect(find.text('مشاركة'), findsOneWidget);
+  });
+
+  testWidgets('صورة واحدة: مفيش عدّاد', (tester) async {
+    await pump(tester, 1);
+    expect(find.text('1 / 1'), findsNothing);
+    expect(find.text('سارة'), findsOneWidget);
+  });
+
+  testWidgets('دبل تاب بيكبّر لـ2.5 وبعدين يرجّع لـ1', (tester) async {
+    await pump(tester, 3);
+    final viewer = find.byType(InteractiveViewer).first;
+
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 10)); // design-lint: ok
+    await tester.tap(viewer);
+    await tester.pumpAndSettle();
+
+    var scale = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+    expect(scale, closeTo(2.5, 0.01));
+
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 10)); // design-lint: ok
+    await tester.tap(viewer);
+    await tester.pumpAndSettle();
+
+    scale = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+    expect(scale, closeTo(1.0, 0.01));
+  });
+
+  testWidgets('حدود التكبير 1..4', (tester) async {
+    await pump(tester, 2);
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer).first,
+    );
+    expect(viewer.minScale, 1);
+    expect(viewer.maxScale, 4);
+  });
+}

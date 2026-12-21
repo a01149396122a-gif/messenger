@@ -1,0 +1,308 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart' as media_io;
+
+/// عنصر واحد في العارض.
+class MediaViewerItem {
+  const MediaViewerItem({
+    required this.path,
+    this.senderName = '',
+    this.width,
+    this.height,
+  });
+
+  final String path;
+  final String senderName;
+  final double? width;
+  final double? height;
+}
+
+/// عارض الصور: تمرير بين صور المحادثة، تكبير بإصبعين، ودبل تاب 1↔2.5.
+///
+/// الشريط العلوي فيه اسم المرسل والعداد «2 / 5»، والشريط السفلي فيه
+/// «حفظ على الجهاز» و«مشاركة». الصورة الصغيرة بتتقري في النص من غير
+/// تكبير (مش بتتمدد لتملأ الشاشة).
+class MediaViewer extends StatefulWidget {
+  const MediaViewer({
+    super.key,
+    required this.items,
+    this.initialIndex = 0,
+    this.resolveUrl,
+  });
+
+  final List<MediaViewerItem> items;
+  final int initialIndex;
+
+  /// على الويب مفيش ملف على القرص: بنجيب لينك موقّع وقت الحاجة.
+  final Future<String?> Function(String path)? resolveUrl;
+
+  @override
+  State<MediaViewer> createState() => _MediaViewerState();
+}
+
+class _MediaViewerState extends State<MediaViewer>
+    with SingleTickerProviderStateMixin {
+  late final PageController _pages =
+      PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
+
+  /// معامل التكبير الحالي لكل صفحة — الدبل تاب بيبدّل بين 1 و2.5.
+  final Map<int, TransformationController> _zoom =
+      <int, TransformationController>{};
+  late final AnimationController _zoomAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200), // design-lint: ok
+  );
+  final Map<int, String?> _urls = <int, String?>{};
+
+  MediaViewerItem get _current => widget.items[_index];
+
+  @override
+  void initState() {
+    super.initState();
+    _warmUrls();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _zoom.values) {
+      c.dispose();
+    }
+    _zoomAnim.dispose();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  TransformationController _controllerFor(int index) =>
+      _zoom.putIfAbsent(index, () => TransformationController());
+
+  void _warmUrls() {
+    if (!kIsWeb || widget.resolveUrl == null) return;
+    for (var i = 0; i < widget.items.length; i++) {
+      final path = widget.items[i].path;
+      unawaited(widget.resolveUrl!(path).then((url) {
+        if (mounted) setState(() => _urls[i] = url);
+      }));
+    }
+  }
+
+  /// آخر ضغطة لكل صفحة — لتحديد الدبل تاب.
+  final Map<int, ({DateTime at, Offset at_})> _lastTap =
+      <int, ({DateTime at, Offset at_})>{};
+
+  void _onPointerDown(int index, Offset position, MediaQueryData media) {
+    final now = DateTime.now();
+    final last = _lastTap[index];
+    _lastTap[index] = (at: now, at_: position);
+    if (last == null) return;
+    final quick =
+        now.difference(last.at) < const Duration(milliseconds: 300); // design-lint: ok
+    final near = (position - last.at_).distance < 40;
+    if (!quick || !near) return;
+    _lastTap.remove(index);
+    _toggleZoom(
+      index,
+      position -
+          Offset(media.size.width / 2, media.size.height / 2),
+    );
+  }
+
+  /// دبل تاب: 1 ↔ 2.5 في مكان الضغط.
+  void _toggleZoom(int index, Offset focal) {
+    final controller = _controllerFor(index);
+    final current = controller.value.getMaxScaleOnAxis();
+    final target = current > 1.2 ? 1.0 : 2.5;
+    final begin = controller.value;
+    final end = target == 1.0
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+          ..translate(focal.dx * -1.5, focal.dy * -1.5)
+          ..scale(2.5));
+    final tween = Matrix4Tween(begin: begin, end: end);
+    void tick() {
+      controller.value = tween.transform(
+        context.motion.standardCurve.transform(_zoomAnim.value));
+    }
+    _zoomAnim
+      ..removeListener(tick)
+      ..addListener(tick)
+      ..forward(from: 0);
+  }
+
+  Future<void> _save() async {
+    final url = kIsWeb ? _urls[_index] : null;
+    final ok = await media_io.saveMediaToDevice(
+      url: url,
+      filePath: kIsWeb ? null : _current.path,
+      fileName: _current.path.split('/').last,
+    );
+    if (!mounted || ok) return;
+    _toast(kIsWeb
+        ? 'مش قادر أنزّل الصورة — جرّب تفتحها في تاب جديد'
+        : 'الحفظ على الجهاز محتاج تحديث التطبيق — هيتاح قريب');
+  }
+
+  Future<void> _share() async {
+    final url = kIsWeb ? _urls[_index] : null;
+    final ok = await media_io.shareMedia(
+      url: url,
+      filePath: kIsWeb ? null : _current.path,
+      fileName: _current.path.split('/').last,
+    );
+    if (!mounted || ok) return;
+    _toast(kIsWeb
+        ? 'المتصفح ده مش بيدعم المشاركة'
+        : 'المشاركة محتاجة تحديث التطبيق — هتتاح قريب');
+  }
+
+  void _toast(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Scaffold(
+      backgroundColor: c.shadowColor,
+      body: SafeArea(
+        child: Stack(
+          children: <Widget>[
+            PageView.builder(
+              controller: _pages,
+              itemCount: widget.items.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (context, index) {
+                final item = widget.items[index];
+                // Listener مش GestureDetector: الـInteractiveViewer بيمسك
+                // الـpointer في الـarena، فأي GestureDetector (برّه أو جوّه)
+                // ماكانش بياخد الدبل تاب خالص. الـListener بيشوف الضغطات
+                // كلها من غير ما ينافس.
+                return Listener(
+                  onPointerDown: (event) => _onPointerDown(
+                    index,
+                    event.position,
+                    MediaQuery.of(context),
+                  ),
+                  child: InteractiveViewer(
+                    transformationController: _controllerFor(index),
+                    minScale: 1,
+                    maxScale: 4,
+                    boundaryMargin: const EdgeInsets.all(double.infinity),
+                    child: Center(child: _image(context, index, item)),
+                  ),
+                );
+              },
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _topBar(context),
+            ),
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: _bottomBar(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+      color: c.shadowColor.withValues(alpha: 0.55),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            tooltip: 'إغلاق',
+            icon: Icon(Icons.close, color: c.onMedia),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (_current.senderName.isNotEmpty)
+                  Text(
+                    _current.senderName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.typography.body.copyWith(color: c.onMedia),
+                  ),
+                if (widget.items.length > 1)
+                  Text(
+                    '${_index + 1} / ${widget.items.length}',
+                    style: context.typography.meta
+                        .copyWith(color: c.onMedia.withValues(alpha: 0.8)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomBar(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+      color: c.shadowColor.withValues(alpha: 0.55),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: <Widget>[
+          TextButton.icon(
+            onPressed: _save,
+            icon: Icon(Icons.download_rounded, color: c.onMedia),
+            label: Text('حفظ على الجهاز',
+                style: context.typography.body.copyWith(color: c.onMedia)),
+          ),
+          TextButton.icon(
+            onPressed: _share,
+            icon: Icon(Icons.ios_share_rounded, color: c.onMedia),
+            label: Text('مشاركة',
+                style: context.typography.body.copyWith(color: c.onMedia)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// الصورة نفسها: من الملف المحلي، وعلى الويب من اللينك الموقّع.
+  Widget _image(BuildContext context, int index, MediaViewerItem item) {
+    if (kIsWeb) {
+      final url = _urls[index];
+      if (url == null || url.isEmpty) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      // الصغيرة بتتقري في النص: BoxFit.scaleDown بيمنع التمدد.
+      return Image.network(
+        url,
+        fit: BoxFit.scaleDown,
+        errorBuilder: (_, __, ___) => _broken(context),
+      );
+    }
+    return Image.file(
+      File(item.path),
+      fit: BoxFit.scaleDown,
+      errorBuilder: (_, __, ___) => _broken(context),
+    );
+  }
+
+  Widget _broken(BuildContext context) => Icon(
+        Icons.broken_image_outlined,
+        color: context.colors.onMedia,
+        size: 48,
+      );
+}

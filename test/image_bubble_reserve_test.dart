@@ -70,7 +70,7 @@ void main() {
       final boxWidth = known ? w.clamp(120.0, 262.0) : 262.0;
       final expectedHeight = !known
           ? boxWidth * 0.75
-          : (boxWidth * (h! / w)).clamp(0.0, 320.0);
+          : (boxWidth * (h / w)).clamp(0.0, 320.0);
 
       final box = tester.getSize(find.byType(ClipRRect).last);
       expect(box.width, closeTo(boxWidth, 0.5),
