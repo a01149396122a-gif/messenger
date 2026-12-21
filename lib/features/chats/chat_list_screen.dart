@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
@@ -87,6 +88,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   bool _loading = true;
   bool _busy = false;
   StreamSubscription<String>? _pushOpenSub;
+
+  /// محادثة اتفتحت من إشعار والتطبيق مقفول: بنستناها لحد ما القفل يتفتح.
+  /// من غير كده المحادثة كانت بتتفتح ورا شاشة القفل، وعلامات القراءة
+  /// كانت بتتبعت لصاحبها قبل ما المستخدم يشوف حاجة.
+  String? _lockedPendingChat;
   Timer? _outboxTimer;
 
   /// الشبكة: أول ما النت يرجع بنحاول نبعت المستني فورًا، مش نستنى المؤقت.
@@ -156,6 +162,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
     // أو مقفول خالص (getInitialMessage بترجّعها مرة واحدة عند الفتح).
     _pushOpenSub = PushService.instance.chatOpens.listen(_openFromPush);
+    AppLockService.instance.locked.addListener(_onLockChanged);
     // إشعار اتفتح والتطبيق كان مقفول خالص: الحدث بييجي قبل ما الشاشة
     // تكون مستمعة، فبناخد المحادثة المستنية من PushService.
     final pending = PushService.instance.takePendingChat();
@@ -202,6 +209,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_messageChanges?.cancel());
     unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
+    AppLockService.instance.locked.removeListener(_onLockChanged);
     super.dispose();
   }
 
@@ -385,8 +393,23 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }).toList();
   }
 
+  /// القفل اتفتح: لو فيه محادثة مستنية من إشعار، بنفتحها دلوقتي.
+  void _onLockChanged() {
+    if (AppLockService.instance.isLocked) return;
+    final pending = _lockedPendingChat;
+    if (pending == null) return;
+    _lockedPendingChat = null;
+    unawaited(_openFromPush(pending));
+  }
+
   /// فتح محادثة جاية من إشعار. لو القايمة لسه ما اتحمّلتش، بنحمّلها الأول.
   Future<void> _openFromPush(String chatId) async {
+    // والتطبيق مقفول: بنأجّل الفتح لحد ما المستخدم يفتح القفل. الفتح
+    // هنا معناه تعليم الرسايل مقروءة، وده مش صح قبل ما يشوفها.
+    if (AppLockService.instance.isLocked) {
+      _lockedPendingChat = chatId;
+      return;
+    }
     final chats = _chats;
     // المحادثة غالبًا موجودة في اللي معانا — بنفتحها على طول.
     if (chats != null) {
