@@ -250,13 +250,14 @@ String importSummary({
   required int rejected,
   required Map<StickerRejectReason, int> reasons,
 }) {
-  final head = 'اتضاف $added ملصق، واترفض $rejected';
+  // الأرقام عربية-هندية زي باقي التطبيق (Ar.number)، مش لاتينية.
+  final head = 'اتضاف ${Ar.number(added)} ملصق، واترفض ${Ar.number(rejected)}';
   if (rejected <= 0) return head;
   final lines = <String>[];
   for (final reason in StickerRejectReason.values) {
     final count = reasons[reason] ?? 0;
     if (count <= 0) continue;
-    lines.add('• ${reason.arabic}: $count');
+    lines.add('• ${reason.arabic}: ${Ar.number(count)}');
   }
   if (lines.isEmpty) return head;
   return '$head\n${lines.join('\n')}';
