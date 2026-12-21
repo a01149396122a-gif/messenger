@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
+import '../../data/models/app_user.dart';
 import '../../data/models/message.dart';
+import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
+import '../chat/chat_screen.dart';
 
 /// الرسايل المحفوظة: كل اللي حافظه في أي محادثة، الأحدث الأول.
 class StarredScreen extends StatefulWidget {
-  const StarredScreen({super.key, required this.repository});
+  const StarredScreen({super.key, required this.repository, this.me});
 
   final ChatRepository repository;
+
+  /// صاحب الحساب — بيلزم عشان نفتح المحادثة اللي فيها الرسالة المحفوظة.
+  /// من غيره الصف بيفضل عرض بس (اختبارات الشاشة لوحدها).
+  final AppUser? me;
 
   @override
   State<StarredScreen> createState() => _StarredScreenState();
@@ -19,11 +26,49 @@ class StarredScreen extends StatefulWidget {
 class _StarredScreenState extends State<StarredScreen> {
   List<ChatMessage>? _items;
   String? _error;
+  bool _opening = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// فتح الرسالة المحفوظة في محادثتها والوقوف عليها. قبل كده الصف
+  /// كله كان ميت: المستخدم شايف رسالة محفوظة ومش عارف هي منين.
+  Future<void> _open(ChatMessage message) async {
+    final me = widget.me;
+    if (me == null || _opening) return;
+    setState(() => _opening = true);
+    try {
+      final chat = await widget.repository.loadChat(message.chatId);
+      if (!mounted) return;
+      if (chat == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('المحادثة دي مش موجودة — ممكن تكون اتمسحت.')),
+        );
+        return;
+      }
+      await Navigator.of(context).push(
+        appChatPageRoute<void>(
+          (_) => ChatScreen(
+            repository: widget.repository,
+            me: me,
+            chat: chat,
+            initialMessageId: message.id,
+          ),
+        ),
+      );
+      if (mounted) await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthService.arabicError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
   }
 
   Future<void> _load() async {
@@ -90,6 +135,7 @@ class _StarredScreenState extends State<StarredScreen> {
                                 ? 'رسالة صوتية'
                                 : m.content;
                     return ListTile(
+                      onTap: widget.me == null ? null : () => _open(m),
                       title: Text(
                         label,
                         maxLines: 2,

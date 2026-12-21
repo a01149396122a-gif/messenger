@@ -135,6 +135,33 @@ class ChatSummary {
 
   bool get isGroup => type == ChatType.group;
 
+  /// نسخة معدّلة من الصف من غير رجوع للسيرفر: القايمة بتحدّث
+  /// «مقروء» أو «مكتوم» في مكانها بدل ما تعيد تحميل كل حاجة.
+  ChatSummary copyWith({
+    String? title,
+    int? seq,
+    String? lastMessageText,
+    DateTime? lastMessageAt,
+    int? myLastReadSeq,
+    int? unreadCount,
+    String? photoUrl,
+    int? disappearingSeconds,
+  }) => ChatSummary(
+        id: id,
+        type: type,
+        title: title ?? this.title,
+        members: members,
+        myRole: myRole,
+        seq: seq ?? this.seq,
+        lastMessageText: lastMessageText ?? this.lastMessageText,
+        lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+        lastSenderId: lastSenderId,
+        myLastReadSeq: myLastReadSeq ?? this.myLastReadSeq,
+        unreadCount: unreadCount ?? this.unreadCount,
+        photoUrl: photoUrl ?? this.photoUrl,
+        disappearingSeconds: disappearingSeconds ?? this.disappearingSeconds,
+      );
+
   bool get canWrite => myRole != ChatRole.reader;
   bool get isAdmin => myRole == ChatRole.owner || myRole == ChatRole.admin;
 
