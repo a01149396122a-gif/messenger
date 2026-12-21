@@ -3166,7 +3166,7 @@ class _ChatScreenState extends State<ChatScreen>
                     Icons.delete_outline,
                     color: context.colors.danger,
                   ),
-                  title: const Text('حذف'),
+                  title: const Text('حذف للجميع'),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _deleteMessage(message);
@@ -6676,9 +6676,6 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _openChatMenu() async {
-    final OverlayState overlay = Overlay.of(context);
-    final RenderBox box = overlay.context.findRenderObject()! as RenderBox;
-    final Size size = box.size;
     final String? value = await showMenu<String>(
       context: context,
       // المسافة من تحت كانت بتتحسب غلط (size.height - top - 48)، فالقائمة
@@ -6757,7 +6754,9 @@ class _ChatScreenState extends State<ChatScreen>
       AppHeaderAction(
           icon: Icons.star_border, tooltip: 'حفظ', onPressed: _starSelection),
       AppHeaderAction(
-          icon: Icons.delete_outline, tooltip: 'حذف', onPressed: _deleteSelection),
+          icon: Icons.delete_outline,
+          tooltip: 'حذف من عندي',
+          onPressed: _deleteSelection),
       if (widget.chat.isGroup)
         AppHeaderAction(
             icon: Icons.group_outlined,
