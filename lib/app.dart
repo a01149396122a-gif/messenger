@@ -285,6 +285,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       PresenceService.instance.start(() => _repository.touchLastSeen());
       unawaited(PushService.instance.retryIfNeeded());
+      // إعادة اشتراك قناة المستخدم لو وقعت: من غيرها مفيش إشعارات لحظية
+      // (اسم المرسل ونص الرسالة) لحد ما التطبيق يتقفل ويتفتح.
+      final uid = _user?.id;
+      if (uid != null) unawaited(UserRealtime.instance.useUser(uid));
     }
   }
 
