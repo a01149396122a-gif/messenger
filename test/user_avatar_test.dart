@@ -18,48 +18,6 @@ void main() {
   setUp(resetAvatars);
   tearDown(resetAvatars);
 
-  group('الحرف واللون', () {
-    test('اسم من كلمة واحدة: حرف واحد', () {
-      expect(avatarInitials('عبدالله'), 'ع');
-    });
-
-    test('الجروب: أول حرف من أول كلمتين', () {
-      expect(avatarInitials('الشلة الكبيرة', max: 2), 'شك');
-    });
-
-    test('الجروب بكلمة واحدة: أول حرفين بعد «ال»', () {
-      expect(avatarInitials('الشلة', max: 2), 'شل');
-    });
-
-    test('اسم من كلمة واحدة وحرفين مطلوبين: أول حرفين', () {
-      expect(avatarInitials('سارة', max: 2), 'سا');
-    });
-
-    test('اسم فاضي: علامة استفهام', () {
-      expect(avatarInitials('   '), '؟');
-    });
-
-    test('نفس الاسم = نفس اللون دايمًا', () {
-      final a = avatarColorFor('سارة');
-      final b = avatarColorFor('سارة');
-      final c = avatarColorFor('  سارة ');
-      expect(a, b);
-      expect(a, c);
-    });
-
-    test('أسماء مختلفة بتاخد ألوان مختلفة', () {
-      final colors = <Color>{
-        avatarColorFor('سارة'),
-        avatarColorFor('منى'),
-        avatarColorFor('باسم'),
-        avatarColorFor('عمر'),
-        avatarColorFor('نور'),
-        avatarColorFor('كريم'),
-      };
-      expect(colors.length, greaterThan(1));
-    });
-  });
-
   group('الصورة الافتراضية', () {
     testWidgets('شخص بلا صورة: أيقونة شخص على سطح الثيم، مفيش حرف',
         (tester) async {

@@ -152,16 +152,6 @@ const AppBranding appBranding = AppBranding(
 
 /// ألوان دوائر الحروف الأولى في الأفاتار. اللون بيتحسب من الاسم نفسه،
 /// فالفهرس ثابت لكل اسم على كل الأجهزة.
-const List<Color> appAvatarPalette = <Color>[
-  Color(0xFF1F7A5A),
-  Color(0xFF2E5F8A),
-  Color(0xFF8A5A1F),
-  Color(0xFF6B3E8A),
-  Color(0xFF8A3E4A),
-  Color(0xFF2F6B6B),
-  Color(0xFF4A5D23),
-  Color(0xFF7A4A2E),
-];
 
 /// خلفيات الحالة النصية اللي المستخدم بيختار منها في المحرّر.
 const List<Color> appStatusBackgrounds = <Color>[

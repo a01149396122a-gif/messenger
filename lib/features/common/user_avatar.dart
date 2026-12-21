@@ -10,108 +10,16 @@ import '../../data/media_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 
-/// ألوان دوائر الحروف: نفس الاسم = نفس اللون على كل الأجهزة وفي
-/// الوضعين (فاتح وغامق). اللون بيتحسب من الاسم نفسه (FNV-1a)، مش من
-/// ترتيب الصف في القايمة، فمفيش لون بيتغير لما حد يبعت رسالة.
-
-/// بصمة FNV-1a على الاسم: ثابتة، سريعة، وبتوزّع الأسماء على الألوان.
-int avatarColorSeed(String name) {
-  var hash = 0x811c9dc5;
-  final normalized = name.trim().toLowerCase();
-  for (final unit in normalized.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0xFFFFFFFF;
-  }
-  return hash;
-}
-
-/// لون دائرة الاسم. أبيض على لون غامق كفاية في الوضعين.
-Color avatarColorFor(String name) {
-  if (name.trim().isEmpty) return appAvatarPalette[0];
-  return appAvatarPalette[avatarColorSeed(name) % appAvatarPalette.length];
-}
-
-/// أول حرف أو حرفين من الاسم.
-///
-/// شخص: أول حرف. جروب: أول حرف من أول كلمتين، وكلمة واحدة → أول حرفين
-/// بعد ما نشيل «ال» التعريف عشان الحرفين يبقوا معبّرين بدل «ال».
-String avatarInitials(String name, {int max = 1}) {
-  final trimmed = name.trim();
-  if (trimmed.isEmpty) return '؟';
-  final words =
-      trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-  if (words.isEmpty) return '؟';
-  String firstChar(String word) => String.fromCharCode(word.runes.first);
-
-  if (max <= 1) return firstChar(words.first);
-
-  var first = words.first;
-  if (first.startsWith('ال') && first.runes.length > 3) {
-    first = first.substring(2);
-  }
-  if (words.length >= 2) {
-    var second = words[1];
-    if (second.startsWith('ال') && second.runes.length > 3) {
-      second = second.substring(2);
-    }
-    return firstChar(first) + firstChar(second);
-  }
-  return String.fromCharCodes(first.runes.take(2));
-}
-
 /// هل القيمة دي مسار تخزين حقيقي (avatar/<uid>/<file> أو chat/...)؟
 ///
 /// أي حاجة تانية — لينك http قديم، أو لينك لخدمة صور بديلة — بتتعامل
-/// كأنها «مفيش صورة»، عشان ما نعرضش صورة بديلة أو نص غريب للمستخدم.
+/// كأنها «مفيش صورة»، فالافتراضي (الدايرة الرمادية وأيقونة الشخص) هو
+/// اللي بيظهر. مفيش صور بديلة ولا نصوص بتوصل للمستخدم.
 bool isStorageAvatarPath(String? value) {
   final path = (value ?? '').trim();
   if (path.isEmpty) return false;
   if (path.contains('://')) return false;
   return path.startsWith('avatar/') || path.startsWith('chat/');
-}
-
-/// دائرة الاسم: اللون مشتق من الاسم، والحرف أبيض.
-class AvatarInitials extends StatelessWidget {
-  const AvatarInitials({
-    super.key,
-    required this.name,
-    required this.radius,
-    this.maxLetters = 1,
-    this.borderColor,
-  });
-
-  final String name;
-  final double radius;
-  final int maxLetters;
-  final Color? borderColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = avatarColorFor(name);
-    final fontSize = radius * (maxLetters > 1 ? 0.66 : 0.8);
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        border: borderColor == null
-            ? null
-            : Border.all(color: borderColor!, width: 1.5),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        avatarInitials(name, max: maxLetters),
-        maxLines: 1,
-        style: TextStyle(
-          color: context.colors.onMedia,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w600,
-          height: 1,
-        ),
-      ),
-    );
-  }
 }
 
 /// صورة بروفايل/جروب زي واتساب:
