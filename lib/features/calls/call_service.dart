@@ -153,6 +153,23 @@ String endStatusForBye(CallPhase phase, {required bool answered}) {
   return phase == CallPhase.incoming ? 'missed' : 'ended';
 }
 
+/// هل الإشارة اللي وصلت على البث تخص المكالمة دي؟
+///
+/// الفلترة بتتطبق جوه كل اشتراك لوحده: شاشة المحادثة وخدمة المكالمة ممكن
+/// يكونوا مشتركين على نفس الـtopic `chat:<id>` في نفس اللحظة، والاتنين
+/// بيوصلهم نفس البث — فمفيش اشتراك «بيسرق» الحدث من التاني، وكل واحد
+/// بيفلتر اللي يخصه.
+bool isSignalForCall({
+  required Map<String, dynamic> payload,
+  required String? callId,
+  required String? myUid,
+}) {
+  if (callId == null || callId.isEmpty) return false;
+  if (payload['call_id'] != callId) return false;
+  // إشارتنا نفسها بترجع لينا على نفس القناة: مفيش داعي نطبّقها تاني.
+  return payload['from_user'] != myUid;
+}
+
 /// كل قد إيه بنقرا صف المكالمة من الجدول في المرحلة دي.
 ///
 /// الرنين و«بيتوصل» محتاجين قراءة سريعة: البث ممكن يضيع، والقراءة دي هي
@@ -1900,8 +1917,13 @@ class CallService {
           callback: (payload) {
             final map = _asMap(payload);
             if (map == null) return;
-            if (map['call_id'] != _call?.id) return;
-            if (map['from_user'] == _myUid) return;
+            if (!isSignalForCall(
+              payload: map,
+              callId: _call?.id,
+              myUid: _myUid,
+            )) {
+              return;
+            }
             // البث بقى شايل الإشارة نفسها: بنطبقها فورًا من غير رحلة قراءة.
             // لو وصلت مش بالترتيب (أو مفيش payload لسه) بنرجع للجدول.
             final signalId = (map['signal_id'] as num?)?.toInt();

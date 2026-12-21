@@ -26,6 +26,51 @@ void main() {
     });
   });
 
+  group('بث الإشارة على chat:<id>', () {
+    // شاشة المحادثة والمكالمة ممكن يكونوا مشتركين على نفس الـtopic في نفس
+    // اللحظة. السيرفر بيبعت الحدث لكل اشتراك، فكل اشتراك لازم يفلتر لوحده
+    // — التست ده بيقفل الفلتر نفسه (مرتين، زي اشتراكين).
+    final event = <String, dynamic>{
+      'call_id': 'call-1',
+      'signal_id': 7,
+      'kind': 'offer',
+      'from_user': 'user-a',
+    };
+
+    test('نفس الحدث بيتقبل من اشتراكين في نفس الوقت', () {
+      expect(
+        isSignalForCall(payload: event, callId: 'call-1', myUid: 'user-b'),
+        isTrue,
+      );
+      expect(
+        isSignalForCall(payload: event, callId: 'call-1', myUid: 'user-b'),
+        isTrue,
+      );
+    });
+
+    test('إشارتنا إحنا مش بنطبقها تاني', () {
+      expect(
+        isSignalForCall(payload: event, callId: 'call-1', myUid: 'user-a'),
+        isFalse,
+      );
+    });
+
+    test('إشارة مكالمة تانية أو مفيش مكالمة: مرفوضة', () {
+      expect(
+        isSignalForCall(payload: event, callId: 'call-2', myUid: 'user-b'),
+        isFalse,
+      );
+      expect(
+        isSignalForCall(payload: event, callId: null, myUid: 'user-b'),
+        isFalse,
+      );
+      expect(
+        isSignalForCall(payload: event, callId: '', myUid: 'user-b'),
+        isFalse,
+      );
+    });
+  });
+
   group('معدل قراءة صف المكالمة', () {
     test('وقت الرنين والتوصيل أسرع من المكالمة الجارية', () {
       final ringing = statusPollInterval(CallPhase.incoming);
