@@ -1,47 +1,19 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
+/// لقطات شيت «قبل الإرسال» في الوضعين على مقاس تليفون ٣٩٠×٨٤٤.
+///
+/// بيتشغل بـ: flutter test test/media_send_shots_test.dart --update-goldens
+///
+/// الخطوط بتيجي من test/flutter_test_config.dart (Cairo + NotoNaskhArabic
+/// من assets/fonts). قبل كده التست ده كان بيحمّل «Noto Sans Arabic» من خطوط
+/// النظام ويفرضها على الثيم: على جهاز فيه الخط تطلع لقطة بنص حقيقي، وعلى CI
+/// من غيره تطلع مربعات فاضية — يعني نفس التست بيقارن حاجتين مختلفين.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/theme_mode_service.dart';
 import 'package:messenger/features/chat/media_send_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';
 
-/// لقطات شيت «قبل الإرسال» في الوضعين على مقاس تليفون ٣٩٠×٨٤٤.
-///
-/// بيتشغل بـ: flutter test test/media_send_shots_test.dart --update-goldens
-Future<void> _loadAppFonts() async {
-  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
-      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
-  final iconFile = File(
-    '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-  );
-  // خط عربي من الجهاز عشان النص يبان في اللقطة بدل مربعات فاضية. لو
-  // مش موجود (CI) بنكمّل بخط الاختبار الافتراضي.
-  for (final path in <String>[
-    '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
-    '/usr/share/fonts/truetype/noto/NotoSansArabic-Medium.ttf',
-    '/usr/share/fonts/truetype/noto/NotoSansArabic-SemiBold.ttf',
-  ]) {
-    final f = File(path);
-    if (!f.existsSync()) continue;
-    final loader = FontLoader('Noto Sans Arabic')
-      ..addFont(Future<ByteData>.value(ByteData.view(f.readAsBytesSync().buffer)));
-    await loader.load();
-  }
-  if (iconFile.existsSync()) {
-    final loader = FontLoader('MaterialIcons')
-      ..addFont(Future<ByteData>.value(
-        ByteData.view(iconFile.readAsBytesSync().buffer),
-      ));
-    await loader.load();
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(_loadAppFonts);
 
   Future<void> shoot(
     WidgetTester tester,
@@ -63,11 +35,7 @@ void main() {
     addTearDown(progress.dispose);
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: (dark ? AppTheme.dark() : AppTheme.light()).copyWith(
-        textTheme: (dark ? AppTheme.dark() : AppTheme.light())
-            .textTheme
-            .apply(fontFamily: 'Noto Sans Arabic'),
-      ),
+      theme: dark ? AppTheme.dark() : AppTheme.light(),
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
