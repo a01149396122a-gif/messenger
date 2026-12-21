@@ -222,6 +222,10 @@ class FakeRepository implements ChatRepository {
   /// لو مش null: الإرسال بيرمي الخطأ ده مرة واحدة وبعدين يتشال.
   Object? sendError;
 
+  /// خطأ مخصص لنص معيّن (بيتشال بعد أول استخدام) — عشان اختبار إن رفض
+  /// رسالة واحدة مش بيوقف باقي الطابور.
+  final Map<String, Object> sendErrors = <String, Object>{};
+
   @override
   Future<ChatMessage?> sendMessage({
     required String chatId,
@@ -233,6 +237,8 @@ class FakeRepository implements ChatRepository {
     String? replyTo,
   }) async {
     calls.add('sendMessage:$text');
+    final perText = sendErrors.remove(text);
+    if (perText != null) throw perText;
     final gate = sendGate;
     if (gate != null) await gate.future;
     final error = sendError;

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_stalled.dart';
+
 /// هل الخطأ معناه "مفيش نت" (يستحق الطابور)، ولا خلل حقيقي لازم يظهر؟
 ///
 /// قبل كده أي استثناء مش من Postgrest كان بيتحول لـ"مفيش نت" ويدخل
@@ -15,6 +17,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// أو `XMLHttpRequest error` — وكلهم لازم يتعرفوا كـ"مفيش نت"، وإلا
 /// الرسالة بتظهر "فشلت" والمستخدم مش عارف إن الحل إنه يستنى النت.
 bool isOfflineError(Object e) {
+  // رفع وقف في النص (سوكت مفتوح ومفيش بايت بيتبعت): نفس معنى "مفيش نت"
+  // من ناحية التصرف — الرسالة تدخل الطابور وتتعاد لما الشبكة ترجع.
+  if (e is MediaStalled) return true;
   if (e is SocketException || e is TimeoutException || e is HttpException) {
     return true;
   }
