@@ -66,6 +66,7 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/collapse_away.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
@@ -2370,6 +2371,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// الرسايل اللي بتتشال دلوقتي: بتفضل في القايمة لحد ما طيّها يخلص.
+  final Set<String> _collapsing = <String>{};
+
   Future<void> _deleteMessage(ChatMessage message) async {
     final ok = await showAppDialog<bool>(
       context: context,
@@ -2395,7 +2399,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         messageId: message.id,
       );
       if (!mounted) return;
-      setState(() => _bySeq.remove(message.seq));
+      // بنطويها الأول (200ms) وبعدين بنشيلها، بدل ما تختفي في فريم واحد
+      // والصفوف اللي تحتها تنط لفوق.
+      setState(() => _collapsing.add(message.id));
+      final settle = context.motion.normal;
+      await Future<void>.delayed(settle);
+      if (!mounted) return;
+      setState(() {
+        _collapsing.remove(message.id);
+        _bySeq.remove(message.seq);
+      });
     } catch (e) {
       _toast(AuthService.arabicError(e));
     }
@@ -4508,9 +4521,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
       child: SwipeToReply(
-        enabled: !message.isLocal,
+        enabled: !message.isLocal && !_collapsing.contains(message.id),
         onReply: () => setState(() => _replyingTo = message),
-        child: GestureDetector(
+        child: MaybeCollapseAway(
+          collapsing: _collapsing.contains(message.id),
+          child: GestureDetector(
         // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
@@ -4724,6 +4739,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           ),
         ),
+      ),
       ),
       ),
     );

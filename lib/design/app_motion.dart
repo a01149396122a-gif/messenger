@@ -298,7 +298,8 @@ Future<T?> showAppSheet<T>({
     sheetAnimationStyle: AnimationStyle(
       duration: motion.normal,
       reverseDuration: motion.fast,
-      curve: motion.standardCurve,
+      // جدول ٢ صف ١: fastOutSlowIn للطلوع، وexitCurve للنزول.
+      curve: motion.decelerateCurve,
       reverseCurve: motion.exitCurve,
     ),
     builder: (sheetContext) {
