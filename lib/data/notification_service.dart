@@ -18,6 +18,8 @@ import 'notification_counts.dart';
 import 'notified_log.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
+import 'profile_cache.dart';
+import '../features/chat/mention_text.dart';
 import 'tab_title.dart';
 import 'web_notifications_stub.dart'
     if (dart.library.html) 'web_notifications.dart' as web_notify;
@@ -849,6 +851,24 @@ class NotificationService with WidgetsBindingObserver {
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 
+  /// هل الرسالة دي فيها منشن لاسم المستخدم بتاعي؟
+  ///
+  /// الاسم من الكاش المحلي (شغال أوفلاين)، والقواعد نفسها اللي في
+  /// mention_text عشان الشاشة والإشعار يتفقوا على إيه اللي منشن.
+  Future<bool> _mentionsMe(String body) async {
+    if (body.isEmpty || !body.contains('@')) return false;
+    final uid = _uid;
+    if (uid == null) return false;
+    try {
+      final me = await ProfileCache.instance.load(uid);
+      final username = me?.username ?? '';
+      if (username.isEmpty) return false;
+      return mentionsUser(body, username);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// إشعار من حمولة FCM (data-only) — التطبيق في الخلفية أو مقفول.
   ///
   /// النص واسم المرسل جايين في الحمولة نفسها، فمفيش أي طلب شبكة هنا:
@@ -880,11 +900,12 @@ class NotificationService with WidgetsBindingObserver {
     )) {
       return;
     }
-    if (_mutedChats.contains(chatId)) return;
-    if (!await NotifiedLog.instance.claimAny(keys)) return;
-
     final sender = '${data['sender_name'] ?? ''}';
     final body = '${data['body'] ?? ''}';
+    // المنشن بيعدّي الكتم: السيرفر بقى يبعت للمذكور حتى لو كاتم (patch_111)،
+    // والخدمة هنا كانت بتسكته تاني لأنها شايفة المحادثة مكتومة.
+    if (_mutedChats.contains(chatId) && !await _mentionsMe(body)) return;
+    if (!await NotifiedLog.instance.claimAny(keys)) return;
     final shown = await _show(
       chatId: chatId,
       title: notificationTitle(
