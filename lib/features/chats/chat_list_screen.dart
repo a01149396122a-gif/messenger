@@ -14,7 +14,6 @@ import '../../data/push_service.dart';
 import '../../data/status_repository.dart';
 import '../../data/supabase_status_repository.dart';
 import '../permissions/permission_prompt.dart';
-import '../permissions/xiaomi_guide_screen.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../common/highlighted_text.dart';
@@ -162,7 +161,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_askNotificationPermission());
-      unawaited(_maybeShowXiaomiGuide());
     });
   }
 
@@ -178,43 +176,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       if (!await service.supported) return;
       if (await service.status(AppPermission.notifications) ==
           PermissionState.granted) {
-        if (mounted) {
-          await NotificationService.instance.maybeAskBatteryExemption(context);
-        }
         return;
       }
       // استنى شوية عشان الحوار ما يطلعش فوق شاشة بتتفتح لسه.
       await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok
       if (!mounted) return;
-      final outcome = await askForPermission(
-        context,
-        AppPermission.notifications,
-      );
-      if (!mounted) return;
-      if (outcome == PermissionOutcome.granted) {
-        await NotificationService.instance.maybeAskBatteryExemption(context);
-      }
+      await askForPermission(context, AppPermission.notifications);
     } catch (_) {
       // أي فشل هنا مش حرج
-    }
-  }
-
-  /// توجيه شاومي: بيظهر مرة واحدة بس، وللمستخدمين اللي على شاومي.
-  Future<void> _maybeShowXiaomiGuide() async {
-    try {
-      final service = PermissionService.instance;
-      if (!await service.supported) return;
-      if (!await service.shouldShowXiaomiGuide()) return;
-      await Future<void>.delayed(const Duration(milliseconds: 1400)); // design-lint: ok
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const XiaomiGuideScreen()),
-      );
-      // «اتشافت» بتتسجل بعد الرجوع: لو الشاشة ما فتحتش أو اتقفلت فورًا،
-      // تفضل تظهر في المحاولة الجاية بدل ما تضيع.
-      await service.markXiaomiGuideSeen();
-    } catch (_) {
-      // شاشة التوجيه تحسين، مش شرط
     }
   }
 
