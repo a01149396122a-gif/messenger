@@ -193,6 +193,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// مش «مفيش رسايل لسه». من غيره المستخدم بيشوف رسالة فراغ كاذبة ٢-٥ ثواني.
   bool _settled = false;
 
+  /// أول صفحة رسايل وصلت (أو الكاش كان فيه حاجة). قبل كده الشاشة بتبقى
+  /// هيكل تحميل، وممنوع تظهر «مفيش رسايل لسه» وهي لسه بتجيب.
+  bool _firstPageArrived = false;
+
   /// تايمر أول لحظة الفراغ — بيتلغي في dispose عشان ما يفضلش معلّق.
   Timer? _settleTimer;
   bool _hasMore = true;
@@ -802,6 +806,7 @@ class _ChatScreenState extends State<ChatScreen>
     if (!mounted) return;
     if (cached.isNotEmpty) {
       setState(() {
+        _firstPageArrived = true;
         for (final m in cached) {
           _bySeq[m.seq] = m;
         }
@@ -894,6 +899,8 @@ class _ChatScreenState extends State<ChatScreen>
       (incoming) {
         if (!mounted) return;
         setState(() {
+          // أول إصدار = أول صفحة وصلت (ولو فاضية، دي إجابة كمان).
+          _firstPageArrived = true;
           // عدّاد "وصل جديد وأنا مش تحت": بنعدّ اللي فوق آخر seq شفناه،
           // عشان إعادة نفس الرسالة (تحديث) ما تتعدش مرتين.
           if (!_atBottom) {
@@ -945,8 +952,16 @@ class _ChatScreenState extends State<ChatScreen>
         // مفيش نت: الشريط اللي فوق الكومبوزر بيقول كده أصلًا. شريط أحمر
         // بـ«حصل خطأ غير متوقع» جنبه بيخلي المستخدم مش عارف يصدّق مين —
         // وده كان بيحصل مع كل رسالة بتدخل الطابور.
-        if (isOfflineError(e) || !NetworkStatus.instance.isOnline) return;
-        setState(() => _error = AuthService.arabicError(e));
+        if (isOfflineError(e) || !NetworkStatus.instance.isOnline) {
+          // مفيش نت: مفيش صفحة هتوصل، فالشاشة بتقول الحقيقة بدل ما تفضل
+          // على الهيكل. الشريط اللي فوق الكومبوزر بيقول «مفيش نت» أصلًا.
+          setState(() => _firstPageArrived = true);
+          return;
+        }
+        setState(() {
+          _error = AuthService.arabicError(e);
+          _firstPageArrived = true;
+        });
       },
     );
     _startCatchUp();
@@ -3830,7 +3845,7 @@ class _ChatScreenState extends State<ChatScreen>
       onSend: (String caption, ValueNotifier<double> progress) async {
         _previewProgress = progress;
         try {
-          await _sendMedia(picked, caption: caption);
+          await _sendMedia(media, caption: caption);
         } finally {
           _previewProgress = null;
         }
@@ -5058,8 +5073,8 @@ class _ChatScreenState extends State<ChatScreen>
     // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
     // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
     return Align(
-      // جهة الفقاعة من المواصفة: الصادر عند start (يمين في RTL) والوارد عند
-      // end. التحكم في _ChatBubbleSide.outgoingAtStart.
+      // جهة الفقاعة: الصادر عند end (شمال في RTL) والوارد عند start (يمين
+      // في RTL). التحكم في _ChatBubbleSide.outgoingAtStart.
       alignment: (mine == _ChatBubbleSide.outgoingAtStart)
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
@@ -6839,30 +6854,32 @@ class _ChatScreenState extends State<ChatScreen>
                         wallpaper: _wallpaper,
                         store: _wallpapers,
                       ),
-                      Center(
-                        child: _settled
-                            ? Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  // المواصفة: الحالة الفاضية بأيقونة ذهبية.
-                                  Icon(
-                                    Icons.waving_hand_outlined,
-                                    size: Sizes.iconXxl,
-                                    color: context.colors.accentGold,
-                                  ),
-                                  SizedBox(height: context.spacing.sm),
-                                  Text(
-                                    'مفيش رسايل لسه — ابدأ الكلام',
-                                    style: TextStyle(
-                                      color: context.colors.textDisabled,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            // مفيش سبينر: أنيميشن مالوش نهاية بيمنع pumpAndSettle
-                            // في التستات، والشاشة أصلًا بتفضى لجزء من الثانية.
-                            : const SizedBox.shrink(),
-                      ),
+                      // لسه بنحمّل أول صفحة: هيكل فقاعات ساكن. «مفيش رسايل
+                      // لسه» ممنوعة قبل ما التحميل يخلص — على الويب أول صفحة
+                      // بتاخد ثواني، وكانت بتظهر غلط والمحادثة فيها رسايل.
+                      if (!_firstPageArrived || !_settled)
+                        const _ChatSkeleton()
+                      else
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              // المواصفة: الحالة الفاضية بأيقونة ذهبية.
+                              Icon(
+                                Icons.waving_hand_outlined,
+                                size: Sizes.iconXxl,
+                                color: context.colors.accentGold,
+                              ),
+                              SizedBox(height: context.spacing.sm),
+                              Text(
+                                'مفيش رسايل لسه — ابدأ الكلام',
+                                style: TextStyle(
+                                  color: context.colors.textDisabled,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   )
                 : Stack(
@@ -7243,7 +7260,7 @@ class _BubbleTailPainter extends CustomPainter {
     // الذيل على ناحية المرسل: الصادر على ناحية النهاية، والوارد على ناحية
     // البداية. في RTL البداية = يمين والنهاية = شمال.
     final bool rtl = direction == TextDirection.rtl;
-    // نفس توكن الجهة اللي في الشاشة: الصادر عند start (يمين في RTL).
+    // نفس توكن الجهة اللي في الشاشة: الصادر عند end (شمال في RTL).
     final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
     final bool atLeft = atStart ? !rtl : rtl;
 
@@ -7289,10 +7306,70 @@ class _BubbleTailPainter extends CustomPainter {
 /// غريبة — «شخبطة» مش صح. هنا المسار هندسي: نزلة قصيرة من فوق، وبعدها
 /// طلعة طويلة، بنهايات وزوايا مدوّرة، وسُمك 1.4dp، ومثبّت على بكسلات
 /// الجهاز عشان ما يطلعش blur.
-/// توكن واحد لجهة الفقاعات في المحادثة. المواصفة: الصادر عند start
-/// (يمين في RTL) والوارد عند end. لو احتاج يتقلب، السطر ده لوحده.
+/// هيكل تحميل لفقاعات المحادثة: بيظهر بدل الفراغ لحد ما أول صفحة توصل.
+///
+/// ساكن عن قصد (زي ChatListSkeleton): أنيميشن مالوش نهاية بيمنع
+/// pumpAndSettle في التستات، والشكل لوحده كفاية إن المستخدم يفهم إن في
+/// رسايل بتيجي — بدل ما يشوف «مفيش رسايل» وهي موجودة.
+class _ChatSkeleton extends StatelessWidget {
+  const _ChatSkeleton();
+
+  /// عرض كل فقاعة كنسبة من عرض الشاشة، وارتفاعها من توكنز المسافات.
+  static const List<double> _widths = <double>[
+    0.62,
+    0.45,
+    0.55,
+    0.38,
+    0.58,
+    0.42,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u24,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        // stretch عشان الـAlign ياخد عرض الشاشة كامل ويقدر يحاذي.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (var i = 0; i < _widths.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.u10),
+              child: Align(
+                // نفس جهة الفقاعة الحقيقية: وارد/صادر بالتبادل.
+                alignment: i.isEven
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
+                child: FractionallySizedBox(
+                  widthFactor: _widths[i],
+                  child: Container(
+                    height: i.isEven ? Space.u64 : Space.u40,
+                    decoration: BoxDecoration(
+                      color: context.colors.skeletonBase,
+                      borderRadius: BorderRadius.circular(Radii.r18),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// توكن واحد لجهة الفقاعات في المحادثة: الصادر عند end والوارد عند start.
+///
+/// في العربي (RTL) end = شمال، فبتاعي بيقعد شمال والوارد يمين — زي واتساب
+/// وتيليجرام بالعربي. في الإنجليزي (LTR) end = يمين، فبتاعي يمين. الاتجاه
+/// بيتقلب لوحده مع Directionality، ومفيش أي Alignment مطلق في الفقاعات.
+/// لو احتاج يتقلب، السطر ده لوحده.
 abstract final class _ChatBubbleSide {
-  static const bool outgoingAtStart = true;
+  static const bool outgoingAtStart = false;
 }
 
 class TickMark extends StatelessWidget {
