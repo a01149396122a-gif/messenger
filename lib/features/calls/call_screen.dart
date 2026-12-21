@@ -18,6 +18,14 @@ import '../../design/numerals.dart';
 ///
 /// ملاحظة خط مهمة: مفيش أي `fontFamily` مكتوب هنا. الخط بييجي من ثيم
 /// التطبيق، فلو الثيم اتغيّر لخط النظام الشاشة بتتغير معاه من غير أي تعديل.
+/// هل إذن المايك مطلوب في المرحلة دي من المكالمة؟
+///
+/// `outgoing`: المستخدم دوس «اتصال» — بنطلب الإذن قبل ما الصوت يبدأ.
+/// `connecting`: الطرف التاني رد (أو المكالمة اتقبلت من إشعار) — الصوت بيبدأ هنا.
+/// `incoming`: لسه بيرن؛ ممنوع نحط حوار إذن على شاشة رنين.
+bool micNeededAt(CallPhase phase) =>
+    phase == CallPhase.outgoing || phase == CallPhase.connecting;
+
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key});
 
@@ -37,11 +45,27 @@ class _CallScreenState extends State<CallScreen> {
     _sub = CallService.instance.states.listen(_onState);
     // حالة الشبكة: الشاشة بتقول «بيحاول يعيد الاتصال» لما النت يقطع.
     NetworkStatus.instance.start();
-    // ممكن الشاشة تتفتح على مكالمة اتقبلت من إشعار النظام: نتأكد من إذن
-    // المايك برضه قبل ما الصوت يبدأ.
-    if (_state.phase == CallPhase.connecting) {
-      unawaited(_verifyMicForOngoing());
-    }
+    // ممكن الشاشة تتفتح على مكالمة اتقبلت من إشعار النظام.
+    _maybeVerifyMic(_state);
+  }
+
+  /// المكالمة اللي اتأكدنا لإذن المايك فيها (مرة واحدة لكل مكالمة).
+  String? _micVerifiedFor;
+
+  /// طلب إذن المايك في أول لحظة المكالمة بتحتاجه فعلًا.
+  ///
+  /// قبل كده الطلب كان بيحصل في `initState` بس لو الشاشة فتحت والمرحلة
+  /// `connecting` ساعتها. المكالمة الصادرة بتفتح على `outgoing` والواردة
+  /// على `incoming`، ففي الحالتين الطبيعيتين الطلب **مكانش بيحصل أبدًا**:
+  /// `getUserMedia` كان بيفشل، والمستخدم يشوف «الميكروفون مش شغال» وزرار
+  /// «جرّب المايك تاني» بيعيد المحاولة من غير ما يطلب الإذن — يعني ماكانش
+  /// فيه طريق للصوت غير إعدادات النظام بإيد المستخدم.
+  void _maybeVerifyMic(CallUiState state) {
+    if (!micNeededAt(state.phase)) return;
+    final id = state.callId ?? '';
+    if (_micVerifiedFor == id) return;
+    _micVerifiedFor = id;
+    unawaited(_verifyMicForOngoing());
   }
 
   @override
@@ -86,6 +110,16 @@ class _CallScreenState extends State<CallScreen> {
     }
   }
 
+  /// «جرّب المايك تاني» بيطلب الإذن الأول لو لسه مرفوض.
+  ///
+  /// قبل كده كان بيعيد المحاولة على طول: لو الإذن مرفوض أو ما اتطلبش،
+  /// المحاولة بتفشل بنفس الشكل كل مرة والزرار بيبقى مالوش فايدة.
+  Future<void> _retryMediaWithPermission() async {
+    final allowed = await _ensureMic();
+    if (!allowed) return;
+    await CallService.instance.retryMedia();
+  }
+
   void _showMicBlocked({required bool canOpenSettings}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(SnackBar(
@@ -110,6 +144,9 @@ class _CallScreenState extends State<CallScreen> {
   void _onState(CallUiState state) {
     if (!mounted) return;
     setState(() => _state = state);
+    // الانتقال لـ«بيتوصل»: هنا بالظبط الصوت بيبدأ، فدي اللحظة اللي إذن
+    // المايك لازم يكون فيها متأكد.
+    _maybeVerifyMic(state);
     if (state.phase != CallPhase.ended) {
       // مكالمة جديدة (إعادة محاولة) أو رجوع لمرحلة شغالة: مفيش قفل تلقائي.
       _closeTimer?.cancel();
@@ -170,7 +207,7 @@ class _CallScreenState extends State<CallScreen> {
           // الرنين فاضل شغال ومايك المتصل هو اللي فشل: بنعيد المايك على
           // نفس المكالمة بدل ما نبدأ واحدة جديدة.
           if (CallService.instance.mediaFailed) {
-            unawaited(CallService.instance.retryMedia());
+            unawaited(_retryMediaWithPermission());
             return;
           }
           final chatId = _state.chatId;
