@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../data/app_version.dart';
 import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
 import '../permissions/permissions_screen.dart';
