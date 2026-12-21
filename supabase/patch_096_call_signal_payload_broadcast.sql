@@ -1,4 +1,4 @@
--- patch_089_call_signal_payload_broadcast.sql
+-- patch_096_call_signal_payload_broadcast.sql
 --
 -- المشكلة: إشارة المكالمة (SDP أو الـICE candidates) بتتكتب في call_signals،
 -- والتريجر بيبعت رقمها ونوعها بس. يعني كل خطوة في الرنين = كتابة + بث +
@@ -13,7 +13,7 @@
 -- الصلاحيات ولا أسماء الأحداث. الـpayload محدود أصلاً بـ32000 بايت
 -- (constraint call_signals_payload_size).
 --
--- التراجع: supabase/patch_089_call_signal_payload_broadcast_ROLLBACK.sql
+-- التراجع: supabase/patch_096_call_signal_payload_broadcast_ROLLBACK.sql
 -- حالة التنفيذ: **متطبّق على القاعدة الحية 2026-12-21 12:39 UTC**.
 -- اتطبّق بتعديل جراحي على تعريف الدالة الحالي (استبدال سطر واحد جوه
 -- jsonb_build_object) بعد ما اتاخد تعريفها القديم بـpg_get_functiondef
