@@ -4050,21 +4050,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else {
       label = '${local.day}/${local.month}/${local.year}';
     }
-    return Container(
-      margin: const EdgeInsets.only(top: Space.u14, bottom: Space.u12),
-      padding: const EdgeInsets.symmetric(horizontal: Space.u12, vertical: Space.u4),
-      decoration: BoxDecoration(
-        color: c.dateChipBg,
-        borderRadius: BorderRadius.circular(Radii.r10),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: ChatTypography.dateSize, // design-lint: ok
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-          color: c.dateChipText,
-        ),
+    // فاصل اليوم: شريط رفيع في النص، مش شيب ممتلئ.
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.u14, bottom: Space.u12),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Container(
+              height: Sizes.dividerThickness,
+              color: c.barDivider,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.u10),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: ChatTypography.dateSize, // design-lint: ok
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+                color: c.dateChipText,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              height: Sizes.dividerThickness,
+              color: c.barDivider,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -4083,19 +4098,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
     switch (state) {
       case DeliveryState.pending:
-        return Icon(Icons.schedule_rounded, size: 13, color: c.outgoingTime);
+        return Icon(
+          Icons.schedule_rounded,
+          size: Sizes.tickIconState,
+          color: c.outgoingTime,
+        );
       case DeliveryState.failed:
         return Icon(
           Icons.error_outline_rounded,
-          size: 15,
+          size: Sizes.tickIconState,
           color: context.colors.danger,
         );
       case DeliveryState.sent:
-        return Icon(Icons.check_rounded, size: 15, color: c.statusSent);
+        return Icon(
+          Icons.check_rounded,
+          size: Sizes.tickIconInline,
+          color: c.statusSent,
+        );
       case DeliveryState.delivered:
-        return Icon(Icons.done_all_rounded, size: 15, color: c.statusDelivered);
+        return Icon(
+          Icons.done_all_rounded,
+          size: Sizes.tickIconInline,
+          color: c.statusDelivered,
+        );
       case DeliveryState.read:
-        return Icon(Icons.done_all_rounded, size: 15, color: c.statusRead);
+        return Icon(
+          Icons.done_all_rounded,
+          size: Sizes.tickIconInline,
+          color: c.statusRead,
+        );
     }
   }
 
@@ -4110,6 +4141,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// حالة الطرف التاني الجاهزة للعرض في العنوان.
   PresenceStatus get _otherPresence => presenceStatusOf(_otherLastSeen);
+
+  /// سطر الحالة القصير في الهيدر: «متصل الآن» أو «آخر ظهور» + وقت قصير.
+  ///
+  /// التاريخ الكامل (يوم/شهر/سنة) كان بيطلع «آخر ظهور 2/1/2020» ويفيض
+  /// فيتقطع بنقط. للقديم بنعرض يوم/شهر بس، ولو مفيش معلومة بنسيب السطر
+  /// فاضي بدل نص مقطوع.
+  String get _shortPresenceLabel {
+    final presence = _otherPresence;
+    if (!presence.known) return '';
+    if (presence.online) return 'متصل الآن';
+    final lastSeen = _otherLastSeen?.toLocal();
+    if (lastSeen == null) return presence.label;
+    final diff = DateTime.now().difference(lastSeen);
+    if (diff.inHours < 24) return presence.label;
+    return 'آخر ظهور ${lastSeen.day}/${lastSeen.month}';
+  }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
   Future<void> _refreshPresence() async {
@@ -4240,7 +4287,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   height: 1.15,
                   letterSpacing: 0.1,
                   fontFeatures: const <FontFeature>[ChatTypography.tabular],
-                  color: c.secondaryText,
+                  color: mine ? c.outgoingTime : c.incomingTime,
                 ),
               ),
             ],
@@ -4310,14 +4357,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _bubble(
     ChatMessage message, {
     bool firstInGroup = true,
-    double gapBefore = 8,
+    double gapBefore = Sizes.messageGapDifferentSender,
   }) {
     final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     final highlighted = _highlightedMessageId == message.id;
-    final tail = firstInGroup ? 4.0 : 6.0;
+    // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
     final isMedia = message.isImage ||
         message.isFile ||
         message.isVoice ||
@@ -4364,11 +4411,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
           // والنص كان قريب من حواف الفقاعة.
-          padding: EdgeInsetsDirectional.fromSTEB(
-            context.spacing.md,
-            context.spacing.sm,
-            context.spacing.md,
-            context.spacing.xs,
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: Space.u12,
+            vertical: Space.u10,
           ),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
@@ -4379,9 +4424,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
+            // الزاوية اللي ناحية اتجاه الرسالة هي الذيل (أصغر)، والتلاتة
+            // التانية بزاوية الفقاعة.
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(mine ? context.radii.bubble : tail),
-              topEnd: Radius.circular(mine ? tail : context.radii.bubble),
+              topStart: Radius.circular(
+                  mine ? context.radii.bubble : context.radii.bubbleTail),
+              topEnd: Radius.circular(
+                  mine ? context.radii.bubbleTail : context.radii.bubble),
               bottomStart: Radius.circular(context.radii.bubble),
               bottomEnd: Radius.circular(context.radii.bubble),
             ),
@@ -5261,11 +5310,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
         return SizedBox(
-          // 48×48 على الأقل: هدف اللمس، والدائرة المرسومة نفسها بقت 48.
-          width: _scaled(context, 46, maxFactor: 1.2)
-              .clamp(context.sizes.touchTargetMin, double.infinity),
-          height: _scaled(context, 46, maxFactor: 1.2)
-              .clamp(context.sizes.touchTargetMin, double.infinity),
+          width: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
+          height: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
           child: Material(
             color: sending ? c.sendBtnBg.withValues(alpha: Opacities.a60) : c.sendBtnBg,
             shape: const CircleBorder(),
@@ -5338,34 +5384,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // فوقه متوسّطة في النص.
       padding: EdgeInsets.symmetric(
         horizontal: Space.u8 + _sideInset(context),
-        vertical: Space.u10,
+        vertical: Space.u8,
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Expanded(
-              child: Container(
-                constraints: BoxConstraints(
-                  minHeight: _scaled(context, 46, maxFactor: 1.2),
-                ),
-                decoration: BoxDecoration(
-                  color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(Radii.r24),
-                  border: Border.all(color: c.inputFieldBorder),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: Space.u6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    // أول عنصر في RTL = يمين الحقل.
-                    _composerIcon(
-                      c,
-                      Icons.emoji_emotions_outlined,
-                      'ملصقات وإيموجي',
-                      _openStickerPicker,
-                    ),
+        // كبسولة واحدة: المايك/الإرسال في دايرة 44 على اليمين، الحقل في
+        // النص، والمرفقات والإيموجي على الشمال.
+        child: Container(
+          constraints: BoxConstraints(
+            minHeight: _scaled(context, Sizes.sendButton + Space.u4,
+                maxFactor: 1.2),
+          ),
+          decoration: BoxDecoration(
+            color: c.inputFieldBg,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            border: Border.all(color: c.inputFieldBorder),
+          ),
+          padding: const EdgeInsets.all(Space.u4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              // في RTL أول عنصر = يمين الكبسولة.
+              _composerAction(c),
                     Expanded(
                       // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
                       // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
@@ -5440,19 +5480,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    _composerIcon(
-                      c,
-                      Icons.attach_file_rounded,
-                      'مرفقات',
-                      _sendingMedia ? null : _showAttachSheet,
-                    ),
-                  ],
-                ),
+              _composerIcon(
+                c,
+                Icons.emoji_emotions_outlined,
+                'ملصقات وإيموجي',
+                _openStickerPicker,
               ),
-            ),
-            const SizedBox(width: Space.u8),
-            _composerAction(c),
-          ],
+              _composerIcon(
+                c,
+                Icons.attach_file_rounded,
+                'مرفقات',
+                _sendingMedia ? null : _showAttachSheet,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -5507,7 +5548,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _compactHeader(BuildContext context) =>
       MediaQuery.sizeOf(context).width /
           MediaQuery.textScalerOf(context).scale(1) <
-      400;
+      380;
 
   double _scaled(BuildContext context, double value, {double maxFactor = 2}) =>
       MediaQuery.textScalerOf(context)
@@ -5526,12 +5567,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       padding: EdgeInsets.zero,
       // 48×48 على الأقل حتى لو الأيقونة نفسها أصغر.
       constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 36, maxFactor: 1.5).clamp(
-            context.sizes.touchTargetMin, double.infinity),
-        height: _scaled(context, 40, maxFactor: 1.5).clamp(
-            context.sizes.touchTargetMin, double.infinity),
+        width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
+        height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
       ),
-      icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.5), color: c.topBarIcon),
+      icon: Icon(
+        icon,
+        size: _scaled(context, Sizes.iconLg, maxFactor: 1.5),
+        color: c.topBarIcon,
+      ),
     );
   }
 
@@ -5559,15 +5602,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
         : widget.chat.otherAvatar(widget.me.id);
     return SizedBox(
-      width: _scaled(context, 40, maxFactor: 1.2),
-      height: _scaled(context, 40, maxFactor: 1.2),
+      width: _scaled(context, Sizes.avatarChatHeader, maxFactor: 1.2),
+      height: _scaled(context, Sizes.avatarChatHeader, maxFactor: 1.2),
       child: UserAvatar(
         uid: widget.chat.isGroup ? null : uid,
         chatId: widget.chat.isGroup ? widget.chat.id : null,
         isGroup: widget.chat.isGroup,
         name: widget.chat.titleFor(widget.me.id),
         path: path,
-        radius: 20,
+        radius: Sizes.avatarChatHeader / 2,
         online: online,
         onlineColor: c.online,
         onlineBorderColor: c.topBarBg,
@@ -5677,9 +5720,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final compact = _compactHeader(context);
     return <Widget>[
       _backButton(c),
-      const SizedBox(width: Space.u6),
+      const SizedBox(width: ChatHeaderMetrics.backGap),
       _headerAvatar(c, online: online),
-      const SizedBox(width: Space.u8),
+      const SizedBox(width: ChatHeaderMetrics.avatarGap),
       Expanded(
         // LayoutBuilder: على 320 مع تكبير 1.3/2.0 الاسم + سطر الحالة
         // بيعدّوا الـ60 بكسل، فالعمود كان بيفيض والأيقونات اللي جنبه كانت
@@ -5718,21 +5761,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: ChatTypography.titleSize, // design-lint: ok
-                  fontWeight: FontWeight.w600,
+                  fontSize: ChatHeaderMetrics.titleSize, // design-lint: ok
+                  fontWeight: ChatHeaderMetrics.titleWeight,
                   height: 1.2,
                   color: c.incomingText,
                 ),
               ),
                   if (roomForStatus) ...<Widget>[
-                    const SizedBox(height: Space.u2),
+                    const SizedBox(height: ChatHeaderMetrics.subtitleGap),
                     Text(
                       subtitle,
                       maxLines: 1,
                       softWrap: false,
-                      overflow: TextOverflow.ellipsis,
+                      // السطر ما يتقطعش بنقط: النص قصير من الأساس، والفيد
+                      // بيغطي أي حالة حرف زيادة.
+                      overflow: TextOverflow.fade,
                       style: TextStyle(
-                        fontSize: ChatTypography.statusSize, // design-lint: ok
+                        fontSize: ChatHeaderMetrics.subtitleSize, // design-lint: ok
+                        fontWeight: FontWeight.w400,
                         height: 1.2,
                         color: online ? c.online : c.secondaryText,
                       ),
@@ -5810,9 +5856,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Padding(
                 padding: EdgeInsets.only(top: top),
                 child: SizedBox(
-                  height: 60,
+                  height: ChatHeaderMetrics.barHeight,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.u12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: ChatHeaderMetrics.edgePadding),
                     child: Row(
                       children: _selection.isNotEmpty
                           ? _selectionHeader(c)
@@ -5839,7 +5886,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final pending = List<ChatMessage>.from(_outgoing)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
-    return Scaffold(
+    // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
+    // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
+    return Theme(
+      data: Theme.of(context).copyWith(
+        textTheme: Theme.of(context)
+            .textTheme
+            .apply(fontFamily: AppFonts.chatNaskh), // design-lint: ok — الخط من AppFonts (توكن) مش اسم مكتوب
+      ),
+      child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
       floatingActionButton: !_farFromBottom
@@ -5958,7 +6013,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               _bubble(
                                 message,
                                 firstInGroup: showDay || !sameSender,
-                                gapBefore: showDay ? 0 : (sameSender ? 3 : 8),
+                                gapBefore: showDay
+                                    ? 0
+                                    : (sameSender
+                                        ? Sizes.messageGapSameSender
+                                        : Sizes.messageGapDifferentSender),
                               ),
                               // القايمة معكوسة: الفاصل بيتحط **تحت** آخر رسالة
                               // مقروءة، يعني فوق أول رسالة جديدة.
@@ -5978,6 +6037,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
           KeyedSubtree(key: _composerKey, child: _composer()),
         ],
+      ),
       ),
     );
   }
