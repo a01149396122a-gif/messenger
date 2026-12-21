@@ -189,6 +189,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
     unawaited(_loadBlocked());
+    unawaited(_loadManualUnread());
     _startOutboxTimer();
     // إعفاء البطارية: شريط فوق القايمة، مرة واحدة في عمر التسطيب.
     // مش حوار مودال: القايمة شغالة من أول ثانية والمستخدم يقرر لوحده.
@@ -466,7 +467,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Future<void> _showChatActions(ChatSummary chat) async {
     final accent = context.colors.primary;
     final flags = _flags[chat.id] ?? const ChatFlags();
-    final unread = chat.unreadCount;
+    final unread = _unreadOf(chat);
     final canLeave = chat.isGroup && chat.myRole != ChatRole.owner;
 
     final action = await showAppSheet<String>(
@@ -1235,6 +1236,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  Future<void> _loadManualUnread() async {
+    final ids = await ManualUnreadStore.instance.loadAll();
+    if (!mounted) return;
+    setState(() => _manualUnread = ids);
+  }
+
+  /// عدد غير المقروء اللي بيتعرض: غير المقروء الحقيقي، وإلا العلامة
+  /// اليدوية.
+  int _unreadOf(ChatSummary chat) => chat.unreadCount > 0
+      ? chat.unreadCount
+      : (_manualUnread.contains(chat.id) ? 1 : 0);
+
   Future<void> _loadDrafts() async {
     final drafts = await _draftStore.loadAll();
     if (!mounted) return;
@@ -1819,7 +1832,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 : (chat.isGroup ? '${Ar.number(chat.members.length)} أعضاء' : 'ابدأ الكلام'))
             : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
-    final unread = chat.unreadCount;
+    final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
     final isPinned = _flags[chat.id]?.pinned ?? false;
 
@@ -2030,12 +2043,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () {
               Navigator.of(context).push(
                 AppPageRoute<void>(
-                  // BlockSemantics: القايمة اللي تحت بتفضل في شجرة
-                  // الـsemantics، فقارئ الشاشة بيقول اسم الزرار مرتين.
-                  builder: (_) => BlockSemantics(
-                    child: StarredScreen(
-                        repository: widget.repository, me: widget.me),
-                  ),
+                  builder: (_) => StarredScreen(
+                      repository: widget.repository, me: widget.me),
                 ),
               );
             },
@@ -2046,12 +2055,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () {
               Navigator.of(context).push(
                 AppPageRoute<void>(
-                  builder: (_) => BlockSemantics(
-                    child: ProfileScreen(
-                      repository: widget.repository,
-                      auth: widget.auth,
-                      me: widget.me,
-                    ),
+                  builder: (_) => ProfileScreen(
+                    repository: widget.repository,
+                    auth: widget.auth,
+                    me: widget.me,
                   ),
                 ),
               );
@@ -2265,6 +2272,37 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (visible.isEmpty && _searching && !showHits) {
       return Center(
         child: Text('مفيش محادثة بالاسم ده', style: texts.bodyMedium),
+      );
+    }
+    // كل المحادثات مؤرشفة: القايمة الرئيسية فاضية بس فيه حاجة تتشاف.
+    // من غير الرسالة دي المستخدم يشوف شاشة فاضية ويظن إن رسايليه راحت.
+    if (visible.isEmpty && !_showArchived && _archivedCount > 0) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.archive_outlined,
+                  size: Sizes.iconXxl, color: scheme.primary),
+              SizedBox(height: context.spacing.sm),
+              Text('كل محادثاتك في الأرشيف', style: texts.titleLarge),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'مفيش محادثة في القايمة دلوقتي. اللي أرشفته موجود في '
+                'الأرشيف ورسايله زي ما هي.',
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
+              ),
+              SizedBox(height: context.spacing.md),
+              FilledButton(
+                onPressed: () => setState(() => _showArchived = true),
+                child: const Text('افتح الأرشيف'),
+              ),
+            ],
+          ),
+        ),
       );
     }
     if (visible.isEmpty && _showArchived) {
