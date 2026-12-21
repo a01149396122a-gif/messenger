@@ -455,7 +455,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(Space.u16),
         decoration: BoxDecoration(
           color: context.colors.accentGoldSubtle,
           borderRadius: BorderRadius.circular(Radii.r16),
@@ -464,7 +463,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: Sizes.borderWidth,
           ),
         ),
-        child: Column(
+        // زوايا L مرسومة بالكود (مفيش أصل صورة)، والرسّام ثابت فمفيش
+        // إعادة رسم: RepaintBoundary + shouldRepaint => false.
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: _CornerPainter(context.colors.accentGold),
+            child: Padding(
+              padding: const EdgeInsets.all(Space.u16),
+              child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
@@ -474,12 +480,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             SizedBox(height: context.spacing.xs),
-            Text(
-              '❄✪✦الإمبراطور✦✪❄',
-              style: context.typography.chatTitle.copyWith(
-                fontWeight: FontWeight.w700,
-                color: context.colors.accentGold,
-              ),
+            // النجمة أيقونة Material مش حرف: الحرف ★/❄/✪ بيطلع مربع فاضي
+            // على أي خط مش فيه الرمز، والأيقونة موجودة في كل الأجهزة.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.star_rounded,
+                  size: Sizes.iconXs,
+                  color: context.colors.accentGold,
+                ),
+                SizedBox(width: context.spacing.xs),
+                Text(
+                  'الإمبراطور',
+                  style: context.typography.chatTitle.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: context.colors.accentGold,
+                  ),
+                ),
+                SizedBox(width: context.spacing.xs),
+                Icon(
+                  Icons.star_rounded,
+                  size: Sizes.iconXs,
+                  color: context.colors.accentGold,
+                ),
+              ],
             ),
             SizedBox(height: context.spacing.xs),
             Directionality(
@@ -493,6 +518,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -508,3 +536,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 // أفاتار الهيدر بقى `UserAvatar` زي البروفايل: صورة الحساب لو موجودة،
 // ونفس أيقونة الشخص لو مفيش — مفيش حرف ولا دايرة مختلفة بين الشاشتين.
+
+/// زوايا L على بطاقة المطور: ذراع 14، سمك 1.2، بلون accentGold.
+///
+/// مرسومة بالكود مش أصل صورة، والرسّام ثابت (`shouldRepaint` بيرجّع false)
+/// فمفيش إعادة رسم مع كل فريم.
+class _CornerPainter extends CustomPainter {
+  const _CornerPainter(this.color);
+
+  final Color color;
+
+  /// طول ذراع الزاوية.
+  static const double _arm = 14;
+
+  /// سمك الخط.
+  static const double _stroke = 1.2; // design-lint: ok (سُمك زاوية L من مواصفة المطور)
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = _stroke
+      ..style = PaintingStyle.stroke;
+    final d = _stroke / 2;
+    final w = size.width;
+    final h = size.height;
+    // أربع زوايا، كل واحدة ذراعين.
+    canvas.drawLine(Offset(d, d), Offset(d + _arm, d), paint);
+    canvas.drawLine(Offset(d, d), Offset(d, d + _arm), paint);
+    canvas.drawLine(Offset(w - d, d), Offset(w - d - _arm, d), paint);
+    canvas.drawLine(Offset(w - d, d), Offset(w - d, d + _arm), paint);
+    canvas.drawLine(Offset(d, h - d), Offset(d + _arm, h - d), paint);
+    canvas.drawLine(Offset(d, h - d), Offset(d, h - d - _arm), paint);
+    canvas.drawLine(Offset(w - d, h - d), Offset(w - d - _arm, h - d), paint);
+    canvas.drawLine(Offset(w - d, h - d), Offset(w - d, h - d - _arm), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CornerPainter oldDelegate) => false;
+}

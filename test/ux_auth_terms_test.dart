@@ -49,6 +49,9 @@ void main() {
     await tester.pumpWidget(app(SignInScreen(auth: AuthService())));
     await tester.pumpAndSettle();
 
+    // الصفحة بقت أطول (كارت النموذج + شريط التاب)، فبنمرّر للزرار الأول.
+    await tester.ensureVisible(find.text('معنديش حساب — أعمل واحد'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('معنديش حساب — أعمل واحد'));
     await tester.pumpAndSettle();
 
@@ -91,6 +94,9 @@ void main() {
     await tester.pumpWidget(app(SignInScreen(auth: AuthService())));
     await tester.pumpAndSettle();
 
+    // الصفحة بقت أطول (كارت النموذج + شريط التاب)، فبنمرّر للزرار الأول.
+    await tester.ensureVisible(find.text('معنديش حساب — أعمل واحد'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('معنديش حساب — أعمل واحد'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(2), 'abc');
@@ -101,6 +107,8 @@ void main() {
     expect(find.text('الإيميل مش صحيح'), findsOneWidget);
 
     // رجوع للدخول: الخطأ بتاع التسجيل مايفضلش معلّق تحت حقل تاني.
+    await tester.ensureVisible(find.text('عندي حساب بالفعل — دخول'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('عندي حساب بالفعل — دخول'));
     await tester.pumpAndSettle();
     expect(find.text('الإيميل مش صحيح'), findsNothing);

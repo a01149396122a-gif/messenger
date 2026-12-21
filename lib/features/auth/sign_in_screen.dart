@@ -357,6 +357,74 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   const SizedBox(height: Space.u24),
 
+                  // كارت النموذج: card + r16 + حد ذهبي + ظل card.
+                  Container(
+                    padding: const EdgeInsets.all(Space.u16),
+                    decoration: BoxDecoration(
+                      color: context.colors.card,
+                      borderRadius: BorderRadius.circular(Radii.r16),
+                      border: Border.all(
+                        color: context.colors.accentGoldBorder,
+                        width: Sizes.borderWidth,
+                      ),
+                      boxShadow: context.shadows.card,
+                    ),
+                    child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                  // شريط التاب: دخول / إنشاء حساب (h48، النشط ذهبي فاتح).
+                  Row(
+                    children: <Widget>[
+                      for (final signUp in <bool>[false, true])
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: signUp ? Space.u4 : 0,
+                              end: signUp ? 0 : Space.u4,
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(Radii.r12),
+                              onTap: _busy || _isSignUp == signUp
+                                  ? null
+                                  : () => setState(() {
+                                        _isSignUp = signUp;
+                                        _error = null;
+                                        _info = null;
+                                        _needsConfirm = false;
+                                        _formKey = GlobalKey<FormState>();
+                                      }),
+                              child: Container(
+                                height: Sizes.touchTargetMin,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _isSignUp == signUp
+                                      ? context.colors.accentGoldSubtle
+                                      : Colors.transparent,
+                                  borderRadius:
+                                      BorderRadius.circular(Radii.r12),
+                                  border: Border.all(
+                                    color: _isSignUp == signUp
+                                        ? context.colors.accentGoldBorder
+                                        : context.colors.border,
+                                    width: Sizes.borderWidth,
+                                  ),
+                                ),
+                                child: Text(
+                                  signUp ? 'إنشاء حساب' : 'دخول',
+                                  style: context.typography.button.copyWith(
+                                    color: _isSignUp == signUp
+                                        ? context.colors.accentGold
+                                        : context.colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: Space.u16),
+
                   if (_isSignUp) ...[
                     TextFormField(
                       controller: _displayName,
@@ -570,6 +638,9 @@ class _SignInScreenState extends State<SignInScreen> {
                     label: _isSignUp ? 'إنشاء حساب' : 'دخول',
                     loading: _busy,
                     onPressed: _submit,
+                  ),
+                    ],
+                    ),
                   ),
                   const SizedBox(height: Space.u4),
                   const SizedBox(height: Space.u8),
