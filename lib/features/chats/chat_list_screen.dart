@@ -2006,7 +2006,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       color: context.colors.accentGoldBorder,
                       width: Sizes.borderWidth,
                     ),
-                    boxShadow: context.shadows.card,
+                    // ظل خفيف بس (قرار التصميم): floating مش card.
+                    boxShadow: context.shadows.floating,
                   ),
                   child: Icon(
                     Icons.chat_rounded,

@@ -342,7 +342,7 @@ FakeRepository _chatRepo() {
         msg('m3', 3, 'جامد والله، ألف مبروك', minutes: 4),
         msg('m4', 4, 'ربنا يكرمك. هتيجي القعدة بكره؟',
             sender: 'me', minutes: 6),
-        msg('m5', 5, 'أكيد، نتقابل بكره الساعة 7', minutes: 7),
+        msg('m5', 5, 'أكيد، نتقابل بكره الساعة ٧', minutes: 7),
       ],
     },
     me: _me,
