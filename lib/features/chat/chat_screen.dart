@@ -4182,10 +4182,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onPressed: onTap,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 34),
-        height: _scaled(context, 46),
+        width: _scaled(context, 34, maxFactor: 1.2),
+        height: _scaled(context, 46, maxFactor: 1.2),
       ),
-      icon: Icon(icon, size: _scaled(context, 22), color: c.inputIcon),
+      icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.2), color: c.inputIcon),
     );
   }
 
@@ -4201,8 +4201,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
         return SizedBox(
-          width: _scaled(context, 46),
-          height: _scaled(context, 46),
+          width: _scaled(context, 46, maxFactor: 1.2),
+          height: _scaled(context, 46, maxFactor: 1.2),
           child: Material(
             color: sending ? c.sendBtnBg.withValues(alpha: 0.6) : c.sendBtnBg,
             shape: const CircleBorder(),
@@ -4222,13 +4222,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ? Icon(
                           Icons.send_rounded,
                           key: const ValueKey<String>('send'),
-                          size: _scaled(context, 22),
+                          size: _scaled(context, 22, maxFactor: 1.2),
                           color: c.sendBtnIcon,
                         )
                       : Icon(
                           Icons.mic_rounded,
                           key: const ValueKey<String>('mic'),
-                          size: _scaled(context, 24),
+                          size: _scaled(context, 24, maxFactor: 1.2),
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
                           // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
                           color: _voiceUnsupported
@@ -4285,7 +4285,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             Expanded(
               child: Container(
                 constraints: BoxConstraints(
-                  minHeight: _scaled(context, 46),
+                  minHeight: _scaled(context, 46, maxFactor: 1.2),
                 ),
                 decoration: BoxDecoration(
                   color: c.inputFieldBg,
@@ -4334,15 +4334,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
-                          // على تكبير كبير الـhint بيتقص؛ بنقصره بدل ما
-                          // يبان «اكت…».
-                          hintText: MediaQuery.textScalerOf(context).scale(1) >
-                                  1.4
-                              ? 'اكتب…'
-                              : 'اكتب رسالة...',
-                          // على تكبير 2.0 في 320 الـhint كان بيتقص لـ«اكت…»؛
-                          // سطرين بيعرضوه كامل.
-                          hintMaxLines: 2,
+                          // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
+                          // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف من
+                          // كلمة مقطوعة.
+                          hintText:
+                              MediaQuery.textScalerOf(context).scale(1) > 1.6
+                                  ? null
+                                  : 'اكتب رسالة...',
+                          hintMaxLines: 1,
                           hintStyle: TextStyle(
                             fontSize: ChatTypography.messageSize, // design-lint: ok
                             height: 1.3,
