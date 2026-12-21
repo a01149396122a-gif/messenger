@@ -36,6 +36,21 @@ def write():
     print("WROTE", p)
 
 
+def clear_anr():
+    """حوّار «التطبيق مش بيستجيب» بتاع اللانشر.
+
+    المحاكي بطيء (سوفتوير)، واللانشر بيعمل ANR وبيغطي الشاشة، فالبحث عن نص
+    شاشة الدخول بيفشل والفحص كله يتخطى. بنختار «انتظر» ونرجّع تطبيقنا.
+    """
+    for label in ("Wait", "انتظر", "Close app", "إغلاق التطبيق", "إغلاق"):
+        ns = E.nodes(E.ui("anr"))
+        n = E.find(ns, label)
+        if n:
+            E.shell("input tap %d %d" % (n["x"], n["y"]))
+            print("ANR_DISMISS %s" % label, flush=True)
+            time.sleep(2)
+
+
 def fg_pkg():
     out = E.shell(
         "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -3"
@@ -116,6 +131,7 @@ def main():
 
     E.launch()
     time.sleep(4)
+    clear_anr()
     E.dismiss_system_dialogs()
     E.screencap("launch")
 
@@ -143,7 +159,13 @@ def main():
     )
 
     logged = False
-    if E.wait_for("الإيميل", timeout=30, tag="signin"):
+    if not E.wait_for("الإيميل", timeout=30, tag="signin"):
+        # المحاكي البطيء: نمسح حوّار الـANR ونعيد المحاولة مرة واحدة.
+        clear_anr()
+        E.launch()
+        time.sleep(6)
+        clear_anr()
+    if E.wait_for("الإيميل", timeout=40, tag="signin2"):
         E.screencap("signin")
         logged = login_direct()
     else:
