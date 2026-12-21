@@ -877,10 +877,6 @@ class SupabaseChatRepository implements ChatRepository {
     });
   }
 
-  @override
-  Future<void> markUnread(String chatId) async {
-    await _db.rpc('mark_unread', params: {'p_chat': chatId});
-  }
 
   // ================= الرسائل =================
 

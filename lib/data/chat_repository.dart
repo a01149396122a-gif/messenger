@@ -220,8 +220,6 @@ abstract class ChatRepository {
     required String description,
   });
 
-  /// «تحديد كغير مقروء»: بترجّع الشارة من غير رسالة جديدة.
-  Future<void> markUnread(String chatId);
 
   // ---------- الرسائل ----------
   /// آخر [limit] رسالة، وبعدها التحديثات الحية للمحادثة دي بس.
