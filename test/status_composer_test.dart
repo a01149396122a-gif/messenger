@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/status_media.dart';
 import 'package:messenger/features/status/status_composer_screen.dart';
@@ -129,13 +130,17 @@ void main() {
     await tester.pump();
     expect(find.byType(TextField), findsOneWidget);
 
-    await tester.tap(find.byTooltip('معاينة'));
-    await tester.pump();
-    await tester.tap(find.byTooltip('معاينة'));
-    await tester.pump();
+    // ٣ تبديلات ورا بعض: لازم يفضل حقل واحد بس ونصه زي ما هو.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('معاينة'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('معاينة'));
+      await tester.pump();
+    }
 
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('حالة'), findsOneWidget);
+    expect(textFieldSemantics(tester), 1);
     handle.dispose();
   });
 
@@ -217,4 +222,21 @@ void main() {
     expect(find.byTooltip('استبدال الملف'), findsOneWidget);
     expect(find.byTooltip('شيل الصورة'), findsOneWidget);
   });
+}
+
+/// عدد عقود «حقل نص» في شجرة الوصول الحالية.
+int textFieldSemantics(WidgetTester tester) {
+  final root = tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
+  if (root == null) return 0;
+  var count = 0;
+  void visit(SemanticsNode node) {
+    if (node.getSemanticsData().hasFlag(SemanticsFlag.isTextField)) count++;
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(root);
+  return count;
 }
