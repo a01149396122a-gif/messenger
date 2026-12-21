@@ -96,22 +96,31 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                 itemBuilder: (context, index) {
                   final preset = _activePresets[index];
                   final selected = _same(preset, _value);
-                  return GestureDetector(
-                    onTap: () => setState(() => _value = preset.copyWith(dim: _value.dim)),
-                    child: Container(
-                      width: 68,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(context.radii.lg),
-                        border: Border.all(
-                          color: selected ? context.colors.primary : context.colors.border,
-                          width: selected ? 2 : 1,
+                  return Semantics(
+                    button: true,
+                    selected: selected,
+                    label: wallpaperPresetLabel(preset),
+                    child: GestureDetector(
+                      onTap: () =>
+                          setState(() => _value = preset.copyWith(dim: _value.dim)),
+                      child: Container(
+                        width: 68,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(context.radii.lg),
+                          border: Border.all(
+                            color: selected
+                                ? context.colors.primary
+                                : context.colors.border,
+                            width: selected ? 2 : 1,
+                          ),
+                          color: context.colors.card,
                         ),
-                        color: context.colors.card,
-                      ),
-                      child: Center(
-                        child: preset.kind == WallpaperKind.inherit
-                            ? Icon(Icons.block, size: 20, color: context.colors.textSecondary)
-                            : _PresetSwatch(preset: preset),
+                        child: Center(
+                          child: preset.kind == WallpaperKind.inherit
+                              ? Icon(Icons.block,
+                                  size: 20, color: context.colors.textSecondary)
+                              : _PresetSwatch(preset: preset),
+                        ),
                       ),
                     ),
                   );

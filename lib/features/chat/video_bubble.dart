@@ -576,6 +576,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                           ),
                           child: Icon(
                             Icons.play_arrow_rounded,
+                            semanticLabel: 'تشغيل الفيديو',
                             color: colors.onMedia,
                             size: 28,
                           ),

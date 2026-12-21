@@ -160,19 +160,24 @@ class _WallpaperSwatch extends StatelessWidget {
           ? LinearGradient(colors: <Color>[colorA, colorB])
           : null,
     );
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(context.radii.md),
-      child: Container(
-        width: 64,
-        height: 88,
-        decoration: decoration,
-        child: Center(
-          child: wallpaper.isInherit
-              ? Icon(Icons.block, size: 20, color: context.colors.textDisabled)
-              : wallpaper.kind == WallpaperKind.doodle
-                  ? Icon(Icons.grain, size: 20, color: context.colors.textDisabled)
-                  : null,
+    return Semantics(
+      button: true,
+      label: wallpaperPresetLabel(wallpaper),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(context.radii.md),
+        child: Container(
+          width: 64,
+          height: 88,
+          decoration: decoration,
+          child: Center(
+            child: wallpaper.isInherit
+                ? Icon(Icons.block, size: 20, color: context.colors.textDisabled)
+                : wallpaper.kind == WallpaperKind.doodle
+                    ? Icon(Icons.grain,
+                        size: 20, color: context.colors.textDisabled)
+                    : null,
+          ),
         ),
       ),
     );

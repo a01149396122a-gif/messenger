@@ -102,3 +102,13 @@ class ChatWallpaper {
 }
 
 enum WallpaperKind { inherit, solid, gradient, doodle, customLocal }
+
+/// اسم الخلفية للعرض ولقارئ الشاشة — سواتش الخلفية لون من غير أي نص.
+String wallpaperPresetLabel(ChatWallpaper wallpaper) =>
+    switch (wallpaper.kind) {
+      WallpaperKind.inherit => 'زي المحادثة',
+      WallpaperKind.solid => 'لون واحد',
+      WallpaperKind.gradient => 'تدرّج لونين',
+      WallpaperKind.doodle => 'رسم',
+      WallpaperKind.customLocal => 'صورة من عندك',
+    };

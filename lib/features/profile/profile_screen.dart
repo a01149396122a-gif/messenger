@@ -701,6 +701,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   )
                                 : Icon(
                                     Icons.photo_camera,
+                                    semanticLabel: 'تغيير الصورة',
                                     size: 17,
                                     color: context.colors.onPrimary,
                                   ),

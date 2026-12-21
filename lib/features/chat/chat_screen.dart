@@ -6111,11 +6111,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               textColor: context.colors.onPrimary,
                               child: const Icon(
                                 Icons.keyboard_arrow_down_rounded,
+                                semanticLabel: 'النزول لآخر الرسايل',
                                 size: Sizes.iconMd,
                               ),
                             )
                           : Icon(
                               Icons.keyboard_arrow_down_rounded,
+                              semanticLabel: 'النزول لآخر الرسايل',
                               size: Sizes.iconMd,
                               color: context.colors.primary,
                             ),
