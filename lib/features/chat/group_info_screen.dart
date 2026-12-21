@@ -632,10 +632,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             SettingsTile(
               icon: Icons.notes_rounded,
               title: 'وصف المجموعة',
-              subtitle: _description ??
-                  (_isAdmin
-                      ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
-                      : 'مفيش وصف للمجموعة دي'),
+              // الوصف معروض مرة واحدة في هيدر الشاشة؛ إعادته هنا كانت
+              // بتخلي نفس السطر يترسم مرتين (وده اللي ux_friction بيمسكه).
+              subtitle: 'اضغط عشان تعدّل الوصف',
               onTap: _isAdmin && !_busy ? _editDescription : null,
             ),
           SettingsTile(

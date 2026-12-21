@@ -84,6 +84,9 @@ void main() {
     lock.lockNow();
     await pumpLock(tester);
 
+    // اللينك تحت الكيبورد في ٦٠٠px، فالدوس من غير سكرول بيقع بره الشجرة.
+    await tester.ensureVisible(find.text('نسيت الرقم السري؟'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('نسيت الرقم السري؟'));
     await tester.pumpAndSettle();
 
