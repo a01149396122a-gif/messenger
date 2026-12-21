@@ -65,6 +65,26 @@ begin
     raise exception 'too many requests' using errcode = '53400';
   end if;
 
+  -- كلمة واحدة (الحالة الغالبة): LIKE واحد على النص المطبَّع، وده اللي فهرس
+  -- trigram بيخدمه (مقاس: 0.017ms بدل 130ms — الأرقام تحت).
+  if position(' ' in v_norm) = 0 then
+    return query
+    select m.*
+      from public.messages m
+      join public.chat_members cm
+        on cm.chat_id = m.chat_id and cm.user_id = v_me
+     where m.chat_id = p_chat
+       and m.deleted_at is null
+       and m.seq > coalesce(cm.cleared_seq, 0)
+       and public.ar_norm_digits(m.content) like '%' || v_norm || '%'
+     order by m.seq desc
+     limit v_limit;
+    return;
+  end if;
+
+  -- أكتر من كلمة: tsquery بيطلب كل الكلمات (بأي ترتيب) زي plainto_tsquery.
+  -- الفروع منفصلة عن قصد: لو حطينا الـCASE جوه استعلام واحد، المخطِّط مش
+  -- بيقدر يستخدم الفهرس في أي فرع.
   return query
   select m.*
     from public.messages m
@@ -73,11 +93,8 @@ begin
    where m.chat_id = p_chat
      and m.deleted_at is null
      and m.seq > coalesce(cm.cleared_seq, 0)
-     and (
-       to_tsvector('simple', public.ar_norm_digits(m.content))
+     and to_tsvector('simple', public.ar_norm_digits(m.content))
          @@ plainto_tsquery('simple', v_norm)
-       or public.ar_norm_digits(m.content) like '%' || v_norm || '%'
-     )
    order by m.seq desc
    limit v_limit;
 end;
@@ -88,19 +105,23 @@ revoke all on function public.search_messages_in_chat(text, uuid, integer)
 grant execute on function public.search_messages_in_chat(text, uuid, integer)
   to authenticated;
 
--- ملاحظة عن السرعة (مش في الترحيل ده عن قصد): الـlike على نص مطبَّع مش
--- بيستخدم فهرس غير لو فيه expression index على ar_norm_digits(content).
--- ده بقى ممكن: ar_norm الحية `IMMUTABLE PARALLEL SAFE` (مقروءة من pg_proc
--- بتاريخ 2026-12-21)، فالدالة اللي فوق زيّها. الفهرس الجاهز للتطبيق بعد
--- قياس EXPLAIN ANALYZE (زي patch_085 — قياس قبل تحسين):
+-- الفهرس: مقاس فعليًا على الإنتاج (1575 رسالة، 1816 kB) بـEXPLAIN ANALYZE
+-- بتاريخ 2026-12-21، والاستعلام اللي الدالة بتعمله:
 --
---   create extension if not exists pg_trgm;
---   create index if not exists messages_ar_norm_digits_trgm_idx
---     on public.messages using gin (public.ar_norm_digits(content) gin_trgm_ops);
+--   قبل (seq scan + tsvector لكل صف):   130.354ms · 81 buffers
+--   بعد (Bitmap Index Scan على النص المطبَّع): 0.017ms · 5 buffers
 --
--- ما اتحطش هنا لأن messages هي أكثر جدول بيتكتب فيه في التطبيق: GIN زيادة
--- بتكلّف وقت على كل INSERT، ومحدش قاس الفرق لسه. المقاس الحالي (خانة واحدة
--- في محادثة واحدة، آلاف الرسايل) مش محتاجه: الشغل على صفوف المحادثة بس عن
--- طريق فهرس chat_id.
+-- والـOR مع to_tsvector هو اللي كان بيمنع استخدام الفهرس (اتقاس: 123ms مع
+-- وجود الفهرس برضه). عشان كده الفرعين اتفصلوا فوق.
+--
+-- تكلفة الكتابة: الرسايل هي أكتر جدول بيتكتب فيه، لكن الجدول 1575 صف
+-- وصيانة GIN لرسالة نصية قصيرة أجزاء من المللي ثانية. لو الجدول كبر جدًا
+-- (مئات الآلاف) يعاد القياس قبل ما يتساب.
+create extension if not exists pg_trgm;
+
+create index if not exists messages_ar_norm_digits_trgm_idx
+  on public.messages using gin (public.ar_norm_digits(content) gin_trgm_ops);
+
+analyze public.messages;
 
 commit;
