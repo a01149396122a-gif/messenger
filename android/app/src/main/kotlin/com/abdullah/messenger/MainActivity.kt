@@ -13,12 +13,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+// FlutterFragmentActivity مش FlutterActivity: بلجن البصمة (local_auth) بيبني
+// BiometricPrompt جوه Fragment، والـ Prompt ده مش بيشتغل على Activity عادية.
+class MainActivity : FlutterFragmentActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermission: String? = null
 
@@ -28,6 +30,30 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createNotificationChannel()
+        // صورة التطبيق في «التطبيقات الحديثة» بتفضح المحادثات لو حد شاف
+        // الشاشة. أندرويد 13+ فيه مفتاح رسمي بيخلي النظام يحتفظ بلقطة
+        // محايدة؛ وقبله بنغطي الشاشة بـ FLAG_SECURE وقت ما التطبيق في
+        // الخلفية بس (شوف onPause/onResume) عشان اللقطات جوه التطبيق
+        // تفضل شغالة.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // أندرويد 12 وتحت: من غير FLAG_SECURE وقت الخلفية، لقطة «الحديثة»
+        // بتتصور والمحادثات باينة فيها.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     // لو الـ Activity اتعاد بناؤه (تغيير إعدادات/ثيم) وحوار إذن النظام لسه

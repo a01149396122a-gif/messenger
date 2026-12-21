@@ -32,6 +32,7 @@ import 'features/calls/call_foreground_guard.dart';
 import 'features/calls/call_navigator.dart';
 import 'features/calls/call_service.dart';
 import 'features/chats/chat_list_screen.dart';
+import 'features/lock/app_lock_gate.dart';
 import 'features/update/update_gate.dart';
 import 'design/app_design.dart';
 import 'design/app_text_scale.dart';
@@ -67,7 +68,11 @@ class MessengerApp extends StatelessWidget {
         // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
         child: AppTextScale(
           child: CallScreenHost(
-            child: UpdateGate(child: child ?? const SizedBox.shrink()),
+            // بوابة القفل جوّه حاضنة المكالمات وفوق كل الشاشات: القفل
+            // بيغطي المحتوى، والمكالمة الواردة بتفضل تظهر فوقه.
+            child: AppLockGate(
+              child: UpdateGate(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         ),
       ),

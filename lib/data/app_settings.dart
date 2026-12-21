@@ -28,8 +28,11 @@ class AppSettings {
   /// اهتزاز الإشعار.
   final ValueNotifier<bool> notificationVibrate = ValueNotifier<bool>(true);
 
-  /// إظهار نص الرسالة في الإشعار (مقفول = "رسالة جديدة" بس).
-  final ValueNotifier<bool> notificationPreview = ValueNotifier<bool>(true);
+  /// إظهار نص الرسالة في الإشعار.
+  ///
+  /// الافتراضي **مقفول**: الإشعار بيقول اسم المرسل بس، والنص بيبان لما
+  /// التطبيق يبقى مفتوح ومفيش قفل. ده اللي أي حد بيستنى من ماسنجر محترم.
+  final ValueNotifier<bool> notificationPreview = ValueNotifier<bool>(false);
 
   /// مقياس حجم الخط (1.0 = عادي).
   final ValueNotifier<double> textScale = ValueNotifier<double>(1.0);
@@ -70,7 +73,7 @@ class AppSettings {
       final prefs = await SharedPreferences.getInstance();
       notificationSound.value = prefs.getBool(_soundKey) ?? true;
       notificationVibrate.value = prefs.getBool(_vibrateKey) ?? true;
-      notificationPreview.value = prefs.getBool(_previewKey) ?? true;
+      notificationPreview.value = prefs.getBool(_previewKey) ?? false;
       textScale.value = _clampScale(prefs.getDouble(_textScaleKey) ?? 1.0);
       networkBytes.value = prefs.getInt(_networkKey) ?? 0;
       videoOriginalQuality.value = prefs.getBool(_videoOriginalKey) ?? false;

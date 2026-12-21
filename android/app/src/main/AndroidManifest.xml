@@ -23,6 +23,9 @@
     <!-- شاشة كاملة لإشعار المكالمة الواردة (أندرويد ١٤+) -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- قفل التطبيق: بصمة الإصبع -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <!-- مكالمات صوتية: تحويل الصوت بين السماعة والأذن، ومعرفة حالة الشبكة
          عشان WebRTC يختار المسار الصح. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
