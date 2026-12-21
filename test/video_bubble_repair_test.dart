@@ -66,13 +66,17 @@ void main() {
     expect(find.byIcon(Icons.play_arrow_rounded), findsWidgets);
   });
 
-  testWidgets('رسالة كاملة: مفيش نداء للداتابيز', (tester) async {
+  testWidgets('رسالة كاملة (مسار + مصغرة): مفيش نداء للداتابيز', (tester) async {
     var asked = 0;
     await pumpBubble(
       tester,
       videoMessage(
         id: 'm2',
-        metadata: <String, dynamic>{'path': 'chat/c1/u1/v.mp4'},
+        metadata: <String, dynamic>{
+          'path': 'chat/c1/u1/v.mp4',
+          'thumb': 'chat/c1/u1/t.jpg',
+          'duration_ms': 4000,
+        },
       ),
       resolve: () async {
         asked++;
@@ -83,5 +87,32 @@ void main() {
 
     expect(asked, 0);
     expect(find.text('جرّب تاني'), findsNothing);
+  });
+
+  testWidgets('مسار موجود ومصغرة ناقصة: بيسأل الداتابيز مرة واحدة بس',
+      (tester) async {
+    var asked = 0;
+    await pumpBubble(
+      tester,
+      videoMessage(
+        id: 'm3',
+        metadata: <String, dynamic>{'path': 'chat/c1/u1/v.mp4'},
+      ),
+      resolve: () async {
+        asked++;
+        return videoMessage(
+          id: 'm3',
+          metadata: <String, dynamic>{
+            'path': 'chat/c1/u1/v.mp4',
+            'thumb': 'chat/c1/u1/t.jpg',
+            'duration_ms': 5000,
+          },
+        );
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(asked, 1, reason: 'نداء واحد لكل فقاعة، مش لكل إطار');
   });
 }
