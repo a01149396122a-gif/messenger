@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -25,7 +26,7 @@ class StickerFileAccess {
     if (granted) return true;
 
     if (!context.mounted) return false;
-    final proceed = await showDialog<bool>(
+    final proceed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('إذن الملفات'),
@@ -52,7 +53,7 @@ class StickerFileAccess {
     if (afterRequest) return true;
 
     if (!context.mounted) return false;
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('الإذن مرفوض'),
@@ -118,7 +119,7 @@ Future<bool> startStickerImport(
   final tooMany = packSizeError(picked.length);
   if (tooMany != null) {
     if (!context.mounted) return false;
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('الحزمة كبيرة'),
@@ -140,13 +141,13 @@ Future<bool> startStickerImport(
     return false;
   }
 
-  final name = await showDialog<String>(
+  final name = await showAppDialog<String>(
     context: context,
     builder: (_) => _PackNameDialog(initial: _suggestedName(picked)),
   );
   if (name == null || name.isEmpty || !context.mounted) return false;
 
-  final result = await showDialog<StickerImportResult>(
+  final result = await showAppDialog<StickerImportResult>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _ImportProgressDialog(
@@ -159,7 +160,7 @@ Future<bool> startStickerImport(
   if (!context.mounted) return false;
   if (result == null) return false;
 
-  await showDialog<void>(
+  await showAppDialog<void>(
     context: context,
     builder: (_) => _ImportResultDialog(result: result),
   );

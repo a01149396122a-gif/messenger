@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/status_tokens.dart';
@@ -10,7 +11,7 @@ import '../../theme/design_tokens.dart';
 /// فعل خطر ومش المفروض يبان زي أي زر عادي.
 Future<bool?> showStatusDeleteDialog(BuildContext context) {
   final t = statusTokensOf(context);
-  return showDialog<bool>(
+  return showAppDialog<bool>(
     context: context,
     barrierColor: statusInk99000000,
     builder: (context) {

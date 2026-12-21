@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
@@ -17,7 +18,7 @@ Future<bool> showInviteCodeDialog(
   ChatRepository repository, {
   String? subtitle,
 }) async {
-  final result = await showDialog<bool>(
+  final result = await showAppDialog<bool>(
     context: context,
     builder: (context) => InviteCodePrompt(
       repository: repository,

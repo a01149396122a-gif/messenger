@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -65,6 +66,9 @@ import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
 import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
+import '../../widgets/design/collapse_away.dart';
+import '../../widgets/design/offline_strip.dart';
+import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
@@ -1043,7 +1047,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// بحث في رسايل المحادثة. النتيجة اللي تدوس عليها بتفتح مكانها في الشات،
   /// ولو مش محمّلة بنضيفها للذاكرة عشان تتعرض في مكانها الصح.
   Future<void> _openSearch() async {
-    final picked = await showModalBottomSheet<ChatMessage>(
+    final picked = await showAppSheet<ChatMessage>(
       context: context,
       isScrollControlled: true,
       builder: (_) => SearchMessagesSheet(
@@ -1254,7 +1258,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// مسح المحادثة عندي: بنمسح من عندي بس، وبنعلّم آخر رقم كمقروء عشان
   /// شارة غير المقروء تختفي (الرقم في السيرفر مش بيتغير بالمسح).
   Future<void> _clearChat() async {
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تمسح المحادثة؟'),
@@ -1312,7 +1316,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _renameGroup() async {
     final current = _titleOverride ?? widget.chat.titleFor(widget.me.id);
     final controller = TextEditingController(text: current);
-    final name = await showDialog<String>(
+    final name = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('اسم المجموعة'),
@@ -1350,7 +1354,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// خروج من المجموعة. المالك الوحيد مش يقدر يخرج — الداتابيز بترفض
   /// وبنقول السبب من غير ما نحاول.
   Future<void> _leaveGroup() async {
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تخرج من المجموعة؟'),
@@ -1398,8 +1402,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final raw = await picked.file.readAsBytes();
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
-        MaterialPageRoute<Uint8List>(
-          builder: (_) => AvatarCropScreen(bytes: raw),
+        appVerticalPageRoute<Uint8List>(
+          (_) => AvatarCropScreen(bytes: raw),
         ),
       );
       if (cropped == null || !mounted) return;
@@ -1540,7 +1544,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _deleteSelection() async {
     final ids = List<String>.from(_selection);
     if (ids.isEmpty) return;
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('حذف ${ids.length} رسالة؟'),
@@ -1628,7 +1632,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       86400: '٢٤ ساعة',
       604800: '٧ أيام',
     };
-    final picked = await showModalBottomSheet<int>(
+    final picked = await showAppSheet<int>(
       context: context,
       showDragHandle: true,
       // الشيت بيتلف لو المحتوى أطول من المساحة (تكبير نص أو شاشة قصيرة)،
@@ -1827,7 +1831,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (other == null) return;
     final blocking = !_otherBlocked;
     final name = widget.chat.nameOf(other);
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(blocking ? 'حظر $name؟' : 'إلغاء حظر $name؟'),
@@ -1912,7 +1916,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openWallpaperSheet() async {
-    final result = await showModalBottomSheet<ChatWallpaper>(
+    final result = await showAppSheet<ChatWallpaper>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => ChatWallpaperSheet(
@@ -2276,7 +2280,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 
   Future<void> _editMessage(ChatMessage message) async {
-    final result = await showDialog<String>(
+    final result = await showAppDialog<String>(
       context: context,
       builder: (_) => _EditMessageDialog(initialText: message.content),
     );
@@ -2387,8 +2391,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// الرسايل اللي بتتشال دلوقتي: بتفضل في القايمة لحد ما طيّها يخلص.
+  final Set<String> _collapsing = <String>{};
+
   Future<void> _deleteMessage(ChatMessage message) async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('حذف الرسالة؟'),
@@ -2412,7 +2419,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         messageId: message.id,
       );
       if (!mounted) return;
-      setState(() => _bySeq.remove(message.seq));
+      // بنطويها الأول (200ms) وبعدين بنشيلها، بدل ما تختفي في فريم واحد
+      // والصفوف اللي تحتها تنط لفوق.
+      setState(() => _collapsing.add(message.id));
+      final settle = context.motion.normal;
+      await Future<void>.delayed(settle);
+      if (!mounted) return;
+      setState(() {
+        _collapsing.remove(message.id);
+        _bySeq.remove(message.seq);
+      });
     } catch (e) {
       _toast(AuthService.arabicError(e));
     }
@@ -2467,7 +2483,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final ordered = summary.counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
@@ -2521,7 +2537,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _openMessageMenu(ChatMessage message) {
     final mine = message.senderId == widget.me.id;
 
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
@@ -3193,7 +3209,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// شيت المرفقات: نفس الأكشنز الخمسة، بس بصفوف واضحة — أيقونة في مربع
   /// ملون، عنوان، وسطر توضيحي، ومساحة لمس 48+ لكل صف.
   void _showAttachSheet() {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {
@@ -3450,7 +3466,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       preview = previewFallback(isVideo: isVideo || media.isVideo);
     }
     return Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
+      AppPageRoute<String>(
         builder: (_) => MediaPreviewScreen(
           preview: preview,
           name: media.name,
@@ -3984,7 +4000,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openStickerPicker() async {
-    final picked = await showModalBottomSheet<StickerItem>(
+    final picked = await showAppSheet<StickerItem>(
       context: context,
       isScrollControlled: true,
       builder: (_) => StickerPickerSheet(store: _stickers),
@@ -4224,7 +4240,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final member = widget.chat.memberById(uid);
     final name = widget.chat.nameOf(uid);
     final presence = _otherPresence;
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
       backgroundColor: context.colors.card,
       // على التابلت الشيت كان بيتحسب بعرض المحتوى (~108px) فالنص بيتقطع.
@@ -4518,22 +4534,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         message.isVoice ||
         message.isSticker;
 
-    // سحب لليمين على الرسالة = رد عليها، زي واتساب.
-    double dragDx = 0;
+    // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
+    // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
     return Align(
-      // جهة الفقاعة: المواصفة بتقول الصادر عند start (يمين في RTL).
-      // التحكم كله في _outgoingAtStart — سطر واحد لو احتاج يتقلب.
+      // جهة الفقاعة من المواصفة: الصادر عند start (يمين في RTL) والوارد عند
+      // end. التحكم في _ChatBubbleSide.outgoingAtStart.
       alignment: (mine == _ChatBubbleSide.outgoingAtStart)
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
-      child: GestureDetector(
-        onHorizontalDragStart: (_) => dragDx = 0,
-        onHorizontalDragUpdate: (details) => dragDx += details.delta.dx,
-        onHorizontalDragEnd: (_) {
-          if (dragDx.abs() < 56 || message.isLocal) return;
-          HapticFeedback.selectionClick();
-          setState(() => _replyingTo = message);
-        },
+      child: SwipeToReply(
+        enabled: !message.isLocal && !_collapsing.contains(message.id),
+        onReply: () => setState(() => _replyingTo = message),
+        child: MaybeCollapseAway(
+          collapsing: _collapsing.contains(message.id),
+          child: GestureDetector(
         // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
@@ -4711,7 +4725,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     spacing: 4,
                     children: _reactions[message.id]!.counts.entries.map((e) {
                       final selected = _reactions[message.id]?.mine == e.key;
-                      return GestureDetector(
+                      // الشريحة بتنبض لما تظهر أو يتغير عددها (popCurve).
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey<String>(
+                          'reaction-${e.key}-${e.value}-$selected',
+                        ),
+                        tween: Tween<double>(begin: 0.6, end: 1),
+                        duration: context.motion.normal,
+                        curve: context.motion.popCurve,
+                        builder: (context, scale, child) => Transform.scale(
+                          scale: scale,
+                          child: child,
+                        ),
+                        child: GestureDetector(
                         onTap: () => _react(message, e.key),
                         onLongPress: () => _showReactors(message, e.key),
                         child: Container(
@@ -4741,6 +4767,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
+                        ),
                       );
                     }).toList(),
                   ),
@@ -4752,6 +4779,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           ),
         ),
+      ),
+      ),
       ),
     );
   }
@@ -5706,7 +5735,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// سجل المكالمات (فيه الفائتة كمان) للمحادثة دي.
   void _openCallHistory() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
+    Navigator.of(context).push(AppPageRoute<void>(
       builder: (_) => CallHistoryScreen(
         chatId: widget.chat.id,
         peerId: _otherUid,
@@ -5732,7 +5761,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// المحادثة نفسها لأنه مش عضو فيها تاني.
   Future<void> _openGroupInfo() async {
     final left = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      AppPageRoute<bool>(
         builder: (_) => GroupInfoScreen(
           repository: widget.repository,
           chat: widget.chat,
@@ -5809,16 +5838,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return SizedBox(
       width: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
       height: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
-      child: UserAvatar(
-        uid: widget.chat.isGroup ? null : uid,
-        chatId: widget.chat.isGroup ? widget.chat.id : null,
-        isGroup: widget.chat.isGroup,
-        name: widget.chat.titleFor(widget.me.id),
-        path: path,
-        radius: ChatHeaderMetrics.avatar / 2,
-        online: online,
-        onlineColor: c.online,
-        onlineBorderColor: c.topBarBg,
+      // نفس الأفاتار في القايمة: الـHero بينقله من الصف للهيدر (جدول ٣).
+      child: Hero(
+        tag: 'chat_avatar_${widget.chat.id}',
+        child: UserAvatar(
+          uid: widget.chat.isGroup ? null : uid,
+          chatId: widget.chat.isGroup ? widget.chat.id : null,
+          isGroup: widget.chat.isGroup,
+          name: widget.chat.titleFor(widget.me.id),
+          path: path,
+          radius: ChatHeaderMetrics.avatar / 2,
+          online: online,
+          onlineColor: c.online,
+          onlineBorderColor: c.topBarBg,
+        ),
       ),
     );
   }
@@ -6100,6 +6133,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       appBar: _header(context),
       body: Column(
         children: [
+          // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
+          const OfflineStrip(),
           if (_error != null)
             Container(
               width: double.infinity,

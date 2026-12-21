@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -48,7 +49,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   }
 
   Future<void> _openBlockedUsers() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(
+    await Navigator.of(context).push(AppPageRoute<void>(
       builder: (_) => BlockedUsersScreen(repository: widget.repository),
     ));
     if (mounted) await _loadBlockedCount();
@@ -214,7 +215,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           title: 'جهات الاتصال',
                           subtitle: 'الناس اللي انت ضفتهم لقائمة الخصوصية',
                           onTap: () => Navigator.of(context)
-                              .push(MaterialPageRoute<void>(
+                              .push(AppPageRoute<void>(
                             builder: (_) => PrivacyContactsScreen(
                                 repository: widget.repository),
                           )),

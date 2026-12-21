@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/models/app_user.dart';
 import '../../data/models/status.dart';
@@ -124,8 +125,8 @@ class StatusTrayState extends State<StatusTray> {
 
   Future<void> _openComposer() async {
     final published = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => StatusComposerScreen(repository: widget.repository),
+      appVerticalPageRoute<bool>(
+        (_) => StatusComposerScreen(repository: widget.repository),
       ),
     );
     if (published == true) await _load(silent: true);
@@ -134,14 +135,15 @@ class StatusTrayState extends State<StatusTray> {
   Future<void> _openViewer(List<StatusGroup> groups, int index) async {
     if (groups.isEmpty) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => StatusViewerScreen(
+      appScalePageRoute<void>(
+        (_) => StatusViewerScreen(
           groups: groups,
           initialGroup: index,
           repository: widget.repository,
           meId: widget.me.id,
           now: widget.now,
         ),
+        from: 0.92,
       ),
     );
     await _load(silent: true);
@@ -176,7 +178,7 @@ class StatusTrayState extends State<StatusTray> {
 
   Future<void> _showMiniSheet(StatusGroup group) async {
     final t = statusTokensOf(context);
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
       backgroundColor: t.surfaceSheet,
       showDragHandle: true,

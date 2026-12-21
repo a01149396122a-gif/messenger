@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
@@ -17,7 +18,7 @@ Future<void> showStatusViewersSheet(
   DateTime Function()? now,
   Map<String, ImageProvider>? avatarImages,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

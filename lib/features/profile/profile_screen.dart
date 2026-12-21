@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -77,7 +78,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// مسح الكاش بإرادة المستخدم. الصور بتتنزّل تاني أول ما تفتح المحادثة.
   Future<void> _clearCache() async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تمسح كاش الصور والفويس؟'),
@@ -140,7 +141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// قايمة صورة البروفايل: من المعرض، من الكاميرا، أو حذف الصورة.
   Future<void> _avatarOptions() async {
     if (_avatarBusy) return;
-    final action = await showModalBottomSheet<String>(
+    final action = await showAppSheet<String>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -209,8 +210,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
-        MaterialPageRoute<Uint8List>(
-          builder: (_) => AvatarCropScreen(bytes: rawBytes),
+        appVerticalPageRoute<Uint8List>(
+          (_) => AvatarCropScreen(bytes: rawBytes),
         ),
       );
       if (cropped == null || !mounted) return;
@@ -241,7 +242,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _removeAvatar() async {
     final current = _avatarPath;
     if ((current ?? '').isEmpty) return;
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تحذف صورة البروفايل؟'),
@@ -295,7 +296,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _editName() async {
     final controller = TextEditingController(text: _displayName);
-    final result = await showDialog<String>(
+    final result = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تعديل الاسم'),
@@ -349,7 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
         return;
       }
-      await showDialog<void>(
+      await showAppDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('كود الدعوة'),
@@ -402,7 +403,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// اللي بتطلع منه.
   /// نفس الشرح اللي في شاشة المحادثات، من غير أي وعد بالخصوصية.
   Future<bool> _confirmContactsDiscovery() async {
-    final agreed = await showDialog<bool>(
+    final agreed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تفتح لقاء الأصحاب؟'),
@@ -429,7 +430,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _linkPhone() async {
     final linked = _phoneLinked;
     if (linked) {
-      final sure = await showDialog<bool>(
+      final sure = await showAppDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('تشيل رقمك؟'),
@@ -468,7 +469,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     final controller = TextEditingController();
-    final entered = await showDialog<String>(
+    final entered = await showAppDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('اربط رقمك'),
@@ -541,7 +542,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // (عشان ترجع تلاقيها لو دخلت تاني)، فالمستخدم لازم يقرر لو عايز
     // يمسحها — مش إحنا نقرر عنه في السر.
     var clearCache = false;
-    final proceed = await showDialog<bool>(
+    final proceed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -598,7 +599,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// اختيار وضع الألوان: داكن (الافتراضي) / فاتح / حسب النظام.
   Future<void> _pickThemeMode(BuildContext context) async {
     final current = ThemeModeService.instance.mode.value;
-    final picked = await showDialog<ThemeMode>(
+    final picked = await showAppDialog<ThemeMode>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
         title: const Text('المظهر'),
@@ -631,7 +632,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             tooltip: 'الإعدادات',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              AppPageRoute<void>(
                 builder: (_) => SettingsScreen(
                   repository: widget.repository,
                   auth: widget.auth,
@@ -828,7 +829,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      AppPageRoute<void>(
                         builder: (_) => const PermissionsScreen(),
                       ),
                     ),
@@ -844,7 +845,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      AppPageRoute<void>(
                         builder: (_) => const CallHistoryScreen(),
                       ),
                     ),
@@ -859,7 +860,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      AppPageRoute<void>(
                         builder: (_) => BlockedUsersScreen(
                           repository: widget.repository,
                         ),
@@ -880,7 +881,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: Space.u24),
             TextButton(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                AppPageRoute<void>(
                   builder: (_) => DeleteAccountScreen(auth: widget.auth),
                 ),
               ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/app_config_service.dart';
 import '../../data/app_update.dart';
@@ -55,7 +56,7 @@ class UpdateGateState extends State<UpdateGate> {
   bool _checked = false;
 
   /// النسخة اللي السيرفر شايفها غير مسموحة. بتتعرض كشاشة فوق التطبيق، مش
-  /// نافذة: البوابة قاعد فوق الـNavigator، فمفيش showDialog تشتغل من هنا.
+  /// نافذة: البوابة قاعد فوق الـNavigator، فمفيش showAppDialog تشتغل من هنا.
   AppUpdate? _blocking;
 
   late final UpdatePrefs _prefs = widget.prefs ?? UpdatePrefs();
@@ -155,7 +156,14 @@ class UpdateGateState extends State<UpdateGate> {
           widget.child,
           if (blocking != null)
             Positioned.fill(
-              child: Material(
+              // ReplaceAll: الشاشة الجديدة بتحل محل كل حاجة بـfade 200ms.
+              child: TweenAnimationBuilder<double>(
+                key: const ValueKey<String>('update-gate-block'),
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: context.motion.normal,
+                curve: context.motion.emphasizedCurve,
+                builder: (context, t, child) => Opacity(opacity: t, child: child),
+                child: Material(
                 color: Theme.of(context).colorScheme.surface,
                 child: SafeArea(
                   child: UpdateSheet(
@@ -167,6 +175,7 @@ class UpdateGateState extends State<UpdateGate> {
                     prefs: _prefs,
                   ),
                 ),
+              ),
               ),
             ),
         ],

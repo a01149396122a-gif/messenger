@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
@@ -83,7 +84,7 @@ Future<PermissionOutcome> askForPermission(
 
   if (!await service.hasAsked(permission)) {
     if (!context.mounted) return PermissionOutcome.denied;
-    final proceed = await showDialog<bool>(
+    final proceed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(copy.title),
@@ -115,7 +116,7 @@ Future<void> _showUnknownDialog(
   AppPermission permission,
   PermissionCopy copy,
 ) async {
-  await showDialog<void>(
+  await showAppDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(copy.title),
@@ -162,7 +163,7 @@ Future<void> explainGrantedPermission(
   AppPermission permission,
 ) async {
   final copy = permissionCopy[permission]!;
-  final open = await showDialog<bool>(
+  final open = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(copy.title),
@@ -195,7 +196,7 @@ Future<void> _showBlockedDialog(
   AppPermission permission,
   PermissionCopy copy,
 ) async {
-  final open = await showDialog<bool>(
+  final open = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(copy.title),

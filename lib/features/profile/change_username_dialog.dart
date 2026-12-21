@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
@@ -29,7 +30,7 @@ Future<String?> showChangeUsernameDialog({
   required ChatRepository repository,
   required String current,
 }) =>
-    showDialog<String>(
+    showAppDialog<String>(
       context: context,
       builder: (_) => _ChangeUsernameDialog(
         repository: repository,

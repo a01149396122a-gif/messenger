@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../theme/design_tokens.dart';
+import '../../design/app_motion.dart';
 import 'call_screen.dart';
 import 'call_service.dart';
 
@@ -45,14 +45,8 @@ class _CallScreenHostState extends State<CallScreenHost> {
     if (navigator == null) return;
     final shouldShow = state.phase != CallPhase.idle;
     if (shouldShow && _route == null) {
-      final route = PageRouteBuilder<void>(
-        opaque: true,
-        transitionDuration: AppMotion.base.normal,
-        reverseTransitionDuration: AppMotion.base.fast,
-        pageBuilder: (_, __, ___) => const CallScreen(),
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
-      );
+      // شاشة المكالمة: FullScreen بتكبير من 0.96 لـ1 مع fade (جدول ٣).
+      final route = appScalePageRoute<void>((_) => const CallScreen());
       _route = route;
       unawaited(navigator.push(route));
     } else if (!shouldShow && _route != null) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException;
 
@@ -58,7 +59,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
 
   Future<void> _add() async {
     var entered = '';
-    final name = await showDialog<String>(
+    final name = await showAppDialog<String>(
         context: context,
         builder: (dialog) => AlertDialog(
               title: const Text('ضيف جهة اتصال'),

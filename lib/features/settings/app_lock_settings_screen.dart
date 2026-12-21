@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_lock_service.dart';
@@ -196,7 +197,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
 /// حوار إدخال الرقم السري الحالي.
 Future<String?> _askPin(BuildContext context, {required String title}) {
   final controller = TextEditingController();
-  return showDialog<String>(
+  return showAppDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(title),
@@ -228,7 +229,7 @@ Future<String?> _askPin(BuildContext context, {required String title}) {
 
 /// حوار رقم سري جديد + تأكيده.
 Future<String?> _askNewPin(BuildContext context) {
-  return showDialog<String>(
+  return showAppDialog<String>(
     context: context,
     builder: (context) => const _NewPinDialog(),
   );

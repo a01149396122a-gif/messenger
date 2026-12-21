@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
@@ -533,7 +534,7 @@ Future<void> showScopeSheet({
   required String Function(Object) descriptionOf,
   required Future<void> Function(Object) onPicked,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
     showDragHandle: true,
     backgroundColor: context.colors.surface,
