@@ -98,3 +98,17 @@ patch_086_rls_initplan_and_outbox_cap.sql  is_allowed مرة واحدة لكل �
 
 `patch_099_realtime_topic_fn.sql` كان اسمه `patch_095_realtime_topic_fn.sql`، والرقم 095
 كان مستخدم كمان في `patch_095_device_identity.sql`. المحتوى زي ما هو، الاسم بس اتغيّر.
+
+## patch_100 – patch_107 (خريطة الأرقام)
+
+- `patch_100_status_media_auth.sql`: توثيق مسارات ميديا الحالات.
+- `patch_101_status_server_timestamps.sql`: وقت الإنشاء/الانتهاء من السيرفر.
+- `patch_102_statuses_realtime.sql`: ريل تايم لجدول الحالات.
+- `patch_103_privacy_settings_realtime.sql`: ريل تايم لإعدادات الخصوصية.
+- `patch_104_archive.sql`: أرشفة المحادثات.
+- `patch_105_search_in_chat.sql`: البحث جوه المحادثة.
+- `patch_106_mark_unread_group_description.sql`: «مقروء/غير مقروء» + وصف المجموعة.
+- `patch_107_group_system_messages.sql`: رسايل نظام للمجموعات. كان اسمه
+  `patch_097_group_system_messages.sql` والرقم 097 كان مستخدم في
+  `patch_097_touch_last_seen_throttle.sql`. المحتوى زي ما هو، الاسم بس اتغيّر.
+

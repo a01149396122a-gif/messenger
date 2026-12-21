@@ -12,6 +12,51 @@ import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
 
+/// نص الخطأ اللي بيتعرض للمستخدم في شاشة معلومات المجموعة.
+///
+/// السيرفر بيرجّع رسايل إنجليزي قصيرة (admins only، chat is full، …). قبل
+/// كده اللي مش متغطي هنا كان بيتعرض بالإنجليزي زي ما هو في تطبيق عربي بحت،
+/// والمستخدم ما كانش يفهم إيه اللي منعه. كل رسالة معروفة ليها ترجمة، وأي
+/// رسالة جديدة بتفضل زي ما هي بدل ما تختفي.
+String groupActionErrorText(Object error) {
+  if (error is PostgrestException) {
+    final raw = error.message.trim();
+    if (raw.isNotEmpty) {
+      final lower = raw.toLowerCase();
+      if (lower.contains('groups only')) return 'ده مش جروب.';
+      if (lower.contains('admins only')) return 'الأدمن بس اللي يقدر يعمل ده.';
+      if (lower.contains('cannot remove an owner')) {
+        return 'مينفعش تشيل مالك المجموعة.';
+      }
+      if (lower.contains('cannot change an owner')) {
+        return 'دور مالك المجموعة ما بيتغيّرش.';
+      }
+      if (lower.contains('only an owner can remove an admin')) {
+        return 'المالك بس اللي يشيل أدمن.';
+      }
+      if (lower.contains('only the owner can do that')) {
+        return 'المالك بس اللي يقدر يعمل ده.';
+      }
+      if (lower.contains('cannot change your own role')) {
+        return 'ما ينفعش تغيّر دورك انت.';
+      }
+      if (lower.contains('transfer ownership first')) {
+        return 'سلّم ملكية المجموعة لحد تاني الأول.';
+      }
+      if (lower.contains('chat is full')) return 'المجموعة وصلت الحد الأقصى للأعضاء.';
+      if (lower.contains('not a member')) return 'العضو مش موجود في المجموعة.';
+      if (lower.contains('user not found')) return 'مفيش حد بالاسم ده.';
+      if (lower.contains('invite_required')) {
+        return 'لازم تكون داخل بدعوة عشان تضيف أعضاء.';
+      }
+      if (lower.contains('not signed in')) return 'لازم تسجّل دخول تاني.';
+      if (lower.contains('bad role')) return 'الدور ده مش معروف.';
+      return raw;
+    }
+  }
+  return AuthService.arabicError(error);
+}
+
 /// معلومات المحادثة/المجموعة: الأعضاء بأدوارهم، إضافة، إزالة، وخروج.
 ///
 /// قبل كده إدارة الأعضاء كانت مدفونة في شيت خلف أيقونة في الهيدر، والضغط
@@ -44,20 +89,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// نص الخطأ من السيرفر لو موجود (زي «admins only» أو «cannot remove an
   /// owner»)، وإلا النص العربي العام. الرسالة العامة بتخلي المستخدم يفتكر
   /// إن الزرار بايظ بدل ما يعرف السبب الحقيقي.
-  String _errorText(Object error) {
-    if (error is PostgrestException) {
-      final raw = error.message.trim();
-      if (raw.isNotEmpty) {
-        if (raw.contains('groups only')) return 'ده مش جروب.';
-        if (raw.contains('admins only')) return 'الأدمن بس اللي يقدر يعمل ده.';
-        if (raw.contains('cannot remove an owner')) {
-          return 'مينفعش تشيل مالك المجموعة.';
-        }
-        return raw;
-      }
-    }
-    return AuthService.arabicError(error);
-  }
+  String _errorText(Object error) => groupActionErrorText(error);
 
   void _toast(String text) {
     if (!mounted) return;
