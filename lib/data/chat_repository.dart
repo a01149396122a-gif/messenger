@@ -306,6 +306,14 @@ abstract class ChatRepository {
   /// تثبيت المحادثة في أول القائمة أو شيلها.
   Future<void> setChatPin(String chatId, bool pinned);
 
+  /// تغيير مدة اختفاء الرسائل في المحادثة (0 / 86400 / 604800 ثانية).
+  ///
+  /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
+  Future<void> setChatDisappearing(String chatId, int seconds);
+
+  /// إشارات تغيير إعداد الاختفاء على المحادثة (من أي عضو تاني).
+  Stream<Map<String, dynamic>> disappearingSignals(String chatId);
+
   /// حالة الكتم والتثبيت لكل محادثاتي في سؤال واحد.
   Future<Map<String, ChatFlags>> loadChatFlags();
 

@@ -111,6 +111,20 @@ class FakeRepository implements ChatRepository {
   @override
   Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId) =>
       deliveryController.stream;
+  /// إعدادات الرسائل المختفية اللي الاختبار بيغيّرها.
+  final Map<String, int> disappearing = <String, int>{};
+  final StreamController<Map<String, dynamic>> disappearingController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<Map<String, dynamic>> disappearingSignals(String chatId) =>
+      disappearingController.stream;
+
+  @override
+  Future<void> setChatDisappearing(String chatId, int seconds) async {
+    calls.add('setChatDisappearing:$chatId:$seconds');
+    disappearing[chatId] = seconds;
+  }
 
   @override
   Future<void> sendTypingSignal(String chatId) async {
@@ -723,12 +737,13 @@ class FakeRepository implements ChatRepository {
 }
 
 /// محادثة مباشرة جاهزة للاختبار.
-ChatSummary directChat({String id = 'chat-1'}) => ChatSummary(
+ChatSummary directChat({String id = 'chat-1', int disappearingSeconds = 0}) => ChatSummary(
       id: id,
       type: ChatType.direct,
       title: '',
       myRole: ChatRole.owner,
       seq: 3,
+      disappearingSeconds: disappearingSeconds,
       members: const [
         ChatMemberInfo(userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),
         ChatMemberInfo(userId: 'friend', role: ChatRole.member, username: 'sara', displayName: 'سارة'),
@@ -758,6 +773,7 @@ ChatMessage message({
   required int seq,
   String senderId = 'friend',
   String content = 'رسالة',
+  DateTime? expiresAt,
 }) =>
     ChatMessage(
       id: id,
@@ -766,4 +782,5 @@ ChatMessage message({
       senderId: senderId,
       content: content,
       createdAt: DateTime(2026, 12, 20, 10, 30),
+      expiresAt: expiresAt,
     );

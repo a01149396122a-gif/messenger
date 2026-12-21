@@ -113,6 +113,17 @@ class SupabaseChatRepository implements ChatRepository {
         () => StreamController<Map<String, dynamic>>.broadcast(),
       );
 
+  /// إشارات تغيير إعداد الرسائل المختفية (من أي عضو في المحادثة).
+  final Map<String, StreamController<Map<String, dynamic>>>
+      _disappearingSignals = <String, StreamController<Map<String, dynamic>>>{};
+
+  StreamController<Map<String, dynamic>> _disappearingController(
+          String chatId) =>
+      _disappearingSignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
   @override
   Stream<Map<String, dynamic>> typingSignals(String chatId) =>
       _typingController(chatId).stream;
@@ -981,6 +992,16 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
             .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
             .onBroadcast(event: 'message_pinned', callback: onPinSignal)
+            // إعداد الاختفاء اتغير من عضو تاني: الشاشة تحدّث الشريط فورًا.
+            .onBroadcast(event: 'disappearing_changed', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _disappearingController(chatId).add(signal);
+        })
+            // الجوب مسح رسايل منتهية: نشيلها من المخزن بدل ما نستنى إعادة
+            // تحميل. المعرّفات بس، والشرط المحلي (expires_at) هو اللي بيحكم.
+            .onBroadcast(event: 'messages_expired', callback: (payload) {
+          if (state.pruneExpired(DateTime.now())) pushSoon();
+        })
             // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
             .onBroadcast(event: 'typing', callback: (payload) {
           final signal = _signalOf(payload);
@@ -1291,6 +1312,20 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> setChatPin(String chatId, bool pinned) async {
     await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
   }
+
+  @override
+  Future<void> setChatDisappearing(String chatId, int seconds) async {
+    // اسم الباراميتر بالحرف: أي اسم تاني بيرجع PGRST202 والنداء بيعدّي
+    // كأنه نجح من غير ما الإعداد يتغير.
+    await _db.rpc('set_chat_disappearing', params: {
+      'p_chat': chatId,
+      'p_seconds': seconds,
+    });
+  }
+
+  @override
+  Stream<Map<String, dynamic>> disappearingSignals(String chatId) =>
+      _disappearingController(chatId).stream;
 
   @override
   Future<void> setChatWallpaper({

@@ -37,6 +37,11 @@ class LocalMessageStore {
         }
       }
       list.sort((a, b) => a.seq.compareTo(b.seq));
+      // رسائل المحادثة المختفية اللي عدّى وقتها ما تظهرش حتى من الكاش:
+      // السيرفر مسحها أصلًا، وظهورها من الجهاز معناه إن جهاز كان offline
+      // وقت الانتهاء.
+      final now = DateTime.now();
+      list.removeWhere((m) => m.isExpiredAt(now));
       return list;
     } catch (_) {
       return <ChatMessage>[];
