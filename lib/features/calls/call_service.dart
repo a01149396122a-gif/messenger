@@ -853,7 +853,7 @@ class CallService {
         // أنا المتصل: ده إلغاء مني، مش فشل مايك.
         await _repo.updateStatus(
           callId: call.id,
-          status: 'ended',
+          status: 'missed',
           reason: 'canceled',
         );
         await _repo.sendSignal(callId: call.id, kind: 'bye');
@@ -881,9 +881,10 @@ class CallService {
     final phase = _state.phase;
     // إلغاء قبل الرد مش "مكالمة انتهت": اللي كان بيرن فاته مكالمة، ولازم
     // تبان في السجل كفائتة.
-    // إلغاء المتصل قبل الرد مش «فائتة»: مفيش حد فاته حاجة، هو اللي قفل.
+    // إلغاء المتصل قبل الرد: المتصل شايفها «ألغيتها» (من end_reason)،
+    // والمستقبِل شايفها «مكالمة فائتة» — نفس واتساب.
     final status = phase == CallPhase.outgoing
-        ? 'ended'
+        ? 'missed'
         : endStatusFor(phase, answered: _call?.answeredAt != null);
     await _finish(
       status: status,
