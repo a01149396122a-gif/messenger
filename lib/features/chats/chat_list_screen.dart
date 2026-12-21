@@ -132,7 +132,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _startOutboxTimer();
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
-      if (online) unawaited(_flushOutbox());
+      if (!online) return;
+      unawaited(_flushOutbox());
+      // الشاشة كانت واقفة على خطأ شبكة: بنعيد التحميل لوحدنا بدل ما
+      // المستخدم يدوس «جرّب تاني» ويلاقي رسايله المستنية اتبعتت.
+      if (mounted && _error != null) unawaited(_load(silent: true));
     });
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));

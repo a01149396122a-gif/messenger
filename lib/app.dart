@@ -12,7 +12,10 @@ import 'data/media_cache.dart';
 import 'data/media_download_preferences.dart';
 import 'data/notification_service.dart';
 import 'data/push_service.dart';
+import 'data/offline_error.dart';
+import 'data/network_status.dart';
 import 'data/outbox.dart';
+import 'data/profile_cache.dart';
 import 'data/presence_service.dart';
 import 'data/theme_mode_service.dart';
 import 'data/user_realtime.dart';
@@ -85,6 +88,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<bool?>? _inviteFuture;
   String? _invitePromptHandledFor;
   StreamSubscription<AuthState>? _sub;
+  StreamSubscription<bool>? _networkSub;
 
   @override
   void initState() {
@@ -92,6 +96,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _user = _auth.currentUser;
     _loadProfile();
+    // أول ما الشبكة ترجع بنعيد تحميل البروفايل لو كان فشل: من غير كده
+    // المستخدم قاعد على شاشة خطأ والرسايل المستنية محفوظة ومش بتتبعت.
+    NetworkStatus.instance.start();
+    _networkSub = NetworkStatus.instance.changes.listen((online) {
+      if (!mounted || !online) return;
+      if (_profileFuture == null) return;
+      setState(_loadProfile);
+    });
     _sub = _auth.authStateChanges.listen((state) {
       if (!mounted) return;
       setState(() {
@@ -107,12 +119,33 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     });
   }
 
+  /// البروفايل: من السيرفر، ولو الشبكة قطعت بنرجع لآخر نسخة محفوظة على
+  /// الجهاز. من غيرها التطبيق بيفتح على شاشة خطأ مقفولة والرسايل المستنية
+  /// محفوظة بس مش ظاهرة.
+  Future<AppUser?> _profileWithCache(String uid) async {
+    try {
+      final profile = await _repository.getProfile(uid);
+      if (profile != null) unawaited(ProfileCache.instance.save(profile));
+      return profile;
+    } catch (e) {
+      if (!isOfflineError(e)) rethrow;
+      final cached = await ProfileCache.instance.load(uid);
+      if (cached == null) rethrow;
+      return cached;
+    }
+  }
+
   void _loadProfile() {
     final user = _user;
-    _profileFuture = user == null ? null : _repository.getProfile(user.id);
+    _profileFuture = user == null ? null : _profileWithCache(user.id);
     MediaDownloadPreferences.instance.useUser(user?.id);
     if (user != null) {
-      _inviteFuture ??= _auth.inviteActivated();
+      // الكود لسه ما اتفعّلش؟ لو السؤال نفسه فشل بسبب الشبكة، مش بنقفل
+      // التطبيق: بنكمّل ونعيد السؤال أول ما النت يرجع.
+      _inviteFuture ??= _auth.inviteActivated().catchError((Object e) {
+        if (isOfflineError(e)) return true;
+        throw e;
+      });
       unawaited(_loadDownloadSettings());
     }
 
@@ -165,6 +198,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    unawaited(_networkSub?.cancel());
     _sub?.cancel();
     PresenceService.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
@@ -201,7 +235,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         }
         if (snap.hasError) {
           return _ErrorScreen(
-            message: AuthService.arabicError(snap.error!),
+            message: isOfflineError(snap.error!)
+                ? 'مفيش نت — مش قادرين نحمّل بيانات حسابك. جرّب تاني أول ما الشبكة ترجع.'
+                : AuthService.arabicError(snap.error!),
             onRetry: () => setState(_loadProfile),
           );
         }
