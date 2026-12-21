@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// `MissingPluginException` أثناء بناء الشجرة، والاختبار بيموت قبل أي مقارنة
 /// صورة — يعني اللقطة ما بتتقارنش أصلًا. ده مش عيب في الشاشة: البلجن بيشتغل
 /// على الجهاز الحقيقي، والناقص هو المنصة في بيئة الاختبار.
-void mockRecordChannel() {
+void mockRecordChannel({bool inTest = true}) {
   const channel = MethodChannel('com.llfbandit.record/messages');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -24,5 +24,7 @@ void mockRecordChannel() {
     }
   });
 
-  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  if (inTest) {
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
 }
