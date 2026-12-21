@@ -8,6 +8,7 @@ import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/app_header.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
+import '../../design/numerals.dart';
 import '../../data/notification_service.dart';
 import '../../data/user_realtime.dart';
 import '../../data/permission_service.dart';
@@ -970,13 +971,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final now = DateTime.now();
     final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
     if (isToday) {
-      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+      return Ar.clock(local);
     }
     final yesterday = now.subtract(const Duration(days: 1));
     final isYesterday =
         local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
     if (isYesterday) return 'أمس';
-    return '${local.day}/${local.month}';
+    return Ar.dayMonth(local);
   }
 
   /// قسم نتايج البحث في نص الرسايل.

@@ -175,34 +175,35 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
 
   /// الباليت بتتولّد من نظام الألوان الواحد ([AppColors]) — مفيش لوحة تانية
   /// هنا، فتغيير البريست أو الوضع بيغيّر الفقاعات والهيدر وحقل الكتابة معاهم.
-  factory AppChatColors.from(AppColors c, {required Brightness brightness}) {
+  factory AppChatColors.from(
+    AppColors c, {
+    required Brightness brightness,
+    AppAccents? accents,
+  }) {
     final isDark = brightness == Brightness.dark;
-    // أسلوب «الشات الزمردي» في الوضع الفاتح: خلفية #EFF3F1، الوارد أبيض،
-    // الصادر #007F5F، حبر #1A2422، ورمادي هادي #566561. مفيش حدود خالص —
-    // الفصل بين الأسطح بالصبغة مش بالخطوط. الوضع الغامق لسه على الباليت
-    // القديمة لحد ما يتعمل بالطريقة نفسها.
-    const Color emerald = Color(0xFF007F5F);
-    const Color emeraldDeep = Color(0xFF00664C);
-    const Color canvasTint = Color(0xFFF4F4F4);
-    const Color dateTint = Color(0xFFE3EDE5);
-    const Color ink = Color(0xFF0E1112);
-    const Color muted = Color(0xFF566561);
-    // الوضع الغامق: نفس منطق الأسلوب (سطحين بلا حدود + أكسنت واحد)، بس
-    // على درجات داكنة من نفس العائلة.
-    const Color darkCanvas = Color(0xFF0E1513);
-    const Color darkOutgoing = Color(0xFF0B6B52);
-    const Color darkSurface = Color(0xFF16211D);
-    const Color darkQuote = Color(0xFF1B2A26);
-    const Color darkInk = Color(0xFFE9EFEC);
-    const Color darkMuted = Color(0xFF9BAAA5);
-    const Color darkEmeraldBar = Color(0xFF4FD1A5);
-    const Color darkEmeraldName = Color(0xFF7FE3BF);
+    final a = accents ?? AppAccents.forBrightness(brightness);
+
+    // ===== فقاعات =====
+    // الفقاعة الصادرة بتاخد لونها من توكن واحد، والسطر ده هو المفتاح الوحيد
+    // لتغييرها (الشكل الفاتح/الغامق الحالي، مش نسخة جديدة). الاختيار بين
+    // الأخضر الغامق والأخضر الباهت قرار صاحب المشروع، مش قرار كود.
+    // الفقاعة الصادرة: الاختيار بين الأخضر الغامق والفاتح لسه عند صاحب
+    // المشروع. لحد ما يقول، الفاتح بيرسم #007F5F بحبر أبيض. المفتاح
+    // الوحيد: بدّل القيمتين دول بقيم التوكن.
+    const Color kOutgoingBubbleLight = Color(0xFF007F5F);
+    const Color kOutgoingBubbleLightInk = Color(0xFFFFFFFF);
+    final pendingLightChoice = !isDark;
+    final outgoing =
+        pendingLightChoice ? kOutgoingBubbleLight : c.bubbleOutgoingBg;
+
     return AppChatColors(
       chatBackground: c.chatCanvas,
       incomingBubble: c.bubbleIncomingBg,
-      outgoingBubble: c.bubbleOutgoingBg,
+      outgoingBubble: outgoing,
+      // الوارد والصادر بنفس الحبر — لونين مختلفين لنفس النص كان باگ.
       incomingText: c.bubbleIncomingText,
-      outgoingText: c.bubbleOutgoingText,
+      outgoingText:
+          pendingLightChoice ? kOutgoingBubbleLightInk : c.bubbleOutgoingText,
       secondaryText: isDark ? darkMuted : muted,
       incomingTime: c.bubbleIncomingMeta,
       outgoingTime: c.bubbleOutgoingMeta,
@@ -234,10 +235,11 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       reactionSelectedBg: c.primary,
       reactionSelectedBorder: c.primary,
       reactionSelectedText: c.onPrimary,
-      topBarBg: isDark ? darkCanvas : const Color(0xFFFFFFFF),
+      // الهيدر سطح مرتفع بدرجة عن الكانفس: الفصل باللون مش بخط.
+      topBarBg: c.card,
       inputBarBg: isDark ? darkCanvas : canvasTint,
-      // فاصل تحت البار: لازم يبان (3:1) بدل ما يكون شفاف تمامًا.
-      barDivider: const Color(0xFF8A9691),
+      // مفيش خط فاصل تحت الهيدر: فرق السطح (بطاقة مقابل كانفس) هو الفاصل.
+      barDivider: const Color(0x00000000),
       inputFieldBg: isDark ? darkSurface : const Color(0xFFFFFFFF),
       // حد الحقل باين بدرجة كافية (3:1 مع خلفية الحقل) بدل حد شفاف: الحقل
       // الأبيض على الشريط الأبيض كان من غير أي إشارة بصرية للحدود.

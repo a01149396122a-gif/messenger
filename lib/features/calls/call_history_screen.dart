@@ -10,6 +10,7 @@ import 'call_kit_service.dart';
 import 'call_models.dart';
 import 'call_repository.dart';
 import 'call_screen.dart' show formatCallDuration;
+import '../../design/numerals.dart';
 
 /// سجل المكالمات: كل المكالمات الصادرة والواردة، والفائتة بلون مميز.
 ///
@@ -309,7 +310,7 @@ class _CallRow extends StatelessWidget {
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(at.year, at.month, at.day);
     final hm =
-        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+        Ar.clock(at);
     if (day == today) return hm;
     if (today.difference(day).inDays == 1) return 'امبارح $hm';
     return '${at.day}/${at.month} $hm';

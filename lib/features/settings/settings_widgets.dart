@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 import '../../widgets/design/app_header.dart';
 
 bool settingsDark(BuildContext context) =>
@@ -46,11 +47,8 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
       );
 }
 
-String arabicDigits(int value) => value
-    .toString()
-    .split('')
-    .map((digit) => '٠١٢٣٤٥٦٧٨٩'[int.parse(digit)])
-    .join();
+/// الاسم قديم ومستخدم في كذا شاشة؛ الحساب نفسه في [Ar] بس.
+String arabicDigits(int value) => Ar.number(value);
 
 /// حقل نص بعدّاد عربي تحت الحقل. عدّاد Flutter الافتراضي إنجليزي
 /// وبيتزحم على حدود الحقل، فبنحطه سطر لوحده.

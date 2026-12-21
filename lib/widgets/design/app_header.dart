@@ -128,6 +128,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.colors;
+    final accents = context.accents;
     final chat = AppChatColors.of(context);
     final typography = context.typography;
     final hasAvatar =
@@ -209,9 +210,10 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                         title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: context.chatMessageText.copyWith(
+                                        // 17 / 600 / ارتفاع 1.25 — مقياس
+                                        // النوع الموحّد للهيدر.
+                                        style: typography.chatTitle.copyWith(
                                           color: tokens.textPrimary,
-                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
@@ -222,9 +224,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                     subtitle!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: typography.meta.copyWith(
+                                    style: typography.headerSubtitle.copyWith(
                                       color: isOnline
-                                          ? tokens.success
+                                          ? context.accents.accentText
                                           : tokens.textSecondary,
                                     ),
                                   ),

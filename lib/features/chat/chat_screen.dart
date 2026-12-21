@@ -71,6 +71,7 @@ import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
+import '../../design/numerals.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -2617,16 +2618,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 
 
-  String _clock(DateTime at) {
-    final local = at.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
+  String _clock(DateTime at) => Ar.clock(at);
 
   String _humanSize(int bytes) {
     if (bytes <= 0) return '';
-    if (bytes < 1024) return '$bytes بايت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} ك.ب';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+    if (bytes < 1024) return '${Ar.number(bytes)} بايت';
+    if (bytes < 1024 * 1024) {
+      return '${Ar.digits((bytes / 1024).toStringAsFixed(0))} ك.ب';
+    }
+    return '${Ar.digits((bytes / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 
   ChatMessage? _byId(String id) {
@@ -4061,7 +4061,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else if (diff == 1) {
       label = 'أمس';
     } else {
-      label = '${local.day}/${local.month}/${local.year}';
+      label = Ar.date(local);
     }
     // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
     return Container(

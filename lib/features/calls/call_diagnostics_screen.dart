@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'call_diagnostics.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// شاشة التشخيص: آخر المكالمات بأرقامها.
 ///
@@ -62,7 +63,7 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                       Text(
                         when == null
                             ? 'مكالمة'
-                            : '${when.day}/${when.month} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
+                            : '${Ar.dayMonth(when)} ${Ar.clock(when)}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: Space.u6),

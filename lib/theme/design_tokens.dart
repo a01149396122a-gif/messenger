@@ -1,4 +1,4 @@
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show FontFeature, lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -436,6 +436,160 @@ class AppColors extends ThemeExtension<AppColors> {
   }
 }
 
+/// الأكسنت الواحد في أربع خانات معنى — مفيش لون أخضر تاني في التطبيق.
+///
+/// القاعدة: كل لون بيستخدمه التطبيق بياخد معناه من هنا، والشاشات مش بتكتب
+/// `Color(0x...)` بنفسها. الهوية واحدة (نفس الدرجة اللونية)، والفرق بين
+/// الخانات في وظيفتها مش في الهوى.
+///
+/// - [accentSolid]: خلفية معتمة (زرار عائم، مايك، شارة غير مقروء) — مع
+///   [onAccentSolid] فوقها.
+/// - [accentText]: نص/أيقونة ملوّنة على سطح (لينكات، وقت غير مقروء، أيقونة
+///   نشطة). مش بيتحط ورا نص.
+/// - [accentBar]: شريط رفيع 3–4dp (بار الاقتباس، مسار المفتاح).
+/// - [divider]: الفاصل الشعري الوحيد في التطبيق.
+///
+/// الوضع الغامق بيشتغل بالإضاءة (سطوح بدرجات مختلفة) مش بالظل، والفاتح
+/// بظل شعري واحد بس.
+@immutable
+class AppAccents extends ThemeExtension<AppAccents> {
+  const AppAccents({
+    required this.accentSolid,
+    required this.onAccentSolid,
+    required this.accentText,
+    required this.accentBar,
+    required this.divider,
+    required this.bubbleIncomingBorder,
+    required this.metaRead,
+    required this.hairlineShadow,
+  });
+
+  final Color accentSolid;
+  final Color onAccentSolid;
+  final Color accentText;
+  final Color accentBar;
+
+  /// لون الفواصل الشعرية (1dp).
+  final Color divider;
+
+  /// حد الفقاعة الواردة. في الفاتح خط 0.5dp باهت بيفصل الأبيض عن الكانفس،
+  /// وفي الغامق شفاف لأن الفصل بيحصل بدرجة السطح.
+  final Color bubbleIncomingBorder;
+
+  /// وقت القراءة في القايمة والفقاعة: أغمق من النص الثانوي في الفاتح
+  /// (كان باهت لدرجة إنه بيتقري كأنه معطّل).
+  final Color metaRead;
+
+  /// الظل الشعري الوحيد المسموح في الوضع الفاتح (0 1px 0.5px).
+  /// في الغامق فاضي: مفيش ظل خالص.
+  final List<BoxShadow> hairlineShadow;
+
+  /// الباليت الزمردي — الفاتح.
+  static const AppAccents emeraldLight = AppAccents(
+    accentSolid: Color(0xFF007F5F),
+    onAccentSolid: Color(0xFFFFFFFF),
+    accentText: Color(0xFF006B58),
+    accentBar: Color(0xFF007F5F),
+    divider: Color(0xFFE9EDEF),
+    bubbleIncomingBorder: Color(0x0F000000),
+    metaRead: Color(0xFF667781),
+    hairlineShadow: <BoxShadow>[
+      BoxShadow(
+        color: Color(0x210B141A),
+        offset: Offset(0, 1),
+        blurRadius: 0.5,
+      ),
+    ],
+  );
+
+  /// الباليت الزمردي — الغامق. سطوح بدرجات، مفيش ظل.
+  static const AppAccents emeraldDark = AppAccents(
+    accentSolid: Color(0xFF00A884),
+    onAccentSolid: Color(0xFF0B141A),
+    accentText: Color(0xFF00A884),
+    accentBar: Color(0xFF00A884),
+    divider: Color(0xFF2A3942),
+    bubbleIncomingBorder: Color(0x00000000),
+    metaRead: Color(0xFF8696A0),
+    hairlineShadow: <BoxShadow>[],
+  );
+
+  static const AppAccents oceanLight = AppAccents(
+    accentSolid: Color(0xFF1D4ED8),
+    onAccentSolid: Color(0xFFFFFFFF),
+    accentText: Color(0xFF1D4ED8),
+    accentBar: Color(0xFF1D4ED8),
+    divider: Color(0xFFE2E8F0),
+    bubbleIncomingBorder: Color(0x0F000000),
+    metaRead: Color(0xFF52627A),
+    hairlineShadow: <BoxShadow>[
+      BoxShadow(
+        color: Color(0x210B141A),
+        offset: Offset(0, 1),
+        blurRadius: 0.5,
+      ),
+    ],
+  );
+
+  static const AppAccents oceanDark = AppAccents(
+    accentSolid: Color(0xFF60A5FA),
+    onAccentSolid: Color(0xFF081B33),
+    accentText: Color(0xFF60A5FA),
+    accentBar: Color(0xFF60A5FA),
+    divider: Color(0xFF243247),
+    bubbleIncomingBorder: Color(0x00000000),
+    metaRead: Color(0xFF8496AE),
+    hairlineShadow: <BoxShadow>[],
+  );
+
+  static AppAccents forBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? emeraldDark : emeraldLight;
+
+  @override
+  AppAccents copyWith({
+    Color? accentSolid,
+    Color? onAccentSolid,
+    Color? accentText,
+    Color? accentBar,
+    Color? divider,
+    Color? bubbleIncomingBorder,
+    Color? metaRead,
+    List<BoxShadow>? hairlineShadow,
+  }) =>
+      AppAccents(
+        accentSolid: accentSolid ?? this.accentSolid,
+        onAccentSolid: onAccentSolid ?? this.onAccentSolid,
+        accentText: accentText ?? this.accentText,
+        accentBar: accentBar ?? this.accentBar,
+        divider: divider ?? this.divider,
+        bubbleIncomingBorder:
+            bubbleIncomingBorder ?? this.bubbleIncomingBorder,
+        metaRead: metaRead ?? this.metaRead,
+        hairlineShadow: hairlineShadow ?? this.hairlineShadow,
+      );
+
+  @override
+  AppAccents lerp(AppAccents? other, double t) {
+    if (other == null) return this;
+    return AppAccents(
+      accentSolid: Color.lerp(accentSolid, other.accentSolid, t)!,
+      onAccentSolid: Color.lerp(onAccentSolid, other.onAccentSolid, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
+      accentBar: Color.lerp(accentBar, other.accentBar, t)!,
+      divider: Color.lerp(divider, other.divider, t)!,
+      bubbleIncomingBorder:
+          Color.lerp(bubbleIncomingBorder, other.bubbleIncomingBorder, t)!,
+      metaRead: Color.lerp(metaRead, other.metaRead, t)!,
+      hairlineShadow: BoxShadow.lerpList(
+            hairlineShadow,
+            other.hairlineShadow,
+            t,
+          ) ??
+          const <BoxShadow>[],
+    );
+  }
+}
+
 /// Color-agnostic text roles sized for Arabic legibility and diacritics.
 @immutable
 class AppTypography extends ThemeExtension<AppTypography> {
@@ -455,6 +609,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
     required this.listTitle,
     required this.caption,
     required this.overline,
+    required this.headerSubtitle,
+    required this.listPreview,
+    required this.datePill,
+    required this.timestamp,
   });
 
   final TextStyle displayTitle;
@@ -481,6 +639,21 @@ class AppTypography extends ThemeExtension<AppTypography> {
   /// أصغر نص في التطبيق: أرقام صغيرة على الأيقونات (9sp).
   final TextStyle overline;
 
+  /// سطر الحالة تحت عنوان الهيدر (12.5، ارتفاع 1.20).
+  ///
+  /// ارتفاع السطر الضيق مش تفصيلة: الهيدر ارتفاعه 56 ثابت، والسطر الواسع
+  /// (1.60) كان بيطفح 1px عند تكبير النص 1.3.
+  final TextStyle headerSubtitle;
+
+  /// آخر رسالة في صف المحادثة (13.5، ارتفاع 1.35).
+  final TextStyle listPreview;
+
+  /// شيب التاريخ في المحادثة (12، ارتفاع 1.20).
+  final TextStyle datePill;
+
+  /// الوقت والتواريخ (11). أرقام جدولية، صفر تباعد حروف.
+  final TextStyle timestamp;
+
   /// مقاسات وارتفاعات سطور مضبوطة على الخط العربي المشحون (Cairo):
   /// ارتفاعات السطور أوسع من الخطوط اللاتينية لأن العربي فيه نقاط وتشكيل
   /// ونزلات تحت السطر، والخط نفسه بيحتاج حبر أكبر شوية عشان يبان واضح.
@@ -504,7 +677,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
       chatTitle: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w600,
-        height: 1.50,
+        height: 1.25,
       ),
       body: TextStyle(
         fontSize: 15.5,
@@ -561,6 +734,53 @@ class AppTypography extends ThemeExtension<AppTypography> {
         fontWeight: FontWeight.w600,
         height: 1.30,
       ),
+      headerSubtitle: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w400,
+        height: 1.20,
+      ),
+      listPreview: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w400,
+        height: 1.35,
+      ),
+      datePill: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        height: 1.20,
+      ),
+      timestamp: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w400,
+        height: 1.20,
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      ),
+    ).withZeroTracking();
+  }
+
+  /// صفر تباعد حروف على كل نص: أي تباعد غير صفر بيقطع وصل الحروف العربية.
+  AppTypography withZeroTracking() {
+    TextStyle z(TextStyle s) => s.letterSpacing == 0 ? s : s.copyWith(letterSpacing: 0);
+    return AppTypography(
+      displayTitle: z(displayTitle),
+      pageTitle: z(pageTitle),
+      sectionHeader: z(sectionHeader),
+      chatTitle: z(chatTitle),
+      body: z(body),
+      bodyStrong: z(bodyStrong),
+      message: z(message),
+      subtitle: z(subtitle),
+      meta: z(meta),
+      badge: z(badge),
+      button: z(button),
+      dialogTitle: z(dialogTitle),
+      listTitle: z(listTitle),
+      caption: z(caption),
+      overline: z(overline),
+      headerSubtitle: z(headerSubtitle),
+      listPreview: z(listPreview),
+      datePill: z(datePill),
+      timestamp: z(timestamp),
     );
   }
 
@@ -580,6 +800,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
         'listTitle': listTitle,
         'caption': caption,
         'overline': overline,
+        'headerSubtitle': headerSubtitle,
+        'listPreview': listPreview,
+        'datePill': datePill,
+        'timestamp': timestamp,
       };
 
   @override
@@ -599,6 +823,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
     TextStyle? listTitle,
     TextStyle? caption,
     TextStyle? overline,
+    TextStyle? headerSubtitle,
+    TextStyle? listPreview,
+    TextStyle? datePill,
+    TextStyle? timestamp,
   }) {
     return AppTypography(
       displayTitle: displayTitle ?? this.displayTitle,
@@ -616,6 +844,10 @@ class AppTypography extends ThemeExtension<AppTypography> {
       listTitle: listTitle ?? this.listTitle,
       caption: caption ?? this.caption,
       overline: overline ?? this.overline,
+      headerSubtitle: headerSubtitle ?? this.headerSubtitle,
+      listPreview: listPreview ?? this.listPreview,
+      datePill: datePill ?? this.datePill,
+      timestamp: timestamp ?? this.timestamp,
     );
   }
 
@@ -640,6 +872,11 @@ class AppTypography extends ThemeExtension<AppTypography> {
       listTitle: TextStyle.lerp(listTitle, other.listTitle, t)!,
       caption: TextStyle.lerp(caption, other.caption, t)!,
       overline: TextStyle.lerp(overline, other.overline, t)!,
+      headerSubtitle:
+          TextStyle.lerp(headerSubtitle, other.headerSubtitle, t)!,
+      listPreview: TextStyle.lerp(listPreview, other.listPreview, t)!,
+      datePill: TextStyle.lerp(datePill, other.datePill, t)!,
+      timestamp: TextStyle.lerp(timestamp, other.timestamp, t)!,
     );
   }
 }
@@ -1562,6 +1799,12 @@ extension AppTokensContext on BuildContext {
       (Theme.of(this).brightness == Brightness.dark
           ? AppTheme.emeraldDark
           : AppTheme.emeraldLight);
+
+  /// خانات الأكسنت الأربعة + الفاصل والوقت المقروء. بتقرا من الثيم، ولو
+  /// مش موجودة (ودجت بره الثيم) بترجع نسخة الوضع الحالي.
+  AppAccents get accents =>
+      Theme.of(this).extension<AppAccents>() ??
+      AppAccents.forBrightness(Theme.of(this).brightness);
 
   /// اختصار لـ Material TextTheme (متولّد من AppTypography في الثيم).
   TextTheme get texts => Theme.of(this).textTheme;

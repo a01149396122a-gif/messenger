@@ -33,13 +33,13 @@ class AppTheme {
 
   static const AppColors emeraldLight = AppColors(
     surface: Color(0xFFF5F7F6),
-    chatCanvas: Color(0xFFEAE6DF),
+    chatCanvas: Color(0xFFEFEAE2),
     card: Color(0xFFFFFFFF),
     border: Color(0xFF849089),
     textPrimary: Color(0xFF111B21),
     textSecondary: Color(0xFF37444C),
     textDisabled: Color(0xFF57636B),
-    primary: Color(0xFF006B58),
+    primary: Color(0xFF007F5F),
     onPrimary: Color(0xFFFFFFFF),
     success: Color(0xFF166534),
     onSuccess: Color(0xFFFFFFFF),
@@ -59,13 +59,14 @@ class AppTheme {
     // رمادي غامق = وصلت، أزرق = اتقرت (نفس منطق واتساب).
     tickSent: Color(0xFF5F6F68),
     tickDelivered: Color(0xFF3C5348),
+    // تيك القراءة من فرع الدمج (عدّلوا تباينه)، وحلقة الحالة على الأكسنت.
     tickRead: Color(0xFF0169A6),
-    storyRingUnseen: Color(0xFF006B58),
+    storyRingUnseen: Color(0xFF007F5F),
     storyRingSeen: Color(0xFF6E7B82),
     storyRingCloseFriends: Color(0xFF6D28D9),
     storyLiveBadge: Color(0xFFB42318),
     storyLiveText: Color(0xFFFFFFFF),
-    unreadBadgeBg: Color(0xFF006B58),
+    unreadBadgeBg: Color(0xFF007F5F),
     unreadBadgeText: Color(0xFFFFFFFF),
     unreadBadgeMutedBg: Color(0xFF5A676F),
     unreadBadgeMutedText: Color(0xFFFFFFFF),
@@ -88,15 +89,15 @@ class AppTheme {
   );
 
   static const AppColors emeraldDark = AppColors(
-    surface: Color(0xFF0B141A),
-    chatCanvas: Color(0xFF0D1820),
-    card: Color(0xFF111B21),
+    surface: Color(0xFF111B21),
+    chatCanvas: Color(0xFF0B141A),
+    card: Color(0xFF202C33),
     border: Color(0xFF5F6B72),
     textPrimary: Color(0xFFE9EDEF),
-    textSecondary: Color(0xFFB1BDC5),
-    textDisabled: Color(0xFF8696A0),
-    primary: Color(0xFF25D3B0),
-    onPrimary: Color(0xFF06201B),
+    textSecondary: Color(0xFF8696A0),
+    textDisabled: Color(0xFF667781),
+    primary: Color(0xFF00A884),
+    onPrimary: Color(0xFF0B141A),
     success: Color(0xFF4ADE80),
     onSuccess: Color(0xFF052E16),
     danger: Color(0xFFF87171),
@@ -105,23 +106,24 @@ class AppTheme {
     onWarning: Color(0xFF291A02),
     bubbleIncomingBg: Color(0xFF202C33),
     bubbleIncomingText: Color(0xFFE9EDEF),
-    bubbleIncomingMeta: Color(0xFF9BAAB3),
-    bubbleIncomingLink: Color(0xFF25D3B0),
+    bubbleIncomingMeta: Color(0xFF8696A0),
+    bubbleIncomingLink: Color(0xFF00A884),
     bubbleOutgoingBg: Color(0xFF005C4B),
-    bubbleOutgoingText: Color(0xFFF2FAF7),
-    bubbleOutgoingMeta: Color(0xFFCBE3DC),
+    // نفس حبر الوارد: الفقاعتين بيتقروا بنفس الدرجة.
+    bubbleOutgoingText: Color(0xFFE9EDEF),
+    bubbleOutgoingMeta: Color(0xFFB3D1C9),
     bubbleOutgoingLink: Color(0xFF99F6E4),
     tickSent: Color(0xFF9FD3C4),
     tickDelivered: Color(0xFFE6FBF3),
     tickRead: Color(0xFF7FD8FF),
-    storyRingUnseen: Color(0xFF25D3B0),
+    storyRingUnseen: Color(0xFF00A884),
     storyRingSeen: Color(0xFF5C6C75),
     storyRingCloseFriends: Color(0xFFC4B5FD),
     storyLiveBadge: Color(0xFFF87171),
     storyLiveText: Color(0xFF2B0808),
-    unreadBadgeBg: Color(0xFF25D3B0),
-    unreadBadgeText: Color(0xFF06201B),
-    unreadBadgeMutedBg: Color(0xFF8696A0),
+    unreadBadgeBg: Color(0xFF00A884),
+    unreadBadgeText: Color(0xFF0B141A),
+    unreadBadgeMutedBg: Color(0xFF667781),
     unreadBadgeMutedText: Color(0xFF0B141A),
     skeletonBase: Color(0xFF26333B),
     skeletonHighlight: Color(0xFF35454F),
@@ -276,6 +278,12 @@ class AppTheme {
 
     final colorScheme = _scheme(colors, brightness);
 
+    // الأكسنت بيمشي مع البريست: نفس الأربع خانات، درجة لون مختلفة.
+    final accents = switch (preset) {
+      ThemePreset.emerald => AppAccents.forBrightness(brightness),
+      ThemePreset.ocean => isDark ? AppAccents.oceanDark : AppAccents.oceanLight,
+    };
+
     // خط التطبيق: Cairo المشحون مع البايندل (assets/fonts/cairo). مفيش
     // أي تحميل من النت وقت التشغيل، والخط البديل بيتفعّل بس لو الحرف
     // مش موجود في Cairo (رموز نادرة أو حروف مش عربية ولا لاتينية).
@@ -412,7 +420,7 @@ class AppTheme {
         backgroundColor: colors.card,
         selectedColor: colors.primary,
         disabledColor: colors.card,
-        side: BorderSide(color: colors.border, width: sizes.borderWidth),
+        side: BorderSide(color: accents.divider, width: sizes.borderWidth),
         labelStyle: typography.caption.copyWith(
           color: colors.textPrimary,
           fontFamily: appFont,
@@ -445,12 +453,12 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radii.lg),
-          side: BorderSide(color: colors.border, width: sizes.borderWidth),
+          side: BorderSide(color: accents.divider, width: sizes.borderWidth),
         ),
       ),
       dividerTheme: DividerThemeData(
-        // فاصل أهدى من الحد الكامل: الحد الغامق كان بيقسّم القايمة لصناديق.
-        color: colors.border.withValues(alpha: isDark ? 0.45 : 0.40),
+        // الفاصل الشعري الوحيد: لون واحد من التوكنز، مش حد مخفّف بالشفافية.
+        color: accents.divider,
         thickness: sizes.dividerThickness,
         space: sizes.dividerThickness,
       ),
@@ -458,9 +466,16 @@ class AppTheme {
         color: colors.textSecondary,
         size: sizes.iconLg,
       ),
+      // الزر العائم: أكسنت صلب، ومن غير أي ظل غامق. الظل الغامق كان بيرسم
+      // حلقة سودا حواليه (الشاشة كلها مفيهاش أسود تاني). الفاتح: خط شعري
+      // واحد. الغامق: مفيش ظل خالص.
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: colors.primary,
-        foregroundColor: colors.onPrimary,
+        backgroundColor: accents.accentSolid,
+        foregroundColor: accents.onAccentSolid,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radii.lg),
         ),
@@ -500,7 +515,8 @@ class AppTheme {
         hintStyle: typography.subtitle.copyWith(color: colors.textDisabled),
       ),
       extensions: <ThemeExtension<dynamic>>[
-        AppChatColors.from(colors, brightness: brightness),
+        accents,
+        AppChatColors.from(colors, brightness: brightness, accents: accents),
         StatusTokens.from(colors, brightness: brightness),
         colors,
         typography,

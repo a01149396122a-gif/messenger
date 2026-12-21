@@ -8,6 +8,7 @@ import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../common/highlighted_text.dart';
+import '../../design/numerals.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
 class SearchMessagesSheet extends StatefulWidget {
@@ -161,7 +162,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                         final m = _results[index];
                         final local = m.createdAt.toLocal();
                         final clock =
-                            '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                            Ar.clock(local);
                         return ListTile(
                           // الكلمة المطابقة بتتظلل: من غيرها المستخدم مش
                           // عارف ليه النتيجة دي ظهرت.
