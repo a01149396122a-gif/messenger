@@ -256,13 +256,18 @@ def main():
             print("PICK %s y=%d" % (name, known["y"]), flush=True)
             break
     if not known:
+        # أول عنصر قابل للدوس تحت شريط الحالات = أول محادثة في القايمة.
         cands = [
             n for n in ns
-            if (n["t"] or "").strip() and n["y"] > 260 and len((n["t"] or "").strip()) > 2
+            if n.get("ck") == "true" and n["y"] > 200 and ((n["t"] or "").strip() or (n["d"] or "").strip())
         ]
+        cands.sort(key=lambda item: item["y"])
         known = cands[0] if cands else None
+        if known:
+            print("PICK clickable y=%d %s" % (known["y"], (known["t"] or known["d"])[:30]), flush=True)
     if not known:
-        step("chat_opens", False, "no conversation row")
+        E.screencap("no-row")
+        step("chat_opens", False, "no conversation row (nodes=%d)" % len(ns))
         return
     E.shell("input tap %d %d" % (known["x"], known["y"]))
     ready = False

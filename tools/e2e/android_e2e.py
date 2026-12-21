@@ -115,6 +115,8 @@ def nodes(path):
                 "y": (y1 + y2) // 2,
                 "y1": y1,
                 "x1": x1,
+                "ck": n.get("clickable") or "",
+                "sc": n.get("scrollable") or "",
             }
         )
     return out
