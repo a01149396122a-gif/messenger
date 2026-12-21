@@ -6,7 +6,6 @@ import '../../data/local_message_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/outbox.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/design/app_card.dart';
 import '../settings/settings_widgets.dart';
 
 /// حذف الحساب — مقصود إنه صعب.

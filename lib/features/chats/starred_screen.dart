@@ -140,7 +140,28 @@ class _StarredScreenState extends State<StarredScreen> {
                               : m.isVoice
                                   ? 'رسالة صوتية'
                                   : m.content;
-                      return ListTile(
+                      // المواصفة: كارت لكل رسالة محفوظة (card + حد ذهبي
+                      // رفيع + r16 + ظل card) بمسافة 16×6.
+                      return Container(
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: Space.u16,
+                          vertical: Space.u6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.colors.card,
+                          border: Border.all(
+                            color: context.colors.accentGoldBorder,
+                            width: Sizes.borderWidth,
+                          ),
+                          borderRadius: BorderRadius.circular(Radii.r16),
+                          boxShadow: context.shadows.card,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: Space.u12,
+                          vertical: Space.u12,
+                        ),
                         onTap: widget.me == null ? null : () => _open(m),
                         title: Text(
                           label,
@@ -159,6 +180,7 @@ class _StarredScreenState extends State<StarredScreen> {
                             color: context.colors.accentGold,
                           ),
                           onPressed: () => _unstar(m),
+                        ),
                         ),
                       );
                     },

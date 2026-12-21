@@ -46,4 +46,28 @@ void main() {
   test('المفتاح شكله ثابت: محادثة:seq', () {
     expect(NotifiedLog.keyFor(chatId: 'abc', seq: 42), 'abc:42');
   });
+
+  test('مفتاح اتكتب من isolate تاني (معالج الخلفية) بيمنع العرض هنا', () async {
+    // المسار الحقيقي: معالج إشعارات الخلفية بيشتغل في isolate لوحده وبيعرض
+    // الإشعار ويحجز مفتاحه على الديسك. لما التطبيق يرجع للمقدمة، مسار
+    // الريل تايم بيحاول يعرض نفس الرسالة تاني — ولازم يشوف حجز الـisolate
+    // التاني، مش الكاش القديم اللي في الذاكرة.
+    final key = NotifiedLog.keyFor(chatId: 'chat-x', seq: 9);
+
+    // الـisolate هنا حجز مفتاح تاني الأول، فبقى عنده كاش في الذاكرة.
+    expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'chat-y', seq: 1)), isTrue);
+
+    // الـisolate التاني كتب مفتاح الرسالة دي على الديسك (بدون ما يلمس كاشنا).
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'notified_msgs_v1': <String>['chat-y:1', key],
+    });
+
+    expect(
+      await NotifiedLog.instance.claim(key),
+      isFalse,
+      reason: 'الرسالة اتعرضت في الخلفية — مش هنعرضها تاني',
+    );
+    // ومفتاح جديد لسه بيتحجز عادي.
+    expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'chat-z', seq: 2)), isTrue);
+  });
 }

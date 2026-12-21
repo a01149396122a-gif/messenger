@@ -15,7 +15,9 @@ void main() {
       home: ChatsSettingsScreen(repository: FakeRepository()),
     ));
     await tester.pumpAndSettle();
-    Text preview() => tester.widget<Text>(find.text('دي معاينة: إزيك، أخبار الشغل إيه؟'));
+    // المعاينة بقت محادثة مصغّرة جوّه زرار «معاينة»: سطر الرسالة الواردة
+    // هو اللي بيورّي حجم الخط المختار.
+    Text preview() => tester.widget<Text>(find.text('إزيك، أخبار الشغل إيه؟'));
     final before = preview().style?.fontSize;
     await tester.tap(find.text(AppSettings.textScaleLabel(AppSettings.textScaleOptions.last)));
     await tester.pumpAndSettle();

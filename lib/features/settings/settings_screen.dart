@@ -9,7 +9,6 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/design/app_card.dart';
 import '../common/user_avatar.dart';
 import '../update/update_gate.dart';
 import 'help_screen.dart';
@@ -287,11 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SettingsTile(
                 icon: Icons.system_update_alt_rounded,
                 title: 'تحديث التطبيق',
-                // نفس كلمة شاشة المساعدة لما الرقم مش مقروء: كلمتين
-                // مختلفين لنفس الحالة كانا بيخلّوا المستخدم يفتكرهم حاجتين.
-                subtitle: _version == null
-                    ? 'النسخة الحالية غير متاحة'
-                    : 'النسخة الحالية $_version',
+                subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
                 value: _checkingUpdate ? 'بيفحص…' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
           ]),

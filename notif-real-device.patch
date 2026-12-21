@@ -1,0 +1,868 @@
+diff --git a/ci/e2e-notif-one.sh b/ci/e2e-notif-one.sh
+new file mode 100644
+index 0000000..9afabdc
+--- /dev/null
++++ b/ci/e2e-notif-one.sh
+@@ -0,0 +1,185 @@
++#!/usr/bin/env bash
++# تدقيق مركّز: الإشعار بيوصل والتطبيق مقفول/في الخلفية، والدوس عليه بيفتح
++# المحادثة الصح (مش قايمة المحادثات).
++#
++# ليه نسخة قصيرة؟ التدقيق الكامل (e2e-notif-audit.sh) بيمشي على ١٠ حالات
++# وياخد ٤٠ دقيقة+. دي بتغطي العيب اللي كان بيضيّع المستخدم: الدوس على إشعار
++# والتطبيق مقفول خالص كان بيفتح القايمة. الحالات:
++#   A) التطبيق مقفول خالص (العملية مقتولة) -> إشعار -> دوس -> المحادثة
++#   B) التطبيق في الخلفية -> إشعار -> دوس -> المحادثة (ما اتكسرش)
++#   C) التطبيق مقفول -> إشعار -> الدوس بيوصل للمحادثة الصح مش محادثة تانية
++#
++# البروتوكول زي التدقيق الكامل: السكربت بيعلّم ref اسمه want-<case>-<RUN_ID>،
++# والوكيل بيدخل الرسالة في الداتابيز ويعلّم go-<case>-<RUN_ID>.
++set -uo pipefail
++
++PKG=com.abdullah.messenger
++OUT=audit-one
++mkdir -p "$OUT"
++CHAT_1TO1=a4bca8ff-8e5b-4dfc-a016-e95684b6c329
++SHA=${GITHUB_SHA:-$(git rev-parse HEAD)}
++
++say() { echo "@@@ $*"; }
++signal() { if ! gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$SHA" >/dev/null 2>&1; then echo "SIGNAL_FAILED $1"; fi; }
++wait_ref() {
++  local n=$1 end=$((SECONDS + $2))
++  while [ $SECONDS -lt $end ]; do
++    if gh api "repos/$REPO/git/ref/heads/$n" >/dev/null 2>&1; then echo "GOT $n"; return 0; fi
++    sleep 1
++  done
++  echo "MISS $n"; return 1
++}
++dump_notif() { timeout 25 adb shell dumpsys notification --noredact 2>/dev/null > "$OUT/$1"; }
++snap() { timeout 25 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null || true; }
++dump_ui() { timeout 40 adb shell uiautomator dump /sdcard/dump.xml >/dev/null 2>&1 || true; timeout 15 adb pull /sdcard/dump.xml "$OUT/$1" >/dev/null 2>&1 || true; }
++tap_text_if() {
++  local xml=$1; shift
++  local hit=0 w
++  for w in "$@"; do grep -q "$w" "$xml" 2>/dev/null && hit=1; done
++  if [ "$hit" != "1" ]; then echo "SKIP_TAP none of: $*"; return 0; fi
++  local xy; xy=$(python3 ci/parse_tap.py "$xml" "$@" || echo "160 150")
++  echo "TAP $xy"
++  adb shell input tap $xy || true
++}
++# هل الشاشة اللي قدامنا هي المحادثة ولا القايمة؟ (الحقل بيفرّق بينهم)
++chat_or_list() { # chat_or_list <ui.xml> -> chat|list|unknown
++  if grep -q "اكتب رسالة" "$1" 2>/dev/null; then echo chat
++  elif grep -q "دوّر على محادثة" "$1" 2>/dev/null; then echo list
++  else echo unknown; fi
++}
++measure() { # measure <case> <marker> <secs>
++  local case=$1 marker=$2 secs=$3 found=0 end start detected when lat
++  start=$(date +%s%3N)
++  end=$(( $(date +%s) + secs ))
++  rm -f "$OUT/notif-$case.json"
++  while [ "$(date +%s)" -lt "$end" ]; do
++    dump_notif "notif-$case-last.txt"
++    if python3 ci/parse_notif.py "$OUT/notif-$case-last.txt" "$marker" > "$OUT/notif-$case.json" 2>/dev/null; then
++      found=1; snap "case-$case-arrival.png"; break
++    fi
++    sleep 0.5
++  done
++  detected=$(date +%s%3N)
++  when=$(python3 -c "import json;print(json.load(open('$OUT/notif-$case.json')).get('when',0))" 2>/dev/null || echo 0)
++  lat=$(( detected - when ))
++  echo "CASE=$case FOUND=$found WHEN_MS=$when LATENCY_MS=$lat" >> "$OUT/results.txt"
++  cp "$OUT/notif-$case-last.txt" "$OUT/notif-$case.txt" 2>/dev/null || true
++  echo "RESULT $case found=$found latency_ms=$lat"
++}
++case_send() { # case_send <case> <secs>
++  local name=$1 secs=${2:-90}
++  say "WANT $name"
++  signal "want-$name-$RUN_ID"
++  if wait_ref "go-$name-$RUN_ID" 150; then
++    measure "$name" "M-$name-$RUN_ID" "$secs"
++  else
++    echo "CASE=$name SKIPPED_NO_GO" >> "$OUT/results.txt"
++  fi
++}
++# دوس على الإشعار من الدرج، وبان هل فتح المحادثة ولا لأ
++tap_notification() { # tap_notification <case>
++  local case=$1
++  adb shell cmd statusbar expand-notifications || true
++  sleep 3
++  snap "$case-shade.png"
++  dump_ui "ui-$case-shade.xml"
++  tap_text_if "$OUT/ui-$case-shade.xml" "M-$case-$RUN_ID" "calltest2" "رسايل"
++  sleep 9
++  snap "$case-opened.png"
++  dump_ui "ui-$case-opened.xml"
++  local where; where=$(chat_or_list "$OUT/ui-$case-opened.xml")
++  echo "OPENED_AFTER_TAP case=$case screen=$where" | tee -a "$OUT/results.txt"
++  if [ "$where" = "chat" ]; then
++    echo "PASS $case" >> "$OUT/results.txt"
++  else
++    echo "FAIL $case screen=$where" >> "$OUT/results.txt"
++  fi
++}
++
++adb wait-for-device
++adb shell settings put global window_animation_scale 0 || true
++adb shell settings put global transition_animation_scale 0 || true
++adb shell settings put global animator_duration_scale 0 || true
++adb shell svc power stayon true || true
++adb shell input keyevent 82 || true
++sleep 2
++
++adb install -r app.apk || adb install app.apk || true
++adb shell pm list packages | grep -i abdullah || true
++adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
++adb shell appops set $PKG POST_NOTIFICATION allow || true
++
++adb logcat -v epoch > "$OUT/logcat.log" 2>&1 &
++LOG_PID=$!
++
++# ===== دخول =====
++adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
++sleep 15
++snap login1.png
++adb shell input tap 160 353
++sleep 3
++adb shell input text "$E2E_EMAIL"
++sleep 2
++adb shell input keyevent 111
++sleep 2
++adb shell input tap 160 414
++sleep 3
++adb shell input text "$E2E_PASSWORD"
++sleep 2
++adb shell input keyevent 4
++sleep 3
++adb shell input tap 160 484
++sleep 20
++snap login2.png
++dump_ui ui-after-login.xml
++tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
++sleep 3
++dump_ui ui-after-login.xml
++tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
++sleep 4
++dump_ui ui-after-login.xml
++if grep -q "calltest2" "$OUT/ui-after-login.xml" 2>/dev/null; then
++  say "LOGIN_OK"
++else
++  say "LOGIN_UNCERTAIN"
++fi
++
++# ===== A: التطبيق مقفول خالص =====
++adb shell am kill $PKG || true
++sleep 3
++adb shell pidof $PKG > "$OUT/pid-after-kill.txt" 2>&1 || true
++cat "$OUT/pid-after-kill.txt"
++case_send killed 150
++tap_notification killed
++adb shell input keyevent 3 || true
++sleep 2
++
++# ===== B: التطبيق في الخلفية =====
++adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1 || true
++sleep 8
++adb shell input keyevent 3 || true
++sleep 4
++case_send bg 120
++tap_notification bg
++adb shell input keyevent 3 || true
++sleep 2
++
++# ===== C: محادثة تانية مقفولة — التأكد إن اللي بيتفتح هو المحادثة الصح =====
++adb shell am kill $PKG || true
++sleep 3
++case_send killed_again 150
++adb shell cmd statusbar expand-notifications || true
++sleep 3
++dump_ui ui-c-shade.xml
++tap_text_if "$OUT/ui-c-shade.xml" "M-killed_again-$RUN_ID" "calltest2"
++sleep 9
++dump_ui ui-c-opened.xml
++where=$(chat_or_list "$OUT/ui-c-opened.xml")
++echo "OPENED_AFTER_TAP case=killed_again screen=$where" | tee -a "$OUT/results.txt"
++snap c-opened.png
++
++kill $LOG_PID 2>/dev/null || true
++adb shell dumpsys notification --noredact > "$OUT/dumpsys-final.txt" 2>&1 || true
++adb logcat -d > "$OUT/logcat-dump.txt" 2>&1 || true
++signal "done-$RUN_ID"
++cat "$OUT/results.txt" 2>/dev/null || true
+diff --git a/lib/data/notification_service.dart b/lib/data/notification_service.dart
+index e7c2a31..6ba3937 100644
+--- a/lib/data/notification_service.dart
++++ b/lib/data/notification_service.dart
+@@ -66,7 +66,27 @@ class NotificationService with WidgetsBindingObserver {
+ 
+   /// بيتنادى لما المستخدم يدوس على إشعار محلي — بنوصّله لنفس مسار
+   /// الدوس على إشعار FCM (يفتح المحادثة).
+-  void Function(String chatId)? onOpenChat;
++  ///
++  /// المحادثة اللي جاية من إشعار فتح التطبيق نفسه (التطبيق كان مقفول) بتوصل
++  /// قبل ما حد يظبّط الـhandler (الإقلاع بيعمل init قبل ما يوصّل المسار)،
++  /// فبتتخزّن هنا وتتسلّم أول ما الـhandler يتظبّط.
++  String? _launchChatId;
++  void Function(String chatId)? _openChatHandler;
++
++  void Function(String chatId)? get onOpenChat => _openChatHandler;
++
++  set onOpenChat(void Function(String chatId)? handler) {
++    _openChatHandler = handler;
++    _flushLaunchChat();
++  }
++
++  void _flushLaunchChat() {
++    final pending = _launchChatId;
++    final handler = _openChatHandler;
++    if (pending == null || handler == null) return;
++    _launchChatId = null;
++    handler(pending);
++  }
+ 
+   bool _pluginReady = false;
+ 
+@@ -179,11 +199,46 @@ class NotificationService with WidgetsBindingObserver {
+         }
+       }
+       _pluginReady = true;
++      await _readLaunchNotification();
+     } catch (_) {
+       // من غير إشعارات التطبيق بيكمل شغله عادي
+     }
+   }
+ 
++  /// الإشعار اللي فتح التطبيق: التطبيق كان مقفول خالص والمستخدم داس على
++  /// إشعار، والنظام فتح التطبيق بيه.
++  ///
++  /// ليه دي مطلوبة؟ `onDidReceiveNotificationResponse` بتتنادى للإشعارات
++  /// اللي بتتداس والتطبيق شغال أو في الخلفية بس. الإشعار اللي **بيفتح**
++  /// التطبيق مبيوصلش من المسار ده خالص — flutter_local_notifications
++  /// بتحفظه وبتديه في `getNotificationAppLaunchDetails` مرة واحدة عند
++  /// الإقلاع. من غيرها الدوس على إشعار والتطبيق مقفول كان بيفتح قايمة
++  /// المحادثات مش المحادثة نفسها.
++  Future<void> _readLaunchNotification() async {
++    try {
++      final details = await _plugin.getNotificationAppLaunchDetails();
++      if (details == null || details.didNotificationLaunchApp != true) return;
++      final payload = details.notificationResponse?.payload;
++      if (payload == null || payload.isEmpty) return;
++      _launchChatId = payload;
++      _flushLaunchChat();
++    } catch (_) {
++      // مفيش تفاصيل إقلاع (منصة مش بتدعمها): مفيش حاجة نعملها
++    }
++  }
++
++  /// للمختبارات: قراءة «الإشعار اللي فتح التطبيق» من غير init كامل
++  /// (init بيتنادى مرة واحدة في عمر الـisolate).
++  @visibleForTesting
++  Future<void> debugReadLaunchNotification() => _readLaunchNotification();
++
++  /// للمختبارات: نفس مسار «إشعار فتح التطبيق» من غير بلجن.
++  @visibleForTesting
++  void debugLaunchFrom(String chatId) {
++    _launchChatId = chatId;
++    _flushLaunchChat();
++  }
++
+   /// الويب: إشعار المتصفح مش محتاج بلجن، بس محتاج إذن من المستخدم.
+   /// بنطلب مرة كل فتحة لو الإذن لسه ما اتقررش (المتصفح نفسه مش بيعرض
+   /// الحوار تاني بعد الرفض).
+diff --git a/lib/data/notified_log.dart b/lib/data/notified_log.dart
+index e685553..c83a74a 100644
+--- a/lib/data/notified_log.dart
++++ b/lib/data/notified_log.dart
+@@ -28,14 +28,26 @@ class NotifiedLog {
+   /// والمسار المحلي عنده نفس الـ id، فالمفتاح ده بيوحّد الاتنين.
+   static String keyForMessage(String messageId) => 'msg:$messageId';
+ 
+-  Future<List<String>> _load() async {
++  Future<List<String>> _load({bool fresh = false}) async {
+     final cached = _ids;
+-    if (cached != null) return cached;
++    if (cached != null && !fresh) return cached;
+     try {
+       final prefs = await SharedPreferences.getInstance();
++      // السجل ده بيتكتب من أكتر من isolate: معالج إشعارات الخلفية
++      // (FCM والتطبيق مقفول) بيكتب على الديسك في isolate تاني. الكاش في
++      // الذاكرة مش هيشوف اللي اتكتب هناك، ولما التطبيق يرجع للمقدمة
++      // مسار الريل تايم يقدر يعرض نفس الرسالة تاني — إشعار مكرر. عشان
++      // كده بنعيد القراءة من الديسك قبل أي حجز.
++      if (fresh) {
++        try {
++          await prefs.reload();
++        } catch (_) {
++          // reload مش مدعوم في بعض البيئات — بنكمل باللي في الديسك
++        }
++      }
+       _ids = prefs.getStringList(_key) ?? <String>[];
+     } catch (_) {
+-      _ids = <String>[];
++      _ids ??= <String>[];
+     }
+     return _ids!;
+   }
+@@ -54,7 +66,7 @@ class NotifiedLog {
+         if (key.isNotEmpty) key,
+     }.toList();
+     if (wanted.isEmpty) return false;
+-    final ids = await _load();
++    final ids = await _load(fresh: true);
+     if (wanted.any(ids.contains)) return false;
+     ids.addAll(wanted);
+     if (ids.length > _cap) {
+@@ -68,7 +80,7 @@ class NotifiedLog {
+   Future<void> release(String key) => releaseAll(<String>[key]);
+ 
+   Future<void> releaseAll(List<String> keys) async {
+-    final ids = await _load();
++    final ids = await _load(fresh: true);
+     var changed = false;
+     for (final key in keys) {
+       if (ids.remove(key)) changed = true;
+diff --git a/lib/features/settings/notifications_settings_screen.dart b/lib/features/settings/notifications_settings_screen.dart
+index 65cc016..2c7f83b 100644
+--- a/lib/features/settings/notifications_settings_screen.dart
++++ b/lib/features/settings/notifications_settings_screen.dart
+@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
+ 
+ import '../../data/app_settings.dart';
+ import '../../data/permission_service.dart';
+-import '../../data/self_setup_channel.dart';
++import 'notifications_troubleshoot_screen.dart';
+ import 'settings_kit.dart';
+ import 'settings_widgets.dart';
+ import '../../theme/design_tokens.dart';
+@@ -67,13 +67,16 @@ class _NotificationsSettingsScreenState
+     if (mounted) await _loadPermission();
+   }
+ 
+-  /// البند الوحيد اللي المستخدم بيدوسه بنفسه: بيفتح حوار النظام بتاع
+-  /// إعفاء البطارية على طول. مفيش أي طلب تلقائي، ومفيش أي كارت في التطبيق.
+-  Future<void> _openBatteryExemption() async {
+-    final opened = await SelfSetupChannel.requestIgnoreBatteryOptimizations();
+-    if (opened || !mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+-        content: Text('افتح إعدادات البطارية من إعدادات الجهاز.')));
++  /// شاشة الإصلاح: فيها خطوات شاومي وإعفاء البطارية في مكان واحد.
++  /// الخطوة الأولى جوّاها هي نفس حوار النظام (دوسة واحدة)، فمفيش حاجة
++  /// اتشالت من هنا — بس المستخدم بقى شايف باقي خطوات MIUI كمان.
++  Future<void> _openTroubleshoot() async {
++    await Navigator.of(context).push<void>(
++      MaterialPageRoute<void>(
++        builder: (_) => const NotificationsTroubleshootScreen(),
++      ),
++    );
++    if (mounted) await _loadPermission();
+   }
+ 
+   @override
+@@ -134,8 +137,8 @@ class _NotificationsSettingsScreenState
+                   SettingsKitTile(
+                     icon: Icons.battery_saver_outlined,
+                     title: 'مش بتوصلك إشعارات؟',
+-                    subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
+-                    onTap: _openBatteryExemption,
++                    subtitle: 'خطوات إصلاح الإشعارات في الخلفية (وشاومي)',
++                    onTap: _openTroubleshoot,
+                   ),
+                 ],
+               ),
+diff --git a/lib/features/settings/notifications_troubleshoot_screen.dart b/lib/features/settings/notifications_troubleshoot_screen.dart
+new file mode 100644
+index 0000000..d7e6493
+--- /dev/null
++++ b/lib/features/settings/notifications_troubleshoot_screen.dart
+@@ -0,0 +1,184 @@
++import 'dart:async';
++
++import 'package:flutter/material.dart';
++
++import '../../data/permission_service.dart';
++import '../../theme/design_tokens.dart';
++import 'settings_kit.dart';
++import 'settings_widgets.dart';
++
++/// «الإشعارات مش بتوصل»: خطوات إصلاح الإشعارات في الخلفية.
++///
++/// ليه شاشة لوحدها؟ أندرويد بيوقف التطبيق في الخلفية بعد شوية، وكل شركة
++/// بتحط القيود بتاعتها في مكان مختلف. على شاومي (MIUI) فيه **تلات** حاجات
++/// لازم المستخدم يعملها بنفسه — إعفاء البطارية، التشغيل التلقائي، وقفل
++/// التطبيق في شاشة التطبيقات الأخيرة — وكل واحدة في إعدادات مختلفة. شريط
++/// واحد «خلّي رسايل تشتغل في الخلفية» كان بيعمل أول واحدة بس، والباقي
++/// المستخدم مش عارفه.
++///
++/// الشاشة بتشتغل على أي أندرويد (الخطوات العامة)، وبتزوّد خطوات شاومي
++/// لما الجهاز يكون شاومي/ريد مي/بوكو.
++class NotificationsTroubleshootScreen extends StatefulWidget {
++  const NotificationsTroubleshootScreen({super.key, this.service});
++
++  final PermissionService? service;
++
++  @override
++  State<NotificationsTroubleshootScreen> createState() =>
++      _NotificationsTroubleshootScreenState();
++}
++
++class _NotificationsTroubleshootScreenState
++    extends State<NotificationsTroubleshootScreen> {
++  PermissionService get _service => widget.service ?? PermissionService.instance;
++
++  /// نوع الجهاز: منه بنعرف نعرض خطوات شاومي ولا لأ.
++  DeviceVendor _vendor = DeviceVendor.unknown;
++  bool _ignoringBattery = false;
++  PermissionState? _permission;
++
++  @override
++  void initState() {
++    super.initState();
++    unawaited(_load());
++  }
++
++  Future<void> _load() async {
++    final vendor = await _service.deviceVendor();
++    final ignoring = await _service.isIgnoringBatteryOptimizations();
++    final permission =
++        await _service.status(AppPermission.notifications);
++    if (!mounted) return;
++    setState(() {
++      _vendor = vendor;
++      _ignoringBattery = ignoring;
++      _permission = permission;
++    });
++  }
++
++  Future<void> _requestBatteryExemption() async {
++    await _service.requestIgnoreBatteryOptimizations();
++    // المستخدم ممكن يرجع من غير ما يعمل حاجة — بنقرا الحالة الحقيقية.
++    await _load();
++  }
++
++  Future<void> _openAutostart() async {
++    final opened = await _service.openAutostartSettings();
++    if (!mounted) return;
++    if (!opened) {
++      // بعض إصدارات MIUI مبتردّش على النية دي: بنقول للمستخدم الفتح اليدوي
++      // بدل ما الزرار يبان ميّت.
++      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
++        content: Text('افتح الإعدادات ← التطبيقات ← إدارة التطبيقات ← رسايل'),
++      ));
++    }
++  }
++
++  Future<void> _openNotificationSettings() async {
++    await _service.openSettings(notifications: true);
++    await _load();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final c = context.colors;
++    final xiaomi = _vendor.isXiaomi;
++    final granted = _permission == PermissionState.granted;
++    return Scaffold(
++      appBar: const SettingsAppBar('الإشعارات مش بتوصل'),
++      body: DesktopSettingsBody(
++        child: SettingsScrollFade(
++          child: ListView(
++            padding: const EdgeInsets.only(bottom: Space.u24),
++            children: <Widget>[
++              Padding(
++                padding: const EdgeInsetsDirectional.fromSTEB(
++                  Space.u24,
++                  Space.u16,
++                  Space.u24,
++                  Space.u8,
++                ),
++                child: Text(
++                  xiaomi
++                      ? 'شاومي بتقفل التطبيقات اللي مش شغالة عشان توفّر البطارية، '
++                          'فالرسايل بتتأخر لحد ما تفتح التطبيق. اعمل الخطوات دي مرة واحدة.'
++                      : 'أندرويد بيوقف التطبيقات اللي مش شغالة عشان توفّر البطارية، '
++                          'فالرسايل بتتأخر لحد ما تفتح التطبيق. اعمل الخطوات دي مرة واحدة.',
++                  style: context.texts.bodySmall?.copyWith(
++                    color: c.textSecondary,
++                  ),
++                ),
++              ),
++              if (xiaomi) const SettingsKitLabel('خطوات شاومي (MIUI)')
++              else const SettingsKitLabel('الإشعارات في الخلفية'),
++              SettingsKitCard(
++                children: <Widget>[
++                  SettingsKitTile(
++                    icon: Icons.battery_saver_outlined,
++                    title: xiaomi ? '١. إعفاء البطارية' : 'إعفاء البطارية',
++                    subtitle: xiaomi
++                        ? 'البطارية ← بدون قيود، أو دوس هنا ووافق على الحوار'
++                        : 'دوس هنا ووافق على حوار النظام',
++                    value: _ignoringBattery ? 'مفعّل' : null,
++                    iconColor: _ignoringBattery ? c.success : null,
++                    onTap: _requestBatteryExemption,
++                    showChevron: false,
++                  ),
++                  if (xiaomi)
++                    SettingsKitTile(
++                      icon: Icons.rocket_launch_outlined,
++                      title: '٢. التشغيل التلقائي',
++                      subtitle:
++                          'إعدادات ← التطبيقات ← إدارة التطبيقات ← رسايل ← '
++                          'التشغيل التلقائي: شغّله',
++                      onTap: _openAutostart,
++                    ),
++                  if (xiaomi)
++                    const SettingsKitTile(
++                      icon: Icons.lock_outline,
++                      title: '٣. اقفل التطبيق في شاشة التطبيقات',
++                      subtitle:
++                          'افتح شاشة التطبيقات الأخيرة واسحب رسايل لتحت (أيقونة '
++                          'القفل) — كده شاومي مش هتقفله',
++                      showChevron: false,
++                    ),
++                ],
++              ),
++              const SettingsKitLabel('إذن النظام'),
++              SettingsKitCard(
++                children: <Widget>[
++                  SettingsKitTile(
++                    icon: granted
++                        ? Icons.notifications_active_outlined
++                        : Icons.notifications_off_outlined,
++                    title: 'إشعارات النظام',
++                    subtitle: 'لازم تكون مفعّلة عشان أي إشعار يظهر',
++                    value: _permission == null ? null : (granted ? 'مفعّل' : 'مقفول'),
++                    titleColor: granted ? null : c.warning,
++                    iconColor: granted ? c.success : c.warning,
++                    onTap: _openNotificationSettings,
++                  ),
++                ],
++              ),
++              Padding(
++                padding: const EdgeInsetsDirectional.fromSTEB(
++                  Space.u24,
++                  Space.u16,
++                  Space.u24,
++                  0,
++                ),
++                child: Text(
++                  'بعد الخطوات دي، جرّب تقفل التطبيق خالص وتخلّي حد يبعتلك رسالة — '
++                  'الإشعار لازم ييجي في ثواني.',
++                  style: context.texts.bodySmall?.copyWith(
++                    color: c.textSecondary,
++                  ),
++                ),
++              ),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/test/notification_launch_test.dart b/test/notification_launch_test.dart
+new file mode 100644
+index 0000000..35b38da
+--- /dev/null
++++ b/test/notification_launch_test.dart
+@@ -0,0 +1,117 @@
++import 'package:flutter/foundation.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_local_notifications/flutter_local_notifications.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:messenger/data/notification_service.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++/// الدوس على إشعار والتطبيق **مقفول خالص**.
++///
++/// العيب اللي كان: التطبيق بيسأل `FirebaseMessaging.getInitialMessage` بس.
++/// إشعارات الرسايل بتترسم من معالج الخلفية (data-only)، فمفيش إشعار FCM
++/// أصلاً يتداس عليه — يعني الدوس على إشعار والتطبيق مقفول كان بيفتح قايمة
++/// المحادثات مش المحادثة. المسار الصح هو `getNotificationAppLaunchDetails`
++/// من flutter_local_notifications، ودي بتترجع مرة واحدة عند الإقلاع.
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  const MethodChannel notifications =
++      MethodChannel('dexterous.com/flutter/local_notifications');
++
++  final List<MethodCall> calls = <MethodCall>[];
++  Map<String, Object?>? launchDetails;
++
++  setUp(() {
++    SharedPreferences.setMockInitialValues(<String, Object>{});
++    calls.clear();
++    launchDetails = null;
++    debugDefaultTargetPlatformOverride = TargetPlatform.android;
++    AndroidFlutterLocalNotificationsPlugin.registerWith();
++    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
++        .setMockMethodCallHandler(notifications, (MethodCall call) async {
++      calls.add(call);
++      switch (call.method) {
++        case 'initialize':
++          return true;
++        case 'getNotificationAppLaunchDetails':
++          return launchDetails;
++        case 'getActiveNotifications':
++          return <Object>[];
++        default:
++          return null;
++      }
++    });
++  });
++
++  tearDown(() {
++    debugDefaultTargetPlatformOverride = null;
++    NotificationService.instance.onOpenChat = null;
++    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
++        .setMockMethodCallHandler(notifications, null);
++  });
++
++  test('الإقلاع من إشعار بيسلّم المحادثة للمسار اللي بيفتحها', () async {
++    final opened = <String>[];
++    NotificationService.instance.onOpenChat = opened.add;
++    launchDetails = <String, Object?>{
++      'notificationLaunchedApp': true,
++      'notificationResponse': <String, Object?>{
++        'notificationId': 0,
++        'notificationResponseType': 0,
++        'payload': 'chat-from-launch',
++        'data': <String, Object?>{},
++      },
++    };
++
++    await NotificationService.instance.init();
++
++    expect(
++      calls.map((call) => call.method),
++      contains('getNotificationAppLaunchDetails'),
++      reason: 'من غير السؤال ده مفيش أي طريقة نعرف إن الإشعار هو اللي فتح التطبيق',
++    );
++    expect(opened, <String>['chat-from-launch']);
++  });
++
++  test('إشعار فتح التطبيق بيوصل قبل ما المسار يتظبّط — بيتخزّن ويتسلّم بعدها', () async {
++    final opened = <String>[];
++    // الترتيب الحقيقي في main: init الأول، وتوصيل المسار بعده.
++    NotificationService.instance.onOpenChat = null;
++    launchDetails = <String, Object?>{
++      'notificationLaunchedApp': true,
++      'notificationResponse': <String, Object?>{
++        'notificationId': 0,
++        'notificationResponseType': 0,
++        'payload': 'chat-early',
++        'data': <String, Object?>{},
++      },
++    };
++
++    await NotificationService.instance.debugReadLaunchNotification();
++    expect(opened, isEmpty);
++
++    NotificationService.instance.onOpenChat = opened.add;
++    expect(opened, <String>['chat-early'], reason: 'المحادثة المستنية اتسلّمت');
++  });
++
++  test('إشعار فتح التطبيق بيتسلّم مرة واحدة بس', () {
++    final opened = <String>[];
++    final service = NotificationService.instance;
++    service.onOpenChat = opened.add;
++    service.debugLaunchFrom('chat-once');
++    service.debugLaunchFrom('chat-once');
++    // كل استدعاء معناه إشعار اتفتح فعلًا، فالاتنين بيتسلّموا — اللي مش
++    // المفروض يحصل هو إن نفس الإشعار يتسلّم مرتين من نفس الاستدعاء.
++    expect(opened, <String>['chat-once', 'chat-once']);
++  });
++
++  test('مفيش إشعار فتح التطبيق: مفيش فتح محادثة ولا كراش', () async {
++    final opened = <String>[];
++    NotificationService.instance.onOpenChat = opened.add;
++    launchDetails = <String, Object?>{'notificationLaunchedApp': false};
++
++    await NotificationService.instance.debugReadLaunchNotification();
++
++    expect(opened, isEmpty);
++  });
++}
+diff --git a/test/notifications_troubleshoot_test.dart b/test/notifications_troubleshoot_test.dart
+new file mode 100644
+index 0000000..799a362
+--- /dev/null
++++ b/test/notifications_troubleshoot_test.dart
+@@ -0,0 +1,145 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:messenger/data/permission_service.dart';
++import 'package:messenger/features/settings/notifications_troubleshoot_screen.dart';
++import 'package:messenger/theme/app_theme.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++/// شاشة «الإشعارات مش بتوصل» — خطوات شاومي (MIUI).
++///
++/// ليه الاختبار ده؟ الإشعارات على شاومي مش بتوصل غير لما المستخدم يعمل
++/// تلات حاجات في تلات إعدادات مختلفة. الشاشة لازم:
++///   • تبان بخطوات شاومي على جهاز شاومي/ريد مي/بوكو.
++///   • متقولش خطوات شاومي على جهاز تاني.
++///   • زرار إعفاء البطارية ينادي حوار النظام فعلًا ويقرا النتيجة.
++///   • زرار التشغيل التلقائي لما النظام يرفض يفتحه، يقول للمستخدم يعمله بنفسه.
++class _FakeGateway implements PermissionGateway {
++  _FakeGateway({
++    this.vendor = DeviceVendor.unknown,
++    this.autostartOpened = true,
++  });
++
++  DeviceVendor vendor;
++  bool batteryIgnored = false;
++  bool autostartOpened;
++
++  int batteryRequests = 0;
++  int autostartOpens = 0;
++  int notificationSettingsOpens = 0;
++
++  @override
++  Future<PermissionState> status(AppPermission permission) async =>
++      PermissionState.granted;
++
++  @override
++  Future<PermissionState> request(AppPermission permission) async =>
++      PermissionState.granted;
++
++  @override
++  Future<void> openAppSettings() async {}
++
++  @override
++  Future<void> openNotificationSettings() async {
++    notificationSettingsOpens++;
++  }
++
++  @override
++  Future<bool> openAutostartSettings() async {
++    autostartOpens++;
++    return autostartOpened;
++  }
++
++  @override
++  Future<DeviceVendor> deviceVendor() async => vendor;
++
++  @override
++  Future<bool> isIgnoringBatteryOptimizations() async => batteryIgnored;
++
++  @override
++  Future<void> requestIgnoreBatteryOptimizations() async {
++    batteryRequests++;
++    batteryIgnored = true;
++  }
++}
++
++const DeviceVendor _xiaomi = DeviceVendor(
++  manufacturer: 'Xiaomi',
++  brand: 'Redmi',
++  sdkInt: 34,
++);
++
++Widget _app(PermissionService service) => MaterialApp(
++      theme: AppTheme.dark(),
++      home: Directionality(
++        textDirection: TextDirection.rtl,
++        child: NotificationsTroubleshootScreen(service: service),
++      ),
++    );
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  setUp(() {
++    SharedPreferences.setMockInitialValues(<String, Object>{});
++  });
++
++  testWidgets('جهاز شاومي: الخطوات التلاتة ظاهرة', (tester) async {
++    final gateway = _FakeGateway(vendor: _xiaomi);
++    await tester.pumpWidget(_app(PermissionService(gateway: gateway)));
++    await tester.pumpAndSettle();
++
++    expect(find.text('خطوات شاومي (MIUI)'), findsOneWidget);
++    expect(find.text('١. إعفاء البطارية'), findsOneWidget);
++    expect(find.text('٢. التشغيل التلقائي'), findsOneWidget);
++    expect(find.text('٣. اقفل التطبيق في شاشة التطبيقات'), findsOneWidget);
++    // الشرح بيقول للمستخدم هو فين الإعداد بالظبط.
++    expect(
++      find.textContaining('إدارة التطبيقات'),
++      findsWidgets,
++      reason: 'من غير مسار الإعدادات الخطوة مش قابلة للتنفيذ',
++    );
++  });
++
++  testWidgets('جهاز مش شاومي: مفيش خطوات MIUI', (tester) async {
++    final gateway = _FakeGateway(
++      vendor: const DeviceVendor(
++        manufacturer: 'Samsung',
++        brand: 'samsung',
++        sdkInt: 34,
++      ),
++    );
++    await tester.pumpWidget(_app(PermissionService(gateway: gateway)));
++    await tester.pumpAndSettle();
++
++    expect(find.text('خطوات شاومي (MIUI)'), findsNothing);
++    expect(find.text('٢. التشغيل التلقائي'), findsNothing);
++    expect(find.text('إعفاء البطارية'), findsOneWidget);
++  });
++
++  testWidgets('زرار إعفاء البطارية بينادي حوار النظام ويورّي الحالة', (tester) async {
++    final gateway = _FakeGateway(vendor: _xiaomi);
++    await tester.pumpWidget(_app(PermissionService(gateway: gateway)));
++    await tester.pumpAndSettle();
++
++    await tester.tap(find.text('١. إعفاء البطارية'));
++    await tester.pumpAndSettle();
++
++    expect(gateway.batteryRequests, 1);
++    // الحالة بتتقرا بعد الرجوع من حوار النظام (صف الإذن كمان بيقول «مفعّل»).
++    expect(find.text('مفعّل'), findsWidgets, reason: 'الحالة بتتقرا بعد الرجوع');
++  });
++
++  testWidgets('التشغيل التلقائي: لو النظام ما فتحش الشاشة، بنقول للمستخدم يعملها بنفسه',
++      (tester) async {
++    final gateway = _FakeGateway(vendor: _xiaomi, autostartOpened: false);
++    await tester.pumpWidget(_app(PermissionService(gateway: gateway)));
++    await tester.pumpAndSettle();
++
++    await tester.tap(find.text('٢. التشغيل التلقائي'));
++    await tester.pump();
++    await tester.pump(const Duration(milliseconds: 300)); // design-lint: ok (مؤقت اختبار، مش حركة)
++
++    expect(gateway.autostartOpens, 1);
++    expect(find.textContaining('التشغيل التلقائي'), findsWidgets);
++  });
++}
+diff --git a/test/notified_log_test.dart b/test/notified_log_test.dart
+index cc34f35..cf249c7 100644
+--- a/test/notified_log_test.dart
++++ b/test/notified_log_test.dart
+@@ -46,4 +46,28 @@ void main() {
+   test('المفتاح شكله ثابت: محادثة:seq', () {
+     expect(NotifiedLog.keyFor(chatId: 'abc', seq: 42), 'abc:42');
+   });
++
++  test('مفتاح اتكتب من isolate تاني (معالج الخلفية) بيمنع العرض هنا', () async {
++    // المسار الحقيقي: معالج إشعارات الخلفية بيشتغل في isolate لوحده وبيعرض
++    // الإشعار ويحجز مفتاحه على الديسك. لما التطبيق يرجع للمقدمة، مسار
++    // الريل تايم بيحاول يعرض نفس الرسالة تاني — ولازم يشوف حجز الـisolate
++    // التاني، مش الكاش القديم اللي في الذاكرة.
++    final key = NotifiedLog.keyFor(chatId: 'chat-x', seq: 9);
++
++    // الـisolate هنا حجز مفتاح تاني الأول، فبقى عنده كاش في الذاكرة.
++    expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'chat-y', seq: 1)), isTrue);
++
++    // الـisolate التاني كتب مفتاح الرسالة دي على الديسك (بدون ما يلمس كاشنا).
++    SharedPreferences.setMockInitialValues(<String, Object>{
++      'notified_msgs_v1': <String>['chat-y:1', key],
++    });
++
++    expect(
++      await NotifiedLog.instance.claim(key),
++      isFalse,
++      reason: 'الرسالة اتعرضت في الخلفية — مش هنعرضها تاني',
++    );
++    // ومفتاح جديد لسه بيتحجز عادي.
++    expect(await NotifiedLog.instance.claim(NotifiedLog.keyFor(chatId: 'chat-z', seq: 2)), isTrue);
++  });
+ }

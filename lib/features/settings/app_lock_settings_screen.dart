@@ -199,13 +199,38 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
 
 /// حوار إدخال الرقم السري الحالي.
 Future<String?> _askPin(BuildContext context, {required String title}) {
-  final controller = TextEditingController();
   return showAppDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
+    builder: (_) => _PinDialog(title: title),
+  );
+}
+
+/// الحوار بيملك الـcontroller بتاعه: قبل كده كان بيتعمل في الدالة وعمره
+/// ما بيتشال، وكان لو اتشال بدري الحقل بيفضل شايله لحد ما الحوار يقفل.
+class _PinDialog extends StatefulWidget {
+  const _PinDialog({required this.title});
+
+  final String title;
+
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
       content: TextField(
-        controller: controller,
+        controller: _controller,
         autofocus: true,
         obscureText: true,
         textDirection: TextDirection.ltr,
@@ -226,12 +251,12 @@ Future<String?> _askPin(BuildContext context, {required String title}) {
           child: const Text('إلغاء'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(controller.text),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
           child: const Text('تأكيد'),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 /// حوار رقم سري جديد + تأكيده.

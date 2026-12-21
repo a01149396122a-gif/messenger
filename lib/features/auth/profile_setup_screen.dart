@@ -224,7 +224,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     try {
       await AuthService().signOut();
     } catch (_) {
-      // لو فشل، المستخدم يقفل التطبيق ويفتحه
+      // قبل كده الفشل كان بيعدي صامت والزرار شكله مش بيعمل حاجة.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الخروج مكملش. جرّب تاني.')),
+      );
     }
   }
 }

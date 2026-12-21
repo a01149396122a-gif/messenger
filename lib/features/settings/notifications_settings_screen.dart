@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/app_settings.dart';
 import '../../data/permission_service.dart';
-import '../../data/self_setup_channel.dart';
+import 'notifications_troubleshoot_screen.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
 import '../../theme/design_tokens.dart';
@@ -50,14 +50,8 @@ class _NotificationsSettingsScreenState
   }
 
   Future<void> _loadPermission() async {
-    PermissionState? state;
-    try {
-      state =
-          await PermissionService.instance.status(AppPermission.notifications);
-    } catch (_) {
-      // منصة مش مدعومة: الحالة تفضل «مش معروفة» والصف ما يبانش كتحذير.
-      state = null;
-    }
+    final state =
+        await PermissionService.instance.status(AppPermission.notifications);
     if (mounted) setState(() => _permission = state);
   }
 
@@ -73,24 +67,23 @@ class _NotificationsSettingsScreenState
     if (mounted) await _loadPermission();
   }
 
-  /// البند الوحيد اللي المستخدم بيدوسه بنفسه: بيفتح حوار النظام بتاع
-  /// إعفاء البطارية على طول. مفيش أي طلب تلقائي، ومفيش أي كارت في التطبيق.
-  Future<void> _openBatteryExemption() async {
-    final opened = await SelfSetupChannel.requestIgnoreBatteryOptimizations();
-    if (opened || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('افتح إعدادات البطارية من إعدادات الجهاز.')));
+  /// شاشة الإصلاح: فيها خطوات شاومي وإعفاء البطارية في مكان واحد.
+  /// الخطوة الأولى جوّاها هي نفس حوار النظام (دوسة واحدة)، فمفيش حاجة
+  /// اتشالت من هنا — بس المستخدم بقى شايف باقي خطوات MIUI كمان.
+  Future<void> _openTroubleshoot() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const NotificationsTroubleshootScreen(),
+      ),
+    );
+    if (mounted) await _loadPermission();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final permission = _permission;
-    final known = permission != null;
     final granted = permission == PermissionState.granted;
-    // «مقفول» بتحذير بس لما نكون عارفين الحالة فعلًا؛ لو لسه بنقراها
-    // أو المنصة مش مدعومة، الصف يفضل محايد بدل ما يقلق المستخدم بلا سبب.
-    final warn = known && !granted;
     return Scaffold(
       appBar: const SettingsAppBar('الإشعارات'),
       body: DesktopSettingsBody(
@@ -144,8 +137,8 @@ class _NotificationsSettingsScreenState
                   SettingsKitTile(
                     icon: Icons.battery_saver_outlined,
                     title: 'مش بتوصلك إشعارات؟',
-                    subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
-                    onTap: _openBatteryExemption,
+                    subtitle: 'خطوات إصلاح الإشعارات في الخلفية (وشاومي)',
+                    onTap: _openTroubleshoot,
                   ),
                 ],
               ),
@@ -163,14 +156,12 @@ class _NotificationsSettingsScreenState
                     value: permission == null
                         ? null
                         : (granted ? 'مفعّل' : 'مقفول'),
-                    titleColor: warn ? c.warning : null,
-                    iconColor: granted
-                        ? c.success
-                        : (warn ? c.warning : c.textSecondary),
+                    titleColor: granted ? null : c.warning,
+                    iconColor: granted ? c.success : c.warning,
                     onTap: _openSystemSettings,
                     showChevron: false,
                   ),
-                  if (warn)
+                  if (permission != null && !granted)
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
                         Space.u16,

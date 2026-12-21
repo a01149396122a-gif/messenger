@@ -241,6 +241,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
+      // الأرقام في الواجهة عربية-هندية (Ar.number)، فالعدّاد ٦٠ مش 60.
       final waiting = find.text('ابعت تاني بعد ٦٠ ثانية');
       expect(waiting, findsOneWidget);
       final waitingButton = tester.widget<TextButton>(
@@ -315,9 +316,11 @@ void main() {
     Future<void> openSignUp(WidgetTester tester, FakeAuth auth) async {
       await tester.pumpWidget(signInApp(auth));
       await tester.pumpAndSettle();
+      // الفورم بقى أطول (شريط التاب + كارت النموذج)، فزرار التبديل بيطلع
+      // تحت الشاشة على 600px — بنسكرول له زي المستخدم.
       await tester.ensureVisible(find.text('معنديش حساب — أعمل واحد'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('معنديش حساب — أعمل واحد'));
+      await tester.pump();
+      await tester.tap(find.text('معنديش حساب — أعمل واحد'));
       await tester.pumpAndSettle();
     }
 
@@ -378,10 +381,10 @@ void main() {
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
           find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
-      // فيوبورت التست 600px، فالزرار تحت الحافة — لازم تمرير قبله.
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
+      // زرار «دخول» تحت الشاشة على 600px بعد ما الفورم كبر.
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
       expect(
@@ -412,10 +415,10 @@ void main() {
           find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
       await tester.enterText(
           find.widgetWithText(TextFormField, 'كلمة السر'), 'secret1');
-      // فيوبورت التست 600px، فالزرار تحت الحافة — لازم تمرير قبله.
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
+      // زرار «دخول» تحت الشاشة على 600px بعد ما الفورم كبر.
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'دخول'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
       expect(find.text('محاولات كتير، استنى شوية وجرّب.'), findsOneWidget);

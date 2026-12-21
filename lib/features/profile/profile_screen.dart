@@ -332,36 +332,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _editName() async {
-    final controller = TextEditingController(text: _displayName);
+    // الحوار بيملك الـcontroller بتاعه وبيعمله dispose في dispose() —
+    // قبل كده كان بيتعمل هنا وعمره ما بيتشال.
     final result = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تعديل الاسم'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          // نفس حد الاسم في شاشة الحساب (40). من غير الحد ده كان ممكن
-          // اسم 500 حرف يتسجل ويقصّ في قوايم المحادثات.
-          inputFormatters: <TextInputFormatter>[
-            LengthLimitingTextInputFormatter(40),
-          ],
-          decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+      builder: (_) => _EditNameDialog(initial: _displayName),
     );
 
     if (result == null) return;
-    if (result.isEmpty) {
+    // الـpromotion بيتلغي جوه الـclosures، فبنمسك القيمة في متغير محلي.
+    final name = result;
+    if (name.isEmpty) {
       // قبل كده: المستخدم بيمسح الاسم ويدوس حفظ، ومفيش أي حاجة بتحصل.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -370,13 +351,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       return;
     }
-    if (result == _displayName) return;
+    if (name == _displayName) return;
 
     setState(() => _busy = true);
     try {
-      await widget.repository.updateDisplayName(widget.me.id, result);
+      await widget.repository.updateDisplayName(widget.me.id, name);
       if (!mounted) return;
-      setState(() => _displayName = result);
+      setState(() => _displayName = name);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الاسم اتغير')),
       );
@@ -520,44 +501,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    final controller = TextEditingController();
     final entered = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('اربط رقمك'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.phone,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: 'رقم الموبايل',
-                // فوق تكبير 1.6 الـhint بيتقص جوّه الحقل، فبنشيله.
-                hintText: settingsHintText(context, '01012345678'), // numerals-lint: ok (مثال رقم موبايل)
-              ),
-            ),
-            SizedBox(height: context.spacing.md),
-            Text(
-              'بنحوّل الرقم لبصمة على الموبايل قبل ما يطلع — الرقم نفسه مش بيتبعت ولا بيتخزن، والبصمة بس هي اللي بتتبعت. '
-              'البصمة مش الرقم، بس ممكن تتطابق مع الرقم بالتجربة — يعني اعتبرها معلومة عن الرقم مش سر.',
-              style: context.texts.bodySmall,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('اربط'),
-          ),
-        ],
-      ),
+      builder: (_) => const _LinkPhoneDialog(),
     );
     if (entered == null || entered.isEmpty) return;
 
@@ -750,18 +696,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             width: Sizes.focusBorderWidth,
                           ),
                         ),
+                        // الحالة الافتراضية (مفيش صورة) لازم تفضل قابلة
+                        // للضغط زي الصورة: قبل كده كانت بتتفرّج بس وزمام
+                        // تغيير الصورة الوحيد كان الزرار الصغير.
                         child: (_avatarPath ?? '').isEmpty
-                            ? Container(
-                                width: (Space.u64 - Space.u4) * 2,
-                                height: (Space.u64 - Space.u4) * 2,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: context.colors.selectedRowBg,
-                                ),
-                                child: Icon(
-                                  Icons.person,
-                                  size: Sizes.avatarLg,
-                                  color: context.colors.primary,
+                            ? GestureDetector(
+                                onTap: _avatarBusy ? null : _avatarOptions,
+                                behavior: HitTestBehavior.opaque,
+                                child: Container(
+                                  width: (Space.u64 - Space.u4) * 2,
+                                  height: (Space.u64 - Space.u4) * 2,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: context.colors.selectedRowBg,
+                                  ),
+                                  child: Icon(
+                                    Icons.person,
+                                    semanticLabel: 'تغيير الصورة',
+                                    size: Sizes.avatarLg,
+                                    color: context.colors.primary,
+                                  ),
                                 ),
                               )
                             : UserAvatar(
@@ -871,7 +825,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onTap: _busy ? null : _enterInviteCode,
                   ),
                   ListTile(
-                    leading: _rowIcon(context, 
+                    leading: _rowIcon(context,
                       _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
                       color: _phoneLinked ? context.colors.success : context.colors.primary,
                     ),
@@ -1047,4 +1001,109 @@ class _ProfileScreenState extends State<ProfileScreen> {
           color: color ?? context.colors.primary,
         ),
       );
+}
+
+/// حوار تعديل الاسم الظاهر. بيملك الـcontroller بتاعه عشان يتشال معاه.
+class _EditNameDialog extends StatefulWidget {
+  const _EditNameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_EditNameDialog> createState() => _EditNameDialogState();
+}
+
+class _EditNameDialogState extends State<_EditNameDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تعديل الاسم'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        // نفس حد الاسم في شاشة الحساب (40). من غير الحد ده كان ممكن
+        // اسم 500 حرف يتسجل ويقصّ في قوايم المحادثات.
+        inputFormatters: <TextInputFormatter>[
+          LengthLimitingTextInputFormatter(40),
+        ],
+        decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}
+
+/// حوار ربط رقم الموبايل. بيملك الـcontroller بتاعه عشان يتشال معاه.
+class _LinkPhoneDialog extends StatefulWidget {
+  const _LinkPhoneDialog();
+
+  @override
+  State<_LinkPhoneDialog> createState() => _LinkPhoneDialogState();
+}
+
+class _LinkPhoneDialogState extends State<_LinkPhoneDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('اربط رقمك'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(
+              labelText: 'رقم الموبايل',
+              // فوق تكبير 1.6 الـhint بيتقص جوّه الحقل، فبنشيله.
+              hintText: settingsHintText(context, '01012345678'), // numerals-lint: ok (مثال رقم موبايل)
+            ),
+          ),
+          SizedBox(height: context.spacing.md),
+          Text(
+            'بنحوّل الرقم لبصمة على الموبايل قبل ما يطلع — الرقم نفسه مش بيتبعت ولا بيتخزن، والبصمة بس هي اللي بتتبعت. '
+            'البصمة مش الرقم، بس ممكن تتطابق مع الرقم بالتجربة — يعني اعتبرها معلومة عن الرقم مش سر.',
+            style: context.texts.bodySmall,
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('اربط'),
+        ),
+      ],
+    );
+  }
 }
