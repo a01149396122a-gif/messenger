@@ -51,6 +51,21 @@ def clear_anr():
             time.sleep(2)
 
 
+# علامات قايمة المحادثات. at_chat_list() بتاعت الهارنس بتدوّر على
+# «دوّر على محادثة» بس، والنسخة الحالية مش فيها النص ده (شوف
+# r8-e6-after.png: القايمة ظاهرة وفيها «شريط الحالات» و«إضافة حالة»)،
+# فالدخول كان ناجح والفحص بيقول FAIL.
+CHAT_MARKERS = ("دوّر على محادثة", "شريط الحالات", "إضافة حالة", "الرسائل المحفوظة")
+
+
+def logged_in():
+    ns = E.nodes(E.ui("logged"))
+    texts = " | ".join((n["t"] or "") + " " + (n["d"] or "") for n in ns)
+    if any(m in texts for m in CHAT_MARKERS):
+        return True
+    return False
+
+
 def no_soft_keyboard():
     """نقفل الكيبورد نهائي على المحاكي.
 
@@ -118,11 +133,9 @@ def login_direct():
     if E.kb_shown():
         E.shell("input keyevent 66")
         time.sleep(3)
-        if E.wait_logged(20):
+        if E.wait_logged(20) or logged_in():
             return True
-        # ٢) بعدها BACK مرة واحدة بس، ومش بنكرّرها لو التطبيق خرج.
-        E.shell("input keyevent 4")
-        time.sleep(2)
+        # مفيش BACK خالص: الكيبورد معطّل، وأي BACK بيقفل التطبيق نفسه.
     time.sleep(1)
     for attempt in range(3):
         if not fg_pkg():
@@ -145,13 +158,11 @@ def login_direct():
                     time.sleep(3)
                     if E.wait_logged(20):
                         return True
-                    E.shell("input keyevent 4")
-                    time.sleep(2)
         E.screencap("login-pre-%d" % attempt)
         if not tap_login_button():
             log_fg("no-login-button")
             return False
-        if E.wait_logged(20):
+        if E.wait_logged(20) or logged_in():
             return True
         print("LOGIN_RETRY %d" % attempt, flush=True)
     texts = E.summary(E.nodes(E.ui("login-fail")))
@@ -218,7 +229,7 @@ def main():
         logged = login_direct()
     else:
         logged = E.at_chat_list()
-    if not logged and E.at_chat_list():
+    if not logged and logged_in():
         logged = True
     E.screencap("after-login")
     step("login", logged)
@@ -227,20 +238,31 @@ def main():
         return
 
     time.sleep(2)
-    rows = [n for n in E.nodes(E.ui("rows")) if 400 < n["y"] < 2100]
-    step("chat_list", E.at_chat_list() or bool(rows), "rows=%d" % len(rows))
-    if not rows:
+    step("chat_list", logged_in())
+    # محادثة معروفة من تاريخ الحساب على المحاكي، وإلا أول صف فيه نص تحت الهيدر.
+    ns = E.nodes(E.ui("rows"))
+    known = None
+    for name in ("اختبار ويب", "جروب ويب", "أصحابي", "الرسائل المحفوظة"):
+        known = E.find(ns, name)
+        if known:
+            break
+    if not known:
+        cands = [
+            n for n in ns
+            if (n["t"] or "").strip() and n["y"] > 260 and len((n["t"] or "").strip()) > 2
+        ]
+        known = cands[0] if cands else None
+    if not known:
+        step("chat_opens", False, "no conversation row")
         return
-
-    r = rows[0]
-    E.shell("input tap %d %d" % (r["x"], r["y"]))
+    E.shell("input tap %d %d" % (known["x"], known["y"]))
     ready = False
     t0 = time.time()
-    while time.time() - t0 < 20:
+    while time.time() - t0 < 25:
         if E.composer_field():
             ready = True
             break
-        time.sleep(0.5)
+        time.sleep(1)
     E.screencap("chat-open")
     step("chat_opens", ready)
     if not ready:
