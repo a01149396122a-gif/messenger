@@ -121,6 +121,14 @@ def nodes(path):
 
 
 def find(ns, needle):
+    """Exact label first, substring only as a fallback.
+
+    "دخول" is a substring of "الدخول بجوجل", and picking the Google button by
+    substring is how the sign-in flow ended up on a Google Accounts page.
+    """
+    for n in ns:
+        if n["t"] == needle or n["d"] == needle:
+            return n
     for n in ns:
         if needle in n["t"] or needle in n["d"]:
             return n
@@ -1066,6 +1074,8 @@ def login_or_signup(email, password, username, name, tag):
         if not fill_all([email, password], tag + "-signin"):
             fail(tag, "ملء حقول الدخول فشل")
             return False
+        hide_kb()
+        time.sleep(1)
         tap("دخول", timeout=10, label=tag + "-login")
         time.sleep(8)
         dismiss_system_dialogs()
@@ -1547,49 +1557,137 @@ def demo_record_stop(p):
     r = subprocess.run(["ffmpeg", "-y", "-i", src, "-t", "60", "-c", "copy", out], capture_output=True, text=True)
     log("RECORD stop; ffmpeg rc", r.returncode, os.path.exists(out))
 
+def tap_any(labels, timeout=6, label=""):
+    """Tap the first label that exists on screen."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui("any"))
+        for want in labels:
+            n = find(ns, want)
+            if n:
+                shell(f"input tap {n['x']} {n['y']}")
+                log('TAP_ANY "%s" @ %d,%d' % (want, n["x"], n["y"]))
+                time.sleep(1.2)
+                return want
+        time.sleep(1.0)
+    log("TAP_ANY none of %s (%s)" % (labels, label))
+    return None
+
+
+def open_chat(hint=None):
+    ns = nodes(ui("chatlist"))
+    rows = [n for n in ns if (n["t"] or n["d"]) and 300 < n["y"] < 2150]
+    if hint:
+        rows = [n for n in rows if hint in (n["t"] or n["d"])] or rows
+    if not rows:
+        log("open_chat: no rows on the chat list")
+        return False
+    tap_xy(rows[0]["x"], rows[0]["y"], "open-chat")
+    time.sleep(2.0)
+    return True
+
+
+def pick_first_thumb(tag="picker"):
+    w, h = screen_size()
+    ns = nodes(ui(tag))
+    cands = [n for n in ns if n["y"] > h * 0.2]
+    if cands:
+        tap_xy(cands[0]["x"], cands[0]["y"], "first-thumb")
+        return True
+    return False
+
+
 def sc_demo():
-    """The 40-60s demo: chat list -> chat -> send -> message appears -> status -> search -> back."""
+    """One continuous take: list, chat, text, image, video+play, voice, reply, react, status, call."""
     where = "DEMO"
     try:
         if not back_to_chat_list():
-            fail(where, "مش على قائمة المحادثات")
+            fail(where, "not on the chat list")
             return
         time.sleep(1)
         rec = demo_record_start()
         try:
             screencap("demo-1-list")
-            open_chat()
-            time.sleep(2)
+            if not open_chat():
+                fail(where, "no conversation row on the list")
             screencap("demo-2-chat")
             f = composer_field()
-            if not f:
-                fail(where, "الكومبوزر مش موجود")
-            else:
+            if f:
                 tap_xy(f["x"], f["y"], "composer")
                 type_text("hello from the emulator")
-                time.sleep(1)
                 tap_send()
-                time.sleep(4)
+                time.sleep(2.5)
                 screencap("demo-3-sent")
+            else:
+                fail(where, "composer missing")
+            if tap_attach():
+                if tap("صورة من المعرض", timeout=6, label="image-pick"):
+                    time.sleep(2.5)
+                    if not tap("e2e.jpg", timeout=5):
+                        pick_first_thumb("ipick")
+                    time.sleep(4)
+                    screencap("demo-4-image")
+                else:
+                    fail(where, "image option missing")
+            if tap_attach():
+                if tap("فيديو من المعرض", timeout=6, label="video-pick"):
+                    time.sleep(2.5)
+                    if not tap("e2e.mp4", timeout=5):
+                        pick_first_thumb("vpick")
+                    time.sleep(6)
+                    screencap("demo-5-video")
+                    ns = nodes(ui("bubbles"))
+                    vids = [n for n in ns if n["y"] > 500 and ("فيديو" in (n["t"] + n["d"]) or "0:0" in (n["t"] + n["d"]))]
+                    if vids:
+                        tap_xy(vids[-1]["x"], vids[-1]["y"], "play-video")
+                        time.sleep(3)
+                        screencap("demo-6-video-playing")
+                        back()
+                        time.sleep(1)
+                    else:
+                        fail(where, "video bubble not found to play")
+                else:
+                    fail(where, "video option missing")
+            if tap_attach():
+                got = tap_any(["تسجيل صوتي", "مقطع صوتي", "صوت"], timeout=5, label="voice")
+                if got:
+                    time.sleep(4)
+                    screencap("demo-7-voice")
+                else:
+                    fail(where, "voice option missing in the attachment sheet")
+            if long_press("hello from the emulator"):
+                if tap_any(["رد", "رد على"], timeout=5, label="reply"):
+                    type_text("reply from the emulator")
+                    tap_send()
+                    time.sleep(2.5)
+                    screencap("demo-8-reply")
+                else:
+                    fail(where, "reply action missing")
+            if long_press("hello from the emulator"):
+                ns = nodes(ui("react"))
+                emojis = [n for n in ns if (n["t"] or n["d"]) and any(ch in (n["t"] + n["d"]) for ch in "❤👍😂😮😢🙏")]
+                if emojis:
+                    tap_xy(emojis[0]["x"], emojis[0]["y"], "react")
+                    time.sleep(2)
+                    screencap("demo-9-react")
+                else:
+                    fail(where, "reaction emoji missing")
             back()
-            time.sleep(2)
-            if tap("إضافة حالة", timeout=8, label="demo-status-open"):
-                time.sleep(3)
-                screencap("demo-4-status")
+            time.sleep(1.5)
+            if tap("إضافة حالة", timeout=8, label="status-open"):
+                time.sleep(2.5)
+                screencap("demo-10-status")
                 back()
                 time.sleep(1)
             else:
-                fail(where, "زر الحالة مش موجود")
-            if tap("دوّر على محادثة", timeout=8, label="demo-search"):
-                type_text("e2e")
-                time.sleep(2)
-                screencap("demo-5-search")
-                hide_kb()
-                back()
-                time.sleep(1)
-            else:
-                fail(where, "خانة البحث مش موجودة")
-            screencap("demo-6-back")
+                fail(where, "status button missing")
+            if open_chat():
+                if tap("مكالمة صوتية", timeout=8, label="call"):
+                    time.sleep(4)
+                    screencap("demo-11-call")
+                    back()
+                else:
+                    fail(where, "call button missing")
         finally:
             demo_record_stop(rec)
         ok(where)
