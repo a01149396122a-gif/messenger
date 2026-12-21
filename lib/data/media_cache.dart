@@ -169,8 +169,16 @@ class MediaCache {
   /// بيعيد استخدام الاتصال والـTLS session.
   static final HttpClient _sharedHttp = HttpClient();
 
+  /// أقصى سكوت بين جزء وجزء في التنزيل.
+  ///
+  /// التنزيل الكبير على شبكة بتتنقل بيسكت من غير ما يقفل ولا يكمل: من غير
+  /// الحد ده الصورة/الفيديو بيفضلوا «بيتنزّلوا» للأبد والـ in-flight ما
+  /// بيتفكّش أبدًا.
+  static const Duration downloadStallTimeout = Duration(seconds: 45); // design-lint: ok (مهلة شبكة، مش حركة)
+
   Future<File?> _downloadStreamed(String path, String bucketId) async {
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
+    // وفشل الشبكة في النص بياخد المحاولة التانية كمان (مش صفر).
     for (var attempt = 0; attempt < 2; attempt++) {
       final client = _sharedHttp;
       File? tmp;
@@ -188,9 +196,14 @@ class MediaCache {
           continue;
         }
         final sink = tmp.openWrite();
-        await response.pipe(sink);
+        await response.timeout(downloadStallTimeout).pipe(sink);
 
-        if (!await tmp.exists() || await tmp.length() == 0) {
+        final length = await tmp.exists() ? await tmp.length() : 0;
+        // الحجم اللي السيرفر قاله هو الحكم: ملف ناقص (الاتصال قطع في النص
+        // والسيرفر قفل الستريم بهدوء) كان بيتحفظ في الكاش ويتعرض تالف
+        // للأبد. بنمسحه ونحاول تاني بدل ما نسلم ملف ناقص.
+        final expected = response.contentLength;
+        if (length == 0 || (expected >= 0 && length != expected)) {
           try {
             if (await tmp.exists()) await tmp.delete();
           } catch (_) {
@@ -208,13 +221,13 @@ class MediaCache {
         unawaited(_evictIfNeeded());
         return file;
       } catch (_) {
+        // فشل شبكة (أو وقفة): بنمسح الناقص ونحاول تاني مرة واحدة.
         try {
           if (tmp != null && await tmp.exists()) await tmp.delete();
         } catch (_) {
           // اتمسح خلاص
         }
-        return null;
-      } finally {
+        continue;
       }
     }
     return null;

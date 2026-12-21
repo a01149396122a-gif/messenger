@@ -10,9 +10,11 @@ import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/media_stalled.dart';
 import 'package:messenger/data/media_storage.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/network_status.dart';
 import 'package:messenger/data/offline_error.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/data/outbox_flusher.dart';
+import 'package:messenger/data/wall_clock.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -260,5 +262,51 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await reconnects.close();
+  });
+
+  wallClockTests();
+  linkProbeTests();
+}
+
+// ===== ساعة الجهاز =====
+void wallClockTests() {
+  test('قفزة في ساعة الجهاز مش بتقفّز ساعة التطبيق', () {
+    var fake = DateTime(2026, 12, 21, 15);
+    WallClock.wallSource = () => fake;
+    WallClock.resetForTest();
+
+    final before = WallClock.now();
+    // المستخدم راح ظبط الساعة ٣ ساعات لقدام.
+    fake = fake.add(const Duration(hours: 3));
+    final after = WallClock.now();
+
+    expect(after.difference(before).inMinutes, lessThan(2),
+        reason: 'قفزة الساعة ما تتحسبش وقت عدّى');
+    expect(WallClock.jumped(), isTrue);
+    WallClock.wallSource = DateTime.now;
+    WallClock.resetForTest();
+  });
+
+  test('الساعة العادية بتفضل ماشية عادي', () {
+    WallClock.wallSource = DateTime.now;
+    WallClock.resetForTest();
+    expect(WallClock.jumped(), isFalse);
+    final a = WallClock.now();
+    final b = WallClock.now();
+    expect(b.isBefore(a), isFalse);
+  });
+}
+
+// ===== فحص الشبكة =====
+void linkProbeTests() {
+  test('reportLink بيبلّغ التغيير مرة واحدة', () {
+    final seen = <bool>[];
+    void listener() => seen.add(NetworkStatus.instance.isOnline);
+    NetworkStatus.instance.online.addListener(listener);
+    NetworkStatus.instance.reportLink(online: false);
+    NetworkStatus.instance.reportLink(online: false);
+    NetworkStatus.instance.reportLink(online: true);
+    NetworkStatus.instance.online.removeListener(listener);
+    expect(seen, <bool>[false, true]);
   });
 }

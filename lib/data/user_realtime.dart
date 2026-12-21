@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'link_probe.dart';
+import 'network_status.dart';
 
 /// مالك اشتراك user:<uid> الوحيد. الإشعارات والمكالمات والقايمة
 /// بياخدوا الأحداث من نفس القناة بدل ما كل واحدة تفتح اشتراك لوحدها.
@@ -28,6 +32,10 @@ class UserRealtime {
   RealtimeChannel? _channel;
   String? _uid;
   int _generation = 0;
+
+  /// فحص الشبكة بعد ما الاشتراك يقع، وإعادة الفحص طول ما إحنا أوفلاين.
+  Timer? _linkCheck;
+  Timer? _linkRetry;
 
   /// هل قناة user:<uid> مشتركة فعلًا دلوقتي؟
   ///
@@ -92,9 +100,20 @@ class UserRealtime {
               status == RealtimeSubscribeStatus.timedOut ||
               status == RealtimeSubscribeStatus.closed) {
             _connectedOnce = false;
+            // الاشتراك وقع: ممكن تكون الشبكة قطعت (طيران) وممكن الوب
+            // سوكت بس هو اللي ممنوع والنت شغال. فحص خفيف بعد لحظة
+            // بيفرّق بينهم — ولو النت قاطع بنعلنه عشان الإرسال يدخل
+            // الطابور فورًا بدل ما يستنى ٢٠ ثانية لكل رسالة.
+            _scheduleLinkCheck(generation);
           }
           return;
         }
+        _linkCheck?.cancel();
+        _linkCheck = null;
+        _linkRetry?.cancel();
+        _linkRetry = null;
+        // رجعنا متصلين: بنعلنها قبل أي حاجة عشان الطابور يتفرّغ.
+        NetworkStatus.instance.reportLink(online: true);
         _connectedOnce = true;
         if (connectedBefore) _connected.add(uid);
         connectedBefore = true;
@@ -102,5 +121,38 @@ class UserRealtime {
     } catch (_) {
       if (generation == _generation) _channel = null;
     }
+  }
+
+  /// فحص الشبكة بعد وقوع الاشتراك، وإعادة الفحص طول ما إحنا أوفلاين.
+  ///
+  /// ليه تأخير؟ الاشتراك بيقع ويتصل تاني في ثانية على شبكة عادية، ومش
+  /// عايزين الشريط يرفّ كل شوية. تلات ثواني كفاية نعرف إنها قطعة حقيقية.
+  void _scheduleLinkCheck(int generation) {
+    // على الويب المتصفح بيقول الحالة بنفسه؛ مفيش فحص هنا.
+    if (kIsWeb) return;
+    _linkCheck?.cancel();
+    _linkCheck = Timer(const Duration(seconds: 3), () async {
+      if (generation != _generation) return;
+      final online = await probeLink();
+      if (generation != _generation) return;
+      NetworkStatus.instance.reportLink(online: online);
+      if (online) return;
+      // لسه أوفلاين: بنعيد الفحص كل ١٥ ثانية. السوكيت ممكن ياخد وقت
+      // أطول من المستخدم، والرسايل المستنية محتاجة تعرف بسرعة.
+      _linkRetry?.cancel();
+      _linkRetry = Timer.periodic(const Duration(seconds: 15), (_) async {
+        if (generation != _generation) {
+          _linkRetry?.cancel();
+          _linkRetry = null;
+          return;
+        }
+        final back = await probeLink();
+        if (generation != _generation) return;
+        if (!back) return;
+        _linkRetry?.cancel();
+        _linkRetry = null;
+        NetworkStatus.instance.reportLink(online: true);
+      });
+    });
   }
 }
