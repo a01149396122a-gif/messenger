@@ -1,10 +1,10 @@
-group = "com.abdullah.notification_privacy"
-version = "1.0.0"
-
 plugins {
     id "com.android.library"
     id "org.jetbrains.kotlin.android"
 }
+
+group = "com.abdullah.notification_privacy"
+version = "1.0.0"
 
 android {
     namespace = "com.abdullah.notification_privacy"
