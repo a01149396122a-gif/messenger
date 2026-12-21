@@ -105,7 +105,11 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  /// بعت لينك استرجاع كلمة السر على الإيميل (مسار الويب).
+  /// بعت لينك استرجاع كلمة السر على الإيميل.
+  ///
+  /// على الويب: نفس عنوان الصفحة (لازم يكون مسجّل في Redirect URLs).
+  /// على الموبايل: عنوان نسخة الويب، لأن اللينك بيفتح المتصفح — التطبيق
+  /// مفيهوش deep link، فمفيش طريقة اللينك يرجع للتطبيق نفسه.
   Future<void> _sendResetLink() async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
@@ -118,12 +122,15 @@ class _SignInScreenState extends State<SignInScreen> {
       _info = null;
     });
     try {
-      // نفس عنوان الصفحة: لازم يبقى مسجّل في Supabase (Site URL) عشان
-      // اللينك يرجع للموقع.
-      final redirect = Uri.base.replace(query: '', fragment: '').toString();
+      final redirect = kIsWeb
+          ? Uri.base.replace(query: '', fragment: '').toString()
+          : kWebAppUrl;
       await widget.auth.sendPasswordResetLink(email, redirectTo: redirect);
       if (!mounted) return;
-      setState(() => _info = 'بعتنا لينك على $email. افتحه وحدد كلمة سر جديدة.');
+      setState(() => _info = kIsWeb
+          ? 'بعتنا لينك على $email. افتحه وحدد كلمة سر جديدة.'
+          : 'بعتنا لينك على $email. افتحه في المتصفح (بيفتح نسخة الويب)، '
+              'حدد كلمة سر جديدة، وبعدها ادخل بيها هنا.');
     } catch (e) {
       if (mounted) setState(() => _error = AuthService.arabicError(e));
     } finally {
@@ -318,31 +325,28 @@ class _SignInScreenState extends State<SignInScreen> {
                         : Text(_isSignUp ? 'إنشاء حساب' : 'دخول'),
                   ),
                   const SizedBox(height: 4),
-                  // الشيت جاهز، بس القالب الافتراضي للإيميل بيبعت لينك مش
-                  // كود والتطبيق مفيهوش deep link. لحد ما الاتنين يتظبطوا
-                  // مفيش أي وعد للمستخدم: لو المفتاح اتفتح بيظهر الرابط،
-                  // وغير كده مفيش سطر بيقول «كلّمنا».
-                  if (!_isSignUp && passwordResetWithCode)
+                  // مسار الاسترجاع: الكود (٦ أرقام) لو المفتاح بتاعه اتفتح،
+                  // وإلا اللينك على الإيميل اللي بيرجع على نسخة الويب وبعدها
+                  // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
+                  //
+                  // مسار الكود لسه مقفول: القالب الافتراضي مش فيه
+                  // {{ .Token }}، وتعديل القالب محتاج SMTP مخصص — شوف
+                  // passwordResetWithCode في config/features.dart.
+                  if (!_isSignUp &&
+                      (passwordResetWithCode || passwordResetWithLink))
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : () => showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                builder: (_) => ForgotPasswordSheet(
-                                  auth: widget.auth,
-                                  initialEmail: _email.text,
-                                ),
-                              ),
-                      child: const Text('نسيت كلمة السر؟'),
-                    ),
-
-                  // مسار الويب: لينك على الإيميل يرجع لنفس الموقع، وبعدها
-                  // شاشة كلمة سر جديدة (app.dart بيسمع passwordRecovery).
-                  // مقفول بالمفتاح لحد ما SMTP يشتغل.
-                  if (!_isSignUp && passwordResetWithLink && kIsWeb)
-                    TextButton(
-                      onPressed: _busy ? null : _sendResetLink,
+                          : (passwordResetWithCode
+                              ? () => showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    builder: (_) => ForgotPasswordSheet(
+                                      auth: widget.auth,
+                                      initialEmail: _email.text,
+                                    ),
+                                  )
+                              : _sendResetLink),
                       child: const Text('نسيت كلمة السر؟'),
                     ),
                   const SizedBox(height: 8),

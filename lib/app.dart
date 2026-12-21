@@ -141,8 +141,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     });
 
     // رجوع المستخدم من لينك استرجاع كلمة السر: جلسة مؤقتة بتسمح بتغيير
-    // الباسورد بس، فبنفتح شاشة كلمة سر جديدة. مقفول بالمفتاح لحد ما SMTP
-    // يشتغل (شوف passwordResetWithLink).
+    // الباسورد بس، فبنفتح شاشة كلمة سر جديدة. المفتاح مفتوح على الويب
+    // (شوف passwordResetWithLink)، وعلى الموبايل اللينك بيفتح نسخة الويب.
     if (passwordResetWithLink) {
       _recoverySub = _auth.recoveryEvents.listen((_) => _openNewPassword());
     }

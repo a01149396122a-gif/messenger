@@ -346,6 +346,12 @@ abstract class ChatRepository {
   /// المستخدمة للرسايل، مش على قناة زيادة.
   Stream<String> watchReactionChanges(String chatId);
 
+  /// تثبيت/إلغاء تثبيت رسالة في المحادثة (realtime).
+  ///
+  /// بتنبّه لما حد تاني يثبت أو يشيل تثبيت، عشان الشريط اللي فوق
+  /// الكومبوزر يتحدّث من غير ما الشات يتقفل ويتفتح.
+  Stream<String> watchPinnedChanges(String chatId);
+
   /// بحث في نص رسايل محادثة واحدة.
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
