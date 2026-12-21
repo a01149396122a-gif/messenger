@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -36,6 +37,10 @@ class VideoBackfillService {
   final Map<String, Future<VideoBackfill?>> _inflight =
       <String, Future<VideoBackfill?>>{};
 
+  /// طابور: فحص واحد في المرة. الشات ممكن يبني كذا فقاعة في نفس اللحظة
+  /// (سكرول سريع)، ومن غير الطابور ده كان ممكن ينزّل كذا فيديو مع بعض.
+  Future<void> _queue = Future<void>.value();
+
   /// نتيجة جاهزة من الكاش، أو null.
   VideoBackfill? cached(String path) => _done[path];
 
@@ -43,17 +48,24 @@ class VideoBackfillService {
   Future<VideoBackfill?> forPath(String path, {int sizeBytes = 0}) {
     final done = _done[path];
     if (done != null) return Future<VideoBackfill?>.value(done);
-    return _inflight.putIfAbsent(path, () async {
+    final running = _inflight[path];
+    if (running != null) return running;
+
+    Future<VideoBackfill?> run() async {
       try {
         final result = await _load(path, sizeBytes);
         if (result != null && !result.isEmpty) _done[path] = result;
         return result;
       } catch (_) {
         return null;
-      } finally {
-        _inflight.remove(path);
       }
-    });
+    }
+
+    final future = _queue.then((_) => run());
+    _queue = future.then<void>((_) {}, onError: (_) {});
+    _inflight[path] = future;
+    unawaited(future.whenComplete(() => _inflight.remove(path)));
+    return future;
   }
 
   Future<VideoBackfill?> _load(String path, int sizeBytes) async {
