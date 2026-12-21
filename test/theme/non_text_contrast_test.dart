@@ -47,7 +47,7 @@ void main() {
     }
 
     test('الحد الغامق الافتراضي مش أقل من 3:1 على سطح الشاشة', () {
-      const c = AppTheme.emeraldDark;
+      final c = AppTheme.emeraldDark;
       expect(_contrast(c.border, c.surface), greaterThanOrEqualTo(3.0));
     });
   });
