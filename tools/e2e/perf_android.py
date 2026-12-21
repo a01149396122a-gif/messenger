@@ -262,8 +262,12 @@ def measure_scroll(rounds=8):
     RESULTS["scroll_in_thread"] = open_first_chat()
     time.sleep(1.0)
     w, h = E.screen_size()
-    E.shell("dumpsys gfxinfo %s reset" % PKG, timeout=120)
-    time.sleep(0.5)
+    # reset بيقتل العدادات على المحاكي ده: بعد reset، "Total frames rendered"
+    # فضل صفر والنسب المئوية فضلت 4950ms طول الجلسة (اتأكد في رن
+    # delta2-offline: gfx_before.total=0 وgfx_after.total=0 بعد سحب كامل).
+    # فالطريقة الشغالة الوحيدة هي الفرق التراكمي: قراءة قبل السحب وقراءة
+    # بعده، والفرق هو اللي اترسم في النافذة.
+    RESULTS["gfx_method"] = "cumulative-delta"
     before = gfx_stats("before")
     RESULTS["gfx_before_reset"] = before
     t0 = time.time()
@@ -274,14 +278,14 @@ def measure_scroll(rounds=8):
     elapsed = time.time() - t0
     after = gfx_stats("after")
     RESULTS["gfx_after"] = after
-    if after:
-        base_total = (before or {}).get("total") or 0
-        base_janky = (before or {}).get("janky") or 0
+    if after and before:
+        base_total = before.get("total") or 0
+        base_janky = before.get("janky") or 0
         frames = after["total"] - base_total
         janky = (after["janky"] or 0) - base_janky
         if frames > 0:
             RESULTS["scroll"] = {
-                "source": "gfxinfo-reset",
+                "source": "gfxinfo-cumulative-delta",
                 "frames": frames,
                 "seconds": round(elapsed, 2),
                 "fps": round(frames / elapsed, 1) if elapsed else None,
@@ -690,6 +694,8 @@ def measure_offline_queue():
     res["token"] = tok
     clear_logcat()
 
+    # تحكم: لازم النت يكون شغال قبل ما نقطعه، وإلا "اتقطع" مالوش معنى.
+    res["online_before_cut"] = net_up()
     net_switch(False)
     time.sleep(3)
     res["online_after_cut"] = net_up()
@@ -706,6 +712,10 @@ def measure_offline_queue():
         res["error"] = "no composer after cut"
         return
     E.tap_xy(f["x"], f["y"], "composer-offline")
+    # الكومبوزر بيبقى فيه بقايا من الزرع (اتأكد من لقطة offline-pending:
+    # "perf seofflineq..."): بنفضّيه قبل الكتابة، وإلا الرسالة اللي بتتبعت
+    # مش هي اللي بنقيسها.
+    E.clear_field()
     E.type_text(tok)
     E.hide_kb()
     t_send = dev_ms()
@@ -713,9 +723,18 @@ def measure_offline_queue():
     time.sleep(8)
 
     ns = E.nodes(E.ui("offline-pending"))
-    hits = [n for n in ns if tok in ((n["t"] or "") + " " + (n["d"] or ""))]
+    # الفقاعة مش الكومبوزر: بنستبعد حقول الكتابة من العد.
+    hits = [
+        n for n in ns
+        if tok in ((n["t"] or "") + " " + (n["d"] or ""))
+        and "EditText" not in (n["c"] or "")
+    ]
     res["pending_visible"] = bool(hits)
     res["pending_nodes"] = len(hits)
+    res["composer_has_token"] = any(
+        tok in ((n["t"] or "") + " " + (n["d"] or "")) and "EditText" in (n["c"] or "")
+        for n in ns
+    )
     res["send_ack_while_offline"] = last_marks().get("send_ack")
     res["app_alive_offline"] = bool((E.shell("pidof " + PKG).stdout or "").strip())
     E.screencap("offline-pending")
@@ -723,15 +742,21 @@ def measure_offline_queue():
 
     net_switch(True)
     t_on = dev_ms()
-    for _ in range(20):
+    up = False
+    for _ in range(30):
         if net_up():
+            up = True
             break
-        time.sleep(1.5)
-    res["online_restored"] = net_up()
+        time.sleep(2)
+    res["online_restored"] = up
     res["seconds_cut_to_restore"] = round((t_on - t_send) / 1000.0, 1) if (t_on and t_send) else None
-    for delay in (6, 12, 22):
-        time.sleep(6 if delay < 22 else 10)
-        E.screencap("offline-after-%ds" % delay)
+    # لقطات كل ~٢ ثانية: أول لقطة العلامة فيها بقت صح = وقت الإرسال الفعلي.
+    shot_times = []
+    for i in range(12):
+        E.screencap("offline-t%02d" % (i * 2))
+        shot_times.append(round(((dev_ms() or 0) - (t_on or 0)) / 1000.0, 1))
+        time.sleep(2)
+    res["shot_seconds_after_restore"] = shot_times
 
     # معاينة القايمة بتيجي من السيرفر: لو ظهرت يبقى الرسالة وصلت السيرفر
     goto_chat_list()
