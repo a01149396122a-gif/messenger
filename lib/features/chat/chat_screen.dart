@@ -4200,27 +4200,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null) {
+    String? url = file?.path;
+    if (url == null && kIsWeb) {
+      // على الويب مفيش ملفات على القرص (dart:io مش موجود)، فبنشغّل اللينك
+      // الموقّع مباشرة. قبل كده الفويس على الويب كان بيقول «مش موجود على
+      // السيرفر» والملف موجود فعلًا.
+      final signed = await MediaService.instance.signedUrl(path);
+      if (signed != null && signed.isNotEmpty) url = signed;
+    }
+    if (url == null) {
       // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
       // موجود على التخزين مش إن الزرار بايظ.
       if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
       return;
     }
     if (!mounted) return;
-    final url = file.path;
+    final direct = kIsWeb && file == null;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
       if (mounted) setState(() => _playingVoiceUrl = null);
       return;
     }
     setState(() => _playingVoiceUrl = url);
-    await VoiceService.instance.playFile(url);
+    if (direct) {
+      await VoiceService.instance.play(url);
+    } else {
+      await VoiceService.instance.playFile(url);
+    }
     // لما الأغنية تخلص، الزر يرجع لحالته
     await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok
     if (!mounted) return;
     if (!VoiceService.instance.isPlaying && _playingVoiceUrl == url) {
       setState(() => _playingVoiceUrl = null);
     }
+  }
+
+  /// «1x» و«1.5x» و«2x» — زي واتساب، من غير «2.0x».
+  String _speedLabel(double speed) {
+    if (speed == speed.roundToDouble()) return '${speed.round()}x';
+    return '${speed.toStringAsFixed(1)}x';
   }
 
   String _durationLabel(int seconds) {
@@ -4340,7 +4358,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     borderRadius: BorderRadius.circular(context.radii.pill),
                   ),
                   child: Text(
-                    '${VoiceService.instance.speed == 1.0 ? "1" : VoiceService.instance.speed.toStringAsFixed(1)}x',
+                    _speedLabel(VoiceService.instance.speed),
                     style: context.typography.meta.copyWith(color: context.colors.primary),
                   ),
                 ),
