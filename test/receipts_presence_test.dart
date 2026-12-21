@@ -230,6 +230,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls.any((c) => c.startsWith('lastSeenOf')), isFalse);
-    expect(find.text('2 أعضاء'), findsOneWidget);
+    expect(find.text('عضوان'), findsOneWidget);
   });
 }
