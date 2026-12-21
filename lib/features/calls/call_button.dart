@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'call_service.dart';
+import '../../design/app_icons.dart';
 
 /// زرار المكالمة الصوتية اللي بيتحط في هيدر المحادثة.
 ///
@@ -27,7 +28,7 @@ class CallButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: const Icon(Icons.call),
+      icon: const Icon(AppIcons.call),
       tooltip: 'مكالمة صوتية',
       onPressed: () => VoiceCall.launch(
         context,

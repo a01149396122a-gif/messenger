@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import 'settings_widgets.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 class PrivacyContactsScreen extends StatefulWidget {
   const PrivacyContactsScreen({super.key, required this.repository});
@@ -113,7 +114,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                 SizedBox(height: context.spacing.md),
                 OutlinedButton.icon(
                     onPressed: _saving ? null : _add,
-                    icon: const Icon(Icons.person_add_alt_outlined),
+                    icon: const Icon(AppIcons.personAddAltOutlined),
                     label: const Text('ضيف باسم المستخدم')),
                 if (contacts.isEmpty)
                   const Padding(
@@ -126,7 +127,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
                           textDirection: TextDirection.ltr),
                       trailing: IconButton(
                           tooltip: 'شيل ${contact.displayName} من القائمة',
-                          icon: const Icon(Icons.person_remove_outlined),
+                          icon: const Icon(AppIcons.personRemoveOutlined),
                           onPressed: _saving
                               ? null
                               : () => _mutate(() => widget.repository
@@ -167,7 +168,7 @@ class _ContactsError extends StatelessWidget {
   static (IconData, String, String) _copyFor(Object? error) {
     if (error is TimeoutException) {
       return (
-        Icons.hourglass_empty_rounded,
+        AppIcons.hourglassEmptyRounded,
         'السيرفر ماردش',
         'خد وقت أطول من المعتاد. جرّب تاني بعد شوية.',
       );
@@ -175,19 +176,19 @@ class _ContactsError extends StatelessWidget {
     if (error is PostgrestException) {
       if (error.code == '42501' || error.message.contains('permission')) {
         return (
-          Icons.lock_outline,
+          AppIcons.privacy,
           'مش مسموح لك',
           'الحساب ده مش قادر يشوف قائمة جهات الاتصال.',
         );
       }
       return (
-        Icons.error_outline_rounded,
+        AppIcons.errorOutlineRounded,
         'حصلت مشكلة في السيرفر',
         'الطلب اترفض. جرّب تاني، ولو كرر اتكلم مع الدعم.',
       );
     }
     return (
-      Icons.cloud_off_rounded,
+      AppIcons.offline,
       'مفيش اتصال',
       'اتأكد من النت وجرّب تاني.',
     );

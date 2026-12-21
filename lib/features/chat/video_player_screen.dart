@@ -12,6 +12,7 @@ import '../../theme/design_tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'video_bubble.dart' show VideoPlayback;
+import '../../design/app_icons.dart';
 
 /// مشغّل فيديو كامل الشاشة.
 ///
@@ -209,7 +210,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
               child: IconButton(
                 tooltip: 'قفل',
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: Icon(Icons.close_rounded, color: colors.onMedia),
+                icon: Icon(AppIcons.closeRounded, color: colors.onMedia),
               ),
             ),
           ),
@@ -231,7 +232,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.videocam_off_outlined, color: colors.onMediaDim, size: 40),
+          Icon(AppIcons.videocamOffOutlined, color: colors.onMediaDim, size: 40),
           const SizedBox(height: Space.u8),
           Text(
             'الفيديو مش متاح دلوقتي',
@@ -307,7 +308,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             iconSize: 26,
             color: colors.onMedia,
             icon: Icon(
-              value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              value.isPlaying ? AppIcons.pauseRounded : AppIcons.playArrowRounded,
             ),
           ),
           Expanded(
@@ -338,7 +339,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             iconSize: 20,
             color: colors.onMedia,
             tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
-            icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded),
+            icon: Icon(_muted ? AppIcons.volumeOffRounded : AppIcons.volumeUp),
           ),
         ],
       ),

@@ -7,6 +7,7 @@ import '../../data/media_cache.dart';
 import '../../data/outbox.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// حذف الحساب — مقصود إنه صعب.
 ///
@@ -86,7 +87,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Icon(Icons.warning_amber_rounded,
+                    Icon(AppIcons.warningAmberRounded,
                         color: context.colors.danger, size: 20),
                     SizedBox(width: context.spacing.sm),
                     Text('ده مش بيترجع', style: context.texts.titleMedium),

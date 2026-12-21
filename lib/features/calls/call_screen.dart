@@ -7,6 +7,7 @@ import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
+import '../../design/app_icons.dart';
 
 /// شاشة المكالمة: صادرة / واردة / جارية / انتهت.
 ///
@@ -274,7 +275,7 @@ class CallView extends StatelessWidget {
                   if (state.offersAction && onRetry != null)
                     FilledButton.icon(
                       onPressed: onRetry,
-                      icon: const Icon(Icons.refresh, size: 18),
+                      icon: const Icon(AppIcons.refresh, size: 18),
                       label: const Text('جرّب تاني'),
                       style: FilledButton.styleFrom(
                         backgroundColor: context.colors.primary,
@@ -292,7 +293,7 @@ class CallView extends StatelessWidget {
                     const SizedBox(height: Space.u12),
                     OutlinedButton.icon(
                       onPressed: onFallback ?? onHangUp,
-                      icon: const Icon(Icons.mic_none, size: 18),
+                      icon: const Icon(AppIcons.micNone, size: 18),
                       label: const Text('ابعت رسالة صوتية بدلًا من كده'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: context.colors.primary,
@@ -418,7 +419,7 @@ class CallView extends StatelessWidget {
                     if (onRetry != null)
                       FilledButton.icon(
                         onPressed: onRetry,
-                        icon: const Icon(Icons.refresh, size: 18),
+                        icon: const Icon(AppIcons.refresh, size: 18),
                         label: const Text('جرّب المايك تاني'),
                         style: FilledButton.styleFrom(
                           backgroundColor: context.colors.primary,
@@ -428,7 +429,7 @@ class CallView extends StatelessWidget {
                     if (onContinueWithoutMic != null)
                       OutlinedButton.icon(
                         onPressed: onContinueWithoutMic,
-                        icon: const Icon(Icons.headset_off, size: 18),
+                        icon: const Icon(AppIcons.headsetOff, size: 18),
                         label: const Text('استمر بدون مايك'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: context.colors.textPrimary,
@@ -540,7 +541,7 @@ class _Buttons extends StatelessWidget {
           children: [
             Expanded(
               child: _CircleButton(
-                icon: Icons.call_end,
+                icon: AppIcons.callEnd,
                 label: 'رفض',
                 color: context.colors.danger,
                 foreground: context.colors.onDanger,
@@ -549,7 +550,7 @@ class _Buttons extends StatelessWidget {
             ),
             Expanded(
               child: _CircleButton(
-                icon: Icons.call,
+                icon: AppIcons.call,
                 label: 'قبول',
                 color: context.colors.primary,
                 foreground: context.colors.onPrimary,
@@ -564,7 +565,7 @@ class _Buttons extends StatelessWidget {
           children: [
             Expanded(
               child: _CircleButton(
-                icon: state.muted ? Icons.mic_off : Icons.mic,
+                icon: state.muted ? AppIcons.micOff : AppIcons.mic,
                 label: state.muted ? 'إلغاء الكتم' : 'كتم',
                 color: context.colors.border,
                 foreground: context.colors.textPrimary,
@@ -574,7 +575,7 @@ class _Buttons extends StatelessWidget {
             ),
             Expanded(
               child: _CircleButton(
-                icon: Icons.call_end,
+                icon: AppIcons.callEnd,
                 label: 'إلغاء',
                 color: context.colors.danger,
                 foreground: context.colors.onDanger,
@@ -588,7 +589,7 @@ class _Buttons extends StatelessWidget {
           children: [
             Expanded(
               child: _CircleButton(
-                icon: state.muted ? Icons.mic_off : Icons.mic,
+                icon: state.muted ? AppIcons.micOff : AppIcons.mic,
                 label: state.muted ? 'إلغاء الكتم' : 'كتم',
                 color: context.colors.border,
                 foreground: context.colors.textPrimary,
@@ -599,7 +600,7 @@ class _Buttons extends StatelessWidget {
             if (showSpeaker)
               Expanded(
                 child: _CircleButton(
-                  icon: state.speakerOn ? Icons.volume_up : Icons.volume_down,
+                  icon: state.speakerOn ? AppIcons.volumeUp : AppIcons.volumeDown,
                   label: 'مكبر الصوت',
                   color: context.colors.border,
                   foreground: context.colors.textPrimary,
@@ -609,7 +610,7 @@ class _Buttons extends StatelessWidget {
               ),
             Expanded(
               child: _CircleButton(
-                icon: Icons.call_end,
+                icon: AppIcons.callEnd,
                 label: 'إنهاء',
                 color: context.colors.danger,
                 foreground: context.colors.onDanger,

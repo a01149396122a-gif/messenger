@@ -15,6 +15,7 @@ import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'cached_media_image.dart';
 import 'video_player_screen.dart';
+import '../../design/app_icons.dart';
 
 /// مشغل الفيديو النشط — واحد بس في الوقت نفسه.
 ///
@@ -340,7 +341,7 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.videocam_off_outlined, size: 18, color: colors.textSecondary),
+            Icon(AppIcons.videocamOffOutlined, size: 18, color: colors.textSecondary),
             SizedBox(width: context.spacing.sm),
             Flexible(
               child: Text(
@@ -387,7 +388,7 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(Icons.videocam_off_outlined, size: 24, color: colors.onMediaDim),
+            Icon(AppIcons.videocamOffOutlined, size: 24, color: colors.onMediaDim),
             TextButton(
               onPressed: _retry,
               child: Text(
@@ -419,7 +420,7 @@ class _VideoBubbleState extends State<VideoBubble> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.play_arrow_rounded, color: colors.onMedia, size: 36),
+          Icon(AppIcons.playArrowRounded, color: colors.onMedia, size: 36),
           if (loading)
             Padding(
               padding: const EdgeInsets.only(top: Space.u6),
@@ -503,7 +504,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.play_arrow_rounded,
+                    AppIcons.playArrowRounded,
                     color: colors.onMedia,
                     size: 28,
                   ),
@@ -574,7 +575,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            Icons.play_arrow_rounded,
+                            AppIcons.playArrowRounded,
                             color: colors.onMedia,
                             size: 28,
                           ),
@@ -597,7 +598,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                   color: colors.onMedia,
                   tooltip: value.isPlaying ? 'إيقاف' : 'تشغيل',
                   icon: Icon(
-                    value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    value.isPlaying ? AppIcons.pauseRounded : AppIcons.playArrowRounded,
                   ),
                 ),
                 Expanded(
@@ -618,7 +619,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                   color: colors.onMedia,
                   tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
                   icon: Icon(
-                    _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                    _muted ? AppIcons.volumeOffRounded : AppIcons.volumeUp,
                   ),
                 ),
                 _expandButton(),
@@ -640,7 +641,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                         iconSize: 22,
                         color: context.colors.onMedia,
                         tooltip: 'إغلاق',
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(AppIcons.closeRounded),
                       ),
                     ),
                   ),
@@ -667,7 +668,7 @@ class _VideoBubbleState extends State<VideoBubble> {
             borderRadius: BorderRadius.circular(Radii.r6),
           ),
           child: Icon(
-            Icons.open_in_full_rounded,
+            AppIcons.openInFullRounded,
             size: 16,
             color: colors.onMedia,
           ),

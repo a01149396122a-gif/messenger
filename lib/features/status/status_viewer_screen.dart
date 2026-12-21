@@ -13,6 +13,7 @@ import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
 import 'status_viewers_sheet.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// عارض الحالات.
 ///
@@ -799,7 +800,7 @@ class _Header extends StatelessWidget {
                 tooltip: 'حذف الحالة',
                 onPressed: onDelete,
                 icon: const Icon(
-                  Icons.delete_outline_rounded,
+                  AppIcons.deleteOutlineRounded,
                   color: statusInkFFFFB3B3,
                 ),
               ),
@@ -814,7 +815,7 @@ class _Header extends StatelessWidget {
             IconButton(
               tooltip: 'إغلاق',
               onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+              icon: const Icon(AppIcons.closeRounded, color: statusMatWhite),
             ),
           ],
         ),
@@ -843,7 +844,7 @@ class _MoreButton extends StatelessWidget {
     final t = statusTokensOf(context);
     return PopupMenuButton<String>(
       tooltip: 'المزيد',
-      icon: const Icon(Icons.more_vert_rounded, color: statusMatWhite),
+      icon: const Icon(AppIcons.moreVertRounded, color: statusMatWhite),
       onSelected: (value) {
         switch (value) {
           case 'save':
@@ -867,7 +868,7 @@ class _MoreButton extends StatelessWidget {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.download_rounded),
+              leading: const Icon(AppIcons.downloadRounded),
               title: const Text('حفظ على الجهاز'),
             ),
           ),
@@ -876,7 +877,7 @@ class _MoreButton extends StatelessWidget {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.add_circle_outline),
+              leading: const Icon(AppIcons.addCircleOutline),
               title: const Text('إضافة حالة جديدة'),
             ),
           ),
@@ -886,7 +887,7 @@ class _MoreButton extends StatelessWidget {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.volume_off_rounded),
+              leading: const Icon(AppIcons.volumeOffRounded),
               title: const Text('كتم حالات صاحب الحالة'),
             ),
           ),
@@ -895,7 +896,7 @@ class _MoreButton extends StatelessWidget {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.flag_outlined, color: t.dangerAccent),
+              leading: Icon(AppIcons.flagOutlined, color: t.dangerAccent),
               title: Text(
                 'إبلاغ عن الحالة',
                 style: TextStyle(color: t.dangerAccent),
@@ -958,12 +959,12 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               const Icon(
-                Icons.keyboard_arrow_up_rounded,
+                AppIcons.keyboardArrowUpRounded,
                 size: 18,
                 color: statusMatWhite,
               ),
               const Icon(
-                Icons.visibility_outlined,
+                AppIcons.visibilityOutlined,
                 size: 18,
                 color: statusMatWhite,
               ),
@@ -1113,7 +1114,7 @@ class _ReplyBar extends StatelessWidget {
                             ),
                           )
                         : Icon(
-                            Icons.send_rounded,
+                            AppIcons.sendRounded,
                             size: 20,
                             color: t.onBrandPrimary,
                             textDirection: TextDirection.rtl,

@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart'
     as media_io;
+import '../../design/app_icons.dart';
 
 /// عنصر واحد في العارض.
 class MediaViewerItem {
@@ -324,8 +325,8 @@ class _MediaViewerState extends State<MediaViewer>
                           ? _navArrow(
                               context,
                               icon: _rtl
-                                  ? Icons.chevron_right_rounded
-                                  : Icons.chevron_left_rounded,
+                                  ? AppIcons.chevronRight
+                                  : AppIcons.chevronLeft,
                               tooltip: 'السابق',
                               onPressed: _previous,
                             )
@@ -341,8 +342,8 @@ class _MediaViewerState extends State<MediaViewer>
                           ? _navArrow(
                               context,
                               icon: _rtl
-                                  ? Icons.chevron_left_rounded
-                                  : Icons.chevron_right_rounded,
+                                  ? AppIcons.chevronLeft
+                                  : AppIcons.chevronRight,
                               tooltip: 'التالي',
                               onPressed: _next,
                             )
@@ -387,7 +388,7 @@ class _MediaViewerState extends State<MediaViewer>
         children: <Widget>[
           IconButton(
             tooltip: 'إغلاق',
-            icon: Icon(Icons.close, color: c.onMedia),
+            icon: Icon(AppIcons.close, color: c.onMedia),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
@@ -428,7 +429,7 @@ class _MediaViewerState extends State<MediaViewer>
           Expanded(
             child: TextButton.icon(
               onPressed: _save,
-              icon: Icon(Icons.download_rounded, color: c.onMedia),
+              icon: Icon(AppIcons.downloadRounded, color: c.onMedia),
               label: Text(
                 'حفظ على الجهاز',
                 maxLines: 1,
@@ -440,7 +441,7 @@ class _MediaViewerState extends State<MediaViewer>
           Expanded(
             child: TextButton.icon(
               onPressed: _share,
-              icon: Icon(Icons.ios_share_rounded, color: c.onMedia),
+              icon: Icon(AppIcons.iosShareRounded, color: c.onMedia),
               label: Text(
                 'مشاركة',
                 maxLines: 1,
@@ -491,7 +492,7 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   Widget _broken(BuildContext context) => Icon(
-        Icons.broken_image_outlined,
+        AppIcons.brokenImageOutlined,
         color: context.colors.onMedia,
         size: 48,
       );

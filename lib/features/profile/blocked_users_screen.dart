@@ -6,6 +6,7 @@ import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
+import '../../design/app_icons.dart';
 
 /// قايمة المحظورين: تشوفهم وتفك الحظر من هنا.
 ///
@@ -79,7 +80,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       body: DesktopSettingsBody(
         child: SettingsScrollFade(child: _failed
             ? AppEmptyState(
-                icon: Icons.cloud_off_rounded,
+                icon: AppIcons.offline,
                 title: 'القائمة محمّلتش',
                 description: 'اتأكد من الاتصال وجرّب تاني.',
                 actionLabel: 'جرّب تاني',
@@ -89,7 +90,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
               ? AppEmptyState(
-                  icon: Icons.block_rounded,
+                  icon: AppIcons.blockRounded,
                   title: 'مفيش حد محظور',
                   description:
                       'لو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
@@ -106,7 +107,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                       leading: CircleAvatar(
                         backgroundColor: context.colors.border,
                         child: Icon(
-                          Icons.person,
+                          AppIcons.person,
                           color: context.colors.textSecondary,
                         ),
                       ),

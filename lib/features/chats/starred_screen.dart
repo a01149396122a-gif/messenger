@@ -6,6 +6,7 @@ import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../../design/numerals.dart';
+import '../../design/app_icons.dart';
 
 /// الرسايل المحفوظة: كل اللي حافظه في أي محادثة، الأحدث الأول.
 class StarredScreen extends StatefulWidget {
@@ -66,7 +67,7 @@ class _StarredScreenState extends State<StarredScreen> {
           ? const Center(child: CircularProgressIndicator())
           : items.isEmpty
               ? AppEmptyState(
-                  icon: Icons.bookmark_border_rounded,
+                  icon: AppIcons.bookmarkBorderRounded,
                   title: 'محفوظاتك فاضية',
                   description: _error ??
                       'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
@@ -100,7 +101,7 @@ class _StarredScreenState extends State<StarredScreen> {
                       subtitle: Text(when, style: context.texts.bodySmall),
                       trailing: IconButton(
                         tooltip: 'شيلها',
-                        icon: Icon(Icons.star, color: context.colors.warning),
+                        icon: Icon(AppIcons.star, color: context.colors.warning),
                         onPressed: () => _unstar(m),
                       ),
                     );

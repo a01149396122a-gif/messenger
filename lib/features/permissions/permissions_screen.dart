@@ -6,6 +6,7 @@ import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
 import '../settings/settings_widgets.dart';
 import 'permission_prompt.dart';
+import '../../design/app_icons.dart';
 
 /// قسم الأذونات في البروفايل: حالة كل إذن، وطريق مباشر لإعدادات النظام.
 ///
@@ -82,13 +83,13 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   IconData _icon(AppPermission permission) {
     switch (permission) {
       case AppPermission.notifications:
-        return Icons.notifications_active_outlined;
+        return AppIcons.notificationsActiveOutlined;
       case AppPermission.microphone:
-        return Icons.mic_none_outlined;
+        return AppIcons.micNone;
       case AppPermission.photos:
-        return Icons.photo_library_outlined;
+        return AppIcons.gallery;
       case AppPermission.camera:
-        return Icons.photo_camera_outlined;
+        return AppIcons.camera;
     }
   }
 
@@ -142,8 +143,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       title: Text(permissionCopy[permission]!.title),
       subtitle: Text(permissionStateLabel(state), style: context.typography.meta),
       trailing: granted
-          ? Icon(Icons.check_circle, color: context.colors.success, size: 20)
-          : const Icon(Icons.chevron_right, size: 20),
+          ? Icon(AppIcons.checkCircle, color: context.colors.success, size: 20)
+          : const Icon(AppIcons.chevronRight, size: 20),
       // كل صف بيعمل حاجة: المفتوح بيشرح إزاي يتقفل، والمقفول بيطلبه أو
       // بيشرح خطوات فتحه من إعدادات النظام/المتصفح.
       onTap: () => _open(permission),

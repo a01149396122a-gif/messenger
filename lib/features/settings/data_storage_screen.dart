@@ -10,6 +10,7 @@ import '../../data/media_cache.dart';
 import '../../data/models/privacy_settings.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// البيانات والتخزين: التحميل التلقائي للميديا، استهلاك الشبكة، مساحة التخزين.
 ///
@@ -120,9 +121,9 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
               for (final network in MediaNetwork.values)
                 SettingsSwitchTile(
                   icon: switch (network) {
-                    MediaNetwork.wifi => Icons.wifi,
-                    MediaNetwork.mobile => Icons.network_cell,
-                    MediaNetwork.roaming => Icons.public,
+                    MediaNetwork.wifi => AppIcons.wifi,
+                    MediaNetwork.mobile => AppIcons.networkCell,
+                    MediaNetwork.roaming => AppIcons.public,
                   },
                   title: mediaNetworkLabel(network),
                   subtitle: network == MediaNetwork.mobile
@@ -199,9 +200,9 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   for (final kind in MediaKind.values)
                     SettingsTile(
                       icon: switch (kind) {
-                        MediaKind.images => Icons.image_outlined,
-                        MediaKind.video => Icons.videocam_outlined,
-                        MediaKind.statuses => Icons.trip_origin,
+                        MediaKind.images => AppIcons.imageOutlined,
+                        MediaKind.video => AppIcons.videocamOutlined,
+                        MediaKind.statuses => AppIcons.tripOrigin,
                       },
                       title: mediaKindLabel(kind),
                       subtitle: mediaKindHint(kind),
@@ -233,7 +234,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   ValueListenableBuilder<bool>(
                     valueListenable: AppSettings.instance.imageOriginalQuality,
                     builder: (context, value, _) => SettingsSwitchTile(
-                      icon: Icons.photo_outlined,
+                      icon: AppIcons.photoOutlined,
                       title: 'ابعت الصور بالجودة الأصلية',
                       subtitle: 'مقفول: الصورة بتتصغّر وتتحول WebP قبل الرفع — '
                           'أقل نت ومساحة. المفتاح ده بيبدأ شيت الإرسال على الأصل.',
@@ -245,7 +246,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   ValueListenableBuilder<bool>(
                     valueListenable: AppSettings.instance.videoOriginalQuality,
                     builder: (context, value, _) => SettingsSwitchTile(
-                      icon: Icons.videocam_outlined,
+                      icon: AppIcons.videocamOutlined,
                       title: 'ابعت الفيديو بالجودة الأصلية',
                       subtitle: 'مقفول: الفيديو بيتضغط لـ720p قبل الرفع. '
                           'المفتاح ده بيبدأ شيت الإرسال على الأصل.',
@@ -262,7 +263,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   ValueListenableBuilder<int>(
                     valueListenable: AppSettings.instance.networkBytes,
                     builder: (context, bytes, _) => SettingsTile(
-                      icon: Icons.swap_vert,
+                      icon: AppIcons.swapVert,
                       title: 'استهلاك الشبكة',
                       subtitle: kIsWeb
                           ? 'المتصفح هو اللي بينزّل الميديا على الويب'
@@ -291,7 +292,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   // الـservice worker كمان، والمسح بيشيله — فبنعرض الرقم
                   // والزرار بدل ما نقول «يديره المتصفح» وهي مش الحقيقة.
                   SettingsTile(
-                    icon: Icons.sd_storage_outlined,
+                    icon: AppIcons.deviceStorage,
                     title: 'حجم البيانات المؤقتة',
                     subtitle: kIsWeb
                         ? 'صور وفويس وملفات التطبيق في المتصفح'

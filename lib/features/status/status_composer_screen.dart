@@ -14,6 +14,7 @@ import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -447,7 +448,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                         fit: BoxFit.contain,
                         errorBuilder: (context, error, stack) => const Center(
                           child: Icon(
-                            Icons.broken_image_outlined,
+                            AppIcons.brokenImageOutlined,
                             color: statusMatWhite54,
                           ),
                         ),
@@ -463,12 +464,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
               IconButton(
                 tooltip: 'استبدال الملف',
                 onPressed: () => _pick(video: _isVideo),
-                icon: const Icon(Icons.sync_rounded, color: statusMatWhite),
+                icon: const Icon(AppIcons.syncRounded, color: statusMatWhite),
               ),
               IconButton(
                 tooltip: _isVideo ? 'شيل الفيديو' : 'شيل الصورة',
                 onPressed: _removeImage,
-                icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+                icon: const Icon(AppIcons.closeRounded, color: statusMatWhite),
               ),
               Expanded(
                 child: TextField(
@@ -504,7 +505,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.send_rounded,
+                    AppIcons.sendRounded,
                     size: 20,
                     color: t.onBrandPrimary,
                     textDirection: TextDirection.rtl,
@@ -552,7 +553,7 @@ class _Header extends StatelessWidget {
               child: IconButton(
                 tooltip: 'إغلاق',
                 onPressed: onClose,
-                icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+                icon: const Icon(AppIcons.closeRounded, color: statusMatWhite),
               ),
             ),
             const SizedBox(width: Space.u4),
@@ -578,7 +579,7 @@ class _Header extends StatelessWidget {
                 tooltip: 'معاينة',
                 onPressed: onPreview,
                 icon: Icon(
-                  previewing ? Icons.edit_outlined : Icons.visibility_outlined,
+                  previewing ? AppIcons.edit : AppIcons.visibilityOutlined,
                   size: 22,
                   color: statusInkFFE5ECE8,
                 ),
@@ -727,7 +728,7 @@ class _BottomBar extends StatelessWidget {
                   onPressed: onPickImage,
                   iconSize: iconSize,
                   icon: const Icon(
-                    Icons.add_photo_alternate_outlined,
+                    AppIcons.addPhotoAlternateOutlined,
                     color: statusMatWhite,
                   ),
                 ),
@@ -741,7 +742,7 @@ class _BottomBar extends StatelessWidget {
                   onPressed: onPickVideo,
                   iconSize: iconSize,
                   icon: const Icon(
-                    Icons.videocam_outlined,
+                    AppIcons.videocamOutlined,
                     color: statusMatWhite,
                   ),
                 ),
@@ -827,7 +828,7 @@ class _ColorSwatch extends StatelessWidget {
                   : null,
             ),
             child: selected
-                ? const Icon(Icons.check_rounded,
+                ? const Icon(AppIcons.checkRounded,
                     size: 16, color: statusMatWhite)
                 : null,
           ),
@@ -924,7 +925,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
       if (!_failed) {
         return const Center(
           child: Icon(
-            Icons.hourglass_empty_rounded,
+            AppIcons.hourglassEmptyRounded,
             size: 40,
             color: statusMatWhite54,
           ),
@@ -936,7 +937,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             const Icon(
-              Icons.play_circle_outline_rounded,
+              AppIcons.playCircleOutline,
               size: 72,
               color: statusMatWhite70,
             ),

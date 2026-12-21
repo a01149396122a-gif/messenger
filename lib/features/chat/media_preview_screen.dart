@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// معاينة قبل الإرسال — زي واتساب.
 ///
@@ -81,7 +82,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                   IconButton(
                     tooltip: 'إلغاء',
                     onPressed: () => Navigator.of(context).pop<String>(),
-                    icon: Icon(Icons.close_rounded, color: c.onMedia),
+                    icon: Icon(AppIcons.closeRounded, color: c.onMedia),
                   ),
                   Expanded(
                     child: Column(
@@ -165,7 +166,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           minimumSize: const Size(48, 48),
                         ),
                         child: Icon(
-                          Icons.send_rounded,
+                          AppIcons.sendRounded,
                           size: 22,
                           color: c.onPrimary,
                         ),
@@ -197,16 +198,16 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
         File(path),
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) =>
-            const _PreviewFallback(icon: Icons.image_outlined),
+            const _PreviewFallback(icon: AppIcons.imageOutlined),
       ),
     );
   }
-  return const _PreviewFallback(icon: Icons.image_outlined);
+  return const _PreviewFallback(icon: AppIcons.imageOutlined);
 }
 
 /// بديل هادي لما المصغرة مش متاحة (فيديو لسه بيتقرأ، ملف غريب).
 Widget previewFallback({bool isVideo = false}) => _PreviewFallback(
-      icon: isVideo ? Icons.movie_outlined : Icons.insert_drive_file_outlined,
+      icon: isVideo ? AppIcons.movieOutlined : AppIcons.insertDriveFileOutlined,
     );
 
 class _PreviewFallback extends StatelessWidget {

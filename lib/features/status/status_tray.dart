@@ -12,6 +12,7 @@ import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -187,7 +188,7 @@ class StatusTrayState extends State<StatusTray> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               ListTile(
-                leading: const Icon(Icons.play_circle_outline),
+                leading: const Icon(AppIcons.playCircleOutline),
                 title: Text('عرض حالة ${group.author.displayName}'),
                 onTap: () {
                   Navigator.of(context).pop();
@@ -205,7 +206,7 @@ class StatusTrayState extends State<StatusTray> {
               ),
               ListTile(
                 leading: Icon(
-                  muted ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                  muted ? AppIcons.volumeUp : AppIcons.volumeOffRounded,
                 ),
                 title: Text(
                   muted
@@ -388,7 +389,7 @@ class _MineTile extends StatelessWidget {
                               border: Border.all(color: t.surfaceBg, width: 2),
                             ),
                             child: Icon(
-                              Icons.add_rounded,
+                              AppIcons.addRounded,
                               size: 14,
                               color: t.onBrandPrimary,
                             ),
@@ -544,7 +545,7 @@ class _ThumbVideo extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(
-                Icons.play_arrow_rounded,
+                AppIcons.playArrowRounded,
                 size: 24,
                 color: t.textSecondary,
               ),
@@ -575,7 +576,7 @@ class _ThumbFallback extends StatelessWidget {
     return ColoredBox(
       color: t.surfaceSubtle,
       child: Center(
-        child: Icon(Icons.person, size: 28, color: t.textSecondary),
+        child: Icon(AppIcons.person, size: 28, color: t.textSecondary),
       ),
     );
   }
@@ -660,7 +661,7 @@ class _PersonTile extends StatelessWidget {
                         border: Border.all(color: t.surfaceBg, width: 1.5),
                       ),
                       child: Icon(
-                        Icons.volume_off_rounded,
+                        AppIcons.volumeOffRounded,
                         size: 10,
                         color: t.textSecondary,
                       ),

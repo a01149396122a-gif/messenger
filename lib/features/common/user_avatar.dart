@@ -10,6 +10,7 @@ import '../../data/media_cache.dart';
 import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
 import '../../theme/app_theme.dart';
+import '../../design/app_icons.dart';
 
 /// هل القيمة دي مسار تخزين حقيقي (avatar/<uid>/<file> أو chat/...)؟
 ///
@@ -179,7 +180,7 @@ class _UserAvatarState extends State<UserAvatar> {
       ),
       alignment: Alignment.center,
       child: Icon(
-        widget.isGroup ? Icons.groups : Icons.person,
+        widget.isGroup ? AppIcons.groups : AppIcons.person,
         size: widget.radius * 1.15,
         color: context.colors.textSecondary,
       ),

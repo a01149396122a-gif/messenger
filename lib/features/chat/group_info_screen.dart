@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
+import '../../design/app_icons.dart';
 
 /// معلومات المحادثة/المجموعة: الأعضاء بأدوارهم، إضافة، إزالة، وخروج.
 ///
@@ -323,14 +324,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       children: <Widget>[
         if (_isAdmin)
           SettingsTile(
-            icon: Icons.person_add_alt_1,
+            icon: AppIcons.invite,
             title: 'أضف عضو',
             subtitle: 'باسم المستخدم بتاعه',
             onTap: _busy ? null : _addMember,
           ),
         if (canLeave)
           SettingsTile(
-            icon: Icons.logout_rounded,
+            icon: AppIcons.logout,
             title: 'خروج من المجموعة',
             subtitle: 'هتفضل تقدر ترجع لو حد ضافك',
             iconColor: context.colors.danger,
@@ -370,7 +371,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       ),
       trailing: canManage
           ? PopupMenuButton<String>(
-              icon: Icon(Icons.more_vert, color: context.colors.textSecondary),
+              icon: Icon(AppIcons.more, color: context.colors.textSecondary),
               onSelected: (value) => _memberAction(value, m),
               itemBuilder: (_) => <PopupMenuEntry<String>>[
                 if (m.role != ChatRole.admin)

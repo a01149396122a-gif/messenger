@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../profile/blocked_users_screen.dart';
 import 'settings_widgets.dart';
 import 'privacy_contacts_screen.dart';
+import '../../design/app_icons.dart';
 
 /// الخصوصية لوحدها: كل بند بيتحفظ على السيرفر لحظة ما تغيّره.
 ///
@@ -136,7 +137,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     SettingsCard(
                       children: <Widget>[
                         SettingsTile(
-                          icon: Icons.schedule,
+                          icon: AppIcons.schedule,
                           title: 'آخر ظهور',
                           privacyValue: true,
                           value: privacyScopeLabel(_privacy.lastSeen),
@@ -150,7 +151,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           ),
                         ),
                         SettingsTile(
-                          icon: Icons.account_circle_outlined,
+                          icon: AppIcons.accountCircleOutlined,
                           title: 'الصورة الشخصية',
                           privacyValue: true,
                           value: privacyScopeLabel(_privacy.profilePhoto),
@@ -164,7 +165,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           ),
                         ),
                         SettingsTile(
-                          icon: Icons.info_outline,
+                          icon: AppIcons.infoOutline,
                           title: 'النبذة',
                           privacyValue: true,
                           value: privacyScopeLabel(_privacy.about),
@@ -177,7 +178,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           ),
                         ),
                         SettingsTile(
-                          icon: Icons.trip_origin,
+                          icon: AppIcons.tripOrigin,
                           title: 'الحالة',
                           privacyValue: true,
                           value: privacyScopeLabel(_privacy.status),
@@ -196,7 +197,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     SettingsCard(
                       children: <Widget>[
                         SettingsSwitchTile(
-                          icon: Icons.done_all,
+                          icon: AppIcons.doneAll,
                           title: 'علامات القراءة',
                           subtitle: _privacy.readReceipts
                               ? 'لما تقرا رسالة، الطرف التاني بيعرف'
@@ -210,7 +211,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                                   'read_receipts'),
                         ),
                         SettingsTile(
-                          icon: Icons.person_add_alt_outlined,
+                          icon: AppIcons.personAddAltOutlined,
                           title: 'جهات الاتصال',
                           subtitle: 'الناس اللي انت ضفتهم لقائمة الخصوصية',
                           onTap: () => Navigator.of(context)
@@ -220,7 +221,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           )),
                         ),
                         SettingsTile(
-                          icon: Icons.block_outlined,
+                          icon: AppIcons.blockOutlined,
                           title: 'المحظورون',
                           subtitle: 'مش بيقدروا يبعتوا لك',
                           value: _blockedCount?.toString(),

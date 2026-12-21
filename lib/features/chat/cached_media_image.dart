@@ -8,6 +8,7 @@ import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// صورة من كاش القرص.
 ///
@@ -121,7 +122,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             height: widget.height ?? 92,
             child: Center(
                 child: TextButton.icon(
-              icon: const Icon(Icons.download_outlined),
+              icon: const Icon(AppIcons.downloadOutlined),
               label: const Text('نزّل'),
               // على الفقاعة الخضراء الفاتحة لون الزر الافتراضي (أخضر على
               // أخضر) تباينه ضعيف — بنستخدم لون النص الأساسي للفقاعة.
@@ -152,7 +153,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               SizedBox(
                 width: widget.width,
                 height: widget.height,
-                child: const Center(child: Icon(Icons.broken_image_outlined)),
+                child: const Center(child: Icon(AppIcons.brokenImageOutlined)),
               );
         }
         Widget broken(BuildContext context, Object error, StackTrace? stack) =>
@@ -160,7 +161,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             SizedBox(
               width: widget.width,
               height: widget.height,
-              child: const Center(child: Icon(Icons.broken_image_outlined)),
+              child: const Center(child: Icon(AppIcons.brokenImageOutlined)),
             );
         final Widget image = source is String
             ? Image.network(source,

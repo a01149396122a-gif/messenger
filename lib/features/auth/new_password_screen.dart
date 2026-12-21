@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// شاشة كلمة السر الجديدة — آخر خطوة في مسار استرجاع كلمة السر على الويب.
 ///
@@ -84,8 +85,8 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                             : 'إظهار كلمة السر',
                         icon: Icon(
                           _showPassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
+                              ? AppIcons.visibilityOffOutlined
+                              : AppIcons.visibilityOutlined,
                           size: 20,
                         ),
                         onPressed: _busy

@@ -7,6 +7,7 @@ import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
+import '../../design/app_icons.dart';
 
 /// شيت اختيار خلفية المحادثة.
 ///
@@ -110,7 +111,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                       ),
                       child: Center(
                         child: preset.kind == WallpaperKind.inherit
-                            ? Icon(Icons.block, size: 20, color: context.colors.textSecondary)
+                            ? Icon(AppIcons.block, size: 20, color: context.colors.textSecondary)
                             : _PresetSwatch(preset: preset),
                       ),
                     ),
@@ -139,7 +140,7 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _busy ? null : _pickImage,
-                    icon: const Icon(Icons.image_outlined, size: 18),
+                    icon: const Icon(AppIcons.imageOutlined, size: 18),
                     label: const Text('صورة من المعرض'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
@@ -201,7 +202,7 @@ class _PresetSwatch extends StatelessWidget {
         color: preset.kind == WallpaperKind.gradient ? null : a,
       ),
       child: preset.kind == WallpaperKind.doodle
-          ? Icon(Icons.grain, size: 16, color: context.colors.textDisabled)
+          ? Icon(AppIcons.grain, size: 16, color: context.colors.textDisabled)
           : null,
     );
   }

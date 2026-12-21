@@ -11,6 +11,7 @@ import 'call_models.dart';
 import 'call_repository.dart';
 import 'call_screen.dart' show formatCallDuration;
 import '../../design/numerals.dart';
+import '../../design/app_icons.dart';
 
 /// سجل المكالمات: كل المكالمات الصادرة والواردة، والفائتة بلون مميز.
 ///
@@ -133,7 +134,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
         actions: <Widget>[
           IconButton(
             tooltip: 'تشخيص المكالمات',
-            icon: const Icon(Icons.monitor_heart_outlined),
+            icon: const Icon(AppIcons.monitorHeartOutlined),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const CallDiagnosticsScreen(),
@@ -142,7 +143,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
           IconButton(
             tooltip: 'إعدادات المكالمات',
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(AppIcons.profileSettings),
             onPressed: _openCallSettings,
           ),
         ],
@@ -152,7 +153,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
           ? Center(
               child: _failed
                   ? AppEmptyState(
-                      icon: Icons.cloud_off_rounded,
+                      icon: AppIcons.offline,
                       title: 'مش قادر أجيب السجل',
                       description: 'السجل محتاج نت. جرّب تاني لما الشبكة ترجع.',
                       isError: true,
@@ -163,7 +164,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
             )
           : calls.isEmpty
               ? const AppEmptyState(
-                  icon: Icons.call_outlined,
+                  icon: AppIcons.callOutlined,
                   title: 'مفيش مكالمات لسه',
                   description: 'أول مكالمة صوتية بينك وبين حد هتظهر هنا '
                       'بوقتها ومدتها، وتقدر ترد تتصل بضغطة على الصف.',
@@ -242,7 +243,7 @@ class _CallRow extends StatelessWidget {
     return ListTile(
       onTap: onTap,
       leading: Icon(
-        outgoing ? Icons.call_made : Icons.call_received,
+        outgoing ? AppIcons.callMade : AppIcons.callReceived,
         color: missed ? context.colors.danger : context.colors.primary,
       ),
       title: Text(
@@ -271,7 +272,7 @@ class _CallRow extends StatelessWidget {
           if (onCallBack != null)
             IconButton(
               tooltip: 'اتصل تاني',
-              icon: const Icon(Icons.call),
+              icon: const Icon(AppIcons.call),
               color: context.colors.primary,
               onPressed: onCallBack,
             ),

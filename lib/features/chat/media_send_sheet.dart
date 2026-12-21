@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_settings.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// نوع الوسيط اللي بنسأل عنه.
 enum MediaSendKind { image, video }
@@ -209,8 +210,8 @@ class _SizeRow extends StatelessWidget {
     final spacing = context.spacing;
     final colors = context.colors;
     final icon = kind == MediaSendKind.image
-        ? Icons.photo_outlined
-        : Icons.videocam_outlined;
+        ? AppIcons.photoOutlined
+        : AppIcons.videocamOutlined;
     return Row(
       children: <Widget>[
         Container(

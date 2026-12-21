@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/chat_summary.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// اختيار محادثة أو أكتر للتحويل.
 ///
@@ -80,7 +81,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 hintText: 'دوّر على محادثة',
-                prefixIcon: Icon(Icons.search, size: 20),
+                prefixIcon: Icon(AppIcons.search, size: 20),
                 isDense: true,
               ),
             ),
@@ -111,8 +112,8 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                               .withValues(alpha: 0.12), // design-lint: ok — مؤقت، مش حركة
                           child: Icon(
                             chat.isGroup
-                                ? Icons.groups_rounded
-                                : Icons.person_rounded,
+                                ? AppIcons.groupsRounded
+                                : AppIcons.personRounded,
                             size: 20,
                             color: context.colors.primary,
                           ),
@@ -147,7 +148,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                       onPressed: _picked.isEmpty
                           ? null
                           : () => Navigator.of(context).pop(_picked.toSet()),
-                      icon: const Icon(Icons.forward_rounded, size: 18),
+                      icon: const Icon(AppIcons.forwardRounded, size: 18),
                       label: Text(
                         _picked.isEmpty
                             ? 'اختار محادثة'

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../data/app_lock_service.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// إعدادات قفل التطبيق.
 ///
@@ -115,7 +116,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                 ValueListenableBuilder<bool>(
                   valueListenable: _service.enabled,
                   builder: (context, on, _) => SettingsSwitchTile(
-                    icon: Icons.lock_outline,
+                    icon: AppIcons.privacy,
                     title: 'قفل التطبيق',
                     subtitle: on
                         ? 'محتاج رقم سري أو بصمة عشان يفتح'
@@ -127,7 +128,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                 ValueListenableBuilder<bool>(
                   valueListenable: _service.enabled,
                   builder: (context, on, _) => SettingsTile(
-                    icon: Icons.pin_outlined,
+                    icon: AppIcons.pinOutlined,
                     title: 'الرقم السري',
                     subtitle: 'غيّر الرقم السري',
                     showChevron: on,
@@ -142,7 +143,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                         ValueListenableBuilder<bool>(
                       valueListenable: _service.biometricEnabled,
                       builder: (context, bioOn, ___) => SettingsSwitchTile(
-                        icon: Icons.fingerprint,
+                        icon: AppIcons.appLock,
                         title: 'فتح بالبصمة',
                         subtitle: !on
                             ? 'بيشتغل لما القفل يتفعّل'

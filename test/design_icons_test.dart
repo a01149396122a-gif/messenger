@@ -12,49 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// chat_screen.dart مستثنى: الشات لسه عند صاحبه وهيتحوّل لما يتسلّم.
 /// الشاشات اللي لسه ما اتحوّلتش. القايمة دي لازم تقصر بس — أي ملف جديد
 /// بيستخدم أيقونة بيبان في الاختبار. الهدف صفر.
-const Set<String> _notMigratedYet = <String>{
-    'lib/features/auth/new_password_screen.dart',
-    'lib/features/auth/sign_in_screen.dart',
-    'lib/features/calls/call_button.dart',
-    'lib/features/calls/call_history_screen.dart',
-    'lib/features/calls/call_screen.dart',
-    'lib/features/chat/cached_media_image.dart',
-    'lib/features/chat/chat_doodle_painter.dart',
-    'lib/features/chat/chat_wallpaper_sheet.dart',
-    'lib/features/chat/forward_picker.dart',
-    'lib/features/chat/group_info_screen.dart',
-    'lib/features/chat/media_preview_screen.dart',
-    'lib/features/chat/media_send_sheet.dart',
-    'lib/features/chat/media_viewer.dart',
-    'lib/features/chat/search_messages_sheet.dart',
-    'lib/features/chat/sticker_picker_sheet.dart',
-    'lib/features/chat/video_bubble.dart',
-    'lib/features/chat/video_player_screen.dart',
-    'lib/features/chats/starred_screen.dart',
-    'lib/features/common/user_avatar.dart',
-    'lib/features/lock/lock_screen.dart',
-    'lib/features/permissions/permissions_screen.dart',
-    'lib/features/profile/blocked_users_screen.dart',
-    'lib/features/profile/delete_account_screen.dart',
-    'lib/features/profile/profile_screen.dart',
-    'lib/features/settings/account_settings_screen.dart',
-    'lib/features/settings/app_lock_settings_screen.dart',
-    'lib/features/settings/chats_settings_screen.dart',
-    'lib/features/settings/data_storage_screen.dart',
-    'lib/features/settings/help_screen.dart',
-    'lib/features/settings/notifications_settings_screen.dart',
-    'lib/features/settings/privacy_contacts_screen.dart',
-    'lib/features/settings/privacy_settings_screen.dart',
-    'lib/features/status/status_composer_screen.dart',
-    'lib/features/status/status_delete_dialog.dart',
-    'lib/features/status/status_image.dart',
-    'lib/features/status/status_report_sheet.dart',
-    'lib/features/status/status_ring.dart',
-    'lib/features/status/status_tray.dart',
-    'lib/features/status/status_viewer_screen.dart',
-    'lib/features/status/status_viewers_sheet.dart',
-    'lib/features/update/update_banner.dart',
-};
+const Set<String> _notMigratedYet = <String>{};
 
 void main() {
   test('مفيش أيقونة مكتوبة في الشاشات خارج خريطة AppIcons', () {

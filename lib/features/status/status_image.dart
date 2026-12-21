@@ -11,6 +11,7 @@ import '../../data/status_media.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// صورة حالة من B2.
 ///
@@ -100,7 +101,7 @@ class _StatusImageState extends State<StatusImage> {
             setState(() => _permitted = true);
             _load();
           },
-          icon: const Icon(Icons.download_outlined, color: statusMatWhite),
+          icon: const Icon(AppIcons.downloadOutlined, color: statusMatWhite),
           label: const Text(
             'نزّل',
             style: TextStyle(color: statusMatWhite, fontSize: statusFont14),
@@ -158,7 +159,7 @@ class _StatusImageState extends State<StatusImage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
+          const Icon(AppIcons.brokenImageOutlined, color: statusMatWhite70),
           const SizedBox(height: Space.u8),
           Text(
             message,
@@ -303,7 +304,7 @@ class _StatusVideoState extends State<StatusVideo> {
             setState(() => _permitted = true);
             unawaited(_load());
           },
-          icon: const Icon(Icons.download_outlined, color: statusMatWhite),
+          icon: const Icon(AppIcons.downloadOutlined, color: statusMatWhite),
           label: const Text(
             'نزّل الفيديو',
             style: TextStyle(color: statusMatWhite, fontSize: statusFont14),
@@ -390,7 +391,7 @@ class _StatusVideoState extends State<StatusVideo> {
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
-                            Icons.play_arrow_rounded,
+                            AppIcons.playArrowRounded,
                             size: 44,
                             color: statusMatWhite,
                           ),
@@ -422,7 +423,7 @@ class StatusMediaError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
+            const Icon(AppIcons.brokenImageOutlined, color: statusMatWhite70),
             const SizedBox(height: Space.u8),
             const Text(
               'مش قادر أحمّل الحالة',

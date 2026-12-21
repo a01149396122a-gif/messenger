@@ -7,6 +7,7 @@ import '../../data/push_diagnostics.dart';
 import '../../data/self_setup_channel.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// الإشعارات: نغمة، اهتزاز، معاينة.
 ///
@@ -76,7 +77,7 @@ class _NotificationsSettingsScreenState
               ValueListenableBuilder<bool>(
                 valueListenable: AppSettings.instance.notificationSound,
                 builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.volume_up_outlined,
+                  icon: AppIcons.volumeUp,
                   title: 'النغمة',
                   subtitle: 'صوت لما توصلك رسالة',
                   value: value,
@@ -87,7 +88,7 @@ class _NotificationsSettingsScreenState
               ValueListenableBuilder<bool>(
                 valueListenable: AppSettings.instance.notificationVibrate,
                 builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.vibration,
+                  icon: AppIcons.vibration,
                   title: 'الاهتزاز',
                   subtitle: 'اهتزاز مع الإشعار',
                   value: value,
@@ -98,7 +99,7 @@ class _NotificationsSettingsScreenState
               ValueListenableBuilder<bool>(
                 valueListenable: AppSettings.instance.notificationPreview,
                 builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.visibility_outlined,
+                  icon: AppIcons.visibilityOutlined,
                   title: 'نص الرسالة في الإشعار',
                   subtitle: value
                       ? 'اسم المرسل والنص — والنص بيبان والتطبيق مفتوح بس'
@@ -113,7 +114,7 @@ class _NotificationsSettingsScreenState
           const SettingsSectionLabel('مش بتوصلك إشعارات؟'),
           SettingsCard(children: [
             SettingsTile(
-                icon: Icons.battery_saver_outlined,
+                icon: AppIcons.batterySaverOutlined,
                 title: 'مش بتوصلك إشعارات؟',
                 subtitle: 'خلّي النظام ما يقفلش التطبيق في الخلفية',
                 onTap: _openBatteryExemption),
@@ -123,7 +124,7 @@ class _NotificationsSettingsScreenState
             ValueListenableBuilder<bool>(
               valueListenable: AppSettings.instance.pushDiagnostics,
               builder: (context, value, _) => SettingsSwitchTile(
-                icon: Icons.speed_outlined,
+                icon: AppIcons.speedOutlined,
                 title: 'قياس تأخير الإشعارات',
                 subtitle: value
                     ? 'بيسجّل فرق الوقت بين إرسال السيرفر ووصول الإشعار'
@@ -136,7 +137,7 @@ class _NotificationsSettingsScreenState
             ValueListenableBuilder<int?>(
               valueListenable: PushDiagnostics.instance.lastGapMs,
               builder: (context, gap, _) => SettingsTile(
-                icon: Icons.timer_outlined,
+                icon: AppIcons.timerOutlined,
                 title: 'آخر إشعار',
                 subtitle: gap == null
                     ? 'مفيش قياس لسه'
@@ -148,7 +149,7 @@ class _NotificationsSettingsScreenState
           const SettingsSectionLabel('التطبيق مقفول'),
           SettingsCard(children: [
             SettingsTile(
-                icon: Icons.settings_outlined,
+                icon: AppIcons.profileSettings,
                 title: 'إشعارات النظام',
                 subtitle: _systemSettingsHint(context),
                 onTap: _openSystemSettings)

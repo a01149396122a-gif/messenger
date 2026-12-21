@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
 import '../../theme/app_theme.dart';
+import '../../design/app_icons.dart';
 
 /// شريط هادي أعلى قايمة المحادثات: «نسخة جديدة جاهزة».
 ///
@@ -43,7 +44,7 @@ class UpdateBanner extends StatelessWidget {
                 ),
                 child: Row(
                   children: <Widget>[
-                    Icon(Icons.system_update_alt,
+                    Icon(AppIcons.update,
                         size: 20, color: context.colors.primary),
                     SizedBox(width: context.spacing.sm),
                     Expanded(
@@ -68,7 +69,7 @@ class UpdateBanner extends StatelessWidget {
                     IconButton(
                       tooltip: 'بعدين',
                       onPressed: () => onDismiss(update),
-                      icon: const Icon(Icons.close, size: 18),
+                      icon: const Icon(AppIcons.close, size: 18),
                     ),
                   ],
                 ),

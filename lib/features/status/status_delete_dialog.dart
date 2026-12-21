@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// تأكيد حذف حالة واحدة.
 ///
@@ -34,7 +35,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.delete_outline_rounded,
+                    AppIcons.deleteOutlineRounded,
                     size: 24,
                     color: t.dangerAccent,
                   ),

@@ -8,6 +8,7 @@ import '../../widgets/app_empty_state.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
 ///
@@ -102,7 +103,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           const Spacer(),
           TextButton.icon(
             onPressed: _importing ? null : _import,
-            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+            icon: const Icon(AppIcons.addPhotoAlternateOutlined, size: 18),
             label: const Text('استيراد'),
           ),
         ],
@@ -125,7 +126,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   ? const Center(child: CircularProgressIndicator())
                   : packs.isEmpty
                       ? AppEmptyState(
-                          icon: Icons.emoji_emotions_outlined,
+                          icon: AppIcons.emojiEmotionsOutlined,
                           title: 'مفيش ملصقات لسه',
                           description:
                               'اضغط «استيراد» وهات الملصقات اللي عندك من '
@@ -192,7 +193,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                         // ده تحميل صريح، مش تنزيل تلقائي.
                                         alwaysLoad: true,
                                         errorWidget: Icon(
-                                          Icons.emoji_emotions_outlined,
+                                          AppIcons.emojiEmotionsOutlined,
                                           color: context.colors.textSecondary,
                                         ),
                                             ),

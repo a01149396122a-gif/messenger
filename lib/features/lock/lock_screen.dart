@@ -7,6 +7,7 @@ import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
+import '../../design/app_icons.dart';
 
 /// شاشة القفل: رقم سري، وبصمة لو مفعّلة، ومسار استرجاع واضح.
 ///
@@ -208,7 +209,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                           if (canBiometric) ...<Widget>[
                             TextButton.icon(
                               onPressed: _tryBiometrics,
-                              icon: const Icon(Icons.fingerprint, size: 28),
+                              icon: const Icon(AppIcons.appLock, size: 28),
                               label: const Text('افتح بالبصمة'),
                             ),
                             SizedBox(height: context.spacing.xs),
@@ -346,11 +347,11 @@ class _Keypad extends StatelessWidget {
           Row(
             children: <Widget>[
               key('',
-                  icon: Icons.backspace_outlined,
+                  icon: AppIcons.backspaceOutlined,
                   semantics: 'مسح',
                   onTap: onBackspace),
               key('0', onTap: () => onDigit('0')),
-              key('', icon: Icons.check, semantics: 'دخول', onTap: onDone),
+              key('', icon: AppIcons.check, semantics: 'دخول', onTap: onDone),
             ],
           ),
         ],
@@ -458,7 +459,7 @@ class _RecoveryFormState extends State<_RecoveryForm> {
             onSubmitted: (_) => _recover(),
             decoration: const InputDecoration(
               labelText: 'كلمة سر الحساب',
-              prefixIcon: Icon(Icons.password),
+              prefixIcon: Icon(AppIcons.password),
             ),
           ),
           SizedBox(height: context.spacing.sm),

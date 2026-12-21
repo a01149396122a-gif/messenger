@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// نقش خلفية المحادثة على طريقة واتساب: رسومات خطية كبيرة (15–25dp)
 /// متوزّعة على شبكة مش متراصة، بزوايا مختلفة، وبينها لمسات صغيرة (نقط
@@ -14,30 +15,30 @@ class ChatDoodlePainter extends CustomPainter {
 
   /// رسومات كبيرة مقروءة على الزووم العادي.
   static const List<IconData> _motifs = <IconData>[
-    Icons.photo_camera_outlined,
-    Icons.mail_outline_rounded,
-    Icons.public_rounded,
-    Icons.local_cafe_outlined,
-    Icons.edit_outlined,
-    Icons.headphones_outlined,
-    Icons.card_giftcard_outlined,
-    Icons.music_note_outlined,
-    Icons.eco_outlined,
-    Icons.shopping_bag_outlined,
-    Icons.cake_outlined,
-    Icons.brush_outlined,
-    Icons.local_florist_outlined,
-    Icons.umbrella_outlined,
-    Icons.bolt_outlined,
-    Icons.sports_basketball_outlined,
-    Icons.icecream_outlined,
-    Icons.attach_file_rounded,
-    Icons.north_east_rounded,
-    Icons.star_border_rounded,
-    Icons.phone_outlined,
-    Icons.videocam_outlined,
-    Icons.alarm_outlined,
-    Icons.calculate_outlined,
+    AppIcons.camera,
+    AppIcons.mailOutlineRounded,
+    AppIcons.publicRounded,
+    AppIcons.localCafeOutlined,
+    AppIcons.edit,
+    AppIcons.headphonesOutlined,
+    AppIcons.cardGiftcardOutlined,
+    AppIcons.musicNoteOutlined,
+    AppIcons.ecoOutlined,
+    AppIcons.shoppingBagOutlined,
+    AppIcons.cakeOutlined,
+    AppIcons.brushOutlined,
+    AppIcons.localFloristOutlined,
+    AppIcons.umbrellaOutlined,
+    AppIcons.boltOutlined,
+    AppIcons.sportsBasketballOutlined,
+    AppIcons.icecreamOutlined,
+    AppIcons.attachFileRounded,
+    AppIcons.northEastRounded,
+    AppIcons.starBorderRounded,
+    AppIcons.phoneOutlined,
+    AppIcons.videocamOutlined,
+    AppIcons.alarmOutlined,
+    AppIcons.calculateOutlined,
   ];
 
   static double _rand(int seed) {
@@ -106,7 +107,7 @@ class ChatDoodlePainter extends CustomPainter {
         if (roll < 0.35) {
           canvas.drawCircle(Offset(x, y), Sizes.doodleDotRadius, dot);
         } else {
-          _glyph(canvas, Icons.star_rounded, x, y,
+          _glyph(canvas, AppIcons.starRounded, x, y,
               Sizes.doodleAccentGlyph + _rand(seed + 13) * 3, _rand(seed + 19));
         }
       }

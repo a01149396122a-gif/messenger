@@ -7,6 +7,7 @@ import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
 import '../permissions/permissions_screen.dart';
 import 'settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// المساعدة: أسئلة شائعة قصيرة، إصدار التطبيق، وحالة الأذونات الحقيقية.
 ///
@@ -116,7 +117,7 @@ class _HelpScreenState extends State<HelpScreen> {
                 children: <Widget>[
                   for (final (question, answer) in _faq)
                     ExpansionTile(
-                      leading: Icon(Icons.help_outline,
+                      leading: Icon(AppIcons.help,
                           size: 22, color: context.colors.textSecondary),
                       title: Text(question, style: context.texts.bodyLarge),
                       childrenPadding: EdgeInsetsDirectional.only(
@@ -137,10 +138,10 @@ class _HelpScreenState extends State<HelpScreen> {
                   for (final permission in _order)
                     SettingsTile(
                       icon: switch (permission) {
-                        AppPermission.microphone => Icons.mic_none,
-                        AppPermission.photos => Icons.photo_outlined,
-                        AppPermission.notifications => Icons.notifications_none,
-                        AppPermission.camera => Icons.photo_camera_outlined,
+                        AppPermission.microphone => AppIcons.micNone,
+                        AppPermission.photos => AppIcons.photoOutlined,
+                        AppPermission.notifications => AppIcons.notifications,
+                        AppPermission.camera => AppIcons.camera,
                       },
                       title: _permissionTitle(permission),
                       subtitle: _loading
@@ -149,7 +150,7 @@ class _HelpScreenState extends State<HelpScreen> {
                       showChevron: false,
                     ),
                   SettingsTile(
-                    icon: Icons.settings_outlined,
+                    icon: AppIcons.profileSettings,
                     title: 'إعدادات الأذونات',
                     subtitle: 'تفتح شاشة الأذونات وإعدادات الجهاز',
                     onTap: () => Navigator.of(context).push(
@@ -163,13 +164,13 @@ class _HelpScreenState extends State<HelpScreen> {
               SettingsCard(
                 children: <Widget>[
                   SettingsTile(
-                    icon: Icons.info_outline,
+                    icon: AppIcons.infoOutline,
                     title: 'إصدار التطبيق',
                     value: _version ?? 'غير متاح',
                     showChevron: false,
                   ),
                   const SettingsTile(
-                    icon: Icons.chat_bubble_outline,
+                    icon: AppIcons.chats,
                     title: 'رسايل',
                     subtitle: 'شات بينك وبين أصحابك',
                     showChevron: false,

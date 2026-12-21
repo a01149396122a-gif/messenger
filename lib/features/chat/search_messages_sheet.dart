@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../common/highlighted_text.dart';
 import '../../design/numerals.dart';
+import '../../design/app_icons.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
 class SearchMessagesSheet extends StatefulWidget {
@@ -112,7 +113,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 decoration: InputDecoration(
                   hintText: 'دوّر في الرسايل',
                   hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textDisabled),
-                  prefixIcon: Icon(Icons.search, color: context.colors.textSecondary),
+                  prefixIcon: Icon(AppIcons.search, color: context.colors.textSecondary),
                   filled: true,
                   fillColor: context.colors.card,
                   isDense: true,
@@ -145,8 +146,8 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
               child: _results.isEmpty
                   ? AppEmptyState(
                       icon: _query.text.trim().isEmpty
-                          ? Icons.search
-                          : Icons.search_off_rounded,
+                          ? AppIcons.search
+                          : AppIcons.searchOffRounded,
                       title: _query.text.trim().isEmpty
                           ? 'دوّر في المحادثة'
                           : 'مفيش نتايج',

@@ -8,6 +8,7 @@ import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth});
@@ -184,7 +185,7 @@ class _SignInScreenState extends State<SignInScreen> {
                               color: context.colors.primary,
                             ),
                           )
-                        : const Icon(Icons.account_circle_outlined, size: 22),
+                        : const Icon(AppIcons.accountCircleOutlined, size: 22),
                     label: Text(
                       googleSignInConfigured
                           ? 'الدخول بجوجل'
@@ -274,8 +275,8 @@ class _SignInScreenState extends State<SignInScreen> {
                             ? 'إخفاء الباسورد'
                             : 'إظهار الباسورد',
                         icon: Icon(_showPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
+                            ? AppIcons.visibilityOffOutlined
+                            : AppIcons.visibilityOutlined),
                         onPressed: () =>
                             setState(() => _showPassword = !_showPassword),
                       ),

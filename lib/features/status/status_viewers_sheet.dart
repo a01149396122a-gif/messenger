@@ -5,6 +5,7 @@ import '../../data/status_repository.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/app_icons.dart';
 
 /// قائمة اللي شافوا حالة معيّنة — لصاحب الحالة بس.
 ///
@@ -124,7 +125,7 @@ class StatusViewersSheet extends StatelessWidget {
                                   tooltip: 'إغلاق',
                                   onPressed: () => Navigator.of(context).pop(),
                                   icon: Icon(
-                                    Icons.close_rounded,
+                                    AppIcons.closeRounded,
                                     size: 20,
                                     color: t.textSecondary,
                                   ),
@@ -204,7 +205,7 @@ class _ViewerRow extends StatelessWidget {
                   child: avatarImage == null
                       ? Center(
                           child: Icon(
-                            Icons.person,
+                            AppIcons.person,
                             size: statusFont16 * 1.4,
                             color: context.colors.textSecondary,
                           ),
@@ -276,7 +277,7 @@ class _EmptyState extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              Icons.visibility_off_outlined,
+              AppIcons.visibilityOffOutlined,
               size: 28,
               color: t.textSecondary,
             ),

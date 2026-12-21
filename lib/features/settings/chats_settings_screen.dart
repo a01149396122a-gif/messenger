@@ -6,6 +6,7 @@ import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// Defaults for chats without a custom wallpaper, and chat text size.
 class ChatsSettingsScreen extends StatefulWidget {
@@ -169,9 +170,9 @@ class _WallpaperSwatch extends StatelessWidget {
         decoration: decoration,
         child: Center(
           child: wallpaper.isInherit
-              ? Icon(Icons.block, size: 20, color: context.colors.textDisabled)
+              ? Icon(AppIcons.block, size: 20, color: context.colors.textDisabled)
               : wallpaper.kind == WallpaperKind.doodle
-                  ? Icon(Icons.grain, size: 20, color: context.colors.textDisabled)
+                  ? Icon(AppIcons.grain, size: 20, color: context.colors.textDisabled)
                   : null,
         ),
       ),
