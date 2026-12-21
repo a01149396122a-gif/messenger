@@ -1285,7 +1285,30 @@ class SupabaseChatRepository implements ChatRepository {
     int limit = 50,
   }) async {
     final text = query.trim();
-    if (text.isEmpty) return const <ChatMessage>[];
+    // أقل من حرفين: دالة السيرفر بترجّع فاضي، والبحث بحرف واحد مش مفيد.
+    if (text.length < 2) return const <ChatMessage>[];
+    try {
+      // `search_messages` بتطبّع العربي (أ/إ/آ→ا، ى→ي، ة→ه) وبتشتغل على
+      // نفس صلاحيات العضو، فنتيجة البحث العربي أدق من ilike الخام.
+      final rows = await _db.rpc(
+        'search_messages',
+        params: <String, dynamic>{'p_chat': chatId, 'p_query': text},
+      );
+      final list = <ChatMessage>[];
+      for (final row in rows as List) {
+        if (row is! Map) continue;
+        final message =
+            ChatMessage.fromMap(Map<String, dynamic>.from(row));
+        if (!message.isDeleted && message.chatId == chatId) list.add(message);
+      }
+      if (list.isNotEmpty) {
+        list.sort((a, b) => b.seq.compareTo(a.seq));
+        return list.take(limit).toList();
+      }
+    } catch (_) {
+      // الدالة مش موجودة أو باراميتر مختلف: بنرجع للبحث الخام بدل ما
+      // البحث يبقى ميت.
+    }
     // ilike مع RLS: البحث بيمشي على رسايل المحادثة اللي انت عضو فيها بس.
     final rows = await _db
         .from('messages')
