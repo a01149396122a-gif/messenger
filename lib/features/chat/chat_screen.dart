@@ -574,6 +574,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _handleRemoved();
           return;
         }
+        // مفيش نت: الشريط اللي فوق الكومبوزر بيقول كده أصلًا. شريط أحمر
+        // بـ«حصل خطأ غير متوقع» جنبه بيخلي المستخدم مش عارف يصدّق مين —
+        // وده كان بيحصل مع كل رسالة بتدخل الطابور.
+        if (isOfflineError(e) || !NetworkStatus.instance.isOnline) return;
         setState(() => _error = AuthService.arabicError(e));
       },
     );

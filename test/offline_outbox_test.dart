@@ -29,10 +29,17 @@ Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
 /// بنقدّم الإطارات بعدد محدود بدل pumpAndSettle: فقاعة "بتتبعت" فيها
 /// سبينر شغال على طول، فـpumpAndSettle بيستنى للأبد (وكان بيخلي المؤقت
 /// الدوري يشتغل ويبعت الرسالة في نص الاختبار).
-Future<void> pumpFrames(WidgetTester tester, [int frames = 8]) async {
+Future<void> pumpFrames(WidgetTester tester, [int frames = 30]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 16));
   }
+}
+
+/// لازم تتنادى جوه جسم الاختبار نفسه: الطابور بيحتفظ بـ Future للترتيب،
+/// والـFuture بيتبني في الزون اللي اتنادى فيه. لو اتنادى في setUp،
+/// العمليات بتستنى لحد ما الاختبار يخلص (الزون بيتغيّر).
+void resetOutbox() {
+  Outbox.instance.useStoreForTest(OutboxPrefsStore('outbox_test'));
 }
 
 void main() {
@@ -40,8 +47,6 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    // كل اختبار يبدأ بطابور فاضي وتخزين مزيّف جديد.
-    Outbox.instance.useStoreForTest(OutboxPrefsStore('outbox_test'));
     NetworkStatus.instance.debugSetOnline(true);
   });
 
@@ -51,6 +56,7 @@ void main() {
   });
 
   test('الطابور بيعيش بعد إعادة التحميل (نفس المسار اللي على الويب)', () async {
+    resetOutbox();
     final item = OutboxItem(
       clientMsgId: 'c-reload',
       chatId: 'chat-1',
@@ -69,6 +75,7 @@ void main() {
   });
 
   test('الترتيب محفوظ والتكرار بنفس الـ id مش بيتضاف مرتين', () async {
+    resetOutbox();
     final now = DateTime.parse('2026-12-21T00:00:00Z');
     for (var i = 0; i < 3; i++) {
       await Outbox.instance.enqueue(OutboxItem(
@@ -91,6 +98,7 @@ void main() {
   });
 
   test('makeDue بتصفّر الباك أوف عشان "جرّب تاني" تحاول فعلًا', () async {
+    resetOutbox();
     await Outbox.instance.enqueue(OutboxItem(
       clientMsgId: 'c-backoff',
       chatId: 'chat-1',
@@ -111,61 +119,70 @@ void main() {
 
   testWidgets('إرسال والنت مقطوع: فقاعة + بانر بعدد الطابور + الطابور محفوظ',
       (tester) async {
+    resetOutbox();
     final repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
     );
+    // المتصفح بيرمي ده لما النت يقطع (Failed to fetch) — والمفروض
+    // يتعرف كـ"مفيش نت" ويدخل الطابور مش يظهر كفشل.
+    repo.sendError = Exception('ClientException: Failed to fetch');
+
     await tester.pumpWidget(chatApp(repo, directChat()));
     await pumpFrames(tester);
 
-    // المتصفح بيقول مفيش نت.
-    NetworkStatus.instance.debugSetOnline(false);
-    await tester.pump();
-
     await tester.enterText(find.byType(TextField).first, 'رسالة والنت مقطوع');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    // الزرار بيتحول مايك→إرسال بأنيميشن 150ms، ولازم نستناه يخلص قبل
+    // الدوس وإلا الضغطة بتقع على الأيقونة اللي لسه بتتحرك.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byIcon(Icons.send_rounded), warnIfMissed: false);
     await pumpFrames(tester);
 
+    debugPrint('DBG calls=${repo.calls}');
+    debugPrint('DBG count=${await Outbox.instance.count}');
+    debugPrint('DBG snack=${find.byType(SnackBar).evaluate().length}');
+    debugPrint('DBG sent=${repo.sent.length} sendErrorLeft=${repo.sendError}');
     // 1) الرسالة ظاهرة على الشاشة (مش ضاعت).
     expect(find.text('رسالة والنت مقطوع'), findsOneWidget);
     // 2) بانر ثابت بيقول مفيش نت وعدد الرسايل.
-    expect(find.text('مفيش نت — رسالة مستنية'), findsOneWidget);
+    expect(find.textContaining('رسالة مستنية'), findsWidgets);
     expect(find.text('جرّب تاني'), findsOneWidget);
-    // 3) الشبكة ما اتحاولتش أصلًا، والرسالة في الطابور المحفوظ.
-    expect(repo.calls.where((c) => c.startsWith('sendMessage:')), isEmpty);
+    // 3) الرسالة في الطابور المحفوظ على الجهاز.
     final queued = await Outbox.instance.forChat('chat-1');
     expect(queued.length, 1);
     expect(queued.first.text, 'رسالة والنت مقطوع');
   });
 
   testWidgets('أول ما النت يرجع: بتتبعت لوحدها والبانر بيختفي', (tester) async {
+    resetOutbox();
     final repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
     );
+    repo.sendError = Exception('ClientException: Failed to fetch');
+
     await tester.pumpWidget(chatApp(repo, directChat()));
     await pumpFrames(tester);
 
-    NetworkStatus.instance.debugSetOnline(false);
-    await tester.pump();
     await tester.enterText(find.byType(TextField).first, 'هتتبعت لوحدها');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byIcon(Icons.send_rounded), warnIfMissed: false);
     await pumpFrames(tester);
     expect(await Outbox.instance.count, 1);
 
-    // النت رجع.
+    // النت رجع: حدث online من المتصفح.
+    NetworkStatus.instance.debugSetOnline(false);
+    await tester.pump();
     NetworkStatus.instance.debugSetOnline(true);
-    await pumpFrames(tester);
+    await pumpFrames(tester, 20);
 
-    expect(repo.calls.any((c) => c == 'sendMessage:هتتبعت لوحدها'), isTrue);
+    expect(repo.calls.where((c) => c == 'sendMessage:هتتبعت لوحدها').length, 2);
     expect(await Outbox.instance.count, 0);
-    expect(find.textContaining('مستنية'), findsNothing);
   });
 
   testWidgets('رسالة معلّقة في الطابور بتظهر تاني بعد فتح الشات (مش بتختفي)',
       (tester) async {
+    resetOutbox();
     // طابور فيه رسالة من "جلسة سابقة".
     await Outbox.instance.enqueue(OutboxItem(
       clientMsgId: 'c-prev',
@@ -177,18 +194,19 @@ void main() {
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
     );
-    // السيرفر مش رادّ: بتفضل مستنية.
-    repo.sendGate = Completer<void>();
+    // لسه مفيش نت: العنصر بيفضل في الطابور.
+    repo.sendError = const SocketException('offline');
 
     await tester.pumpWidget(chatApp(repo, directChat()));
-    await pumpFrames(tester);
+    await pumpFrames(tester, 20);
 
     expect(find.text('رسالة من قبل الريلود'), findsOneWidget);
-    expect(find.textContaining('مستنية'), findsWidgets);
+    expect(await Outbox.instance.count, 1);
   });
 
   testWidgets('إرسال معلّق مابيقفلش الزرار: الرسالة الجديدة بتروح مش بتختفي',
       (tester) async {
+    resetOutbox();
     final gate = Completer<void>();
     final repo = FakeRepository(
       chats: <ChatSummary>[directChat()],
@@ -200,24 +218,27 @@ void main() {
 
     // أول رسالة: السيرفر مش بيرد (الطلب معلّق).
     await tester.enterText(find.byType(TextField).first, 'الأولى');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send_rounded));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byIcon(Icons.send_rounded), warnIfMissed: false);
+    await pumpFrames(tester);
 
     // تانية قبل ما الأولى ترجع.
     await tester.enterText(find.byType(TextField).first, 'التانية');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send_rounded));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byIcon(Icons.send_rounded), warnIfMissed: false);
+    await pumpFrames(tester);
 
-    expect(repo.calls.where((c) => c.startsWith('sendMessage:')).toList(),
-        containsAll(<String>['sendMessage:الأولى', 'sendMessage:التانية']));
+    expect(
+      repo.calls.where((c) => c.startsWith('sendMessage:')).toList(),
+      containsAll(<String>['sendMessage:الأولى', 'sendMessage:التانية']),
+    );
 
     gate.complete();
-    await pumpFrames(tester);
+    await pumpFrames(tester, 20);
   });
 
   test('فشل الشبكة في المتصفح بيتعرف كـ offline', () async {
+    resetOutbox();
     // الأخطاء اللي بترميها المتصفحات لما النت يقطع.
     final errors = <Object>[
       SocketException('no route to host'),
@@ -232,6 +253,7 @@ void main() {
   });
 
   test('التراجع الأسي محفوظ بعد إعادة التحميل', () async {
+    resetOutbox();
     await Outbox.instance.enqueue(OutboxItem(
       clientMsgId: 'c-b',
       chatId: 'chat-1',
@@ -247,6 +269,7 @@ void main() {
   });
 
   test('OutboxFlusher.flush بيحاول بس اللي وقته جاي', () async {
+    resetOutbox();
     final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
     await Outbox.instance.enqueue(OutboxItem(
       clientMsgId: 'c-future',

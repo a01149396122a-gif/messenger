@@ -283,6 +283,10 @@ class Outbox {
     _store = store;
     _loaded = false;
     _items = <OutboxItem>[];
+    // الأقفال اللي بتتسلسل عليها العمليات بتتبني في زون معيّن؛ في
+    // الاختبارات الزون بيتغيّر بين الاختبارات، فبنبدأ من جديد.
+    _opLock = Future<void>.value();
+    _writeLock = Future<void>.value();
   }
 
   String get _storageKey => 'outbox_v1_${_uid ?? 'anon'}';// design-lint: ok
