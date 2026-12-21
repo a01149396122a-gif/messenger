@@ -111,28 +111,24 @@ Deno.serve(async (req) => {
     if (!member) return json({ error: "not_a_member" }, 403);
   }
 
-  // الحساب اللي عليه الملف. مسار مالوش صف إما ملف قديم (قبل توزيع الحسابات،
-  // مكانه الحساب الأول) أو ملف اتمسح. بنسأل B2 قبل ما نوقّع: موجود = نكمل،
-  // مش موجود = 404 بدل 200 بلينك ميت.
+  // الحساب اللي عليه الملف: الصف بيقول الحساب. media_slot_for بترجع 1 لأي
+  // مسار مالوش صف (قديم أو متمسوح)، فمش ممكن نعرف من الصف لوحده إن الملف
+  // موجود — بنسأل B2 بـHEAD قبل التوقيع. ملف متمسوح = 404 بدل 200 بلينك ميت.
   let slot = DEFAULT_SLOT;
-  let slotKnown = false;
   const { data: slotRow, error: slotErr } = await admin.rpc("media_slot_for", { p_path: path });
   if (!slotErr && typeof slotRow === "number") {
     slot = slotRow;
-    slotKnown = true;
   } else if (slotErr) {
     console.log(JSON.stringify({ event: "media_slot_lookup_failed", path, error: slotErr.message }));
   }
   const creds = credsFor(slot);
   if (!creds) return json({ error: "storage_not_configured", slot }, 503);
   const aws = awsFor(creds);
-  if (!slotKnown) {
-    const head = await aws.fetch(`${baseFor(creds)}/${path}`, { method: "HEAD" });
-    if (head.status === 404) return json({ error: "not_found" }, 404);
-    if (!head.ok) {
-      console.log(JSON.stringify({ event: "media_read_head_failed", status: head.status, path }));
-      return json({ error: "head_failed", status: head.status }, 502);
-    }
+  const head = await aws.fetch(`${baseFor(creds)}/${path}`, { method: "HEAD" });
+  if (head.status === 404) return json({ error: "not_found" }, 404);
+  if (!head.ok) {
+    console.log(JSON.stringify({ event: "media_read_head_failed", status: head.status, path }));
+    return json({ error: "head_failed", status: head.status }, 502);
   }
 
   const target = `${baseFor(creds)}/${path}`;

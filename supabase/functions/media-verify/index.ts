@@ -154,9 +154,10 @@ Deno.serve(async (req) => {
 
   // الحجم المعلن وقت التوقيع هو الوعد؛ لو الحقيقي أكبر منه يبقى العميل كدب
   // (ينفع يعلن ١٠٠٠ بايت ويرفع ٣ ميجا، والمحاسبة بتسجّل ١٠٠٠). بنمسح.
-  const { data: reservedRow } = await admin
-    .from("media_storage_objects").select("bytes").eq("path", path).maybeSingle();
-  const reserved = Number(reservedRow?.bytes ?? 0);
+  // القراءة عن طريق RPC (security definer) مش الجدول مباشرة: الجدول محمي
+  // بـRLS فقراءته من الدالة بترجع صفر صفوف، والحجز بيبان صفر فيسقط الفحص.
+  const { data: reservedBytes } = await admin.rpc("media_reserved_bytes", { p_path: path });
+  const reserved = Number(reservedBytes ?? 0);
   if (reserved > 0 && size > reserved) {
     const del = await aws.fetch(`${base}/${path}`, { method: "DELETE" });
     await admin.rpc("media_release_slot", { p_path: path });
