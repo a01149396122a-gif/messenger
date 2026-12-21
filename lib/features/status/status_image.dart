@@ -70,7 +70,8 @@ class _StatusImageState extends State<StatusImage> {
         }
         final url = snapshot.data;
         if (url == null) {
-          return widget.errorWidget ?? _failure(context, 'تعذّر تحميل الصورة');
+          return widget.errorWidget ??
+              StatusMediaError(onRetry: () => setState(_load));
         }
         // مش بنفك ترميز أكبر من الشاشة: صورة ضخمة كانت بتقفل الصفحة من غير
         // أي رسالة.
@@ -92,7 +93,8 @@ class _StatusImageState extends State<StatusImage> {
                   ),
                 ),
           errorBuilder: (context, error, stack) =>
-              widget.errorWidget ?? _failure(context, 'الصورة مش ظاهرة'),
+              widget.errorWidget ??
+              StatusMediaError(onRetry: () => setState(_load)),
         );
       },
     );
@@ -190,9 +192,7 @@ class _StatusVideoState extends State<StatusVideo> {
   @override
   Widget build(BuildContext context) {
     if (_failed) {
-      return const Center(
-        child: Icon(Icons.videocam_off_outlined, color: statusMatWhite70),
-      );
+      return const StatusMediaError();
     }
     final controller = _controller;
     if (controller == null) {
@@ -223,6 +223,42 @@ class _StatusVideoState extends State<StatusVideo> {
           ),
         );
       },
+    );
+  }
+}
+
+/// رسالة موحّدة لما ميديا الحالة ما تفتحش: مربع معتم + أيقونة + نص واضح،
+/// بدل شاشة سودة أو خلفية شفافة بتبيّن الشاشة اللي وراها.
+class StatusMediaError extends StatelessWidget {
+  const StatusMediaError({super.key, this.onRetry});
+
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: statusInkFF000000,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Icon(Icons.broken_image_outlined, color: statusMatWhite70),
+            const SizedBox(height: 8),
+            const Text(
+              'مش قادر أحمّل الحالة',
+              style: TextStyle(color: statusMatWhite, fontSize: statusFont14),
+            ),
+            if (onRetry != null)
+              TextButton(
+                onPressed: onRetry,
+                child: const Text(
+                  'جرّب تاني',
+                  style: TextStyle(fontSize: statusFont13),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

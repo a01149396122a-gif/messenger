@@ -40,7 +40,12 @@ String mediaMimeFor({
   required bool video,
 }) {
   final given = declared?.trim().toLowerCase();
-  if (given != null && given.isNotEmpty) return given;
+  // النوع المعلن بيكسب، إلا لو بيناقض نوع الملف (mp4 معلن image/jpeg).
+  if (given != null && given.isNotEmpty) {
+    final contradicts =
+        video ? given.startsWith('image/') : given.startsWith('video/');
+    if (!contradicts) return given;
+  }
 
   final dot = name.lastIndexOf('.');
   final ext = dot >= 0 && dot < name.length - 1
@@ -66,6 +71,41 @@ String mediaMimeFor({
 
   final table = video ? videoMimes : imageMimes;
   return table[ext] ?? (video ? 'video/mp4' : 'image/jpeg');
+}
+
+/// هل الملف فيديو؟ القرار من الملف نفسه (النوع المعلن أو الامتداد) مش من
+/// الزرار اللي اتفتح بيه المنتقي: على الويب ممكن يختار mp4 من مسار الصور،
+/// وساعتها كان بيتسجل صورة والعارض مايفتحش فيديو خالص.
+bool isVideoFile(String name, {String? declared}) {
+  const videoExts = <String>{
+    'mp4',
+    'm4v',
+    'mov',
+    'webm',
+    'mkv',
+    '3gp',
+    'avi',
+  };
+  final dot = name.lastIndexOf('.');
+  final ext = dot >= 0 && dot < name.length - 1
+      ? name.substring(dot + 1).toLowerCase()
+      : '';
+  // الامتداد بيكسب على النوع المعلن: المنتقي على الويب بيرجّع mp4 ومعه
+  // image/jpeg لو الملف اتختار من مسار الصور، والامتداد هو الحقيقة.
+  if (videoExts.contains(ext)) return true;
+  final mime = (declared ?? '').trim().toLowerCase();
+  return mime.startsWith('video/');
+}
+
+/// فشل رفع الملف نفسه (مش فشل حفظ الصف). الشاشة بتعرض رسالة مختلفة عنه.
+class StatusMediaUploadException implements Exception {
+  StatusMediaUploadException(this.step, this.status);
+
+  final String step;
+  final int status;
+
+  @override
+  String toString() => 'StatusMediaUploadException($step, $status)';
 }
 
 /// ميديا الحالات على B2.
@@ -108,7 +148,7 @@ class StatusMedia {
     );
     final data = signed.data;
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
-      throw StateError('media-upload-url failed (${signed.status})');
+      throw StatusMediaUploadException('upload-url', signed.status);
     }
 
     // PUT على لينك B2 مباشرة — بدون توكن، اللينك نفسه هو التصريح.
@@ -119,7 +159,7 @@ class StatusMedia {
       body: media.bytes,
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('upload failed (${response.statusCode})');
+      throw StatusMediaUploadException('put', response.statusCode);
     }
 
     // التحقق من الحجم: 200 = مقبول، 413 = الأوبجكت اتشال.
@@ -128,7 +168,7 @@ class StatusMedia {
       body: <String, dynamic>{'path': path},
     );
     if (verified.status != 200) {
-      throw StateError('media-verify failed (${verified.status})');
+      throw StatusMediaUploadException('verify', verified.status);
     }
     return path;
   }

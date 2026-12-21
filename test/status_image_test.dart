@@ -30,7 +30,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('تعذّر تحميل الصورة'), findsOneWidget);
+    expect(find.text('مش قادر أحمّل الحالة'), findsOneWidget);
     expect(find.text('جرّب تاني'), findsOneWidget);
     expect(media.calls, 1);
 
