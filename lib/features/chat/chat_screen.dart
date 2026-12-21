@@ -2727,6 +2727,11 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   void _openMessageMenu(ChatMessage message) {
+    // رسايل النظام (إضافة عضو، خروج، تغيير دور، مكالمة) مالهاش قائمة رسالة:
+    // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
+    // بتظهر عليها زي أي رسالة عادية.
+    if (message.type == 'system') return;
+
     final mine = message.senderId == widget.me.id;
 
     showAppSheet<void>(
