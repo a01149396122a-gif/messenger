@@ -83,7 +83,7 @@ class UpdateBanner extends StatelessWidget {
               TextButton(
                 onPressed: () => onOpen(update),
                 style: TextButton.styleFrom(
-                  minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                  minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
                   foregroundColor: colors.primary,
                 ),
                 child: const Text('تحديث'),

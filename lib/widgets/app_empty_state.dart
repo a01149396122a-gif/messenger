@@ -78,7 +78,7 @@ class AppEmptyState extends StatelessWidget {
               FilledButton(
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                  minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
                   backgroundColor: colors.accentGold,
                   foregroundColor: colors.onAccentGold,
                   shape: RoundedRectangleBorder(

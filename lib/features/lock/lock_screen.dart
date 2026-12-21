@@ -246,7 +246,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                               onPressed: () => _tryBiometrics(),
                               style: TextButton.styleFrom(
                                 foregroundColor: context.colors.accentGold,
-                                minimumSize: const Size.fromHeight(
+                                minimumSize: const Size(
+                                  Sizes.touchTargetMin,
                                   Sizes.touchTargetMin,
                                 ),
                               ),

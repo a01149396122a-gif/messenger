@@ -128,7 +128,7 @@ class PermissionDialog extends StatelessWidget {
                     child: TextButton(
                       onPressed: onSecondary,
                       style: TextButton.styleFrom(
-                        minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                        minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
                         foregroundColor: colors.textSecondary,
                       ),
                       child: Text(secondaryLabel),
@@ -141,7 +141,7 @@ class PermissionDialog extends StatelessWidget {
                         onPressed: onPrimary,
                         style: FilledButton.styleFrom(
                           minimumSize:
-                              const Size.fromHeight(Sizes.touchTargetMin),
+                              const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
                           backgroundColor: colors.accentGold,
                           foregroundColor: colors.onAccentGold,
                           shape: RoundedRectangleBorder(
