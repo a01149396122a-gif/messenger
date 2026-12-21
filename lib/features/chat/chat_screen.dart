@@ -2437,7 +2437,6 @@ class _ChatScreenState extends State<ChatScreen>
           );
           if (!mounted) return;
           setState(() => _outboxCount = _outboxCount + 1);
-          // مؤقت المحاولة لازم يتأرّم هنا كمان: الرسالة المؤجلة مش فشل.
           _syncOutboxRetryTimer();
           _toast(rateLimit.message);
           return;
@@ -2527,7 +2526,6 @@ class _ChatScreenState extends State<ChatScreen>
       // للمستخدم إنها محفوظة وهي مش.
       if (!queued) return;
       await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
-      // العدّادات من الطابور نفسه عشان شريط «رسايل فشلت» يظهر على طول.
       if (!mounted) return;
       final pending = await Outbox.instance.forChat(widget.chat.id);
       if (!mounted) return;
@@ -3396,26 +3394,17 @@ class _ChatScreenState extends State<ChatScreen>
             path: path,
             fit: BoxFit.contain,
             onTap: () => unawaited(_showImage(path)),
-            placeholder: const SizedBox(
-              width: 200,
-              height: 150,
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            ),
-            errorWidget: const SizedBox(
-              width: 120,
-              height: 90,
-              child: Center(child: Icon(Icons.broken_image_outlined)),
-            ),
+            placeholder: _mediaSkeleton(width: 200, height: 150),
+            errorWidget: _mediaBroken(width: 120, height: 90),
           ),
         ),
       );
     }
     if (path == null) {
-      return SizedBox(
-        width: box.width,
-        height: box.height,
-        child: const Center(child: Icon(Icons.broken_image_outlined)),
-      );
+      // رسالة صورة من غير مسار: كانت بتترسم أيقونة غامقة على خلفية غامقة
+      // فبتبان مربع فاضي. بنسجّل الحالة كمان عشان تبان في الكونسول.
+      debugPrint('chat image without path: ${message.id}');
+      return _mediaBroken(width: box.width, height: box.height);
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.r10),
@@ -3425,16 +3414,45 @@ class _ChatScreenState extends State<ChatScreen>
         height: box.height,
         fit: box.fit,
         onTap: () => unawaited(_showImage(path)),
-        placeholder: SizedBox(
-          width: box.width,
-          height: box.height,
-          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        placeholder: _mediaSkeleton(width: box.width, height: box.height),
+        errorWidget: _mediaBroken(width: box.width, height: box.height),
+      ),
+    );
+  }
+
+  /// هيكل تحميل الميديا: بلوك بلون الهيكل + مؤشر واضح.
+  ///
+  /// السبينر الافتراضي بياخد لون العلامة (أخضر غامق) على فقاعة خضرا، فكان
+  /// الصندوق بيبان **فاضي تمامًا** وهو فعليًا بيحمّل.
+  Widget _mediaSkeleton({required double width, required double height}) {
+    return Container(
+      width: width,
+      height: height,
+      color: context.colors.skeletonBase,
+      alignment: Alignment.center,
+      child: SizedBox(
+        width: Space.u24,
+        height: Space.u24,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: context.colors.textSecondary,
         ),
-        errorWidget: SizedBox(
-          width: box.width,
-          height: box.height,
-          child: const Center(child: Icon(Icons.broken_image_outlined)),
-        ),
+      ),
+    );
+  }
+
+  /// ميديا مش موجودة: أيقونة بلون واضح على أي خلفية، مش الأيقونة الغامقة
+  /// الافتراضية اللي كانت بتختفي على الفقاعة.
+  Widget _mediaBroken({required double width, required double height}) {
+    return Container(
+      width: width,
+      height: height,
+      color: context.colors.skeletonBase,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.broken_image_outlined,
+        size: Sizes.iconXl,
+        color: context.colors.textSecondary,
       ),
     );
   }
@@ -4880,7 +4898,18 @@ class _ChatScreenState extends State<ChatScreen>
   /// بينزلوا سطر جديد في نفس الناحية (نهاية النص = الشمال في RTL).
   /// ستايل الوقت/«معدّلة» جوه الفقاعة. المقاس واللون من نفس المصدر عشان
   /// حساب العرض والرسم ما يختلفوش.
-  TextStyle _metaStyle(AppChatColors c, {required bool mine}) {
+  TextStyle _metaStyle(AppChatColors c, {required bool mine, Color? onColor}) {
+    // الوقت والتكات بيقعدوا على خلفية الفقاعة نفسها. على فقاعة الميديا
+    // الخضرا لون الميتا الغامق بيبان مش مقروء، فلو الخلفية معروفة بنختار
+    // الأوضح من لون الميتا ونص الفقاعة — من غير ما نخترع لون جديد.
+    final Color preferred = mine ? c.outgoingTime : c.incomingTime;
+    final Color color = onColor == null
+        ? preferred
+        : _higherContrast(
+            preferred,
+            mine ? c.outgoingText : c.incomingText,
+            onColor,
+          );
     return TextStyle(
       // الميتا بخط نص الرسالة نفسه (Naskh): أرقامه العربية-الهندية أكبر
       // وأوضح من Cairo على نفس المقاس، وده اللي واتساب أندرويد بيعمله.
@@ -4890,8 +4919,25 @@ class _ChatScreenState extends State<ChatScreen>
       height: 1.2,
       letterSpacing: 0,
       fontFeatures: const <FontFeature>[ChatTypography.tabular],
-      color: mine ? c.outgoingTime : c.incomingTime,
+      color: color,
     );
+  }
+
+  /// اللونين المفضل والبديل على خلفية [background]: نرجّع الأعلى تباين.
+  static Color _higherContrast(
+    Color preferred,
+    Color fallback,
+    Color background,
+  ) {
+    final double bg = background.computeLuminance();
+    double ratio(Color fg) {
+      final double l = fg.computeLuminance();
+      final double hi = l > bg ? l : bg;
+      final double lo = l > bg ? bg : l;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    return ratio(preferred) >= ratio(fallback) ? preferred : fallback;
   }
 
   /// عرض الميتا اللي محتاجينه في آخر سطر: الوقت + مسافة + التكات.
@@ -4915,6 +4961,8 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _meta(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
+    // الميتا بتترسم جوه الفقاعة، فالخلفية معروفة.
+    final Color onColor = mine ? c.outgoingBubble : c.incomingBubble;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -4940,7 +4988,7 @@ class _ChatScreenState extends State<ChatScreen>
             children: <Widget>[
               Text(
                 '\u2066${_clock(message.createdAt)}\u2069',
-                style: _metaStyle(c, mine: mine),
+                style: _metaStyle(c, mine: mine, onColor: onColor),
               ),
               if (mine) ...<Widget>[
                 const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)
@@ -7382,7 +7430,6 @@ class _ChatSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      // الهيكل مش بيتسكرول: بيملأ من تحت وبيتقص بدل RenderFlex overflow.
       reverse: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(
