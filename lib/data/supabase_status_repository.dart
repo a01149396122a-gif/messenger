@@ -386,7 +386,7 @@ class SupabaseStatusRepository implements StatusRepository {
     File file, {
     void Function(double? progress)? onProgress,
   }) async {
-    const timeout = Duration(seconds: 30);
+    const timeout = Duration(seconds: 30); // design-lint: ok (مهلة شبكة، مش حركة)
     try {
       final request = await _sharedHttp.getUrl(Uri.parse(url)).timeout(timeout);
       final response = await request.close().timeout(timeout);

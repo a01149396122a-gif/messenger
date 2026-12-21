@@ -5985,6 +5985,76 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// شريط الكتابة: حقل كبسولة فيه الإيموجي يمين والمرفقات شمال، وزر دائري
   /// واحد برّه على الشمال، والشريط بيحترم مساحة الأمان تحت.
+  /// المنشن: لما المستخدم يكتب @ في جروب، بنفتح قايمة أعضاء ونكمّل الاسم.
+  ///
+  /// بيتنادى من onChanged. بيرجع فورًا لو المحادثة مش جروب أو مفيش @ قبل
+  /// المؤشر، فما بيأثرش على الكتابة العادية. القايمة بتتفلتر بالحروف اللي
+  /// بعد @، والاختيار بيكمّل الاسم في مكان الـ@ اللي كتبه.
+  bool _mentionPickerOpen = false;
+
+  Future<void> _maybeOpenMentionPicker(String value) async {
+    if (_mentionPickerOpen || !widget.chat.isGroup) return;
+    final selection = _input.selection;
+    if (!selection.isValid || !selection.isCollapsed) return;
+    final caret = selection.baseOffset;
+    if (caret < 0 || caret > value.length) return;
+
+    final before = value.substring(0, caret);
+    final match =
+        RegExp(r'(?<![\w@])@([A-Za-z0-9_]{0,32})$').firstMatch(before);
+    if (match == null) return;
+
+    final query = (match.group(1) ?? '').toLowerCase();
+    final candidates = <ChatMemberInfo>[
+      for (final m in widget.chat.members)
+        if (m.userId != widget.me.id)
+          if (query.isEmpty ||
+              m.username.toLowerCase().startsWith(query) ||
+              m.displayName.toLowerCase().contains(query))
+            m,
+    ];
+    if (candidates.isEmpty) return;
+
+    _mentionPickerOpen = true;
+    final picked = await showAppDialog<ChatMemberInfo>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('منشن'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: <Widget>[
+              for (final m in candidates.take(30))
+                ListTile(
+                  dense: true,
+                  title: Text(
+                    m.displayName.isEmpty ? m.username : m.displayName,
+                  ),
+                  subtitle: Text('@${m.username}'),
+                  onTap: () => Navigator.of(dialogContext).pop(m),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _mentionPickerOpen = false;
+    if (picked == null || !mounted) return;
+
+    // النص ممكن يكون اتغيّر وقت القايمة مفتوحة (لصق أو حذف): منكتبش على
+    // أساس نص قديم، بنرجع لو المؤشر بقى مش في مكانه.
+    final current = _input.text;
+    if (current.length < caret || !current.startsWith(before)) return;
+    final replaced =
+        current.replaceRange(match.start, caret, '@${picked.username} ');
+    _input.value = TextEditingValue(
+      text: replaced,
+      selection: TextSelection.collapsed(offset: replaced.length),
+    );
+    _saveDraftSoon();
+  }
+
   Widget _composer() {
     final c = AppChatColors.of(context);
     if (!widget.chat.canWrite) {
@@ -6095,6 +6165,7 @@ class _ChatScreenState extends State<ChatScreen>
                           }
                           _signalTyping();
                           _saveDraftSoon();
+                          unawaited(_maybeOpenMentionPicker(value));
                         },
                         minLines: 1,
                         // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق

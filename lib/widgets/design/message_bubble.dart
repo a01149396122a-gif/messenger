@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../features/chat/mention_text.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 
@@ -186,10 +187,26 @@ class MessageBubble extends StatelessWidget {
                   ),
                 ),
               if (text != null && text!.isNotEmpty)
-                Text(
-                  text!,
-                  style: context.chatMessageText.copyWith(color: foreground),
-                ),
+                // المنشن (@username) بيتعرض بوزن أعلى، والنص نفسه ما بيتغيرش.
+                // الرسايل اللي مفيهاش @ بتترسم زي ما هي بالظبط.
+                if (text!.contains('@'))
+                  Text.rich(
+                    TextSpan(
+                      children: mentionSpans(
+                        text!,
+                        base: context.chatMessageText.copyWith(color: foreground),
+                        mention: context.chatMessageText.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    text!,
+                    style: context.chatMessageText.copyWith(color: foreground),
+                  ),
               if (time != null || status != null)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(top: Space.u2),

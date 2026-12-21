@@ -103,7 +103,35 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       if (mounted) setState(() => _paused = _replyFocus.hasFocus || _paused);
       if (_replyFocus.hasFocus) _progress.stop();
     });
+    // الحالة اللي عدّت مدتها المفروض مش تتفرج: القايمة اللي فتحنا بيها
+    // العارض ممكن تكون قديمة (اتحمّلت قبل ما الحالة تنتهي)، أو الحالة
+    // تنتهي والعارض مفتوح. لو كلهم منتهيين، العارض بيقفل.
+    final firstLive = _firstLiveFrom(_groupIndex, _itemIndex);
+    if (firstLive == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _close());
+      return;
+    }
+    _groupIndex = firstLive.group;
+    _itemIndex = firstLive.item;
     _startCurrent();
+  }
+
+  /// أول حالة مش منتهية من الموضع ([group], [item]) وانت ماشي لقدام، أو
+  /// null لو مفيش ولا واحدة شغالة.
+  ({int group, int item})? _firstLiveFrom(int group, int item) {
+    var g = group;
+    var i = item;
+    while (g < _groups.length) {
+      while (i < _groups[g].items.length) {
+        if (_groups[g].items[i].expiresAt.isAfter(_now)) {
+          return (group: g, item: i);
+        }
+        i++;
+      }
+      g++;
+      i = 0;
+    }
+    return null;
   }
 
   @override
@@ -232,20 +260,17 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   void _next() {
     if (!mounted) return;
-    if (_itemIndex + 1 < _group.items.length) {
-      setState(() => _itemIndex++);
-      _startCurrent();
+    // بنعدّي الحالات اللي انتهت وهي معروضة بدل ما نعرضها.
+    final live = _firstLiveFrom(_groupIndex, _itemIndex + 1);
+    if (live == null) {
+      _close();
       return;
     }
-    if (_groupIndex + 1 < _groups.length) {
-      setState(() {
-        _groupIndex++;
-        _itemIndex = 0;
-      });
-      _startCurrent();
-      return;
-    }
-    _close();
+    setState(() {
+      _groupIndex = live.group;
+      _itemIndex = live.item;
+    });
+    _startCurrent();
   }
 
   void _previous() {
