@@ -5,6 +5,7 @@ import '../../config/oauth.dart';
 import '../../data/auth_service.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
+import 'legal_document.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth});
@@ -26,6 +27,7 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _googleBusy = false;
   bool _isSignUp = false;
   bool _showPassword = false;
+  bool _acceptedTerms = false;
   String? _error;
   String? _info;
 
@@ -59,6 +61,11 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _submit() async {
+    // الموافقة الأول: من غيرها مفيش معنى لبقية التحقق.
+    if (_isSignUp && !_acceptedTerms) {
+      setState(() => _error = 'لازم توافق على الشروط وسياسة الخصوصية الأول.');
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() {
@@ -255,6 +262,43 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
+                  if (_isSignUp) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Checkbox(
+                          value: _acceptedTerms,
+                          onChanged: (value) => setState(
+                              () => _acceptedTerms = value ?? false),
+                        ),
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              Text('أوافق على',
+                                  style: context.texts.bodySmall),
+                              TextButton(
+                                onPressed: () => showLegalDocumentSheet(
+                                    context,
+                                    document: draftTerms),
+                                child: const Text('الشروط'),
+                              ),
+                              Text('و',
+                                  style: context.texts.bodySmall),
+                              TextButton(
+                                onPressed: () => showLegalDocumentSheet(
+                                    context,
+                                    document: draftPrivacy),
+                                child: const Text('سياسة الخصوصية'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+
                   if (_error != null) ...[
                     const SizedBox(height: 16),
                     Text(
