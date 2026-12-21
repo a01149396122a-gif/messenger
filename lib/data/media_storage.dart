@@ -1,10 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
+import 'media_stream_io.dart'
+    if (dart.library.js_interop) 'media_stream_web.dart' as media_io;
 import 'video_media.dart';
 
 /// لينك قراءة مؤقت لمرفق.
@@ -205,31 +204,15 @@ class B2MediaStorage implements MediaStorage {
         _throwPutError(response.statusCode, response.body, media.size);
       }
     } else {
-      final client = HttpClient();
       try {
-        final request = await client.putUrl(url);
-        headers.forEach(request.headers.set);
-        request.headers.contentLength = media.size;
-        await request.addStream(media.file.openRead());
-        final response = await request.close();
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          if (response.statusCode == 413) {
-            await response.drain<void>();
-            throw MediaTooLarge(media.size);
-          }
-          String body = '';
-          try {
-            body = await response
-                .transform(const Utf8Decoder(allowMalformed: true))
-                .join();
-          } catch (_) {
-            // جسم مش مقروء: بنكمّل بالحالة بس.
-          }
-          _throwPutError(response.statusCode, body, media.size);
-        }
-        await response.drain<void>();
-      } finally {
-        client.close();
+        await media_io.putFileStream(
+          url: url,
+          headers: headers,
+          size: media.size,
+          body: media.file.openRead(),
+        );
+      } on media_io.MediaPutRejected catch (error) {
+        _throwPutError(error.status, error.body, media.size);
       }
     }
     // خروج المسار من upload هو اللي بيسمح ببعت الرسالة. ما نرجعوش
