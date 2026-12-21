@@ -350,6 +350,16 @@ void main() {
             },
             createdAt: DateTime(2026, 1, 1),
           );
+      // المفتاح الحالي: ملي ثانية.
+      expect(
+        message(const <String, dynamic>{'duration_ms': 4200}).videoSeconds,
+        4,
+      );
+      expect(
+        message(const <String, dynamic>{'duration_ms': 4200}).videoDurationMs,
+        4200,
+      );
+      // رسالة قديمة: ثواني.
       expect(message(const <String, dynamic>{'duration': 42}).videoSeconds, 42);
       expect(message(const <String, dynamic>{}).videoSeconds, 0);
       // مدة غلط (null) ما تكسرش الفقاعة.
