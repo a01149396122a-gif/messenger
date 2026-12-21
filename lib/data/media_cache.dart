@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'local_message_store.dart';
+import 'media_storage.dart';
 import 'sticker_import.dart';
 import 'app_settings.dart';
 
@@ -146,30 +147,31 @@ class MediaCache {
   /// مؤقت وبعدين rename، فالكاش بيفضل ذرّي وبنفس المفاتيح والتنظيف.
   Future<File?> getStreamed(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
-    final cached = await lookup(path);
+    final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
 
-    final existing = _inFlight[path];
+    final key = bucketId == null ? path : '$bucketId|$path';
+    final existing = _inFlight[key];
     if (existing != null) return existing;
 
-    final future = _downloadStreamed(path, bucketId ?? bucket);
-    _inFlight[path] = future;
+    final future = _downloadStreamed(path, bucketId);
+    _inFlight[key] = future;
     try {
       return await future;
     } finally {
-      _inFlight.remove(path);
+      _inFlight.remove(key);
     }
   }
 
-  Future<File?> _downloadStreamed(String path, String bucketId) async {
+  Future<File?> _downloadStreamed(String path, String? bucketId) async {
+    final bucketName = bucketId ?? bucket;
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     for (var attempt = 0; attempt < 2; attempt++) {
       final client = HttpClient();
       File? tmp;
       try {
-        final url = await Supabase.instance.client.storage
-            .from(bucketId)
-            .createSignedUrl(path, 900);
+        final url = await _signedUrl(path, bucketName);
+        if (url == null || url.isEmpty) return null;
         final file = await _fileFor(path, bucketId);
         tmp = File('${file.path}.tmp');
 
@@ -226,11 +228,37 @@ class MediaCache {
     for (final name in candidates) {
       final attempts = bucketId == null ? 1 : 2;
       for (var attempt = 0; attempt < attempts; attempt++) {
-        final file = await _downloadOnce(path, name);
+        final file = await _downloadOnce(path, name, bucketId);
         if (file != null) return file;
       }
     }
     return null;
+  }
+
+  /// مصدر البايتات لمسار.
+  ///
+  /// مرفقات المحادثات بقت على B2، وقراءتها بتمشي على [activeMediaStorage]
+  /// (اللي بيرجع لباكت سوبابيز للمسارات القديمة لوحده). باكت الملصقات مش
+  /// جزء من واجهة التخزين دي — ليه باكت سوبابيز ثابت بيمرّره شيت الملصقات،
+  /// فبيفضل على SDK سوبابيز زي ما كان.
+  Future<List<int>?> _fetchBytes(String path, String bucketName) async {
+    if (bucketName == stickerBucket) {
+      return await Supabase.instance.client.storage
+          .from(bucketName)
+          .download(path);
+    }
+    return await activeMediaStorage.download(path);
+  }
+
+  /// لينك قراءة مؤقت (15 دقيقة) لنفس المصدر.
+  Future<String?> _signedUrl(String path, String bucketName) async {
+    if (bucketName == stickerBucket) {
+      return await Supabase.instance.client.storage
+          .from(bucketName)
+          .createSignedUrl(path, 900);
+    }
+    final media = await activeMediaStorage.readUrl(path);
+    return media?.url;
   }
 
   /// أول ٣٠ بايت بس من الملف على القرص: هيدر WebP كفاية للحكم.
@@ -251,16 +279,22 @@ class MediaCache {
     }
   }
 
-  Future<File?> _downloadOnce(String path, String bucketId) async {
+  Future<File?> _downloadOnce(
+    String path,
+    String fetchBucket,
+    String? keyBucket,
+  ) async {
     try {
-      final bytes =
-          await Supabase.instance.client.storage.from(bucketId).download(path);
+      final bytes = await _fetchBytes(path, fetchBucket);
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
           parseWebpHeader(bytes) == null) {
         return null;
       }
-      final file = await _fileFor(path, bucketId);
+      // مفتاح الملف على القرص بياخد الباكت اللي طلبه المستدعي (مش الباكت
+      // اللي اتقرا منه)، وإلا التنزيل بيتكتب بمفتاح و[lookup] بيدوّر بمفتاح
+      // تاني فالكاش ما بيتصابش أبدًا.
+      final file = await _fileFor(path, keyBucket);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(file.path);
