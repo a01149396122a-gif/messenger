@@ -26,6 +26,7 @@ import '../../data/media_storage.dart';
 import '../../data/message_delivery.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
+import '../../data/user_realtime.dart';
 import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
 import '../../data/network_status.dart';
@@ -216,6 +217,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   StreamSubscription<TypingEvent>? _typingSub;
   StreamSubscription<int>? _receiptSub;
   StreamSubscription<int>? _deliverySub;
+  StreamSubscription<Map<String, dynamic>>? _userReceiptSub;
   Timer? _typingSweep;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -384,6 +386,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _deliverySub = _typing.deliveries.listen((seq) {
       _applyCeilings(delivered: seq);
     });
+    // نفس الإشارة بتيجي كمان على قناة المستخدم، ودي مضمونة إنها شغالة
+    // والشاشة مفتوحة — عشان العلامة تتحرك في اللحظة بدل ما تستنى الدورة.
+    _userReceiptSub = UserRealtime.instance.receipts.listen((signal) {
+      if (signal['chat_id'] != widget.chat.id) return;
+      final uid = signal['user_id'];
+      if (uid is String && uid == widget.me.id) return;
+      final delivered = (signal['last_delivered_seq'] as num?)?.toInt() ?? 0;
+      final read = (signal['last_read_seq'] as num?)?.toInt() ?? 0;
+      if (widget.chat.isGroup) {
+        if (delivered > 0 || read > 0) unawaited(_refreshCeilings());
+        return;
+      }
+      _applyCeilings(
+        delivered: delivered > 0 ? delivered : null,
+        read: read > 0 ? read : null,
+      );
+    });
     // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال كل 30 ثانية طول ما الشات
     // مفتوح. سؤال عمود واحد من صف واحد — أرخص من قناة حضور.
     if (!widget.chat.isGroup) {
@@ -456,6 +475,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_typingSub?.cancel());
     unawaited(_receiptSub?.cancel());
     unawaited(_deliverySub?.cancel());
+    unawaited(_userReceiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
     unawaited(_typing.dispose());
