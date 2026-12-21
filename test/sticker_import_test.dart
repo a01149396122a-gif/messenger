@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/builtin_stickers.dart';
 import 'package:messenger/data/sticker_import.dart';
 import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
@@ -226,7 +227,7 @@ void main() {
 }
 
 void _sheetTests() {
-  testWidgets('شيت الملصقات فيه زرار استيراد وحالة فاضية مفهومة',
+  testWidgets('شيت الملصقات بيعرض الحزمة المدمجة من غير أي باكت سيرفر',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -235,9 +236,73 @@ void _sheetTests() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // الحزمة بتتقرا من الأصول (AssetManifest) — كام إطار لحد ما توصل.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.text('استيراد'), findsOneWidget);
-    expect(find.textContaining('مفيش ملصقات'), findsOneWidget);
+    // الحزمة المدمجة موجودة: شبكة ملصقات، ومفيش رسالة «مفيش ملصقات».
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.textContaining('مفيش ملصقات'), findsNothing);
+    expect(find.byType(Image), findsWidgets);
   });
 
+  test('حزمة Fluent موجودة في أصول التطبيق ومتقراه', () async {
+    final keys = await BuiltinStickers.available();
+    expect(keys, isNotEmpty);
+    expect(keys.every((k) => k.startsWith(BuiltinStickers.assetDir)), isTrue);
+    final pack = BuiltinStickers.pack(keys);
+    expect(pack.id, BuiltinStickers.packId);
+    expect(pack.stickers.length, keys.length);
+  });
+
+  test('مسار الملصق المدمج بيتعرف وبياخد باكت الحزمة', () {
+    expect(
+      BuiltinStickers.isBuiltinPath('assets/stickers/fluent/a.webp'),
+      isTrue,
+    );
+    expect(BuiltinStickers.isBuiltinPath('uid/pack/a.webp'), isFalse);
+    expect(
+      BuiltinStickers.packIdForPath('assets/stickers/fluent/a.webp'),
+      BuiltinStickers.packId,
+    );
+    expect(
+      BuiltinStickers.packIdForPath('uid-1/pack-2/a.webp'),
+      'pack-2',
+    );
+  });
+
+  testWidgets('الدوس على ملصق مدمج بيرجّع مساره من الأصول', (tester) async {
+    StickerItem? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                picked = await showModalBottomSheet<StickerItem>(
+                  context: context,
+                  builder: (_) => StickerPickerSheet(store: StickerStore()),
+                );
+              },
+              child: const Text('افتح'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('افتح'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(GridView), findsOneWidget);
+    final cell = find
+        .descendant(of: find.byType(GridView), matching: find.byType(InkWell))
+        .first;
+    await tester.tap(cell);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(picked, isNotNull);
+    expect(picked!.path.startsWith(BuiltinStickers.assetDir), isTrue);
+  });
 }

@@ -14,6 +14,7 @@ import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
 import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
+import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/draft_store.dart';
@@ -3260,10 +3261,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       builder: (_) => StickerPickerSheet(store: _stickers),
     );
     if (picked == null || !mounted) return;
-    // الباكت بنجيبه من المسار: stickers/<uid>/<pack>/<file>
-    final parts = picked.path.split('/');
-    final packId = parts.length > 2 ? parts[1] : '';
-    await _sendSticker(picked, packId);
+    await _sendSticker(picked, BuiltinStickers.packIdForPath(picked.path));
   }
 
   Future<void> _sendMedia(PickedMedia media) async {
