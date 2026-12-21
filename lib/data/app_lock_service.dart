@@ -38,6 +38,7 @@ class AppLockService {
   static const String _graceKey = 'app_lock_grace_v1';
   static const String _failCountKey = 'app_lock_fail_count_v1';
   static const String _failAtKey = 'app_lock_fail_at_v1';
+  static const String _ownerKey = 'app_lock_owner_v1';
 
   /// ٣٠ ألف دورة: بتخلي تجربة الأرقام واحد واحد على الجهاز بطيئة، وبتاخد
   /// جزء من الثانية في الفتح العادي.
@@ -99,6 +100,9 @@ class AppLockService {
   String? _salt;
   int _iter = _iterations;
 
+  /// الحساب اللي فعّل القفل على الجهاز ده.
+  String? _ownerUid;
+
   /// بتحمّل الحالة من التخزين. بتتنادى قبل `runApp` عشان أول إطار ما يبانش
   /// فيه محتوى التطبيق قبل القفل.
   Future<void> load() async {
@@ -118,6 +122,7 @@ class AppLockService {
       grace.value = graceSeconds == null
           ? defaultGrace
           : Duration(seconds: graceSeconds);
+      _ownerUid = prefs.getString(_ownerKey);
       _failCount = prefs.getInt(_failCountKey) ?? 0;
       final failAt = prefs.getInt(_failAtKey);
       _lastFailAt =
@@ -130,6 +135,44 @@ class AppLockService {
     unawaited(refreshBiometricAvailability());
   }
 
+  /// صاحب الرقم السري: الحساب اللي فعّل القفل على الجهاز ده.
+  ///
+  /// الجهاز ممكن يتسجّل عليه حساب تاني (خروج ودخول بحساب مختلف)، والقفل
+  /// بتاع الحساب الأول كان بيفضل شغال ويطلب رقم مش بتاع اللي داخل. هنا
+  /// القفل بيتصفّر لما الحساب يختلف — مفيش محتوى بيبان، واللي داخل بيستخدم
+  /// «نسيت الرقم السري» بباسورد حسابه.
+  Future<void> bindAccount(String? uid) async {
+    if (uid == null || uid.isEmpty) return;
+    if (_ownerUid == uid) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString(_ownerKey);
+      if (stored == null || stored.isEmpty || stored == uid) {
+        await prefs.setString(_ownerKey, uid);
+        _ownerUid = uid;
+        return;
+      }
+      // حساب مختلف عن صاحب القفل: بنشيل القفل كله.
+      await prefs.setBool(_enabledKey, false);
+      await prefs.remove(_hashKey);
+      await prefs.remove(_saltKey);
+      await prefs.remove(_bioKey);
+      await prefs.setInt(_failCountKey, 0);
+      await prefs.remove(_failAtKey);
+      await prefs.setString(_ownerKey, uid);
+      _hash = null;
+      _salt = null;
+      _failCount = 0;
+      _lastFailAt = null;
+      _ownerUid = uid;
+      enabled.value = false;
+      locked.value = false;
+      biometricEnabled.value = false;
+    } catch (_) {
+      // مفيش تخزين: مفيش قفل أصلًا
+    }
+  }
+
   /// بترجّع الخدمة لحالتها الأولى — للاختبارات بس.
   @visibleForTesting
   Future<void> resetForTest() async {
@@ -140,6 +183,7 @@ class AppLockService {
     _failCount = 0;
     _lastFailAt = null;
     _leftAt = null;
+    _ownerUid = null;
     enabled.value = false;
     locked.value = false;
     biometricEnabled.value = false;
@@ -165,6 +209,7 @@ class AppLockService {
     _failCount = 0;
     _lastFailAt = null;
     _leftAt = null;
+    _ownerUid = null;
     enabled.value = false;
     locked.value = false;
     biometricEnabled.value = false;
@@ -202,6 +247,7 @@ class AppLockService {
     await prefs.setString(_hashKey, _hash!);
     await prefs.setInt(_iterKey, _iter);
     await prefs.setBool(_enabledKey, true);
+    if (_ownerUid != null) await prefs.setString(_ownerKey, _ownerUid!);
     await prefs.setInt(_failCountKey, 0);
     await prefs.remove(_failAtKey);
     _failCount = 0;

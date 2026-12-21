@@ -100,4 +100,45 @@ void main() {
       );
     });
   });
+
+  // القفل بيتبع الحساب اللي فعّله: جهاز اتسجّل عليه حساب تاني مينفعش يفضل
+  // مقفول على رقم صاحب الحساب الأول.
+  group('القفل والحساب', () {
+    test('نفس الحساب: القفل بيفضل شغال', () async {
+      await lock.bindAccount('user-a');
+      await lock.enableWithPin('4821');
+      await lock.resetForTestKeepPrefs();
+      await lock.load();
+
+      await lock.bindAccount('user-a');
+
+      expect(lock.enabled.value, isTrue);
+      expect(lock.hasPin, isTrue);
+    });
+
+    test('حساب تاني على نفس الجهاز: القفل بيتصفّر', () async {
+      await lock.bindAccount('user-a');
+      await lock.enableWithPin('4821');
+      await lock.resetForTestKeepPrefs();
+      await lock.load();
+      expect(lock.enabled.value, isTrue);
+
+      await lock.bindAccount('user-b');
+
+      expect(lock.enabled.value, isFalse);
+      expect(lock.hasPin, isFalse);
+      expect(lock.isLocked, isFalse);
+      expect(lock.biometricEnabled.value, isFalse);
+    });
+
+    test('قفل قديم من غير صاحب مسجّل: بيتبنّى الحساب الحالي', () async {
+      await lock.enableWithPin('4821');
+      await lock.resetForTestKeepPrefs();
+      await lock.load();
+
+      await lock.bindAccount('user-a');
+
+      expect(lock.enabled.value, isTrue);
+    });
+  });
 }

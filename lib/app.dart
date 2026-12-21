@@ -255,6 +255,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      // القفل بيتبع الحساب اللي فعّله: حساب تاني على نفس الجهاز بيصفّره
+      // بدل ما يقفله على رقم مش بتاعه.
+      unawaited(AppLockService.instance.bindAccount(user.id));
       // بلاغ التسليم: «الرسالة وصلت لجهازي» — من غيرها العلامة التانية
       // في واتساب (✓✓ رمادي) ملهاش مصدر حقيقة.
       DeliveryMarker.instance.start(repository: _repository, uid: user.id);

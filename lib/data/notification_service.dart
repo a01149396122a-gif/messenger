@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:notification_privacy/notification_privacy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'delivery_marker.dart';
@@ -346,6 +347,18 @@ class NotificationService with WidgetsBindingObserver {
   /// القاعدة: النص بيبان بس لو المعاينة مفعّلة **والتطبيق مفتوح**. غير كده
   /// الإشعار بيقول «رسالة جديدة» والاسم بس في العنوان. دالة صريحة عشان
   /// الاختبارات تتحقق من السلوك من غير بلجن إشعارات.
+  /// النص اللي شاشة قفل الموبايل بتعرضه لما الجسم فيه نص حقيقي.
+  static const String safeBody = 'رسالة جديدة';
+
+  /// هل الإشعار ده محتاج نسخة عامة؟ (جسمه فيه نص رسالة)
+  @visibleForTesting
+  static bool needsPublicVersion({
+    required bool previewEnabled,
+    required bool locked,
+  }) {
+    return previewEnabled && !locked;
+  }
+
   @visibleForTesting
   static String visibleBody(
     String text, {
@@ -442,6 +455,16 @@ class NotificationService with WidgetsBindingObserver {
           ),
         ),
       );
+      // شاشة قفل الموبايل: اسم المرسل و«رسالة جديدة» بس، والنص لما
+      // الجهاز يتفتح. لو الجسم أصلًا مفيهوش نص، مفيش حاجة نخفيها.
+      if (visible != safeBody) {
+        unawaited(NotificationPrivacy.addPublicVersion(
+          tag: 'chat_$chatId',
+          id: 0,
+          title: title,
+          body: safeBody,
+        ));
+      }
       await _showSummary(sound: sound, vibrate: vibrate);
       return true;
     } catch (_) {
