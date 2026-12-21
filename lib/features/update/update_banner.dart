@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// شريط هادي أعلى قايمة المحادثات: «نسخة جديدة جاهزة».
 ///
 /// مش نافذة ومش إزعاج: سطر واحد، زرار تحديث، وزرار «بعدين» بيخفيه.
+///
+/// الشكل من جدول ٨: شريط بخلفية accentGoldSubtle، شريط جانبي ٣px ذهبي، حد
+/// سفلي رفيع ذهبي، نص `meta`، وهدف لمس كامل للزرارين.
 class UpdateBanner extends StatelessWidget {
   const UpdateBanner({
     super.key,
@@ -23,57 +27,77 @@ class UpdateBanner extends StatelessWidget {
       valueListenable: UpdateNotice.available,
       builder: (context, update, _) {
         if (update == null) return const SizedBox.shrink();
-        return Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            context.spacing.md,
-            context.spacing.xs,
-            context.spacing.md,
-            0,
+        final colors = context.colors;
+        return Container(
+          constraints: const BoxConstraints(minHeight: Sizes.pinnedBarMinHeight),
+          decoration: BoxDecoration(
+            color: colors.accentGoldSubtle,
+            border: BorderDirectional(
+              start: BorderSide(color: colors.accentGold, width: Space.u3),
+              bottom: BorderSide(
+                color: colors.accentGoldBorder,
+                width: Sizes.dividerThickness,
+              ),
+            ),
           ),
-          child: Material(
-            color: context.colors.card,
-            borderRadius: BorderRadius.circular(context.radii.md),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(context.radii.md),
-              onTap: () => onOpen(update),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.md,
-                  vertical: context.spacing.sm,
-                ),
-                child: Row(
+          padding: const EdgeInsetsDirectional.only(
+            start: Space.u12,
+            end: Space.u8,
+            top: Space.u8,
+            bottom: Space.u8,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                Icons.system_update_alt,
+                size: Sizes.iconMd,
+                color: colors.accentGold,
+              ),
+              const SizedBox(width: Space.u8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Icon(Icons.system_update_alt,
-                        size: 20, color: context.colors.primary),
-                    SizedBox(width: context.spacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text('فيه نسخة أحدث',
-                              style: context.texts.bodyMedium),
-                          Text(
-                            update.version.isEmpty
-                                ? 'اضغط للتحديث'
-                                : 'نسخة ${update.version} جاهزة',
-                            style: context.texts.bodySmall,
-                          ),
-                        ],
+                    Text(
+                      'فيه نسخة أحدث',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.meta.copyWith(
+                        color: colors.textPrimary,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => onOpen(update),
-                      child: const Text('تحديث'),
-                    ),
-                    IconButton(
-                      tooltip: 'بعدين',
-                      onPressed: () => onDismiss(update),
-                      icon: const Icon(Icons.close, size: 18),
+                    Text(
+                      update.version.isEmpty
+                          ? 'اضغط للتحديث'
+                          : 'نسخة ${update.version} جاهزة',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.meta
+                          .copyWith(color: colors.textSecondary),
                     ),
                   ],
                 ),
               ),
-            ),
+              TextButton(
+                onPressed: () => onOpen(update),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                  foregroundColor: colors.primary,
+                ),
+                child: const Text('تحديث'),
+              ),
+              IconButton(
+                tooltip: 'بعدين',
+                onPressed: () => onDismiss(update),
+                icon: Icon(
+                  Icons.close,
+                  size: Sizes.iconSm,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
           ),
         );
       },

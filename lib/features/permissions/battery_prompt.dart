@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/self_setup_channel.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// عرض إعفاء البطارية: **شريط** فوق قايمة المحادثات، مش حوار مودال.
 ///
@@ -68,7 +69,6 @@ class BatteryExemptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final texts = context.texts;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         context.spacing.md,
@@ -80,42 +80,78 @@ class BatteryExemptionCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.card,
           borderRadius: BorderRadius.circular(Radii.r16),
-          border: Border.all(color: colors.border),
+          border: Border.all(
+            color: colors.accentGoldBorder,
+            width: Sizes.borderWidth,
+          ),
+          boxShadow: context.shadows.card,
         ),
-        padding: EdgeInsets.all(context.spacing.md),
+        padding: const EdgeInsets.all(Space.u16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(
-                  Icons.notifications_active_outlined,
-                  size: Sizes.iconMd,
-                  color: colors.primary,
+                Container(
+                  width: Space.u40,
+                  height: Space.u40,
+                  decoration: BoxDecoration(
+                    color: colors.accentGoldSubtle,
+                    borderRadius: BorderRadius.circular(Radii.r12),
+                    border: Border.all(
+                      color: colors.accentGoldBorder,
+                      width: Sizes.borderWidth,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.notifications_active_outlined,
+                    size: Sizes.iconLg,
+                    color: colors.accentGold,
+                  ),
                 ),
-                SizedBox(width: context.spacing.sm),
+                const SizedBox(width: Space.u12),
                 Expanded(
                   child: Text(
                     'خلّي رسايل تشتغل في الخلفية',
-                    style: texts.titleSmall,
+                    style: context.typography.chatTitle
+                        .copyWith(color: colors.textPrimary),
                   ),
                 ),
               ],
             ),
-            SizedBox(height: context.spacing.xs),
+            const SizedBox(height: Space.u8),
             Text(
               'أندرويد بيوقف التطبيقات في الخلفية، والرسايل بتتأخر لحد ما '
               'تفتح التطبيق. اسمح بإعفاء البطارية عشان توصلك في وقتها.',
-              style: texts.bodyMedium?.copyWith(color: colors.textSecondary),
+              style: context.typography.subtitle
+                  .copyWith(color: colors.textSecondary),
             ),
-            SizedBox(height: context.spacing.sm),
+            const SizedBox(height: Space.u8),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: <Widget>[
-                TextButton(onPressed: onDismiss, child: const Text('مش دلوقتي')),
-                SizedBox(width: context.spacing.xs),
-                FilledButton(onPressed: onAllow, child: const Text('تمام')),
+                TextButton(
+                  onPressed: onDismiss,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                    foregroundColor: colors.textSecondary,
+                  ),
+                  child: const Text('مش دلوقتي'),
+                ),
+                const SizedBox(width: Space.u8),
+                FilledButton(
+                  onPressed: onAllow,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                    backgroundColor: colors.accentGold,
+                    foregroundColor: colors.onAccentGold,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Radii.r12),
+                    ),
+                  ),
+                  child: const Text('تمام'),
+                ),
               ],
             ),
           ],
@@ -124,3 +160,4 @@ class BatteryExemptionCard extends StatelessWidget {
     );
   }
 }
+

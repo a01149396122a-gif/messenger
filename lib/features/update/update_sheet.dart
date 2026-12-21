@@ -10,6 +10,7 @@ import '../../data/update_downloader.dart';
 import '../../data/update_installer.dart';
 import '../../data/update_prefs.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
 
 /// شاشة التحديث: تنزيل بجوه التطبيق، بمؤشر تقدّم، مع استكمال لو النت قطع،
@@ -246,14 +247,22 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     final update = widget.update;
     final theme = context;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          theme.spacing.lg,
-          theme.spacing.sm,
-          theme.spacing.lg,
-          theme.spacing.lg,
-        ),
-        child: Column(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
+          child: Container(
+            margin: const EdgeInsets.all(Space.u16),
+            padding: const EdgeInsets.all(Space.u20),
+            decoration: BoxDecoration(
+              color: theme.colors.card,
+              borderRadius: BorderRadius.circular(Radii.r16),
+              border: Border.all(
+                color: theme.colors.accentGoldBorder,
+                width: Sizes.borderWidth,
+              ),
+              boxShadow: theme.shadows.card,
+            ),
+            child: Column(
           // الشاشة الكاملة (التحديث الإجباري) بتاخد الطول كله عشان زرار
           // التنزيل يبقى ثابت تحت، مش معلّق في النص.
           mainAxisSize: widget.embedded ? MainAxisSize.max : MainAxisSize.min,
@@ -261,12 +270,16 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
           children: <Widget>[
             Text(
               widget.blocking ? 'لازم تحدّث التطبيق' : 'تحديث التطبيق',
-              style: theme.texts.titleLarge,
+              style: theme.typography.pageTitle.copyWith(
+                color: theme.colors.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             SizedBox(height: theme.spacing.sm),
             Text(
               _subtitle(),
-              style: theme.texts.bodyMedium,
+              style: theme.typography.subtitle
+                  .copyWith(color: theme.colors.textSecondary),
             ),
             if (update.notes.trim().isNotEmpty) ...<Widget>[
               SizedBox(height: theme.spacing.md),
@@ -277,15 +290,25 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
                   color: theme.colors.card,
                   borderRadius: BorderRadius.circular(context.radii.md),
                 ),
-                child: Text(update.notes.trim(), style: theme.texts.bodySmall),
+                child: Text(
+                  update.notes.trim(),
+                  style: theme.typography.body
+                      .copyWith(color: theme.colors.textPrimary),
+                ),
               ),
             ],
             SizedBox(height: theme.spacing.lg),
             if (_phase == _Phase.downloading || _phase == _Phase.verifying) ...[
-              LinearProgressIndicator(
-                value: _phase == _Phase.verifying
-                    ? null
-                    : (_total == null ? null : _received / _total!),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.pill),
+                child: LinearProgressIndicator(
+                  value: _phase == _Phase.verifying
+                      ? null
+                      : (_total == null ? null : _received / _total!),
+                  minHeight: Sizes.progressBarHeight,
+                  color: theme.colors.accentGold,
+                  backgroundColor: theme.colors.onMediaSoft,
+                ),
               ),
               SizedBox(height: theme.spacing.sm),
               Text(
@@ -342,7 +365,9 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
                 _primaryButton(theme),
               ],
             ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -359,17 +384,22 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         );
       case _Phase.verifying:
       case _Phase.installing:
-        return const FilledButton(
+        return FilledButton(
           onPressed: null,
+          style: _goldStyle(context),
           child: SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            width: context.sizes.iconMd,
+            height: context.sizes.iconMd,
+            child: CircularProgressIndicator(
+              strokeWidth: context.sizes.borderWidth,
+              color: context.colors.onAccentGold,
+            ),
           ),
         );
       case _Phase.blocked:
         return FilledButton(
           onPressed: _openPermission,
+          style: _goldStyle(context),
           child: const Text('افتح الإعدادات'),
         );
       case _Phase.ready:
@@ -378,10 +408,21 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         final resume = _received > 0 && _phase == _Phase.idle;
         return FilledButton(
           onPressed: _start,
+          style: _goldStyle(context),
           child: Text(resume ? 'كمّل التنزيل' : 'نزّل التحديث'),
         );
     }
   }
+
+  /// زر التحديث الأساسي: ذهبي بارتفاع لمس كامل وزوايا ١٢.
+  ButtonStyle _goldStyle(BuildContext context) => FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+        backgroundColor: context.colors.accentGold,
+        foregroundColor: context.colors.onAccentGold,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+      );
 
   String _subtitle() {
     final size = widget.update.verification.sizeBytes;
@@ -398,3 +439,4 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     return '${Ar.digits((value / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 }
+

@@ -163,7 +163,7 @@ class UpdateGateState extends State<UpdateGate> {
                 curve: context.motion.emphasizedCurve,
                 builder: (context, t, child) => Opacity(opacity: t, child: child),
                 child: Material(
-                color: Theme.of(context).colorScheme.surface,
+                color: context.colors.surface,
                 child: SafeArea(
                   child: UpdateSheet(
                     update: blocking,
@@ -199,3 +199,4 @@ class UpdateGateScope extends InheritedWidget {
   @override
   bool updateShouldNotify(UpdateGateScope oldWidget) => false;
 }
+

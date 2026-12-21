@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 
 /// حالة فاضية موحّدة: دايرة بلون العلامة + أيقونة + عنوان + شرح + زرار اختياري.
 ///
 /// الحالة الفاضية في التطبيق كانت نص رمادي في نص الشاشة، فبتفضل أسئلة معلّقة
 /// عند المستخدم: الشاشة معلّقة؟ المحتوى لسه بيحمّل؟ عشان كده كل شاشة فاضية
 /// بتقول إيه اللي بيحصل وإيه الخطوة اللي بعدها.
+///
+/// الشكل من جدول ٨: أيقونة [Sizes.touchTargetMin]، عنوان `chatTitle`، وصف
+/// `subtitle`، وزر إعادة ذهبي بارتفاع لمس كامل. نسخة الخطأ نفس الشكل بلون
+/// الخطر وأيقونة `error_outline_rounded`.
 class AppEmptyState extends StatelessWidget {
   const AppEmptyState({
     super.key,
@@ -29,42 +34,57 @@ class AppEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final texts = context.texts;
-    final scheme = context.colors;
-    final accent = isError ? scheme.danger : scheme.primary;
-    final circle = isError ? scheme.danger.withValues(alpha: Opacities.a16) : scheme.selectedRowBg;
+    final colors = context.colors;
+    final typography = context.typography;
+    final accent = isError ? colors.danger : colors.primary;
+    final circle = isError ? colors.danger.withValues(alpha: Opacities.a16) : colors.selectedRowBg;
 
     return Center(
       child: SingleChildScrollView(
-        padding: EdgeInsets.all(context.spacing.xxl),
+        padding: const EdgeInsets.all(Space.u24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
+          children: <Widget>[
             Container(
-              width: 80,
-              height: 80,
+              width: Space.u88,
+              height: Space.u88,
               decoration: BoxDecoration(color: circle, shape: BoxShape.circle),
-              child: Icon(icon, size: 36, color: accent),
+              child: Icon(
+                isError ? Icons.error_outline_rounded : icon,
+                size: Sizes.touchTargetMin,
+                color: accent,
+              ),
             ),
-            SizedBox(height: context.spacing.lg),
+            const SizedBox(height: Space.u16),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: texts.titleLarge,
+              style: typography.chatTitle.copyWith(
+                color: colors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            SizedBox(height: context.spacing.sm),
+            const SizedBox(height: Space.u8),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 280),
+              constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
               child: Text(
                 description,
                 textAlign: TextAlign.center,
-                style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
+                style: typography.subtitle.copyWith(color: colors.textSecondary),
               ),
             ),
-            if (actionLabel != null && onAction != null) ...[
-              SizedBox(height: context.spacing.xl),
+            if (actionLabel != null && onAction != null) ...<Widget>[
+              const SizedBox(height: Space.u24),
               FilledButton(
                 onPressed: onAction,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                  backgroundColor: colors.accentGold,
+                  foregroundColor: colors.onAccentGold,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Radii.r12),
+                  ),
+                ),
                 child: Text(actionLabel!),
               ),
             ],

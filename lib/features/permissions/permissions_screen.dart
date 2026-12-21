@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/offline_error.dart';
 import '../../data/permission_service.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/app_empty_state.dart';
+import '../../widgets/offline_strip.dart';
 import '../settings/settings_widgets.dart';
 import 'permission_prompt.dart';
 
@@ -11,6 +15,9 @@ import 'permission_prompt.dart';
 ///
 /// الحالة بتتقرأ من النظام كل مرة الشاشة تظهر، وكل مرة نرجع من الإعدادات —
 /// عشان لو المستخدم فعّل الإذن من هناك يبان فورًا.
+///
+/// الشكل من جدول ٨: كارت لكل إذن بحد ملوّن حسب الحالة (نجاح/تحذير)، أيقونة
+/// في مربع، شارة حالة، وزرار تفعيل بارتفاع لمس كامل.
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({super.key, this.service});
 
@@ -35,6 +42,9 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       <AppPermission, PermissionState?>{};
   bool _loading = true;
 
+  /// فشل قراءة الحالة من النظام: بيتعرض كارت تحذير بدل شاشة فاضية.
+  Object? _error;
+
   @override
   void initState() {
     super.initState();
@@ -55,14 +65,27 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 
   Future<void> _load() async {
     final states = <AppPermission, PermissionState?>{};
-    for (final permission in _order) {
-      states[permission] = await _service.refresh(permission);
+    try {
+      for (final permission in _order) {
+        states[permission] = await _service.refresh(permission);
+      }
+    } catch (error) {
+      // الحالة مش معروفة: بنقول للمستخدم بدل ما نسيب الشاشة على «بتحمّل»
+      // للأبد، وبنحفظ الحالات اللي قُرأت فعلًا.
+      if (!mounted) return;
+      setState(() {
+        _states.addAll(states);
+        _error = error;
+        _loading = false;
+      });
+      return;
     }
     if (!mounted) return;
     setState(() {
       _states
         ..clear()
         ..addAll(states);
+      _error = null;
       _loading = false;
     });
   }
@@ -98,11 +121,22 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       appBar: const SettingsAppBar('الأذونات'),
       body: DesktopSettingsBody(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(
+                child: SizedBox(
+                  width: context.sizes.iconMd,
+                  height: context.sizes.iconMd,
+                  child: CircularProgressIndicator(
+                    strokeWidth: context.sizes.borderWidth,
+                    color: context.colors.accentGold,
+                  ),
+                ),
+              )
             : SettingsScrollFade(
                 child: ListView(
                   padding: EdgeInsets.only(bottom: context.spacing.xxl),
                   children: <Widget>[
+                    if (_error != null)
+                      _errorStrip(_error!),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         context.spacing.lg,
@@ -114,16 +148,13 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                         'كل إذن بنطلبه في لحظته: الإشعارات بعد أول دخول، '
                         'الميكروفون وقت التسجيل، والصور وقت الإرسال. '
                         'تقدر تقفل أي إذن من إعدادات النظام في أي وقت.',
-                        style: context.texts.bodySmall,
+                        style: context.typography.subtitle
+                            .copyWith(color: context.colors.textSecondary),
                       ),
                     ),
-                    const SettingsSectionLabel('الأذونات'),
-                    SettingsCard(
-                      children: <Widget>[
-                        for (final permission in _order)
-                          _permissionTile(permission),
-                      ],
-                    ),
+                    for (final permission in _order)
+                      _permissionCard(permission),
+                    SizedBox(height: context.spacing.md),
                   ],
                 ),
               ),
@@ -131,22 +162,141 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     );
   }
 
-  Widget _permissionTile(AppPermission permission) {
+  /// شريط الخطأ: أوفلاين ليه شريط مختلف، وأي خطأ تاني كارت بزر إعادة.
+  Widget _errorStrip(Object error) {
+    if (isOfflineError(error)) {
+      return OfflineStrip(onRetry: () => unawaited(_load()));
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: Space.u16,
+        end: Space.u16,
+        top: Space.u12,
+      ),
+      child: AppEmptyState(
+        icon: Icons.error_outline_rounded,
+        title: 'مش قادر أقرأ حالة الأذونات',
+        description: 'جرّب تاني، أو افتح إعدادات النظام وحدد الإذن من هناك.',
+        actionLabel: 'جرّب تاني',
+        onAction: () => unawaited(_load()),
+        isError: true,
+      ),
+    );
+  }
+
+  Widget _permissionCard(AppPermission permission) {
+    final colors = context.colors;
     final state = _states[permission];
     final granted = state == PermissionState.granted;
-    return ListTile(
-      leading: Icon(
-        _icon(permission),
-        color: granted ? context.colors.success : context.colors.textDisabled,
+    final known = state != null;
+    final accent = granted
+        ? colors.success
+        : (known ? colors.warning : colors.textSecondary);
+    final copy = permissionCopy[permission]!;
+    return Container(
+      margin: const EdgeInsetsDirectional.only(
+        start: Space.u16,
+        end: Space.u16,
+        bottom: Space.u12,
       ),
-      title: Text(permissionCopy[permission]!.title),
-      subtitle: Text(permissionStateLabel(state), style: context.typography.meta),
-      trailing: granted
-          ? Icon(Icons.check_circle, color: context.colors.success, size: 20)
-          : const Icon(Icons.chevron_right, size: 20, textDirection: TextDirection.rtl),
-      // كل صف بيعمل حاجة: المفتوح بيشرح إزاي يتقفل، والمقفول بيطلبه أو
-      // بيشرح خطوات فتحه من إعدادات النظام/المتصفح.
-      onTap: () => _open(permission),
+      padding: const EdgeInsets.all(Space.u16),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(Radii.r16),
+        border: Border.all(color: accent, width: Sizes.borderWidth),
+        boxShadow: context.shadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: Space.u40,
+                height: Space.u40,
+                decoration: BoxDecoration(
+                  color: colors.selectedRowBg,
+                  borderRadius: BorderRadius.circular(Radii.r12),
+                ),
+                child: Icon(
+                  _icon(permission),
+                  size: context.sizes.iconLg,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: Space.u12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      copy.title,
+                      style: context.typography.chatTitle.copyWith(
+                        color: colors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: Space.u4),
+                    _stateBadge(accent, permissionStateLabel(state)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.u12),
+          Text(
+            copy.reason,
+            style: context.typography.subtitle
+                .copyWith(color: colors.textSecondary),
+          ),
+          const SizedBox(height: Space.u12),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton(
+              onPressed: () => _open(permission),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                backgroundColor:
+                    granted ? colors.accentGoldSubtle : colors.accentGold,
+                foregroundColor:
+                    granted ? colors.accentGold : colors.onAccentGold,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Radii.r12),
+                  side: BorderSide(
+                    color: granted ? colors.accentGoldBorder : colors.accentGold,
+                    width: Sizes.borderWidth,
+                  ),
+                ),
+              ),
+              child: Text(granted ? 'مفتوح — إزاي أقفله' : 'فعّل الإذن'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stateBadge(Color accent, String label) {
+    return Container(
+      padding: const EdgeInsetsDirectional.only(
+        start: Space.u8,
+        end: Space.u8,
+        top: Space.u2,
+        bottom: Space.u2,
+      ),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: Opacities.a12),
+        borderRadius: BorderRadius.circular(Radii.pill),
+        border: Border.all(color: accent, width: Sizes.borderWidth),
+      ),
+      child: Text(
+        label,
+        style: context.typography.badge.copyWith(
+          color: accent,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }

@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
-import '../../design/app_design.dart';
+import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// شاشة القفل: رقم سري، وبصمة لو مفعّلة، ومسار استرجاع واضح.
 ///
@@ -121,7 +122,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _pin.clear();
       final left = result.attemptsLeft;
       _error = left > 0
-          ? 'الرقم غلط. فاضل $left محاولات.'
+          ? 'الرقم غلط. فاضل ${Ar.number(left)} محاولات.'
           : 'الرقم غلط. المحاولات الجاية بتبقى بعد شوية.';
     });
   }
@@ -148,7 +149,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
   Widget build(BuildContext context) {
     final service = AppLockService.instance;
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: context.colors.surface,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -168,11 +169,30 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         SizedBox(height: context.spacing.xl),
-                        AppLogo(size: 56, color: context.colors.primary),
+                        Container(
+                          width: Space.u64,
+                          height: Space.u64,
+                          decoration: BoxDecoration(
+                            color: context.colors.accentGoldSubtle,
+                            borderRadius: BorderRadius.circular(Radii.r20),
+                            border: Border.all(
+                              color: context.colors.accentGoldBorder,
+                              width: Sizes.borderWidth,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.lock_outline_rounded,
+                            size: Sizes.iconXxl,
+                            color: context.colors.accentGold,
+                          ),
+                        ),
                         SizedBox(height: context.spacing.lg),
                         Text(
                           _recovering ? 'استرجاع القفل' : 'رسايل مقفول',
-                          style: context.texts.titleLarge,
+                          style: context.typography.pageTitle.copyWith(
+                            color: context.colors.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         SizedBox(height: context.spacing.xs),
                         Padding(
@@ -183,7 +203,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                                 ? 'اكتب كلمة سر حسابك عشان تفتح التطبيق من غير الرقم السري. محادثاتك هتفضل زي ما هي.'
                                 : 'اكتب الرقم السري عشان تفتح التطبيق',
                             textAlign: TextAlign.center,
-                            style: context.texts.bodySmall,
+                            style: context.typography.subtitle
+                                .copyWith(color: context.colors.textSecondary),
                           ),
                         ),
                         SizedBox(height: context.spacing.lg),
@@ -201,12 +222,12 @@ class _AppLockScreenState extends State<AppLockScreen> {
                             child: Center(
                               child: Text(
                                 _cooldown > 0
-                                    ? 'استنى $_cooldown ثانية'
+                                    ? 'استنى ${Ar.number(_cooldown)} ثانية'
                                     : (_error ?? ''),
                                 textAlign: TextAlign.center,
-                                style: context.texts.bodySmall?.copyWith(
+                                style: context.typography.caption.copyWith(
                                   color: _cooldown > 0 || _error != null
-                                      ? Theme.of(context).colorScheme.error
+                                      ? context.colors.danger
                                       : context.colors.textDisabled,
                                 ),
                               ),
@@ -215,7 +236,17 @@ class _AppLockScreenState extends State<AppLockScreen> {
                           if (canBiometric) ...<Widget>[
                             TextButton.icon(
                               onPressed: () => _tryBiometrics(),
-                              icon: const Icon(Icons.fingerprint, size: 28),
+                              style: TextButton.styleFrom(
+                                foregroundColor: context.colors.accentGold,
+                                minimumSize: const Size.fromHeight(
+                                  Sizes.touchTargetMin,
+                                ),
+                              ),
+                              icon: Icon(
+                                Icons.fingerprint,
+                                size: context.sizes.iconXl,
+                                color: context.colors.accentGold,
+                              ),
                               label: const Text('افتح بالبصمة'),
                             ),
                             SizedBox(height: context.spacing.xs),
@@ -269,14 +300,18 @@ class _PinDots extends StatelessWidget {
         children: <Widget>[
           for (var i = 0; i < slots; i++)
             Container(
-              width: 12,
-              height: 12,
-              margin: EdgeInsets.symmetric(horizontal: context.spacing.xs),
+              width: Space.u14,
+              height: Space.u14,
+              margin: const EdgeInsets.symmetric(horizontal: Space.u6),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: i < length
-                    ? context.colors.primary
-                    : Theme.of(context).colorScheme.outlineVariant,
+                color: i < length ? context.colors.accentGold : null,
+                border: i < length
+                    ? null
+                    : Border.all(
+                        color: context.colors.border,
+                        width: Sizes.ringSpread,
+                      ),
               ),
             ),
         ],
@@ -308,22 +343,37 @@ class _Keypad extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(context.spacing.xs),
           child: SizedBox(
-            height: 58,
+            height: Sizes.callButtonSize,
             child: Semantics(
               button: true,
               label: semantics ?? label,
               child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(context.radii.lg),
+                color: context.colors.card,
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: context.colors.border,
+                    width: Sizes.borderWidth,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(context.radii.lg),
                   onTap: enabled ? onTap : null,
+                  overlayColor: WidgetStatePropertyAll<Color>(
+                    context.colors.pressedOverlay,
+                  ),
                   child: Center(
                     child: icon != null
-                        ? Icon(icon, size: 26)
+                        ? Icon(
+                            icon,
+                            size: context.sizes.iconLg,
+                            color: context.colors.textPrimary,
+                          )
                         : Text(
-                            label,
-                            style: context.texts.headlineSmall,
+                            Ar.digits(label),
+                            style: context.typography.pageTitle.copyWith(
+                              color: context.colors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                   ),
                 ),
@@ -515,3 +565,4 @@ class _RecoveryFormState extends State<_RecoveryForm> {
     );
   }
 }
+

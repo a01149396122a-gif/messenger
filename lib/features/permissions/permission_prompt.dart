@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/permission_service.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 
 /// نص كل إذن: عنوان قصير، سبب مفهوم، وجملة بتشرح إيه اللي يحصل لو مقفول.
@@ -49,6 +50,131 @@ const Map<AppPermission, PermissionCopy> permissionCopy =
   ),
 };
 
+/// حوار الإذن: أيقونة الإذن في دايرة ذهبية، العنوان، الشرح، وزرارين.
+///
+/// الشكل من جدول ٨: دايرة ٥٦ بلون accentGoldSubtle بحد accentGoldBorder
+/// وأيقونة ٣٢ ذهبية، نص `dialogTitle`، شرح `subtitle`، وزر أساسي ذهبي
+/// بارتفاع لمس كامل جانب زر ثانوي هادي.
+class PermissionDialog extends StatelessWidget {
+  const PermissionDialog({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.secondaryLabel,
+    required this.onSecondary,
+    this.primaryLabel,
+    this.onPrimary,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final String secondaryLabel;
+  final VoidCallback onSecondary;
+  /// لو مش موجود، الحوار بيبقى بزر واحد (شرح بس، مفيش إجراء).
+  final String? primaryLabel;
+  final VoidCallback? onPrimary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AlertDialog(
+      contentPadding: EdgeInsets.zero,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
+        child: Padding(
+          padding: const EdgeInsets.all(Space.u20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: Space.u48 + Space.u8,
+                  height: Space.u48 + Space.u8,
+                  decoration: BoxDecoration(
+                    color: colors.accentGoldSubtle,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: colors.accentGoldBorder,
+                      width: Sizes.borderWidth,
+                    ),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: Sizes.iconXxl,
+                    color: colors.accentGold,
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.u16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: context.typography.dialogTitle
+                    .copyWith(color: colors.textPrimary),
+              ),
+              const SizedBox(height: Space.u8),
+              Text(
+                body,
+                style: context.typography.subtitle
+                    .copyWith(color: colors.textSecondary),
+              ),
+              const SizedBox(height: Space.u20),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: TextButton(
+                      onPressed: onSecondary,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                        foregroundColor: colors.textSecondary,
+                      ),
+                      child: Text(secondaryLabel),
+                    ),
+                  ),
+                  if (primaryLabel != null && onPrimary != null) ...<Widget>[
+                    const SizedBox(width: Space.u8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: onPrimary,
+                        style: FilledButton.styleFrom(
+                          minimumSize:
+                              const Size.fromHeight(Sizes.touchTargetMin),
+                          backgroundColor: colors.accentGold,
+                          foregroundColor: colors.onAccentGold,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(Radii.r12),
+                          ),
+                        ),
+                        child: Text(primaryLabel!),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData permissionIcon(AppPermission permission) {
+  switch (permission) {
+    case AppPermission.notifications:
+      return Icons.notifications_active_outlined;
+    case AppPermission.microphone:
+      return Icons.mic_none_outlined;
+    case AppPermission.photos:
+      return Icons.photo_library_outlined;
+    case AppPermission.camera:
+      return Icons.photo_camera_outlined;
+  }
+}
+
 /// بتشرح سبب الإذن الأول (مرة واحدة)، وبتطلبه في اللحظة اللي بقى محتاج
 /// فيها فعلًا، وبتوجّه للإعدادات لو بقى مقفول نهائيًا.
 Future<PermissionOutcome> askForPermission(
@@ -86,19 +212,14 @@ Future<PermissionOutcome> askForPermission(
     if (!context.mounted) return PermissionOutcome.denied;
     final proceed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(copy.title),
-        content: Text(copy.reason, style: context.typography.body),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('مش دلوقتي'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('سماح'),
-          ),
-        ],
+      builder: (dialogContext) => PermissionDialog(
+        icon: permissionIcon(permission),
+        title: copy.title,
+        body: copy.reason,
+        secondaryLabel: 'مش دلوقتي',
+        onSecondary: () => Navigator.of(dialogContext).pop(false),
+        primaryLabel: 'سماح',
+        onPrimary: () => Navigator.of(dialogContext).pop(true),
       ),
     );
     if (proceed != true) return PermissionOutcome.denied;
@@ -118,19 +239,12 @@ Future<void> _showUnknownDialog(
 ) async {
   await showAppDialog<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(copy.title),
-      content: Text(
-        '${copy.reason}\n\n'
-        '${permissionUnknownHint(permission)}',
-        style: context.typography.body,
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('تمام'),
-        ),
-      ],
+    builder: (dialogContext) => PermissionDialog(
+      icon: permissionIcon(permission),
+      title: copy.title,
+      body: '${copy.reason}\n\n${permissionUnknownHint(permission)}',
+      secondaryLabel: 'تمام',
+      onSecondary: () => Navigator.of(dialogContext).pop(),
     ),
   );
 }
@@ -165,23 +279,15 @@ Future<void> explainGrantedPermission(
   final copy = permissionCopy[permission]!;
   final open = await showAppDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(copy.title),
-      content: Text(
-        'الإذن ده مفتوح دلوقتي وشغال.\n\n'
-        'لو عايز تقفله، ده بيتعمل من إعدادات النظام مش من جوه التطبيق.',
-        style: context.typography.body,
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('تمام'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('افتح الإعدادات'),
-        ),
-      ],
+    builder: (dialogContext) => PermissionDialog(
+      icon: permissionIcon(permission),
+      title: copy.title,
+      body: 'الإذن ده مفتوح دلوقتي وشغال.\n\n'
+          'لو عايز تقفله، ده بيتعمل من إعدادات النظام مش من جوه التطبيق.',
+      secondaryLabel: 'تمام',
+      onSecondary: () => Navigator.of(dialogContext).pop(false),
+      primaryLabel: 'افتح الإعدادات',
+      onPrimary: () => Navigator.of(dialogContext).pop(true),
     ),
   );
   if (open == true) {
@@ -198,19 +304,14 @@ Future<void> _showBlockedDialog(
 ) async {
   final open = await showAppDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(copy.title),
-      content: Text(copy.blockedHint, style: context.typography.body),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('مش دلوقتي'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('افتح الإعدادات'),
-        ),
-      ],
+    builder: (dialogContext) => PermissionDialog(
+      icon: permissionIcon(permission),
+      title: copy.title,
+      body: copy.blockedHint,
+      secondaryLabel: 'مش دلوقتي',
+      onSecondary: () => Navigator.of(dialogContext).pop(false),
+      primaryLabel: 'افتح الإعدادات',
+      onPrimary: () => Navigator.of(dialogContext).pop(true),
     ),
   );
   if (open == true) {
