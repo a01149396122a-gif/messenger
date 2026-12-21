@@ -464,12 +464,21 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<DateTime?> lastSeenOf(String uid) async {
-    if (uid.isEmpty) return null;
-    // من البطاقة المقفولة، مش من الجدول: صاحب الحساب ممكن يكون قافل آخر
-    // ظهوره، وساعتها البطاقة بترجع null بدل ما نعرضها.
-    final card = await profileCard(uid);
-    return card?.lastSeenAt;
+  Future<DateTime?> lastSeenOf(String chatId, String uid) async {
+    if (chatId.isEmpty || uid.isEmpty) return null;
+    // الحضور بييجي من الدالة (دقة دقيقة) مش من profiles.last_seen_at:
+    // العمود ده مش متاح للعميل بعد باتشات RLS، والدالة بتتحقق إنك عضو
+    // في المحادثة.
+    final rows = await _db.rpc('chat_presence', params: {'p_chat': chatId});
+    if (rows is! List) return null;
+    for (final row in rows) {
+      if (row is! Map) continue;
+      if (row['user_id'] != uid) continue;
+      final raw = row['last_seen_bucket'];
+      if (raw is! String) return null;
+      return DateTime.tryParse(raw)?.toLocal();
+    }
+    return null;
   }
 
   // ================= الخصوصية والإعدادات =================
