@@ -1319,6 +1319,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _openSearch();
         case 'call':
           _startVoiceCall();
+        case 'callHistory':
+          _openCallHistory();
+          return;
         case 'mute8':
           await widget.repository.setChatMute(
             widget.chat.id,
