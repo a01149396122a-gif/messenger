@@ -1455,19 +1455,13 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.standardCurve,
     required this.emphasizedCurve,
     required this.decelerateCurve,
-    required this.storyText,
-    required this.storyImage,
     required this.pulse,
     required this.callPulse,
-    required this.highlightHold,
-    required this.toastHold,
     required this.staggerStep,
     required this.popCurve,
     required this.exitCurve,
     required this.pressedScale,
     this.enterCurve = Curves.easeOutCubic,
-    this.stripHold = const Duration(milliseconds: 2500),
-    this.settleHold = const Duration(milliseconds: 900),
     this.locked = false,
   });
 
@@ -1479,23 +1473,11 @@ class AppMotion extends ThemeExtension<AppMotion> {
   final Curve emphasizedCurve;
   final Curve decelerateCurve;
 
-  /// مدة عرض الحالة النصية قبل ما تتقدم لوحدها.
-  final Duration storyText;
-
-  /// مدة عرض حالة الصورة/الفيديو.
-  final Duration storyImage;
-
   /// دورة نبضة خفيفة في الخلفية (نقطة «متصل»، عنصر بينتظر).
   final Duration pulse;
 
   /// دورة نبضة زر المكالمة الواردة.
   final Duration callPulse;
-
-  /// قد إيه التمييز بيفضل ظاهر بعد القفز لرسالة (أو بعد إشارة).
-  final Duration highlightHold;
-
-  /// قد إيه شريط صغير (توست/سنيك بار) بيفضل قبل ما يختفي.
-  final Duration toastHold;
 
   /// الفرق بين ظهور عنصر والتالي في قايمة بتظهر بالتتابع.
   final Duration staggerStep;
@@ -1512,14 +1494,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
   /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
   final Curve enterCurve;
 
-  /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
-  final Duration stripHold;
-
-  /// زمن الاستقرار البصري بعد تحديث لايف (رسالة اتغيرت في مكانها، زي
-  /// «رسالة محذوفة»): المحادثة بتستنى قد ده قبل ما تعرض الحالة النهائية،
-  /// عشان الفقاعة ما ترفرفش بين شكلين. مش حركة — مهلة.
-  final Duration settleHold;
-
   /// مفتاح قفل الحركة: true يعني كل المدد صفر وكل المنحنيات linear.
   final bool locked;
 
@@ -1531,13 +1505,8 @@ class AppMotion extends ThemeExtension<AppMotion> {
     standardCurve: Curves.easeInOutCubic,
     emphasizedCurve: Curves.easeOutCubic,
     decelerateCurve: Curves.fastOutSlowIn,
-    storyText: Duration(seconds: 5),
-    storyImage: Duration(seconds: 7),
     pulse: Duration(milliseconds: 900),
     callPulse: Duration(milliseconds: 1600),
-    highlightHold: Duration(milliseconds: 600),
-    toastHold: Duration(milliseconds: 2500),
-    settleHold: Duration(milliseconds: 900),
     staggerStep: Duration(milliseconds: 20),
     popCurve: Cubic(0.34, 1.56, 0.64, 1.0),
     exitCurve: Cubic(0.4, 0, 1, 1),
@@ -1553,19 +1522,13 @@ class AppMotion extends ThemeExtension<AppMotion> {
     standardCurve: Curves.linear,
     emphasizedCurve: Curves.linear,
     decelerateCurve: Curves.linear,
-    storyText: Duration.zero,
-    storyImage: Duration.zero,
     pulse: Duration.zero,
     callPulse: Duration.zero,
-    highlightHold: Duration.zero,
-    toastHold: Duration.zero,
     staggerStep: Duration.zero,
     popCurve: Curves.linear,
     exitCurve: Curves.linear,
     pressedScale: 1,
     enterCurve: Curves.linear,
-    stripHold: Duration.zero,
-    settleHold: Duration.zero,
     locked: true,
   );
 
@@ -1575,10 +1538,6 @@ class AppMotion extends ThemeExtension<AppMotion> {
         normal,
         slow,
         skeleton,
-        storyText,
-        storyImage,
-        stripHold,
-        settleHold,
         staggerStep,
       ];
 
@@ -1600,19 +1559,13 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'standardCurve': standardCurve,
         'emphasizedCurve': emphasizedCurve,
         'decelerateCurve': decelerateCurve,
-        'storyText': storyText,
-        'storyImage': storyImage,
         'pulse': pulse,
         'callPulse': callPulse,
-        'highlightHold': highlightHold,
-        'toastHold': toastHold,
         'staggerStep': staggerStep,
         'popCurve': popCurve,
         'exitCurve': exitCurve,
         'pressedScale': pressedScale,
         'enterCurve': enterCurve,
-        'stripHold': stripHold,
-        'settleHold': settleHold,
         'locked': locked,
       };
 
@@ -1631,19 +1584,13 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? standardCurve,
     Curve? emphasizedCurve,
     Curve? decelerateCurve,
-    Duration? storyText,
-    Duration? storyImage,
     Duration? pulse,
     Duration? callPulse,
-    Duration? highlightHold,
-    Duration? toastHold,
     Duration? staggerStep,
     Curve? popCurve,
     Curve? exitCurve,
     double? pressedScale,
     Curve? enterCurve,
-    Duration? stripHold,
-    Duration? settleHold,
     bool? locked,
   }) {
     return AppMotion(
@@ -1654,19 +1601,13 @@ class AppMotion extends ThemeExtension<AppMotion> {
       standardCurve: standardCurve ?? this.standardCurve,
       emphasizedCurve: emphasizedCurve ?? this.emphasizedCurve,
       decelerateCurve: decelerateCurve ?? this.decelerateCurve,
-      storyText: storyText ?? this.storyText,
-      storyImage: storyImage ?? this.storyImage,
       pulse: pulse ?? this.pulse,
       callPulse: callPulse ?? this.callPulse,
-      highlightHold: highlightHold ?? this.highlightHold,
-      toastHold: toastHold ?? this.toastHold,
       staggerStep: staggerStep ?? this.staggerStep,
       popCurve: popCurve ?? this.popCurve,
       exitCurve: exitCurve ?? this.exitCurve,
       pressedScale: pressedScale ?? this.pressedScale,
       enterCurve: enterCurve ?? this.enterCurve,
-      stripHold: stripHold ?? this.stripHold,
-      settleHold: settleHold ?? this.settleHold,
       locked: locked ?? this.locked,
     );
   }
@@ -1684,22 +1625,66 @@ class AppMotion extends ThemeExtension<AppMotion> {
       standardCurve: t < 0.5 ? standardCurve : other.standardCurve,
       emphasizedCurve: t < 0.5 ? emphasizedCurve : other.emphasizedCurve,
       decelerateCurve: t < 0.5 ? decelerateCurve : other.decelerateCurve,
-      storyText: t < 0.5 ? storyText : other.storyText,
-      storyImage: t < 0.5 ? storyImage : other.storyImage,
       pulse: _lerpDuration(pulse, other.pulse, t),
       callPulse: _lerpDuration(callPulse, other.callPulse, t),
-      highlightHold: _lerpDuration(highlightHold, other.highlightHold, t),
-      toastHold: _lerpDuration(toastHold, other.toastHold, t),
       staggerStep: _lerpDuration(staggerStep, other.staggerStep, t),
       popCurve: t < 0.5 ? popCurve : other.popCurve,
       exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
       pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
       enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
-      stripHold: _lerpDuration(stripHold, other.stripHold, t),
-      settleHold: _lerpDuration(settleHold, other.settleHold, t),
       locked: t < 0.5 ? locked : other.locked,
     );
   }
+}
+
+/// مهل العرض: قد إيه حاجة بتفضل ظاهرة (حالة، توست، تمييز، استقرار بصري).
+///
+/// دي مش حركة. مفتاح تقليل الحركة بيوقف الانتقالات والنبض، لكنه ما بيغيّرش
+/// قد إيه الحالة بتفضل معروضة ولا قد إيه التوست بيفضل على الشاشة. عشان كده
+/// القيم دي في توكن مستقل عن [AppMotion] وبتفضل زي ما هي مهما كان المفتاح.
+@immutable
+class AppTiming {
+  const AppTiming({
+    this.storyText = const Duration(seconds: 5),
+    this.storyImage = const Duration(seconds: 7),
+    this.highlightHold = const Duration(milliseconds: 600),
+    this.toastHold = const Duration(milliseconds: 2500),
+    this.stripHold = const Duration(milliseconds: 2500),
+    this.settleHold = const Duration(milliseconds: 900),
+  });
+
+  /// مدة عرض الحالة النصية قبل ما تتقدم لوحدها.
+  final Duration storyText;
+
+  /// مدة عرض حالة الصورة/الفيديو.
+  final Duration storyImage;
+
+  /// قد إيه التمييز بيفضل ظاهر بعد القفز لرسالة (أو بعد إشارة).
+  final Duration highlightHold;
+
+  /// قد إيه شريط صغير (توست/سنيك بار) بيفضل قبل ما يختفي.
+  final Duration toastHold;
+
+  /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
+  final Duration stripHold;
+
+  /// زمن الاستقرار البصري بعد تحديث لايف (رسالة اتغيرت في مكانها، زي
+  /// «رسالة محذوفة»): المحادثة بتستنى قد ده قبل ما تعرض الحالة النهائية،
+  /// عشان الفقاعة ما ترفرفش بين شكلين. مش حركة — مهلة.
+  final Duration settleHold;
+
+  /// القيم المعتمدة — ثابتة ومش متأثرة بمفتاح الحركة.
+  static const AppTiming base = AppTiming();
+
+  /// كل المهل في مكان واحد للاختبار والتدقيق.
+  List<Duration> get holds => <Duration>[
+        storyText,
+        storyImage,
+        highlightHold,
+        toastHold,
+        stripHold,
+        settleHold,
+      ];
 }
 
 /// اختصارات مطبوعة على BuildContext بتقرأ التوكنز من ثيم التطبيق.
@@ -1732,6 +1717,10 @@ extension AppTokensContext on BuildContext {
       ));
   AppSizes get sizes => _ext(AppSizes.base);
   AppMotion get motion => _ext(AppMotion.base);
+
+  /// مهل العرض — مستقلة عن مفتاح الحركة، عشان تقليل الحركة ما يغيّرش
+  /// قد إيه حاجة بتفضل ظاهرة.
+  AppTiming get timing => AppTiming.base;
 
   /// نمط نص رسالة المحادثة: مقاس `AppTypography.message` (16) وعيلته من
   /// الثيم المحلي. شاشة المحادثة بتحوّل الـTextTheme لـNoto Naskh Arabic

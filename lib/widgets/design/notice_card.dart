@@ -15,8 +15,8 @@ enum AppNoticeTone { primary, success, danger, warning }
 /// بالأرقام العربية-الهندية، وظل عائم.
 ///
 /// الكارت مش بيتحكم في مدة بقائه ولا في مكانه — اللي بيرصّه (شريط، توست،
-/// قايمة) هو اللي بيقرر يمسحه إمتى، بيستخدم [AppMotion.stripHold] أو
-/// [AppMotion.toastHold]. الكارت بيضمن:
+/// قايمة) هو اللي بيقرر يمسحه إمتى، بيستخدم [AppTiming.stripHold] أو
+/// [AppTiming.toastHold]. الكارت بيضمن:
 /// - دخول بـ[AppMotion.normal] و[AppMotion.emphasizedCurve] (وبصفر حركة
 ///   لما الحركة تتقفل — بيظهر كامل على طول).
 /// - استجابة ضغط بـ[AppMotion.fast] وطبقة `pressedOverlay` من [Pressable]،

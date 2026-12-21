@@ -320,7 +320,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!mounted) return;
     setState(() => _flashChatIds.add(chatId));
     _flashTimer?.cancel();
-    _flashTimer = Timer(context.motion.highlightHold, () {
+    _flashTimer = Timer(context.timing.highlightHold, () {
       if (!mounted) return;
       setState(_flashChatIds.clear);
     });
