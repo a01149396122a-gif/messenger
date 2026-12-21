@@ -148,11 +148,12 @@ class SupabaseStatusRepository implements StatusRepository {
     // بيرجع 42703 والباك اند مش بيعرف العمود. بننزل للنشر من غيرهم بدل ما
     // النشر كله يفشل.
     // media_type قيمة منطقية ('image'|'video') مش mime — أي mime بيرجع 23514.
-    // duration_ms مسقوف عند 60 ثانية زي قيد الداتابيز.
+    // duration_ms بيتسجل زي ما هو لما نعرفه. مفيش قص صامت: القيد في الداتابيز
+    // (0..60000) هو اللي بيحدد، وأي مدة أكبر بتترفض بدل ما تتسجل غلط.
     final full = <String, dynamic>{
       ...base,
       'media_type': media.isVideo ? 'video' : 'image',
-      if (durationMs != null) 'duration_ms': durationMs.clamp(0, 60000),
+      if (durationMs != null && durationMs > 0) 'duration_ms': durationMs,
     };
 
     try {
