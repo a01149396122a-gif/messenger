@@ -856,7 +856,12 @@ class FakeRepository implements ChatRepository {
 }
 
 /// محادثة مباشرة جاهزة للاختبار.
-ChatSummary directChat({String id = 'chat-1', int disappearingSeconds = 0}) => ChatSummary(
+ChatSummary directChat({
+  String id = 'chat-1',
+  int disappearingSeconds = 0,
+  DateTime? lastMessageAt,
+}) =>
+    ChatSummary(
       id: id,
       type: ChatType.direct,
       title: '',
@@ -868,7 +873,9 @@ ChatSummary directChat({String id = 'chat-1', int disappearingSeconds = 0}) => C
         ChatMemberInfo(userId: 'friend', role: ChatRole.member, username: 'sara', displayName: 'سارة'),
       ],
       lastMessageText: 'آخر رسالة',
-      lastMessageAt: DateTime.now(),
+      // وقت ثابت لما الاختبار يحدده: اللقطات المرجعية بتقارن البكسلات،
+      // ووقت «الآن» كان بيتغيّر كل دقيقة فاللقطة بتفشل دايمًا.
+      lastMessageAt: lastMessageAt ?? DateTime.now(),
     );
 
 /// مجموعة جاهزة للاختبار.
