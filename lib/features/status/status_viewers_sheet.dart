@@ -103,7 +103,7 @@ class StatusViewersSheet extends StatelessWidget {
                                     ),
                                     decoration: BoxDecoration(
                                       color: t.brandPrimary,
-                                      borderRadius: BorderRadius.circular(11),
+                                      borderRadius: BorderRadius.circular(context.radii.sm),
                                     ),
                                     alignment: Alignment.center,
                                     child: Text(

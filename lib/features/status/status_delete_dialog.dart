@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
 import 'status_tokens.dart';
 
 /// تأكيد حذف حالة واحدة.
@@ -15,7 +16,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
       return Dialog(
         backgroundColor: t.surfaceDialog,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(context.radii.xl),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 320),
@@ -70,7 +71,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                             foregroundColor: t.textPrimary,
                             side: BorderSide(color: t.ringSeen, width: 1.5),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(context.radii.xl),
                             ),
                           ),
                           child: const Text(
@@ -93,7 +94,7 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                             backgroundColor: t.dangerFill,
                             foregroundColor: t.onDangerFill,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(context.radii.xl),
                             ),
                           ),
                           child: const Text(

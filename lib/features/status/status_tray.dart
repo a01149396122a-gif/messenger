@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
+import '../../theme/app_theme.dart';
 import 'status_composer_screen.dart';
 import 'status_image.dart';
 import 'status_ring.dart';
@@ -225,6 +226,8 @@ class StatusTrayState extends State<StatusTray> {
   @override
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
+    final spacing = context.spacing;
+    final sizes = context.sizes;
     final arranged = _arranged();
     final mine = arranged.mine;
     final all = <StatusGroup>[
@@ -234,14 +237,34 @@ class StatusTrayState extends State<StatusTray> {
     ];
 
     if (_error != null && _feed.isEmpty) {
-      return SizedBox(
-        height: 108,
-        child: Center(
-          child: TextButton.icon(
-            onPressed: () => unawaited(_load()),
-            icon: const Icon(Icons.refresh, size: 18),
-            label: Text(_error!),
-          ),
+      // فشل تحميل الشريط: صف واضح فيه أيقونة تحذير وزرار «جرّب تاني»،
+      // مش نص رمادي في نص الشاشة.
+      return Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          spacing.lg,
+          spacing.sm,
+          spacing.lg,
+          spacing.sm,
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.error_outline,
+                size: sizes.iconSm, color: context.colors.warning),
+            SizedBox(width: spacing.sm),
+            Expanded(
+              child: Text(
+                _error!,
+                style: context.typography.meta,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            SizedBox(width: spacing.sm),
+            TextButton(
+              onPressed: () => unawaited(_load()),
+              child: const Text('جرّب تاني'),
+            ),
+          ],
         ),
       );
     }
@@ -282,9 +305,9 @@ class StatusTrayState extends State<StatusTray> {
         ),
       if (arranged.muted.isNotEmpty)
         Container(
-          width: 1,
-          height: 48,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
+          width: sizes.borderWidth,
+          height: sizes.touchTargetMin,
+          margin: EdgeInsets.symmetric(horizontal: spacing.xs),
           color: t.divider,
         ),
       for (final group in arranged.muted)
@@ -297,20 +320,21 @@ class StatusTrayState extends State<StatusTray> {
         ),
     ];
 
-    // 12 فوق + 64 حلقة + 6 فراغ + سطر الاسم (بيكبر مع تكبير الخط) + 10 تحت.
+    // ارتفاع الشريط من التوكنز: مسافة فوق + حلقة الحالة + فراغ + سطر
+    // الاسم (بيكبر مع تكبير الخط) + مسافة تحت.
     final nameHeight = MediaQuery.textScalerOf(context).scale(16) * 1.35;
     return SizedBox(
-      height: 12 + 64 + 6 + nameHeight + 10,
+      height: spacing.md + 64 + spacing.xs + nameHeight + spacing.sm,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(
-          top: 12,
-          bottom: 10,
-          left: 16,
-          right: 16,
+        padding: EdgeInsets.only(
+          top: spacing.md,
+          bottom: spacing.sm,
+          left: spacing.lg,
+          right: spacing.lg,
         ),
         itemCount: children.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, __) => SizedBox(width: spacing.md),
         itemBuilder: (context, index) => children[index],
       ),
     );
