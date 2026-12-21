@@ -6426,11 +6426,14 @@ class _ChatScreenState extends State<ChatScreen>
     final Size size = box.size;
     final String? value = await showMenu<String>(
       context: context,
+      // المسافة من تحت كانت بتتحسب غلط (size.height - top - 48)، فالقائمة
+      // كانت بتتحشر في مساحة ضيقة و«حذف» بيتقطع. الصح: مسافة صغيرة من
+      // تحت، والقائمة تاخد الطول المتاح بين الهيدر وآخر الشاشة.
       position: RelativeRect.fromLTRB(
         Space.u8,
         MediaQuery.paddingOf(context).top + Space.u48,
         Space.u8,
-        size.height - MediaQuery.paddingOf(context).top - Space.u48,
+        MediaQuery.paddingOf(context).bottom + Space.u16,
       ),
       items: _chatMenuItems(),
     );
