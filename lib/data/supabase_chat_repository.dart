@@ -1258,39 +1258,56 @@ class SupabaseChatRepository implements ChatRepository {
     int limit = 50,
   }) async {
     final text = query.trim();
-    // أقل من حرفين: الدالة بترجّع فاضي أصلًا، فمبنبعتش نداء على الفاضي.
     if (text.length < 2) return const <ChatMessage>[];
 
-    // `search_messages(p_query, p_limit, ...)` بتدوّر في كل محادثات
-    // المستخدم — مفيش p_chat — وبترجّع snippet مش الصف الكامل.
-    // فالخطوتين: نجيب الـ message_id، وبعدين نجيب الرسايل نفسها بنداء واحد.
-    final hits = await _db.rpc(
-      'search_messages',
-      params: <String, dynamic>{'p_query': text, 'p_limit': limit},
-    );
-    final ids = <String>[];
-    for (final row in hits as List) {
-      if (row is! Map) continue;
-      if (row['chat_id'] != chatId) continue;
-      final id = row['message_id'];
-      if (id is String && id.isNotEmpty) ids.add(id);
+    // ١) `search_messages(p_query, p_limit)` بتطبّع العربي، بس بتدوّر في كل
+    // محادثات المستخدم وبترجّع snippet مش الصف الكامل.
+    try {
+      final hits = await _db.rpc(
+        'search_messages',
+        params: <String, dynamic>{'p_query': text, 'p_limit': limit},
+      );
+      final ids = <String>[];
+      for (final row in hits as List) {
+        if (row is! Map) continue;
+        final rowChat = '${row['chat_id'] ?? ''}';
+        if (rowChat.toLowerCase() != chatId.toLowerCase()) continue;
+        final id = row['message_id'] ?? row['id'];
+        if (id is String && id.isNotEmpty) ids.add(id);
+      }
+      if (ids.isNotEmpty) {
+        final rows = await _db.from('messages').select().inFilter('id', ids);
+        final byId = <String, ChatMessage>{};
+        for (final row in rows as List) {
+          if (row is! Map) continue;
+          final message =
+              ChatMessage.fromMap(Map<String, dynamic>.from(row));
+          if (message.isDeleted || message.chatId != chatId) continue;
+          byId[message.id] = message;
+        }
+        final ordered = <ChatMessage>[
+          for (final id in ids)
+            if (byId[id] != null) byId[id]!,
+        ].take(limit).toList();
+        if (ordered.isNotEmpty) return ordered;
+      }
+    } catch (_) {
+      // الدالة مش متاحة أو باراميتر مختلف: بنكمل للبحث المباشر.
     }
-    if (ids.isEmpty) return const <ChatMessage>[];
 
-    final rows = await _db.from('messages').select().inFilter('id', ids);
-    final byId = <String, ChatMessage>{};
-    for (final row in rows as List) {
-      if (row is! Map) continue;
-      final message =
-          ChatMessage.fromMap(Map<String, dynamic>.from(row));
-      if (message.isDeleted || message.chatId != chatId) continue;
-      byId[message.id] = message;
-    }
-    // بنحافظ على ترتيب البحث نفسه (الأحدث الأول) ونشيل أي id مش موجود.
-    return <ChatMessage>[
-      for (final id in ids)
-        if (byId[id] != null) byId[id]!,
-    ].take(limit).toList();
+    // ٢) البحث المباشر: ده اللي كان شغال قبل الدالة، ومفيش داعي يقع
+    // أبدًا عشان الدالة رجعت فاضي أو فشلت.
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .ilike('content', '%$text%')
+        .order('seq', ascending: false)
+        .limit(limit);
+    return rows
+        .map((row) => ChatMessage.fromMap(Map<String, dynamic>.from(row)))
+        .where((m) => !m.isDeleted)
+        .toList();
   }
 
   @override
