@@ -84,6 +84,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
         if (status == AnimationStatus.completed) _next();
       });
     _loadMuteState();
+    // كل فتح بيبدأ بحقل فاضي، حتى لو فيه بقايا من مرة سابقة.
+    _reply.clear();
     _replyFocus.addListener(() {
       if (mounted) setState(() => _paused = _replyFocus.hasFocus || _paused);
       if (_replyFocus.hasFocus) _progress.stop();
@@ -96,6 +98,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     WidgetsBinding.instance.removeObserver(this);
     _progress.dispose();
     _replyFocus.unfocus();
+    _reply.clear();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     _reply.dispose();
     _replyFocus.dispose();
@@ -210,7 +214,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _reply.clear();
     FocusScope.of(context).unfocus();
     // على الويب عنصر الإدخال المخفي بيفضل في الـDOM بقيمة الرد وبيتقرا
-    // كـtextbox بعد قفل العارض، فلازم نقفل الإدخال مع المحرك صراحةً.
+    // كـtextbox بعد قفل العارض، فلازم نفصل العميل عن المحرك صراحةً.
+    SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     Navigator.of(context).maybePop();
   }
@@ -333,6 +338,10 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       if (!mounted) return;
       _reply.clear();
       _replyFocus.unfocus();
+      // المحرك بيسيب عنصر الإدخال في الصفحة بقيمته القديمة، فالرد الجاي
+      // بيتلزق على القديم والنص يبان في شاشة تانية. لازم نفصل العميل.
+      SystemChannels.textInput.invokeMethod<void>('TextInput.clearClient');
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
       setState(() {
         _sendingReply = false;
         _replyExpanded = false;
@@ -537,24 +546,32 @@ class _StatusCanvas extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(gradient: statusBackgroundGradient(color)),
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-          child: Text(
-            item.displayText,
-            textAlign: TextAlign.center,
-            textDirection: TextDirection.rtl,
-            // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع إعداد
-            // حجم الخط زي المحادثات بالظبط.
-            textScaler: MediaQuery.textScalerOf(context),
-            style: style.copyWith(
-              color: statusMatWhite,
-              shadows: const <Shadow>[
-                Shadow(
-                  color: statusInk33000000,
-                  blurRadius: 6,
-                  offset: Offset(0, 2),
-                ),
-              ],
+        child: ConstrainedBox(
+          // سقف عرض صريح للنص: لو أي أب إدّى عرض غير محدود (Row أو سكرول
+          // أفقي)، النص كان بيتقاس بطوله الكامل فيوسّع مساحة سكرول الصفحة
+          // على الويب ويزح الـglass pane.
+          constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: Text(
+              item.displayText,
+              textAlign: TextAlign.center,
+              softWrap: true,
+              overflow: TextOverflow.clip,
+              textDirection: TextDirection.rtl,
+              // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع إعداد
+              // حجم الخط زي المحادثات بالظبط.
+              textScaler: MediaQuery.textScalerOf(context),
+              style: style.copyWith(
+                color: statusMatWhite,
+                shadows: const <Shadow>[
+                  Shadow(
+                    color: statusInk33000000,
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

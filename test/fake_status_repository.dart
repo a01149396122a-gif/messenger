@@ -63,6 +63,8 @@ class FakeStatusRepository implements StatusRepository {
     required StatusMediaBytes media,
     String? caption,
     int? durationMs,
+    int? width,
+    int? height,
   }) async {
     final error = publishError;
     if (error != null) throw error;
@@ -73,6 +75,8 @@ class FakeStatusRepository implements StatusRepository {
       'isVideo': media.isVideo,
       'kind': media.isVideo ? 'video' : 'image',
       'durationMs': durationMs,
+      'width': width,
+      'height': height,
     });
     return StatusItem(
       id: 'img-${publishedImages.length}',

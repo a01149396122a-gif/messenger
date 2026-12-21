@@ -1,5 +1,11 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<!-- dir مش على <html>: محرك Flutter بيحط flt-glass-pane وflt-text-editing-host
+     كعناصر inline في تدفق الصفحة، فمع dir=rtl بيقعدوا عند حد الشاشة اليمين
+     (x = عرض الشاشة) وكل إحداثيات حقل النص والـsemantics بتتحسب مزحزحة عرض
+     شاشة كامل — ده اللي كان بيخلي حقل «الرد على حالة» يتقاس برة الشاشة
+     والكتابة ماتوصلش. الاتجاه في التطبيق نفسه متضبط بـDirectionality في
+     Flutter، والـRTL هنا بس لشاشة التحميل. -->
+<html lang="ar">
 <head>
   <base href="$FLUTTER_BASE_HREF">
 
@@ -35,8 +41,12 @@
          الـDOM فتضغط على زرار ويفتح اللي جنبه (شوفنا إزاحة ٢٥ بكسل عند
          1500 بكسل). */
       overflow: hidden;
+      /* ضمان إضافي: النص الطويل اللي مش بيلف كان بيوسّع مساحة السكرول لـ2×
+         عرض الشاشة ويزح الكانفس عن الـDOM. clip بيمنع السكرول الأفقي تمامًا. */
+      overflow-x: clip;
     }
     #boot {
+      direction: rtl;
       position: fixed; inset: 0;
       display: flex; flex-direction: column;
       align-items: center; justify-content: center;

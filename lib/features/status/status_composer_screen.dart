@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
+import '../../data/video_meta.dart';
 import '../../data/status_repository.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
@@ -49,6 +50,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   /// مدة الفيديو بالملي ثانية — بتتجاب من معاينة الفيديو وبتتحط في صف
   /// الحالة (`duration_ms`)، عشان العارض يعرف يشغّلها لآخرها.
   int? _videoDurationMs;
+  int? _videoWidth;
+  int? _videoHeight;
 
   bool get _isImage => _picked != null;
   bool get _isVideo => _picked?.isVideo ?? false;
@@ -156,9 +159,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         });
         return;
       }
+      // الميتاداتا من الملف نفسه قبل أي رفع: لو المشغل فشل أو النشر حصل
+      // بسرعة، `duration_ms` و`media_width`/`media_height` لازم يكونوا أرقام.
+      final meta = media.isVideo ? readVideoMeta(media.bytes) : null;
       setState(() {
         _picked = media;
         _error = null;
+        final ms = meta?.durationMs;
+        if (ms != null && ms > 0) _videoDurationMs = ms;
+        _videoWidth = meta?.width;
+        _videoHeight = meta?.height;
       });
     } catch (_) {
       if (!mounted) return;
@@ -169,6 +179,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   void _removeImage() => setState(() {
         _picked = null;
         _videoDurationMs = null;
+        _videoWidth = null;
+        _videoHeight = null;
       });
 
   Future<void> _publish() async {
@@ -185,6 +197,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             media: _picked!,
             caption: _caption.text,
             durationMs: _picked!.isVideo ? _videoDurationMs : null,
+            width: _picked!.isVideo ? _videoWidth : null,
+            height: _picked!.isVideo ? _videoHeight : null,
           );
         } else {
           await widget.repository.publishText(
@@ -291,35 +305,41 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
             decoration:
                 BoxDecoration(gradient: statusBackgroundGradient(background)),
             child: Center(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-                child: TextField(
-                  controller: _text,
-                  focusNode: _textFocus,
-                  autofocus: true,
-                  maxLines: null,
-                  maxLength: widget.maxTextLength,
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.rtl,
-                  textCapitalization: TextCapitalization.sentences,
-                  cursorColor: statusMatWhite,
-                  style: style.copyWith(color: statusMatWhite),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    focusedErrorBorder: InputBorder.none,
-                    filled: false,
-                    fillColor: Colors.transparent,
-                    contentPadding: EdgeInsets.zero,
-                    counterText: '',
-                    hintText: 'اكتب حالتك هنا...',
-                    hintStyle: style.copyWith(color: statusInkB3FFFFFF),
+              child: ConstrainedBox(
+                // سقف عرض صريح للحقل: عرض غير محدود بيخلي النص يتقاس بطوله
+                // الكامل فيوسّع سكرول الصفحة على الويب.
+                constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                  child: TextField(
+                    controller: _text,
+                    focusNode: _textFocus,
+                    autofocus: true,
+                    maxLines: null,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    maxLength: widget.maxTextLength,
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
+                    textCapitalization: TextCapitalization.sentences,
+                    cursorColor: statusMatWhite,
+                    style: style.copyWith(color: statusMatWhite),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      contentPadding: EdgeInsets.zero,
+                      counterText: '',
+                      hintText: 'اكتب حالتك هنا...',
+                      hintStyle: style.copyWith(color: statusInkB3FFFFFF),
+                    ),
+                    onChanged: (_) => setState(() {}),
                   ),
-                  onChanged: (_) => setState(() {}),
                 ),
               ),
             ),
@@ -352,6 +372,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                         Expanded(
                           child: _VideoFramePreview(
                             path: media.previewPath,
+                            fallbackDurationMs: _videoDurationMs,
                             onDuration: (duration) {
                               final ms = duration.inMilliseconds;
                               if (ms > 0 && mounted) {
@@ -477,10 +498,14 @@ class _Header extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
           children: <Widget>[
-            IconButton(
-              tooltip: 'إغلاق',
-              onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: IconButton(
+                tooltip: 'إغلاق',
+                onPressed: onClose,
+                icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+              ),
             ),
             const SizedBox(width: 4),
             const Expanded(
@@ -495,24 +520,32 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'معاينة',
-              onPressed: onPreview,
-              icon: Icon(
-                previewing ? Icons.edit_outlined : Icons.visibility_outlined,
-                size: 22,
-                color: statusInkFFE5ECE8,
+            // عرض ثابت لكل زرار في المجموعة الشمال: لو العرض جه من نص
+            // (أو من IntrinsicWidth) الخط الاحتياطي بيقيسه بعرض مختلف عن
+            // المرسوم، فتتداس من مكان غلط. 48 للمعاينة و72 للنشر ثابتين.
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: IconButton(
+                tooltip: 'معاينة',
+                onPressed: onPreview,
+                icon: Icon(
+                  previewing ? Icons.edit_outlined : Icons.visibility_outlined,
+                  size: 22,
+                  color: statusInkFFE5ECE8,
+                ),
               ),
             ),
             const SizedBox(width: 4),
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 4),
               child: SizedBox(
+                width: 72,
                 height: 48,
                 child: Center(
                   child: Container(
                     height: 40,
-                    constraints: const BoxConstraints(minWidth: 64),
+                    width: 72,
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
                       borderRadius: BorderRadius.circular(20),
@@ -522,7 +555,9 @@ class _Header extends StatelessWidget {
                       style: TextButton.styleFrom(
                         foregroundColor:
                             enabled ? t.onBrandPrimary : t.textSecondary,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(72, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                         ),
@@ -760,11 +795,26 @@ class _ColorSwatch extends StatelessWidget {
 /// المؤقت — الاتنين بيتفتحوا في مشغل، بنسحب أول فريم وبنوقّف، فالمستخدم
 /// بيشوف اللي هينشره فعلًا. وبنرجّع المدة للمحرر عشان تتحط في `duration_ms`
 /// في صف الحالة.
+/// «0:03» — نفس شكل عداد الفيديو في المحادثة.
+String _durationLabel(int ms) {
+  final total = (ms / 1000).round();
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  final minutes = total ~/ 60;
+  return '$minutes:$seconds';
+}
+
 class _VideoFramePreview extends StatefulWidget {
-  const _VideoFramePreview({required this.path, this.onDuration});
+  const _VideoFramePreview({
+    required this.path,
+    this.onDuration,
+    this.fallbackDurationMs,
+  });
 
   final String? path;
   final ValueChanged<Duration>? onDuration;
+
+  /// مدة معروفة من بايتات الملف — بتتعرض مع أيقونة التشغيل لو المشغل فشل.
+  final int? fallbackDurationMs;
 
   @override
   State<_VideoFramePreview> createState() => _VideoFramePreviewState();
@@ -821,12 +871,39 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
   Widget build(BuildContext context) {
     final controller = _controller;
     if (controller == null) {
-      // لسه بيحمّل، أو فشل: بديل بسيط بدل مساحة فاضية.
+      // لسه بيحمّل، أو فشل. لو فشل: أيقونة تشغيل كبيرة والمدة مكتوبة تحتها،
+      // مش كاميرا صغيرة في نص مساحة فاضية.
+      if (!_failed) {
+        return const Center(
+          child: Icon(
+            Icons.hourglass_empty_rounded,
+            size: 40,
+            color: statusMatWhite54,
+          ),
+        );
+      }
+      final ms = widget.fallbackDurationMs;
       return Center(
-        child: Icon(
-          _failed ? Icons.videocam_outlined : Icons.hourglass_empty_rounded,
-          size: 40,
-          color: statusMatWhite54,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            const Icon(
+              Icons.play_circle_outline_rounded,
+              size: 72,
+              color: statusMatWhite70,
+            ),
+            if (ms != null && ms > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _durationLabel(ms),
+                  style: const TextStyle(
+                    color: statusMatWhite70,
+                    fontSize: statusFont15,
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     }

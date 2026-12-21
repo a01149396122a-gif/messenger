@@ -132,6 +132,76 @@ void main() {
     expect(find.text('افتح'), findsOneWidget);
   });
 
+  testWidgets('حقل الرد بيتفضّى بعد الإرسال ومابيسيبش نص قديم', (tester) async {
+    final repository = FakeStatusRepository();
+    await openViewer(tester, repository);
+
+    final field = find.byType(TextField);
+    await tester.enterText(field.first, 'رد أول');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.replies, contains('رد أول'));
+
+    // الفتح التاني بيكتب رد جديد: لازم يكون لوحده مش ملزوق على القديم.
+    await tester.enterText(field.first, 'رد تاني');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.replies, <String>['رد أول', 'رد تاني']);
+    expect(
+      repository.replies.any((r) => r.contains('رد أول') && r.contains('رد تاني')),
+      isFalse,
+    );
+  });
+
+  testWidgets('نص الحالة الطويل بيلف على عرض الشاشة ومابيوسّعش الصفحة', (tester) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final long = 'حالة طويلة جدًا ' * 120;
+    final repository = FakeStatusRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusViewerScreen(
+          groups: <StatusGroup>[
+            StatusGroup(
+              author: fakeAuthor('b', 'باسم'),
+              items: <StatusItem>[
+                fakeTextStatus(id: 'b1', userId: 'b', text: long, createdAt: now),
+              ],
+              seenIds: <String>{},
+            ),
+          ],
+          initialGroup: 0,
+          repository: repository,
+          meId: 'me',
+          now: () => now,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.takeException(), isNull);
+    final textFinder = find.byWidgetPredicate(
+      (w) => w is Text && (w.data ?? '').startsWith('حالة طويلة'),
+    );
+    expect(textFinder, findsOneWidget);
+    final size = tester.getSize(textFinder);
+    expect(size.width, lessThanOrEqualTo(1600.0));
+    expect(tester.getSize(find.byType(StatusViewerScreen)).width, 1600.0);
+  });
+
   testWidgets('زرار المشاهدين لصاحب الحالة بس', (tester) async {
     final repository = FakeStatusRepository();
 
