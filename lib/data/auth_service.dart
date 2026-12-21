@@ -400,6 +400,24 @@ class AuthService {
       if (error.message.contains('rate limit')) {
         return 'بتبعت بسرعة أكتر من المسموح، استنى دقيقة وجرب.';
       }
+      // أخطاء إنشاء وإدارة المجموعات جاية من دوال السيرفر بالإنجليزي،
+      // وكانت بتوصل للمستخدم زي ما هي («خطأ في الداتابيز: title required»).
+      if (error.message.contains('title required')) {
+        return 'اكتب اسم للمجموعة الأول.';
+      }
+      if (error.message.contains('at least one member')) {
+        return 'محتاج عضو واحد على الأقل في المجموعة.';
+      }
+      if (error.message.contains('too many members')) {
+        return 'عدد الأعضاء أكبر من المسموح.';
+      }
+      if (error.message.contains('chat is full')) {
+        return 'المجموعة وصلت الحد الأقصى للأعضاء.';
+      }
+      if (error.message.contains('groups only')) return 'العملية دي للمجموعات بس.';
+      if (error.message.contains('admins only')) {
+        return 'الأدمن بس اللي يقدر يعمل ده.';
+      }
       if (error.message.contains('لازم تسلّم')) return 'لازم تسلّم الملكية لحد تاني الأول.';
       if (error.message.contains('الأدمن')) return 'الأدمن مش مسموح له بالعملية دي.';
       // رسالة عربية جاهزة من الدالة نفسها (زي رفض اسم المستخدم):

@@ -891,6 +891,7 @@ ChatMessage message({
   required int seq,
   String senderId = 'friend',
   String content = 'رسالة',
+  String type = 'text',
   DateTime? expiresAt,
 }) =>
     ChatMessage(
@@ -899,6 +900,7 @@ ChatMessage message({
       seq: seq,
       senderId: senderId,
       content: content,
+      type: type,
       createdAt: DateTime(2026, 12, 20, 10, 30),
       expiresAt: expiresAt,
     );
