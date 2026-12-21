@@ -126,7 +126,9 @@ FakeRepository _mockConversation() {
       ],
     },
   );
-  repo.lastSeen['friend'] = DateTime.now();
+  // تاريخ ثابت: «آخر ظهور اليوم الساعة 9:42 م» كان بيتحسب من DateTime.now()
+  // فاللقطة بتتغير مع كل دقيقة والـCI بيفشل بفرق صغير.
+  repo.lastSeen['friend'] = DateTime(2026, 12, 20, 21, 42);
   repo.readCeiling = 6;
   return repo;
 }

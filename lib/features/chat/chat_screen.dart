@@ -3647,6 +3647,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// الفراغ الجانبي اللي بيوسّط عمود المحادثة على الشاشات العريضة.
+  /// أقصى عرض للعمود 800؛ أقل من كده مفيش فراغ.
+  double _sideInset(BuildContext context) {
+    const maxColumn = 800.0;
+    final width = MediaQuery.sizeOf(context).width;
+    return width <= maxColumn ? 0 : (width - maxColumn) / 2;
+  }
+
   Future<void> _startRecording() async {
     // إذن الميكروفون بيتطلب لحظة التسجيل، ومعاه شرح قصير أول مرة.
     final permission = await askForPermission(
@@ -4240,7 +4248,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return Container(
         width: double.infinity,
         color: c.inputBarBg,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16 + _sideInset(context),
+          vertical: 14,
+        ),
         child: SafeArea(
           top: false,
           child: Text(
@@ -4256,7 +4267,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     return Container(
       color: c.inputBarBg,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
+      // فوقه متوسّطة في النص.
+      padding: EdgeInsets.symmetric(
+        horizontal: 8 + _sideInset(context),
+        vertical: 10,
+      ),
       child: SafeArea(
         top: false,
         child: Row(
@@ -4753,7 +4769,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         reverse: true,
                         // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
                         // الكتابة، والمساحة الزايدة بتبقى فوق مش تحت.
-                        padding: const EdgeInsets.only(top: 10, bottom: 6),
+                        //
+                        // على الشاشات العريضة (1280) الرسايل كانت بتلزق في
+                        // جنب وتسيب ~1050px فراغ. عمود المحادثة محصور في
+                        // 800px ومتوسّط، والخلفية بتفضل بعرض الشاشة.
+                        padding: EdgeInsets.only(
+                          top: 10,
+                          bottom: 6,
+                          left: _sideInset(context),
+                          right: _sideInset(context),
+                        ),
                         itemCount: reversed.length,
                         itemBuilder: (_, index) {
                           final message = reversed[index];
