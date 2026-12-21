@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/message.dart';
 import 'sync_limits.dart';
+import 'wall_clock.dart';
 
 /// كاش محلي بسيط لآخر الرسائل، عشان الشات يفتح فورًا بدون نت.
 ///
@@ -40,7 +41,7 @@ class LocalMessageStore {
       // رسائل المحادثة المختفية اللي عدّى وقتها ما تظهرش حتى من الكاش:
       // السيرفر مسحها أصلًا، وظهورها من الجهاز معناه إن جهاز كان offline
       // وقت الانتهاء.
-      final now = DateTime.now();
+      final now = WallClock.now();
       list.removeWhere((m) => m.isExpiredAt(now));
       return list;
     } catch (_) {

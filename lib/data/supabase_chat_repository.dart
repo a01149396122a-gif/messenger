@@ -8,6 +8,7 @@ import 'auto_download_settings.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'models/app_user.dart';
+import 'wall_clock.dart';
 import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
@@ -1112,7 +1113,7 @@ class SupabaseChatRepository implements ChatRepository {
             // الجوب مسح رسايل منتهية: نشيلها من المخزن بدل ما نستنى إعادة
             // تحميل. المعرّفات بس، والشرط المحلي (expires_at) هو اللي بيحكم.
             .onBroadcast(event: 'messages_expired', callback: (payload) {
-          if (state.pruneExpired(DateTime.now())) pushSoon();
+          if (state.pruneExpired(WallClock.now())) pushSoon();
         })
             // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
             .onBroadcast(event: 'typing', callback: (payload) {

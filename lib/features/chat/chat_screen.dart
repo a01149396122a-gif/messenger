@@ -54,6 +54,7 @@ import '../../data/web_link_parse.dart';
 import '../../data/video_probe.dart';
 import '../../data/video_service.dart';
 import '../../data/voice_service.dart';
+import '../../data/wall_clock.dart';
 import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
 import '../../data/local_message_store.dart';
@@ -1740,7 +1741,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// تحميله — وده بالظبط اللي المفروض ما يحصلش.
   void _pruneExpired() {
     if (!mounted) return;
-    final now = DateTime.now();
+    // الوقت الموثوق مش ساعة الجهاز: قفزة في الساعة كانت بتمسح رسايل
+    // لسه وقتها من الشات المفتوح.
+    final now = WallClock.now();
     final before = _bySeq.length;
     _bySeq.removeWhere((_, m) => m.isExpiredAt(now));
     _outgoing.removeWhere((m) => m.isExpiredAt(now));
@@ -2116,7 +2119,7 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   List<ChatMessage> _visible() {
-    final now = DateTime.now();
+    final now = WallClock.now();
     final list = _bySeq.values
         .where((m) => !m.isDeleted && !m.isExpiredAt(now))
         .toList()
