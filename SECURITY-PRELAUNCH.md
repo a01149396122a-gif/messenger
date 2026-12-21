@@ -209,7 +209,7 @@ returns the same rows, no permission errors.
 Note on 089: the first pass wrapped `auth.uid()` inside deparsed text that already contained
 `( SELECT auth.uid() AS uid)`, which produced nested selects. A second pass normalised every
 expression back to a single `( SELECT auth.uid() AS uid)`; the verification query is case-insensitive
-and reports 0 unwrapped and 0 nested. The committed `patch_089` carries the fixed (normalising) version.
+and reports 0 unwrapped and 0 nested. `supabase/patch_089_rls_initplan.sql` now carries the normalising version.
 
 ### Confirm email: keep it OFF, and why
 
