@@ -153,9 +153,30 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
           padding: EdgeInsets.symmetric(horizontal: Space.u4),
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: scale > 1 ? scale : 1.3,
-            child: search != null
-                ? _SearchBar(search: search)
+            // تبديل الهيدر بين الحقل والعنوان بحركة قصيرة بدل القفزة:
+            // الحقل بيكبر في مكانه اللي هو أصلاً فيه، فالمستخدم شايف من فين
+            // جات الحركة. المدد من التوكنز، ولما الحركة تتقفل بتبقى صفر.
+            child: TweenAnimationBuilder<double>(
+              // المفتاح بيتغيّر مع الوضع، فالمحتوى الجديد بيبدأ حركته من
+              // الأول: الحقل بيدخل بـfade وتكبير خفيف في مكانه بدل القفزة.
+              key: ValueKey<bool>(search != null),
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: context.motion.normal,
+              curve: context.motion.emphasizedCurve,
+              builder: (context, t, child) => Opacity(
+                opacity: t,
+                child: Transform.scale(
+                  scale: 0.96 + 0.04 * t,
+                  child: child,
+                ),
+              ),
+              child: search != null
+                ? _SearchBar(
+                    key: const ValueKey<String>('header-search'),
+                    search: search,
+                  )
                 : Row(
+                    key: const ValueKey<String>('header-title'),
                     children: <Widget>[
                       if (leading != null)
                         leading!
@@ -245,6 +266,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                         SizedBox(width: Space.u4),
                     ],
                   ),
+            ),
           ),
         ),
       ),
@@ -366,7 +388,7 @@ class _HeaderButton extends StatelessWidget {
 
 /// شريط البحث اللي بياخد مكان الهيدر: حقل في النص وزرار قفل في البداية.
 class _SearchBar extends StatelessWidget {
-  const _SearchBar({required this.search});
+  const _SearchBar({super.key, required this.search});
 
   final AppHeaderSearch search;
 
