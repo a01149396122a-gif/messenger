@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../data/app_settings.dart';
 import '../../data/backup/backup.dart';
 import '../../design/app_motion.dart';
+import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
@@ -40,6 +41,7 @@ class _BackupScreenState extends State<BackupScreen> {
   late final BackupAutoService _auto = widget.auto ?? BackupAutoService();
 
   bool _autoEnabled = false;
+  bool _autoMedia = false;
   DateTime? _lastAt;
   int _lastBytes = 0;
   String? _lastError;
@@ -58,9 +60,11 @@ class _BackupScreenState extends State<BackupScreen> {
     final at = await _auto.lastBackupAt();
     final bytes = await _auto.lastBackupBytes();
     final error = await _auto.lastError();
+    final media = await _auto.includesMedia();
     if (!mounted) return;
     setState(() {
       _autoEnabled = enabled;
+      _autoMedia = media;
       _lastAt = at;
       _lastBytes = bytes;
       _lastError = error;
@@ -121,10 +125,12 @@ class _BackupScreenState extends State<BackupScreen> {
           );
         },
       );
+      await _auto.recordManualBackup(result.bytes);
+      await _load();
       if (!mounted) return;
       _snack(
         'النسخة خلصت: ${AppSettings.formatBytes(result.bytes)} في '
-        '${(result.elapsed.inMilliseconds / 1000).toStringAsFixed(1)} ثانية',
+        '${Ar.digits((result.elapsed.inMilliseconds / 1000).toStringAsFixed(1))} ثانية',
       );
     } on BackupCanceledException {
       if (mounted) _snack('اتلغت — مفيش ملف اتحفظ');
@@ -177,12 +183,17 @@ class _BackupScreenState extends State<BackupScreen> {
           fileName: name,
           type: FileType.any,
         );
-        if (path != null && path.isNotEmpty) return path;
+        if (path != null && path.isNotEmpty) {
+          return await _service.resolveTarget(path, name);
+        }
       } catch (_) {
         // منصة مش بتدعم حوار الحفظ: بنكمل بالمجلد الخاص بالتطبيق
       }
     }
-    return _auto.defaultBackupPath(name);
+    return _service.resolveTarget(
+      await _auto.defaultBackupPath(name),
+      name,
+    );
   }
 
   Future<void> _restore() async {
@@ -217,8 +228,9 @@ class _BackupScreenState extends State<BackupScreen> {
       );
       if (!mounted) return;
       _snack(
-        'الاستعادة خلصت: ${result.addedMessages} رسالة جديدة، '
-        '${result.mediaFiles} ملف',
+        'الاستعادة خلصت: ${Ar.number(result.addedMessages)} رسالة جديدة، '
+        '${Ar.number(result.mediaFiles)} ملف. اقفل الشات وافتحه لو كان مفتوح '
+        'عشان تشوف اللي اتضاف.',
       );
       await _load();
     } on WrongPasswordException {
@@ -267,11 +279,22 @@ class _BackupScreenState extends State<BackupScreen> {
     final password = await _askPassword(confirm: true);
     if (password == null) return;
     await _auto.enable(password);
-    final file = await _auto.maybeRun();
     if (!mounted) return;
-    setState(() => _autoEnabled = true);
-    await _load();
-    _snack(file == null ? 'التلقائي اتفعّل' : 'التلقائي اتفعّل واتعملت أول نسخة');
+    // التفعيل بيبان فورًا؛ النسخة الأولى بتشتغل في الخلفية لأنها ممكن
+    // تاخد دقايق مع الميديا، وما ينفعش الشاشة تتجمّد على زرار.
+    setState(() {
+      _autoEnabled = true;
+      _busy = true;
+    });
+    _snack('التلقائي اتفعّل — بنعمل أول نسخة دلوقتي');
+    try {
+      await _auto.maybeRun();
+    } catch (_) {
+      // الفشل بيتسجل جوه الخدمة وبيظهر في سطر «آخر نسخة تلقائية فشلت»
+    } finally {
+      await _load();
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _snack(String message) {
@@ -280,12 +303,10 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   String _lastLabel() {
-    if (_lastAt == null) return 'مفيش نسخة لسه';
-    final local = _lastAt!.toLocal();
-    final date = '${local.year}/${local.month}/${local.day}';
-    final time = '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
-    return '$date — $time · ${AppSettings.formatBytes(_lastBytes)}';
+    final at = _lastAt;
+    if (at == null) return 'مفيش نسخة لسه';
+    return '${Ar.date(at)} — ${Ar.clock(at)} · '
+        '${AppSettings.formatBytes(_lastBytes)}';
   }
 
   @override
@@ -364,6 +385,19 @@ class _BackupScreenState extends State<BackupScreen> {
                     value: _autoEnabled,
                     onChanged: _busy ? (_) {} : _toggleAuto,
                   ),
+                  if (_autoEnabled)
+                    SettingsSwitchTile(
+                      icon: Icons.perm_media_outlined,
+                      title: 'النسخة اليومية تشمل الوسائط',
+                      subtitle: 'مقفول: النسخة اليومية للرسايل والإعدادات بس. '
+                          'مع الوسائط الملف بيكبر لحد ٢٥٠ م.ب، و٣ نسخ بيه '
+                          'بياكلوا مساحة كبيرة من الجهاز.',
+                      value: _autoMedia,
+                      onChanged: (value) async {
+                        await _auto.setIncludesMedia(value);
+                        if (mounted) setState(() => _autoMedia = value);
+                      },
+                    ),
                 ],
               ),
               const SettingsSectionLabel('استعادة'),
