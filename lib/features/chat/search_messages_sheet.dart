@@ -25,6 +25,9 @@ class SearchMessagesSheet extends StatefulWidget {
 class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   final TextEditingController _query = TextEditingController();
   Timer? _debounce;
+
+  /// آخر استعلام اتبعت — أي رد مش بتاعه بيترمي.
+  String _activeQuery = '';
   List<ChatMessage> _results = const <ChatMessage>[];
   bool _busy = false;
   String? _error;
@@ -53,6 +56,10 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
       }
       return;
     }
+    // كل نتيجة بترتبط بالاستعلام اللي جابها: لو المستخدم كتب حاجة تانية
+    // قبل ما الرد يوصل، الرد القديم بيترمي. من غير كده نتيجة قديمة (فاضية
+    // غالبًا) كانت بتكتب فوق نتيجة صح، والبحث كان بيقول «مفيش» وهو غلط.
+    _activeQuery = text;
     setState(() {
       _busy = true;
       _error = null;
@@ -62,13 +69,13 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
         chatId: widget.chatId,
         query: text,
       );
-      if (!mounted) return;
+      if (!mounted || _activeQuery != text) return;
       setState(() {
         _results = found;
         _busy = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _activeQuery != text) return;
       setState(() {
         _busy = false;
         _error = AuthService.arabicError(e);
