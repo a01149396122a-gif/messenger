@@ -69,10 +69,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   /// على الويب محرك فلاتر بيسيب عنصر input مخفي في الـDOM بيحمل آخر قيمة،
   /// وبيفضل يتقرا كـtextbox في شجرة الوصول حتى بعد ما الشاشة تقفل. الـunfocus
   /// لوحده مش كفاية — لازم نصّرح للمحرك إن الإدخال خلص.
-  void _releaseTextInput() {
+  void _releaseTextInput({bool clear = false}) {
     FocusManager.instance.primaryFocus?.unfocus();
-    _text.clear();
-    _caption.clear();
+    if (clear) {
+      _text.clear();
+      _caption.clear();
+    }
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   }
 
@@ -108,7 +110,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   /// الحد الموحّد للميديا في التطبيق: ٥٠ ميجا (قرار صاحب المشروع).
   static const int maxMediaBytes = 50 * 1024 * 1024;
 
+  /// المعاينة بتغيّر شجرة الواجهة (حقل النص بيتشال ويرجع)، ولازم نقفل
+  /// الإدخال قبلها وإلا محرك الويب بيسيب نسخة قديمة من الـinput في الصفحة
+  /// والكتابة بتروحلها بدل الحقل الظاهر.
+  void _togglePreview() {
+    _releaseTextInput();
+    setState(() => _previewing = !_previewing);
+  }
+
   Future<void> _pick({bool video = false}) async {
+    _releaseTextInput();
     final picker = widget.pickMedia ?? _defaultPicker;
     try {
       final media = await picker(video: video);
@@ -138,21 +149,24 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       _error = null;
     });
     try {
-      if (_isImage) {
-        await widget.repository.publishMedia(
-          media: _picked!,
-          caption: _caption.text,
-        );
-      } else {
-        await widget.repository.publishText(
-          text: _text.text,
-          backgroundColor: statusBackgroundColors[_colorIndex],
-        );
-      }
+      // سقف زمني: طلب شبكة معلّق ما يسيبش الشاشة عالقة من غير نجاح ولا فشل.
+      await Future<void>.delayed(Duration.zero).then((_) async {
+        if (_isImage) {
+          await widget.repository.publishMedia(
+            media: _picked!,
+            caption: _caption.text,
+          );
+        } else {
+          await widget.repository.publishText(
+            text: _text.text,
+            backgroundColor: statusBackgroundColors[_colorIndex],
+          );
+        }
+      }).timeout(statusPublishTimeout);
       if (!mounted) return;
       // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
-      _releaseTextInput();
+      _releaseTextInput(clear: true);
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
@@ -160,6 +174,11 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         _publishing = false;
         _error = 'النشر فشل، جرّب تاني';
       });
+      // الرسالة السطرية تحت الحقل ممكن تطلع برة الشاشة مع الكيبورد مفتوح،
+      // فبنقولها كمان في SnackBar يبان في أي حالة.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('النشر فشل، جرّب تاني')),
+      );
     }
   }
 
@@ -190,10 +209,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           children: <Widget>[
             _Header(
               onClose: () {
-                _releaseTextInput();
+                _releaseTextInput(clear: true);
                 Navigator.of(context).maybePop();
               },
-              onPreview: () => setState(() => _previewing = !_previewing),
+              onPreview: _togglePreview,
               onPublish: _canPublish ? _publish : null,
               publishing: _publishing,
               previewing: _previewing,
@@ -335,7 +354,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 icon: const Icon(Icons.sync_rounded, color: statusMatWhite),
               ),
               IconButton(
-                tooltip: 'شيل الصورة',
+                tooltip: _isVideo ? 'شيل الفيديو' : 'شيل الصورة',
                 onPressed: _removeImage,
                 icon: const Icon(Icons.close_rounded, color: statusMatWhite),
               ),
