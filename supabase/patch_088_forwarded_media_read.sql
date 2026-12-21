@@ -1,4 +1,4 @@
--- patch_083_forwarded_media_read.sql
+-- patch_088_forwarded_media_read.sql
 --
 -- تحويل رسالة فيها صورة/فويس/ملف بيحفظ **نفس مسار التخزين** في الرسالة
 -- الجديدة (مفيش رفع تاني، فالملف واحد على السيرفر مهما اتحوّل). لكن
@@ -22,7 +22,7 @@
 -- ليه مش في نفس سياسة `chat_media_select`؟ عشان تفضل قابلة للتراجع
 -- لوحدها (drop policy) من غير ما نلمس سياسة الرفع/القراءة الأصلية.
 --
--- التراجع: patch_083_forwarded_media_read_ROLLBACK.sql
+-- التراجع: patch_088_forwarded_media_read_ROLLBACK.sql
 
 drop policy if exists chat_media_select_forwarded on storage.objects;
 create policy chat_media_select_forwarded on storage.objects
