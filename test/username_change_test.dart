@@ -83,7 +83,7 @@ void main() {
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('من ٣ لـ ٢٠ حرف'), findsOneWidget);
+    expect(find.textContaining('اسم المستخدم من ٣ لـ ٢٠ حرف'), findsOneWidget);
     expect(repo.calls.any((c) => c.startsWith('changeUsername:')), isFalse);
   });
 
