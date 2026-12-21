@@ -82,14 +82,21 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   Widget _header() {
     return Padding(
       padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
+      // العنوان وسطر الترخيص بيلفّوا/يتقصّوا بدل ما يدفعوا زرار الاستيراد
+      // برّه الشاشة على 320 بتكبير نص كبير.
       child: Row(
         children: <Widget>[
           Text('الملصقات', style: context.texts.labelMedium!),
           SizedBox(width: context.spacing.sm),
           // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji (MIT).
-          Text(
-            'Fluent Emoji · MIT',
-            style: context.texts.labelSmall!.copyWith(color: context.colors.textSecondary),
+          Flexible(
+            child: Text(
+              'Fluent Emoji · MIT',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.texts.labelSmall!
+                  .copyWith(color: context.colors.textSecondary),
+            ),
           ),
           const Spacer(),
           TextButton.icon(

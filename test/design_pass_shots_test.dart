@@ -13,7 +13,12 @@ import 'package:messenger/data/models/status.dart';
 import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/features/auth/profile_setup_screen.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
+import 'package:messenger/data/sticker_store.dart';
+import 'package:messenger/features/calls/call_history_screen.dart';
+import 'package:messenger/features/calls/call_models.dart';
+import 'package:messenger/features/calls/call_repository.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/search_messages_sheet.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
@@ -355,6 +360,11 @@ void main() {
           repository: FakeStatusRepository(),
           me: _me,
         ),
+    'dp_status_error': () => StatusTray(
+          repository: FakeStatusRepository()
+            ..loadError = StateError('offline'),
+          me: _me,
+        ),
     'dp_status': () => StatusTray(
           repository: FakeStatusRepository(feed: _feed()),
           me: _me,
@@ -389,6 +399,16 @@ void main() {
           onCreated: () {},
         ),
     'dp_starred': () => StarredScreen(repository: _chatsRepo()),
+    'dp_stickers': () => Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              height: 360,
+              child: StickerPickerSheet(store: StickerStore()),
+            ),
+          ),
+        ),
+    'dp_callhistory': () => CallHistoryScreen(repository: _CallFake()),
     'dp_chats_empty': () => ChatListScreen(
           repository: FakeRepository(me: _me),
           auth: AuthService(),
@@ -414,15 +434,11 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await preloadAvatarImages(tester);
-    await tester.pumpWidget(
-      MediaQuery(
-        data: MediaQueryData(
-          size: size,
-          textScaler: TextScaler.linear(scale),
-        ),
-        child: _app(dark: dark, home: build()),
-      ),
-    );
+    // تكبير النص بييجي من المنصة نفسها مش من MediaQuery مصطنع: ده بيسيب
+    // باقي إعدادات العرض على حالها.
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(_app(dark: dark, home: build()));
     await tester.pumpAndSettle();
     // شاشة المساعدة بتعمل مهلة 5 ثواني على قراءة الأذونات، وبتفضل معلّقة
     // في الاختبار (مفيش منصة بترد) — بنستناها تخلص بدل ما الاختبار يقع.
@@ -548,6 +564,42 @@ StatusFeed _feed() {
 
 /// منصة مش موجودة (زي الاختبار): الحالة بترجع فورًا بدل ما تسيب مؤقت
 /// معلّق، فالشاشة بتترسم وهي بتقول «مش متاح على الجهاز ده».
+class _CallFake extends CallRepository {
+  @override
+  String? get myUid => 'me';
+
+  @override
+  Future<List<CallSession>> recentCalls({int limit = 50, int offset = 0}) async {
+    if (offset > 0) return <CallSession>[];
+    final now = DateTime(2026, 12, 20, 20);
+    return <CallSession>[
+      CallSession(
+        id: '1',
+        chatId: 'chat-1',
+        callerId: 'friend',
+        calleeId: 'me',
+        status: CallStatus.missed,
+        startedAt: now.subtract(const Duration(minutes: 5)),
+        endedAt: now.subtract(const Duration(minutes: 4)),
+      ),
+      CallSession(
+        id: '2',
+        chatId: 'chat-1',
+        callerId: 'me',
+        calleeId: 'friend',
+        status: CallStatus.ended,
+        startedAt: now.subtract(const Duration(hours: 2)),
+        endedAt: now.subtract(const Duration(hours: 2)),
+        durationSeconds: 83,
+      ),
+    ];
+  }
+
+  @override
+  Future<Map<String, String>> namesFor(Iterable<String> uids) async =>
+      <String, String>{'friend': 'سارة'};
+}
+
 class _NoPlatformGateway implements PermissionGateway {
   const _NoPlatformGateway();
 

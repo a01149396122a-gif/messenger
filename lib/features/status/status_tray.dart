@@ -427,7 +427,8 @@ class _MineTile extends StatelessWidget {
               active ? 'حالتي' : 'إضافة حالة',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              // خط التطبيق نفسه (Cairo) بدل TextStyle عريان.
+              style: context.typography.meta.copyWith(
                 fontSize: statusFont12,
                 height: 1.33,
                 fontWeight: active ? FontWeight.w600 : FontWeight.w400,
@@ -697,7 +698,7 @@ class _PersonTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textDirection: statusTextDirection(name),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: context.typography.meta.copyWith(
               fontSize: statusFont12,
               height: 1.33,
               fontWeight: style == StatusRingStyle.unseen
