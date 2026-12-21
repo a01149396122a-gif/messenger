@@ -45,6 +45,19 @@ class CallRepository {
   /// من غير ده صف رنين معلّق بيفضل في الجدول للأبد، وأي مكالمة جديدة بتلاقي
   /// «مشغول». بنقفلها في أي محادثة (أنا متصل أو مستقبل)، والنداء بيحصل عند
   /// بدء مكالمة جديدة، فمش محتاجين كرون على السيرفر.
+  /// نبضة أثناء المكالمة: بتحرّك `updated_at` فالسيرفر يعرف إن الطرفين
+  /// لسه موجودين. لو التاب اتقفل النبضة بتقف، والكنس بيقفل الصف.
+  Future<void> heartbeat(String callId) async {
+    if (callId.isEmpty) return;
+    try {
+      await _db.from('call_sessions').update({
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', callId);
+    } catch (_) {
+      // شبكة وقعت لحظة: النبضة الجاية بعد ٢٠ ثانية
+    }
+  }
+
   Future<void> closeStaleCalls({String? chatId}) async {
     final me = myUid;
     if (me == null) return;
@@ -64,6 +77,21 @@ class CallRepository {
       await query
           .eq('status', 'ringing')
           .lt('started_at', cutoff)
+          .or('caller_id.eq.$me,callee_id.eq.$me');
+      // ونفس الحكاية للمكالمات المتصلة اللي صاحبها اختفى (تاب اتقفل):
+      // مفيش نبضة من ٩٠ ثانية يبقى مفيش حد في المكالمة.
+      var live = _db.from('call_sessions').update({
+        'status': 'ended',
+        'ended_at': now,
+        'end_reason': 'stale',
+      });
+      if (chatId != null) live = live.eq('chat_id', chatId);
+      await live
+          .eq('status', 'accepted')
+          .lt('updated_at', DateTime.now()
+              .toUtc()
+              .subtract(const Duration(seconds: 90)) // design-lint: ok
+              .toIso8601String())
           .or('caller_id.eq.$me,callee_id.eq.$me');
     } catch (_) {
       // لو فشل (شبكة مثلًا) بنكمل: الصف القديم هيتقفل في المحاولة الجاية

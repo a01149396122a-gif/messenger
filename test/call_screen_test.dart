@@ -269,6 +269,14 @@ void main() {
       );
     });
 
+    testWidgets('زرار الإنهاء عنده اسم وظيفي (aria)', (tester) async {
+      const state = CallUiState(phase: CallPhase.active, peerName: 'سارة');
+      await pumpLight(tester, state);
+      final handle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel('إنهاء'), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('زرار الكتم: الأيقونة باينة والخلفية متباينة', (tester) async {
       const state = CallUiState(phase: CallPhase.active, peerName: 'سارة');
       await pumpLight(tester, state);
