@@ -512,10 +512,7 @@ class _ChatScreenState extends State<ChatScreen>
     // الشبكة: أول ما المتصفح يقول إن النت رجع، بنحاول نبعت فورًا بدل ما
     // نستنى المستخدم يقفل الشات ويفتحه تاني.
     NetworkStatus.instance.start();
-    _composerFocus.addListener(() {
-      if (!mounted || _composerFocused == _composerFocus.hasFocus) return;
-      setState(() => _composerFocused = _composerFocus.hasFocus);
-    });
+    _composerFocus.addListener(_onComposerFocusChanged);
     _online = NetworkStatus.instance.isOnline;
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
@@ -648,6 +645,10 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_flushRead());
     _draftTimer?.cancel();
     _settleTimer?.cancel();
+    // المستمعين لازم يتشالوا قبل الديسبوز، وإلا الـFocusNode بيفضل ماسك
+    // كلوزر على State اتقفل.
+    _scroll.removeListener(_onScroll);
+    _composerFocus.removeListener(_onComposerFocusChanged);
     _composerFocus.dispose();
     unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
@@ -733,6 +734,11 @@ class _ChatScreenState extends State<ChatScreen>
       // حاجة، والمستخدم فاكر إن الفيديو وقف.
       VideoPlayback.instance.stopAll();
     }
+  }
+
+  void _onComposerFocusChanged() {
+    if (!mounted || _composerFocused == _composerFocus.hasFocus) return;
+    setState(() => _composerFocused = _composerFocus.hasFocus);
   }
 
   void _onScroll() {
@@ -1932,52 +1938,49 @@ class _ChatScreenState extends State<ChatScreen>
             borderRadius: BorderRadius.circular(Radii.r12),
             boxShadow: context.shadows.card,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.lg,
-                    vertical: context.spacing.sm,
-                  ),
-                  child: Row(
-            children: <Widget>[
-              Icon(
-                Icons.push_pin_rounded,
-                size: Sizes.iconXs,
-                color: context.colors.accentGold,
-              ),
-              SizedBox(width: context.spacing.sm),
-              Expanded(
-                child: Text(
-                  label.isEmpty ? 'رسالة مثبتة' : label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.typography.meta.copyWith(
-                    color: context.colors.textPrimary,
-                  ),
+          // Row مسطّح من غير stretch: الشريط جوه Column بارتفاع غير محدود،
+          // وstretch كان بيبعت ارتفاع لانهائي للولاد فيكسر الشجرة كلها أول
+          // ما يظهر شريط مثبتة.
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.lg,
+              vertical: context.spacing.sm,
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.push_pin_rounded,
+                  size: Sizes.iconXs,
+                  color: context.colors.accentGold,
                 ),
-              ),
-              if (_pinned.length > 1)
-                Text(
-                  '${Ar.number(_pinned.length)} مثبتة',
-                  style: context.typography.meta.copyWith(color: context.colors.textSecondary),
-                ),
-              IconButton(
-                tooltip: 'إلغاء التثبيت',
-                onPressed: () => unawaited(_togglePin(newest)),
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: Sizes.iconSm,
-                  color: context.colors.textSecondary,
-                ),
-              ),
-                  ],
-                ),
+                SizedBox(width: context.spacing.sm),
+                Expanded(
+                  child: Text(
+                    label.isEmpty ? 'رسالة مثبتة' : label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.typography.meta.copyWith(
+                      color: context.colors.textPrimary,
+                    ),
                   ),
                 ),
-            ],
+                if (_pinned.length > 1)
+                  Text(
+                    '${Ar.number(_pinned.length)} مثبتة',
+                    style: context.typography.meta
+                        .copyWith(color: context.colors.textSecondary),
+                  ),
+                IconButton(
+                  tooltip: 'إلغاء التثبيت',
+                  onPressed: () => unawaited(_togglePin(newest)),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: Sizes.iconSm,
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -6519,9 +6522,6 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _openChatMenu() async {
-    final OverlayState overlay = Overlay.of(context);
-    final RenderBox box = overlay.context.findRenderObject()! as RenderBox;
-    final Size size = box.size;
     final String? value = await showMenu<String>(
       context: context,
       // المسافة من تحت كانت بتتحسب غلط (size.height - top - 48)، فالقائمة
