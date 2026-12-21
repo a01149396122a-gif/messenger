@@ -40,7 +40,12 @@ void main() {
         child: Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
-            child: OutboxBar(failed: 1, pending: 2, onRetry: () {}),
+            child: OutboxBar(
+              failed: 1,
+              pending: 2,
+              onRetry: () {},
+              onRetryPending: () {},
+            ),
           ),
         ),
       ),

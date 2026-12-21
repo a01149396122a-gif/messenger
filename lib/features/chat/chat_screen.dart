@@ -4431,6 +4431,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       failed: _outboxFailed,
       pending: _outboxCount,
       onRetry: _retryFailedOutbox,
+      onRetryPending: _retryOutboxNow,
     );
   }
 
@@ -5306,11 +5307,15 @@ class OutboxBar extends StatelessWidget {
     required this.failed,
     required this.pending,
     required this.onRetry,
+    required this.onRetryPending,
   });
 
   final int failed;
   final int pending;
   final VoidCallback onRetry;
+
+  /// المستني مش مرفوض: محاولة فورية بعد تصفير الباك أوف.
+  final VoidCallback onRetryPending;
 
   @override
   Widget build(BuildContext context) {
@@ -5354,7 +5359,7 @@ class OutboxBar extends StatelessWidget {
               // الباك أوف لوحده ومفيش قدامه أي تصرف (كانت في الشريط القديم
               // وضاعت وقت توحيد الشريط).
               action: TextButton(
-                onPressed: onRetry,
+                onPressed: onRetryPending,
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
                   minimumSize: const Size(0, 32),
