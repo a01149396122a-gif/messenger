@@ -26,6 +26,23 @@ void pinPlatformViewSlot() {
   Future<void>.delayed(const Duration(milliseconds: 500), _pin); // design-lint: ok
 }
 
+/// كتم + playsInline على عنصر الفيديو قبل `play()`: من غيرهم المتصفح
+/// بيرفض التشغيل التلقائي بصوت، والفيديو بيقف من غير ما المستخدم يفهم ليه.
+void prepareVideoElementForAutoplay() {
+  try {
+    final list = _querySelectorAll('video');
+    final length = list.getProperty<JSNumber?>('length'.toJS)?.toDartInt ?? 0;
+    for (var i = 0; i < length; i++) {
+      final video = list.callMethod<JSObject?>('item'.toJS, i.toJS);
+      if (video == null) continue;
+      video.setProperty('muted'.toJS, true.toJS);
+      video.setProperty('playsInline'.toJS, true.toJS);
+    }
+  } catch (_) {
+    // مش حرج: أسوأ حالة إن التشغيل التلقائي يترفض ونعرض زر تشغيل.
+  }
+}
+
 void _pin() {
   try {
     final list = _querySelectorAll('video');

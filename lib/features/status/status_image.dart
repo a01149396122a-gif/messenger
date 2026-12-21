@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 import '../../widgets/video_surface.dart';
 
 import '../../data/status_media.dart';
+import '../../widgets/platform_view_slot.dart';
 import 'status_tokens.dart';
 
 /// صورة حالة من B2.
@@ -136,10 +137,14 @@ class StatusVideo extends StatefulWidget {
     required this.path,
     this.media,
     this.onReady,
+    this.play = true,
   });
 
   final String path;
   final StatusMedia? media;
+
+  /// false = فريم ثابت (مصغّر في الشريط) من غير تشغيل.
+  final bool play;
 
   /// بيتنادى لما الفيديو يبقى جاهز (العارض بيستخدمه لضبط مدة العرض).
   final VoidCallback? onReady;
@@ -152,6 +157,7 @@ class _StatusVideoState extends State<StatusVideo> {
   late final StatusMedia _media = widget.media ?? StatusMedia();
   VideoPlayerController? _controller;
   bool _failed = false;
+  bool _needsTap = false;
 
   @override
   void initState() {
@@ -170,7 +176,21 @@ class _StatusVideoState extends State<StatusVideo> {
     try {
       await controller.initialize();
       await controller.setLooping(true);
-      await controller.play();
+      if (widget.play) {
+        // مكتوم قبل التشغيل: المتصفح بيمنع التشغيل التلقائي بالصوت قبل أي
+        // تفاعل، فالفيديو كان بيقف على أول فريم.
+        await controller.setVolume(0);
+        prepareVideoElementForAutoplay();
+        try {
+          await controller.play();
+        } catch (_) {
+          // المتصفح رفض التشغيل التلقائي: بنعرض زر تشغيل بدل ما نعلّق.
+          _needsTap = true;
+        }
+      } else {
+        // مصغّر: فريم ثابت من غير تشغيل.
+        await controller.pause();
+      }
       if (!mounted) {
         await controller.dispose();
         return;
@@ -206,6 +226,18 @@ class _StatusVideoState extends State<StatusVideo> {
     }
     // على الويب عنصر الفيديو بيتحط بمقاس صريح (شوف VideoSurface)، وعشان
     // كده بنحسب المقاس من المساحة المتاحة بدل AspectRatio.
+    // مفيش مقاس حقيقي = الفيديو ماتفتحش (أو لسه): من غير الحاجز ده كان
+    // بيتحسب مربع 1:1 ويترسم شكل مضلّل مكان الفيديو.
+    final size = controller.value.size;
+    if (size.width <= 0 || size.height <= 0) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
     final ratio = controller.value.aspectRatio;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -216,10 +248,40 @@ class _StatusVideoState extends State<StatusVideo> {
           width = height * ratio;
         }
         return Center(
-          child: VideoSurface(
-            controller: controller,
-            width: width,
-            height: height,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              VideoSurface(
+                controller: controller,
+                width: width,
+                height: height,
+              ),
+              if (_needsTap && widget.play)
+                GestureDetector(
+                  onTap: () async {
+                    await controller.setVolume(1);
+                    await controller.play();
+                    if (mounted) setState(() => _needsTap = false);
+                  },
+                  child: Semantics(
+                    button: true,
+                    label: 'تشغيل الفيديو',
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: const BoxDecoration(
+                        color: statusInk73000000,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        size: 44,
+                        color: statusMatWhite,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       },
