@@ -2142,8 +2142,10 @@ class _ChatScreenState extends State<ChatScreen>
 
   List<ChatMessage> _visible() {
     final now = WallClock.now();
+    // المحذوفة بتفضل في القايمة: المستخدم لازم يشوف «رسالة محذوفة» في مكانها،
+    // مش الرسالة تختفي من غير أثر. اللي بيتشال هي المنتهية بس.
     final list = _bySeq.values
-        .where((m) => !m.isDeleted && !m.isExpiredAt(now))
+        .where((m) => !m.isExpiredAt(now))
         .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));
     return list;
@@ -4793,7 +4795,8 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _messageText(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
-    final text = message.content;
+    // الرسالة المحذوفة بتتعرض بنص ثابت بدل المحتوى، وبنفس مكانها في القايمة.
+    final text = message.isDeleted ? 'رسالة محذوفة' : message.content;
     // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
     // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
     final style = TextStyle(
