@@ -349,24 +349,27 @@ class _VideoBubbleState extends State<VideoBubble> {
     if (controller != null && controller.value.isInitialized) {
       body = _playing(controller, width);
     } else if (_loading) {
-      body = _placeholder(
-        width,
-        height,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            SizedBox(
-              height: 26,
-              width: 26,
-              child: CircularProgressIndicator(strokeWidth: 2, color: colors.onMedia),
+      // بنجهّز المشغل: الفريم والشارة بيفضلوا زي ما هما، ودايرة تحميل
+      // فوقهم — بدل ما المصغرة تختفي ويطلع نص.
+      body = Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          _idle(width, height),
+          IgnorePointer(
+            child: Container(
+              color: colors.mediaScrimSoft,
+              alignment: Alignment.center,
+              child: SizedBox(
+                height: 26,
+                width: 26,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.onMedia,
+                ),
+              ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'بنجهّز الفيديو…',
-              style: context.typography.meta.copyWith(color: colors.onMediaDim),
-            ),
-          ],
-        ),
+          ),
+        ],
       );
     } else if (_failed) {
       body = _placeholder(
@@ -462,7 +465,20 @@ class _VideoBubbleState extends State<VideoBubble> {
               CachedMediaImage(
                 path: thumb!,
                 fit: BoxFit.cover,
-                placeholder: Container(color: colors.mediaScrimSoft),
+                // الصورة لسه بتتحمّل: نفس مؤشر التحميل، تحت شارة التشغيل
+                // بالظبط، بدل مستطيل مسطّح فيه المدة بس.
+                placeholder: Container(
+                  color: colors.mediaScrimSoft,
+                  alignment: const Alignment(0, 0.62),
+                  child: SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.onMedia,
+                    ),
+                  ),
+                ),
                 // مصغرة مش قادرة تتحمّل: بديل نظيف بدل مربع مسطّح فاضي.
                 errorWidget: _noThumbFallback(seconds),
               )
