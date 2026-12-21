@@ -426,6 +426,34 @@ class CallService {
       // مايك المتصل فيه مشكلة مفيش مكالمة تتسجل أصلًا والمستقبل مايعرفش
       // إن حد بيتصل بيه.
       if (peerName.trim().isEmpty) unawaited(_fillPeerName(calleeId));
+
+      // إذن المايك قبل ما الصف يتكتب.
+      //
+      // قبل كده كان getUserMedia جوه _preparePeer بعد الصف: الطرف التاني
+      // يشوف مكالمة جاية والمتصل لسه مستني إذن المايك، والـoffer مبيطلعش
+      // لحد ١٢ ثانية. أي إلغاء في النافذة دي كان بيقفل المكالمة قبل ما
+      // الـoffer يتولد أصلًا، والمستقبل مايشوفش حاجة.
+      final mic = await _acquireMic();
+      if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
+        // المستخدم لغى وهو بيرد على إذن المايك: بنقفل الستريم ومش بنكتب صف.
+        for (final track in mic?.getTracks() ?? const <MediaStreamTrack>[]) {
+          try {
+            track.stop();
+          } catch (_) {}
+        }
+        try {
+          await mic?.dispose();
+        } catch (_) {}
+        return;
+      }
+      _localStream = mic;
+      if (mic == null) {
+        // مفيش مايك: المكالمة مكمّلة سماع بس، والمستخدم شايف السبب.
+        _setState(_state.copyWith(
+          micError: 'المايك مقفول — المكالمة هتكون سماع بس',
+        ));
+      }
+
       final call = await _repo.startCall(chatId: chatId, calleeId: calleeId);
       _call = call;
       _setState(_state.copyWith(callId: call.id));
@@ -442,9 +470,13 @@ class CallService {
 
       await _listenChat(chatId);
 
-      // وبعد ما الطرف التاني بقى بيرن، بنجهّز الميديا (إذن المايك والاتصال).
-      // لو فشلت، bye بيوصل للمستقبل فورًا ويرجع.
-      await _preparePeer();
+      // الميديا: بنستخدم الستريم اللي خدناه فوق، من غير getUserMedia تاني،
+      // فالـoffer بيطلع على طول بدل ما يستنى إذن المايك.
+      await _preparePeer(
+        stream: _localStream,
+        allowNoMic: _localStream == null,
+        skipMic: true,
+      );
 
       final offer = await _pc!.createOffer();
       final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
@@ -1121,19 +1153,14 @@ class CallService {
     return out;
   }
 
-  Future<void> _preparePeer({
-    bool allowNoMic = false,
-    bool answering = false,
-  }) async {
-    if (_pc != null) return;
-    // صوت طبيعي: مانع الصدى بس. كتم الضجيج وتعديل الكسب بيتشالوا عشان
-    // الصوت يفضل طبيعي زي مكالمة عادية (قرار صاحب المشروع).
-    // مهلة: المتصفح ساعات بيسأل عن إذن الميكروفون وبيعلّق للأبد (تاب
-    // متخفي، أو جهاز الميكروفون مقفول من برنامج تاني). من غير المهلة دي
-    // الشاشة تفضل «بيتوصل…» والصف يفضل accepted من غير نهاية.
-    MediaStream? stream;
+  /// بياخد إذن المايك ويرجّع الستريم، أو null لو المستخدم رفض أو مفيش مايك.
+  ///
+  /// بيتنادى من المتصل **قبل** ما صف المكالمة يتكتب، عشان الإذن ما يبقاش
+  /// جوه نافذة الرنين: قبل كده كان getUserMedia بيتنفذ بعد الصف، فالطرف
+  /// التاني يشوف مكالمة جاية والمتصل لسه مستني الإذن من غير ما يبعت offer.
+  Future<MediaStream?> _acquireMic() async {
     try {
-      stream = await navigator.mediaDevices
+      final s = await navigator.mediaDevices
           .getUserMedia(<String, dynamic>{
             'audio': <String, dynamic>{
               'echoCancellation': true,
@@ -1143,41 +1170,83 @@ class CallService {
             'video': false,
           })
           .timeout(const Duration(seconds: 12)); // design-lint: ok
-    } on TimeoutException {
-      if (!allowNoMic) throw StateError('mic_timeout');
-      stream = null;
-    } catch (error) {
-      // المايك مرفوض/مش موجود: لو المستخدم اختار «استمر بدون مايك»
-      // بنكمل من غير صوت محلي.
-      if (!allowNoMic) rethrow;
-      stream = null;
+      if (s.getAudioTracks().isEmpty) {
+        try {
+          await s.dispose();
+        } catch (_) {}
+        return null;
+      }
+      return s;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _preparePeer({
+    bool allowNoMic = false,
+    bool answering = false,
+    MediaStream? stream,
+    bool skipMic = false,
+  }) async {
+    if (_pc != null) return;
+    // صوت طبيعي: مانع الصدى بس. كتم الضجيج وتعديل الكسب بيتشالوا عشان
+    // الصوت يفضل طبيعي زي مكالمة عادية (قرار صاحب المشروع).
+    //
+    // [stream] بيجي جاهز من المتصل (إذن المايك اتاخد قبل الصف). [skipMic]
+    // معناه مفيش طلب مايك هنا خالص: يا معانا ستريم، يا المكالمة سماع بس.
+    var micStream = stream;
+    if (!skipMic && micStream == null) {
+      // مهلة: المتصفح ساعات بيسأل عن إذن الميكروفون وبيعلّق للأبد (تاب
+      // متخفي، أو جهاز الميكروفون مقفول من برنامج تاني). من غير المهلة دي
+      // الشاشة تفضل «بيتوصل…» والصف يفضل accepted من غير نهاية.
+      try {
+        micStream = await navigator.mediaDevices
+            .getUserMedia(<String, dynamic>{
+              'audio': <String, dynamic>{
+                'echoCancellation': true,
+                'noiseSuppression': false,
+                'autoGainControl': false,
+              },
+              'video': false,
+            })
+            .timeout(const Duration(seconds: 12)); // design-lint: ok
+      } on TimeoutException {
+        if (!allowNoMic) throw StateError('mic_timeout');
+        micStream = null;
+      } catch (error) {
+        // المايك مرفوض/مش موجود: لو المستخدم اختار «استمر بدون مايك»
+        // بنكمل من غير صوت محلي.
+        if (!allowNoMic) rethrow;
+        micStream = null;
+      }
     }
     // المتصفح ممكن يرجع ستريم من غير أي تراك صوت (إذن مرفوض/مفيش جهاز)،
     // ولو كملنا كده المكالمة هتبقى صامتة من غير ما حد يعرف.
-    if (stream != null && stream.getAudioTracks().isEmpty) {
+    if (micStream != null && micStream.getAudioTracks().isEmpty) {
       try {
-        await stream.dispose();
+        await micStream.dispose();
       } catch (_) {}
-      stream = null;
+      micStream = null;
       if (!allowNoMic) throw StateError('no_audio_track');
     }
     // المكالمة اتلغت والمستخدم مستني المتصفح يرد على إذن المايك: بنقفل
     // الستريم فورًا بدل ما يفضل مفتوح من غير مكالمة.
-    if (stream == null && !allowNoMic) {
+    if (micStream == null && !allowNoMic) {
       throw StateError('no_audio_track');
     }
     if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
-      for (final track in stream?.getTracks() ?? const <MediaStreamTrack>[]) {
+      for (final track
+          in micStream?.getTracks() ?? const <MediaStreamTrack>[]) {
         try {
           track.stop();
         } catch (_) {}
       }
       try {
-        await stream?.dispose();
+        await micStream?.dispose();
       } catch (_) {}
       throw StateError('call_aborted');
     }
-    _localStream = stream;
+    _localStream = micStream;
 
     await _resolveIceServers();
     // مفيش سيرفر وسيط خالص: المستخدم لازم يعرف إن المكالمة ممكن تفشل على

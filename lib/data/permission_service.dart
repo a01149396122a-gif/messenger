@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// جهات الاتصال مش هنا عن قصد: ليها مسارها القديم (ContactsConsent +
 /// FlutterContacts) لأنها إذن بيتطلب من شاشة الإعدادات بموافقة صريحة.
-enum AppPermission { notifications, microphone, photos }
+enum AppPermission { notifications, microphone, photos, camera }
 
 /// حالة الإذن زي ما نظام التشغيل شايفها.
 enum PermissionState { granted, denied, permanentlyDenied }
@@ -79,6 +79,8 @@ class PlatformPermissionGateway implements PermissionGateway {
         return 'microphone';
       case AppPermission.photos:
         return 'photos';
+      case AppPermission.camera:
+        return 'camera';
     }
   }
 
@@ -267,6 +269,18 @@ class PermissionService {
       return PermissionOutcome.blocked;
     }
     return PermissionOutcome.denied;
+  }
+
+  /// إذن الكاميرا قبل أي فتح لكاميرا النظام.
+  ///
+  /// الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات)، وأندرويد
+  /// بيرفض استدعاء كاميرا النظام لو التطبيق معلنها ولسه ما خدش الإذن.
+  Future<bool> ensureCamera() async {
+    final current = await status(AppPermission.camera);
+    // منصة مش بتقول الحالة (الويب أو اختبار): المتصفح بيسأل لوحده.
+    if (current == null) return true;
+    final outcome = await ensure(AppPermission.camera);
+    return outcome == PermissionOutcome.granted;
   }
 
   /// فتح إعدادات التطبيق (أو إعدادات إشعاراته تحديدًا).

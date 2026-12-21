@@ -121,6 +121,9 @@ class MainActivity : FlutterActivity() {
     private fun requiredPermission(name: String?): String? {
         return when (name) {
             "microphone" -> Manifest.permission.RECORD_AUDIO
+            // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات)، وأندرويد
+            // بيرفض استدعاء كاميرا النظام لو الإذن مش متاخد.
+            "camera" -> Manifest.permission.CAMERA
             // أندرويد 13+ بيستخدم منتقي صور النظام اللي مش محتاج إذن.
             "photos" ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

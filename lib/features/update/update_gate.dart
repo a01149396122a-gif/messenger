@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_config_service.dart';
@@ -33,6 +34,9 @@ class UpdateGate extends StatefulWidget {
 }
 
 class _UpdateGateState extends State<UpdateGate> {
+  /// آخر بيلد اتعرض عليه التنبيه العادي.
+  static const String _promptedBuildKey = 'update_prompted_build';
+
   bool _checked = false;
   bool _promptShown = false;
 
@@ -64,11 +68,36 @@ class _UpdateGateState extends State<UpdateGate> {
       return;
     }
       if (config.outdated(installed) && !_promptShown) {
+        // اتسأل عن نفس النسخة قبل كده؟ مفيش إزعاج تاني.
+        if (await _promptedBuild() == installed) return;
+        if (!mounted) return;
         _promptShown = true;
+        await _markPrompted(installed);
+        if (!mounted) return;
         await _showUpdateDialog(config, blocking: false);
       }
     } catch (_) {
       // مفيش معلومات النسخة (بلجن مش متاح أو نت واقف) — منمنعش التطبيق
+    }
+  }
+
+  /// رقم البيلد اللي اتعرض عليه التنبيه آخر مرة (0 = ولا مرة).
+  Future<int> _promptedBuild() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getInt(_promptedBuildKey) ?? 0;
+    } catch (_) {
+      // التخزين مش متاح: نعرض التنبيه زي الأول بدل ما نخبّيه
+      return 0;
+    }
+  }
+
+  Future<void> _markPrompted(int build) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_promptedBuildKey, build);
+    } catch (_) {
+      // مش حرج: أسوأ حاجة إن التنبيه يظهر تاني
     }
   }
 

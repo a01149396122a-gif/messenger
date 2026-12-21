@@ -28,6 +28,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     AppPermission.notifications,
     AppPermission.microphone,
     AppPermission.photos,
+    AppPermission.camera,
   ];
 
   final Map<AppPermission, PermissionState?> _states =
@@ -86,6 +87,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         return Icons.mic_none_outlined;
       case AppPermission.photos:
         return Icons.photo_library_outlined;
+      case AppPermission.camera:
+        return Icons.photo_camera_outlined;
     }
   }
 
