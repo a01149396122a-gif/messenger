@@ -3898,7 +3898,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null || !mounted) return;
+    if (file == null) {
+      // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
+      // موجود على التخزين مش إن الزرار بايظ.
+      if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
+      return;
+    }
+    if (!mounted) return;
     final url = file.path;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
