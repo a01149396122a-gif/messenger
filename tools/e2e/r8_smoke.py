@@ -43,6 +43,25 @@ def fg_pkg():
     return E.PKG in out
 
 
+def tap_login_button():
+    """بيدوس زرار «دخول» مش تاب «دخول».
+
+    الشاشة فيها تاب «دخول» فوق وزرار «دخول» تحت، والبحث عن أول تطابق بيدوس
+    التاب فمفيش حاجة بتحصل (ده اللي فشّل الفحص في run كامل).
+    """
+    ns = E.nodes(E.ui("login-btn"))
+    cands = [n for n in ns if (n["t"] or "").strip() == "دخول"]
+    if not cands:
+        cands = [n for n in ns if "دخول" in ((n["t"] or "") + (n["d"] or ""))]
+    if not cands:
+        return False
+    # الزرار تحت التاب، فبناخد اللي في أقصى الشاشة تحت.
+    n = max(cands, key=lambda item: item["y"])
+    E.shell("input tap %d %d" % (n["x"], n["y"]))
+    print("TAP_LOGIN %d,%d" % (n["x"], n["y"]), flush=True)
+    return True
+
+
 def login_direct():
     """دخول من غير ما نضغط BACK على شاشة الدخول.
 
@@ -68,7 +87,7 @@ def login_direct():
         E.launch()
         time.sleep(3)
         E.dismiss_system_dialogs()
-    if not E.tap("دخول", timeout=20, label="login"):
+    if not tap_login_button():
         log_fg("no-login-button")
         return False
     time.sleep(8)
