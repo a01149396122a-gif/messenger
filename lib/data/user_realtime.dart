@@ -44,10 +44,8 @@ class UserRealtime {
   /// نبضة الحياة: بتكشف القناة الميتة قبل ما المستخدم يحس بالصمت.
   Timer? _heartbeat;
   int _missedBeats = 0;
-  // design-lint: ok (نبضة شبكة، مش حركة واجهة)
-  static const Duration _heartbeatEvery = Duration(seconds: 20);
-  // design-lint: ok (سقف باك أوف الشبكة، مش حركة واجهة)
-  static const Duration _maxResubscribeDelay = Duration(seconds: 60);
+  static const Duration _heartbeatEvery = Duration(seconds: 20); // design-lint: ok (مدة شبكة/باك أوف، مش حركة واجهة)
+  static const Duration _maxResubscribeDelay = Duration(seconds: 60); // design-lint: ok (مدة شبكة/باك أوف، مش حركة واجهة)
 
   /// اشتغلنا مرة على الأقل في العمر ده. أول اشتراك مش «إعادة اتصال»،
   /// فمش بنبعت حدث reconnect؛ أي اشتراك بعده إعادة اتصال بيعمل refetch.
@@ -220,8 +218,7 @@ class UserRealtime {
     if (_resubscribeTimer != null) return;
     final attempt = _resubscribeAttempt++;
     final shift = attempt > 4 ? 4 : attempt;
-    // design-lint: ok (باك أوف الشبكة، مش حركة)
-    var delay = Duration(seconds: 2 * (1 << shift));
+    var delay = Duration(seconds: 2 * (1 << shift)); // design-lint: ok (مدة شبكة/باك أوف، مش حركة واجهة)
     if (delay > _maxResubscribeDelay) delay = _maxResubscribeDelay;
     _resubscribeTimer = Timer(delay, () { // design-lint: ok (باك أوف شبكة، مش حركة)
       _resubscribeTimer = null;
