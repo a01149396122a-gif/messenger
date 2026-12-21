@@ -1,10 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'user_realtime.dart';
@@ -31,7 +28,6 @@ class NotificationService with WidgetsBindingObserver {
   static const String _channelId = 'messages_channel';
   static const String _channelName = 'الرسائل';
   static const String _channelDescription = 'إشعارات الرسايل الجديدة';
-  static const String _batteryAskedKey = 'notif_battery_prompted_v1';
   static const int _previewLimit = 90;
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
@@ -376,48 +372,5 @@ class NotificationService with WidgetsBindingObserver {
     final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
     final shown = await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
-  }
-
-  // ================= استثناء البطارية =================
-
-  /// بيسأل مرة واحدة بس: هل يسمح للنظام إنه يوقف التطبيق في الخلفية؟
-  /// لو رفض، بنكمل عادي — بس الإشعارات ممكن تتأخر.
-  Future<void> maybeAskBatteryExemption(BuildContext context) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_batteryAskedKey) == true) return;
-      if (!Platform.isAndroid) return;
-      if (await FlutterForegroundTask.isIgnoringBatteryOptimizations) return;
-      if (!context.mounted) return;
-      await prefs.setBool(_batteryAskedKey, true);
-      if (!context.mounted) return;
-
-      final allow = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('عشان الرسايل توصلك'),
-          content: const Text(
-            'أندرويد بيوقف التطبيقات في الخلفية، وساعتها الرسايل بتتأخر. '
-            'لو سمحت له يستثني التطبيق من توفير البطارية، الإشعارات هتوصل في وقتها.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('مش دلوقتي'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('سماح'),
-            ),
-          ],
-        ),
-      );
-
-      if (allow == true) {
-        await FlutterForegroundTask.requestIgnoreBatteryOptimization();
-      }
-    } catch (_) {
-      // أي فشل هنا مش مهم — التطبيق شغال
-    }
   }
 }
