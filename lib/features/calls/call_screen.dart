@@ -285,21 +285,9 @@ class CallView extends StatelessWidget {
     final canToggleSpeaker = CallService.instance.supportsSpeakerToggle;
 
     return Scaffold(
-      // المشهد الغامق في الوضعين: تدرّج إشعاعي ساكن من زمردي في النص
-      // لأسود مزرق عند الحواف.
-      backgroundColor: CallTokens.callBackdropBase,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment.center,
-            radius: CallTokens.callBackdropRadius,
-            colors: <Color>[
-              CallTokens.callBackdropGlow,
-              CallTokens.callBackdropBase,
-            ],
-          ),
-        ),
-        child: SafeArea(
+      // خلفية مسطحة من الباليت (emerald = #071210): مفيش تدرّج ولا وهج.
+      backgroundColor: c.callCanvas,
+      body: SafeArea(
         child: ValueListenableBuilder<bool>(
           valueListenable: NetworkStatus.instance.online,
           builder: (context, online, _) {
@@ -455,7 +443,6 @@ class CallView extends StatelessWidget {
               ),
             );
           },
-        ),
         ),
       ),
     );

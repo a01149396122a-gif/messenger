@@ -9,12 +9,6 @@ import 'package:flutter/material.dart';
 abstract final class CallTokens {
   const CallTokens._();
 
-  /// خلفية المكالمة: تدرّج إشعاعي ساكن من [callBackdropGlow] في النص
-  /// لـ[callBackdropBase] عند الحواف.
-  static const Color callBackdropGlow = Color(0xFF12332C);
-  static const Color callBackdropBase = Color(0xFF071210);
-  static const double callBackdropRadius = 0.9;
-
   /// الذهبي: اسم المتصل، أيقونات الأزرار العادية، وحدود الحلقتين.
   static const Color callGold = Color(0xFFD4AF37);
   static const Color callGoldBorder = Color(0xFF9E8230);

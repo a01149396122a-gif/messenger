@@ -470,7 +470,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             painter: _CornerPainter(context.colors.accentGold),
             child: Padding(
               padding: const EdgeInsets.all(Space.u16),
-              child: Column(
+              // Center صريح: المحتوى بيتوسّط أفقيًا في الكارت مهما كانت
+              // قيود العرض اللي جاية من الأب (مش معتمد على tight width).
+              child: Center(
+                child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             Text(
@@ -537,6 +540,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ],
+                ),
               ),
             ),
           ),
@@ -577,10 +581,12 @@ class _CornerPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = _stroke
       ..style = PaintingStyle.stroke;
-    // الزوايا بتترسم جوّه الكارت مش على حافته (inset).
-    final d = _stroke / 2 + Space.u6;
-    final w = size.width - Space.u6;
-    final h = size.height - Space.u6;
+    // الزوايا بتترسم جوّه الكارت مش على حافته: الإزاحة أكبر من استدارة
+    // r16 (قوس الاستدارة عند r16 يقرب من 4.7px من الحرف)، فـ12 بتخلّي
+    // القوس جوّه الحد بوضوح.
+    final d = _stroke / 2 + Space.u12;
+    final w = size.width - Space.u12;
+    final h = size.height - Space.u12;
     // أربع زوايا، كل واحدة ذراعين.
     canvas.drawLine(Offset(d, d), Offset(d + _arm, d), paint);
     canvas.drawLine(Offset(d, d), Offset(d, d + _arm), paint);

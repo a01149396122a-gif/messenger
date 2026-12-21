@@ -817,19 +817,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: Space.u4),
-                  // الاسم في النص، و@username عند start تحت العنوان. النص نفسه
-                  // LTR (اسم مستخدم لاتيني)، والمحاذاة مطلقة لليمين عشان متعتمدش
-                  // على Directionality الأب لو اتغيّر جوّه الكارت.
+                  // الاسم في النص، و@username تحته في نفس العمود وفي النص
+                  // كمان. النص نفسه LTR (اسم مستخدم لاتيني) لكن محاذاته
+                  // TextAlign.center فمش بتأثر عليه.
                   SizedBox(
                     width: double.infinity,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        '@$_username',
-                        textDirection: TextDirection.ltr,
-                        style: context.typography.caption.copyWith(
-                          color: context.colors.textSecondary,
-                        ),
+                    child: Text(
+                      '@$_username',
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.center,
+                      style: context.typography.caption.copyWith(
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ),
