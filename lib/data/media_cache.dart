@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'browser_cache.dart' as browser_cache;
 import 'local_message_store.dart';
+import 'media_storage.dart';
 import 'sticker_import.dart';
 import 'app_settings.dart';
 
@@ -194,9 +195,8 @@ class MediaCache {
       final client = _sharedHttp;
       File? tmp;
       try {
-        final url = await Supabase.instance.client.storage
-            .from(bucketId)
-            .createSignedUrl(path, 900);
+        final url = await _signedUrl(path, bucketId);
+        if (url == null || url.isEmpty) return null;
         final file = await _fileFor(path, bucketId);
         tmp = File('${file.path}.tmp');
 
@@ -282,10 +282,35 @@ class MediaCache {
     }
   }
 
+  /// مصدر البايتات لمسار.
+  ///
+  /// مرفقات المحادثات بقت على B2 (الرفع والقراءة)، وقراءتها بتمشي على
+  /// [activeMediaStorage] — اللي بيرجع لباكت سوبابيز لوحده للمسارات القديمة.
+  /// باكت الملصقات مش جزء من واجهة التخزين دي: ليه باكت سوبابيز ثابت بيمرّره
+  /// شيت الملصقات، فبيفضل على SDK سوبابيز زي ما كان.
+  Future<List<int>?> _fetchBytes(String path, String bucketId) async {
+    if (bucketId == stickerBucket) {
+      return await Supabase.instance.client.storage
+          .from(bucketId)
+          .download(path);
+    }
+    return await activeMediaStorage.download(path);
+  }
+
+  /// لينك قراءة مؤقت (15 دقيقة) من نفس المصدر.
+  Future<String?> _signedUrl(String path, String bucketId) async {
+    if (bucketId == stickerBucket) {
+      return await Supabase.instance.client.storage
+          .from(bucketId)
+          .createSignedUrl(path, 900);
+    }
+    final media = await activeMediaStorage.readUrl(path);
+    return media?.url;
+  }
+
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
-      final bytes =
-          await Supabase.instance.client.storage.from(bucketId).download(path);
+      final bytes = await _fetchBytes(path, bucketId);
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
           parseWebpHeader(bytes) == null) {
