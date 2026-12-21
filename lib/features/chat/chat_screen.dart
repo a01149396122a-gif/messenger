@@ -1406,14 +1406,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// chat-media/<chat_id>/<uid>/<file> اللي الصور بتترفع عليه،
   /// والمسار بس هو اللي بيتحفظ على المحادثة.
   Future<void> _changeGroupPhoto() async {
-    final permission = await askForPermission(context, AppPermission.photos);
+    await askForPermission(context, AppPermission.photos);
     if (!mounted) return;
-    if (permission == PermissionOutcome.denied ||
-        permission == PermissionOutcome.blocked) {
-      _toast('محتاج إذن الصور عشان تختار صورة للمجموعة');
+    PickedMedia? picked;
+    try {
+      picked = await MediaService.instance.pickImage();
+    } on ImageFormatUnsupported catch (e) {
+      _toast(e.message);
+      return;
+    } catch (_) {
+      _toast('مش قادر أفتح المعرض');
       return;
     }
-    final picked = await MediaService.instance.pickImage();
     if (picked == null || !mounted) return;
     try {
       // نفس مسار صورة البروفايل: قص مربع وضغط، فالنتيجة صورة صغيرة
@@ -3388,27 +3392,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
       return;
     }
-    // إذن الصور بيتطلب لحظة الإرسال، ومش بيظهر أصلاً على أندرويد 13+
+    // إذن الصور بيتشرح ويتطلب لحظة الإرسال، ومش بيظهر أصلاً على أندرويد 13+
     // لأن منتقي الصور بتاع النظام مش محتاج إذن.
+    //
+    // **الرفض مش بيقفل الخاصية**: منتقي النظام (ACTION_GET_CONTENT) بيفتح
+    // من غير إذن تخزين على أندرويد 7–12 كمان، فقبل كده كان المستخدم اللي
+    // رفض الإذن مش قادر يبعت صورة خالص رغم إنها شغالة.
     if (image) {
-      final permission = await askForPermission(context, AppPermission.photos);
+      await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
-      if (permission == PermissionOutcome.denied ||
-          permission == PermissionOutcome.blocked) {
-        _toast('محتاج إذن الصور عشان تختار صورة وتبعتها');
-        return;
-      }
     }
     PickedMedia? media;
     try {
       media = image
           ? await MediaService.instance.pickImage()
           : await MediaService.instance.pickFile();
+    } on ImageFormatUnsupported catch (e) {
+      _toast(e.message);
+      return;
     } on UnsupportedMediaType {
       _toast('النوع ده مش مدعوم. المسموح: صور، PDF، Word، Excel، نص، وصوت.');
       return;
     } catch (_) {
-      _toast('مش قادر أفتح الملفات');
+      _toast(image ? 'مش قادر أفتح المعرض' : 'مش قادر أفتح الملفات');
       return;
     }
     if (media == null) return;
@@ -3444,20 +3450,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
 
-    // التصوير بيمشي على كاميرا النظام. المعرض محتاج إذن الصور زي الصور.
+    // التصوير بيمشي على كاميرا النظام. المعرض بيتشرح له الإذن، لكن رفضه
+    // مش بيمنع الفتح: منتقي النظام بيفتح من غير إذن تخزين.
     if (!camera) {
-      final permission = await askForPermission(context, AppPermission.photos);
+      await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
-      if (permission == PermissionOutcome.denied ||
-          permission == PermissionOutcome.blocked) {
-        _toast('محتاج إذن الصور عشان تختار فيديو وتبعته');
-        return;
-      }
     }
 
     PickedMedia? media;
     try {
       media = await MediaService.instance.pickVideo(camera: camera);
+    } on CameraPermissionDenied {
+      // قبل كده كان بيرجع null والزرار بيبان ميّت من غير أي رسالة.
+      final blocked =
+          await PermissionService.instance.status(AppPermission.camera) ==
+              PermissionState.permanentlyDenied;
+      _toast(
+        'محتاج إذن الكاميرا عشان تصوّر',
+        actionLabel: blocked ? 'الإعدادات' : null,
+        onAction: blocked
+            ? () => PermissionService.instance.openSettings()
+            : null,
+      );
+      return;
     } on UnsupportedMediaType {
       _toast('صيغة الفيديو دي مش مدعومة. المسموح: mp4 وmov.');
       return;

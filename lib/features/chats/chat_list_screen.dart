@@ -18,6 +18,7 @@ import '../../data/push_service.dart';
 import '../../data/status_repository.dart';
 import '../../data/supabase_status_repository.dart';
 import '../permissions/permission_prompt.dart';
+import '../chat/chat_snack.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../data/app_update.dart';
@@ -761,10 +762,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     Map<String, String> names = <String, String>{};
     var denied = false;
     try {
-      names = await ContactMatchService.instance.contactHashes();
-      if (names.isEmpty) {
-        denied = true;
-      } else {
+      final read = await ContactMatchService.instance.readContacts();
+      names = read.names;
+      denied = read.denied;
+      if (!denied) {
         // التقسيم لدفعات (400 بصمة) حاصل في الريبو، فمفيش سقف هنا:
         // قصّ القايمة على 500 كان بيخلي أي صاحب بعد أول 250 جهة اتصال
         // يغيب في السكوت.
@@ -789,7 +790,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!mounted) return;
 
     if (denied) {
-      _toast('محتاج إذن التليفونات عشان نلاقي أصحابك');
+      // «مرفوض نهائيًا» مش بيظهر فيه حوار تاني، فمن غير زرار الإعدادات
+      // كان المستخدم بيفضل ياخد نفس الرسالة كل مرة من غير أي مخرج.
+      showChatSnack(
+        context,
+        'محتاج إذن التليفونات عشان نلاقي أصحابك',
+        actionLabel: 'الإعدادات',
+        onAction: () => PermissionService.instance.openSettings(),
+      );
       return;
     }
 

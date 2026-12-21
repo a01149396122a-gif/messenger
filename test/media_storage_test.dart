@@ -127,10 +127,11 @@ void main() {
     });
 
     test('الملف الكبير = فشل دائم برسالة عربية', () {
-      const error = MediaTooLarge(20 * 1024 * 1024);
+      // الحد بقى ١٥٠ ميجا (patch_084)، والرسالة كانت لسه بتقول ١٠.
+      const error = MediaTooLarge(200 * 1024 * 1024);
 
       expect(MediaService.isPermanentUploadError(error), isTrue);
-      expect(MediaService.permanentUploadMessage(error), contains('١٠'));
+      expect(MediaService.permanentUploadMessage(error), contains('١٥٠'));
     });
 
     test('خطأ شبكة عادي مش فشل دائم', () {

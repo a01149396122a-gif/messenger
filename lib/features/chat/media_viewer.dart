@@ -11,6 +11,9 @@ import '../../theme/design_tokens.dart';
 import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart'
     as media_io;
 
+/// أقصى عرض لفك ترميز الصورة في العارض (التكبير محتاج أكتر من المعاينة).
+const int viewerDecodeWidth = 4096;
+
 /// عنصر واحد في العارض.
 class MediaViewerItem {
   const MediaViewerItem({
@@ -561,6 +564,9 @@ class _MediaViewerState extends State<MediaViewer>
     return Image.file(
       File(item.path),
       fit: BoxFit.scaleDown,
+      // نفس سبب المعاينة: فك ترميز كامل لصورة كبيرة بيوقع التطبيق. ٤٠٩٦
+      // كفاية للتكبير على شاشة موبايل.
+      cacheWidth: viewerDecodeWidth,
       errorBuilder: (_, __, ___) => _broken(context),
     );
   }
