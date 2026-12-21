@@ -121,7 +121,8 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('markRead')).toList(), contains('markRead:2'));
   });
 
-  testWidgets('رسالتي: ✓✓ رمادي = وصل، و✓✓ سماوي = اتقرأ', (tester) async {
+  testWidgets('رسالتي: ✓ واحدة لحد التسليم، بعدها ✓✓ رمادي، وبعد القراءة ✓✓ أزرق',
+      (tester) async {
     final repo = FakeRepository(
       chats: [directChat()],
       messages: {'chat-1': [mine(seq: 1)]},
@@ -129,16 +130,28 @@ void main() {
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    var icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
-    expect(icon.color, AppChatColors.dark.statusDelivered);
+    // العلامة بقت CustomPaint (TickMark) مش أيقونة: التست القديم كان بيدور
+    // على Icons.done_all_rounded وده مابقاش موجود بعد إعادة تصميم الفقاعات.
+    TickMark tick() => tester.widget<TickMark>(find.byType(TickMark));
+
+    // لسه محدش قال إن جهاز الطرف التاني استلم: صح واحدة زي واتساب.
+    expect(tick().count, 1);
+    expect(tick().color, AppChatColors.dark.statusSent);
+
+    // جهاز الطرف التاني استلم الرسالة (سقف التسليم بقى ١).
+    repo.deliveredCeiling = 1;
+    await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
+    await tester.pumpAndSettle();
+    expect(tick().count, 2);
+    expect(tick().color, AppChatColors.dark.statusDelivered);
 
     // الطرف التاني قرأ الرسالة
     repo.readCeiling = 1;
     await tester.pump(const Duration(seconds: 61)); // دورة السؤال الدوري
     await tester.pumpAndSettle();
 
-    icon = tester.widget<Icon>(find.byIcon(Icons.done_all_rounded));
-    expect(icon.color, AppChatColors.dark.statusRead);
+    expect(tick().count, 2);
+    expect(tick().color, AppChatColors.dark.statusRead);
   });
 
   testWidgets('عنوان المحادثة الفردية بيقول متصل الآن', (tester) async {

@@ -625,7 +625,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       setState(() {
         _atBottom = atBottom;
         _farFromBottom = far;
-        if (atBottom) _missedWhileAway = 0;
+        if (atBottom) {
+          _missedWhileAway = 0;
+          // رجع لتحت = مفيش رسالة قديمة معروضة، فالتقليم يقدر يشتغل
+          // تاني (وهو كان مستني ده وهو طالع فوق).
+          _trimHeld();
+        }
       });
       // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
       if (atBottom) _scheduleRead();
@@ -1988,11 +1993,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// بنحتفظ بأحدث [_maxHeld] رسالة بس، عشان جلسة طويلة ما تكلّفش ذاكرة.
+  ///
+  /// **ممنوع** نرمي رسالة معروضة على الشاشة: لو المستخدم طالع فوق يقرأ
+  /// القديم ووصلت رسالة جديدة، التقليم القديم كان بياخد أقدم الرسايل —
+  /// اللي هي اللي قدامه بالظبط — فالقايمة تنط من مكانها والرسالة اللي
+  /// بيقراها تختفي. بنقف عند أقدم فقاعة **مبنية** دلوقتي، والباقي
+  /// بيتشال لما يرجع لتحت.
   void _trimHeld() {
     if (_bySeq.length <= _maxHeld) return;
     final keys = _bySeq.keys.toList()..sort();
-    final drop = keys.length - _maxHeld;
+    var drop = keys.length - _maxHeld;
+    for (var i = 0; i < keys.length; i++) {
+      final message = _bySeq[keys[i]];
+      if (message == null) continue;
+      if (_bubbleKeys[message.id]?.currentContext == null) continue;
+      // أقدم فقاعة على الشاشة: كل اللي قبلها مش معروض، فيقدر يتشال.
+      if (drop > i) drop = i;
+      break;
+    }
     for (var i = 0; i < drop; i++) {
+      final message = _bySeq[keys[i]];
+      if (message != null) _bubbleKeys.remove(message.id);
       _bySeq.remove(keys[i]);
     }
   }

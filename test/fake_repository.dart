@@ -144,6 +144,10 @@ class FakeRepository implements ChatRepository {
     int afterRevision = 0,
   }) {
     calls.add('watchMessages');
+    // الاختبار اللي محتاج يبعت رسالة جديدة واللستة مفتوحة بيحط controller
+    // هنا، ويضيف عليه اللي هو عايزه في أي وقت.
+    final live = watchController;
+    if (live != null) return live.stream;
     final list = _messages[chatId] ?? <ChatMessage>[];
     if (!emitOnWatch) return const Stream<List<ChatMessage>>.empty();
     return Stream<List<ChatMessage>>.value(list);
@@ -277,6 +281,10 @@ class FakeRepository implements ChatRepository {
 
   /// false = القناة الحية ما بتبعتش حاجة (زي شات مفتوح من غير رسالة جديدة).
   bool emitOnWatch = true;
+
+  /// قناة حية يدوية: لو موجودة، `watchMessages` بيرجّعها بدل اللستة
+  /// الثابتة، فالاختبار يقدر يدفع رسايل جديدة وقت ما يحب.
+  StreamController<List<ChatMessage>>? watchController;
 
   @override
   Future<int> fetchReadCeiling(String chatId) async => readCeiling;
