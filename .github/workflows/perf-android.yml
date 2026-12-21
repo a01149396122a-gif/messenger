@@ -156,10 +156,23 @@ jobs:
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           adb shell dumpsys package com.abdullah.messenger | grep -m1 versionName
 
+      - name: Read label
+        run: |
+          L="$(head -1 perf/label.txt 2>/dev/null | tr -d '[:space:]' || true)"
+          if [ -z "$L" ]; then L="$(echo ${{ github.sha }} | cut -c1-7)"; fi
+          echo "PERF_LABEL=$L" >> "$GITHUB_ENV"
+          echo "label: $L"
+
+      - name: Record APK size
+        run: |
+          B=$(stat -c%s build/app/outputs/flutter-apk/app-release.apk)
+          echo "APK_BYTES=$B" >> "$GITHUB_ENV"
+          echo "apk bytes: $B"
+
       - name: Run perf harness
         env:
           E2E_SECRETS_FILE: /tmp/e2e-secrets.json
-          PERF_LABEL: ${{ github.sha }}
+          PERF_APK_BYTES: ${{ env.APK_BYTES }}
         run: |
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           mkdir -p perf-artifacts
