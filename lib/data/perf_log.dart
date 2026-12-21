@@ -8,6 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// ليه؟ عشان نقدر نقول "النسخة دي أسرع" برقم مش بإحساس. القياسات
 /// بتتخزن آخر 100 قياس على الجهاز، وبتطلع في وضع التطوير بس — مفيش أي
 /// حاجة بتترفع للسيرفر.
+/// تشغيل سجل القياسات في نسخة release.
+///
+/// البناء العادي بيطبع في وضع التطوير بس. لما نبني بـ
+/// `--dart-define=PERF_TRACE=true` (زي جوب القياس على المحاكي) بنطبع
+/// كمان في release، عشان الأرقام تطلع من نفس النسخة اللي المستخدم بياخدها.
+const bool kPerfTrace = bool.fromEnvironment('PERF_TRACE');
+
 class PerfLog {
   PerfLog._();
 
@@ -30,7 +37,7 @@ class PerfLog {
 
   /// بيسجل قياس واحد بالمللي ثانية.
   static Future<void> record(String name, int ms) async {
-    if (kDebugMode) debugPrint('[perf] $name: ${ms}ms');
+    if (kDebugMode || kPerfTrace) debugPrint('[perf] $name: ${ms}ms');
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
