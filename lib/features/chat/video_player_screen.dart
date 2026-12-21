@@ -204,7 +204,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
 
   Widget _shell(BuildContext context, AppColors colors) {
     return Material(
-      color: colors.chatCanvas,
+      color: colors.mediaCanvas,
       child: Stack(
         children: <Widget>[
           // أي ضغطة بره عناصر التحكم بتقفل المشغّل.
@@ -216,36 +216,12 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             ),
           ),
           PositionedDirectional(
-            top: 8,
-            start: 8,
-            child: SafeArea(
-              child: IconButton(
-                tooltip: 'قفل',
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: Icon(Icons.close_rounded, color: colors.onMedia),
-              ),
-            ),
+            top: 0,
+            start: 0,
+            end: 0,
+            child: _topBar(context),
           ),
-          PositionedDirectional(
-            top: 8,
-            end: 8,
-            child: SafeArea(
-              child: Row(
-                children: <Widget>[
-                  IconButton(
-                    tooltip: 'مشاركة',
-                    onPressed: _share,
-                    icon: Icon(Icons.ios_share_rounded, color: colors.onMedia),
-                  ),
-                  IconButton(
-                    tooltip: 'حفظ على الجهاز',
-                    onPressed: _save,
-                    icon: Icon(Icons.download_rounded, color: colors.onMedia),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          if (_controller != null) Center(child: _playPause()),
           if (_controller != null)
             Positioned(
               left: 0,
@@ -254,6 +230,74 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
               child: SafeArea(top: false, child: _controls()),
             ),
         ],
+      ),
+    );
+  }
+
+  /// الشريط العلوي: تدرّج خفيف فوق الفيديو، والأفعال على اليمين والشمال.
+  Widget _topBar(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      constraints: const BoxConstraints(minHeight: ChatHeaderMetrics.barHeight),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[colors.mediaScrimSoft, Colors.transparent],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Row(
+          children: <Widget>[
+            IconButton(
+              tooltip: 'قفل',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: Icon(Icons.close_rounded, color: colors.onMedia),
+            ),
+            const Spacer(),
+            IconButton(
+              tooltip: 'مشاركة',
+              onPressed: _share,
+              icon: Icon(Icons.ios_share_rounded, color: colors.onMedia),
+            ),
+            IconButton(
+              tooltip: 'حفظ على الجهاز',
+              onPressed: _save,
+              icon: Icon(Icons.download_rounded, color: colors.onMedia),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// زر التشغيل/الإيقاف المركزي: دايرة ٦٤ بحد ذهبي وأيقونة ذهبية.
+  Widget _playPause() {
+    final colors = context.colors;
+    final playing = _controller?.value.isPlaying ?? false;
+    return Semantics(
+      button: true,
+      label: playing ? 'إيقاف مؤقت' : 'تشغيل',
+      child: GestureDetector(
+        onTap: _togglePlay,
+        child: Container(
+          width: Sizes.callButtonSize,
+          height: Sizes.callButtonSize,
+          decoration: BoxDecoration(
+            color: colors.mediaScrimStrong,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: colors.accentGoldBorder,
+              width: context.sizes.borderWidth,
+            ),
+          ),
+          child: Icon(
+            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            size: context.sizes.iconXxl,
+            color: colors.accentGold,
+          ),
+        ),
       ),
     );
   }
@@ -301,16 +345,28 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.videocam_off_outlined, color: colors.onMediaDim, size: 40),
+          Icon(
+            Icons.error_outline,
+            color: colors.dangerOnMedia,
+            size: context.sizes.iconXxl,
+          ),
           const SizedBox(height: Space.u8),
           Text(
             'الفيديو مش متاح دلوقتي',
-            style: TextStyle(color: colors.onMediaDim),
+            style: context.typography.body.copyWith(color: colors.onMediaDim),
           ),
           const SizedBox(height: Space.u8),
-          TextButton(
+          OutlinedButton(
             onPressed: () => unawaited(_load()),
-            child: Text('جرّب تاني', style: TextStyle(color: colors.onMedia)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.onMedia,
+              minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+              side: BorderSide(
+                color: colors.onMediaBorder,
+                width: context.sizes.borderWidth,
+              ),
+            ),
+            child: const Text('جرّب تاني'),
           ),
         ],
       );
@@ -321,12 +377,18 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           SizedBox(
-            height: 32,
-            width: 32,
-            child: CircularProgressIndicator(strokeWidth: 2, color: colors.onMedia),
+            height: context.sizes.iconXl,
+            width: context.sizes.iconXl,
+            child: CircularProgressIndicator(
+              strokeWidth: context.sizes.borderWidth,
+              color: colors.accentGold,
+            ),
           ),
           const SizedBox(height: Space.u12),
-          Text('بنجهّز الفيديو…', style: TextStyle(color: colors.onMediaDim)),
+          Text(
+            'بنجهّز الفيديو…',
+            style: context.typography.body.copyWith(color: colors.onMediaDim),
+          ),
         ],
       );
     }
@@ -369,7 +431,10 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         .toDouble();
     return Container(
       color: colors.mediaScrimStrong,
-      padding: const EdgeInsets.symmetric(horizontal: Space.u8, vertical: Space.u4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.u16,
+        vertical: Space.u12,
+      ),
       child: Row(
         children: <Widget>[
           IconButton(
@@ -384,12 +449,16 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           Expanded(
             child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                trackHeight: 2,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                activeTrackColor: colors.primary,
+                trackHeight: Sizes.progressBarHeight,
+                thumbShape: const RoundSliderThumbShape(
+                  enabledThumbRadius: Space.u6,
+                ),
+                overlayShape: const RoundSliderOverlayShape(
+                  overlayRadius: Space.u12,
+                ),
+                activeTrackColor: colors.accentGold,
                 inactiveTrackColor: colors.onMediaSoft,
-                thumbColor: colors.primary,
+                thumbColor: colors.accentGold,
               ),
               child: Slider(
                 min: 0,
@@ -402,7 +471,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           ),
           Text(
             '${_clock(value.position)} من ${_clock(value.duration)}',
-            style: TextStyle(color: colors.onMediaDim, fontSize: 12), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+            style: context.typography.meta.copyWith(color: colors.onMediaDim),
           ),
           IconButton(
             onPressed: _toggleMute,
@@ -416,3 +485,4 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
     );
   }
 }
+

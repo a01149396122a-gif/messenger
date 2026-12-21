@@ -68,14 +68,17 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     ].join(' · ');
     return Scaffold(
       // خلفية داكنة زي العارض: الصورة هي الموضوع مش الواجهة.
-      backgroundColor: c.shadowColor,
+      backgroundColor: c.mediaCanvas,
       body: SafeArea(
         child: Column(
           children: <Widget>[
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.sm,
-                vertical: context.spacing.xs,
+            Container(
+              constraints: const BoxConstraints(
+                minHeight: ChatHeaderMetrics.barHeight,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.u12,
+                vertical: Space.u8,
               ),
               child: Row(
                 children: <Widget>[
@@ -93,15 +96,14 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           widget.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.typography.body
+                          style: context.typography.chatTitle
                               .copyWith(color: c.onMedia),
                         ),
                         if (meta.isNotEmpty)
                           Text(
                             meta,
-                            style: context.typography.meta.copyWith(
-                              color: c.onMedia.withValues(alpha: Opacities.a80),
-                            ),
+                            style: context.typography.meta
+                                .copyWith(color: c.onMediaDim),
                           ),
                       ],
                     ),
@@ -117,59 +119,84 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                 child: Center(child: widget.preview),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.all(context.spacing.sm),
+            Container(
+              color: c.mediaScrimStrong,
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.u12,
+                vertical: Space.u10,
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: <Widget>[
                   Expanded(
-                    child: TextField(
-                      controller: _caption,
-                      minLines: 1,
-                      maxLines: 4,
-                      textAlign: TextAlign.right,
-                      textInputAction: TextInputAction.newline,
-                      style: context.typography.body
-                          .copyWith(color: c.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: 'اكتب تعليق…',
-                        hintStyle: context.typography.body
-                            .copyWith(color: c.textSecondary),
-                        filled: true,
-                        fillColor: c.surface,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: context.spacing.md,
-                          vertical: context.spacing.sm,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(context.radii.lg),
-                          borderSide: BorderSide.none,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: Sizes.touchTargetMin,
+                      ),
+                      child: TextField(
+                        controller: _caption,
+                        minLines: 1,
+                        maxLines: 4,
+                        textAlign: TextAlign.right,
+                        textInputAction: TextInputAction.newline,
+                        style: context.typography.body
+                            .copyWith(color: c.onMedia),
+                        decoration: InputDecoration(
+                          hintText: 'اكتب تعليق…',
+                          hintStyle: context.typography.body
+                              .copyWith(color: c.onMediaDim),
+                          filled: true,
+                          fillColor: c.mediaScrim,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: Space.u16,
+                            vertical: Space.u12,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(Radii.r24),
+                            borderSide: BorderSide(
+                              color: c.accentGoldBorder,
+                              width: context.sizes.borderWidth,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(Radii.r24),
+                            borderSide: BorderSide(
+                              color: c.accentGold,
+                              width: Sizes.focusBorderWidth,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(width: context.spacing.sm),
-                  SizedBox(
-                    height: 48,
-                    width: 48,
+                  const SizedBox(width: Space.u8),
+                  Container(
+                    width: Sizes.sendButton,
+                    height: Sizes.sendButton,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: context.shadows.floating,
+                    ),
                     child: Tooltip(
                       message: 'إرسال',
                       child: ElevatedButton(
                         onPressed: _send,
                         style: ElevatedButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          // لون صريح: ستايل الأزرار في الثيم بيسيب الخلفية
-                          // داكنة، وزرار الإرسال لازم يبان.
-                          backgroundColor: c.primary,
-                          foregroundColor: c.onPrimary,
+                          elevation: 0,
+                          backgroundColor: c.accentGold,
+                          foregroundColor: c.onAccentGold,
                           shape: const CircleBorder(),
-                          minimumSize: const Size(48, 48),
+                          minimumSize: const Size(
+                            Sizes.sendButton,
+                            Sizes.sendButton,
+                          ),
                         ),
                         child: Icon(
                           Icons.send_rounded,
                           textDirection: TextDirection.rtl,
-                          size: 22,
-                          color: c.onPrimary,
+                          size: context.sizes.iconMd + Space.u2,
+                          color: c.onAccentGold,
                         ),
                       ),
                     ),
@@ -241,3 +268,4 @@ class _PreviewFallback extends StatelessWidget {
     );
   }
 }
+

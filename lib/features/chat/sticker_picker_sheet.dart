@@ -9,6 +9,31 @@ import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 import '../../theme/design_tokens.dart';
 
+/// سكيليتون شبكة الملصقات: بلاطات بلون [AppColors.skeletonBase] بنفس المقاس.
+class _StickerSkeletonGrid extends StatelessWidget {
+  const _StickerSkeletonGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: const EdgeInsets.all(Space.u12),
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: Sizes.stickerTileMin,
+        mainAxisSpacing: Space.u8,
+        crossAxisSpacing: Space.u8,
+      ),
+      itemCount: 12,
+      itemBuilder: (context, index) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.colors.skeletonBase,
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+      ),
+    );
+  }
+}
+
 /// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
 ///
 /// الحزمة المدمجة (Fluent) بتتقرا من أصول التطبيق — مفيش شبكة ومفيش
@@ -32,6 +57,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   int _tab = 0;
   bool _importing = false;
 
+  /// فشل قراءة الباكتات: بيتعرض سطر أحمر تحت الشبكة بدل شيت فاضي ساكت.
+  String? _error;
+
   @override
   void initState() {
     super.initState();
@@ -43,7 +71,18 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     // باكتات المستخدم من السيرفر. لو الأصول مش موجودة لأي سبب بترجع
     // فاضية والشيت بيكمّل بباكتات السيرفر عادي.
     final builtin = await _builtinPack();
-    final server = await widget.store.installedPacks();
+    List<StickerPack> server;
+    try {
+      server = await widget.store.installedPacks();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _packs = _packs ?? const <StickerPack>[];
+          _error = 'مش قادر أجيب الملصقات دلوقتي — جرّب تاني.';
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     final packs = <StickerPack>[
       if (builtin != null) builtin,
@@ -51,6 +90,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     ];
     setState(() {
       _packs = packs;
+      _error = null;
       if (_tab >= packs.length) _tab = 0;
     });
   }
@@ -115,14 +155,43 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final packs = _packs;
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: 340,
-        child: Column(
+      child: Container(
+        decoration: BoxDecoration(
+          color: context.colors.card,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(Radii.r24),
+          ),
+          border: Border(
+            top: BorderSide(
+              color: context.colors.accentGoldBorder,
+              width: context.sizes.borderWidth,
+            ),
+          ),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Layout.maxWidthSheet),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.45,
+              child: Column(
           children: <Widget>[
             _header(),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: Space.u16,
+                  end: Space.u16,
+                  bottom: Space.u8,
+                ),
+                child: Text(
+                  _error!,
+                  style: context.typography.caption
+                      .copyWith(color: context.colors.danger),
+                ),
+              ),
             Expanded(
               child: packs == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const _StickerSkeletonGrid()
                   : packs.isEmpty
                       ? AppEmptyState(
                           icon: Icons.emoji_emotions_outlined,
@@ -160,13 +229,13 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                               ),
                             Expanded(
                               child: GridView.builder(
-                                padding: EdgeInsets.all(context.spacing.md),
+                                padding: const EdgeInsets.all(Space.u12),
                                 // حد أقصى لعرض الخانة: على شاشة عريضة
                                 // (أو شيت بقى scroll-controlled) الأربع
                                 // خانات كانوا بيتوسّعوا لـ٣٥٠ بكسل للملصق.
                                 gridDelegate:
                                     const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 96,
+                                  maxCrossAxisExtent: Sizes.stickerTileMin,
                                   mainAxisSpacing: Space.u8,
                                   crossAxisSpacing: Space.u8,
                                 ),
@@ -177,21 +246,28 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                   return InkWell(
                                     onTap: () =>
                                         Navigator.of(context).pop(sticker),
+                                    borderRadius:
+                                        BorderRadius.circular(Radii.r12),
+                                    overlayColor: WidgetStatePropertyAll<Color>(
+                                      context.colors.pressedOverlay,
+                                    ),
                                     child: RepaintBoundary(
                                       child: sticker.path.startsWith('assets/')
                                           ? Image.asset(
                                               sticker.path,
                                               semanticLabel: 'ملصق',
-                                              width: 72,
-                                              height: 72,
+                                              width: Sizes.stickerTileMin -
+                                                  Space.u16,
+                                              height: Sizes.stickerTileMin -
+                                                  Space.u16,
                                               fit: BoxFit.contain,
                                             )
                                           : CachedMediaImage(
                                         path: sticker.path,
                                         semanticLabel: 'ملصق',
                                         bucket: StickerImportService.bucket,
-                                        width: 72,
-                                        height: 72,
+                                        width: Sizes.stickerTileMin - Space.u16,
+                                        height: Sizes.stickerTileMin - Space.u16,
                                         fit: BoxFit.contain,
                                         // المستخدم فتح معرض الملصقات بنفسه:
                                         // ده تحميل صريح، مش تنزيل تلقائي.
@@ -210,8 +286,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                         ),
             ),
           ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
+

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,6 +13,7 @@ import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
 import 'media_gallery_screen.dart';
+import 'search_messages_sheet.dart';
 import '../../design/numerals.dart';
 
 /// نص الخطأ اللي بيتعرض للمستخدم في شاشة معلومات المجموعة.
@@ -66,6 +66,10 @@ String groupActionErrorText(Object error) {
 /// قبل كده إدارة الأعضاء كانت مدفونة في شيت خلف أيقونة في الهيدر، والضغط
 /// على الهيدر نفسه مكانش بيعمل حاجة — فمستخدم عادي ما كانش يلاقي «أضف عضو»
 /// ولا «شيل عضو» أصلًا. دلوقتي دي شاشة كاملة، والهيدر بيفتحها.
+///
+/// التصميم: كارت رأس بلون accentGoldSubtle، وشريط إجراءات سريعة، وكارت
+/// الإعدادات، وقسم أعضاء بشارة دور لكل واحد، وزر الخروج في كارت لوحده.
+/// كل إجراء في الشاشة متوصّل بنداء حقيقي — مفيش زرار شكله شغال ومش شغال.
 class GroupInfoScreen extends StatefulWidget {
   const GroupInfoScreen({
     super.key,
@@ -88,6 +92,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   );
   bool _busy = false;
 
+  /// كتم المحادثة (شخصي، بيتزامن مع السيرفر).
+  bool _muted = false;
+
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
@@ -96,7 +103,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.chat.isGroup) unawaited(_loadDescription());
+    if (widget.chat.isGroup) {
+      unawaited(_loadDescription());
+      unawaited(_loadFlags());
+    }
   }
 
   Future<void> _loadDescription() async {
@@ -106,6 +116,40 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     } catch (_) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفيش وصف» والأدمن
       // يقدر يكتب واحد جديد.
+    }
+  }
+
+  Future<void> _loadFlags() async {
+    try {
+      final flags = await widget.repository.loadChatFlags();
+      final mine = flags[widget.chat.id];
+      if (mounted) setState(() => _muted = mine?.muted ?? false);
+    } catch (_) {
+      // الكتم رفاهية: لو فشل بنسيب الزر على «كتم» والضغط بيحاول تاني.
+    }
+  }
+
+  /// كتم المحادثة ٨ ساعات أو فك الكتم. مدة زي واتساب، والاختيار بيتزامن.
+  Future<void> _toggleMute() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final mute = !_muted;
+    try {
+      await widget.repository.setChatMute(
+        widget.chat.id,
+        mute
+            ? DateTime.now().add(
+                const Duration(hours: 8), // design-lint: ok (مدة كتم المحادثة، مش حركة)
+              )
+            : null,
+      );
+      if (!mounted) return;
+      setState(() => _muted = mute);
+      _toast(mute ? 'اتكتمت ٨ ساعات' : 'رجعت الرسايل تيجي');
+    } catch (e) {
+      _toast(_errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -233,6 +277,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
+  /// شيت إجراءات العضو: ترقية، خفض، إزالة. الشيت بيرجّع الإجراء كنص
+  /// (نفس القيم اللي [_memberAction] بتفهمها)، وبعدها التنفيذ زي ما هو.
+  Future<void> _openMemberActions(ChatMemberInfo member) async {
+    final action = await showAppSheet<String>(
+      context: context,
+      builder: (_) => _MemberActionsSheet(member: member),
+    );
+    if (action == null || !mounted) return;
+    await _memberAction(action, member);
+  }
+
   Future<void> _memberAction(String action, ChatMemberInfo member) async {
     if (action == 'remove') {
       final sure = await showAppDialog<bool>(
@@ -355,6 +410,37 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
+  /// «بحث» في المحادثة: نفس الشيت اللي بيفتح من هيدر الشات.
+  void _openSearch() {
+    showAppSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SearchMessagesSheet(
+        repository: widget.repository,
+        chatId: widget.chat.id,
+      ),
+    );
+  }
+
+  /// «الوسائط»: معرض صور وفيديو وملفات المحادثة.
+  void _openMedia() {
+    Navigator.of(context).push(
+      ChatMediaGalleryScreen.route(
+        repository: widget.repository,
+        chatId: widget.chat.id,
+        chatTitle: widget.chat.titleFor(widget.me.id),
+      ),
+    );
+  }
+
+  /// عدد الأعضاء بأرقام عربية — «عضو واحد» و«عضوان» لسه زي ما هما.
+  String get _membersLabel {
+    final n = _members.length;
+    if (n == 1) return 'عضو واحد';
+    if (n == 2) return 'عضوان';
+    return '${Ar.number(n)} أعضاء';
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = widget.chat.titleFor(widget.me.id);
@@ -373,66 +459,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           child: ListView(
             padding: EdgeInsets.only(bottom: context.spacing.xxl),
             children: <Widget>[
-          SizedBox(height: context.spacing.lg),
-          Center(
-            child: UserAvatar(
-              uid: null,
-              chatId: widget.chat.id,
-              isGroup: widget.chat.isGroup,
-              name: title,
-              path: widget.chat.photoUrl,
-              radius: context.sizes.avatarLg / 2,
-            ),
-          ),
-          SizedBox(height: context.spacing.md),
-          Center(
-            child: Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: context.texts.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: context.colors.textPrimary,
-              ),
-            ),
-          ),
-          SizedBox(height: context.spacing.xs),
-          Center(
-            child: Text(
-              widget.chat.isGroup
-                  ? groupMembersLabel(_members.length)
-                  : '@${_members.firstWhere(
-                      (m) => m.userId != widget.me.id,
-                      orElse: () => _members.first,
-                    ).username}',
-              style: context.texts.bodySmall?.copyWith(
-                color: context.colors.textSecondary,
-              ),
-            ),
-          ),
-          SizedBox(height: context.spacing.lg),
-          if (widget.chat.isGroup) ...<Widget>[
-            SettingsCard(children: <Widget>[
-              SettingsTile(
-                icon: Icons.notes_rounded,
-                title: 'وصف المجموعة',
-                subtitle: _description ??
-                    (_isAdmin
-                        ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
-                        : 'مفيش وصف للمجموعة دي'),
-                onTap: _isAdmin && !_busy ? _editDescription : null,
-              ),
-            ]),
-            SizedBox(height: context.spacing.lg),
-          ],
-          if (widget.chat.isGroup) _actions(canLeave: canLeave),
-          SizedBox(height: context.spacing.lg),
-          _mediaCard(),
-          SizedBox(height: context.spacing.lg),
-          SettingsSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
-          SettingsCard(children: <Widget>[for (final m in _members) _memberTile(m)]),
-          SizedBox(height: context.spacing.xl),
+              _headerCard(title),
+              _quickActions(),
+              _settingsCard(),
+              _membersSection(),
+              if (canLeave) _leaveCard(),
+              SizedBox(height: context.spacing.md),
             ],
           ),
         ),
@@ -440,103 +472,488 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// مدخل معرض الوسائط — صور، فيديو، ملفات، روابط، صوت.
-  Widget _mediaCard() {
-    return SettingsCard(
-      children: <Widget>[
-        SettingsTile(
-          icon: Icons.photo_library_outlined,
-          title: 'الوسائط والملفات',
-          subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
-          onTap: () => Navigator.of(context).push(
-            ChatMediaGalleryScreen.route(
-              repository: widget.repository,
-              chatId: widget.chat.id,
-              chatTitle: widget.chat.titleFor(widget.me.id),
+  /// كارت الرأس: أفاتار ١٢٠، الاسم، الوصف، وعدد الأعضاء.
+  Widget _headerCard(String title) {
+    final colors = context.colors;
+    final typography = context.typography;
+    return Container(
+      margin: EdgeInsetsDirectional.only(
+        start: context.spacing.lg,
+        end: context.spacing.lg,
+        top: context.spacing.md,
+      ),
+      padding: EdgeInsets.all(context.spacing.lg),
+      decoration: BoxDecoration(
+        color: colors.accentGoldSubtle,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        border: Border.all(
+          color: colors.accentGoldBorder,
+          width: context.sizes.borderWidth,
+        ),
+        boxShadow: context.shadows.card,
+      ),
+      child: Column(
+        children: <Widget>[
+          UserAvatar(
+            uid: null,
+            chatId: widget.chat.id,
+            isGroup: widget.chat.isGroup,
+            name: title,
+            path: widget.chat.photoUrl,
+            radius: Sizes.callAvatarSize / 2,
+          ),
+          SizedBox(height: context.spacing.md),
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: typography.pageTitle.copyWith(color: colors.textPrimary),
+          ),
+          SizedBox(height: context.spacing.xs),
+          Text(
+            widget.chat.isGroup
+                ? (_description ??
+                    (_isAdmin
+                        ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
+                        : 'مفيش وصف للمجموعة دي'))
+                : '@${_members.firstWhere(
+                    (m) => m.userId != widget.me.id,
+                    orElse: () => _members.first,
+                  ).username}',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: typography.subtitle.copyWith(color: colors.textSecondary),
+          ),
+          SizedBox(height: context.spacing.xs),
+          Text(
+            _membersLabel,
+            style: typography.meta.copyWith(color: colors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// شريط الإجراءات السريعة: بحث، كتم، وأضف عضو للأدمن.
+  Widget _quickActions() {
+    final colors = context.colors;
+    return Container(
+      margin: EdgeInsetsDirectional.only(
+        start: context.spacing.lg,
+        end: context.spacing.lg,
+        top: context.spacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        border: Border.all(
+          color: colors.border,
+          width: context.sizes.borderWidth,
+        ),
+        boxShadow: context.shadows.card,
+      ),
+      child: Row(
+        children: <Widget>[
+          _quickAction(
+            icon: Icons.search_rounded,
+            label: 'بحث',
+            onTap: _openSearch,
+          ),
+          _actionDivider(),
+          _quickAction(
+            icon: _muted ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+            label: _muted ? 'إلغاء الكتم' : 'كتم',
+            onTap: _busy ? null : _toggleMute,
+          ),
+          if (_isAdmin) ...<Widget>[
+            _actionDivider(),
+            _quickAction(
+              icon: Icons.person_add_alt_1,
+              label: 'أضف عضو',
+              gold: true,
+              onTap: _busy ? null : _addMember,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _actionDivider() => Container(
+        width: context.sizes.dividerThickness,
+        height: Space.u32,
+        color: context.colors.border,
+      );
+
+  Widget _quickAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+    bool gold = false,
+  }) {
+    final colors = context.colors;
+    final tint = gold ? colors.accentGold : colors.primary;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: Space.u48 + Space.u8),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: context.spacing.sm),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: Sizes.iconXxl - Space.u10, color: tint),
+                SizedBox(height: context.spacing.xs),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.typography.meta.copyWith(
+                    color: onTap == null ? colors.textDisabled : colors.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
-  Widget _actions({required bool canLeave}) {
-    return SettingsCard(
+  /// كارت الإعدادات: الوصف والوسائط (نفس مداخل الشاشة القديمة).
+  Widget _settingsCard() {
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: context.spacing.lg,
+        end: context.spacing.lg,
+        top: context.spacing.md,
+      ),
+      child: SettingsCard(
+        children: <Widget>[
+          if (widget.chat.isGroup)
+            SettingsTile(
+              icon: Icons.notes_rounded,
+              title: 'وصف المجموعة',
+              subtitle: _description ??
+                  (_isAdmin
+                      ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
+                      : 'مفيش وصف للمجموعة دي'),
+              onTap: _isAdmin && !_busy ? _editDescription : null,
+            ),
+          SettingsTile(
+            icon: Icons.photo_library_outlined,
+            title: 'الوسائط والملفات',
+            subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
+            onTap: _openMedia,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// قسم الأعضاء: صف إضافة (للأدمن) وصف لكل عضو بشارة دوره.
+  Widget _membersSection() {
+    final colors = context.colors;
+    final rows = <Widget>[];
+    if (_isAdmin) {
+      rows.add(_addMemberRow());
+    }
+    for (var i = 0; i < _members.length; i++) {
+      if (i > 0 || _isAdmin) rows.add(_rowDivider(indent: Space.u48 + Space.u8));
+      rows.add(_memberRow(_members[i]));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (_isAdmin)
-          SettingsTile(
-            icon: Icons.person_add_alt_1,
-            title: 'أضف عضو',
-            subtitle: 'باسم المستخدم بتاعه',
-            onTap: _busy ? null : _addMember,
+        SettingsSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: context.spacing.lg,
+            end: context.spacing.lg,
           ),
-        if (canLeave)
-          SettingsTile(
-            icon: Icons.logout_rounded,
-            title: 'خروج من المجموعة',
-            subtitle: 'هتفضل تقدر ترجع لو حد ضافك',
-            iconColor: context.colors.danger,
-            titleColor: context.colors.danger,
-            showChevron: false,
-            onTap: _busy ? null : _leaveGroup,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(context.radii.lg),
+              border: Border.all(
+                color: colors.border,
+                width: context.sizes.borderWidth,
+              ),
+              boxShadow: context.shadows.card,
+            ),
+            child: Column(children: rows),
           ),
+        ),
       ],
     );
   }
 
-  Widget _memberTile(ChatMemberInfo m) {
+  Widget _rowDivider({required double indent}) => Padding(
+        padding: EdgeInsetsDirectional.only(start: indent),
+        child: Divider(
+          height: context.sizes.dividerThickness,
+          thickness: context.sizes.dividerThickness,
+          color: context.colors.border,
+        ),
+      );
+
+  Widget _addMemberRow() {
+    final colors = context.colors;
+    return InkWell(
+      onTap: _busy ? null : _addMember,
+      borderRadius: BorderRadius.circular(context.radii.lg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: Space.u48 + Space.u12),
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(start: context.spacing.lg, end: context.spacing.lg, top: context.spacing.sm, bottom: context.spacing.sm),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                Icons.person_add_outlined,
+                size: Sizes.iconXxl - Space.u10,
+                color: colors.accentGold,
+              ),
+              SizedBox(width: context.spacing.md),
+              Expanded(
+                child: Text(
+                  'أضف عضو',
+                  style: context.typography.listTitle
+                      .copyWith(color: colors.textPrimary),
+                ),
+              ),
+              Text(
+                'باسم المستخدم بتاعه',
+                style: context.typography.caption
+                    .copyWith(color: colors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _memberRow(ChatMemberInfo m) {
+    final colors = context.colors;
     final isMe = m.userId == widget.me.id;
     // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز بترفض.
     final canManage = _isAdmin && !isMe && m.role != ChatRole.owner;
-    return ListTile(
-      contentPadding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.md,
-      ),
-      leading: UserAvatar(
-        uid: m.userId,
-        name: _nameOf(m),
-        path: m.avatarUrl,
-        radius: context.sizes.avatarSm / 2,
-      ),
-      title: Text(
-        _nameOf(m),
-        style: context.texts.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: context.colors.textPrimary,
-        ),
-      ),
-      subtitle: Text(
-        '@${m.username} · ${roleToArabic(m.role)}${isMe ? ' · انت' : ''}',
-        style: context.typography.meta,
-      ),
-      trailing: canManage
-          ? PopupMenuButton<String>(
-              icon: Icon(Icons.more_vert, color: context.colors.textSecondary),
-              onSelected: (value) => _memberAction(value, m),
-              itemBuilder: (_) => <PopupMenuEntry<String>>[
-                if (m.role != ChatRole.admin)
-                  PopupMenuItem<String>(
-                    value: 'admin',
-                    child: Text('خليه أدمن'),
-                  ),
-                if (m.role != ChatRole.member)
-                  const PopupMenuItem<String>(
-                    value: 'member',
-                    child: Text('خليه عضو'),
-                  ),
-                if (m.role != ChatRole.reader)
-                  const PopupMenuItem<String>(
-                    value: 'reader',
-                    child: Text('خليه قارئ (يقرأ بس)'),
-                  ),
-                const PopupMenuItem<String>(
-                  value: 'remove',
-                  child: Text('شيله من المجموعة'),
+    return InkWell(
+      onTap: canManage && !_busy ? () => _openMemberActions(m) : null,
+      borderRadius: BorderRadius.circular(context.radii.lg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: Sizes.listTileMinHeight),
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(start: context.spacing.lg, end: context.spacing.lg, top: context.spacing.sm, bottom: context.spacing.sm),
+          child: Row(
+            children: <Widget>[
+              UserAvatar(
+                uid: m.userId,
+                name: _nameOf(m),
+                path: m.avatarUrl,
+                radius: context.sizes.avatarSm / 2,
+              ),
+              SizedBox(width: context.spacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      _nameOf(m),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.listTitle
+                          .copyWith(color: colors.textPrimary),
+                    ),
+                    const SizedBox(height: Space.u2),
+                    Text(
+                      '@${m.username}${isMe ? ' · انت' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.caption
+                          .copyWith(color: colors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: context.spacing.sm),
+              _roleBadge(m.role),
+              if (canManage) ...<Widget>[
+                SizedBox(width: context.spacing.xs),
+                Icon(
+                  Icons.more_vert,
+                  size: context.sizes.iconMd,
+                  color: colors.textDisabled,
                 ),
               ],
-            )
-          : null,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// شارة الدور: الأدمن/المالك بلون العلامة، والباقي بالذهبي الهادي.
+  Widget _roleBadge(ChatRole role) {
+    final colors = context.colors;
+    final elevated = role == ChatRole.admin || role == ChatRole.owner;
+    return Container(
+      height: Sizes.unreadBadgeMin,
+      padding: EdgeInsetsDirectional.only(
+        start: context.spacing.sm,
+        end: context.spacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: elevated ? colors.selectedRowBg : colors.accentGoldSubtle,
+        borderRadius: BorderRadius.circular(context.radii.pill),
+        border: Border.all(
+          color: elevated ? colors.primary : colors.accentGoldBorder,
+          width: context.sizes.borderWidth,
+        ),
+      ),
+      child: Center(
+        child: Text(
+          roleToArabic(role),
+          style: context.typography.badge.copyWith(
+            color: elevated ? colors.primary : colors.accentGold,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// زر الخروج من المجموعة في كارت لوحده، بلون الخطر.
+  Widget _leaveCard() {
+    final colors = context.colors;
+    return Container(
+      margin: EdgeInsetsDirectional.only(
+        start: context.spacing.lg,
+        end: context.spacing.lg,
+        top: context.spacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        border: Border.all(
+          color: colors.border,
+          width: context.sizes.borderWidth,
+        ),
+        boxShadow: context.shadows.card,
+      ),
+      child: InkWell(
+        onTap: _busy ? null : _leaveGroup,
+        borderRadius: BorderRadius.circular(context.radii.lg),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: Space.u48 + Space.u8),
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(start: context.spacing.lg, end: context.spacing.lg, top: context.spacing.sm, bottom: context.spacing.sm),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.logout_rounded,
+                  size: context.sizes.iconMd,
+                  color: colors.danger,
+                ),
+                SizedBox(width: context.spacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'خروج من المجموعة',
+                        style: context.typography.button.copyWith(
+                          color: colors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: Space.u2),
+                      Text(
+                        'هتفضل تقدر ترجع لو حد ضافك',
+                        style: context.typography.caption
+                            .copyWith(color: colors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شيت إجراءات العضو: نفس الاختيارات اللي كانت في القايمة المنسدلة، بس
+/// صفوف واضحة بارتفاع لمس مريح (٥٢) بدل قايمة صغيرة على حرف الشاشة.
+class _MemberActionsSheet extends StatelessWidget {
+  const _MemberActionsSheet({required this.member});
+
+  final ChatMemberInfo member;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final options = <({String label, String value, bool danger})>[
+      if (member.role != ChatRole.admin)
+        (label: 'خليه أدمن', value: 'admin', danger: false),
+      if (member.role != ChatRole.member)
+        (label: 'خليه عضو', value: 'member', danger: false),
+      if (member.role != ChatRole.reader)
+        (label: 'خليه قارئ (يقرأ بس)', value: 'reader', danger: false),
+      (label: 'شيله من المجموعة', value: 'remove', danger: true),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.all(context.spacing.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final option in options)
+              InkWell(
+                onTap: () => Navigator.of(context).pop(option.value),
+                borderRadius: BorderRadius.circular(context.radii.md),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: Space.u48 + Space.u4),
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(start: context.spacing.md, end: context.spacing.md, top: context.spacing.sm, bottom: context.spacing.sm),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          option.danger
+                              ? Icons.person_remove_outlined
+                              : Icons.verified_user_outlined,
+                          size: context.sizes.iconMd,
+                          color: option.danger ? colors.danger : colors.primary,
+                        ),
+                        SizedBox(width: context.spacing.md),
+                        Expanded(
+                          child: Text(
+                            option.label,
+                            style: context.typography.body.copyWith(
+                              color: option.danger
+                                  ? colors.danger
+                                  : colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

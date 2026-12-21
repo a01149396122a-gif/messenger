@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/sticker_import.dart';
 import '../../data/sticker_import_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 
 /// إذن الوصول للملفات.
 ///
@@ -310,11 +311,15 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
             children: <Widget>[
               LinearProgressIndicator(
                 value: total == 0 ? null : progress.fraction,
-                minHeight: 6,
+                minHeight: Sizes.progressBarHeight,
+                color: context.colors.accentGold,
+                backgroundColor: context.colors.onMediaSoft,
               ),
               SizedBox(height: context.spacing.md),
               Text(
-                total == 0 ? 'بنتحقق من الملفات…' : '$done من $total',
+                total == 0
+                    ? 'بنتحقق من الملفات…'
+                    : '${Ar.number(done)} من ${Ar.number(total)}',
                 style: context.texts.labelSmall!,
               ),
               if (progress.current.isNotEmpty) ...<Widget>[
@@ -370,3 +375,4 @@ class _ImportResultDialog extends StatelessWidget {
     );
   }
 }
+

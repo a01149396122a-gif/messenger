@@ -68,12 +68,26 @@ Future<MediaSendChoice?> showMediaSendSheet({
   return showAppSheet<MediaSendChoice>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: context.colors.surface,
-    builder: (_) => _MediaSendSheet(
-      kind: kind,
-      progress: progress,
-      preferOriginal: preferOriginal,
+    backgroundColor: context.colors.card,
+    // الشيت بلغة باقي الشيتات: كارت بحد ذهبي من فوق وزوايا ٢٤ ومقبض.
+    builder: (_) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(Radii.r24),
+        ),
+        border: Border(
+          top: BorderSide(
+            color: context.colors.accentGoldBorder,
+            width: context.sizes.borderWidth,
+          ),
+        ),
+      ),
+      child: _MediaSendSheet(
+        kind: kind,
+        progress: progress,
+        preferOriginal: preferOriginal,
+      ),
     ),
   );
 }
@@ -115,17 +129,32 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                   ? 'بنضغط…'
                   : (state.hasSmaller ? 'ابعت' : 'ابعت زي ما هو'));
           return Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              spacing.xl,
-              spacing.sm,
-              spacing.xl,
-              spacing.lg,
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.u16,
+              Space.u16,
+              Space.u16,
+              Space.u16,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(_title, style: context.texts.titleMedium),
+                Center(
+                  child: Container(
+                    width: Sizes.sheetHandleWidth,
+                    height: Sizes.sheetHandleHeight,
+                    decoration: BoxDecoration(
+                      color: context.colors.border,
+                      borderRadius: BorderRadius.circular(Radii.pill),
+                    ),
+                  ),
+                ),
+                SizedBox(height: spacing.md),
+                Text(
+                  _title,
+                  style: context.typography.dialogTitle
+                      .copyWith(color: context.colors.textPrimary),
+                ),
                 SizedBox(height: spacing.md),
                 _SizeRow(
                   kind: widget.kind,
@@ -138,7 +167,9 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                     borderRadius: BorderRadius.circular(context.radii.sm),
                     child: LinearProgressIndicator(
                       value: (state.progress ?? 0).clamp(0.0, 1.0),
-                      minHeight: 6,
+                      minHeight: Sizes.progressBarHeight,
+                      color: context.colors.accentGold,
+                      backgroundColor: context.colors.onMediaSoft,
                     ),
                   ),
                   SizedBox(height: spacing.sm),
@@ -175,6 +206,17 @@ class _MediaSendSheetState extends State<_MediaSendSheet> {
                                       : MediaSendChoice.compressed,
                                 )
                             : null,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(
+                            Sizes.touchTargetMin,
+                          ),
+                          backgroundColor: context.colors.accentGold,
+                          foregroundColor: context.colors.onAccentGold,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(context.radii.md),
+                          ),
+                        ),
                         child: Text(label),
                       ),
                     ),
@@ -216,13 +258,13 @@ class _SizeRow extends StatelessWidget {
     return Row(
       children: <Widget>[
         Container(
-          width: 48,
-          height: 48,
+          width: Sizes.touchTargetMin,
+          height: Sizes.touchTargetMin,
           decoration: BoxDecoration(
-            color: colors.card,
+            color: colors.selectedRowBg,
             borderRadius: BorderRadius.circular(context.radii.md),
           ),
-          child: Icon(icon, color: colors.textSecondary),
+          child: Icon(icon, color: colors.primary),
         ),
         SizedBox(width: spacing.md),
         Expanded(
@@ -262,3 +304,4 @@ class _SizeRow extends StatelessWidget {
     );
   }
 }
+

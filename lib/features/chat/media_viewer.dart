@@ -335,6 +335,7 @@ class _MediaViewerState extends State<MediaViewer>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.items.isEmpty) return _empty(context);
     final c = context.colors;
     // في RTL: الشمال = التالي، واليمين = السابق. في LTR العكس.
     final forwardKey =
@@ -348,7 +349,7 @@ class _MediaViewerState extends State<MediaViewer>
       body: Opacity(
         opacity: 1 - _kCanvasFade * _dragProgress,
         child: Container(
-          color: c.shadowColor,
+          color: c.mediaCanvas,
           child: SafeArea(
         // CallbackShortcuts برّه الـFocus: مفاتيح الكيبورد بتطلع من الـfocus
         // node اللي عليه التركيز لفوق، فلو كان جوه ماكانش هيشوفها.
@@ -532,8 +533,15 @@ class _MediaViewerState extends State<MediaViewer>
   Widget _topBar(BuildContext context) {
     final c = context.colors;
     return Container(
+      constraints: const BoxConstraints(minHeight: ChatHeaderMetrics.barHeight),
       padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-      color: c.shadowColor.withValues(alpha: Opacities.a55),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[c.mediaScrimSoft, Colors.transparent],
+        ),
+      ),
       child: Row(
         children: <Widget>[
           IconButton(
@@ -551,13 +559,14 @@ class _MediaViewerState extends State<MediaViewer>
                     _current.senderName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.typography.body.copyWith(color: c.onMedia),
+                    style: context.typography.chatTitle
+                        .copyWith(color: c.onMedia),
                   ),
                 if (widget.items.length > 1)
                   Text(
                     '${Ar.number(_safeIndex + 1)} من ${Ar.number(widget.items.length)}',
                     style: context.typography.meta
-                        .copyWith(color: c.onMedia.withValues(alpha: Opacities.a80)),
+                        .copyWith(color: c.onMediaDim),
                   ),
               ],
             ),
@@ -570,8 +579,13 @@ class _MediaViewerState extends State<MediaViewer>
   Widget _bottomBar(BuildContext context) {
     final c = context.colors;
     return Container(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
-      color: c.shadowColor.withValues(alpha: Opacities.a55),
+      padding: EdgeInsetsDirectional.only(
+        start: context.spacing.lg,
+        end: context.spacing.lg,
+        top: context.spacing.md,
+        bottom: context.spacing.md,
+      ),
+      color: c.mediaScrimStrong,
       // زرين بالنص: لو الخط كبير أو الشاشة ضيقة، النص بيتقص بدل ما الشريط
       // يطفح برّه الشاشة.
       child: Row(
@@ -584,7 +598,7 @@ class _MediaViewerState extends State<MediaViewer>
                 'حفظ على الجهاز',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.typography.body.copyWith(color: c.onMedia),
+                style: _mediaText(context),
               ),
             ),
           ),
@@ -596,7 +610,7 @@ class _MediaViewerState extends State<MediaViewer>
                 'مشاركة',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.typography.body.copyWith(color: c.onMedia),
+                style: _mediaText(context),
               ),
             ),
           ),
@@ -605,12 +619,27 @@ class _MediaViewerState extends State<MediaViewer>
     );
   }
 
+  /// نص فوق الميديا: أبيض بظل خفيف عشان يبان على أي صورة.
+  TextStyle _mediaText(BuildContext context) {
+    final c = context.colors;
+    return context.typography.body.copyWith(
+      color: c.onMedia,
+      shadows: <Shadow>[
+        Shadow(
+          color: c.scrim,
+          blurRadius: context.sizes.textShadowBlur,
+          offset: context.sizes.textShadowOffset,
+        ),
+      ],
+    );
+  }
+
   /// الصورة نفسها: من الملف المحلي، وعلى الويب من اللينك الموقّع.
   Widget _image(BuildContext context, int index, MediaViewerItem item) {
     if (kIsWeb) {
       final url = _urls[index];
       if (url == null || url.isEmpty) {
-        return const Center(child: CircularProgressIndicator());
+        return _spinner(context);
       }
       // الصغيرة بتتقري في النص: BoxFit.scaleDown بيمنع التمدد.
       return Image.network(
@@ -619,7 +648,7 @@ class _MediaViewerState extends State<MediaViewer>
         // ممنوع شاشة سودة: سبينر لحد ما الصورة توصل، وبعدها fade قصير.
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;
-          return const Center(child: CircularProgressIndicator());
+          return _spinner(context);
         },
         frameBuilder: (context, child, frame, wasSyncLoaded) {
           if (wasSyncLoaded || frame != null) {
@@ -629,7 +658,7 @@ class _MediaViewerState extends State<MediaViewer>
               child: child,
             );
           }
-          return const Center(child: CircularProgressIndicator());
+          return _spinner(context);
         },
         errorBuilder: (_, __, ___) => _broken(context),
       );
@@ -694,12 +723,117 @@ class _MediaViewerState extends State<MediaViewer>
 
       binding.addPostFrameCallback((_) => step());
     }
-    return const Center(child: CircularProgressIndicator());
+    return _spinner(context);
   }
 
-  Widget _broken(BuildContext context) => Icon(
-        Icons.broken_image_outlined,
-        color: context.colors.onMedia,
-        size: 48,
+  /// سبينر التحميل: مقاس [Sizes.iconXl] بلون العلامة الذهبي على الكانفس.
+  Widget _spinner(BuildContext context) => Center(
+        child: SizedBox(
+          width: context.sizes.iconXl,
+          height: context.sizes.iconXl,
+          child: CircularProgressIndicator(
+            strokeWidth: context.sizes.borderWidth,
+            color: context.colors.accentGold,
+          ),
+        ),
       );
+
+  /// صورة مكسورة: أيقونة + سبب + إعادة محاولة، بدل أيقونة ساكتة.
+  Widget _broken(BuildContext context) {
+    final c = context.colors;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.broken_image_outlined,
+            color: c.onMediaDim,
+            size: context.sizes.iconXxl,
+          ),
+          SizedBox(height: context.spacing.sm),
+          Text(
+            'الصورة مش متاحة',
+            style: context.typography.body.copyWith(color: c.onMediaDim),
+          ),
+          SizedBox(height: context.spacing.sm),
+          OutlinedButton(
+            onPressed: _retryCurrent,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.onMedia,
+              minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+              side: BorderSide(
+                color: c.onMediaBorder,
+                width: context.sizes.borderWidth,
+              ),
+            ),
+            child: const Text('جرّب تاني'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// إعادة المحاولة: بننضّف علامات الفشل للمسار الحالي ونعيد البناء.
+  void _retryCurrent() {
+    final path = _current.path;
+    _gaveUpPaths.remove(path);
+    _waitChains.remove(path);
+    _waitStartedAt.remove(path);
+    setState(() {});
+  }
+
+  /// شاشة فاضية داكنة (العارض اتفتح من غير صور).
+  Widget _empty(BuildContext context) {
+    final c = context.colors;
+    return Scaffold(
+      backgroundColor: c.mediaCanvas,
+      appBar: AppBar(
+        backgroundColor: c.mediaCanvas,
+        foregroundColor: c.onMedia,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'رجوع',
+          icon: Icon(Icons.arrow_back, color: c.onMedia),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.photo_library_outlined,
+              color: c.onMediaDim,
+              size: context.sizes.iconXxl + context.spacing.lg,
+            ),
+            SizedBox(height: context.spacing.md),
+            Text(
+              'مفيش صور تتعرض',
+              style: context.typography.chatTitle.copyWith(color: c.onMedia),
+            ),
+            SizedBox(height: context.spacing.xs),
+            Text(
+              'الصور بقت مش متاحة أو اتمسحت من المحادثة.',
+              textAlign: TextAlign.center,
+              style: context.typography.subtitle.copyWith(color: c.onMediaDim),
+            ),
+            SizedBox(height: context.spacing.lg),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.onMedia,
+                minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+                side: BorderSide(
+                  color: c.onMediaBorder,
+                  width: context.sizes.borderWidth,
+                ),
+              ),
+              child: const Text('رجوع'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
+
