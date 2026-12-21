@@ -348,7 +348,13 @@ class CallService {
   void _scheduleIncomingPoll({bool immediate = false}) {
     _incomingTimer?.cancel();
     if (!_foreground) return;
-    final fast = !UserRealtime.instance.isConnected ||
+    // القراءة البطيئة (٣٠ ثانية) متقفولة افتراضيًا لحد ما اختبار
+    // «المكالمة بترن بعد قطع الشبكة» يعدّي على المحاكي. تفويت مكالمة
+    // واردة أسوأ عطل في التطبيق، فالتغيير ده ما ينزلش قبل إثبات.
+    // تفعيله: --dart-define=SLOW_CALL_POLL=true
+    const slowWhenHealthy = bool.fromEnvironment('SLOW_CALL_POLL');
+    final fast = !slowWhenHealthy ||
+        !UserRealtime.instance.isConnected ||
         (_fastPollUntil != null && DateTime.now().isBefore(_fastPollUntil!));
     final delay = immediate
         ? Duration.zero
