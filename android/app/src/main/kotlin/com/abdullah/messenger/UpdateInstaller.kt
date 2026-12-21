@@ -63,6 +63,11 @@ object UpdateInstaller {
             }
             context.startActivity(intent)
             "started" to null
+        } catch (error: SecurityException) {
+            // النظام رفض الفتح رغم إن الفحص قال مسموح. ده بيحصل لما الإذن
+            // يتلغى والتطبيق لسه شايل القيمة القديمة، فبنعتبره "محتاج إذن"
+            // والواجهة تعرض نفس التعليمات بدل خطأ غامض.
+            "permission" to (error.message ?: "security exception")
         } catch (error: Exception) {
             "failed" to (error.message ?: error.javaClass.simpleName)
         }
@@ -75,6 +80,9 @@ object UpdateInstaller {
             android.Manifest.permission.REQUEST_INSTALL_PACKAGES,
             context.packageName,
         )
+        // بنقرا القيمة كل مرة عند الطلب (بعد رجوع المستخدم من الإعدادات
+        // مثلًا): بعض النسخ بتخزّن نتيجة canRequestPackageInstalls، والقراءة
+        // المتأخرة هي اللي بتعكس اللي المستخدم عمله فعلاً.
         val appOp = context.packageManager.canRequestPackageInstalls()
         android.util.Log.i(
             "update",
