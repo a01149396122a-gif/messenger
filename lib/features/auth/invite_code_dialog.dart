@@ -140,7 +140,9 @@ class _InviteCodeDialogState extends State<InviteCodePrompt> {
             textCapitalization: TextCapitalization.characters,
             inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
-              LengthLimitingTextInputFormatter(8),
+              // ١٦: أكواد الدعوة في الاختبارات والتجارب أطول من ٨
+              // (E2EANDROID)، والقص عند ٨ كان بيحوّلها E2EANDRO.
+              LengthLimitingTextInputFormatter(16),
             ],
             onSubmitted: (_) => _submit(),
             style: context.typography.chatTitle.copyWith(

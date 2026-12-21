@@ -135,8 +135,12 @@ class _SignInScreenState extends State<SignInScreen> {
             _isSignUp = false;
           });
         }
+        // بعد النجاح الحقول بتفضل في الشجرة (وفي DOM على الويب) بقيمها —
+        // بما فيها الباسورد كنص صريح. بنفضّيها على طول.
+        _clearCredentials();
       } else {
         await widget.auth.signIn(_email.text.trim(), _password.text);
+        _clearCredentials();
       }
     } catch (e) {
       if (mounted) {
@@ -151,6 +155,14 @@ class _SignInScreenState extends State<SignInScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// بيفضّي بيانات الدخول من الحقول بعد النجاح: مفيش سبب إن الباسورد
+  /// يفضل مخزّن في الكونترولر (وفي DOM على الويب) بعد ما العملية تخلص.
+  void _clearCredentials() {
+    _password.clear();
+    _confirm.clear();
+    _email.clear();
   }
 
   /// إعادة إرسال لينك تأكيد الإيميل.
