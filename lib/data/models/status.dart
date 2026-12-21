@@ -131,12 +131,14 @@ class StatusGroup {
 
   bool get isMine => false;
 
-  int get unseenCount => items.where((item) => !seenIds.contains(item.id)).length;
+  int get unseenCount =>
+      items.where((item) => !seenIds.contains(item.id)).length;
 
   bool get hasUnseen => unseenCount > 0;
 
-  DateTime get latestAt =>
-      items.isEmpty ? DateTime.fromMillisecondsSinceEpoch(0) : items.last.createdAt;
+  DateTime get latestAt => items.isEmpty
+      ? DateTime.fromMillisecondsSinceEpoch(0)
+      : items.last.createdAt;
 
   StatusItem? get firstUnseen {
     for (final item in items) {
@@ -190,7 +192,8 @@ class StatusViewer {
   final others = <StatusGroup>[];
 
   for (final entry in byAuthor.entries) {
-    final list = entry.value..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final list = entry.value
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     final author = authors[entry.key] ??
         StatusAuthor(id: entry.key, displayName: entry.key);
     final group = StatusGroup(

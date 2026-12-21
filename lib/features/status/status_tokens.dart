@@ -319,3 +319,14 @@ const Duration statusReadTimeout = Duration(seconds: 10);
 /// سقف زمني لنشر الحالة: بعد كده بنقول للمستخدم إنها فشلت بدل ما يفضل مستني.
 const Duration statusPublishTimeout = Duration(seconds: 45);
 const Color statusInkFF000000 = Color(0xFF000000);
+
+/// سقف عرض نص الحالة وحقل الرد.
+///
+/// الغرض إن النص يلف جوه الشاشة مهما كان الأب (Row أو سكرول أفقي بيدّي عرض
+/// غير محدود). لو مفيش مقاس شاشة معروف (بيئة اختبار) بنسيب العرض زي ما هو
+/// بدل ما نبعت قيد سالب.
+double statusWrapCap(BuildContext context) {
+  final width = MediaQuery.maybeSizeOf(context)?.width ?? 0;
+  if (width <= 56) return double.infinity;
+  return width - 56;
+}

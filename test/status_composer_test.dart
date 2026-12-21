@@ -105,6 +105,64 @@ void main() {
     expect(repository.publishedImages.single['name'], 'صورة.png');
   });
 
+  testWidgets('مدة الفيديو بتتقاس من الملف وبتتبعت مع النشر', (tester) async {
+    final repository = FakeStatusRepository();
+    // MP4 صغير: moov > mvhd (timescale 1000، مدة 3000ms).
+    final mvhd = ByteData(100)
+      ..setUint8(0, 0)
+      ..setUint32(12, 1000)
+      ..setUint32(16, 3000);
+    final mvhdBytes = mvhd.buffer.asUint8List();
+    final payload = BytesBuilder()
+      ..add(<int>[0, 0, 0, 108])
+      ..add('mvhd'.codeUnits)
+      ..add(mvhdBytes);
+    // trak > tkhd (نسخة 0) بعرض 320 وارتفاع 240 كـ16.16.
+    final tkhd = ByteData(92)
+      ..setUint8(0, 0)
+      ..setUint32(76, 320 << 16)
+      ..setUint32(80, 240 << 16);
+    final tkhdBox = BytesBuilder()
+      ..add(<int>[0, 0, 0, 92])
+      ..add('tkhd'.codeUnits)
+      ..add(tkhd.buffer.asUint8List());
+    final tkhdBytes = tkhdBox.toBytes();
+    final trakBox = BytesBuilder()
+      ..add(<int>[0, 0, 0, 8 + tkhdBytes.length])
+      ..add('trak'.codeUnits)
+      ..add(tkhdBytes);
+    payload.add(trakBox.toBytes());
+    final moovPayload = payload.toBytes();
+    final file = BytesBuilder()
+      ..add(<int>[0, 0, 0, 8 + moovPayload.length])
+      ..add('moov'.codeUnits)
+      ..add(moovPayload);
+    final media = StatusMediaBytes(
+      bytes: file.toBytes(),
+      name: 'مقطع.mp4',
+      mime: 'video/mp4',
+      isVideo: true,
+    );
+
+    await pumpComposer(
+      tester,
+      repository,
+      pickMedia: ({bool video = false}) async => media,
+    );
+    await tester.tap(find.byTooltip('إضافة فيديو'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedImages.single['kind'], 'video');
+    expect(repository.publishedImages.single['durationMs'], 3000);
+    // المقاس من tkhd/stsd في نفس الملف.
+    expect(repository.publishedImages.single['width'], 320);
+    expect(repository.publishedImages.single['height'], 240);
+  });
+
   testWidgets('فشل النشر بيظهر رسالة والزرار يشتغل تاني', (tester) async {
     final repository = FakeStatusRepository()
       ..publishError = StateError('boom');

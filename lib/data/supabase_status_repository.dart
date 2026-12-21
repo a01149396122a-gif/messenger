@@ -133,6 +133,8 @@ class SupabaseStatusRepository implements StatusRepository {
     required StatusMediaBytes media,
     String? caption,
     int? durationMs,
+    int? width,
+    int? height,
   }) async {
     // ميديا الحالات على B2: رفع عبر media-upload-url + PUT + media-verify،
     // والمسار status/<uid>/<file> هو هوية الملف — مفيش لينك بيتخزن.
@@ -154,6 +156,10 @@ class SupabaseStatusRepository implements StatusRepository {
       ...base,
       'media_type': media.isVideo ? 'video' : 'image',
       if (durationMs != null && durationMs > 0) 'duration_ms': durationMs,
+      // مقاس الفيديو الأصلي — أعمدة جديدة زي media_type/duration_ms،
+      // ولو الداتابيز ما اترقتش بيرجع 42703 وبننزل للنشر من غيرهم.
+      if (width != null && width > 0) 'media_width': width,
+      if (height != null && height > 0) 'media_height': height,
     };
 
     try {
