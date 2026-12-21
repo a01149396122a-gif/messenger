@@ -283,7 +283,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
             if (_error != null) ...<Widget>[
               Text(
                 _error!,
-                style: theme.texts.bodySmall.copyWith(color: theme.colors.danger),
+                style: theme.texts.bodySmall?.copyWith(color: theme.colors.danger),
               ),
             ],
             if (_phase == _Phase.blocked)

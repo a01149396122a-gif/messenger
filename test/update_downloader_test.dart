@@ -20,6 +20,10 @@ class _FakeServer {
   /// لو مش null، أول طلب بيتقطع بعد كذا بايت.
   int? cutAfter;
 
+  /// بينزّل الملف على دفعات ببطء (عشان اختبار الإلغاء).
+  int? chunkSize;
+  Duration chunkDelay = const Duration(milliseconds: 30);
+
   String get sha => sha256.convert(bytes).toString();
 
   Future<Uri> start() async {
@@ -46,11 +50,23 @@ class _FakeServer {
       final cut = cutAfter;
       cutAfter = null;
       if (cut != null && cut < body.length) {
-        response.add(body.sublist(0, cut));
-        await response.flush();
-        // نقفل الاتصال في نص الملف: ده اللي بيحصل لما النت يقطع.
-        final socket = await response.detachSocket(writeHeaders: false);
+        // بنبعت الهيدرز (وفيها الطول الكامل) وبعدين جزء من الجسم ونقفل
+        // السوكت: ده اللي بيحصل لما النت يقطع في نص التنزيل.
+        final socket = await response.detachSocket();
+        socket.add(body.sublist(0, cut));
+        await socket.flush();
         socket.destroy();
+        return;
+      }
+      final step = chunkSize;
+      if (step != null && step > 0) {
+        for (var i = 0; i < body.length; i += step) {
+          response.add(body.sublist(
+              i, i + step > body.length ? body.length : i + step));
+          await response.flush();
+          await Future<void>.delayed(chunkDelay);
+        }
+        await response.close();
         return;
       }
       response.add(body);
@@ -149,7 +165,7 @@ void main() {
     await server.stop();
   });
 
-  test('حجم مش مطابق لللي منشور بيترفض', () async {
+  test('لو الملف ناقص عن الحجم المنشور بيتوقف ومش بيتسلّم', () async {
     final bytes = List<int>.generate(32 * 1024, (i) => i % 97);
     final server = _FakeServer(bytes);
     final url = await server.start();
@@ -160,7 +176,7 @@ void main() {
         _update(url, size: bytes.length + 100, sha: server.sha),
         onProgress: (_, __) {},
       ),
-      throwsA(isA<UpdateVerificationException>()),
+      throwsA(isA<UpdateDownloadException>()),
     );
     await server.stop();
   });
@@ -169,6 +185,7 @@ void main() {
     final bytes = List<int>.generate(1024 * 1024, (i) => i % 241);
     final server = _FakeServer(bytes);
     final url = await server.start();
+    server.chunkSize = 32 * 1024;
     final downloader = UpdateDownloader(directory: () async => dir);
 
     final future = downloader.download(

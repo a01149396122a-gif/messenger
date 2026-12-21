@@ -59,11 +59,11 @@ class UpdateService {
 
   Future<UpdateCheck> check() async {
     final installed = _buildLoader != null
-        ? await _buildLoader!()
+        ? await _buildLoader()
         : await _config.installedBuild();
 
     final config =
-        _configLoader != null ? await _configLoader!() : await _config.load();
+        _configLoader != null ? await _configLoader() : await _config.load();
     if (config == null) return UpdateCheck(installedBuild: installed);
     if (!config.outdated(installed) || config.downloadUrl.isEmpty) {
       return UpdateCheck(installedBuild: installed, config: config);

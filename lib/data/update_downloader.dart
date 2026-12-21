@@ -53,7 +53,7 @@ class UpdateDownloader {
   void cancel() => _cancelled = true;
 
   Future<Directory> _updatesDir() async {
-    if (_directory != null) return _directory!();
+    if (_directory != null) return _directory();
     final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/updates');
     await dir.create(recursive: true);
@@ -112,9 +112,16 @@ class UpdateDownloader {
       );
     }
 
-    final verified = await verify(update, part);
-    await _deleteQuietly(meta);
-    return verified;
+    try {
+      final verified = await verify(update, part);
+      await _deleteQuietly(meta);
+      return verified;
+    } on UpdateVerificationException {
+      // الملف نزل كامل بس مش هو اللي منشور — مش بنسيبه على الجهاز.
+      await _deleteQuietly(part);
+      await _deleteQuietly(meta);
+      rethrow;
+    }
   }
 
   Future<void> _downloadOnce(
@@ -176,6 +183,14 @@ class UpdateDownloader {
     final total = expected ??
         (responseLength == null ? null : responseLength + (append ? start : 0));
 
+    // بنكتب بيانات الملف (الرابط والـetag) قبل التنزيل نفسه: لو الاتصال
+    // قطع في النص، المحاولة الجاية تعرف إن الجزئي ده بتاع نفس الملف وتكمّل
+    // منه بدل ما تمسحه وتبدأ من الأول.
+    await meta.writeAsString(jsonEncode(<String, dynamic>{
+      'url': update.downloadUrl.toString(),
+      'etag': response.headers['etag'],
+    }));
+
     final sink = part.openWrite(
       mode: append ? FileMode.append : FileMode.write,
     );
@@ -202,11 +217,6 @@ class UpdateDownloader {
     if (total != null && received < total) {
       throw UpdateDownloadException('الاتصال قطع قبل آخر الملف');
     }
-
-    await meta.writeAsString(jsonEncode(<String, dynamic>{
-      'url': update.downloadUrl.toString(),
-      'etag': response.headers['etag'],
-    }));
   }
 
   /// بيتأكد من الحجم والبصمة المنشورة، ويرجّع الملف النهائي باسم `.apk`.
