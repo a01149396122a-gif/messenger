@@ -186,7 +186,14 @@ async function sendFcm(
   if (res.ok) return { token, ok: true, dead: false };
 
   const detail = await res.text().catch(() => "");
-  const dead = detail.includes("UNREGISTERED") || detail.includes('"status":"NOT_FOUND"');
+  // UNREGISTERED = التوكن اتشال (حذف حساب، إعادة تثبيت، مسح بيانات).
+  // INVALID_ARGUMENT بيرجع كمان لما الـpayload نفسه يبقى غلط، فبنمسح
+  // التوكن بس لما الرسالة نفسها تقول إنه registration token مش صالح —
+  // عشان ما نمسحش توكنات سليمة بسبب خطأ في شكل الرسالة.
+  const dead =
+    detail.includes("UNREGISTERED") ||
+    detail.includes('"status":"NOT_FOUND"') ||
+    (detail.includes("INVALID_ARGUMENT") && /registration token/i.test(detail));
   return { token, ok: false, dead };
 }
 
