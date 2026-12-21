@@ -53,9 +53,11 @@ void main() {
   }
 
   for (final c in const <List<double?>>[
-    <double?>[800, 1200], // طولية 2:3
+    <double?>[800, 1200], // طولية 2:3 → أطول من السقف، قص عند 320
     <double?>[1200, 800], // عرضية 3:2
-    <double?>[null, null], // ميتاداتا ناقصة → 4:3
+    <double?>[1400, 500], // عريضة جدًا 2.8:1 — لازم تترسم كاملة مش مقصوصة
+    <double?>[300, 200], // صغيرة — الفقاعة تاخد عرضها الفعلي
+    <double?>[null, null], // ميتاداتا ناقصة → 4:3 contain
   ]) {
     testWidgets('ارتفاع الفقاعة محجوز — ${c[0]}x${c[1]}', (tester) async {
       await pump(tester, <ChatMessage>[
@@ -64,14 +66,17 @@ void main() {
 
       final w = c[0];
       final h = c[1];
-      final expected = (w != null && h != null && w > 0 && h > 0)
-          ? (220 * (h / w)).clamp(60.0, 320.0)
-          : 220 * 0.75;
+      final known = w != null && h != null && w > 0 && h > 0;
+      final boxWidth = known ? w.clamp(120.0, 262.0) : 262.0;
+      final expectedHeight = !known
+          ? boxWidth * 0.75
+          : (boxWidth * (h! / w)).clamp(0.0, 320.0);
 
       final box = tester.getSize(find.byType(ClipRRect).last);
-      expect(box.width, 220);
-      expect(box.height, closeTo(expected, 0.5),
-          reason: 'الارتفاع المحجوز ${box.height} بدل $expected');
+      expect(box.width, closeTo(boxWidth, 0.5),
+          reason: 'العرض ${box.width} بدل $boxWidth');
+      expect(box.height, closeTo(expectedHeight, 0.5),
+          reason: 'الارتفاع المحجوز ${box.height} بدل $expectedHeight');
     });
   }
 }

@@ -2371,11 +2371,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // مقاس الصندوق من الميتاداتا: الفقاعة بتحجز ارتفاعها الحقيقي من أول
     // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل (كانت 35px فاضية
     // وبعدين قفزة ~1100px على شات طويل).
-    final box = _imageBoxSize(message);
+    final box = _imageBox(message);
     final path = message.attachmentPath;
     if (path == null) {
-      return SizedBox.fromSize(
-        size: box,
+      return SizedBox(
+        width: box.width,
+        height: box.height,
         child: const Center(child: Icon(Icons.broken_image_outlined)),
       );
     }
@@ -2385,30 +2386,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         path: path,
         width: box.width,
         height: box.height,
-        fit: BoxFit.cover,
+        fit: box.fit,
         onTap: () => unawaited(_showImage(path)),
-        placeholder: SizedBox.fromSize(
-          size: box,
+        placeholder: SizedBox(
+          width: box.width,
+          height: box.height,
           child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
         ),
-        errorWidget: SizedBox.fromSize(
-          size: box,
+        errorWidget: SizedBox(
+          width: box.width,
+          height: box.height,
           child: const Center(child: Icon(Icons.broken_image_outlined)),
         ),
       ),
     );
   }
 
-  /// مقاس فقاعة الصورة: العرض ثابت 220، والارتفاع من نسبة الصورة اللي
-  /// جاية في الميتاداتا. لو الميتاداتا ناقصة (رسالة قديمة) بنفترض 4:3.
-  /// السقف 320 عشان صورة طويلة ما تاخدش الشاشة كلها.
-  Size _imageBoxSize(ChatMessage message) {
-    const width = 220.0;
+  /// مقاس فقاعة الصورة + طريقة الرسم.
+  ///
+  /// - العرض = عرض الصورة الفعلي بسقف 262 (فقاعة 262 لجواها صورة 220 كانت
+  ///   بتسيب شريط فاضي 42px على الجنب).
+  /// - الارتفاع من نسبة الصورة: العرض ÷ النسبة. صورة 1400×500 على 262
+  ///   تطلع 94px، مش 165 مقصوصة.
+  /// - القص مسموح في حالة واحدة: صورة طويلة تعدّي سقف 320 — دي بتتقص
+  ///   عند 320 بـcover.
+  /// - ميتاداتا ناقصة (رسالة قديمة): 4:3 وcontain — بنعرض الصورة كاملة
+  ///   بدل ما نقصّها وإحنا مش عارفين نسبتها.
+  ({double width, double height, BoxFit fit}) _imageBox(ChatMessage message) {
+    const maxWidth = 262.0;
+    const maxHeight = 320.0;
+    final natural = (message.metadata?['width'] as num?)?.toDouble();
     final w = (message.metadata?['width'] as num?)?.toDouble();
     final h = (message.metadata?['height'] as num?)?.toDouble();
-    final ratio = (w != null && h != null && w > 0 && h > 0) ? h / w : 0.75;
-    final height = (width * ratio).clamp(60.0, 320.0);
-    return Size(width, height);
+    final known = w != null && h != null && w > 0 && h > 0;
+
+    final boxWidth =
+        natural != null && natural > 0 ? natural.clamp(120.0, maxWidth) : maxWidth;
+    if (!known) {
+      return (width: boxWidth, height: boxWidth * 0.75, fit: BoxFit.contain);
+    }
+    final raw = boxWidth * (h / w);
+    if (raw > maxHeight) {
+      return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);
+    }
+    return (width: boxWidth, height: raw, fit: BoxFit.contain);
   }
 
   /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.
