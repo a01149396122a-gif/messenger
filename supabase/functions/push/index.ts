@@ -194,7 +194,12 @@ async function sendFcm(
   if (res.ok) return { token, ok: true, dead: false };
 
   const detail = await res.text().catch(() => "");
-  const dead = detail.includes("UNREGISTERED") || detail.includes('"status":"NOT_FOUND"');
+  // توكن ميت: UNREGISTERED أو NOT_FOUND. وINVALID_ARGUMENT لو نص الخطأ
+  // بيقول إنها عن التوكن — عشان ما نمسحش أجهزة سليمة لو السبب في الحمولة.
+  const dead =
+    detail.includes("UNREGISTERED") ||
+    detail.includes('"status":"NOT_FOUND"') ||
+    (detail.includes("INVALID_ARGUMENT") && /registration token/i.test(detail));
   return { token, ok: false, dead };
 }
 
@@ -265,6 +270,103 @@ function alertMode(userId: string, chatId: string, now: number): "alert" | "sile
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+async function sendCallFcm(
+  token: string,
+  call: { id: string; chat_id: string; caller_id: string },
+  callerName: string,
+): Promise<{ token: string; ok: boolean; dead: boolean }> {
+  const accessToken = await googleAccessToken();
+  const res = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          token,
+          data: {
+            type: "incoming_call",
+            call_id: call.id,
+            chat_id: call.chat_id,
+            caller_id: call.caller_id,
+            caller_name: callerName,
+          },
+          android: {
+            priority: "HIGH",
+            // المكالمة بترن 45 ثانية (expires_at). إشعار بعد كده مش مفيد.
+            ttl: "45s",
+          },
+        },
+      }),
+    },
+  );
+
+  if (res.ok) return { token, ok: true, dead: false };
+
+  const detail = await res.text().catch(() => "");
+  const dead =
+    detail.includes("UNREGISTERED") ||
+    detail.includes('"status":"NOT_FOUND"') ||
+    (detail.includes("INVALID_ARGUMENT") && /registration token/i.test(detail));
+  return { token, ok: false, dead };
+}
+
+async function sendIncomingCall(callId: string): Promise<Response> {
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+  const { data: call } = await admin
+    .from("call_sessions")
+    .select("id, chat_id, caller_id, callee_id, status, expires_at")
+    .eq("id", callId)
+    .maybeSingle();
+
+  if (!call) return json({ sent: 0, skipped: "call not found" });
+  // المكالمة ممكن تكون خلصت أو اتلغت قبل ما النداء يوصل.
+  if (call.status !== "ringing") return json({ sent: 0, skipped: "call not ringing" });
+  if (call.expires_at && Date.parse(call.expires_at) <= Date.now()) {
+    return json({ sent: 0, skipped: "call expired" });
+  }
+
+  const { data: caller } = await admin
+    .from("profiles")
+    .select("display_name, username")
+    .eq("id", call.caller_id)
+    .maybeSingle();
+  const callerName =
+    (caller?.display_name && String(caller.display_name).trim()) ||
+    (caller?.username && String(caller.username).trim()) ||
+    "مكالمة";
+
+  const { data: tokens } = await admin
+    .from("device_tokens")
+    .select("token")
+    .eq("user_id", call.callee_id);
+
+  // نفس الجهاز ممكن يكون متسجل أكتر من مرة — إشعار واحد بس
+  const uniqueTokens = [...new Set((tokens ?? []).map((t: { token: string }) => t.token))];
+  if (uniqueTokens.length === 0) return json({ sent: 0 });
+
+  const results = await Promise.all(
+    uniqueTokens.slice(0, MAX_TOKENS).map((token: string) =>
+      sendCallFcm(token, call, callerName)
+    ),
+  );
+
+  const dead = results.filter((r) => r.dead).map((r) => r.token);
+  if (dead.length > 0) {
+    await admin.from("device_tokens").delete().in("token", dead);
+  }
+
+  return json({
+    sent: results.filter((r) => r.ok).length,
+    dead: dead.length,
+    failed: results.filter((r) => !r.ok && !r.dead).length,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
 
@@ -283,6 +385,17 @@ Deno.serve(async (req) => {
   // الـ webhook بيبعت رقم الرسالة بس — مفيش نص رسالة بيسافر على الشبكة.
   // بنقرا الصف من الداتابيز بنفسنا بعد كده.
   const body = await req.json().catch(() => null);
+  // فرع المكالمات: تريجر call_sessions (patch_079) بيبعت {table:'call_sessions',
+  // call_id} بدل message_id. المسار منفصل تمامًا عن مسار الرسايل اللي تحت.
+  // من غيره المكالمة كانت بترجع 400 "message_id must be a uuid" — يعني
+  // المكالمات الواردة والتطبيق مقفول مكانتش بتوصل بوش خالص.
+  if (body?.table === "call_sessions" || typeof body?.call_id === "string") {
+    const callId = body?.call_id;
+    if (typeof callId !== "string" || !UUID_RE.test(callId)) {
+      return json({ error: "call_id must be a uuid" }, 400);
+    }
+    return await sendIncomingCall(callId);
+  }
   const messageId = body?.message_id ?? body?.record?.id;
   if (typeof messageId !== "string" || !UUID_RE.test(messageId)) {
     return json({ error: "message_id must be a uuid" }, 400);
