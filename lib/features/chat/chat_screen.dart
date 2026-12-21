@@ -5210,8 +5210,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
         return SizedBox(
-          width: _scaled(context, 46, maxFactor: 1.2),
-          height: _scaled(context, 46, maxFactor: 1.2),
+          // 48×48 على الأقل: هدف اللمس، والدائرة المرسومة نفسها بقت 48.
+          width: _scaled(context, 46, maxFactor: 1.2)
+              .clamp(context.sizes.touchTargetMin, double.infinity),
+          height: _scaled(context, 46, maxFactor: 1.2)
+              .clamp(context.sizes.touchTargetMin, double.infinity),
           child: Material(
             color: sending ? c.sendBtnBg.withValues(alpha: 0.6) : c.sendBtnBg,
             shape: const CircleBorder(),
@@ -5643,7 +5646,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onTap: widget.chat.isGroup ? _openGroupInfo : _openContactProfile,
               // اللمسة على النص بس: أي فراغ حواليه ما يبقاش جزء من الهدف.
               behavior: HitTestBehavior.translucent,
-              child: Column(
+              // الهدف 48 طولاً على الأقل حتى لو النص أقصر؛ الفراغ حوالين
+              // النص برّه الصندوق ده لسه مش هدف.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: context.sizes.touchTargetMin,
+                ),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
@@ -5672,8 +5681,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         color: online ? c.online : c.secondaryText,
                       ),
                     ),
+                    ],
                   ],
-                ],
+                ),
               ),
             );
           },

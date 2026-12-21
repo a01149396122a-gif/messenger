@@ -14,7 +14,11 @@ import 'polish_fixtures.dart';
 /// تدقيق أهداف اللمس: كل عنصر بيتضغط لازم يبقى 48×48 على الأقل.
 ///
 /// بيمشي على الشاشات الرئيسية وبيقيس صندوق الرسم الفعلي لكل
-/// IconButton / TextButton / InkWell / GestureDetector عنده onTap.
+/// IconButton / TextButton / FilledButton / InkWell / GestureDetector عنده onTap.
+///
+/// الاستثناء الوحيد: الأجزاء الداخلية لـSwitch (Material بيرسم جوه
+/// المسار 60×40، لكن هدف اللمس الحقيقي بتاعه 48 عن طريق
+/// MaterialTapTargetSize.padded).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -22,7 +26,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  Future<void> audit(WidgetTester tester, String screen, Widget home) async {
+  Future<List<String>> audit(WidgetTester tester, Widget home) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -33,7 +37,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final small = <String>[];
-    for (final type in <Type>[IconButton, TextButton, FilledButton, InkWell, GestureDetector]) {
+    for (final type in <Type>[
+      IconButton,
+      TextButton,
+      FilledButton,
+      InkWell,
+      GestureDetector,
+    ]) {
       for (final element in find.byType(type).evaluate()) {
         final widget = element.widget;
         final tappable = switch (widget) {
@@ -42,32 +52,76 @@ void main() {
           _ => true,
         };
         if (!tappable) continue;
+
+        var insideSwitch = false;
+        final chain = <String>[];
+        element.visitAncestorElements((a) {
+          final name = a.widget.runtimeType.toString();
+          chain.add(name);
+          if (a.widget is Switch || name.contains('MaterialSwitch')) {
+            insideSwitch = true;
+          }
+          return chain.length < 16;
+        });
+        if (insideSwitch) continue;
+
         final box = element.renderObject;
         if (box is! RenderBox || !box.hasSize) continue;
         final size = box.size;
         if (size.width < 48 || size.height < 48) {
-          final chain = <String>[];
-          element.visitAncestorElements((a) {
-            final n = a.widget.runtimeType.toString();
-            if (!n.startsWith('_')) chain.add(n);
-            return chain.length < 6;
-          });
-          small.add('$type ${size.width.toStringAsFixed(0)}x${size.height.toStringAsFixed(0)} <- ${chain.join(' < ')}');
+          small.add('$type ${size.width.toStringAsFixed(0)}x'
+              '${size.height.toStringAsFixed(0)} <- ${chain.join(' < ')}');
         }
       }
     }
-    // ignore: avoid_print
-    print('[$screen] أهداف أقل من 48: ${small.length}');
-    for (final s in small) {
-      // ignore: avoid_print
-      print('  - $s');
-    }
+    return small;
   }
 
-  testWidgets('audit', (tester) async {
-    await audit(tester, 'chats', ChatListScreen(repository: polishChatsRepo(), auth: AuthService(), me: polishMe));
-    await audit(tester, 'chat', ChatScreen(repository: polishChatRepo(), me: polishMe, chat: polishChatSummary()));
-    await audit(tester, 'settings', SettingsScreen(repository: FakeRepository(me: polishMe), auth: AuthService(), me: polishMe));
-    await audit(tester, 'profile', ProfileScreen(repository: FakeRepository(me: polishMe), auth: AuthService(), me: polishMe));
+  testWidgets('قايمة المحادثات', (tester) async {
+    final small = await audit(
+      tester,
+      ChatListScreen(
+        repository: polishChatsRepo(),
+        auth: AuthService(),
+        me: polishMe,
+      ),
+    );
+    expect(small, isEmpty, reason: small.join('\n'));
+  });
+
+  testWidgets('شاشة المحادثة', (tester) async {
+    final small = await audit(
+      tester,
+      ChatScreen(
+        repository: polishChatRepo(),
+        me: polishMe,
+        chat: polishChatSummary(),
+      ),
+    );
+    expect(small, isEmpty, reason: small.join('\n'));
+  });
+
+  testWidgets('الإعدادات', (tester) async {
+    final small = await audit(
+      tester,
+      SettingsScreen(
+        repository: FakeRepository(me: polishMe),
+        auth: AuthService(),
+        me: polishMe,
+      ),
+    );
+    expect(small, isEmpty, reason: small.join('\n'));
+  });
+
+  testWidgets('حسابي', (tester) async {
+    final small = await audit(
+      tester,
+      ProfileScreen(
+        repository: FakeRepository(me: polishMe),
+        auth: AuthService(),
+        me: polishMe,
+      ),
+    );
+    expect(small, isEmpty, reason: small.join('\n'));
   });
 }
