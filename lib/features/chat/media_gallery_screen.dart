@@ -334,7 +334,9 @@ class _GalleryTabState extends State<_GalleryTab>
   }
 
   Widget _buildList(BuildContext context) {
-    return ColoredBox(
+    // Material بدل ColoredBox: ListTile بيرسم خلفيته وripple على أقرب
+    // Material، والـColoredBox بيخفيهم (وتطبع تحذير في التست).
+    return Material(
       color: context.colors.card,
       child: ListView.separated(
       controller: _scroll,
