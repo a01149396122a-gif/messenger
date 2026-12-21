@@ -40,6 +40,9 @@ void _pin() {
       videoStyle?.setProperty('position'.toJS, 'absolute'.toJS);
       videoStyle?.setProperty('left'.toJS, '0px'.toJS);
       videoStyle?.setProperty('top'.toJS, '0px'.toJS);
+      // الصورة تتحط جوه المساحة كاملة من غير قص (الشاشة الكاملة بتدي
+      // العنصر مساحة أكبر من نسبة الفيديو).
+      videoStyle?.setProperty('object-fit'.toJS, 'contain'.toJS);
 
       // ٢) والـslot اللي المحرك بيحرّكه يتثبّت على أصل حاويته.
       final wrapper = _slotOf(video);
