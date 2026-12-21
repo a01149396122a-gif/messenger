@@ -264,11 +264,25 @@ class CallView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: Space.u10),
-                  Text(
-                    note,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: context.colors.textSecondary,
+                  // نص الحالة بيدخل بـfade وحركة صغيرة لما المرحلة تتغير (صف ٣٣).
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey<CallPhase>(state.phase),
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: context.motion.normal,
+                    curve: context.motion.standardCurve,
+                    builder: (context, t, child) => Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(0, Space.u4 * (1 - t)),
+                        child: child,
+                      ),
+                    ),
+                    child: Text(
+                      note,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: context.colors.textSecondary,
+                      ),
                     ),
                   ),
                   const SizedBox(height: Space.u22),

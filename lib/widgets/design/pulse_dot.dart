@@ -26,8 +26,18 @@ class _PulseDotState extends State<PulseDot>
   @override
   void initState() {
     super.initState();
-    // نبض نقطة التسجيل: بيشتغل وقت التسجيل بس وبيقف مع مفتاح الحركة.
-    if (!motionLocked) _controller.repeat(reverse: true); // design-lint: ok (نبض التسجيل، بيتوقف مع مفتاح الحركة)
+    // نبض ذهاب وعودة: بيشتغل وقت التسجيل بس. بيقف لما الودجت تتشال (آخر
+    // التسجيل) ولما مفتاح الحركة يتقفل — مش أنيميشن خلفية دايم.
+    if (motionLocked) return;
+    _controller.addStatusListener((status) {
+      if (!mounted) return;
+      if (status == AnimationStatus.completed) {
+        _controller.reverse();
+      } else if (status == AnimationStatus.dismissed) {
+        _controller.forward();
+      }
+    });
+    _controller.forward();
   }
 
   @override
