@@ -3,6 +3,19 @@ import 'package:messenger/features/calls/call_models.dart';
 import 'package:messenger/features/calls/call_service.dart';
 
 void main() {
+  test('إنهاء مكالمة متصلة = ended مش declined', () {
+    expect(endStatusFor(CallPhase.incoming, answered: true), 'ended');
+    expect(endStatusFor(CallPhase.connecting, answered: true), 'ended');
+    expect(endStatusFor(CallPhase.active, answered: true), 'ended');
+  });
+
+  test('declined للرفض قبل القبول بس، ومتصل قفل قبل الرد = missed', () {
+    expect(endStatusFor(CallPhase.incoming, answered: false), 'declined');
+    expect(endStatusFor(CallPhase.outgoing, answered: false), 'missed');
+    expect(endStatusFor(CallPhase.active, answered: false), 'ended');
+  });
+
+
   group('حالة المكالمة', () {
     test('كل القيم اللي بتيجي من السيرفر بتتحول صح', () {
       expect(callStatusFrom('ringing'), CallStatus.ringing);
