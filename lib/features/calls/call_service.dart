@@ -112,6 +112,14 @@ class CallUiState {
   }
 }
 
+/// هل مؤقت الرنين لسه من حقه يكتب «فائتة»؟
+///
+/// لأ إلا لو إحنا لسه بنرن فعلًا: أول ما المرحلة تسيب `incoming` أو الصف
+/// يبقى عليه `answered_at`، المؤقت مبقاش له لازمة. قبل كده كان مؤقت قديم
+/// بيفضل شغال ويكتب missed/no_answer فوق مكالمة متصلة.
+bool ringTimedOutAsMissed(CallPhase phase, {required bool answered}) =>
+    phase == CallPhase.incoming && !answered;
+
 /// الحالة اللي بتتكتب في الجدول لما المكالمة تنتهي.
 ///
 /// «مرفوضة» للحالة الوحيدة الصح: رفض قبل القبول. أي إنهاء بعد ما الصف بقى
@@ -551,6 +559,10 @@ class CallService {
   /// بتستدعى من شاشة المكالمة أو من CallKit لما إشعار المكالمة الواردة يفتح.
   Future<void> handleIncoming(CallSession call, {String peerName = ''}) async {
     if (_state.isBusy) return;
+    // مؤقت رنين قديم لازم يموت قبل ما نسلّح واحد جديد: قبل كده كان ممكن
+    // يفضل شغال ويقفل مكالمة تانية.
+    _ringTimer?.cancel();
+    _ringTimer = null;
     _reset();
     _call = call;
     final me = _myUid;
@@ -571,7 +583,8 @@ class CallService {
     _startStatusPolling();
     await _listenChat(call.chatId);
     _ringTimer = Timer(ringTimeout, () {
-      if (_state.phase == CallPhase.incoming) {
+      if (ringTimedOutAsMissed(_state.phase,
+          answered: _call?.answeredAt != null)) {
         unawaited(_finish(
           status: 'missed',
           note: 'مكالمة فائتة',
@@ -1633,6 +1646,18 @@ class CallService {
     _state = next;
     if (!_states.isClosed) _states.add(next);
     if (before == next.phase) return;
+    // أي مرحلة بنسيبها، مؤقتاتها بتموت معاها. الرنين مبقاش له معنى بعد
+    // «بيتوصل…» أو «جارية»، والاتصال مبقاش له معنى بعد النهاية.
+    if (before == CallPhase.incoming && next.phase != CallPhase.incoming) {
+      _ringTimer?.cancel();
+      _ringTimer = null;
+    }
+    if ((before == CallPhase.connecting || before == CallPhase.active) &&
+        next.phase != CallPhase.connecting &&
+        next.phase != CallPhase.active) {
+      _connectTimer?.cancel();
+      _connectTimer = null;
+    }
     // نغمة الرنين في مرحلتي "صادرة" و"واردة" بس، وبتقف مع أي مرحلة تانية.
     if (next.phase == CallPhase.incoming || next.phase == CallPhase.outgoing) {
       unawaited(CallRinger.instance.start(

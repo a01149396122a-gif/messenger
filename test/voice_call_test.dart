@@ -9,6 +9,15 @@ void main() {
     expect(endStatusFor(CallPhase.active, answered: true), 'ended');
   });
 
+  test('مؤقت الرنين مبقاش له حق يكتب missed بعد القبول', () {
+    // لسه بيرن ومحدش رد: آه.
+    expect(ringTimedOutAsMissed(CallPhase.incoming, answered: false), isTrue);
+    // اتقبل (الصف عليه answered_at) أو الحالة سبقت الرنين: لأ.
+    expect(ringTimedOutAsMissed(CallPhase.incoming, answered: true), isFalse);
+    expect(ringTimedOutAsMissed(CallPhase.connecting, answered: false), isFalse);
+    expect(ringTimedOutAsMissed(CallPhase.active, answered: true), isFalse);
+  });
+
   test('declined للرفض قبل القبول بس، ومتصل قفل قبل الرد = missed', () {
     expect(endStatusFor(CallPhase.incoming, answered: false), 'declined');
     expect(endStatusFor(CallPhase.outgoing, answered: false), 'missed');
