@@ -81,6 +81,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // ترتيب التاريخ للقارئ المصري: يوم/شهر، والساعة ٢٤ ساعة. الاتنين
+    // متأكدين هنا مش من اللقطة بس، عشان ما يتغيروش من غير ما حد ياخد باله.
+    expect(find.textContaining('21/12 13:04'), findsOneWidget);
+    expect(find.textContaining('21/12 10:04'), findsOneWidget);
+    // ١٢ ساعة صباحًا/مساءً مش مقبول: مفيش AM/PM ولا ساعة أكبر من ٢٣.
+    expect(find.textContaining('AM'), findsNothing);
+    expect(find.textContaining('PM'), findsNothing);
+
     await expectLater(
       find.byType(CallDiagnosticsScreen),
       matchesGoldenFile('shots/call_diagnostics.png'),
