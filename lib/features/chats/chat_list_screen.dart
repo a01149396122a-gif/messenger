@@ -360,9 +360,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     await Navigator.of(context).push(
-      AppPageRoute<void>(
+      appChatPageRoute<void>(
         // التكبير بقى على مستوى التطبيق كله (AppTextScale في app.dart).
-        builder: (_) => ChatScreen(
+        (_) => ChatScreen(
           repository: widget.repository,
           me: widget.me,
           chat: chat!,
@@ -610,8 +610,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   Future<void> _open(ChatSummary chat) async {
     await Navigator.of(context).push(
-      AppPageRoute<void>(
-        builder: (_) => ChatScreen(
+      appChatPageRoute<void>(
+        (_) => ChatScreen(
           repository: widget.repository,
           me: widget.me,
           chat: chat,

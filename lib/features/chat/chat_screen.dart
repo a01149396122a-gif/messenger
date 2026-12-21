@@ -1393,8 +1393,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final raw = await picked.file.readAsBytes();
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
-        AppPageRoute<Uint8List>(
-          builder: (_) => AvatarCropScreen(bytes: raw),
+        appVerticalPageRoute<Uint8List>(
+          (_) => AvatarCropScreen(bytes: raw),
         ),
       );
       if (cropped == null || !mounted) return;

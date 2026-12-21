@@ -125,8 +125,8 @@ class StatusTrayState extends State<StatusTray> {
 
   Future<void> _openComposer() async {
     final published = await Navigator.of(context).push<bool>(
-      AppPageRoute<bool>(
-        builder: (_) => StatusComposerScreen(repository: widget.repository),
+      appVerticalPageRoute<bool>(
+        (_) => StatusComposerScreen(repository: widget.repository),
       ),
     );
     if (published == true) await _load(silent: true);
@@ -135,14 +135,15 @@ class StatusTrayState extends State<StatusTray> {
   Future<void> _openViewer(List<StatusGroup> groups, int index) async {
     if (groups.isEmpty) return;
     await Navigator.of(context).push<void>(
-      AppPageRoute<void>(
-        builder: (_) => StatusViewerScreen(
+      appScalePageRoute<void>(
+        (_) => StatusViewerScreen(
           groups: groups,
           initialGroup: index,
           repository: widget.repository,
           meId: widget.me.id,
           now: widget.now,
         ),
+        from: 0.92,
       ),
     );
     await _load(silent: true);

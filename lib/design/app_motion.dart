@@ -1,6 +1,6 @@
-import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
-import 'package:flutter/material.dart';
 import 'dart:ui' as ui show SemanticsHitTestBehavior;
+
+import 'package:flutter/material.dart';
 
 import 'app_design.dart' show activeMotion;
 import '../theme/design_tokens.dart';
@@ -10,19 +10,55 @@ import '../theme/design_tokens.dart';
 /// الأرقام كلها من توكنز [AppMotion] (مفيش رقم مكتوب هنا)، والقيم بتتقرا من
 /// [activeMotion] وقت الإنشاء عشان مفتاح تقليل الحركة يبقى شغّال على المسارات
 /// كمان: لما يتقفل، مدة الانتقال بتبقى صفر والمنحنى linear.
-///
-/// RTL: مسار الصفحة بياخد اتجاهه من [Directionality] المحيط، فالصفحة الجديدة
-/// بتزحف من الشمال في العربي ومن اليمين في الإنجليزي من غير أي شرط هنا.
 
-/// صفحة بانتقال واحد لكل التطبيق: زحف من ناحية النهاية + fade.
+/// نوع الحركة اللي الصفحة بتدخل بيها — كل نوع من جدول ٣ في المواصفة.
+enum AppPageTransition {
+  /// زحف خفيف من ناحية النهاية + fade. الافتراضي لكل الشاشات.
+  slide,
+
+  /// زحف رأسي خفيف من تحت + fade: محرر الحالة وكروب الأفاتار بس.
+  vertical,
+
+  /// تكبير خفيف + fade: عارض الفيديو، شاشة المكالمة، وعارض الحالة.
+  scale,
+
+  /// fade لوحده: الشاشة اللي بتستبدل كل حاجة (بوابة التحديث).
+  fade,
+}
+
+/// إزاحة الزحف الأفقي: 0.12 لكل الشاشات و0.16 للمحادثة (جدول ٣).
+const double _kSlideFraction = 0.12;
+const double _kChatSlideFraction = 0.16;
+
+/// الزحف الرأسي لشاشات معيّنة.
+const double _kVerticalFraction = 0.12;
+
+/// الشفافية اللي الصفحة بتبدأ منها في الزحف (fade من 0.3 لـ1).
+const double _kFadeFrom = 0.3;
+
+/// نسبة التكبير اللي الصفحة بتبدأ منها في انتقال scale.
+const double _kScaleFrom = 0.96;
+
+/// عرض حرف الشاشة اللي بيمسك سحب الرجوع.
+const double _kEdgeWidth = 20;
+
+/// تحت النسبة دي السحب بيتحول لرجوع، فوقها بترتد مكانها.
+const double _kPopThreshold = 0.6;
+
+/// صفحة بانتقال واحد لكل التطبيق: زحف + fade في 200ms، ورجوع في 120ms.
 ///
-/// الزحف والسحب للرجوع من الحرف جايين من [CupertinoRouteTransitionMixin] في
-/// الفريمورك (رخصة BSD-3)، مش مكتوبين بإيدينا: الميكسِن بيوفّر حركة الزحف
-/// اللي بتعكس نفسها في RTL، وبيضيف سحب الرجوع من الحرف الرائد مع تحكم كامل
-/// في سرعة السحب (الصفحة بتتبع الصباع، مش بتقفز).
-class AppPageRoute<T> extends PageRoute<T> with CupertinoRouteTransitionMixin<T> {
+/// الرقم الصغير في الزحف (0.12 / 0.16) من جدول ٣: الصفحة الجديدة بتزحف
+/// شوية مع fade، مش زحف كامل بعرض الشاشة. في العربي بتيجي من الشمال
+/// (ناحية end) لأن [Directionality] بتحدد الإشارة.
+///
+/// سحب الرجوع من الحرف الرائد (اليمين في العربي) شغّال على كل صفحة:
+/// الصفحة بتتبع الصباع، وتحت 60% من العرض بتقفل، وفوقها بترتد مكانها.
+class AppPageRoute<T> extends PageRoute<T> {
   AppPageRoute({
     required this.builder,
+    this.transition = AppPageTransition.slide,
+    this.slideFraction = _kSlideFraction,
+    this.scaleFrom = _kScaleFrom,
     this.maintainState = true,
     super.settings,
     super.fullscreenDialog,
@@ -31,15 +67,34 @@ class AppPageRoute<T> extends PageRoute<T> with CupertinoRouteTransitionMixin<T>
   }
 
   final WidgetBuilder builder;
+  final AppPageTransition transition;
+  final double slideFraction;
+  final double scaleFrom;
 
   @override
   final bool maintainState;
 
   @override
-  String? get title => null;
+  Widget buildContent(BuildContext context) => builder(context);
 
   @override
-  Widget buildContent(BuildContext context) => builder(context);
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: buildContent(context),
+    );
+  }
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
 
   /// الدخول 200ms (normal)، والرجوع 120ms (fast) — زي المواصفة.
   @override
@@ -56,35 +111,156 @@ class AppPageRoute<T> extends PageRoute<T> with CupertinoRouteTransitionMixin<T>
     Widget child,
   ) {
     final motion = activeMotion;
-    // سحب الرجوع لازم يبقى خطّي مع الصباع: في وسط السحب مفيش fade،
-    // الصفحة بتتحرك مع الإصبع وبس.
-    if (popGestureInProgress) {
-      return super.buildTransitions(
-        context,
-        animation,
-        secondaryAnimation,
-        child,
-      );
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: motion.emphasizedCurve,
+      reverseCurve: motion.exitCurve,
+    );
+    final fade = FadeTransition(
+      opacity: Tween<double>(begin: _kFadeFrom, end: 1).animate(curved),
+      child: child,
+    );
+
+    final Widget page;
+    switch (transition) {
+      case AppPageTransition.slide:
+        // العربي: الصفحة الجديدة من الشمال (end) — إشارة سالبة.
+        final bool rtl = Directionality.of(context) == TextDirection.rtl;
+        page = SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset(rtl ? -slideFraction : slideFraction, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          textDirection: TextDirection.ltr,
+          child: fade,
+        );
+      case AppPageTransition.vertical:
+        page = SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, _kVerticalFraction),
+            end: Offset.zero,
+          ).animate(curved),
+          child: fade,
+        );
+      case AppPageTransition.scale:
+        page = FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: scaleFrom, end: 1).animate(curved),
+            child: child,
+          ),
+        );
+      case AppPageTransition.fade:
+        page = FadeTransition(opacity: curved, child: child);
     }
-    return FadeTransition(
-      opacity: CurvedAnimation(
-        parent: animation,
-        curve: motion.emphasizedCurve,
-        reverseCurve: motion.exitCurve,
-      ),
-      child: super.buildTransitions(
-        context,
-        animation,
-        secondaryAnimation,
-        child,
-      ),
+
+    // السحب للرجوع على الشاشات اللي بتزحف بس: الشاشات المكبّرة والـfade
+    // مش بتزحف، فسحب أفقي عليها مش هيلاقي حاجة يحركها.
+    if (transition == AppPageTransition.slide ||
+        transition == AppPageTransition.vertical) {
+      return _EdgeBackGesture(route: this, child: page);
+    }
+    return page;
+  }
+}
+
+/// سحب الرجوع من الحرف الرائد.
+///
+/// بيقود نفس كنترولر الصفحة، فالصفحة بتتحرك مع الصباع بالظبط، ولو ساب قبل
+/// 60% بترتد في 120ms، ولو عدّى بيكمّل رجوع.
+class _EdgeBackGesture extends StatefulWidget {
+  const _EdgeBackGesture({required this.route, required this.child});
+
+  final PageRoute<dynamic> route;
+  final Widget child;
+
+  @override
+  State<_EdgeBackGesture> createState() => _EdgeBackGestureState();
+}
+
+class _EdgeBackGestureState extends State<_EdgeBackGesture> {
+  // ignore: invalid_use_of_protected_member
+  AnimationController? get _controller => widget.route.controller;
+
+  bool get _canPop => !widget.route.isFirst && widget.route.navigator != null;
+
+  void _onStart(DragStartDetails details) {
+    final controller = _controller;
+    if (controller == null || !_canPop) return;
+    controller.stop();
+  }
+
+  void _onUpdate(DragUpdateDetails details) {
+    final controller = _controller;
+    if (controller == null || !_canPop) return;
+    final width = MediaQuery.sizeOf(context).width;
+    if (width <= 0) return;
+    final bool rtl = Directionality.of(context) == TextDirection.rtl;
+    // إشارة "الرجوع": في العربي السحب للشمال (dx سالب) بيرجّع.
+    final double back = rtl ? -details.delta.dx : details.delta.dx;
+    controller.value = (controller.value - back / width).clamp(0.0, 1.0);
+  }
+
+  void _onEnd(DragEndDetails details) {
+    final controller = _controller;
+    if (controller == null || !_canPop) return;
+    final motion = activeMotion;
+    if (controller.value < _kPopThreshold) {
+      widget.route.navigator!.pop();
+    } else {
+      controller.animateTo(1, duration: motion.fast, curve: motion.exitCurve);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        widget.child,
+        if (_canPop)
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            width: _kEdgeWidth,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: _onStart,
+              onHorizontalDragUpdate: _onUpdate,
+              onHorizontalDragEnd: _onEnd,
+            ),
+          ),
+      ],
     );
   }
 }
 
-/// اختصار: [AppPageRoute] من غير ما الشاشة تعرف اسم الكلاس.
-Route<T> appPageRoute<T>(WidgetBuilder builder) =>
+/// اختصار: صفحة بزحف 0.12 (كل الشاشات).
+AppPageRoute<T> appPageRoute<T>(WidgetBuilder builder) =>
     AppPageRoute<T>(builder: builder);
+
+/// صفحة المحادثة: زحف 0.16 زي جدول ٣.
+AppPageRoute<T> appChatPageRoute<T>(WidgetBuilder builder) =>
+    AppPageRoute<T>(builder: builder, slideFraction: _kChatSlideFraction);
+
+/// صفحة بزحف رأسي من تحت (محرر الحالة وكروب الأفاتار).
+AppPageRoute<T> appVerticalPageRoute<T>(WidgetBuilder builder) =>
+    AppPageRoute<T>(builder: builder, transition: AppPageTransition.vertical);
+
+/// صفحة بتكبر من [from] لـ1 مع fade (المكالمة، عارض الفيديو، عارض الحالة).
+AppPageRoute<T> appScalePageRoute<T>(
+  WidgetBuilder builder, {
+  double from = _kScaleFrom,
+}) =>
+    AppPageRoute<T>(
+      builder: builder,
+      transition: AppPageTransition.scale,
+      scaleFrom: from,
+    );
+
+/// صفحة بـfade لوحده (الشاشة اللي بتستبدل كل حاجة).
+AppPageRoute<T> appFadePageRoute<T>(WidgetBuilder builder) =>
+    AppPageRoute<T>(builder: builder, transition: AppPageTransition.fade);
 
 /// شيت سفلي بانتقال التطبيق: يطلع من تحت في 200ms، وينزل بسحب أو ضغط برة
 /// في 120ms.
@@ -106,14 +282,8 @@ Future<T?> showAppSheet<T>({
   double? scaleFrom,
 }) {
   final motion = context.motion;
-  final navigator = useRootNavigator
-      ? Navigator.of(context, rootNavigator: true)
-      : Navigator.of(context);
-  final controller = BottomSheet.createAnimationController(navigator)
-    ..duration = motion.normal
-    ..reverseDuration = motion.fast;
 
-  final sheet = showModalBottomSheet<T>(
+  return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
@@ -124,26 +294,30 @@ Future<T?> showAppSheet<T>({
     backgroundColor: backgroundColor,
     barrierColor: barrierColor,
     constraints: constraints,
-    transitionAnimationController: controller,
+    // المدد والمنحنيات من التوكنز: 200ms طلوع، 120ms نزول.
+    sheetAnimationStyle: AnimationStyle(
+      duration: motion.normal,
+      reverseDuration: motion.fast,
+      curve: motion.standardCurve,
+      reverseCurve: motion.exitCurve,
+    ),
     builder: (sheetContext) {
       final content = builder(sheetContext);
       if (scaleFrom == null) return content;
-      return AnimatedBuilder(
-        animation: controller,
-        builder: (_, child) {
-          final t = motion.standardCurve.transform(controller.value);
-          return Transform.scale(
-            scale: scaleFrom + (1 - scaleFrom) * t,
-            alignment: Alignment.bottomCenter,
-            child: child,
-          );
-        },
+      // قايمة الضغط المطول بتكبر وهي طالعة: تبان طالعة من تحت الصباع.
+      return TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: scaleFrom, end: 1),
+        duration: motion.normal,
+        curve: motion.standardCurve,
+        builder: (_, scale, child) => Transform.scale(
+          scale: scale,
+          alignment: Alignment.bottomCenter,
+          child: child,
+        ),
         child: content,
       );
     },
   );
-  // الكنترولر بتاعنا: الـroute مابيملكوش، فلازم يتقفل بعد ما الشيت يخلص.
-  return sheet.whenComplete(controller.dispose);
 }
 
 /// حوار تأكيد بانتقال التطبيق: تكبير من 0.92 لـ1 مع fade في 200ms، وقفل في
@@ -166,9 +340,10 @@ Future<T?> showAppDialog<T>({
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierLabel:
-        barrierLabel ?? MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: barrierColor ?? const Color(0x8A000000), // design-lint: ok (نفس ستارة showDialog الافتراضية)
+    barrierLabel: barrierLabel ??
+        MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    // design-lint: ok (نفس ستارة showDialog الافتراضية)
+    barrierColor: barrierColor ?? const Color(0x8A000000),
     useRootNavigator: useRootNavigator,
     routeSettings: settings,
     transitionDuration: motion.normal,

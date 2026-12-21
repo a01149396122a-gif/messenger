@@ -210,8 +210,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
-        AppPageRoute<Uint8List>(
-          builder: (_) => AvatarCropScreen(bytes: rawBytes),
+        appVerticalPageRoute<Uint8List>(
+          (_) => AvatarCropScreen(bytes: rawBytes),
         ),
       );
       if (cropped == null || !mounted) return;
