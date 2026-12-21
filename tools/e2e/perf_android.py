@@ -313,8 +313,36 @@ def clear_obstructions():
             time.sleep(1.2)
 
 
+def foreground_pkg():
+    """اسم الباكدج اللي واخد الشاشة دلوقتي."""
+    out = E.shell("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -3").stdout or ""
+    m = re.search(r"u0 ([a-zA-Z0-9_.]+)/", out)
+    return m.group(1) if m else ""
+
+
+def ensure_foreground(tag="fg"):
+    """تطبيق تاني (جوجل كالندر مثلاً) بياخد الشاشة وسط القياس.
+
+    حصلت في run حقيقي: بعد الدوس على صف محادثة فتح «Google Calendar» بدل
+    التطبيق، فمربع الكتابة مش موجود وكل قياسات المحادثة (فتح/سكرول/إرسال/
+    صحوات) اتخطّت. بنتأكد قبل كل قياس إن تطبيقنا هو اللي في المقدمة.
+    """
+    for _ in range(3):
+        p = foreground_pkg()
+        if p == PKG:
+            return True
+        log("FOREIGN_FG", tag, p or "?")
+        E.shell("input keyevent 3")
+        time.sleep(1.5)
+        E.shell("am start -n %s" % ACT)
+        time.sleep(4)
+        E.dismiss_system_dialogs()
+    return foreground_pkg() == PKG
+
+
 def ensure_thread():
     """محادثة فيها تاريخ طويل: بنبعت [SEED] رسالة بسرعة قبل القياس."""
+    ensure_foreground("seed")
     E.back_to_chat_list()
     time.sleep(1.5)
     clear_obstructions()
@@ -373,6 +401,7 @@ def ensure_thread():
 
 # ---------- فتح محادثة ----------
 def measure_chat_open():
+    ensure_foreground("chat_open")
     E.back_to_chat_list()
     time.sleep(2)
     clear_obstructions()
@@ -400,6 +429,7 @@ def measure_chat_open():
 
 # ---------- السكرول ----------
 def measure_scroll(label, rounds=10, idle_after=1.2):
+    ensure_foreground(label)
     w, h = E.screen_size()
     clear_logcat()
     t0 = time.time()
@@ -428,6 +458,7 @@ def measure_idle_frames(label="idle_frames", seconds=6):
 
 # ---------- الصحوات ----------
 def measure_wakeups(label, seconds=65):
+    ensure_foreground(label)
     clear_logcat()
     time.sleep(seconds)
     w = wakeups()
@@ -488,6 +519,7 @@ def usage_loop(seconds):
 
 # ---------- الإرسال ----------
 def measure_send():
+    ensure_foreground("send")
     f = E.composer_field()
     if not f:
         RESULTS["send_ms"] = {"error": "no composer"}
@@ -523,7 +555,11 @@ def quiet_system():
     """
     for pkg in ("com.google.android.gm", "com.google.android.apps.photos",
                 "com.google.android.youtube", "com.android.vending",
-                "com.google.android.apps.maps"):
+                "com.google.android.apps.maps", "com.google.android.calendar",
+                "com.google.android.apps.docs", "com.google.android.apps.messaging",
+                "com.google.android.googlequicksearchbox",
+                "com.google.android.apps.youtube.music", "com.google.android.videos",
+                "com.google.android.apps.tachyon", "com.google.android.apps.wellbeing"):
         E.shell("pm disable-user --user 0 %s" % pkg)
     E.shell("settings put global heads_up_notifications_enabled 0")
     E.shell("cmd notification set_dnd on")
