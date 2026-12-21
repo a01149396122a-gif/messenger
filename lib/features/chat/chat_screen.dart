@@ -5865,8 +5865,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (caret < 0 || caret > value.length) return;
 
     final before = value.substring(0, caret);
-    final match =
-        RegExp(r'(?<![\w@])@([A-Za-z0-9_]{0,32})$').firstMatch(before);
+    // البحث بعد @ بيقبل عربي كمان: أسماء العرض عربية، فلو حد كتب «@سا»
+    // لازم القايمة تفتح وتفلتر. أسماء المستخدمين نفسها لاتيني، والتحويل
+    // بيحصل عند الاختيار.
+    final match = RegExp(r'(?<![\w@])@([^\s@]{0,32})$').firstMatch(before);
     if (match == null) return;
 
     final query = (match.group(1) ?? '').toLowerCase();

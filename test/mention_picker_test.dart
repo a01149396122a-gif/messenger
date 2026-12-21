@@ -43,6 +43,26 @@ void main() {
     expect(field.controller?.text, '@sara ');
   });
 
+  testWidgets('الكتابة بالعربي بعد @ بتفلتر بالاسم المعروض', (tester) async {
+    final repo = FakeRepository(chats: [groupChat()], messages: {'group-1': []});
+    await tester.pumpWidget(app(repo));
+    await tester.pumpAndSettle();
+
+    // «سا» عربي: أسماء المستخدمين لاتيني (sara) فالفلترة لازم تشتغل بالاسم
+    // المعروض، وإلا القايمة كانت ما بتفتحش خالص بعد @ بحروف عربية.
+    await tester.enterText(find.byType(TextField).first, '@سا');
+    await tester.pumpAndSettle();
+
+    expect(find.text('منشن'), findsOneWidget);
+    expect(find.text('@sara'), findsOneWidget);
+
+    await tester.tap(find.text('@sara'));
+    await tester.pumpAndSettle();
+
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller?.text, '@sara ');
+  });
+
   testWidgets('@ في محادثة فردية ما بيفتحش أي قايمة', (tester) async {
     final repo = FakeRepository(chats: [directChat()], messages: {'chat-1': []});
     await tester.pumpWidget(MaterialApp(
