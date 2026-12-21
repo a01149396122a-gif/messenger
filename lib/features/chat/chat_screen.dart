@@ -74,6 +74,7 @@ class ChatScreen extends StatefulWidget {
     required this.me,
     required this.chat,
     this.initialMessageId,
+    this.enterSends = kIsWeb,
   });
 
   final ChatRepository repository;
@@ -82,6 +83,13 @@ class ChatScreen extends StatefulWidget {
 
   /// رسالة معيّنة نفتح الشات عليها (نتيجة بحث أو إشعار قديم).
   final String? initialMessageId;
+
+  /// Enter يبعت وShift+Enter سطر جديد. مفتوح على الويب زي واتساب ويب،
+  /// ومقفول على الموبايل لأن الكيبورد بيبعت سطر جديد بنفسه.
+  ///
+  /// معامل مش ثابت على kIsWeb عشان الاختبار يقدر يشغّل نفس المسار على
+  /// الآلة (اختبار الويب في CI مش بيشتغل أصلًا).
+  final bool enterSends;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -111,6 +119,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     }
   }
+
+  /// Shift+Enter اتضغط: السطر الجديد الجاي مقصود ومش إرسال.
+  bool _keepNewline = false;
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
@@ -4621,6 +4632,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Enter على الويب = إرسال، Shift+Enter = سطر جديد.
+  KeyEventResult _onComposerKey(FocusNode node, KeyEvent event) {
+    if (!widget.enterSends) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final isEnter = key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    if (!isEnter) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      // سطر جديد مقصود: الحقل هيكتبه، والحارس تحت لازم يسيبه.
+      _keepNewline = true;
+      return KeyEventResult.ignored;
+    }
+    if (_input.text.trim().isEmpty) return KeyEventResult.handled;
+    _send();
+    return KeyEventResult.handled;
+  }
+
   Widget _composerIcon(
     AppChatColors c,
     IconData icon,
@@ -4757,16 +4786,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
                       // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
                       // لأن الكيبورد هو اللي بيحدد.
-                      child: CallbackShortcuts(
-                        bindings: kIsWeb
-                            ? <ShortcutActivator, VoidCallback>{
-                                const SingleActivator(LogicalKeyboardKey.enter):
-                                    _send,
-                              }
-                            : const <ShortcutActivator, VoidCallback>{},
+                      //
+                      // CallbackShortcuts مكانش بيلقط الـEnter: حقل متعدد
+                      // السطور بيستهلكه الأول وبيحط سطر جديد، فالرسالة
+                      // مكانتش بتتبعت. Focus على الحقل بياخد المفتاح قبل
+                      // ما يتكتب، والدالة بترجّع handled عشان مفيش سطر
+                      // جديد يتضاف بعد الإرسال.
+                      child: Focus(
+                        onKeyEvent: _onComposerKey,
                         child: TextField(
                         controller: _input,
-                        onChanged: (_) {
+                        onChanged: (value) {
+                          // حارس تاني لو المتصفح كتب السطر الجديد قبل ما
+                          // يوصلنا المفتاح: نشيله ونبعت بدل ما الفقاعة تبقى
+                          // فاضية بسطر.
+                          if (_keepNewline) {
+                            _keepNewline = false;
+                          } else if (widget.enterSends &&
+                              value.endsWith('\n')) {
+                            final text = value.substring(0, value.length - 1);
+                            _input.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            );
+                            _send();
+                            return;
+                          }
                           _signalTyping();
                           _saveDraftSoon();
                         },
