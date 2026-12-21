@@ -25,7 +25,9 @@ import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import '../permissions/permissions_screen.dart';
 import '../settings/settings_screen.dart';
+import '../settings/settings_widgets.dart';
 import 'avatar_crop_screen.dart';
+import 'change_username_dialog.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -45,6 +47,10 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _displayName = widget.me.displayName;
+
+  /// اسم المستخدم المعروض. بيتغيّر محليًا بعد ما السيرفر يقبل التغيير،
+  /// زي [_displayName] بالظبط، عشان الشاشة ما تحتاجش إعادة تحميل.
+  late String _username = widget.me.username;
 
   /// مسار صورة البروفايل (`avatar/<uid>/<file>`) أو null = مفيش صورة.
   late String? _avatarPath = widget.me.avatarUrl;
@@ -258,6 +264,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// تغيير اسم المستخدم: حوار واحد بيتولى الصيغة والتفرّد وقاعدة
+  /// الأسبوعين، ويرجّع الاسم الجديد لما السيرفر يقبله.
+  Future<void> _editUsername() async {
+    final updated = await showChangeUsernameDialog(
+      context: context,
+      repository: widget.repository,
+      current: _username,
+    );
+    if (!mounted || updated == null) return;
+    setState(() => _username = updated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('اسم المستخدم بقى @$updated')),
+    );
   }
 
   Future<void> _editName() async {
@@ -612,7 +633,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       body: SafeArea(
-        child: ListView(
+        child: DesktopSettingsBody(
+          child: ListView(
           padding: EdgeInsetsDirectional.symmetric(
             horizontal: context.spacing.lg,
             vertical: context.spacing.xl,
@@ -676,7 +698,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 4),
             Center(
               child: Text(
-                '@${widget.me.username}',
+                '@$_username',
                 textDirection: TextDirection.ltr,
                 style: context.texts.bodySmall,
               ),
@@ -697,7 +719,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
-                    subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                    subtitle: Text(_username, textDirection: TextDirection.ltr),
+                    trailing: const Icon(Icons.edit_outlined, size: 20),
+                    onTap: _busy ? null : _editUsername,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
@@ -860,6 +884,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: context.texts.bodySmall,
             ),
           ],
+        ),
         ),
       ),
     );
