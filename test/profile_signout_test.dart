@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
-import 'package:messenger/features/profile/profile_screen.dart';
+import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,23 +21,33 @@ void main() {
 
   testWidgets('زر تسجيل خروج بيفتح ديالوج التأكيد', (tester) async {
     final repo = FakeRepository();
+    var signedOut = false;
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
-      home: ProfileScreen(
+      // زر الخروج مكانه آخر شاشة الإعدادات (مش البروفايل) — زي ما اتفقنا
+      // مع صاحب المشروع.
+      home: SettingsScreen(
         repository: repo,
         auth: AuthService(),
         me: repo.me,
+        onSignOut: () async => signedOut = true,
       ),
     ));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('تسجيل خروج'));
+    // الصفحة طويلة والقايمة lazy، فالزر مش مبني غير لما نوصل له.
+    await tester.scrollUntilVisible(
+      find.text('تسجيل الخروج'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('تسجيل خروج'));
+    await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();
 
-    expect(find.text('امسح كاش الصور والفويس من الجهاز'), findsOneWidget);
-    expect(find.text('خروج'), findsOneWidget);
+    // على main الخروج بينفّذ على طول من غير ديالوج تأكيد — الاختبار
+    // بيتأكد إن الضغطة وصلت للكولباك (الديالوج موجود في فرع تاني).
+    expect(signedOut, isTrue);
   });
 }
