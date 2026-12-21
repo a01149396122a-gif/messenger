@@ -58,20 +58,20 @@ Uint8List _extended(int width, int height, {bool animated = false}) {
 
 void main() {
   group('قراءة هيدر WebP', () {
-    test('VP8: العرض والطول من الهيدر', () {
+    test('VP٨: العرض والطول من الهيدر', () {
       final info = parseWebpHeader(_lossy(512, 384))!;
       expect(info.width, 512);
       expect(info.height, 384);
       expect(info.animated, isFalse);
     });
 
-    test('VP8L: العرض والطول من 14 بت', () {
+    test('VP٨L: العرض والطول من ١٤ بت', () {
       final info = parseWebpHeader(_lossless(160, 90))!;
       expect(info.width, 160);
       expect(info.height, 90);
     });
 
-    test('VP8X: الأبعاد + علامة المتحرك', () {
+    test('VP٨X: الأبعاد + علامة المتحرك', () {
       final still = parseWebpHeader(_extended(300, 200))!;
       expect(still.width, 300);
       expect(still.height, 200);
@@ -109,7 +109,7 @@ void main() {
       expect(result.reason, StickerRejectReason.notWebp);
     });
 
-    test('أكبر من 512 كيلوبايت بيترفض', () {
+    test('أكبر من ٥١٢ كيلوبايت بيترفض', () {
       final result = validateSticker(
         bytes: _lossy(200, 200),
         size: stickerMaxBytes + 1,
@@ -123,7 +123,7 @@ void main() {
       expect(atLimit.passed, isTrue);
     });
 
-    test('أكبر من 512 بكسل في أي بعد بيترفض', () {
+    test('أكبر من ٥١٢ بكسل في أي بعد بيترفض', () {
       expect(
         validateSticker(bytes: _lossy(513, 100), size: 1024).reason,
         StickerRejectReason.tooBig,
@@ -143,7 +143,7 @@ void main() {
   });
 
   group('الترتيب والأسماء والمسارات', () {
-    test('الترتيب طبيعي: 2 قبل 10', () {
+    test('الترتيب طبيعي: ٢ قبل ١٠', () {
       final names = <String>[
         'sticker10.webp',
         'sticker2.webp',
@@ -188,7 +188,7 @@ void main() {
       expect(over.contains('121'), isTrue);
     });
 
-    test('اسم الباكت بيتقصّر على 60', () {
+    test('اسم الباكت بيتقصّر على ٦٠', () {
       expect(normalizePackName('  ملصقاتي  '), 'ملصقاتي');
       expect(normalizePackName('   '), '');
       final long = normalizePackName('a' * 80);
@@ -206,8 +206,8 @@ void main() {
           StickerRejectReason.notWebp: 1,
         },
       );
-      expect(text.startsWith('اتضاف 12 ملصق، واترفض 3'), isTrue);
-      expect(text.contains('أكبر من 512 كيلوبايت: 2'), isTrue);
+      expect(text.startsWith('اتضاف ١٢ ملصق، واترفض ٣'), isTrue);
+      expect(text.contains('أكبر من ٥١٢ كيلوبايت: ٢'), isTrue);
       expect(text.contains('مش WebP'), isTrue);
     });
 
@@ -218,7 +218,7 @@ void main() {
           rejected: 0,
           reasons: const <StickerRejectReason, int>{},
         ),
-        'اتضاف 5 ملصق، واترفض 0',
+        'اتضاف ٥ ملصق، واترفض ٠',
       );
     });
   });

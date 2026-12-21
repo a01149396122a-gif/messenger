@@ -451,8 +451,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.textContaining('قبل 3 س'), findsOneWidget);
-    expect(find.textContaining('متبقي 21 س'), findsOneWidget);
+    expect(find.textContaining('قبل ٣ س'), findsOneWidget);
+    expect(find.textContaining('متبقي ٢١ س'), findsOneWidget);
   });
 
   testWidgets('الحفظ بيقول «بيتم الحفظ…» فورًا وبعدها النتيجة', (tester) async {

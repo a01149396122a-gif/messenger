@@ -69,45 +69,45 @@ void main() {
 
   testWidgets('السحب بالماوس بيقلّب الصورة', (tester) async {
     await pump(tester, 3);
-    expect(find.text('1 من 3'), findsOneWidget);
+    expect(find.text('١ من ٣'), findsOneWidget);
 
     // RTL: المحتوى بيتحرّك مع المؤشر، فالسحب لليمين بيروح للصورة اللي بعدها.
     await dragBy(tester, 900);
-    expect(counter(tester), '2 من 3');
+    expect(counter(tester), '٢ من ٣');
 
     await dragBy(tester, 900);
-    expect(counter(tester), '3 من 3');
+    expect(counter(tester), '٣ من ٣');
   });
 
   testWidgets('السحب باللمس لسه شغال', (tester) async {
     await pump(tester, 3);
     await dragBy(tester, 900, kind: PointerDeviceKind.touch);
-    expect(counter(tester), '2 من 3');
+    expect(counter(tester), '٢ من ٣');
   });
 
   testWidgets('سهم الكيبورد بيقلّب (شمال = التالي في RTL)', (tester) async {
     await pump(tester, 3);
-    expect(find.text('1 من 3'), findsOneWidget);
+    expect(find.text('١ من ٣'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(counter(tester), '2 من 3');
+    expect(counter(tester), '٢ من ٣');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(counter(tester), '3 من 3');
+    expect(counter(tester), '٣ من ٣');
 
     // الرجوع: السهم اليمين.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
-    expect(counter(tester), '2 من 3');
+    expect(counter(tester), '٢ من ٣');
   });
 
   testWidgets('في LTR الاتجاه بيتعكس: يمين = التالي', (tester) async {
     await pump(tester, 3, direction: TextDirection.ltr);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
-    expect(counter(tester), '2 من 3');
+    expect(counter(tester), '٢ من ٣');
   });
 
   testWidgets('الأسهم على الشاشة بتظهر وبتنقّل', (tester) async {
@@ -118,14 +118,14 @@ void main() {
 
     await tester.tap(find.byTooltip('التالي'));
     await tester.pumpAndSettle();
-    expect(counter(tester), '2 من 3');
+    expect(counter(tester), '٢ من ٣');
     // في النص بقى فيه الاتنين.
     expect(find.byTooltip('السابق'), findsOneWidget);
     expect(find.byTooltip('التالي'), findsOneWidget);
 
     await tester.tap(find.byTooltip('السابق'));
     await tester.pumpAndSettle();
-    expect(counter(tester), '1 من 3');
+    expect(counter(tester), '١ من ٣');
   });
 
   testWidgets('صورة واحدة: مفيش أسهم خالص', (tester) async {

@@ -7,7 +7,7 @@ import 'package:messenger/widgets/design/design_library.dart';
 import 'design_harness.dart';
 
 void main() {
-  testWidgets('الصف ارتفاعه 72 والافاتار 52', (tester) async {
+  testWidgets('الصف ارتفاعه ٧٢ والافاتار ٥٢', (tester) async {
     await pumpDesign(
       tester,
       ChatRow(name: 'منى', preview: 'آخر رسالة', time: '١٠:١٢', onTap: () {}),
@@ -21,7 +21,7 @@ void main() {
     expect(tester.getSize(find.byType(ClipOval)).height, Sizes.avatarMd);
   });
 
-  testWidgets('الاسم 16 semibold وآخر رسالة سطر واحد', (tester) async {
+  testWidgets('الاسم ١٦ semibold وآخر رسالة سطر واحد', (tester) async {
     await pumpDesign(
       tester,
       const ChatRow(name: 'منى عبد الرحمن', preview: 'رسالة طويلة جدًا المفروض تتقص في سطر واحد'),
@@ -36,7 +36,7 @@ void main() {
     expect(preview.overflow, TextOverflow.ellipsis);
   });
 
-  testWidgets('شارة غير المقروء بتظهر وبتتحول لـ99+', (tester) async {
+  testWidgets('شارة غير المقروء بتظهر وبتتحول لـ٩٩+', (tester) async {
     await pumpDesign(
       tester,
       const ChatRow(name: 'أحمد', preview: 'تمام', unreadCount: 128),

@@ -214,19 +214,19 @@ void main() {
     });
 
     test('الوقت بالساعة مش نسبي', () {
-      expect(statusClockLabel(DateTime(2026, 12, 20, 21, 42)), '9:42 م');
-      expect(statusClockLabel(DateTime(2026, 12, 20, 9, 5)), '9:05 ص');
-      expect(statusClockLabel(DateTime(2026, 12, 20, 0, 30)), '12:30 ص');
-      expect(statusClockLabel(DateTime(2026, 12, 20, 12, 0)), '12:00 م');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 21, 42)), '٩:٤٢ م');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 9, 5)), '٩:٠٥ ص');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 0, 30)), '١٢:٣٠ ص');
+      expect(statusClockLabel(DateTime(2026, 12, 20, 12, 0)), '١٢:٠٠ م');
     });
 
     test('عمر الحالة بالعربي', () {
       expect(statusAgeLabel(now.subtract(const Duration(seconds: 20)), now),
           'الآن');
       expect(statusAgeLabel(now.subtract(const Duration(minutes: 12)), now),
-          'قبل 12 د');
+          'قبل ١٢ د');
       expect(statusAgeLabel(now.subtract(const Duration(hours: 3)), now),
-          'قبل 3 س');
+          'قبل ٣ س');
     });
   });
 
@@ -234,17 +234,17 @@ void main() {
     test('مفرد وتثنية وجمع على الصح', () {
       expect(statusViewersLabel(1), 'مشاهد واحد');
       expect(statusViewersLabel(2), 'مشاهدان');
-      expect(statusViewersLabel(3), '3 مشاهدين');
-      expect(statusViewersLabel(10), '10 مشاهدين');
-      expect(statusViewersLabel(11), '11 مشاهد');
-      expect(statusViewersLabel(240), '240 مشاهد');
+      expect(statusViewersLabel(3), '٣ مشاهدين');
+      expect(statusViewersLabel(10), '١٠ مشاهدين');
+      expect(statusViewersLabel(11), '١١ مشاهد');
+      expect(statusViewersLabel(240), '٢٤٠ مشاهد');
       expect(statusViewersLabel(0), 'لا مشاهدات بعد');
       expect(statusViewersLabel(null), 'المشاهدون');
     });
   });
 
   group('isUndefinedColumnError', () {
-    test('42703 و PGRST204 بس', () {
+    test('٤٢٧٠٣ و PGRST٢٠٤ بس', () {
       expect(
         isUndefinedColumnError(
           const PostgrestException(

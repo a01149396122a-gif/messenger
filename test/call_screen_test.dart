@@ -252,7 +252,7 @@ void main() {
     Color scaffoldBg(WidgetTester tester) =>
         tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
 
-    testWidgets('بيرن: اسم الطرف التاني والنص مقروئين (4.5:1)', (tester) async {
+    testWidgets('بيرن: اسم الطرف التاني والنص مقروئين (٤.٥:١)', (tester) async {
       const state = CallUiState(
         phase: CallPhase.outgoing,
         peerName: 'سارة',

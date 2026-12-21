@@ -6,7 +6,7 @@ import 'package:messenger/widgets/design/design_library.dart';
 import 'design_harness.dart';
 
 void main() {
-  testWidgets('الرجوع مساحته 48 والعنوان 17 والإجراءات 24 جوه 48', (tester) async {
+  testWidgets('الرجوع مساحته ٤٨ والعنوان ١٧ والإجراءات ٢٤ جوه ٤٨', (tester) async {
     await pumpDesign(
       tester,
       AppHeader(
@@ -67,7 +67,7 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('أفاتار 40 ونقطة أونلاين بلون النجاح', (tester) async {
+  testWidgets('أفاتار ٤٠ ونقطة أونلاين بلون النجاح', (tester) async {
     await pumpDesign(
       tester,
       AppHeader(title: 'منى', subtitle: 'متصل الآن', isOnline: true, initials: 'م', onBack: () {}),

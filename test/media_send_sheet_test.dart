@@ -49,8 +49,8 @@ void main() {
       ),
     );
     expect(find.text('ابعت الصورة'), findsOneWidget);
-    expect(find.text('الأصلي 5.0 م.ب'), findsOneWidget);
-    expect(find.textContaining('وفّرت 94٪'), findsOneWidget);
+    expect(find.text('الأصلي ٥.٠ م.ب'), findsOneWidget);
+    expect(find.textContaining('وفّرت ٩٤٪'), findsOneWidget);
   });
 
   testWidgets('الافتراضي بيبعت المضغوط', (tester) async {

@@ -29,7 +29,7 @@ void main() {
 
     expect(find.byType(GroupInfoScreen), findsOneWidget);
     expect(find.text('معلومات المحادثة'), findsOneWidget);
-    expect(find.text('الأعضاء (2)'), findsOneWidget);
+    expect(find.text('الأعضاء (٢)'), findsOneWidget);
     // الأدوار ظاهرة تحت كل عضو.
     expect(find.textContaining('مالك'), findsWidgets);
     // أزرار الإدارة والخروج موجودة للأدمن.

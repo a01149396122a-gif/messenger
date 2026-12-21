@@ -76,10 +76,10 @@ void main() {
 
   testWidgets('السحب مش بيمنع التنقّل الأفقي بين الصور', (tester) async {
     await pumpHost(tester);
-    expect(find.text('1 من 3'), findsOneWidget);
+    expect(find.text('١ من ٣'), findsOneWidget);
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewer), findsOneWidget);
-    expect(find.text('2 من 3'), findsOneWidget);
+    expect(find.text('٢ من ٣'), findsOneWidget);
   });
 }

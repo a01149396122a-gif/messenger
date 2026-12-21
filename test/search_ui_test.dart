@@ -47,7 +47,7 @@ void main() {
     expect(field.textAlign, TextAlign.right);
   });
 
-  testWidgets('كل chips البحث ظاهرة على 360', (tester) async {
+  testWidgets('كل chips البحث ظاهرة على ٣٦٠', (tester) async {
     await pump(tester);
     await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();

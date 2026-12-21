@@ -254,7 +254,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, 'new_name');
     await tester.tap(find.text('تغيير'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('التغيير الجاي متاح في 2027-01-14 21:10 UTC'),
+    expect(find.textContaining('التغيير الجاي متاح في ٢٠٢٧-٠١-١٤ ٢١:١٠ UTC'),
         findsOneWidget);
   });
 
@@ -355,7 +355,7 @@ class _RateLimitedRepository extends FakeRepository {
   @override
   Future<String> renameUsername(String username) async => throw const PostgrestException(
         message:
-            'تقدر تغيّر اسم المستخدم مرة كل 30 يوم. التغيير الجاي متاح في 2027-01-14 21:10 UTC',
+            'تقدر تغيّر اسم المستخدم مرة كل ٣٠ يوم. التغيير الجاي متاح في ٢٠٢٧-٠١-١٤ ٢١:١٠ UTC',
         code: 'P0001',
       );
 }
