@@ -6,6 +6,7 @@ import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/avatar_update.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/saved_chat.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
 import 'package:messenger/data/models/profile_card.dart';
@@ -855,6 +856,21 @@ ChatSummary groupChat({String id = 'group-1'}) => ChatSummary(
         ChatMemberInfo(userId: 'friend', role: ChatRole.member, username: 'sara', displayName: 'سارة'),
       ],
       lastMessageText: 'أهلاً',
+      lastMessageAt: DateTime.now(),
+    );
+
+/// محادثة «الرسائل المحفوظة» (جروب بعضو واحد: أنا) — موجودة أصلاً عند
+/// مستخدم عادي، فالشاشة ما بتحاولش تنشئها من جديد.
+ChatSummary savedChatSummary({String id = 'saved-1'}) => ChatSummary(
+      id: id,
+      type: ChatType.group,
+      title: SavedChat.title,
+      myRole: ChatRole.owner,
+      seq: 1,
+      members: const [
+        ChatMemberInfo(userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),
+      ],
+      lastMessageText: '',
       lastMessageAt: DateTime.now(),
     );
 

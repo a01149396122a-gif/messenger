@@ -17,21 +17,31 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Future<FakeRepository> pump(WidgetTester tester, {double width = 360}) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // مستخدم عادي (مش أول فتح): حوار إعفاء البطارية ما بيفتحش فوق القايمة،
+    // والمحادفوظات موجودة أصلاً فمفيش إنشاء تلقائي.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'battery_exemption_prompt_v1': true,
+    });
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final repo = FakeRepository(
-      chats: <ChatSummary>[groupChat(), directChat()],
+      chats: <ChatSummary>[savedChatSummary(), groupChat(), directChat()],
       messages: {
         'group-1': <ChatMessage>[
           message(id: 'm1', chatId: 'group-1', seq: 1, content: 'حمل الصور بكرة'),
         ],
       },
     );
+    // التطبيق عربي واتجاهه RTL (MaterialApp في التطبيق بيحدد اللغة)؛
+    // التست بيبني MaterialApp عريان، فبنحدد الاتجاه صريح هنا.
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
-      home: ChatListScreen(repository: repo, auth: AuthService(), me: repo.me),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child:
+            ChatListScreen(repository: repo, auth: AuthService(), me: repo.me),
+      ),
     ));
     await tester.pumpAndSettle();
     return repo;
