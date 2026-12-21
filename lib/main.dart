@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'data/app_lock_service.dart';
+import 'data/image_cache_budget.dart';
 import 'features/calls/call_kit_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
@@ -25,6 +26,9 @@ Future<void> main() async {
   final coldStart = DateTime.now();
   PerfLog.beginBoot(coldStart);
   WidgetsFlutterBinding.ensureInitialized();
+  // ميزانية كاش الصور على قد رام الجهاز: جهاز ٢ جيجا مش زي ٨ جيجا.
+  // الافتراضي ١٠٠ ميجا أكبر من نص هيب التطبيق على الأجهزة الضعيفة.
+  unawaited(initImageCacheBudget());
   // أول إطار مرسوم = الإقلاع البارد اللي المستخدم حاسسه
   WidgetsBinding.instance.addPostFrameCallback((_) {
     PerfLog.record(
