@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'media_service.dart';
+import 'offline_error.dart';
 import 'outbox.dart';
 import 'send_rate_limit.dart';
 
@@ -204,7 +205,8 @@ class OutboxFlusher {
             continue;
           }
           final attempts = item.attempts + 1;
-          if (e is PostgrestException) {
+          // توكن منتهي: بيتجدد لوحده، فمش رفض — إعادة سريعة.
+          if (e is PostgrestException && !isTokenError(e)) {
             // رفض من السيرفر (صلاحيات، محادثة اتشالت): الاستنيا مش هتحله.
             // بعد [Outbox.maxRejections] بيبقى failed بزر "حاول تاني" بدل
             // ما يفضل يعيد كل ساعة للأبد.
