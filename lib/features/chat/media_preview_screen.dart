@@ -151,17 +151,24 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                   SizedBox(
                     height: 48,
                     width: 48,
-                    child: ElevatedButton(
-                      onPressed: _send,
-                      style: ElevatedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        shape: const CircleBorder(),
-                        minimumSize: const Size(48, 48),
-                      ),
-                      child: Icon(
-                        Icons.send_rounded,
-                        size: 22,
-                        color: c.onPrimary,
+                    child: Tooltip(
+                      message: 'إرسال',
+                      child: ElevatedButton(
+                        onPressed: _send,
+                        style: ElevatedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          // لون صريح: ستايل الأزرار في الثيم بيسيب الخلفية
+                          // داكنة، وزرار الإرسال لازم يبان.
+                          backgroundColor: c.primary,
+                          foregroundColor: c.onPrimary,
+                          shape: const CircleBorder(),
+                          minimumSize: const Size(48, 48),
+                        ),
+                        child: Icon(
+                          Icons.send_rounded,
+                          size: 22,
+                          color: c.onPrimary,
+                        ),
                       ),
                     ),
                   ),
