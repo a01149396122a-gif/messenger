@@ -160,7 +160,11 @@ class _StarredScreenState extends State<StarredScreen> {
                           boxShadow: context.shadows.card,
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: ListTile(
+                        // ListTile بيرسم خلفيته وripple على أقرب Material؛
+                        // الـDecoratedBox حواليه بيخفيهم فبنحط Material شفاف.
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: Space.u12,
                           vertical: Space.u12,
@@ -185,6 +189,7 @@ class _StarredScreenState extends State<StarredScreen> {
                           onPressed: () => _unstar(m),
                         ),
                         ),
+                          ),
                       );
                     },
                   ),
