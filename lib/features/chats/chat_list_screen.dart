@@ -580,12 +580,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     _savedChatEnsured = true;
     try {
-      await widget.repository.createGroupChat(
+      final chatId = await widget.repository.createGroupChat(
         SavedChat.title,
         <String>[widget.me.id],
       );
       if (!mounted) return;
-      unawaited(_load(silent: true));
+      // كنا بنعمل `_load(silent: true)` هنا: تحميل كامل للقايمة تاني، وده
+      // كان بيخلي الفتح الأول يطلب القايمة مرتين من السيرفر (مرة من
+      // initState ومرة بعد إنشاء المحفوظات) — القايمة كانت بتظهر بعد
+      // رحلتين شبكة متتاليتين. بنجيب المحادثة الجديدة لوحدها ونحطها مكانها.
+      final created = await widget.repository.loadChat(chatId);
+      if (!mounted) return;
+      final current = _chats;
+      if (current == null) {
+        // مفيش قايمة في الذاكرة أصلًا (التحميل لسه ما خلصش): تحميل كامل.
+        unawaited(_load(silent: true));
+        return;
+      }
+      if (created == null) {
+        // المحادثة اتعملت بس مش راجعة دلوقتي: هتيجي مع أول تحديث للقايمة.
+        return;
+      }
+      final list = current;
+      setState(() {
+        list.removeWhere((chat) => chat.id == created.id);
+        list.add(created);
+        _sortChats(list);
+        _chats = list;
+      });
+      unawaited(ChatListCache.instance.save(widget.me.id, list));
     } catch (_) {
       // مفيش نت أو الحساب لسه مش مفعّل — نحاول تاني في الفتحة الجاية
       _savedChatEnsured = false;
