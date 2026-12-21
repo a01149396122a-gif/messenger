@@ -238,51 +238,69 @@ class _StatusVideoState extends State<StatusVideo> {
         ),
       );
     }
-    final ratio = controller.value.aspectRatio;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        var width = constraints.maxWidth;
-        var height = width / ratio;
-        if (constraints.maxHeight.isFinite && height > constraints.maxHeight) {
-          height = constraints.maxHeight;
-          width = height * ratio;
+    // بنقرا المقاس من الـcontroller نفسه: الفيديو على الويب بيرجّع مقاس
+    // مؤقت (480×640) قبل ما الميتاداتا تستقر، ولو اتقرا مرة واحدة بس وقت
+    // أول build الصندوق بيفضل بالمقاس الغلط فيطلع الفيديو بحشو فوق وتحت.
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final size = value.size;
+        if (size.width <= 0 || size.height <= 0) {
+          return const Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
         }
-        return Center(
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              VideoSurface(
-                controller: controller,
-                width: width,
-                height: height,
-              ),
-              if (_needsTap && widget.play)
-                GestureDetector(
-                  onTap: () async {
-                    await controller.setVolume(1);
-                    await controller.play();
-                    if (mounted) setState(() => _needsTap = false);
-                  },
-                  child: Semantics(
-                    button: true,
-                    label: 'تشغيل الفيديو',
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: const BoxDecoration(
-                        color: statusInk73000000,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.play_arrow_rounded,
-                        size: 44,
-                        color: statusMatWhite,
+        final ratio = value.aspectRatio;
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            var width = constraints.maxWidth;
+            var height = width / ratio;
+            if (constraints.maxHeight.isFinite && height > constraints.maxHeight) {
+              height = constraints.maxHeight;
+              width = height * ratio;
+            }
+            return Center(
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  VideoSurface(
+                    controller: controller,
+                    width: width,
+                    height: height,
+                  ),
+                  if (_needsTap && widget.play)
+                    GestureDetector(
+                      onTap: () async {
+                        await controller.setVolume(1);
+                        await controller.play();
+                        if (mounted) setState(() => _needsTap = false);
+                      },
+                      child: Semantics(
+                        button: true,
+                        label: 'تشغيل الفيديو',
+                        child: Container(
+                          width: 72,
+                          height: 72,
+                          decoration: const BoxDecoration(
+                            color: statusInk73000000,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            size: 44,
+                            color: statusMatWhite,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         );
       },
     );

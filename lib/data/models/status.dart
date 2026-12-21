@@ -22,6 +22,7 @@ class StatusItem {
     this.mediaPath,
     this.mediaWidth,
     this.mediaHeight,
+    this.durationMs,
   });
 
   final String id;
@@ -41,6 +42,9 @@ class StatusItem {
 
   final int? mediaWidth;
   final int? mediaHeight;
+
+  /// مدة الفيديو بالملي ثانية (0..60000 في الداتابيز).
+  final int? durationMs;
 
   final DateTime createdAt;
   final DateTime expiresAt;
@@ -73,6 +77,7 @@ class StatusItem {
       backgroundColor: (map['background_color'] as num?)?.toInt(),
       mediaPath: map['media_path'] as String?,
       mediaWidth: (map['media_width'] as num?)?.toInt(),
+      durationMs: (map['duration_ms'] as num?)?.toInt(),
       mediaHeight: (map['media_height'] as num?)?.toInt(),
       createdAt: _time(map['created_at']) ?? DateTime.now(),
       expiresAt: _time(map['expires_at']) ??

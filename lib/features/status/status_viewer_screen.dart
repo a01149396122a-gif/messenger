@@ -563,6 +563,16 @@ class _StatusCanvas extends StatelessWidget {
       );
     }
 
+    // حالة ميديا من غير مسار (صف تالف أو لسه بيترفع): قبل كده كانت بتقع في
+    // فرع النص فتطلع شاشة بتدرّج لون من غير أي محتوى — ودايرة لون في الشريط
+    // من غير نص. بنعرض رسالة واضحة بدلها.
+    if (!item.isText) {
+      return ColoredBox(
+        color: t.viewerCanvas,
+        child: const StatusMediaError(),
+      );
+    }
+
     final color = Color(item.backgroundColor ?? statusBackgroundColors.first);
     final style = statusTextStyleFor(item.displayText.length);
     return DecoratedBox(
