@@ -2843,59 +2843,141 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// شيت المرفقات: نفس الأكشنز الخمسة، بس بصفوف واضحة — أيقونة في مربع
+  /// ملون، عنوان، وسطر توضيحي، ومساحة لمس 48+ لكل صف.
   void _showAttachSheet() {
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: const Text('صورة من المعرض'),
-              subtitle: const Text('أقصى 50 ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: true);
-              },
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        final texts = sheetContext.texts;
+        final spacing = sheetContext.spacing;
+        final radii = sheetContext.radii;
+        final sizes = sheetContext.sizes;
+
+        Widget option({
+          required IconData icon,
+          required String label,
+          String? hint,
+          required VoidCallback onTap,
+        }) {
+          return InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(radii.md),
+            child: Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: spacing.lg,
+                vertical: spacing.sm,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: sizes.touchTargetMin,
+                    height: sizes.touchTargetMin,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(radii.md),
+                    ),
+                    child: Icon(icon, size: sizes.iconLg, color: colors.primary),
+                  ),
+                  SizedBox(width: spacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          label,
+                          style: texts.titleMedium?.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (hint != null)
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(top: spacing.xs),
+                            child: Text(
+                              hint,
+                              style: texts.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: const Text('فيديو من المعرض'),
-              subtitle: const Text('أقصى 50 ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_pickAndSendVideo(camera: false));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('تصوير فيديو'),
-              subtitle: const Text('أقصى 50 ميجا'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_pickAndSendVideo(camera: true));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.attach_file),
-              title: const Text('ملف'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickAndSend(image: false);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.emoji_emotions_outlined),
-              title: const Text('ملصق'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_openStickerPicker());
-              },
-            ),
-          ],
-        ),
-      ),
+          );
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  spacing.lg,
+                  spacing.xs,
+                  spacing.lg,
+                  spacing.sm,
+                ),
+                child: Text(
+                  'إرفاق',
+                  style: texts.titleLarge?.copyWith(color: colors.textPrimary),
+                ),
+              ),
+              option(
+                icon: Icons.image_outlined,
+                label: 'صورة من المعرض',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndSend(image: true);
+                },
+              ),
+              option(
+                icon: Icons.video_library_outlined,
+                label: 'فيديو من المعرض',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_pickAndSendVideo(camera: false));
+                },
+              ),
+              option(
+                icon: Icons.videocam_outlined,
+                label: 'تصوير فيديو',
+                hint: 'أقصى 50 ميجا',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_pickAndSendVideo(camera: true));
+                },
+              ),
+              option(
+                icon: Icons.attach_file,
+                label: 'ملف',
+                hint: 'PDF، Word، Excel، نص أو صوت',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndSend(image: false);
+                },
+              ),
+              option(
+                icon: Icons.emoji_emotions_outlined,
+                label: 'ملصق',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_openStickerPicker());
+                },
+              ),
+              SizedBox(height: spacing.sm),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -3875,11 +3957,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Container(
           key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
           margin: EdgeInsetsDirectional.only(
-            start: 12,
-            end: 12,
+            start: context.spacing.md,
+            end: context.spacing.md,
             top: gapBefore,
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
+          // والنص كان قريب من حواف الفقاعة.
+          padding: EdgeInsetsDirectional.fromSTEB(
+            context.spacing.md,
+            context.spacing.sm,
+            context.spacing.md,
+            context.spacing.xs,
+          ),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
@@ -3890,10 +3979,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(mine ? 16 : tail),
-              topEnd: Radius.circular(mine ? tail : 16),
-              bottomStart: const Radius.circular(16),
-              bottomEnd: const Radius.circular(16),
+              topStart: Radius.circular(mine ? context.radii.bubble : tail),
+              topEnd: Radius.circular(mine ? tail : context.radii.bubble),
+              bottomStart: Radius.circular(context.radii.bubble),
+              bottomEnd: Radius.circular(context.radii.bubble),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
             boxShadow: highlighted
@@ -4697,7 +4786,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             : TextInputAction.newline,
                         style: TextStyle(
                           fontSize: ChatTypography.messageSize, // design-lint: ok
-                          height: 1.3,
+                          height: ChatTypography.messageHeight,
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
@@ -4711,7 +4800,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
                             fontSize: ChatTypography.messageSize, // design-lint: ok
-                            height: 1.3,
+                            height: ChatTypography.messageHeight,
                             color: c.secondaryText,
                           ),
                           filled: false,

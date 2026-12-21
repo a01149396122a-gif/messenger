@@ -4,6 +4,26 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart' show AppTheme;
 
+/// عائلة الخط المشحونة مع التطبيق: Cairo (SIL Open Font License 1.1).
+///
+/// الملفات في `assets/fonts/cairo` ومعلنة في `pubspec.yaml`، فالتطبيق بيرسم
+/// بيها أوفلاين من غير أي طلب شبكة. أي حاجة عايزة خط مختلف عن خط الواجهة
+/// الافتراضي تجيب العيلة من هنا بدل ما تكتب اسمها في الشاشة.
+abstract final class AppFonts {
+  /// عيلة خط الواجهة (الافتراضي لكل نص في التطبيق).
+  static const String family = 'Cairo';
+
+  /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
+  /// ولا لاتينية): بنروح لأول خط على الجهاز/المتصفح فيه الحرف.
+  static const List<String> fallback = <String>[
+    'Noto Sans Arabic',
+    'Noto Naskh Arabic',
+    'Segoe UI',
+    'Arial',
+    'sans-serif',
+  ];
+}
+
 /// All semantic colors shared identically by every brightness and preset.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
@@ -407,82 +427,85 @@ class AppTypography extends ThemeExtension<AppTypography> {
   /// أصغر نص في التطبيق: أرقام صغيرة على الأيقونات (9sp).
   final TextStyle overline;
 
+  /// مقاسات وارتفاعات سطور مضبوطة على الخط العربي المشحون (Cairo):
+  /// ارتفاعات السطور أوسع من الخطوط اللاتينية لأن العربي فيه نقاط وتشكيل
+  /// ونزلات تحت السطر، والخط نفسه بيحتاج حبر أكبر شوية عشان يبان واضح.
   factory AppTypography.standard() {
     return AppTypography(
       displayTitle: TextStyle(
-        fontSize: 24,
+        fontSize: 26,
         fontWeight: FontWeight.w700,
-        height: 1.35,
-      ),
-      pageTitle: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        height: 1.35,
-      ),
-      sectionHeader: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-        height: 1.40,
-      ),
-      chatTitle: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        height: 1.40,
-      ),
-      body: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        height: 1.50,
-      ),
-      bodyStrong: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        height: 1.50,
-      ),
-      message: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        height: 1.50,
-      ),
-      subtitle: TextStyle(
-        fontSize: 13.5,
-        fontWeight: FontWeight.w400,
         height: 1.45,
       ),
+      pageTitle: TextStyle(
+        fontSize: 21,
+        fontWeight: FontWeight.w700,
+        height: 1.45,
+      ),
+      sectionHeader: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        height: 1.50,
+      ),
+      chatTitle: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.50,
+      ),
+      body: TextStyle(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w400,
+        height: 1.70,
+      ),
+      bodyStrong: TextStyle(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w600,
+        height: 1.70,
+      ),
+      message: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        height: 1.65,
+      ),
+      subtitle: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        height: 1.60,
+      ),
       meta: TextStyle(
-        fontSize: 12,
+        fontSize: 12.5,
         fontWeight: FontWeight.w500,
-        height: 1.30,
+        height: 1.45,
       ),
       badge: TextStyle(
         fontSize: 11.5,
         fontWeight: FontWeight.w700,
-        height: 1.15,
+        height: 1.30,
       ),
       button: TextStyle(
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: FontWeight.w600,
-        height: 1.25,
+        height: 1.40,
       ),
       dialogTitle: TextStyle(
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: FontWeight.w600,
-        height: 1.35,
+        height: 1.45,
       ),
       listTitle: TextStyle(
-        fontSize: 16,
+        fontSize: 16.5,
         fontWeight: FontWeight.w500,
-        height: 1.4,
+        height: 1.50,
       ),
       caption: TextStyle(
-        fontSize: 12,
+        fontSize: 12.5,
         fontWeight: FontWeight.w400,
-        height: 1.35,
+        height: 1.50,
       ),
       overline: TextStyle(
-        fontSize: 9,
+        fontSize: 10,
         fontWeight: FontWeight.w600,
-        height: 1.2,
+        height: 1.30,
       ),
     );
   }
@@ -668,7 +691,9 @@ class AppRadii extends ThemeExtension<AppRadii> {
     md: 12,
     lg: 16,
     xl: 20,
-    bubble: 16,
+    // فقاعات المحادثة: زاوية أوسع شوية من قبل عشان الخط العربي أكبر
+    // ومحتاج مساحة تنفّس، والذيل يفضل صغير عشان يبان اتجاه الفقاعة.
+    bubble: 18,
     bubbleTail: 4,
     pill: 999,
   );
@@ -861,7 +886,7 @@ class AppSizes extends ThemeExtension<AppSizes> {
     avatarSm: 40,
     avatarMd: 52,
     avatarLg: 64,
-    listTileMinHeight: 72,
+    listTileMinHeight: 76,
     unreadBadgeMin: 22,
     storyRingWidth: 2.5,
     storyRingGap: 2.0,

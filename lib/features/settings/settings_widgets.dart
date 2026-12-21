@@ -521,7 +521,10 @@ Future<void> showScopeSheet({
     showDragHandle: true,
     backgroundColor: context.colors.surface,
     builder: (sheetContext) => SafeArea(
-      child: Column(
+      // الشيت بيسكرول: الخيارات بتيجي بأوصاف، ومقاس الخط في التطبيق ممكن
+      // يوصل 2.0 — من غير سكرول آخر خيار بيتقص.
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -559,6 +562,7 @@ Future<void> showScopeSheet({
             ),
           SizedBox(height: sheetContext.spacing.md),
         ],
+        ),
       ),
     ),
   );

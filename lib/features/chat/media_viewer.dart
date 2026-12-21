@@ -297,20 +297,33 @@ class _MediaViewerState extends State<MediaViewer>
     return Container(
       padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
       color: c.shadowColor.withValues(alpha: 0.55),
+      // زرين بالنص: لو الخط كبير أو الشاشة ضيقة، النص بيتقص بدل ما الشريط
+      // يطفح برّه الشاشة.
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: <Widget>[
-          TextButton.icon(
-            onPressed: _save,
-            icon: Icon(Icons.download_rounded, color: c.onMedia),
-            label: Text('حفظ على الجهاز',
-                style: context.typography.body.copyWith(color: c.onMedia)),
+          Expanded(
+            child: TextButton.icon(
+              onPressed: _save,
+              icon: Icon(Icons.download_rounded, color: c.onMedia),
+              label: Text(
+                'حفظ على الجهاز',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.typography.body.copyWith(color: c.onMedia),
+              ),
+            ),
           ),
-          TextButton.icon(
-            onPressed: _share,
-            icon: Icon(Icons.ios_share_rounded, color: c.onMedia),
-            label: Text('مشاركة',
-                style: context.typography.body.copyWith(color: c.onMedia)),
+          Expanded(
+            child: TextButton.icon(
+              onPressed: _share,
+              icon: Icon(Icons.ios_share_rounded, color: c.onMedia),
+              label: Text(
+                'مشاركة',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.typography.body.copyWith(color: c.onMedia),
+              ),
+            ),
           ),
         ],
       ),

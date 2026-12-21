@@ -165,10 +165,16 @@ void main() {
       final b = a.copyWith(
         body: a.body.copyWith(fontSize: 25, height: 1.9),
       );
-      expect(a.lerp(b, 0.0).body.fontSize, equals(15));
+      expect(a.lerp(b, 0.0).body.fontSize, equals(a.body.fontSize));
       expect(a.lerp(b, 1.0).body.fontSize, equals(25));
-      expect(a.lerp(b, 0.5).body.fontSize, closeTo(20.0, 0.001));
-      expect(a.lerp(b, 0.5).body.height, closeTo(1.7, 0.001));
+      expect(
+        a.lerp(b, 0.5).body.fontSize,
+        closeTo((a.body.fontSize! + 25) / 2, 0.001),
+      );
+      expect(
+        a.lerp(b, 0.5).body.height,
+        closeTo((a.body.height! + 1.9) / 2, 0.001),
+      );
     });
 
     test('AppSpacing, AppRadii, AppSizes lerp linearly', () {
@@ -181,7 +187,7 @@ void main() {
 
       const rA = AppRadii.base;
       final rB = rA.copyWith(bubble: 24, bubbleTail: 8);
-      expect(rA.lerp(rB, 0.5).bubble, closeTo(20.0, 0.001));
+      expect(rA.lerp(rB, 0.5).bubble, closeTo((rA.bubble + 24) / 2, 0.001));
       expect(rA.lerp(rB, 0.5).bubbleTail, closeTo(6.0, 0.001));
 
       const zA = AppSizes.base;
