@@ -43,8 +43,28 @@ android {
         // مكتبات البلجنز (زي webrtc) بتيجي بكل المعماريات جوه الـ AAR، وفلتر
         // --target-platform بتاع flutter مش بيأثر عليها. من غير السطر ده
         // الـ APK بيشيل x86_64 كمان ويطلع أكبر بحوالي 16 ميجا من غير فايدة.
+        //
+        // الفلتر بيتبع --target-platform: بناء arm64 لوحده مايشيلش مكتبات
+        // arm (وإلا النسختين بيبقوا بنفس الحجم تقريبًا)، والبناء من غير
+        // تحديد بيفضل على الاتنين زي الأول.
+        val requestedAbis = (project.findProperty("target-platform") as String?)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.mapNotNull {
+                when (it) {
+                    "android-arm" -> "armeabi-v7a"
+                    "android-arm64" -> "arm64-v8a"
+                    "android-x64" -> "x86_64"
+                    else -> null
+                }
+            }
+            .orEmpty()
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += if (requestedAbis.isEmpty()) {
+                listOf("armeabi-v7a", "arm64-v8a")
+            } else {
+                requestedAbis
+            }
         }
     }
 
