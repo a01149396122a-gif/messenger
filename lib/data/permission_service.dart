@@ -175,7 +175,6 @@ class PermissionService {
 
   static const String _askedPrefix = 'perm_asked_v1_';
   static const String _blockedPrefix = 'perm_blocked_v1_';
-  static const String _xiaomiGuideKey = 'xiaomi_guide_seen_v1';
 
   /// الحالة الحالية، أو null لو مفيش منصة ترد (اختبار/جهاز مش أندرويد).
   Future<PermissionState?> status(AppPermission permission) async {
@@ -301,18 +300,6 @@ class PermissionService {
     }
   }
 
-  /// شاشة توجيه شاومي بتظهر مرة واحدة، وللمستخدمين اللي على شاومي بس.
-  Future<bool> shouldShowXiaomiGuide() async {
-    final vendor = await deviceVendor();
-    if (!vendor.isXiaomi) return false;
-    final prefs = await _preferences();
-    return prefs.getBool(_xiaomiGuideKey) != true;
-  }
-
-  Future<void> markXiaomiGuideSeen() async {
-    final prefs = await _preferences();
-    await prefs.setBool(_xiaomiGuideKey, true);
-  }
 
   Future<bool> isIgnoringBatteryOptimizations() async {
     try {
