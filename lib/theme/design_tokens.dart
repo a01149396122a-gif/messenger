@@ -769,7 +769,7 @@ abstract final class Sizes {
   static const double avatarChatHeader = 36;
 
   /// قطر زر الإرسال/المايك الدائري في الكومبوزر.
-  static const double sendButton = 44;
+  static const double sendButton = 48;
 
   /// المسافة بين رسالتين من نفس المرسل.
   static const double messageGapSameSender = 2;
