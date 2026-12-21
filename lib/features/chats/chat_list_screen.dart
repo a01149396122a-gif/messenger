@@ -1203,25 +1203,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
             ),
           if (unread > 0)
-            Container(
-              margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
-              padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-              constraints: BoxConstraints(
-                minWidth: context.sizes.unreadBadgeMin,
-                minHeight: context.sizes.unreadBadgeMin,
-              ),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: context.colors.unreadBadgeBg,
-                borderRadius: BorderRadius.circular(context.radii.pill),
-              ),
-              child: Text(
-                unread > 99 ? '99+' : '$unread',
-                textAlign: TextAlign.center,
-                style: texts.labelSmall?.copyWith(
-                  color: context.colors.unreadBadgeText,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+            // شارة غير المقروء: بتظهر من 0.6 لـ1، وبتنبض لما العدد يزيد
+            // (صف ٢١ و٢٢). المفتاح على العدد، فالتغيير بس هو اللي بيلعب.
+            TweenAnimationBuilder<double>(
+              key: ValueKey<int>(unread),
+              tween: Tween<double>(begin: 0.6, end: 1),
+              duration: context.motion.fast,
+              curve: context.motion.popCurve,
+              builder: (context, scale, child) =>
+                  Transform.scale(scale: scale, child: child),
+              child: Container(
+                margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+                constraints: BoxConstraints(
+                  minWidth: context.sizes.unreadBadgeMin,
+                  minHeight: context.sizes.unreadBadgeMin,
+                ),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: context.colors.unreadBadgeBg,
+                  borderRadius: BorderRadius.circular(context.radii.pill),
+                ),
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  textAlign: TextAlign.center,
+                  style: texts.labelSmall?.copyWith(
+                    color: context.colors.unreadBadgeText,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
