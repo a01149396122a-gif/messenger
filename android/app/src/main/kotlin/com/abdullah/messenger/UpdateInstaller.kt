@@ -71,9 +71,15 @@ object UpdateInstaller {
     /** إذن التثبيت ممنوح فعلاً؟ (بيتسأل قبل ما نعرض زرار التثبيت). */
     fun hasInstallPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        return context.packageManager.checkPermission(
+        val permission = context.packageManager.checkPermission(
             android.Manifest.permission.REQUEST_INSTALL_PACKAGES,
             context.packageName,
-        ) == PackageManager.PERMISSION_GRANTED && canInstall(context)
+        )
+        val appOp = context.packageManager.canRequestPackageInstalls()
+        android.util.Log.i(
+            "update",
+            "install permission: checkPermission=$permission canRequestPackageInstalls=$appOp",
+        )
+        return permission == PackageManager.PERMISSION_GRANTED && appOp
     }
 }
