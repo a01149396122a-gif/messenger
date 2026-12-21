@@ -500,13 +500,15 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     _pulse = AnimationController(vsync: this, duration: AppMotion.base.callPulse);
-    _pulse.addStatusListener((status) {
-      // حلقة واحدة تخلص وتبدأ تاني — مفيش `.repeat(` (ممنوع في التطبيق)،
-      // وبتتقفل خالص مع مفتاح تقليل الحركة.
-      if (status == AnimationStatus.completed && _shouldRun) {
-        _pulse.forward(from: 0);
-      }
-    });
+    _pulse.addStatusListener(_onPulseStatus);
+  }
+
+  // حلقة واحدة تخلص وتبدأ تاني — مفيش `.repeat(` (ممنوع في التطبيق)،
+  // وبتتقفل خالص مع مفتاح تقليل الحركة. مسمّى عشان يتشال في dispose.
+  void _onPulseStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _shouldRun) {
+      _pulse.forward(from: 0);
+    }
   }
 
   @override
@@ -531,6 +533,7 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    _pulse.removeStatusListener(_onPulseStatus);
     _pulse.dispose();
     super.dispose();
   }
@@ -976,7 +979,8 @@ class _QualityPill extends StatelessWidget {
             CallQuality.unknown => (c.textSecondary, ''),
           };
     return Container(
-      height: CallTokens.callPillHeight,
+      // ارتفاع أدنى مش ثابت: مع تكبير الخط النص بيكبر والشارة كانت بتقصه.
+      constraints: const BoxConstraints(minHeight: CallTokens.callPillHeight),
       padding: const EdgeInsets.symmetric(
         horizontal: CallTokens.callPillPadH,
         vertical: CallTokens.callPillPadV,

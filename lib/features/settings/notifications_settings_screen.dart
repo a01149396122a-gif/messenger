@@ -50,8 +50,14 @@ class _NotificationsSettingsScreenState
   }
 
   Future<void> _loadPermission() async {
-    final state =
-        await PermissionService.instance.status(AppPermission.notifications);
+    PermissionState? state;
+    try {
+      state =
+          await PermissionService.instance.status(AppPermission.notifications);
+    } catch (_) {
+      // منصة مش مدعومة: الحالة تفضل «مش معروفة» والصف ما يبانش كتحذير.
+      state = null;
+    }
     if (mounted) setState(() => _permission = state);
   }
 
@@ -80,7 +86,11 @@ class _NotificationsSettingsScreenState
   Widget build(BuildContext context) {
     final c = context.colors;
     final permission = _permission;
+    final known = permission != null;
     final granted = permission == PermissionState.granted;
+    // «مقفول» بتحذير بس لما نكون عارفين الحالة فعلًا؛ لو لسه بنقراها
+    // أو المنصة مش مدعومة، الصف يفضل محايد بدل ما يقلق المستخدم بلا سبب.
+    final warn = known && !granted;
     return Scaffold(
       appBar: const SettingsAppBar('الإشعارات'),
       body: DesktopSettingsBody(
@@ -153,12 +163,14 @@ class _NotificationsSettingsScreenState
                     value: permission == null
                         ? null
                         : (granted ? 'مفعّل' : 'مقفول'),
-                    titleColor: granted ? null : c.warning,
-                    iconColor: granted ? c.success : c.warning,
+                    titleColor: warn ? c.warning : null,
+                    iconColor: granted
+                        ? c.success
+                        : (warn ? c.warning : c.textSecondary),
                     onTap: _openSystemSettings,
                     showChevron: false,
                   ),
-                  if (permission != null && !granted)
+                  if (warn)
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
                         Space.u16,

@@ -93,18 +93,13 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _groupIndex =
         _groups.isEmpty ? 0 : widget.initialGroup.clamp(0, _groups.length - 1);
     _progress = AnimationController(vsync: this)
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) _next();
-      });
+      ..addStatusListener(_onProgressStatus);
     _loadMuteState();
     _warmNeighbours();
     NetworkStatus.instance.start();
     // كل فتح بيبدأ بحقل فاضي، حتى لو فيه بقايا من مرة سابقة.
     _reply.clear();
-    _replyFocus.addListener(() {
-      if (mounted) setState(() => _paused = _replyFocus.hasFocus || _paused);
-      if (_replyFocus.hasFocus) _progress.stop();
-    });
+    _replyFocus.addListener(_onReplyFocus);
     // الحالة اللي عدّت مدتها المفروض مش تتفرج: القايمة اللي فتحنا بيها
     // العارض ممكن تكون قديمة (اتحمّلت قبل ما الحالة تنتهي)، أو الحالة
     // تنتهي والعارض مفتوح. لو كلهم منتهيين، العارض بيقفل.
@@ -136,9 +131,24 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     return null;
   }
 
+  // المستمعين مسمّيين عشان يتشالوا صراحةً في dispose؛ مكنش فيه
+  // removeListener/removeStatusListener خالص، فمستمع مجهول بيفضل مربوط
+  // بأي notifier مشترك بعد ما الشاشة تقفل.
+  void _onProgressStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _next();
+  }
+
+  void _onReplyFocus() {
+    if (!mounted) return;
+    setState(() => _paused = _replyFocus.hasFocus || _paused);
+    if (_replyFocus.hasFocus) _progress.stop();
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _replyFocus.removeListener(_onReplyFocus);
+    _progress.removeStatusListener(_onProgressStatus);
     _saveProgress.dispose();
     _progress.dispose();
     _replyFocus.unfocus();
@@ -783,7 +793,14 @@ class _StatusCanvas extends StatelessWidget {
     // المعتمدة، و`storyTextOnBright` على أي خلفية فاتحة. الحالات القديمة
     // اتحفظت بخلفيات فاتحة (#FFD166 وغيرها) والأبيض عليها بين 1.4 و2.5:1
     // — يعني نص مش مقروء. الاختيار بالتباين الفعلي مش باللون بس.
-    final ink = _readableInk(color, statusMatWhite, context.colors.storyTextOnBright);    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
+    // من الباليت مباشرة مش من StatusTokens: الملف ده لسه فيه الثابت القديم
+    // #111B21، وبريست ocean محتاج #0F172A عشان النص يفضل مقروء عليه.
+    final ink = _readableInk(
+      color,
+      statusMatWhite,
+      context.colors.storyTextOnBright,
+    );
+    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
     // بينزل بمقاسه من statusTextStyleFor عشان ما يتقطعش، والارتفاع ثابت.
     // المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45، بمقاس واحد لكل
     // الحالات. النص الطويل بيتقصّر بـellipsis على سطور محدودة، مش يصغّر:
@@ -808,42 +825,47 @@ class _StatusCanvas extends StatelessWidget {
                   ? wrapCap
                   : StatusSceneTokens.textCardMaxWidth,
             ),
-            child: CustomPaint(
-              // تبديل الثيم بيغيّر اللون من غير ما يتغيّر أي حاجة تانية في
-              // الشجرة، فالـkey بيفرض إعادة رسم الزوايا.
-              key: ValueKey<Color>(cardCorner),
-              // زوايا L ذهبية رقيقة فوق حد الكارت.
-              foregroundPainter: _StatusCardCornersPainter(color: cardCorner),
-              child: Container(
-                padding: const EdgeInsets.all(
-                  StatusSceneTokens.textCardPadding,
-                ),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: cardBorder,
-                    width: Sizes.borderWidth,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                // الـkey بيعيد إنشاء الطبقة لما لون التوكن يتغير مع الثيم؛
+                // الرسم نفسه ثابت (shouldRepaint => false) فمفيش إعادة رسم
+                // في أي فريم تاني.
+                key: ValueKey<Color>(cardCorner),
+                // زوايا L ذهبية رقيقة فوق حد الكارت — مرسومة بالكود، مفيش
+                // زخارف نباتية ولا جزيئات.
+                foregroundPainter:
+                    _StatusCardCornersPainter(color: cardCorner),
+                child: Container(
+                  padding: const EdgeInsets.all(
+                    StatusSceneTokens.textCardPadding,
                   ),
-                  borderRadius: BorderRadius.circular(Radii.r16),
-                ),
-                child: Text(
-                  item.displayText,
-                  textAlign: TextAlign.center,
-                  softWrap: true,
-                  maxLines: 10,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: TextDirection.rtl,
-                  // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع
-                  // إعداد حجم الخط زي المحادثات بالظبط.
-                  textScaler: MediaQuery.textScalerOf(context),
-                  style: style.copyWith(
-                    color: ink,
-                    shadows: const <Shadow>[
-                      Shadow(
-                        color: statusInk33000000,
-                        blurRadius: Sizes.textShadowBlur,
-                        offset: Sizes.textShadowOffset,
-                      ),
-                    ],
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: cardBorder,
+                      width: Sizes.borderWidth,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.r16),
+                  ),
+                  child: Text(
+                    item.displayText,
+                    textAlign: TextAlign.center,
+                    softWrap: true,
+                    maxLines: 10,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: TextDirection.rtl,
+                    // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع
+                    // إعداد حجم الخط زي المحادثات بالظبط.
+                    textScaler: MediaQuery.textScalerOf(context),
+                    style: style.copyWith(
+                      color: ink,
+                      shadows: const <Shadow>[
+                        Shadow(
+                          color: statusInk33000000,
+                          blurRadius: Sizes.textShadowBlur,
+                          offset: Sizes.textShadowOffset,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -884,8 +906,6 @@ class _StatusCardCornersPainter extends CustomPainter {
   }
 
   @override
-  // اللون مربوط بـkey على الـCustomPaint، فمفيش داعي نعيد الرسم لما
-  // يتغيّر: الـkey نفسه بيعمل نسخة جديدة باللون الجديد.
   bool shouldRepaint(covariant _StatusCardCornersPainter old) => false;
 }
 

@@ -353,7 +353,7 @@ void main() {
     // الصفحة التانية اتطلبت من offset ٥٠، والأقدم (23:00) بقت ظاهرة.
     expect(repo.offsets, <int>[0, 50]);
     expect(find.text('عرض المزيد'), findsNothing);
-    await tester.scrollUntilVisible(find.textContaining('امبارح ٢٢:٠١'), 400);
-    expect(find.textContaining('امبارح ٢٢:٠١'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('أمس ٢٢:٠١'), 400);
+    expect(find.textContaining('أمس ٢٢:٠١'), findsOneWidget);
   });
 }

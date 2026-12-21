@@ -43,14 +43,13 @@ class StatusTray extends StatefulWidget {
   /// للقطات والاختبارات: صور أفاتار جاهزة بالـid، بدل تحميلها من الشبكة.
   final Map<String, ImageProvider>? avatarImages;
 
-  /// عنصر اختياري فوق الشريط (بانر مثلًا) بيتحط قبل الصفوف.
+  /// عنوان جاهز فوق الشريط (قايمة المحادثات بتحطه). لو موجود بيغلب
+  /// [showTitle]/[title].
   final Widget? header;
 
-  /// لما يتفتح، الشريط بيرسم عنوانه بنفسه. الافتراضي مقفول عشان ما
-  /// يتغيّرش شكل أي شاشة موجودة.
+  /// عنوان «شريط الحالات» بالبنية الموحّدة (15 w700 textSecondary، حشوة
+  /// start/end 16 وtop 12 وbottom 6) بدل ما كل شاشة ترسمه بطريقتها.
   final bool showTitle;
-
-  /// نص العنوان لما [showTitle] مفتوح.
   final String title;
 
   @override
@@ -306,6 +305,35 @@ class StatusTrayState extends State<StatusTray> {
     );
   }
 
+  /// عنوان اختياري فوق الشريط. الشاشة اللي بتحط الشريط هي اللي بتقرر
+  /// تعرضه ولا لأ، فمفيش تغيير في سلوك أي شاشة قائمة.
+  Widget _withHeader(BuildContext context, Widget child) {
+    final header = widget.header;
+    final Widget? above = header ??
+        (widget.showTitle
+            ? Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  context.spacing.lg,
+                  context.spacing.md,
+                  context.spacing.lg,
+                  Space.u6,
+                ),
+                child: Text(
+                  widget.title,
+                  style: context.typography.sectionHeader.copyWith(
+                    color: statusTokensOf(context).textSecondary,
+                  ),
+                ),
+              )
+            : null);
+    if (above == null) return child;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[above, child],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
@@ -353,7 +381,10 @@ class StatusTrayState extends State<StatusTray> {
     }
 
     if (_loading && _feed.isEmpty) {
-      return SizedBox(height: Space.u108, child: _StripSkeleton(tokens: t));
+      return _withHeader(
+        context,
+        SizedBox(height: Space.u108, child: _StripSkeleton(tokens: t)),
+      );
     }
 
     final children = <Widget>[
@@ -409,7 +440,7 @@ class StatusTrayState extends State<StatusTray> {
     // يفضل ثابت والاسم يتقص (كان بيفضل u108 فبيطلع overflow ٢px على 2.0).
     final extra =
         MediaQuery.textScalerOf(context).scale(Space.u16) - Space.u16;
-    final strip = SizedBox(
+    final Widget strip = SizedBox(
       // المواصفة: شريط الحالات u108 (أفاتار 52 + الحلقة + الاسم).
       height: Space.u108 + extra,
       child: ListView.separated(
@@ -425,32 +456,7 @@ class StatusTrayState extends State<StatusTray> {
         itemBuilder: (context, index) => children[index],
       ),
     );
-
-    // العنوان والهيدر اختياريين: الشريط في قايمة المحادثات بيرسم عنوانه،
-    // وفي أي شاشة تانية الافتراضي مقفول فالشكل زي ما هو.
-    if (!widget.showTitle && widget.header == null) return strip;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (widget.header != null) widget.header!,
-        if (widget.showTitle)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              Space.u16,
-              Space.u12,
-              Space.u16,
-              Space.u6,
-            ),
-            child: Text(
-              widget.title,
-              style: context.typography.sectionHeader
-                  .copyWith(color: context.colors.textSecondary),
-            ),
-          ),
-        strip,
-      ],
-    );
+    return _withHeader(context, strip);
   }
 }
 
@@ -473,7 +479,8 @@ Widget _avatar({required String name, required String uid, String? path}) {
 }
 
 /// «إضافة حالة» أو «حالتي» — مثبّت في أول الشريط.
-class _MineTile extends StatelessWidget {  const _MineTile({
+class _MineTile extends StatelessWidget {
+  const _MineTile({
     required this.me,
     required this.mine,
     this.avatarImage,
@@ -536,15 +543,17 @@ class _MineTile extends StatelessWidget {  const _MineTile({
                   ),
                   // الشارة على حافة الدايرة (٤٥°) مش فوق محتواها: مركزها على
                   // نصف قطر الحلقة (٦٤/٢) وقطرها ٢٢، فإزاحة ٦ برة الصندوق.
+                  // هدف اللمس ٤٨ حتى لو الدايرة المرئية ٢٢: الإزاحة اتظبطت
+                  // عشان مركز الدايرة يفضل في نفس المكان بالظبط.
                   PositionedDirectional(
-                    bottom: -6,
-                    end: -6,
+                    bottom: -14,
+                    end: -14,
                     child: GestureDetector(
                       onTap: onAdd,
                       behavior: HitTestBehavior.opaque,
                       child: SizedBox(
-                        width: 32,
-                        height: 32,
+                        width: Sizes.touchTargetMin,
+                        height: Sizes.touchTargetMin,
                         child: Center(
                           child: Container(
                             width: 22,
@@ -894,7 +903,8 @@ class _StripSkeleton extends StatelessWidget {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: Space.u12, bottom: Space.u10, left: Space.u16, right: Space.u16),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16, Space.u12, Space.u16, Space.u10),
       itemCount: 4,
       separatorBuilder: (_, __) => const SizedBox(width: Space.u12),
       itemBuilder: (context, index) => Column(

@@ -200,6 +200,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         ],
       ),
     );
+    // الكونترولر بيتقفل مع الحوار: قبل كده كان بيفضل ماسك مستمع للـFocus
+    // بعد ما الشاشة تقفل.
+    controller.dispose();
     if (!mounted || result == null || result.isEmpty || result == _name) return;
     setState(() => _busy = true);
     try {
@@ -220,18 +223,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('النبذة'),
-        content: ConstrainedBox(
-          // الحوار كان بمقاس ثابت (300×190) فالحقل بيتقص مع تكبير الخط؛
-          // دلوقتي بيسيب الحقل ياخد طوله وبيسقّفه بس على عرض النموذج.
-          constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
+        content: SizedBox(
+          width: 300,
+          height: 190,
           child: ArabicCountedField(
-            initialValue: draft,
-            autofocus: true,
-            maxLength: AccountSettingsScreen.aboutMaxLength,
-            maxLines: 3,
-            hintText: 'اكتب حاجة عنك',
-            onChanged: (value) => draft = value,
-          ),
+          initialValue: draft,
+          autofocus: true,
+          maxLength: AccountSettingsScreen.aboutMaxLength,
+          maxLines: 3,
+          hintText: 'اكتب حاجة عنك',
+          onChanged: (value) => draft = value,
+        ),
         ),
         actions: <Widget>[
           TextButton(
@@ -246,6 +248,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         ],
       ),
     );
+    controller.dispose();
     if (!mounted || result == null) return;
     setState(() => _busy = true);
     try {

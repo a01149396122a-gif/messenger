@@ -79,7 +79,11 @@ class _MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
   // أي index برّه المدى بيتقص: PageController بـinitialPage أكبر من
   // عدد الصور بيدي شاشة سودة، والعداد كان بيطلع «9 / 8».
-  late final int _start = widget.initialIndex.clamp(0, widget.items.length - 1);
+  // بدون صور مفيش مدى نلفّه عليه: clamp(0, -1) بيرمي ArgumentError، وكان
+  // بيوقع في dispose لما العارض يفتح على قايمة فاضية.
+  late final int _start = widget.items.isEmpty
+      ? 0
+      : widget.initialIndex.clamp(0, widget.items.length - 1);
   late final PageController _pages = PageController(initialPage: _start);
   late int _index = _start;
 
@@ -90,6 +94,20 @@ class _MediaViewerState extends State<MediaViewer>
     vsync: this,
     duration: AppMotion.base.normal,
   );
+
+  /// التكبير الحالي: الحاوية والـtween بيتغيّروا مع كل ضغطة، والمستمع
+  /// واحد ثابت — قبل كده كان بيتضاف كلوزر جديد كل مرة من غير ما يتشال.
+  Matrix4Tween? _zoomTween;
+  TransformationController? _zoomController;
+
+  void _onZoomTick() {
+    final tween = _zoomTween;
+    final controller = _zoomController;
+    if (tween == null || controller == null) return;
+    controller.value = tween.transform(
+      context.motion.standardCurve.transform(_zoomAnim.value),
+    );
+  }
   final Map<int, String?> _urls = <int, String?>{};
 
   /// ملفات الصور على الجهاز: مسار التخزين ← الملف. بيتحسب مرة لكل مسار،
@@ -151,6 +169,7 @@ class _MediaViewerState extends State<MediaViewer>
   void initState() {
     super.initState();
     _dragAnim.addListener(_onDragTick);
+    _zoomAnim.addListener(_onZoomTick);
     _warmUrls();
   }
 
@@ -192,6 +211,7 @@ class _MediaViewerState extends State<MediaViewer>
     for (final c in _zoom.values) {
       c.dispose();
     }
+    _zoomAnim.removeListener(_onZoomTick);
     _zoomAnim.dispose();
     _pages.dispose();
     super.dispose();
@@ -241,16 +261,9 @@ class _MediaViewerState extends State<MediaViewer>
         : (Matrix4.identity()
           ..translate(focal.dx * -1.5, focal.dy * -1.5)
           ..scale(2.5));
-    final tween = Matrix4Tween(begin: begin, end: end);
-    void tick() {
-      controller.value = tween
-          .transform(context.motion.standardCurve.transform(_zoomAnim.value));
-    }
-
-    _zoomAnim
-      ..removeListener(tick)
-      ..addListener(tick)
-      ..forward(from: 0);
+    _zoomTween = Matrix4Tween(begin: begin, end: end);
+    _zoomController = controller;
+    _zoomAnim.forward(from: 0);
   }
 
   Future<void> _save() async {
@@ -634,6 +647,19 @@ class _MediaViewerState extends State<MediaViewer>
     );
   }
 
+  /// عرض فك الترميز: عرض الشاشة بالبكسل الفيزيائي.
+  ///
+  /// صورة ٤٠٠٠ بكسل بتتفك في الذاكرة ٤٠٠٠×٣٠٠٠×٤ بايت ≈ ٤٨ ميجا، والشاشة
+  /// مش بتعرض غير ١٠٨٠–١٤٤٠ بكسل. الفك بمقاس الشاشة بيوفر ٨–١٦ ضعف الذاكرة
+  /// بنفس الشكل على الشاشة.
+  int _decodeWidth(BuildContext context) {
+    final media = MediaQuery.maybeOf(context);
+    if (media == null) return viewerDecodeWidth;
+    final width = (media.size.width * media.devicePixelRatio).round();
+    if (width <= 0) return viewerDecodeWidth;
+    return width > viewerDecodeWidth ? viewerDecodeWidth : width;
+  }
+
   /// الصورة نفسها: من الملف المحلي، وعلى الويب من اللينك الموقّع.
   Widget _image(BuildContext context, int index, MediaViewerItem item) {
     if (kIsWeb) {
@@ -645,6 +671,7 @@ class _MediaViewerState extends State<MediaViewer>
       return Image.network(
         url,
         fit: BoxFit.scaleDown,
+        cacheWidth: _decodeWidth(context),
         // ممنوع شاشة سودة: سبينر لحد ما الصورة توصل، وبعدها fade قصير.
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;
@@ -679,7 +706,7 @@ class _MediaViewerState extends State<MediaViewer>
           file,
           fit: BoxFit.scaleDown,
           // نفس سبب المعاينة: فك ترميز كامل لصورة كبيرة بيوقع التطبيق.
-          cacheWidth: viewerDecodeWidth,
+          cacheWidth: _decodeWidth(context),
           errorBuilder: (_, __, ___) => _broken(context),
         );
       },

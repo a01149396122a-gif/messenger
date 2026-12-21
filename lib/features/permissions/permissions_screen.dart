@@ -45,6 +45,9 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   /// فشل قراءة الحالة من النظام: بيتعرض كارت تحذير بدل شاشة فاضية.
   Object? _error;
 
+  /// الأذونات اللي قراءة حالتها فشلت (null على منصة بتفهم الأذونات).
+  final Set<AppPermission> _failedReads = <AppPermission>{};
+
   @override
   void initState() {
     super.initState();
@@ -80,11 +83,21 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       });
       return;
     }
+    final supported = await _service.supported;
     if (!mounted) return;
     setState(() {
       _states
         ..clear()
         ..addAll(states);
+      _failedReads
+        ..clear()
+        ..addAll(
+          supported
+              ? states.entries
+                  .where((entry) => entry.value == null)
+                  .map((entry) => entry.key)
+              : const <AppPermission>[],
+        );
       _error = null;
       _loading = false;
     });
@@ -152,12 +165,55 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                             .copyWith(color: context.colors.textSecondary),
                       ),
                     ),
+                    if (_failedReads.isNotEmpty) _readFailedLine(),
                     for (final permission in _order)
                       _permissionCard(permission),
                     SizedBox(height: context.spacing.md),
                   ],
                 ),
               ),
+      ),
+    );
+  }
+
+  /// سطر «القراءة فشلت» — مختلف عن «الإذن مقفول» و«مش معروفة».
+  Widget _readFailedLine() {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: Space.u16,
+        end: Space.u16,
+        bottom: Space.u8,
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.sync_problem_rounded,
+            size: Sizes.iconXs,
+            color: colors.warning,
+          ),
+          const SizedBox(width: Space.u8),
+          Expanded(
+            child: Text(
+              'مش قادرين نقرأ حالة بعض الأذونات من النظام — ده مش معناه إنها مقفولة.',
+              style: context.typography.caption
+                  .copyWith(color: colors.warning),
+            ),
+          ),
+          TextButton(
+            onPressed: () => unawaited(_load()),
+            style: TextButton.styleFrom(
+              // جوه Row: Size.fromHeight عرضه لانهائي وبيكسر التخطيط،
+              // فبنحدد العرض والطول بهدف اللمس.
+              minimumSize: const Size(
+                Sizes.touchTargetMin,
+                Sizes.touchTargetMin,
+              ),
+              foregroundColor: colors.primary,
+            ),
+            child: const Text('جرّب تاني'),
+          ),
+        ],
       ),
     );
   }
@@ -188,10 +244,13 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     final colors = context.colors;
     final state = _states[permission];
     final granted = state == PermissionState.granted;
+    final readFailed = _failedReads.contains(permission);
     final known = state != null;
-    final accent = granted
-        ? colors.success
-        : (known ? colors.warning : colors.textSecondary);
+    final accent = readFailed
+        ? colors.danger
+        : (granted
+            ? colors.success
+            : (known ? colors.warning : colors.textSecondary));
     final copy = permissionCopy[permission]!;
     return Container(
       margin: const EdgeInsetsDirectional.only(
@@ -238,7 +297,12 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                       ),
                     ),
                     const SizedBox(height: Space.u4),
-                    _stateBadge(accent, permissionStateLabel(state)),
+                    _stateBadge(
+                      accent,
+                      readFailed
+                          ? 'فشل قراءة الحالة'
+                          : permissionStateLabel(state),
+                    ),
                   ],
                 ),
               ),
@@ -256,7 +320,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
             child: FilledButton(
               onPressed: () => _open(permission),
               style: FilledButton.styleFrom(
-                minimumSize: const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
+                minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
                 backgroundColor:
                     granted ? colors.accentGoldSubtle : colors.accentGold,
                 foregroundColor:

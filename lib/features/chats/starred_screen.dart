@@ -6,6 +6,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/message.dart';
 import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/design_tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../chat/chat_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -150,7 +151,13 @@ class _StarredScreenState extends State<StarredScreen> {
                         subtitle: Text(when, style: context.texts.bodySmall),
                         trailing: IconButton(
                           tooltip: 'شيلها',
-                          icon: Icon(Icons.star, color: context.colors.warning),
+                          // المواصفة: نجمة 16 بلون accentGold. كانت بلون
+                          // warning وكانت بتترسم من غير ما تبان.
+                          icon: Icon(
+                            Icons.star,
+                            size: Sizes.iconXs,
+                            color: context.colors.accentGold,
+                          ),
                           onPressed: () => _unstar(m),
                         ),
                       );

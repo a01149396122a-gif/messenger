@@ -177,7 +177,10 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       shape: BoxShape.circle,
                       boxShadow: context.shadows.floating,
                     ),
-                    child: Tooltip(
+                    child: Semantics(
+                      button: true,
+                      label: 'إرسال',
+                      child: Tooltip(
                       message: 'إرسال',
                       child: ElevatedButton(
                         onPressed: _send,
@@ -200,6 +203,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                         ),
                       ),
                     ),
+                    ),
                   ),
                 ],
               ),
@@ -215,14 +219,28 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
 /// أقصى عرض لفك ترميز صورة المعاينة قبل الإرسال.
 const int previewDecodeWidth = 2560;
 
+/// عرض فك الترميز للمعاينة: عرض الشاشة بالبكسل الفيزيائي.
+///
+/// الدالة دي بتتنادى من شاشة المحادثة (من غير BuildContext)، فبناخد المقاس
+/// من أول view في الـPlatformDispatcher — ده نفس physicalSize اللي
+/// MediaQuery بيبنيه منه. لو المقاس مش متاح (اختبارات) بنرجع للسقف القديم.
+int previewDecodeWidthForScreen() {
+  final views = WidgetsBinding.instance.platformDispatcher.views;
+  if (views.isEmpty) return previewDecodeWidth;
+  final width = views.first.physicalSize.width.round();
+  if (width <= 0) return previewDecodeWidth;
+  return width > previewDecodeWidth ? previewDecodeWidth : width;
+}
+
 Widget previewForImage({Uint8List? bytes, String? path}) {
+  final decodeWidth = previewDecodeWidthForScreen();
   if (bytes != null) {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 520),
       child: Image.memory(
         bytes,
         fit: BoxFit.contain,
-        cacheWidth: previewDecodeWidth,
+        cacheWidth: decodeWidth,
       ),
     );
   }
@@ -234,8 +252,8 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
         fit: BoxFit.contain,
         // صورة ١٠٨ ميجابكسل بتتفك كاملة = ~٤٠٠ ميجا ذاكرة، والتطبيق بيقع
         // قبل ما المستخدم يشوف المعاينة. المعاينة مش بتتعرض أعرض من
-        // الشاشة، فحد ٢٥٦٠ بيدّي نفس الشكل بجزء صغير من الذاكرة.
-        cacheWidth: previewDecodeWidth,
+        // الشاشة، فالفك بمقاس الشاشة بيدّي نفس الشكل بجزء صغير من الذاكرة.
+        cacheWidth: decodeWidth,
         errorBuilder: (_, __, ___) =>
             const _PreviewFallback(icon: Icons.image_outlined),
       ),

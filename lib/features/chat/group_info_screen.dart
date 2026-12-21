@@ -155,34 +155,19 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   /// تعديل الوصف — الأدمن/المالك بس، والسيرفر بيرفض غيرهم.
   Future<void> _editDescription() async {
-    final controller = TextEditingController(text: _description ?? '');
+    final hint = settingsHintText(
+      context,
+      'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
+    );
     final result = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('وصف المجموعة'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 4,
-          maxLength: 512,
-          decoration: InputDecoration(
-            hintText: settingsHintText(
-              context,
-              'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
-            ),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('حفظ'),
-          ),
-        ],
+      builder: (_) => _PromptDialog(
+        title: 'وصف المجموعة',
+        initial: _description ?? '',
+        hint: hint,
+        maxLines: 4,
+        maxLength: 512,
+        confirmLabel: 'حفظ',
       ),
     );
     if (result == null || !mounted) return;
@@ -216,33 +201,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       m.displayName.isEmpty ? m.username : m.displayName;
 
   Future<void> _addMember() async {
-    final controller = TextEditingController();
-    final username = await showAppDialog<String>(
+    final result = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('أضف عضو'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textDirection: TextDirection.ltr,
-          decoration:
-              const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
-          onSubmitted: (value) =>
-              Navigator.of(dialogContext).pop(value.trim().toLowerCase()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(controller.text.trim().toLowerCase()),
-            child: const Text('ضيف'),
-          ),
-        ],
+      builder: (_) => const _PromptDialog(
+        title: 'أضف عضو',
+        label: 'اسم المستخدم',
+        prefix: '@',
+        ltr: true,
+        confirmLabel: 'ضيف',
       ),
     );
+    final username = result?.trim().toLowerCase();
     if (username == null || username.isEmpty) return;
     if (!mounted) return;
     setState(() => _busy = true);
@@ -632,9 +601,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             SettingsTile(
               icon: Icons.notes_rounded,
               title: 'وصف المجموعة',
-              // الوصف معروض مرة واحدة في هيدر الشاشة؛ إعادته هنا كانت
-              // بتخلي نفس السطر يترسم مرتين (وده اللي ux_friction بيمسكه).
-              subtitle: 'اضغط عشان تعدّل الوصف',
+              // الوصف نفسه معروض في كارت الرأس فوق؛ هنا بنقول إن الصف
+              // بيتفتح للتعديل بدل ما نكرر نفس النص مرتين في شاشة واحدة.
+              subtitle: _isAdmin
+                  ? 'اضغط عشان تعدّل الوصف'
+                  : 'الوصف بيتعدّل من الأدمن',
               onTap: _isAdmin && !_busy ? _editDescription : null,
             ),
           SettingsTile(
@@ -947,6 +918,86 @@ class _MemberActionsSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// حوار إدخال نص واحد، وهو اللي بيملك [TextEditingController] بتاعه.
+///
+/// الكنترولر ما بيتعملش في الشاشة الأم: الشاشة بتستنى الحوار يقفل، وفي
+/// اللحظة دي الحوار لسه بيتحرك برّه وبيقرا الكنترولر — فلو اتعمله dispose
+/// فورًا بيطلع «A TextEditingController was used after being disposed».
+/// هنا العمر مربوط بعمر الحوار نفسه.
+class _PromptDialog extends StatefulWidget {
+  const _PromptDialog({
+    required this.title,
+    this.initial = '',
+    this.hint,
+    this.label,
+    this.prefix,
+    this.ltr = false,
+    this.maxLines = 1,
+    this.maxLength,
+    this.confirmLabel = 'حفظ',
+  });
+
+  final String title;
+  final String initial;
+  final String? hint;
+  final String? label;
+  final String? prefix;
+
+  /// الحقول اللي بتقبل إنجليزي (اسم المستخدم) بتتكتب LTR.
+  final bool ltr;
+  final int maxLines;
+  final int? maxLength;
+  final String confirmLabel;
+
+  @override
+  State<_PromptDialog> createState() => _PromptDialogState();
+}
+
+class _PromptDialogState extends State<_PromptDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop(_controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: widget.maxLines,
+        maxLength: widget.maxLength,
+        textDirection: widget.ltr ? TextDirection.ltr : null,
+        textInputAction:
+            widget.maxLines == 1 ? TextInputAction.done : TextInputAction.newline,
+        onSubmitted: widget.maxLines == 1 ? (_) => _submit() : null,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          labelText: widget.label,
+          prefixText: widget.prefix,
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: _submit,
+          child: Text(widget.confirmLabel),
+        ),
+      ],
     );
   }
 }

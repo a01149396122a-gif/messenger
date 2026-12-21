@@ -122,7 +122,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
+      padding: EdgeInsetsDirectional.fromSTEB(
+          context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
       // العنوان وسطر الترخيص بيلفّوا/يتقصّوا بدل ما يدفعوا زرار الاستيراد
       // برّه الشاشة على 320 بتكبير نص كبير.
       child: Row(

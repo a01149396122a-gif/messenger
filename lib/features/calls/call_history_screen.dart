@@ -357,7 +357,7 @@ class _CallRow extends StatelessWidget {
     final day = DateTime(at.year, at.month, at.day);
     final hm = Ar.clock(at);
     if (day == today) return hm;
-    if (today.difference(day).inDays == 1) return 'امبارح $hm';
+    if (today.difference(day).inDays == 1) return 'أمس $hm';
     return '${Ar.dayMonth(at)} $hm';
   }
 }

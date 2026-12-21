@@ -510,8 +510,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                       disabledBorder: InputBorder.none,
                       errorBorder: InputBorder.none,
                       focusedErrorBorder: InputBorder.none,
+                      // filled:false خلاص، فمفيش داعي لـfillColor (كانت سطر ميت).
                       filled: false,
-                      fillColor: Colors.transparent,
                       contentPadding: EdgeInsets.zero,
                       counterText: '',
                       hintText: 'اكتب حالتك هنا…',

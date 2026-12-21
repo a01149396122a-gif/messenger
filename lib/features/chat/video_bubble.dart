@@ -513,6 +513,11 @@ class _VideoBubbleState extends State<VideoBubble>
                 bytes,
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
+                // مصغّرة الفيديو بتتفك بأبعادها الأصلية لو مفيش cacheWidth
+                // (فيديو ١٠٨٠p = ~٦ ميجا ذاكرة لخانة ٢٠٠dp)، فبنفكها بعرض
+                // الخانة بالبكسل الفيزيائي.
+                cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 errorBuilder: (_, __, ___) => _noThumbFallback(seconds),
               )
             else if (hasThumb)
@@ -733,3 +738,4 @@ class _VideoBubbleState extends State<VideoBubble>
     );
   }
 }
+
