@@ -234,3 +234,84 @@ The CI workflows already build it from secrets, so nothing else changes. Secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`.
 The keystore password should still be treated as known and replaced at the next keystore rotation;
 the keystore file itself cannot change without breaking updates for installed users.
+
+## 11. Ranked findings with the fix for each (2026-12-21, second pass)
+
+Status legend: **fixed** = applied to the live project today and verified; **open** = needs a build
+or a decision; **accepted** = reviewed and left as is on purpose.
+
+### High
+
+1. **Signup has no friction at all.** Live: "Confirm email" off, CAPTCHA disabled,
+   leaked-password protection off, minimum password length 6, signup open to the world.
+   Anyone can create accounts in a loop and try common passwords against them.
+   *Fix:* Turnstile in the client then in Auth; leaked-password protection on; min length 8.
+   Confirm email stays off until SMTP delivers to the inbox (section 9). **open**
+
+2. **The APK signing password was committed.** `android/key.properties` held storePassword and
+   keyPassword in HEAD, and the keystore file is in history (c3ae35d). Anyone with read access to
+   the repo can sign an update that the installed app accepts.
+   *Fix:* untracked on this branch; CI already builds the file from secrets
+   (`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`).
+   Replace the keystore password at the next keystore rotation; the file itself cannot change
+   without breaking updates for installed users. **fixed (repo) / rotation open**
+
+### Medium
+
+3. **Realtime "Allow public access to channels" is ON.** Any client with the publishable key can
+   subscribe to a channel with no `realtime.messages` check. The app's own `chat:` and `user:`
+   channels are already private and authorized; the two public ones (`avatars`,
+   `reactions:<chatId>`) are the gap, and Postgres Changes does not filter DELETE by RLS.
+   *Fix:* the two channels are now `private: true` on this branch and `patch_094` adds the matching
+   topic policies (applied). Still to do: build, prove avatar + reaction + normal chat, then flip the
+   switch off. If anything stops, flip it back. **open (build + flip)**
+
+4. **chat-media accepted any content type.** `allowed_mime_types` was null (patch_022's allowlist
+   was cleared by a later video change), so html/svg/js could be uploaded.
+   *Fix:* `patch_093` restored a 16-type allowlist; size limit left at 150 MB. **fixed**
+
+### Low
+
+5. `public.profiles_public` was a SECURITY DEFINER view, bypassing RLS on `profiles`.
+   *Fix:* `patch_092` recreated it with `security_invoker = true`. **fixed**
+6. 48 policies called `auth.uid()` per row (Advisor 0002).
+   *Fix:* `patch_089`, rewritten to a single `(select auth.uid())` each. **fixed**
+7. 4 SECURITY DEFINER functions were executable by anon (3 trigger functions + a private helper).
+   *Fix:* `patch_091` revoked EXECUTE from public/anon/authenticated; `username_available` stays
+   callable because signup uses it. **fixed**
+8. 3 functions had a mutable `search_path` (Advisor 0011).
+   *Fix:* `patch_090` sets `public, pg_temp`. **fixed**
+9. `register_device_token(token, platform, ...)` deletes another user's row when the same FCM token
+   is registered again. Knowing someone's token would move their push to your account.
+   *Fix (if it ever matters):* keep the row and reject, or require the token to be unclaimed.
+   Tokens are never exposed by the API, so this is theoretical. **accepted**
+10. Maintenance functions `cleanup_orphan_media` and `cleanup_expired_statuses` are callable by any
+    allowed user. They only delete expired/orphan data, but they can be triggered at will.
+    *Fix (optional):* revoke from authenticated and run them from cron only. **accepted**
+
+### Informational
+
+11. Extensions `pg_net` and `pg_trgm` live in `public`. Moving them rewrites every reference; no
+    privilege gain today. **accepted**
+12. Ten `public` tables have RLS on with no policy (server-only: allowed_emails, turn_config,
+    media_storage_accounts, b2_usage, notification_outbox, push_sent, upload_sessions, ...).
+    Correct as is. **accepted**
+13. `push` edge function runs with `--no-verify-jwt` (pg_net has no user token) and is gated by
+    `x-webhook-secret` against `PUSH_WEBHOOK_SECRET`, with a length/placeholder check and 500 on a
+    missing secret. **accepted**
+14. `link-preview` requires a signed-in user and resolves DNS itself, rejects private ranges, follows
+    redirects manually with a 3-hop cap, 5 s timeout, 512 KB page cap. **accepted**
+15. Every media edge function (`upload-url`, `read-url`, `delete`, `verify`) checks the caller, the
+    invite gate, and chat membership before touching a slot. **accepted**
+
+### Reviewed and clean
+
+- No `public` table without RLS; no materialized/foreign/partitioned tables.
+- `anon` has no SELECT/INSERT/UPDATE/DELETE on any `public` table.
+- Call tables are participant-scoped (no `using(true)`); SDP/ICE readable only by the two parties.
+- All three storage buckets are private; reads use 15-minute signed URLs.
+- No view reads `auth.users`.
+- 55 SECURITY DEFINER RPCs are callable by signed-in users; every one that takes a chat or user id
+  checks membership or resolves the caller from `auth.uid()`. The two helpers that take `p_chat`
+  (`chat_can_write`, `chat_is_admin`) go through `chat_role`, which is caller-scoped, and
+  `chat_presence` returns rows only for a chat the caller belongs to.
