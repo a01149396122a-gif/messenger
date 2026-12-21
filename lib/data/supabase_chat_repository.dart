@@ -416,15 +416,43 @@ class SupabaseChatRepository implements ChatRepository {
 
   // ================= المحادثات =================
 
+  /// استعلامات قائمة المحادثات اللي لسه في الطريق، بمفتاح (offset:limit).
+  ///
+  /// ليه: أول تحميل بيبعت نفس الاستعلام مرتين (مقاس على البناء 147:
+  /// 75098ms و75186ms — 88 مللي بينهم). مهما كان مصدر التكرار، الاستعلام
+  /// واحد، فالطلب واحد، وكل مستدعي بياخد نسخته هو من النتايج.
+  final Map<String, Future<List<Map<String, dynamic>>>> _chatsInFlight =
+      <String, Future<List<Map<String, dynamic>>>>{};
+
   @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
-    // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
-    final rows = await _db
-        .from('chat_list')
-        .select()
-        .order('last_message_at', ascending: false)
-        .range(offset, offset + limit - 1);
+    final rows = await _chatRows(offset: offset, limit: limit);
     return rows.map(ChatSummary.fromMap).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> _chatRows({
+    required int offset,
+    required int limit,
+  }) {
+    final key = '$offset:$limit';
+    final existing = _chatsInFlight[key];
+    if (existing != null) return existing;
+    late final Future<List<Map<String, dynamic>>> future;
+    future = () async {
+      try {
+        // range بدل limit: السقف بقى صفحة، ومش حد أقصى لعدد المحادثات.
+        final rows = await _db
+            .from('chat_list')
+            .select()
+            .order('last_message_at', ascending: false)
+            .range(offset, offset + limit - 1);
+        return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+      } finally {
+        if (identical(_chatsInFlight[key], future)) _chatsInFlight.remove(key);
+      }
+    }();
+    _chatsInFlight[key] = future;
+    return future;
   }
 
   @override
@@ -1576,3 +1604,4 @@ class _ReactionSignal {
   final String chatId;
   final String messageId;
 }
+
