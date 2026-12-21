@@ -187,6 +187,13 @@ jobs:
           BOOT_LAUNCHES: '10'
         run: |
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          adb start-server
+          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 2048 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { echo NO_DEVICE; tail -40 /tmp/emulator.log; exit 1; }
+          for i in $(seq 1 150); do b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi; sleep 5; done
           for v in ${E2E_BOOT_VARIANTS:-baseline}; do
             echo "=== variant $v"
             python3 /tmp/set_defer.py "$v"
