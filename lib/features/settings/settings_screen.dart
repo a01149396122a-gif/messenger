@@ -326,7 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             Icon(Icons.chevron_right, size: 20, color: context.colors.textDisabled,
-                matchTextDirection: true),
+                textDirection: TextDirection.rtl),
           ],
         ),
       ),

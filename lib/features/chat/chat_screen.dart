@@ -1858,7 +1858,7 @@ class _ChatScreenState extends State<ChatScreen>
                 ),
               ),
               Icon(Icons.chevron_right, size: 16, color: c.inputIcon,
-                  matchTextDirection: true),
+                  textDirection: TextDirection.rtl),
             ],
           ),
         ),
@@ -2752,7 +2752,7 @@ class _ChatScreenState extends State<ChatScreen>
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.reply_outlined, matchTextDirection: true),
+                leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
                 title: const Text('رد على الرسالة'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -3371,7 +3371,7 @@ class _ChatScreenState extends State<ChatScreen>
       child: Row(
         children: [
           Icon(Icons.reply_outlined, size: 18, color: c.inputIcon,
-              matchTextDirection: true),
+              textDirection: TextDirection.rtl),
           const SizedBox(width: Space.u6),
           Expanded(
             child: Column(
@@ -4919,7 +4919,7 @@ class _ChatScreenState extends State<ChatScreen>
                     children: <Widget>[
                       Icon(
                         Icons.forward_rounded,
-                        matchTextDirection: true,
+                        textDirection: TextDirection.rtl,
                         size: 13,
                         color: context.colors.textSecondary,
                       ),
@@ -5475,7 +5475,7 @@ class _ChatScreenState extends State<ChatScreen>
                         ),
                       )
                     : const Icon(Icons.send_rounded, size: 22,
-                        matchTextDirection: true),
+                        textDirection: TextDirection.rtl),
               ),
             ),
           ],
@@ -5822,7 +5822,7 @@ class _ChatScreenState extends State<ChatScreen>
                   child: hasText || sending
                       ? Icon(
                           Icons.send_rounded,
-                          matchTextDirection: true,
+                          textDirection: TextDirection.rtl,
                           semanticLabel: 'إرسال',
                           key: const ValueKey<String>('send'),
                           size: _scaled(context, 22, maxFactor: 1.2),
@@ -6119,7 +6119,7 @@ class _ChatScreenState extends State<ChatScreen>
             context.sizes.touchTargetMin, double.infinity),
       ),
       icon: Icon(Icons.arrow_back_rounded,
-          matchTextDirection: true,
+          textDirection: TextDirection.rtl,
           size: _scaled(context, 24, maxFactor: 1.5), color: c.topBarIcon),
     );
   }

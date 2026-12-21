@@ -143,7 +143,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       subtitle: Text(permissionStateLabel(state), style: context.typography.meta),
       trailing: granted
           ? Icon(Icons.check_circle, color: context.colors.success, size: 20)
-          : const Icon(Icons.chevron_right, size: 20, matchTextDirection: true),
+          : const Icon(Icons.chevron_right, size: 20, textDirection: TextDirection.rtl),
       // كل صف بيعمل حاجة: المفتوح بيشرح إزاي يتقفل، والمقفول بيطلبه أو
       // بيشرح خطوات فتحه من إعدادات النظام/المتصفح.
       onTap: () => _open(permission),
