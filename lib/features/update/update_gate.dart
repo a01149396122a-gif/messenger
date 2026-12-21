@@ -54,6 +54,10 @@ class UpdateGate extends StatefulWidget {
 class UpdateGateState extends State<UpdateGate> {
   bool _checked = false;
 
+  /// النسخة اللي السيرفر شايفها غير مسموحة. بتتعرض كشاشة فوق التطبيق، مش
+  /// نافذة: البوابة قاعد فوق الـNavigator، فمفيش showDialog تشتغل من هنا.
+  AppUpdate? _blocking;
+
   late final UpdatePrefs _prefs = widget.prefs ?? UpdatePrefs();
 
   @override
@@ -116,7 +120,7 @@ class UpdateGateState extends State<UpdateGate> {
 
       if (result.blocking) {
         UpdateNotice.set(update);
-        await _showBlockingDialog(update);
+        if (mounted) setState(() => _blocking = update);
         return result;
       }
 
@@ -127,39 +131,6 @@ class UpdateGateState extends State<UpdateGate> {
       // مفيش معلومات النسخة (بلجن مش متاح أو نت واقف) — منمنعش التطبيق
       return null;
     }
-  }
-
-  Future<void> _showBlockingDialog(AppUpdate update) async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: const Text('لازم تحدّث التطبيق'),
-          content: Text(
-            'النسخة اللي عندك مش هتشتغل صح مع السيرفر. نزّل النسخة الجديدة وكمّل.',
-            style: context.texts.bodyLarge,
-          ),
-          actions: <Widget>[
-            FilledButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                unawaited(UpdateSheet.show(
-                  context,
-                  update: update,
-                  blocking: true,
-                  downloader: widget.downloader,
-                  installer: widget.installer,
-                  prefs: _prefs,
-                ));
-              },
-              child: const Text('حدّث الآن'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// بتفتح شاشة التحديث لنسخة متاحة (من الشريط أو من الإعدادات).
@@ -175,8 +146,35 @@ class UpdateGateState extends State<UpdateGate> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      UpdateGateScope(state: this, child: widget.child);
+  Widget build(BuildContext context) {
+    final blocking = _blocking;
+    return UpdateGateScope(
+      state: this,
+      child: Stack(
+        children: <Widget>[
+          widget.child,
+          if (blocking != null)
+            Positioned.fill(
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: SafeArea(
+                  child: SingleChildScrollView(
+                    child: UpdateSheet(
+                      update: blocking,
+                      blocking: true,
+                      embedded: true,
+                      downloader: widget.downloader,
+                      installer: widget.installer,
+                      prefs: _prefs,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// الوصول لبوابة التحديث من أي مكان (شاشة الإعدادات مثلًا).

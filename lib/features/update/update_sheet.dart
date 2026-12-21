@@ -23,10 +23,15 @@ class UpdateSheet extends StatefulWidget {
     this.installer,
     this.prefs,
     this.onLater,
+    this.embedded = false,
   });
 
   final AppUpdate update;
   final bool blocking;
+
+  /// لو الشاشة متحطة جوه الصفحة (مش bottom sheet): مفيش Navigator نقفل بيه،
+  /// فبنعرض حالة "خلص" بدل ما نقفل.
+  final bool embedded;
   final UpdateDownloader? downloader;
   final UpdateInstaller? installer;
   final UpdatePrefs? prefs;
@@ -192,7 +197,14 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
     switch (result.outcome) {
       case InstallOutcome.started:
         await _prefs.clearPending();
-        if (mounted) Navigator.of(context).maybePop();
+        if (!mounted) break;
+        if (widget.embedded) {
+          setState(() {
+            _phase = _Phase.ready;
+          });
+        } else {
+          Navigator.of(context).maybePop();
+        }
         break;
       case InstallOutcome.permissionMissing:
         setState(() {
