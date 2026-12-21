@@ -128,13 +128,9 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   Future<void> _accept() async {
-    final allowed = await _ensureMic();
-    if (!allowed) {
-      // من غير ميكروفون مفيش مكالمة: بنرفض بدل ما الطرف التاني يسمع سكوت.
-      await CallService.instance.declineIncoming();
-      return;
-    }
-    if (!mounted) return;
+    // إذن المايك مش شرط للقبول، وممنوع يتحول لرفض: ده كان بيكتب
+    // declined/declined على مكالمة المستخدم دوس فيها «قبول» وهو مش عارف.
+    // القبول بيتسجل الأول، وبعدها لو المايك فشل بنكمّل سماع بس.
     await CallService.instance.acceptIncoming();
   }
 
