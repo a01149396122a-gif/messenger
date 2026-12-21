@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/features/auth/forgot_password_sheet.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
+import 'package:messenger/features/profile/delete_account_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -17,6 +18,7 @@ class FakeAuth extends AuthService {
   Object? signUpError;
   Object? resendError;
   Object? deleteError;
+  Object? signOutError;
   bool? usernameFree = true;
   AuthResponse? signUpResult;
   User? currentUserOverride;
@@ -91,6 +93,7 @@ class FakeAuth extends AuthService {
   @override
   Future<void> signOut() async {
     signOutCalls++;
+    if (signOutError != null) throw signOutError!;
   }
 }
 
@@ -375,6 +378,127 @@ void main() {
   });
 
   group('حذف الحساب', () {
+    testWidgets('زرار الحذف مقفول لحد ما تتكتب الكلمة بالظبط، وبعدها بيحذف',
+        (tester) async {
+      final auth = FakeAuth();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: DeleteAccountScreen(auth: auth),
+      ));
+      await tester.pumpAndSettle();
+
+      FilledButton button() => tester.widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'احذف الحساب نهائيًا'),
+          );
+      expect(button().onPressed, isNull);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'كلمة التأكيد'),
+        'احذف حسابى', // همزة/ياء مختلفة — مش الكلمة بالظبط
+      );
+      await tester.pump();
+      expect(button().onPressed, isNull);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'كلمة التأكيد'),
+        DeleteAccountScreen.confirmWord,
+      );
+      await tester.pump();
+      expect(button().onPressed, isNotNull);
+
+      final deleteButton =
+          find.widgetWithText(FilledButton, 'احذف الحساب نهائيًا');
+      await tester.ensureVisible(deleteButton);
+      await tester.pump();
+      // runAsync: بعد الحذف الشاشة بتنضّف تخزين محلي (ملفات) قبل الخروج،
+      // وده بيتحتاج وقت حقيقي. ومش pumpAndSettle لأن الزرار بيفضل لودر
+      // لحد ما الشاشة تتغيّر من برّه.
+      await tester.runAsync(() async {
+        await tester.tap(deleteButton);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+
+      expect(auth.deleteCalls, 1);
+      expect(auth.signOutCalls, 1);
+    });
+
+    testWidgets('فشل الحذف بيقول السبب الحقيقي والحساب زي ما هو',
+        (tester) async {
+      final auth = FakeAuth()
+        ..deleteError =
+            const AuthException('جرّبت الحذف كتير — استنى شوية وجرّب تاني');
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: DeleteAccountScreen(auth: auth),
+      ));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'كلمة التأكيد'),
+        DeleteAccountScreen.confirmWord,
+      );
+      await tester.pump();
+      final deleteButton =
+          find.widgetWithText(FilledButton, 'احذف الحساب نهائيًا');
+      await tester.ensureVisible(deleteButton);
+      await tester.pump();
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutCalls, 0);
+      expect(
+        find.textContaining('الحذف متمّش: جرّبت الحذف كتير — استنى شوية وجرّب تاني'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('الحساب زي ما هو'), findsOneWidget);
+    });
+
+    testWidgets('لو الخروج المحلي فشل بعد حذف ناجح مش بنقول إن الحذف فشل',
+        (tester) async {
+      final auth = FakeAuth()..signOutError = Exception('network');
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: DeleteAccountScreen(auth: auth),
+      ));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'كلمة التأكيد'),
+        DeleteAccountScreen.confirmWord,
+      );
+      await tester.pump();
+      final deleteButton =
+          find.widgetWithText(FilledButton, 'احذف الحساب نهائيًا');
+      await tester.ensureVisible(deleteButton);
+      await tester.pump();
+      await tester.runAsync(() async {
+        await tester.tap(deleteButton);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+
+      expect(auth.deleteCalls, 1);
+      expect(find.textContaining('الحذف متمّش'), findsNothing);
+    });
+
+    test('رد الدالة بيتحوّل لرسالة عربية: 401 و429 وغيرهم', () {
+      expect(
+        AuthService.deleteFailureMessage(401, null).message,
+        'الجلسة خلصت — ادخل تاني وبعدين جرّب الحذف',
+      );
+      expect(
+        AuthService.deleteFailureMessage(429, null).message,
+        'جرّبت الحذف كتير — استنى شوية وجرّب تاني',
+      );
+      expect(
+        AuthService.deleteFailureMessage(500, <String, dynamic>{'detail': 'Auth رفض الحذف'}).message,
+        'Auth رفض الحذف',
+      );
+      expect(
+        AuthService.deleteFailureMessage(500, null).message,
+        'السيرفر رفض الحذف (كود 500)',
+      );
+    });
+
     test('جلسة خلصت وقت الحذف: رسالة عربية مفهومة', () {
       expect(
         AuthService.arabicError(

@@ -131,25 +131,39 @@ class AuthService {
     if (session == null) {
       throw const AuthException('مفيش جلسة صالحة — ادخل تاني وبعدين احذف');
     }
-    final response = await client.functions.invoke(
-      'delete-account',
-      headers: <String, String>{
-        'Authorization': 'Bearer ${session.accessToken}',
-      },
-      body: const <String, dynamic>{},
-    );
+    final FunctionResponse response;
+    try {
+      response = await client.functions.invoke(
+        'delete-account',
+        headers: <String, String>{
+          'Authorization': 'Bearer ${session.accessToken}',
+        },
+        body: const <String, dynamic>{},
+      );
+    } on FunctionException catch (error) {
+      // functions.invoke بيرمي استثناء لأي رد مش 2xx، فالفروع اللي تحت
+      // مكانتش بتوصل أبدًا: المستخدم كان بياخد «حصل خطأ غير متوقع» بدل
+      // «جرّبت الحذف كتير — استنى شوية» أو «الجلسة خلصت».
+      throw deleteFailureMessage(error.status, error.details);
+    }
     final status = response.status;
     final data = response.data;
     final deleted = data is Map && data['deleted'] == true;
     if (status == 200 && deleted) return;
+    throw deleteFailureMessage(status, data);
+  }
+
+  /// رسالة فشل الحذف حسب رد الدالة (401 جلسة، 429 محاولات كتير، غيرهم
+  /// رسالة السيرفر لو فيها تفصيل).
+  static AuthException deleteFailureMessage(int status, Object? data) {
     if (status == 401) {
-      throw const AuthException('الجلسة خلصت — ادخل تاني وبعدين جرّب الحذف');
+      return const AuthException('الجلسة خلصت — ادخل تاني وبعدين جرّب الحذف');
     }
     if (status == 429) {
-      throw const AuthException('جرّبت الحذف كتير — استنى شوية وجرّب تاني');
+      return const AuthException('جرّبت الحذف كتير — استنى شوية وجرّب تاني');
     }
     final detail = data is Map ? (data['detail']?.toString() ?? '') : '';
-    throw AuthException(
+    return AuthException(
       detail.isEmpty ? 'السيرفر رفض الحذف (كود $status)' : detail,
     );
   }
