@@ -4,6 +4,24 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// بيشيل اللينكات المنتهية، ولو لسه فوق السقف بيشيل الأقدم.
+/// دالة نقية عشان تتست من غير شبكة ولا Supabase.
+void pruneUrlCache(
+  Map<String, ({String url, DateTime at})> cache,
+  DateTime now,
+  Duration ttl,
+  int maxEntries,
+) {
+  cache.removeWhere((_, value) => now.difference(value.at) >= ttl);
+  if (cache.length <= maxEntries) return;
+  final entries = cache.entries.toList()
+    ..sort((a, b) => a.value.at.compareTo(b.value.at));
+  final excess = cache.length - maxEntries;
+  for (var i = 0; i < excess; i++) {
+    cache.remove(entries[i].key);
+  }
+}
+
 /// صورة/فيديو حالة جاهز للرفع — بايتات في الذاكرة.
 ///
 /// مش بنستخدم `PickedMedia` بتاع الميديا لأنه مبني على `File` من dart:io،
@@ -264,6 +282,11 @@ class StatusMedia {
   static const Duration _urlTtl =
       Duration(minutes: 5); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
+  /// سقف عدد اللينكات المحفوظة. اللينك بيموت بعد 5 دقايق منطقيًا، بس
+  /// الخريطة نفسها ما كانتش بتتفضّى أبدًا: كل حالة بتتفتح بتسيب مدخل
+  /// للأبد = تسريب ذاكرة بطيء على الجلسات الطويلة (جهاز 2 جيجا).
+  static const int maxCachedUrls = 200;
+
   /// بيسخّن لينك حالة قبل ما تتعرض (العارض بينادي عليه للحالة الجاية).
   Future<void> warmUrl(String path) async {
     await readUrl(path);
@@ -285,7 +308,9 @@ class StatusMedia {
         return null;
       }
       final url = data['url'] as String;
-      _urlCache[path] = (url: url, at: DateTime.now());
+      final now = DateTime.now();
+      pruneUrlCache(_urlCache, now, _urlTtl, maxCachedUrls);
+      _urlCache[path] = (url: url, at: now);
       return url;
     } catch (_) {
       return null;
