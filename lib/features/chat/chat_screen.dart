@@ -71,6 +71,7 @@ import '../../widgets/design/app_header.dart';
 import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
 import '../../widgets/design/collapsible_bar.dart';
+import '../../widgets/design/pulse_dot.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
@@ -5208,10 +5209,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.fiber_manual_record,
-                      size: 12,
-                      color: context.colors.danger,
+                    // النقطة بتنوّر وتطفي طول التسجيل (صف ١٨).
+                    PulseDot(
+                      child: Icon(
+                        Icons.fiber_manual_record,
+                        size: 12,
+                        color: context.colors.danger,
+                      ),
                     ),
                     SizedBox(width: context.spacing.sm),
                     Text(
@@ -5635,7 +5639,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
-    if (_recording) return _recordingBar();
+    if (_recording) {
+      // شريط التسجيل بيتمدّد من ناحية end مع fade (صف ١٧).
+      return TweenAnimationBuilder<double>(
+        key: const ValueKey<String>('recording-bar-in'),
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: context.motion.normal,
+        curve: context.motion.emphasizedCurve,
+        builder: (context, t, child) => Opacity(
+          opacity: t,
+          child: Transform.scale(
+            scaleX: 0.9 + 0.1 * t,
+            alignment: AlignmentDirectional.centerEnd,
+            child: child,
+          ),
+        ),
+        child: _recordingBar(),
+      );
+    }
 
     return Container(
       color: c.inputBarBg,

@@ -147,7 +147,15 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             ),
           ],
           SizedBox(height: context.spacing.xl),
-          FilledButton(
+          // الزرار بينبض 0.97→1 لما يتفعّل (صف ٣٧).
+          TweenAnimationBuilder<double>(
+            key: ValueKey<bool>(_canDelete),
+            tween: Tween<double>(begin: _canDelete ? 0.97 : 1, end: 1),
+            duration: context.motion.fast,
+            curve: context.motion.emphasizedCurve,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: FilledButton(
             onPressed: (_canDelete && !_busy) ? _delete : null,
             style: FilledButton.styleFrom(
               backgroundColor: context.colors.danger,
@@ -164,6 +172,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                     ),
                   )
                 : const Text('احذف الحساب نهائيًا'),
+          ),
           ),
         ],
       ))),
