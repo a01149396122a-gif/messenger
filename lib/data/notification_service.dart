@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'delivery_marker.dart';
 import 'user_realtime.dart';
 import 'chat_repository.dart';
 import 'keep_alive_service.dart';
@@ -184,6 +185,16 @@ class NotificationService with WidgetsBindingObserver {
     _chats
       ..clear()
       ..addEntries(chats.map((chat) => MapEntry(chat.id, chat)));
+
+    // الرسايل اللي وصلت والتطبيق مقفول: قناة المستخدم مبتبعتش إشارة لجهاز
+    // قافل، فمفيش حدث يقول «وصلت». أول ما القايمة تتحمّل (بداية التشغيل أو
+    // الرجوع من الخلفية) الجهاز بيعرف آخر رقم في كل محادثة فيها غير مقروء،
+    // وده بالظبط اللي بيتبلّغ عنه كتسليم.
+    for (final chat in chats) {
+      if (chat.unreadCount > 0 && chat.seq > 0) {
+        unawaited(DeliveryMarker.instance.markNow(chat.id, chat.seq));
+      }
+    }
 
   }
 

@@ -11,10 +11,19 @@ class UserRealtime {
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final _calls = StreamController<Map<String, dynamic>>.broadcast();
   final _connected = StreamController<String>.broadcast();
+  final _receipts = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<Map<String, dynamic>> get calls => _calls.stream;
   Stream<String> get reconnected => _connected.stream;
+
+  /// إشارات القراءة والتسليم من كل المحادثات على قناة المستخدم.
+  ///
+  /// نفس الإشارة بتتبعت على قناة المحادثة كمان، بس قناة المحادثة بتتقفل مع
+  /// الشاشة وبتعيد الاشتراك لوحدها، وإحنا شوفنا علامة التسليم بتوصل على
+  /// قناة المستخدم أكيد. الشاشة بتسمع هنا عشان العلامة تتحرك في نفس اللحظة
+  /// من غير ما تستنى دورة التأمين.
+  Stream<Map<String, dynamic>> get receipts => _receipts.stream;
 
   RealtimeChannel? _channel;
   String? _uid;
@@ -56,6 +65,16 @@ class UserRealtime {
               event: 'call_changed',
               callback: (event) {
                 if (generation == _generation) _calls.add(payloadOf(event));
+              })
+          .onBroadcast(
+              event: 'delivery_receipt',
+              callback: (event) {
+                if (generation == _generation) _receipts.add(payloadOf(event));
+              })
+          .onBroadcast(
+              event: 'read_receipt',
+              callback: (event) {
+                if (generation == _generation) _receipts.add(payloadOf(event));
               })
           .subscribe((status, _) {
         if (generation != _generation ||

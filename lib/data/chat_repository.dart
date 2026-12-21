@@ -4,6 +4,7 @@ import 'models/app_user.dart';
 import 'models/avatar_update.dart';
 import 'contact_match_service.dart';
 import 'models/chat_summary.dart';
+import 'message_delivery.dart';
 import 'models/message.dart';
 import 'models/privacy_settings.dart';
 import 'models/profile_card.dart';
@@ -190,6 +191,10 @@ abstract class ChatRepository {
   /// إشارات القراءة الجاية على قناة المحادثة: {user_id, chat_id, last_read_seq}.
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId);
 
+  /// إشارات التسليم الجاية على قناة المحادثة:
+  /// {user_id, chat_id, last_delivered_seq} — «جهاز العضو ده استلم لحد الرقم ده».
+  Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId);
+
   /// بيبعت «بيكتب» على قناة المحادثة. مفيش صفوف في الداتابيز — الحدث
   /// مؤقت وخلاص. بيسكت بهدوء لو القناة مش مفتوحة أو مفيش صلاحية.
   Future<void> sendTypingSignal(String chatId);
@@ -288,6 +293,13 @@ abstract class ChatRepository {
   /// أعلى رقم قرأه الطرف التاني (أو أقل رقم في الجروب).
   /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
   Future<int> fetchReadCeiling(String chatId);
+
+  /// بلاغ من جهازي إن الرسايل لحد [seq] وصلت. بيرجع الرقم الجديد.
+  Future<int> markDelivered({required String chatId, required int seq});
+
+  /// السقفين اللي العلامات بتتحسب منهم: التسليم والقراءة.
+  /// فردي: الطرف التاني. جروب: أضعف عضو (أقل رقم عند الكل).
+  Future<ReceiptCeilings> fetchCeilings(String chatId);
   /// كتم المحادثة لحد تاريخ معين، أو null لإلغاء الكتم.
   Future<void> setChatMute(String chatId, DateTime? until);
 

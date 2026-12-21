@@ -20,6 +20,7 @@ import 'data/profile_cache.dart';
 import 'data/presence_service.dart';
 import 'data/self_setup_channel.dart';
 import 'data/theme_mode_service.dart';
+import 'data/delivery_marker.dart';
 import 'data/user_realtime.dart';
 import 'data/supabase_chat_repository.dart';
 import 'config/features.dart';
@@ -221,6 +222,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // FCM لمستخدم شغال — ودي أهم حاجة في منع الإشعار المكرر.
     if (user == null) {
       unawaited(UserRealtime.instance.useUser(null));
+      DeliveryMarker.instance.stop();
       unawaited(NotificationService.instance.stop());
       // مكالمات: بطلنا نسمع قناة المستخدم مع الخروج
       unawaited(CallService.instance.stopListening());
@@ -244,6 +246,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      // بلاغ التسليم: «الرسالة وصلت لجهازي» — من غيرها العلامة التانية
+      // في واتساب (✓✓ رمادي) ملهاش مصدر حقيقة.
+      DeliveryMarker.instance.start(repository: _repository, uid: user.id);
       PresenceService.instance.start(() => _repository.touchLastSeen());
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.

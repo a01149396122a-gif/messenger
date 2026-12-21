@@ -17,6 +17,7 @@ import '../calls/call_history_screen.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_wallpaper_store.dart';
+import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
@@ -24,8 +25,10 @@ import '../../data/media_service.dart';
 import 'media_send_sheet.dart';
 import 'media_size_note.dart';
 import '../../data/media_storage.dart';
+import '../../data/message_delivery.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
+import '../../data/user_realtime.dart';
 import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
 import '../../data/network_status.dart';
@@ -224,8 +227,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// إعادة المحاولة: بتعيد نفس الرفع بنفس الملف ونفس التعليق.
   Future<void> Function()? _uploadRetry;
 
-  /// أعلى رقم قرأه الطرف التاني — علامة القراءة (✓✓ سماوي) بتتحدد بيه.
-  int _readCeiling = 0;
+  /// سقفا العلامات: آخر رسالة وصلت جهاز الطرف التاني (✓✓ رمادي)، وآخر
+  /// رسالة قرأها (✓✓ أزرق). الاتنين بيتحركوا للأمام بس — أي إشارة متأخرة
+  /// أو ناقصة ما ترجّعش العلامة لورا.
+  ReceiptCeilings _ceilings = const ReceiptCeilings();
+  /// آخر رقم وصل جهاز الطرف التاني (فردي) أو أضعف عضو (جروب).
+  int get _deliveredCeiling => _ceilings.delivered;
+  /// آخر رقم اتقرأ (فردي: الطرف التاني، جروب: أضعف عضو).
+  int get _readCeiling => _ceilings.read;
   Timer? _tickTimer;
 
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
@@ -235,6 +244,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   StreamSubscription<TypingEvent>? _typingSub;
   StreamSubscription<int>? _receiptSub;
   StreamSubscription<String>? _pinSub;
+  StreamSubscription<int>? _deliverySub;
+  StreamSubscription<Map<String, dynamic>>? _userReceiptSub;
   Timer? _typingSweep;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -391,7 +402,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
     // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
     _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok
-      unawaited(_refreshReadCeiling());
+      unawaited(_refreshCeilings());
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;
@@ -404,12 +415,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (widget.chat.isGroup) {
         _receiptRefresh?.cancel();
         _receiptRefresh = Timer(const Duration(seconds: 1), () { // design-lint: ok
-          unawaited(_refreshReadCeiling());
+          unawaited(_refreshCeilings());
         });
         return;
       }
-      if (!mounted || seq <= _readCeiling) return;
-      setState(() => _readCeiling = seq);
+      // قرأ ⟹ استلم: السقفين بيتحركوا مع بعض.
+      _applyCeilings(read: seq, delivered: seq);
+    });
+    // إشارة التسليم من جهاز الطرف التاني (أو عضو في الجروب).
+    _deliverySub = _typing.deliveries.listen((seq) {
+      _applyCeilings(delivered: seq);
+    });
+    // نفس الإشارة بتيجي كمان على قناة المستخدم، ودي مضمونة إنها شغالة
+    // والشاشة مفتوحة — عشان العلامة تتحرك في اللحظة بدل ما تستنى الدورة.
+    _userReceiptSub = UserRealtime.instance.receipts.listen((signal) {
+      if (signal['chat_id'] != widget.chat.id) return;
+      final uid = signal['user_id'];
+      if (uid is String && uid == widget.me.id) return;
+      final delivered = (signal['last_delivered_seq'] as num?)?.toInt() ?? 0;
+      final read = (signal['last_read_seq'] as num?)?.toInt() ?? 0;
+      if (widget.chat.isGroup) {
+        if (delivered > 0 || read > 0) unawaited(_refreshCeilings());
+        return;
+      }
+      _applyCeilings(
+        delivered: delivered > 0 ? delivered : null,
+        read: read > 0 ? read : null,
+      );
     });
     // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال كل 30 ثانية طول ما الشات
     // مفتوح. سؤال عمود واحد من صف واحد — أرخص من قناة حضور.
@@ -484,6 +516,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_receiptSub?.cancel());
     unawaited(_pinSub?.cancel());
     _pinRefresh?.cancel();
+    unawaited(_deliverySub?.cancel());
+    unawaited(_userReceiptSub?.cancel());
     unawaited(_reactionSub?.cancel());
     _reactionRefresh?.cancel();
     unawaited(_typing.dispose());
@@ -510,6 +544,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[m.seq] = m;
         }
       });
+      unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
     } catch (_) {
       // مش حرج: الإشارة الحية أو الفتح الجاي هيجيبها
     }
@@ -523,6 +558,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_flushOutbox());
       // مش بنعتمد على FCM لوحده: بنسحب أي رسالة بعد آخر seq عندنا.
       unawaited(_syncAfterResume());
+      // العلامات: اللي حصل واحنا بره (الطرف التاني قرأ أو جهازه استلم)
+      // مش بيتبعت لنا كإشارة وإحنا مقفولين، فبنسأل عن السقفين عند الرجوع.
+      unawaited(_refreshCeilings());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       unawaited(_flushRead());
@@ -556,7 +594,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     final bootStarted = DateTime.now();
-    unawaited(_refreshReadCeiling());
+    unawaited(_refreshCeilings());
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
     final cached = await _store.load(widget.chat.id);
@@ -670,6 +708,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _repairMissingMedia(incoming);
         _scheduleCacheSave();
         _loadReactionsSoon();
+        // جهازي استلم الرسايل دي: بلاغ التسليم للمُرسل (✓✓ الرمادية).
+        unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
         // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
         // تاريخ المحادثة من revision = 0 (باندويدث مجاني بيتحرق).
         var maxRev = _cachedRevision;
@@ -770,6 +810,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _trimHeld();
         _error = null;
       });
+      unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
       if (rows.length < 50) return;
     }
   }
@@ -1692,12 +1733,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (result != previous) await _wallpapers.set(widget.chat.id, result);
   }
 
-  Future<void> _refreshReadCeiling() async {
+  /// بترفع السقفين للأمام بس. مصدرهم ثلاث طرق (أول تحميل، إشارة realtime،
+  /// ودورة تأمين)، وأي واحدة ممكن توصل متأخرة — فمن غير القاعدة دي كان
+  /// ممكن المستخدم يشوف ✓✓ أزرق بيرجع رمادي.
+  void _applyCeilings({int? delivered, int? read}) {
+    final next = _ceilings.advancedBy(delivered: delivered, read: read);
+    if (next == _ceilings || !mounted) return;
+    setState(() => _ceilings = next);
+  }
+
+  Future<void> _refreshCeilings() async {
     try {
-      final value = await widget.repository.fetchReadCeiling(widget.chat.id);
-      if (mounted && value != _readCeiling) {
-        setState(() => _readCeiling = value);
-      }
+      final value = await widget.repository.fetchCeilings(widget.chat.id);
+      _applyCeilings(delivered: value.delivered, read: value.read);
     } catch (_) {
       // نت أو صلاحيات — نحاول في الدورة الجاية
     }
@@ -1875,7 +1923,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           'send_ack',
           DateTime.now().difference(optimistic.createdAt).inMilliseconds,
         ));
-        unawaited(_refreshReadCeiling());
+        unawaited(_refreshCeilings());
         unawaited(_loadReactions());
       }
     } catch (e) {
@@ -3845,28 +3893,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// علامة الحالة لرسايلي  /// علامة الحالة لرسايلي: ساعة (بتتبعت)، شرطة (وصلت)، علامتين (اتقرت)،
-  /// أو علامة خطأ تدوس عليها تحاول تاني.
+  /// علامة الحالة لرسايلي — نفس منطق واتساب بالترتيب:
+  /// ساعة = لسه على الجهاز (مفيش نت)، ✓ = السيرفر حفظها،
+  /// ✓✓ رمادي = وصلت جهاز الطرف التاني، ✓✓ أزرق = اتقرت،
+  /// وعلامة خطأ تدوس عليها تحاول تاني.
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    switch (message.localStatus) {
-      case MessageStatus.sending:
+    final state = deliveryStateOf(
+      localStatus: message.localStatus,
+      seq: message.seq,
+      deliveredCeiling: _deliveredCeiling,
+      readCeiling: _readCeiling,
+    );
+    switch (state) {
+      case DeliveryState.pending:
         return Icon(Icons.schedule_rounded, size: 13, color: c.outgoingTime);
-      case MessageStatus.failed:
+      case DeliveryState.failed:
         return Icon(
           Icons.error_outline_rounded,
           size: 15,
           color: context.colors.danger,
         );
-      case MessageStatus.sent:
-      case null:
-        // وصل السيرفر (بقى ليه seq) = ✓✓ بلون «وصل»، واتقرأ = ✓✓ سماوي.
-        final read = message.seq <= _readCeiling;
-        return Icon(
-          Icons.done_all_rounded,
-          size: 15,
-          color: read ? c.statusRead : c.statusDelivered,
-        );
+      case DeliveryState.sent:
+        return Icon(Icons.check_rounded, size: 15, color: c.statusSent);
+      case DeliveryState.delivered:
+        return Icon(Icons.done_all_rounded, size: 15, color: c.statusDelivered);
+      case DeliveryState.read:
+        return Icon(Icons.done_all_rounded, size: 15, color: c.statusRead);
     }
   }
 
@@ -4416,7 +4469,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[sent.seq] = sent;
           _replyingTo = null;
         });
-        unawaited(_refreshReadCeiling());
+        unawaited(_refreshCeilings());
         await _discardTempAfterSend(file);
       }
     } catch (e) {

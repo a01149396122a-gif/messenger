@@ -11,6 +11,7 @@ import 'models/app_user.dart';
 import 'models/avatar_update.dart';
 import 'models/chat_summary.dart';
 import 'contact_match_service.dart';
+import 'message_delivery.dart';
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
@@ -91,6 +92,8 @@ class SupabaseChatRepository implements ChatRepository {
       <String, StreamController<Map<String, dynamic>>>{};
   final Map<String, StreamController<Map<String, dynamic>>> _receiptSignals =
       <String, StreamController<Map<String, dynamic>>>{};
+  final Map<String, StreamController<Map<String, dynamic>>> _deliverySignals =
+      <String, StreamController<Map<String, dynamic>>>{};
 
   StreamController<Map<String, dynamic>> _typingController(String chatId) =>
       _typingSignals.putIfAbsent(
@@ -104,6 +107,12 @@ class SupabaseChatRepository implements ChatRepository {
         () => StreamController<Map<String, dynamic>>.broadcast(),
       );
 
+  StreamController<Map<String, dynamic>> _deliveryController(String chatId) =>
+      _deliverySignals.putIfAbsent(
+        chatId,
+        () => StreamController<Map<String, dynamic>>.broadcast(),
+      );
+
   @override
   Stream<Map<String, dynamic>> typingSignals(String chatId) =>
       _typingController(chatId).stream;
@@ -111,6 +120,10 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Stream<Map<String, dynamic>> readReceiptSignals(String chatId) =>
       _receiptController(chatId).stream;
+
+  @override
+  Stream<Map<String, dynamic>> deliveryReceiptSignals(String chatId) =>
+      _deliveryController(chatId).stream;
 
   /// بيتبعت مرة واحدة في الجلسة، عشان إشارة «بيكتب» بتتنادى كل 3 ثواني
   /// والفشل المتكرر بيملأ اللوج من غير فايدة.
@@ -604,7 +617,63 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<int> fetchReadCeiling(String chatId) async {
+  Future<int> fetchReadCeiling(String chatId) async =>
+      (await fetchCeilings(chatId)).read;
+
+  @override
+  Future<int> markDelivered({required String chatId, required int seq}) async {
+    if (seq <= 0) return 0;
+    try {
+      final result = await _db.rpc('mark_delivered', params: {
+        'p_chat': chatId,
+        'p_seq': seq,
+      });
+      return (result as num?)?.toInt() ?? seq;
+    } catch (e) {
+      // قاعدة لسه ما اترحّلتش (patch_085): مفيش تسجيل تسليم أصلًا، فالسكوت
+      // أحسن من رمي خطأ في وش المستخدم — العلامة بتفضل ✓ واحدة.
+      if (_isMissingDeliveryRoutine(e)) return 0;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<ReceiptCeilings> fetchCeilings(String chatId) async {
+    try {
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        _db.rpc('chat_delivery_ceiling', params: <String, dynamic>{'p_chat': chatId}),
+        _db.rpc('chat_read_ceiling', params: <String, dynamic>{'p_chat': chatId}),
+      ]);
+      final delivered = (results[0] as num?)?.toInt() ?? 0;
+      final read = (results[1] as num?)?.toInt() ?? 0;
+      return ReceiptCeilings(
+        delivered: delivered < 0 ? 0 : delivered,
+        read: read < 0 ? 0 : read,
+      );
+    } catch (e) {
+      if (!_isMissingDeliveryRoutine(e)) rethrow;
+      // نسخة قديمة من القاعدة: مفيش عدّاد تسليم. السقفين بيبقوا واحد
+      // (نفس السلوك اللي كان قبل patch_085) بدل ما الشاشة تفضل فاضية.
+      final read = await _legacyReadCeiling(chatId);
+      return ReceiptCeilings(delivered: read, read: read);
+    }
+  }
+
+  /// هل الرفض معناه إن دوال الترحيل مش موجودة على السيرفر؟
+  ///
+  /// PostgREST بيرجع PGRST202 لو الدالة نفسها مش في الكاش، و42883 لو
+  /// Postgres نفسه مش لاقيها. الحالتين معناهم «القاعدة أقدم من الكود».
+  bool _isMissingDeliveryRoutine(Object error) {
+    if (error is! PostgrestException) return false;
+    if (error.code == 'PGRST202' || error.code == '42883') return true;
+    final message = error.message;
+    return message.contains('mark_delivered') ||
+        message.contains('chat_delivery_ceiling') ||
+        message.contains('chat_read_ceiling');
+  }
+
+  /// السقف القديم (patch_062): من view الـ chat_list.
+  Future<int> _legacyReadCeiling(String chatId) async {
     final row = await _db
         .from('chat_list')
         .select('type, members, group_min_read_seq')
@@ -923,6 +992,10 @@ class SupabaseChatRepository implements ChatRepository {
             .onBroadcast(event: 'read_receipt', callback: (payload) {
           final signal = _signalOf(payload);
           if (signal != null) _receiptController(chatId).add(signal);
+        })
+            .onBroadcast(event: 'delivery_receipt', callback: (payload) {
+          final signal = _signalOf(payload);
+          if (signal != null) _deliveryController(chatId).add(signal);
         })
             .subscribe((status, error) {
           _channelStatus[chatId] = status;
