@@ -54,7 +54,7 @@ begin
         'Authorization', case when cfg.apikey is null then null else 'Bearer ' || cfg.apikey end)),
       body := jsonb_build_object('type','INSERT','table','messages',
                                  'message_id', new.message_id, 'user_id', new.user_id),
-      timeout_milliseconds := 5000
+      timeout_milliseconds := 2000
     ) into v_req;
   exception when others then
     -- pg_net مش متاح أو الطلب اترفض: بنسيب الصف للـcron بدل ما نفشّل
