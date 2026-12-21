@@ -34,7 +34,7 @@ Future<void> showStatusViewersSheet(
   );
 }
 
-class StatusViewersSheet extends StatelessWidget {
+class StatusViewersSheet extends StatefulWidget {
   const StatusViewersSheet({
     super.key,
     required this.repository,
@@ -47,6 +47,19 @@ class StatusViewersSheet extends StatelessWidget {
   final String statusId;
   final DateTime Function()? now;
   final Map<String, ImageProvider>? avatarImages;
+
+  @override
+  State<StatusViewersSheet> createState() => _StatusViewersSheetState();
+}
+
+class _StatusViewersSheetState extends State<StatusViewersSheet> {
+  /// طلب واحد عند فتح الشيت.
+  ///
+  /// قبل كده الـFuture كان بيتعمل جوه build، فأي إعادة رسم (سحب الشيت،
+  /// تغيير الحجم، وصول تفاعل جديد) كانت بتضرب طلب شبكة جديد وترجّع حالة
+  /// التحميل — القايمة ترمش والطلب يتكرر مع كل حركة.
+  late final Future<List<StatusViewer>> _viewersFuture =
+      widget.repository.viewers(widget.statusId);
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +77,7 @@ class StatusViewersSheet extends StatelessWidget {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.r24)),
           ),
           child: FutureBuilder<List<StatusViewer>>(
-            future: repository.viewers(statusId),
+            future: _viewersFuture,
             builder: (context, snapshot) {
               final viewers = snapshot.data ?? const <StatusViewer>[];
               final loading = snapshot.connectionState != ConnectionState.done;
@@ -141,8 +154,8 @@ class StatusViewersSheet extends StatelessWidget {
                   ),
                   SliverToBoxAdapter(
                     child: _ReactionsStrip(
-                      repository: repository,
-                      statusId: statusId,
+                      repository: widget.repository,
+                      statusId: widget.statusId,
                       tokens: t,
                     ),
                   ),
@@ -162,7 +175,7 @@ class StatusViewersSheet extends StatelessWidget {
                       itemBuilder: (context, index) => _ViewerRow(
                         viewer: viewers[index],
                         tokens: t,
-                        avatarImage: avatarImages?[viewers[index].userId],
+                        avatarImage: widget.avatarImages?[viewers[index].userId],
                         showDivider: index != viewers.length - 1,
                       ),
                     ),

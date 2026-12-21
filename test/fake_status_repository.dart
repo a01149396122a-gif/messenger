@@ -169,8 +169,12 @@ class FakeStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<List<StatusViewer>> viewers(String statusId) async =>
-      viewersByStatus[statusId] ?? const <StatusViewer>[];
+  int viewerCalls = 0;
+
+  Future<List<StatusViewer>> viewers(String statusId) async {
+    viewerCalls++;
+    return viewersByStatus[statusId] ?? const <StatusViewer>[];
+  }
 
   @override
   Future<void> deleteStatus(StatusItem item) async {
