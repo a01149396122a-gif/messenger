@@ -583,7 +583,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // نشيل توكن الإشعارات قبل الخروج، وإلا الجهاز يفضل يستقبل إشعارات
     // الحساب اللي خرج منه.
-    await PushService.instance.unregister(widget.repository);
+    //
+    // ومهما حصل في التنضيف ده، الخروج لازم يكمل: قبل كده فشل إلغاء
+    // التوكن (شبكة، أو Firebase مش جاهز) كان بيوقف الخروج في نصه —
+    // المستخدم بيدوس «خروج» والديلوج بيقفل وهو لسه داخل، من غير أي رسالة.
+    try {
+      await PushService.instance.unregister(widget.repository);
+    } catch (_) {
+      // التوكن هيتلغى في أول محاولة ناجحة بعد كده، أو مع الخروج من
+      // أي جهاز تاني.
+    }
     if (clearCache) {
       try {
         await MediaCache.instance.clear();
@@ -591,7 +600,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // المسح فشل: الخروج بيكمل، والكاش بيتشال من الإعدادات بعدين
       }
     }
-    await widget.auth.signOut();
+    try {
+      await widget.auth.signOut();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
   }

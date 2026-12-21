@@ -4,6 +4,9 @@ import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/features/auth/forgot_password_sheet.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/profile/delete_account_screen.dart';
+import 'package:messenger/features/profile/profile_screen.dart';
+
+import 'fake_repository.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -374,6 +377,72 @@ void main() {
         find.text('جلستك خلصت — ادخل تاني بنفس الإيميل والباسورد.'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('تسجيل الخروج', () {
+    testWidgets('الخروج بيكمل حتى لو إلغاء توكن الإشعارات فشل',
+        (tester) async {
+      // Firebase مش متظبط في الاختبار، فإلغاء التوكن بيرمي — وده بالظبط
+      // السيناريو اللي كان بيوقف الخروج في نصه قبل الإصلاح.
+      final auth = FakeAuth();
+      final repo = FakeRepository();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: ProfileScreen(repository: repo, auth: auth, me: repo.me),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await tester.pumpAndSettle();
+      // زرار الخروج آخر الإعدادات — محتاج سكرول.
+      await tester.scrollUntilVisible(
+        find.text('تسجيل الخروج'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تسجيل الخروج'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'خروج'));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutCalls, 1);
+    });
+
+    testWidgets('فشل الخروج نفسه بيقول للمستخدم بدل ما يفضل ساكت',
+        (tester) async {
+      final auth = FakeAuth()..signOutError = AuthException('network is down');
+      final repo = FakeRepository();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: ProfileScreen(repository: repo, auth: auth, me: repo.me),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await tester.pumpAndSettle();
+      // زرار الخروج آخر الإعدادات — محتاج سكرول.
+      await tester.scrollUntilVisible(
+        find.text('تسجيل الخروج'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تسجيل الخروج'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'خروج'));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutCalls, 1);
+      expect(find.textContaining('network is down'), findsOneWidget);
     });
   });
 
