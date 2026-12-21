@@ -30,6 +30,14 @@ class PushService {
 
   /// آخر مستخدم اتسجل — عشان إعادة المحاولة عند الرجوع للمقدمة.
   String? _userId;
+
+  /// المستمعين بيتسجلوا مرة واحدة بس: `start` بتتنادى تاني لو حفظ
+  /// التوكن فشل، ولو سجلناهم كل مرة بيبقى عندنا مستمعين مكررين.
+  bool _listenersAttached = false;
+
+  /// رسالة الفتح الأولى بتتعالج مرة واحدة، وإلا كل رجوع للمقدمة بيفتح
+  /// نفس المحادثة تاني.
+  bool _initialHandled = false;
   ChatRepository? _repository;
   String? _token;
 
@@ -142,26 +150,34 @@ class PushService {
         saved = await _save(userId, token, repository);
       }
 
-      // التوكن بيتغير لوحده أحيانًا — لازم نحدّثه
-      _subs.add(messaging.onTokenRefresh.listen((fresh) {
-        _token = fresh;
-        unawaited(_save(userId, fresh, repository));
-      }));
+      if (!_listenersAttached) {
+        _listenersAttached = true;
+        // التوكن بيتغير لوحده أحيانًا — لازم نحدّثه
+        _subs.add(messaging.onTokenRefresh.listen((fresh) {
+          _token = fresh;
+          unawaited(_save(userId, fresh, repository));
+        }));
 
-      // الدوس على الإشعار والتطبيق في الخلفية
-      _subs.add(FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen));
+        // الدوس على الإشعار والتطبيق في الخلفية
+        _subs.add(FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen));
 
-      // إشعار وصل والتطبيق في المقدمة: النظام بيسكت، فإحنا بنعرض
-      // (أو بنسكت لو الريل تايم سبق وعرض).
-      _subs.add(FirebaseMessaging.onMessage.listen(_handleForeground));
+        // إشعار وصل والتطبيق في المقدمة: النظام بيسكت، فإحنا بنعرض
+        // (أو بنسكت لو الريت تايم سبق وعرض).
+        _subs.add(FirebaseMessaging.onMessage.listen(_handleForeground));
+      }
 
       // والتطبيق مقفول خالص: الرسالة بتوصل هنا مرة واحدة عند الفتح
-      final initial = await messaging.getInitialMessage();
-      if (initial != null) _handleOpen(initial);
+      if (!_initialHandled) {
+        _initialHandled = true;
+        final initial = await messaging.getInitialMessage();
+        if (initial != null) _handleOpen(initial);
+      }
 
-      // لو التوكن ما اتسجلش، مش بنعتبر الخدمة شغالة: المحاولة الجاية
-      // (رجوع للمقدمة أو refresh) بتعيد التسجيل بدل ما تسكت.
-      _started = saved || token == null || token.isEmpty;
+      // لو التوكن ما اتسجلش (أو لسه مش جاهز)، مش بنعتبر الخدمة شغالة:
+      // المحاولة الجاية (رجوع للمقدمة) بتعيد التسجيل بدل ما تسكت.
+      // قبل كده كان `token == null` بيعتبرها شغالة، فجهاز لسه ما جابلوش
+      // توكن كان بيفضل من غير تسجيل لحد الخروج والدخول تاني.
+      _started = saved;
     } catch (_) {
       // مفيش بيانات Firebase أو حصل خطأ — نكمّل عادي
     }
