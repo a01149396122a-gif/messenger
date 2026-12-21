@@ -2531,6 +2531,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+
+  /// «٢٨١ ك.ب بدل ٤.٦ م.ب · وفّرت ٩٤٪» — من الحجمين المحفوظين مع الرسالة.
+  ///
+  /// بيرجع null لو الرسالة مش صورة مضغوطة، فمافيش سطر أصلاً في الرسايل
+  /// القديمة أو اللي اتبعتت بالأصل.
+  Widget? _imageSizeNote(ChatMessage message, {required bool mine}) {
+    if (!message.isImage) return null;
+    final meta = message.metadata;
+    final size = (meta?['size'] as num?)?.toInt() ?? 0;
+    final original = (meta?['original_size'] as num?)?.toInt() ?? 0;
+    if (size <= 0 || original <= size) return null;
+    final saved = ((1 - size / original) * 100).round();
+    if (saved < 5) return null;
+    final c = AppChatColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        '${AppSettings.formatBytes(size)} بدل ${AppSettings.formatBytes(original)}'
+        ' · وفّرت $saved٪',
+        style: TextStyle(
+          fontSize: ChatTypography.timeSize, // design-lint: ok
+          color: mine ? c.outgoingTime : c.incomingTime,
+        ),
+      ),
+    );
+  }
+
   Widget _imageBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -2930,11 +2957,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (media == null) return;
     if (image) {
-      // الصورة بتتصغّر وتتحول WebP قبل الرفع، والمستخدم بيشوف الحجمين
-      // ويختار — الافتراضي المضغوط، والجودة الأصلية اختيار لكل إرسال.
-      final chosen = await _chooseImageSend(media);
-      if (chosen == null) return;
-      media = chosen;
+      // الضغط صامت: الصورة بتتصغّر وتتحول WebP قبل الرفع من غير أي خطوة
+      // زيادة على المستخدم، والتوفير بيظهر في الفقاعة. اللي عايز الأصل
+      // بيفتح المفتاح من الإعدادات مرة واحدة.
+      media = await _compressImageForSend(media);
+      if (media == null) return;
     }
     await _sendMedia(media);
   }
@@ -2998,43 +3025,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// اختيار صورة/فيديو نهائي من الشيت.
-  Future<PickedMedia?> _chooseImageSend(PickedMedia original) async {
-    final progress = ValueNotifier<MediaSendProgress>(
-      MediaSendProgress(originalBytes: original.size, busy: true, progress: 0),
-    );
-    var cancelled = false;
-    final job = MediaService.instance.prepareImageForSend(original).then((value) {
-      if (!cancelled) {
-        progress.value = MediaSendProgress(
-          originalBytes: original.size,
-          compressedBytes: value.hasSmaller ? value.compressed!.size : null,
-          busy: false,
-          failed: !value.hasSmaller,
-        );
-      }
-      return value;
-    });
-    final choice = await showMediaSendSheet(
-      context: context,
-      kind: MediaSendKind.image,
-      progress: progress,
-      preferOriginal: AppSettings.instance.imageOriginalQuality.value,
-    );
-    cancelled = true;
-    progress.dispose();
-    // بنستنى الضغط يخلص حتى لو المستخدم اختار الأصل: الناتج ملف مؤقت
-    // لازم يتمسح، وإلا كل صورة بتسيب نسخة في الكاش للأبد.
-    final prepared = await job;
-    if (choice == null) {
-      await _discardTempAfterSend(prepared.compressed?.localFile);
-      return null;
-    }
-    if (choice == MediaSendChoice.original || !prepared.hasSmaller) {
-      await _discardTempAfterSend(prepared.compressed?.localFile);
-      return original;
-    }
-    return prepared.compressed;
+  /// ضغط صورة قبل الإرسال من غير أي خطوة إضافية على المستخدم.
+  ///
+  /// الافتراضي مضغوط؛ مفتاح «الجودة الأصلية» في الإعدادات بيلغي الضغط
+  /// خالص. لو الضغط مش متاح أو فشل أو اتأخر، الأصل هو اللي بيتبعت — الإرسال
+  /// ما بيفشلش بسبب الضغط أبدًا.
+  Future<PickedMedia?> _compressImageForSend(PickedMedia original) async {
+    if (AppSettings.instance.imageOriginalQuality.value) return original;
+    final prepared = await MediaService.instance.prepareImageForSend(original);
+    return prepared.preferred;
   }
 
   /// اختيار الفيديو: الحجم قبل وبعد، والضغط في الخلفية.
@@ -4003,6 +4002,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 // مفيش معاينة).
                 MessageLinkPreview(text: message.content),
               ],
+              // سطر صغير جوه الفقاعة يقول الصورة اتبعتت بحجم كام والتوفير
+              // الحقيقي — بدل شيت تأكيد قبل كل إرسال.
+              if (_imageSizeNote(message, mine: mine) case final note?) note,
               if (isMedia)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

@@ -43,6 +43,7 @@ class PickedMedia {
     this.isVideo = false,
     this.width,
     this.height,
+    this.originalSize,
   })  : localFile = file,
         bytes = null;
 
@@ -54,6 +55,7 @@ class PickedMedia {
     this.isVideo = false,
     this.width,
     this.height,
+    this.originalSize,
   })  : bytes = bytes,
         size = bytes.lengthInBytes,
         localFile = null;
@@ -72,6 +74,10 @@ class PickedMedia {
   final int? width;
   final int? height;
 
+  /// حجم الأصل قبل الضغط (null = الملف مرفوع زي ما هو). بيتحفظ مع الرسالة
+  /// عشان الفقاعة تعرض «اتوفر كذا» بشكل حقيقي مش تخمين.
+  final int? originalSize;
+
   Map<String, dynamic> toMetadata(String path) => <String, dynamic>{
         'path': path,
         'name': name,
@@ -79,6 +85,7 @@ class PickedMedia {
         'mime': mime,
         if (width != null) 'width': width,
         if (height != null) 'height': height,
+        if (originalSize != null) 'original_size': originalSize,
       };
 }
 
@@ -93,7 +100,35 @@ class PreparedImage {
   bool get hasSmaller => compressed != null && compressed!.size < original.size;
 
   /// اللي بيتبعت افتراضيًا: المضغوط لو موجود، وإلا الأصل.
-  PickedMedia get preferred => hasSmaller ? compressed! : original;
+  ///
+  /// المضغوط بياخد `originalSize` بتاع الأصل عشان الفقاعة تعرض التوفير.
+  PickedMedia get preferred {
+    if (!hasSmaller) return original;
+    final c = compressed!;
+    if (c.localFile != null) {
+      return PickedMedia(
+        file: c.localFile!,
+        name: c.name,
+        mime: c.mime,
+        size: c.size,
+        isImage: c.isImage,
+        isVideo: c.isVideo,
+        width: c.width,
+        height: c.height,
+        originalSize: original.size,
+      );
+    }
+    return PickedMedia.fromBytes(
+      bytes: c.bytes!,
+      name: c.name,
+      mime: c.mime,
+      isImage: c.isImage,
+      isVideo: c.isVideo,
+      width: c.width,
+      height: c.height,
+      originalSize: original.size,
+    );
+  }
 
   /// نسبة التوفير 0..1.
   double get savedFraction {
@@ -220,6 +255,7 @@ class MediaService {
               isImage: true,
               width: compressed.width,
               height: compressed.height,
+              originalSize: original.size,
             )
           : PickedMedia.fromBytes(
               bytes: compressed.bytes!,
@@ -228,6 +264,7 @@ class MediaService {
               isImage: true,
               width: compressed.width,
               height: compressed.height,
+              originalSize: original.size,
             );
       return PreparedImage(original: original, compressed: media);
     } catch (_) {
