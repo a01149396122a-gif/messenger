@@ -508,6 +508,10 @@ class _ChatScreenState extends State<ChatScreen>
     // والسؤال ده شبكة أمان للجروب ولو الحدث ضاع.
     _tickTimer = Timer.periodic(const Duration(seconds: 60), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       unawaited(_refreshCeilings());
+      // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
+      // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
+      // تجيله رسالة جديدة. بنعيد المحاولة طول ما إحنا تحت في آخر الشات.
+      if (_atBottom) _scheduleRead();
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;

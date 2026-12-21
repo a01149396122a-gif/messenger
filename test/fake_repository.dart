@@ -316,8 +316,16 @@ class FakeRepository implements ChatRepository {
   @override
   Future<int> markRead({required String chatId, required int seq}) async {
     calls.add('markRead:$seq');
+    final error = markReadError;
+    if (error != null) {
+      markReadError = null;
+      throw error;
+    }
     return seq;
   }
+
+  /// خطأ مرة واحدة على markRead — لمحاكاة نت قطع في اللحظة الغلط.
+  Object? markReadError;
 
   /// أعلى رقم قرأه الطرف التاني — الاختبار بيحطه عشان يشوف لون العلامة.
   int readCeiling = 0;
