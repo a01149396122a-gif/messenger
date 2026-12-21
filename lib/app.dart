@@ -178,6 +178,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_user == null) return;
+    // المكالمات: قراءة الجدول للمكالمة الواردة بتشتغل في المقدمة بس.
+    CallService.instance.setForeground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       PresenceService.instance.stop();
