@@ -500,6 +500,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             child: const Text('قواعد الاستخدام'),
                           ),
                         ],
+                      ),
                     ),
                   ],
                   const SizedBox(height: Space.u24),
