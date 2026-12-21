@@ -24,7 +24,9 @@ import '../../data/media_service.dart';
 import '../../data/media_storage.dart';
 import '../../data/presence_status.dart';
 import '../../data/typing_service.dart';
+import '../../data/offline_error.dart';
 import '../../data/outbox.dart';
+import '../../data/network_status.dart';
 import '../../data/send_rate_limit.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/perf_log.dart';
@@ -261,6 +263,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// رسايل السيرفر رفضها نهائيًا: بتظهر في شريط فوق مربع الكتابة بزر
   /// "حاول تاني" بدل ما تفضل تعيد بصمت.
   int _outboxFailed = 0;
+
+  /// آخر حالة شبكة معروفة من المتصفح (navigator.onLine).
+  bool _online = true;
+
+  /// مؤقت بيحاول يفرّغ الطابور كل 10 ثواني — بيشتغل بس لما يكون فيه
+  /// رسايل مستنية، عشان ما يفضلش يصحي الجهاز على الفاضي.
+  Timer? _outboxRetry;
+  StreamSubscription<bool>? _networkSub;
   String? _playingVoiceUrl;
 
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
@@ -298,6 +308,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     });
     unawaited(_flushOutbox());
+    // الشبكة: أول ما المتصفح يقول إن النت رجع، بنحاول نبعت فورًا بدل ما
+    // نستنى المستخدم يقفل الشات ويفتحه تاني.
+    NetworkStatus.instance.start();
+    _online = NetworkStatus.instance.isOnline;
+    _networkSub = NetworkStatus.instance.changes.listen((online) {
+      if (!mounted) return;
+      setState(() => _online = online);
+      if (online) unawaited(_flushOutbox());
+    });
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
     // 60 ثانية: علامة القراءة في الفردي بتوصل لحظيًا من حدث القراءة،
@@ -381,6 +400,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
     _readTimer?.cancel();
+    _outboxRetry?.cancel();
+    unawaited(_networkSub?.cancel());
     _tickTimer?.cancel();
     _typingSweep?.cancel();
     _healthTimer?.cancel();
@@ -553,6 +574,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _handleRemoved();
           return;
         }
+        // مفيش نت: الشريط اللي فوق الكومبوزر بيقول كده أصلًا. شريط أحمر
+        // بـ«حصل خطأ غير متوقع» جنبه بيخلي المستخدم مش عارف يصدّق مين —
+        // وده كان بيحصل مع كل رسالة بتدخل الطابور.
+        if (isOfflineError(e) || !NetworkStatus.instance.isOnline) return;
         setState(() => _error = AuthService.arabicError(e));
       },
     );
@@ -743,7 +768,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() {
       _outboxCount = pending.where((e) => !e.failed).length;
       _outboxFailed = pending.where((e) => e.failed).length;
+      // بعد reload الرسايل المؤقتة مش موجودة في الذاكرة: من غير ما نرجّعها
+      // المستخدم بيفتح المحادثة ومالقاش الرسالة اللي كان بعتها — يعني
+      // ضياع في نظره حتى لو هي في الطابور.
+      _restorePendingBubbles(pending);
     });
+    _syncOutboxRetryTimer();
     await _showLostFiles();
     if (pending.isEmpty) return;
 
@@ -774,10 +804,47 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final acked =
         _bySeq.values.map((m) => m.clientMsgId).whereType<String>().toSet();
     setState(() {
-      _outboxCount = remaining.length;
+      _outboxCount = remaining.where((e) => !e.failed).length;
+      _outboxFailed = remaining.where((e) => e.failed).length;
       // اللي اتبعت فعلاً ووصل السيرفر: نشيل نسخته المؤقتة
       _outgoing.removeWhere((m) => acked.contains(m.clientMsgId));
+      _restorePendingBubbles(remaining);
     });
+    _syncOutboxRetryTimer();
+  }
+
+  /// بترجّع رسايل الطابور للشاشة كفقاعات "بتتبعت".
+  ///
+  /// بتشتغل بعد reload أو فتح المحادثة: الطابور محفوظ على الجهاز، فلازم
+  /// يبان للمستخدم إن رسالته لسه موجودة ومستنية — مش تختفي في صمت.
+  void _restorePendingBubbles(List<OutboxItem> pending) {
+    final acked = _bySeq.values
+        .map((m) => m.clientMsgId)
+        .whereType<String>()
+        .toSet();
+    for (final item in pending) {
+      if (item.kind != 'send') continue;
+      // دول بيتعرضوا في _showLostFiles برسالة واضحة.
+      if (item.lostFile || item.tooLarge || item.permanentError != null) {
+        continue;
+      }
+      if (acked.contains(item.clientMsgId)) continue;
+      if (_outgoing.any((m) => m.clientMsgId == item.clientMsgId)) continue;
+      _outgoing.add(ChatMessage(
+        id: 'local-${item.clientMsgId}',
+        chatId: widget.chat.id,
+        seq: _localSeq(),
+        senderId: widget.me.id,
+        content: item.text,
+        type: item.type,
+        createdAt: item.createdAt,
+        replyTo: item.replyTo,
+        metadata: item.metadata,
+        clientMsgId: item.clientMsgId,
+        localStatus:
+            item.failed ? MessageStatus.failed : MessageStatus.sending,
+      ));
+    }
   }
 
   /// بحث في رسايل المحادثة. النتيجة اللي تدوس عليها بتفتح مكانها في الشات،
@@ -1552,8 +1619,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// مايك على طول، فضغطة تانية بتبدأ تسجيل صوت بالغلط بدل ما تبعت.
   bool _sendingText = false;
 
+  /// أقصى وقت بنستناه لرد السيرفر قبل ما نعتبر الرسالة مستنية النت.
+  ///
+  /// من غيره لو الطلب علّق (شبكة بتقطع في النص، fetch معلّق في المتصفح)
+  /// الحارس بيفضل مقفول للأبد، وكل ضغطة بعده بترجع في صمت: لا فقاعة ولا
+  /// رسالة خطأ، والنص فاضل في الكومبوزر.
+  static const Duration _sendTimeout = Duration(seconds: 20); // design-lint: ok (شبكة)
+
   Future<void> _send() async {
-    if (_sendingText) return;
+    // الحارس للزرار بس (شكله). لو حاول يبعت وهو مشغول، الرسالة الجديدة
+    // لازم تروح — مش تختفي. الدوسة على الفاضي = مفيش نص، سيبها ترجع.
+    if (_sendingText && _input.text.trim().isEmpty) return;
     setState(() => _sendingText = true);
     try {
       await _sendNow();
@@ -1598,14 +1674,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_scroll.hasClients) _scroll.jumpTo(0);
 
     try {
-      final sent = await widget.repository.sendMessage(
-        chatId: widget.chat.id,
-        senderId: widget.me.id,
-        text: text,
-        clientMsgId: clientId,
-        metadata: replyMeta,
-        replyTo: replyTo,
-      );
+      // مفيش نت من وجهة نظر المتصفح: مش بنستنى محاولة شبكة معروفة النتيجة،
+      // الرسالة بتروح الطابور على طول.
+      if (!NetworkStatus.instance.isOnline) {
+        await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
+        return;
+      }
+      final sent = await widget.repository
+          .sendMessage(
+            chatId: widget.chat.id,
+            senderId: widget.me.id,
+            text: text,
+            clientMsgId: clientId,
+            metadata: replyMeta,
+            replyTo: replyTo,
+          )
+          .timeout(_sendTimeout);
       if (!mounted) return;
       setState(() {
         _outgoing.removeWhere((m) => m.clientMsgId == clientId);
@@ -1621,25 +1705,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
-      if (_isOfflineError(e)) {
-        // مفيش نت: بتدخل الطابور وبتتبعت لوحدها. الحالة بتفضل "بتتبعت"
-        // مش "فشلت" — الفشل معناه إن حد لازم يتصرف، وهنا مفيش.
-        final queued = await Outbox.instance.enqueue(OutboxItem(
-          clientMsgId: clientId,
-          chatId: widget.chat.id,
-          text: text,
-          createdAt: optimistic.createdAt,
-          replyTo: replyTo,
-        ));
-        if (!mounted) return;
-        if (!queued) {
-          // الطابور مليان: منقولش "هتتبعت" وهي مش محفوظة أصلًا.
-          setState(() => _markOutgoing(clientId, MessageStatus.failed));
-          _toast('الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
-          return;
-        }
-        setState(() => _outboxCount = _outboxCount + 1);
-        _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
+      if (e is TimeoutException || isOfflineError(e)) {
+        // مفيش نت (أو الطلب علّق): بتدخل الطابور وبتتبعت لوحدها. الحالة
+        // بتفضل "بتتبعت" مش "فشلت" — الفشل معناه إن حد لازم يتصرف.
+        await _queueOffline(clientId, text, optimistic, replyTo, replyMeta);
         return;
       }
       // حد سرعة الإرسال: الرسالة مش فاشلة، بتستنى في الطابور وتتعاد
@@ -1670,6 +1739,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // إعادة محاولة بدل ما تختفي.
       setState(() => _markOutgoing(clientId, MessageStatus.failed));
       _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// بتحط رسالة نصية في الطابور لما النت يكون قاطع (أو الطلب علّق).
+  ///
+  /// الرسالة بتفضل في الطابور على الجهاز (ملف على الموبايل، localStorage
+  /// في المتصفح) وتتبعت لوحدها لما النت يرجع — مش بتضيع مع reload.
+  Future<void> _queueOffline(
+    String clientId,
+    String text,
+    ChatMessage optimistic,
+    String? replyTo,
+    Map<String, dynamic>? replyMeta,
+  ) async {
+    final queued = await Outbox.instance.enqueue(OutboxItem(
+      clientMsgId: clientId,
+      chatId: widget.chat.id,
+      text: text,
+      createdAt: optimistic.createdAt,
+      replyTo: replyTo,
+      metadata: replyMeta,
+    ));
+    if (!mounted) return;
+    if (!queued) {
+      // الطابور مليان: منقولش "هتتبعت" وهي مش محفوظة أصلًا.
+      setState(() => _markOutgoing(clientId, MessageStatus.failed));
+      _toast('الطابور مليان — امسح شوية رسايل مستنية وجرّب تاني');
+      return;
+    }
+    setState(() => _outboxCount = _outboxCount + 1);
+    _syncOutboxRetryTimer();
+    _toast('مفيش نت — الرسالة هتتبعت لوحدها لما يرجع');
+  }
+
+  /// بيشغّل/بيقفل مؤقت المحاولة حسب وجود رسايل مستنية.
+  void _syncOutboxRetryTimer() {
+    final need = _outboxCount > 0 || _outboxFailed > 0;
+    if (need && _outboxRetry == null) {
+      _outboxRetry = Timer.periodic(const Duration(seconds: 10), (_) { // design-lint: ok
+        unawaited(_flushOutbox());
+      });
+    } else if (!need && _outboxRetry != null) {
+      _outboxRetry!.cancel();
+      _outboxRetry = null;
     }
   }
 
@@ -1736,33 +1849,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// هل الخطأ معناه "مفيش نت" (يستحق الطابور)، ولا خلل حقيقي لازم يظهر؟
-  ///
-  /// قبل كده أي استثناء مش من Postgrest كان بيتحول لـ"مفيش نت" ويدخل
-  /// الطابور — يعني خطأ في الكود (TypeError مثلًا) كان بيتبلع ويتبعت تاني
-  /// للأبد، وساعة ما الداتابيز ترفض مؤقتًا (timeout, deadlock) كان بيفضل
-  /// عالق في الواجهة بدل ما يتحفظ.
-  bool _isOfflineError(Object e) {
-    if (e is SocketException || e is TimeoutException || e is HttpException) {
-      return true;
-    }
-    if (e is PostgrestException) {
-      const transient = <String>{
-        '08000', '08003', '08006', // اتصال
-        '40001', '40P01', // deadlock / serialization
-        '57014', // استعلام اتلغى
-        '53300', '57P01', // الموارد / السيرفر قفل
-      };
-      return transient.contains(e.code);
-    }
-    final text = e.toString().toLowerCase();
-    return text.contains('socketexception') ||
-        text.contains('clientexception') ||
-        text.contains('failed host lookup') ||
-        text.contains('connection closed') ||
-        text.contains('connection refused') ||
-        text.contains('timed out');
-  }
+
 
   Future<void> _editMessage(ChatMessage message) async {
     final result = await showDialog<String>(
@@ -2879,10 +2966,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast('الفيديو أكبر من ٥٠ ميجا — مش هينفع يتبعت. اختار فيديو أصغر.');
         return;
       }
-      if (_isOfflineError(e) && media.localFile == null) {
+      if (isOfflineError(e) && media.localFile == null) {
         // على الويب مفيش طابور ملفات على القرص.
         _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
-      } else if (_isOfflineError(e)) {
+      } else if (isOfflineError(e)) {
         await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
       } else {
         _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
@@ -3169,9 +3256,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
         return;
       }
-      if (_isOfflineError(e) && media.localFile == null) {
+      if (isOfflineError(e) && media.localFile == null) {
         _toast('مفيش نت — جرّب تبعت الملف تاني لما الشبكة ترجع.');
-      } else if (_isOfflineError(e)) {
+      } else if (isOfflineError(e)) {
         await _queueMedia(
           file: media.localFile!,
           name: media.name,
@@ -3732,7 +3819,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _toast(MediaService.permanentUploadMessage(e));
         return;
       }
-      if (_isOfflineError(e)) {
+      if (isOfflineError(e)) {
         await _queueMedia(
           file: clip.file,
           name: clip.name,
@@ -4036,10 +4123,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// بانر ثابت فوق الكومبوزر: مفيش نت / رسايل مستنية.
+  ///
+  /// قبل كده كان توست بيختفي بعد ثانيتين ومفيش أي أثر باقي، والمستخدم
+  /// مكنش عارف هو offline ولا الرسالة ضاعت. البانر مربوط بعدد الطابور
+  /// الحقيقي وبيختفي أول ما الطابور يفضى.
   Widget _outboxBar() {
-    if (_outboxCount <= 0 && _outboxFailed <= 0) {
+    final offline = !_online;
+    final pending = _outboxCount;
+    final failed = _outboxFailed;
+    if (!offline && pending <= 0 && failed <= 0) {
       return const SizedBox.shrink();
     }
+    final waiting = pending == 1 ? 'رسالة مستنية' : '$pending رسايل مستنية';
     return Container(
       width: double.infinity,
       padding: EdgeInsets.only(
@@ -4050,7 +4146,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (_outboxFailed > 0)
+          if (failed > 0)
             Row(
               children: [
                 Icon(
@@ -4061,9 +4157,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 const SizedBox(width: 6.0),
                 Expanded(
                   child: Text(
-                    _outboxFailed == 1
+                    failed == 1
                         ? 'رسالة السيرفر رفضها'
-                        : '$_outboxFailed رسايل السيرفر رفضها',
+                        : '$failed رسايل السيرفر رفضها',
                     style: context.typography.meta.copyWith(color: context.colors.danger),
                   ),
                 ),
@@ -4079,24 +4175,48 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ],
             ),
-          if (_outboxCount > 0)
+          if (offline || pending > 0)
             Row(
               children: [
-                Icon(Icons.cloud_off, size: 14, color: context.colors.warning),
+                Icon(
+                  offline ? Icons.cloud_off : Icons.cloud_upload_outlined,
+                  size: 14,
+                  color: context.colors.warning,
+                ),
                 const SizedBox(width: 6.0),
                 Expanded(
                   child: Text(
-                    _outboxCount == 1
-                        ? 'رسالة مستنية النت'
-                        : '$_outboxCount رسايل مستنية النت',
+                    offline
+                        ? (pending > 0
+                            ? 'مفيش نت — $waiting'
+                            : 'مفيش نت')
+                        : '$waiting — بتحاول تبعت',
                     style: context.typography.meta.copyWith(color: context.colors.warning),
                   ),
+                ),
+                TextButton(
+                  onPressed: _retryOutboxNow,
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok
                 ),
               ],
             ),
         ],
       ),
     );
+  }
+
+  /// "جرّب تاني" اليدوي: بيصفّر الباك أوف ويحاول على طول.
+  Future<void> _retryOutboxNow() async {
+    if (!NetworkStatus.instance.isOnline) {
+      _toast('لسه مفيش نت — أول ما يرجع هتتبعت لوحدها');
+    }
+    await Outbox.instance.makeDue(widget.chat.id);
+    await _flushOutbox();
   }
 
   /// بيرجّع الرسايل المرفوضة لمحاولة جديدة، وبعدها بيفرّغ الطابور.

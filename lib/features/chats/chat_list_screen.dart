@@ -23,6 +23,7 @@ import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
+import '../../data/network_status.dart';
 import '../common/user_avatar.dart';
 import 'starred_screen.dart';
 import '../chat/chat_screen.dart';
@@ -83,6 +84,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   bool _busy = false;
   StreamSubscription<String>? _pushOpenSub;
   Timer? _outboxTimer;
+
+  /// الشبكة: أول ما النت يرجع بنحاول نبعت المستني فورًا، مش نستنى المؤقت.
+  StreamSubscription<bool>? _networkSub;
   Timer? _changesDebounce;
   StreamSubscription<Map<String, dynamic>>? _messageChanges;
   StreamSubscription<String>? _reconnections;
@@ -126,6 +130,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_loadDrafts());
     unawaited(_loadBlocked());
     _startOutboxTimer();
+    NetworkStatus.instance.start();
+    _networkSub = NetworkStatus.instance.changes.listen((online) {
+      if (online) unawaited(_flushOutbox());
+    });
     // تسجيل توكن الإشعارات (لو Firebase مظبوط). أي فشل بيتبلع جوه الخدمة.
     unawaited(PushService.instance.start(widget.me.id, widget.repository));
     // الدوس على إشعار بيفتح المحادثة بتاعته — سواء التطبيق كان في الخلفية
@@ -202,6 +210,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _searchDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _outboxTimer?.cancel();
+    unawaited(_networkSub?.cancel());
     _changesDebounce?.cancel();
     unawaited(_messageChanges?.cancel());
     unawaited(_reconnections?.cancel());
