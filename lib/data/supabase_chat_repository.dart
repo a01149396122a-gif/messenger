@@ -472,6 +472,13 @@ class SupabaseChatRepository implements ChatRepository {
   final Map<String, ({DateTime at, List<Map<String, dynamic>> rows})>
       _chatsRecent = <String, ({DateTime at, List<Map<String, dynamic>> rows})>{};
 
+  /// بيتنادى بعد أي تغيير في محادثة (إرسال رسالة، وصول رسالة، قراءة):
+  /// النافذة القصيرة بتاعة القايمة ما لازم تخدمش صف قديم، خصوصًا على
+  /// جهاز اللي بعت — هو شايف المحادثة دلوقتي ولازم يلاقي آخر رسالة فيها.
+  void invalidateChatListCache() {
+    _chatsRecent.clear();
+  }
+
   @override
   Future<List<ChatSummary>> loadChats({int offset = 0, int limit = 50}) async {
     final rows = await _chatRows(offset: offset, limit: limit);
@@ -1169,6 +1176,9 @@ class SupabaseChatRepository implements ChatRepository {
           .single();
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
+      // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
+      // يوري آخر رسالة، مش نسخة عمرها ثانية.
+      invalidateChatListCache();
       return ChatMessage.fromMap(row);
     } on PostgrestException catch (e) {
       // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار
