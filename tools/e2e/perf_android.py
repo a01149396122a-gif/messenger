@@ -288,10 +288,28 @@ def _login_direct(email, password):
 
 
 # ---------- تجهيز محادثة طويلة ----------
+def clear_obstructions():
+    """أي نافذة من تطبيق تاني (إعلان Gmail، تحديث نظام) بتغطي التطبيق.
+
+    في run الـbefore ظهرت نافذة «New in Gmail» فوق الشاشة، فخطوة تجهيز
+    المحادثة فشلت وكل قياسات المحادثة (فتح/سكرول/إرسال) اتخطّت.
+    """
+    for label in ("GOT IT", "Got it", "NOT NOW", "Not now", "No thanks",
+                  "مش دلوقتي", "OK", "موافق", "السماح", "Allow"):
+        for _ in range(2):
+            n = E.find(E.nodes(E.ui("obstruction")), label)
+            if not n:
+                break
+            E.shell("input tap %d %d" % (n["x"], n["y"]))
+            log("CLEAR", label)
+            time.sleep(1.2)
+
+
 def ensure_thread():
     """محادثة فيها تاريخ طويل: بنبعت [SEED] رسالة بسرعة قبل القياس."""
     E.back_to_chat_list()
     time.sleep(1.5)
+    clear_obstructions()
     rows = chat_rows()
     if not rows:
         log("chat list empty -> creating one with peer")
@@ -307,10 +325,20 @@ def ensure_thread():
     else:
         E.tap_xy(rows[0]["x"], rows[0]["y"], "open-for-seed")
         if composer_ready(25) is None:
+            # نافذة من تطبيق تاني أو دوسة ضاعت: ننضّف ونجرب تاني مرة واحدة.
             E.screencap("seed-no-composer")
             RESULTS["seed_fail_text"] = E.summary(E.nodes(E.ui("seed-fail")))
-            log("seed: composer never showed")
-            return False
+            log("seed: composer never showed, retrying after clearing")
+            clear_obstructions()
+            E.back_to_chat_list()
+            time.sleep(2)
+            rows2 = chat_rows()
+            if not rows2:
+                return False
+            E.tap_xy(rows2[0]["x"], rows2[0]["y"], "open-for-seed-2")
+            if composer_ready(25) is None:
+                log("seed: composer never showed (second try)")
+                return False
 
     f = E.composer_field()
     if not f:
@@ -339,6 +367,7 @@ def ensure_thread():
 def measure_chat_open():
     E.back_to_chat_list()
     time.sleep(2)
+    clear_obstructions()
     rows = chat_rows()
     if not rows:
         RESULTS["chat_open_ms"] = {"error": "no chat rows"}
