@@ -93,6 +93,7 @@ class _HelpScreenState extends State<HelpScreen> {
         AppPermission.microphone => 'الميكروفون',
         AppPermission.photos => 'الصور',
         AppPermission.notifications => 'الإشعارات',
+        AppPermission.camera => 'الكاميرا',
       };
 
   static String _permissionState(PermissionState? state) => switch (state) {
@@ -140,6 +141,7 @@ class _HelpScreenState extends State<HelpScreen> {
                         AppPermission.microphone => Icons.mic_none,
                         AppPermission.photos => Icons.photo_outlined,
                         AppPermission.notifications => Icons.notifications_none,
+                        AppPermission.camera => Icons.photo_camera_outlined,
                       },
                       title: _permissionTitle(permission),
                       subtitle: _loading
