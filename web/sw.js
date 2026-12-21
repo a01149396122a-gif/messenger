@@ -9,15 +9,19 @@
 //
 // canvaskit والخطوط من gstatic بتتكاش كمان: دي أكبر حاجة في أول فتح
 // (canvaskit.wasm لوحده ~5 ميجا)، وكانت بتتدفع من الشبكة كل زيارة.
-const CACHE = 'rasael-v2';
+// اسم ملفات gstatic نفسه فيه نسخة المحرك، فمفيش خطر نسخة قديمة.
+//
+// ⚠️ ممنوع نضيف هنا أي مسار من غير رقم إصدار في اسمه (زي /assets/ أو
+// /canvaskit/): الملفات دي بتفضل بنفس الاسم مع كل بناء، فلو اتكاشت
+// للأبد، أول ترقية للمحرك بتشغّل باندل جديد على wasm قديم متكاش عند
+// المستخدم = شاشة بيضا. دي بتفضل network-first والكاش شبكة أمان بس.
+const CACHE = 'rasael-v3';
 const CORE = ['./', './index.html', './manifest.json'];
 
 // ملفات اسمه فيه رقم البناء: تتخدم من الكاش الأول.
 const STAMPED = [
   /\/main\.dart\.js\?/,
   /\/flutter_bootstrap\.js\?/,
-  /\/assets\//,
-  /\/canvaskit\//,
 ];
 
 // ملفات المحرك من gstatic (canvaskit + الخطوط).
@@ -124,3 +128,4 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(networkFirst(req));
 });
+
