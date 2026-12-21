@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:messenger/data/models/status.dart';
 import 'package:messenger/data/status_media.dart';
 import 'package:messenger/data/status_repository.dart';
@@ -24,6 +26,10 @@ class FakeStatusRepository implements StatusRepository {
 
   /// عدد مرات تحميل الشريط — الاختبارات بتتأكد بيه إن الشريط بيعيد القراءة.
   int loadCalls = 0;
+
+  /// بوابة لاختبار الإلغاء: لو موجودة، رفع الميديا بيستناها، ولو الرفع اتلغى
+  /// في الوقت ده بيرمي استثناء إلغاء زي التنفيذ الحقيقي بالظبط.
+  Completer<void>? publishGate;
 
   @override
   Future<StatusFeed> loadFeed() async {
@@ -65,7 +71,18 @@ class FakeStatusRepository implements StatusRepository {
     int? durationMs,
     int? width,
     int? height,
+    StatusUploadAbort? abort,
   }) async {
+    if (abort?.isAborted ?? false) {
+      throw StatusMediaUploadException('aborted', 0);
+    }
+    final gate = publishGate;
+    if (gate != null) {
+      await gate.future;
+      if (abort?.isAborted ?? false) {
+        throw StatusMediaUploadException('aborted', 0);
+      }
+    }
     final error = publishError;
     if (error != null) throw error;
     publishedImages.add(<String, Object?>{
@@ -177,3 +194,23 @@ StatusItem fakeTextStatus({
 
 StatusAuthor fakeAuthor(String id, String name) =>
     StatusAuthor(id: id, displayName: name);
+
+/// حالة فيديو جاهزة للاختبارات.
+StatusItem fakeVideoStatus({
+  required String id,
+  required String userId,
+  int? durationMs,
+  DateTime? createdAt,
+  Duration ttl = const Duration(hours: 24),
+}) {
+  final created = createdAt ?? DateTime(2026, 12, 20, 12);
+  return StatusItem(
+    id: id,
+    userId: userId,
+    kind: 'video',
+    mediaPath: 'status/$userId/$id.mp4',
+    durationMs: durationMs,
+    createdAt: created,
+    expiresAt: created.add(ttl),
+  );
+}

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -104,8 +105,50 @@ class StatusMediaUploadException implements Exception {
   final String step;
   final int status;
 
+  /// المستخدم لغى النشر (أو الشاشة اتقفلت) والرفع اتقطع قبل ما الصف يتكتب.
+  bool get isCancelled => step == 'aborted';
+
   @override
   String toString() => 'StatusMediaUploadException($step, $status)';
+}
+
+/// مقبض إلغاء لرفع حالة.
+///
+/// رفع الملف مش بيتلغي لوحده: الـFuture اللي بيبعت الـPUT بيكمّل لحد ما
+/// الشبكة ترد، فلو الشاشة قالت «فشل» بعد مهلة، الصف كان بيتكتب بعدها
+/// والحالة تتنشر من غير ما المستخدم يعرف (ولو جرّب تاني تبقى حالتين).
+/// الكائن ده بيقفل اتصال الـHTTP فورًا، فالرفع بيتقطع فعلًا ومفيش صف
+/// بيتكتب بعد الإلغاء.
+class StatusUploadAbort {
+  final Completer<void> _done = Completer<void>();
+  http.Client? _client;
+
+  bool get isAborted => _done.isCompleted;
+
+  void _attach(http.Client client) {
+    _client = client;
+    if (isAborted) client.close();
+  }
+
+  /// بيقطع الرفع الجاري (لو فيه) ويمنع أي خطوة بعده.
+  void abort() {
+    if (!_done.isCompleted) _done.complete();
+    _client?.close();
+  }
+}
+
+/// سقف زمني لرفع ملف واحد: ٤٥ ثانية للخطوات الإدارية + وقت الرفع على أرضية
+/// ٩٦ ك.ب/ث، بحد أقصى ٣٠ دقيقة. (design-lint: ok — مهلة شبكة، مش حركة)
+Duration statusUploadTimeoutFor(int bytes) {
+  const int uploadFloorBytesPerSecond = 96 * 1024;
+  const Duration overhead =
+      Duration(seconds: 45); // design-lint: ok (مهلة شبكة، مش حركة)
+  const Duration cap =
+      Duration(minutes: 30); // design-lint: ok (مهلة شبكة، مش حركة)
+  if (bytes <= 0) return overhead;
+  final uploadSeconds = (bytes / uploadFloorBytesPerSecond).ceil();
+  final total = Duration(seconds: overhead.inSeconds + uploadSeconds);
+  return total > cap ? cap : total;
 }
 
 /// ميديا الحالات على B2.
@@ -132,10 +175,17 @@ class StatusMedia {
   }
 
   /// بيرفع الملف ويرجّع المسار. أي فشل بيرمي استثناء برسالة مفهومة.
+  ///
+  /// [abort] بيقطع الرفع فورًا لو المستخدم لغى أو الشاشة اتقفلت؛ بعد
+  /// الإلغاء مفيش أي خطوة تانية بتتنفذ (ولا حفظ الصف).
   Future<String> upload({
     required String uid,
     required StatusMediaBytes media,
+    StatusUploadAbort? abort,
   }) async {
+    if (abort?.isAborted ?? false) {
+      throw StatusMediaUploadException('aborted', 0);
+    }
     final path = pathFor(uid: uid, name: media.name);
 
     final signed = await _db.functions.invoke(
@@ -151,13 +201,41 @@ class StatusMedia {
       throw StatusMediaUploadException('upload-url', signed.status);
     }
 
+    if (abort?.isAborted ?? false) {
+      throw StatusMediaUploadException('aborted', 0);
+    }
+
     // PUT على لينك B2 مباشرة — بدون توكن، اللينك نفسه هو التصريح.
     // package:http شغال على الويب والموبايل بنفس الكود.
-    final response = await http.put(
-      Uri.parse(data['url'] as String),
-      headers: <String, String>{'Content-Type': media.mime},
-      body: media.bytes,
-    );
+    //
+    // عميل خاص بكل رفع: الإلغاء أو المهلة بيقفلوه، فالطلب بيتقطع فعلًا
+    // ومش بيكمّل في الخلفية بعد ما الشاشة تكون قالت للمستخدم إنه فشل.
+    final client = http.Client();
+    abort?._attach(client);
+    final http.Response response;
+    try {
+      response = await client
+          .put(
+            Uri.parse(data['url'] as String),
+            headers: <String, String>{'Content-Type': media.mime},
+            body: media.bytes,
+          )
+          .timeout(statusUploadTimeoutFor(media.size));
+    } on TimeoutException {
+      client.close();
+      throw StatusMediaUploadException('put-timeout', 0);
+    } catch (_) {
+      client.close();
+      if (abort?.isAborted ?? false) {
+        throw StatusMediaUploadException('aborted', 0);
+      }
+      rethrow;
+    } finally {
+      client.close();
+    }
+    if (abort?.isAborted ?? false) {
+      throw StatusMediaUploadException('aborted', 0);
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StatusMediaUploadException('put', response.statusCode);
     }
@@ -178,7 +256,8 @@ class StatusMedia {
   /// كاملة (سبينر 10-15 ثانية) قبل ما الصورة تظهر.
   static final Map<String, ({String url, DateTime at})> _urlCache =
       <String, ({String url, DateTime at})>{};
-  static const Duration _urlTtl = Duration(minutes: 5); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+  static const Duration _urlTtl =
+      Duration(minutes: 5); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// بيسخّن لينك حالة قبل ما تتعرض (العارض بينادي عليه للحالة الجاية).
   Future<void> warmUrl(String path) async {

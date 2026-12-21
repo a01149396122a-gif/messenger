@@ -49,6 +49,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
   bool _previewing = false;
   String? _error;
 
+  /// مقبض إلغاء الرفع الجاري. لو المستخدم قفل الشاشة أو رجع، الرفع بيتقطع
+  /// فعلًا ومفيش حالة بتتنشر بعدها.
+  StatusUploadAbort? _uploadAbort;
+
   /// مدة الفيديو بالملي ثانية — بتتجاب من معاينة الفيديو وبتتحط في صف
   /// الحالة (`duration_ms`)، عشان العارض يعرف يشغّلها لآخرها.
   int? _videoDurationMs;
@@ -60,6 +64,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
 
   @override
   void dispose() {
+    // الرفع الجاري بيتقطع مع الشاشة: مفيش Future بيكمّل في الخلفية وينشر
+    // حالة المستخدم لغاها.
+    _uploadAbort?.abort();
+    _uploadAbort = null;
     // أي طريق خروج (زرار، رجوع النظام، تغيير تابات) لازم يعدّي من هنا:
     // بنفصل الحقول عن المحرك قبل ما الكونترولر يتمسح، وإلا عقدة الإدخال
     // بتفضل في شجرة الوصول على شاشات تانية.
@@ -75,7 +83,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
 
   bool get _canPublish {
     if (_publishing) return false;
-    if (_isImage) return true;
+    if (_isImage) {
+      // فيديو أطول من الحد مايتنشرش: القيد في الداتابيز بيرفضه، فبنمنعه
+      // هنا برسالة مفهومة بدل رحلة رفع كاملة تنتهي بـ«النشر فشل».
+      if (_isVideo && (_videoDurationMs ?? 0) > statusVideoMaxMs) return false;
+      return true;
+    }
     return _text.text.trim().isNotEmpty;
   }
 
@@ -138,8 +151,6 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       previewPath: file.path,
     );
   }
-
-
 
   /// ضغط صورة الحالة — من الملف على الموبايل ومن البايتات على الويب.
   ///
@@ -210,6 +221,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       // الميتاداتا من الملف نفسه قبل أي رفع: لو المشغل فشل أو النشر حصل
       // بسرعة، `duration_ms` و`media_width`/`media_height` لازم يكونوا أرقام.
       final meta = media.isVideo ? readVideoMeta(media.bytes) : null;
+      final pickedMs = meta?.durationMs;
+      if (media.isVideo && pickedMs != null && pickedMs > statusVideoMaxMs) {
+        setState(() {
+          _error = statusVideoTooLongMessage;
+        });
+        return;
+      }
       setState(() {
         _picked = media;
         _error = null;
@@ -231,42 +249,78 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
         _videoHeight = null;
       });
 
+  /// بيقطع الرفع الجاري (زرار الإغلاق أو رجوع النظام).
+  void _cancelPublishing() {
+    final abort = _uploadAbort;
+    if (abort == null) return;
+    abort.abort();
+    _uploadAbort = null;
+  }
+
   Future<void> _publish() async {
     if (!_canPublish) return;
+    // حد الداتابيز بيتقاس بعدّ نقاط الكود (char_length)، وعدّاد الواجهة
+    // بيعد الحروف المرسومة: إيموجي مركّب واحد ممكن يبقى ٧ نقاط. لو سبناها
+    // للداتابيز، الصف بيترفض (23514) والمستخدم يشوف «النشر فشل» من غير
+    // ما يعرف السبب.
+    if (!_isImage && _text.text.runes.length > widget.maxTextLength) {
+      setState(() => _error = 'الحالة أطول من الحد المسموح — قصّرها شوية');
+      return;
+    }
+    final abort = StatusUploadAbort();
     setState(() {
       _publishing = true;
       _error = null;
+      _uploadAbort = abort;
     });
     try {
-      // سقف زمني: طلب شبكة معلّق ما يسيبش الشاشة عالقة من غير نجاح ولا فشل.
-      await Future<void>.delayed(Duration.zero).then((_) async {
-        if (_isImage) {
-          await widget.repository.publishMedia(
-            media: _picked!,
-            caption: _caption.text,
-            durationMs: _picked!.isVideo ? _videoDurationMs : null,
-            width: _picked!.isVideo ? _videoWidth : null,
-            height: _picked!.isVideo ? _videoHeight : null,
-          );
-        } else {
-          await widget.repository.publishText(
-            text: _text.text,
-            backgroundColor: statusBackgroundColors[_colorIndex],
-          );
-        }
-      }).timeout(statusPublishTimeout);
+      final media = _picked;
+      if (media != null) {
+        // الرفع بيتولى مهلته بنفسه من حجم الملف (statusUploadTimeoutFor)،
+        // ومفيش سقف ثابت حواليه: ٤٥ ثانية للكل كانت بتخلّي أي فيديو
+        // يفشل عند المستخدم بينما الرفع بيكمّل وينشر الحالة في الخلفية.
+        await widget.repository.publishMedia(
+          media: media,
+          caption: _caption.text,
+          durationMs: media.isVideo ? _videoDurationMs : null,
+          width: media.isVideo ? _videoWidth : null,
+          height: media.isVideo ? _videoHeight : null,
+          abort: abort,
+        );
+      } else {
+        await widget.repository
+            .publishText(
+              text: _text.text,
+              backgroundColor: statusBackgroundColors[_colorIndex],
+            )
+            .timeout(statusPublishTimeout);
+      }
       if (!mounted) return;
+      _uploadAbort = null;
       // نقفل الكيبورد ووصلة الإدخال قبل الخروج، وإلا حقل النص بيفضل معلّق
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
       _releaseTextInput(clear: true);
       Navigator.of(context).pop(true);
     } catch (error) {
+      final cancelled = abort.isAborted ||
+          (error is StatusMediaUploadException && error.isCancelled);
       if (!mounted) return;
+      _uploadAbort = null;
+      if (cancelled) {
+        // المستخدم لغى بنفسه: مفيش رسالة فشل ولا SnackBar.
+        setState(() => _publishing = false);
+        return;
+      }
       // فشل الرفع مش زي فشل الحفظ: لازم رسالة تقول للمستخدم إن الملف نفسه
       // ما اترفعش، وإن مفيش حالة اتنشرت.
-      final message = error is StatusMediaUploadException
-          ? 'مقدرتش أرفع الملف، جرّب تاني'
-          : 'النشر فشل، جرّب تاني';
+      final String message;
+      if (error is StatusMediaUploadException) {
+        message = error.step == 'put-timeout'
+            ? 'الرفع خد وقت أطول من المتوقع، جرّب على شبكة أسرع'
+            : 'مقدرتش أرفع الملف، جرّب تاني';
+      } else {
+        message = 'النشر فشل، جرّب تاني';
+      }
       setState(() {
         _publishing = false;
         _error = message;
@@ -298,46 +352,55 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     StatusTokens t,
     Color background,
   ) {
-    return Scaffold(
-      backgroundColor: statusInkFF111815,
-      resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            _Header(
-              onClose: () {
-                _releaseTextInput(clear: true);
-                Navigator.of(context).maybePop();
-              },
-              onPreview: _togglePreview,
-              onPublish: _canPublish ? _publish : null,
-              publishing: _publishing,
-              previewing: _previewing,
-              tokens: t,
-            ),
-            Expanded(
-              child:
-                  _isImage ? _buildImageMode(t) : _buildTextMode(t, background),
-            ),
-            if (_error != null)
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: Space.u16, vertical: Space.u4),
-                child: Text(
-                  _error!,
-                  style:
-                      TextStyle(fontSize: statusFont12, color: t.dangerAccent),
-                ),
-              ),
-            if (!_previewing && !_isImage)
-              _BottomBar(
-                selected: _colorIndex,
-                onSelect: (index) => setState(() => _colorIndex = index),
-                onPickImage: () => _pick(),
-                onPickVideo: () => _pick(video: true),
+    // رجوع النظام وسط الرفع = إلغاء صريح: الشاشة بتقفل والرفع بيتقطع،
+    // مش صف بيتكتب بعد ما المستخدم خرج.
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _cancelPublishing();
+      },
+      child: Scaffold(
+        backgroundColor: statusInkFF111815,
+        resizeToAvoidBottomInset: true,
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              _Header(
+                onClose: () {
+                  _cancelPublishing();
+                  _releaseTextInput(clear: true);
+                  Navigator.of(context).maybePop();
+                },
+                onPreview: _togglePreview,
+                onPublish: _canPublish ? _publish : null,
+                publishing: _publishing,
+                previewing: _previewing,
                 tokens: t,
               ),
-          ],
+              Expanded(
+                child: _isImage
+                    ? _buildImageMode(t)
+                    : _buildTextMode(t, background),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: Space.u16, vertical: Space.u4),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                        fontSize: statusFont12, color: t.dangerAccent),
+                  ),
+                ),
+              if (!_previewing && !_isImage)
+                _BottomBar(
+                  selected: _colorIndex,
+                  onSelect: (index) => setState(() => _colorIndex = index),
+                  onPickImage: () => _pick(),
+                  onPickVideo: () => _pick(video: true),
+                  tokens: t,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -361,8 +424,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                 // الكامل فيوسّع سكرول الصفحة على الويب.
                 constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: Space.u28, vertical: Space.u24),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: Space.u28, vertical: Space.u24),
                   child: TextField(
                     controller: _text,
                     focusNode: _textFocus,
@@ -427,7 +490,12 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                             onDuration: (duration) {
                               final ms = duration.inMilliseconds;
                               if (ms > 0 && mounted) {
-                                setState(() => _videoDurationMs = ms);
+                                setState(() {
+                                  _videoDurationMs = ms;
+                                  if (_isVideo && ms > statusVideoMaxMs) {
+                                    _error = statusVideoTooLongMessage;
+                                  }
+                                });
                               }
                             },
                           ),
@@ -460,7 +528,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(Space.u12, Space.u8, Space.u12, Space.u12),
+          padding: const EdgeInsets.fromLTRB(
+              Space.u12, Space.u8, Space.u12, Space.u12),
           child: Row(
             children: <Widget>[
               IconButton(
@@ -821,27 +890,29 @@ class _ColorSwatch extends StatelessWidget {
             builder: (context, scale, child) =>
                 Transform.scale(scale: scale, child: child),
             child: Container(
-            width: circle,
-            height: circle,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: selected
-                  ? null
-                  : needsBorder
-                      ? Border.all(color: statusInkFF6E7D76)
-                      : null,
-              boxShadow: selected
-                  ? const <BoxShadow>[
-                      BoxShadow(color: statusMatWhite, spreadRadius: Sizes.ringSpread),
-                    ]
+              width: circle,
+              height: circle,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: selected
+                    ? null
+                    : needsBorder
+                        ? Border.all(color: statusInkFF6E7D76)
+                        : null,
+                boxShadow: selected
+                    ? const <BoxShadow>[
+                        BoxShadow(
+                            color: statusMatWhite,
+                            spreadRadius: Sizes.ringSpread),
+                      ]
+                    : null,
+              ),
+              child: selected
+                  ? const Icon(Icons.check_rounded,
+                      size: 16, color: statusMatWhite)
                   : null,
             ),
-            child: selected
-                ? const Icon(Icons.check_rounded,
-                    size: 16, color: statusMatWhite)
-                : null,
-          ),
           ),
         ),
       ),
@@ -855,13 +926,6 @@ class _ColorSwatch extends StatelessWidget {
 /// المؤقت — الاتنين بيتفتحوا في مشغل، بنسحب أول فريم وبنوقّف، فالمستخدم
 /// بيشوف اللي هينشره فعلًا. وبنرجّع المدة للمحرر عشان تتحط في `duration_ms`
 /// في صف الحالة.
-/// «0:03» — نفس شكل عداد الفيديو في المحادثة.
-String _durationLabel(int ms) {
-  final total = (ms / 1000).round();
-  final seconds = (total % 60).toString().padLeft(2, '0');
-  final minutes = total ~/ 60;
-  return '$minutes:$seconds';
-}
 
 class _VideoFramePreview extends StatefulWidget {
   const _VideoFramePreview({
@@ -909,8 +973,8 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
       await controller.initialize();
       // فريم مش صفر بالظبط: بعض الملفات أول فريم فيها أسود.
       // مش حركة: نقطة سحب عشان الفريم يترسم مش يطلع أسود.
-      await controller
-          .seekTo(const Duration(milliseconds: 1)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      await controller.seekTo(const Duration(
+          milliseconds: 1)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       await controller.pause();
       if (!mounted) {
         await controller.dispose();
@@ -956,7 +1020,7 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
               Padding(
                 padding: const EdgeInsets.only(top: Space.u6),
                 child: Text(
-                  _durationLabel(ms),
+                  statusDurationLabel(ms),
                   style: const TextStyle(
                     color: statusMatWhite70,
                     fontSize: statusFont15,

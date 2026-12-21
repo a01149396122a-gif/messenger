@@ -150,8 +150,7 @@ class StatusTokens extends ThemeExtension<StatusTokens> {
       dangerAccent: mix(dangerAccent, other.dangerAccent),
       dangerTintBg: mix(dangerTintBg, other.dangerTintBg),
       viewerCanvas: mix(viewerCanvas, other.viewerCanvas),
-      storyTextOnBright:
-          mix(storyTextOnBright, other.storyTextOnBright),
+      storyTextOnBright: mix(storyTextOnBright, other.storyTextOnBright),
     );
   }
 }
@@ -329,8 +328,53 @@ String statusViewersLabel(int? count) {
 /// أقصى مدة نستنى فيها لينك القراءة قبل ما نقول للمستخدم إن التحميل فشل.
 const Duration statusReadTimeout = Duration(seconds: 10);
 
-/// سقف زمني لنشر الحالة: بعد كده بنقول للمستخدم إنها فشلت بدل ما يفضل مستني.
+/// سقف زمني لنشر حالة نصية (مفيش رفع ملف): بعد كده بنقول للمستخدم إنها
+/// فشلت بدل ما يفضل مستني.
 const Duration statusPublishTimeout = Duration(seconds: 45);
+
+/// أقصى مدة فيديو حالة — ٦٠ ثانية زي واتساب، ونفس قيد الداتابيز
+/// (`statuses_duration_check`: 0..60000). الفيديو الأطول بيترفض قبل الرفع
+/// برسالة واضحة بدل ما الصف يترفض في الداتابيز من غير سبب مفهوم.
+const int statusVideoMaxMs = 60000;
+
+/// مدة عرض فيديو الحالة لما الداتابيز مفيهاش `duration_ms` (صف قديم، أو ملف
+/// مش MP4 فمقدرناش نقرا مده): بنستخدم أطول مدة مسموحة بدل ٥ ثواني، عشان
+/// الفيديو ما يتقفلش وهو لسه شغال. العارض بيصحّحها لو المشغل عرف المدة.
+const Duration statusVideoFallbackDuration =
+    Duration(milliseconds: statusVideoMaxMs);
+
+/// رسالة الفيديو الأطول من الحد — نص واحد تستخدمه شاشة النشر في كل مكان.
+const String statusVideoTooLongMessage =
+    'الفيديو أطول من ٦٠ ثانية — اختار مقطع أقصر';
+
+/// «1:05» — مدة بالملي ثانية على شكل دقايق:ثواني.
+///
+/// قبل كده النص كان بيتكتب `0:${(ms / 1000)}` ففيديو ٦٠ ثانية كان بيطلع
+/// «0:60».
+String statusDurationLabel(int ms) {
+  final totalSeconds = (ms / 1000).round();
+  final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+  final minutes = totalSeconds ~/ 60;
+  return '$minutes:$seconds';
+}
+
+/// سقف زمني لنشر حالة فيها ملف، بيتحسب من حجم الملف مش رقم ثابت.
+///
+/// ٤٥ ثانية كفاية للخطوات الإدارية (توقيع لينك الرفع + التحقق + حفظ الصف)،
+/// وبعدها وقت الرفع نفسه على أرضية ٩٦ ك.ب/ث — أبطأ من أي شبكة موبايل
+/// واقعية تقريبًا. الفيديو ١٥٠ ميجا بياخد ~٢٧ دقيقة على الأرضية دي، وعشان
+/// كده السقف الأقصى ٣٠ دقيقة. الرقم الثابت القديم (٤٥ ثانية للكل) كان
+/// بيخلّي أي فيديو معقول يفشل عند المستخدم.
+Duration statusPublishTimeoutFor(int bytes) {
+  const int uploadFloorBytesPerSecond = 96 * 1024;
+  const Duration overhead = statusPublishTimeout;
+  const Duration cap = Duration(minutes: 30);
+  if (bytes <= 0) return overhead;
+  final uploadSeconds = (bytes / uploadFloorBytesPerSecond).ceil();
+  final total = Duration(seconds: overhead.inSeconds + uploadSeconds);
+  return total > cap ? cap : total;
+}
+
 const Color statusInkFF000000 = Color(0xFF000000);
 
 /// سقف عرض نص الحالة وحقل الرد.

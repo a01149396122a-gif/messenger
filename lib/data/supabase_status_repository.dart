@@ -138,10 +138,22 @@ class SupabaseStatusRepository implements StatusRepository {
     int? durationMs,
     int? width,
     int? height,
+    StatusUploadAbort? abort,
   }) async {
+    if (abort?.isAborted ?? false) {
+      throw StatusMediaUploadException('aborted', 0);
+    }
     // ميديا الحالات على B2: رفع عبر media-upload-url + PUT + media-verify،
     // والمسار status/<uid>/<file> هو هوية الملف — مفيش لينك بيتخزن.
-    final path = await _statusMedia.upload(uid: _me, media: media);
+    final path = await _statusMedia.upload(
+      uid: _me,
+      media: media,
+      abort: abort,
+    );
+    if (abort?.isAborted ?? false) {
+      await _statusMedia.delete(path);
+      throw StatusMediaUploadException('aborted', 0);
+    }
 
     final base = <String, dynamic>{
       'user_id': _me,
@@ -168,10 +180,12 @@ class SupabaseStatusRepository implements StatusRepository {
     try {
       Map<String, dynamic> row;
       try {
-        row = await _insertStatus(full);
+        // سقف زمني لحفظ الصف: لو الشبكة علّقت بعد رفع ناجح، الرسالة بتوصل
+        // للمستخدم بدل ما الشاشة تفضل مستنية للأبد.
+        row = await _insertStatus(full).timeout(statusUploadTimeoutFor(0));
       } catch (error) {
         if (!isUndefinedColumnError(error)) rethrow;
-        row = await _insertStatus(base);
+        row = await _insertStatus(base).timeout(statusUploadTimeoutFor(0));
       }
       return StatusItem.fromMap(row);
     } catch (error) {
@@ -326,26 +340,48 @@ class SupabaseStatusRepository implements StatusRepository {
     if (!await folder.exists()) await folder.create(recursive: true);
     final stamp = DateTime.now().millisecondsSinceEpoch;
 
-    if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
+    final hasMedia =
+        (item.mediaPath ?? '').isNotEmpty && (item.isImage || item.isVideo);
+    if (hasMedia) {
+      // الفيديو كان بيقع في فرع النص تحت: المستخدم يدوس «حفظ» على فيديو
+      // فيطلعله ملف .txt فاضي ومكتوب «تم الحفظ». دلوقتي بينزل ملف فيديو
+      // حقيقي بنفس امتداده.
+      final what = item.isVideo ? 'الفيديو' : 'الصورة';
       final url = await _statusMedia.readUrl(item.mediaPath!);
-      if (url == null) return 'مش قادر أجيب الصورة، جرّب تاني';
+      if (url == null) return 'مش قادر أجيب $what، جرّب تاني';
       final client = _sharedHttp;
       try {
         final request = await client.getUrl(Uri.parse(url));
         final response = await request.close();
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          return 'مش قادر أجيب الصورة، جرّب تاني';
+          return 'مش قادر أجيب $what، جرّب تاني';
         }
-        final file = File('${folder.path}/status_$stamp.jpg');
+        final file = File(
+          '${folder.path}/status_$stamp${_savedExtension(item)}',
+        );
         await response.pipe(file.openWrite());
         return 'تم الحفظ في ${file.path}';
-      } finally {
-      }
+      } finally {}
     }
 
     final file = File('${folder.path}/status_$stamp.txt');
     await file.writeAsString(item.displayText);
     return 'تم الحفظ في ${file.path}';
+  }
+
+  /// امتداد الملف المحفوظ: من اسم الملف الأصلي لو معروف، وإلا الامتداد
+  /// الافتراضي لنوع الحالة. الحفظ باسم امتداد غلط (فيديو mp4 باسم .jpg)
+  /// بيخلّي المعرض/المشغل مايفتحهوش.
+  static String _savedExtension(StatusItem item) {
+    const imageExts = <String>{'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'};
+    const videoExts = <String>{'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp'};
+    final path = item.mediaPath ?? '';
+    final dot = path.lastIndexOf('.');
+    final ext = dot >= 0 && dot < path.length - 1
+        ? path.substring(dot + 1).toLowerCase()
+        : '';
+    if ((item.isVideo ? videoExts : imageExts).contains(ext)) return '.$ext';
+    return item.isVideo ? '.mp4' : '.jpg';
   }
 
   @override

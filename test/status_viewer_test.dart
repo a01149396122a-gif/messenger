@@ -357,7 +357,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('الحذف مافيش، جرّب تاني'), findsOneWidget);
+    expect(find.text('مش قادر أحذف الحالة، جرّب تاني'), findsOneWidget);
     // لسه على نفس الحالة
     expect(find.text('حالتي أنا'), findsOneWidget);
     expect(repository.deleted, isEmpty);

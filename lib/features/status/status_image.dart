@@ -54,7 +54,11 @@ class _StatusImageState extends State<StatusImage> {
 
   Future<void> _gate() async {
     if (widget.media != null) {
-      if (mounted) setState(() { _permitted = true; _checked = true; });
+      if (mounted)
+        setState(() {
+          _permitted = true;
+          _checked = true;
+        });
       _load();
       return;
     }
@@ -188,6 +192,7 @@ class StatusVideo extends StatefulWidget {
     required this.path,
     this.media,
     this.onReady,
+    this.onDuration,
     this.play = true,
   });
 
@@ -199,6 +204,10 @@ class StatusVideo extends StatefulWidget {
 
   /// بيتنادى لما الفيديو يبقى جاهز (العارض بيستخدمه لضبط مدة العرض).
   final VoidCallback? onReady;
+
+  /// المدة الحقيقية من المشغل بعد ما الفيديو يفتح. العارض بيستخدمها لما
+  /// `duration_ms` مش موجود في الصف، عشان شريط التقدم يمشي مع الفيديو نفسه.
+  final ValueChanged<Duration>? onDuration;
 
   @override
   State<StatusVideo> createState() => _StatusVideoState();
@@ -272,11 +281,34 @@ class _StatusVideoState extends State<StatusVideo> {
         return;
       }
       setState(() => _controller = controller);
+      final duration = controller.value.duration;
+      if (duration.inMilliseconds > 0) widget.onDuration?.call(duration);
       widget.onReady?.call();
     } catch (_) {
       await controller.dispose();
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  @override
+  void didUpdateWidget(StatusVideo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // الضغط الطويل في العارض بيوقف الحالة: الفيديو لازم يوقف معاها،
+    // وإلا شريط التقدم بيقف والفيديو بيكمّل لحد آخره.
+    if (oldWidget.play == widget.play) return;
+    final controller = _controller;
+    if (controller == null) return;
+    unawaited(() async {
+      try {
+        if (widget.play) {
+          await controller.play();
+        } else {
+          await controller.pause();
+        }
+      } catch (_) {
+        // المتصفح ممكن يرفض التشغيل التلقائي؛ الحالة بتفضل زي ما هي.
+      }
+    }());
   }
 
   @override
@@ -359,7 +391,8 @@ class _StatusVideoState extends State<StatusVideo> {
           builder: (context, constraints) {
             var width = constraints.maxWidth;
             var height = width / ratio;
-            if (constraints.maxHeight.isFinite && height > constraints.maxHeight) {
+            if (constraints.maxHeight.isFinite &&
+                height > constraints.maxHeight) {
               height = constraints.maxHeight;
               width = height * ratio;
             }

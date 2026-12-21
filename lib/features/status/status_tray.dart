@@ -579,7 +579,7 @@ class _ThumbVideo extends StatelessWidget {
               ),
               if (ms != null && ms > 0)
                 Text(
-                  '0:${(ms / 1000).round().toString().padLeft(2, '0')}',
+                  statusDurationLabel(ms),
                   style: TextStyle(
                     fontSize: statusFont9,
                     height: 1.1,

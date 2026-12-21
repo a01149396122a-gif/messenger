@@ -122,18 +122,64 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     }
   }
 
+  /// آخر صاحب حالة اتقرا حالته — عشان نقلب على مجموعة تانية نقرا كتمها.
+  String? _muteLoadedFor;
+
   Future<void> _loadMuteState() async {
     if (_groups.isEmpty) return;
-    final muted = await widget.repository.isAuthorMuted(_group.author.id);
-    if (mounted) setState(() => _authorMuted = muted);
+    final authorId = _group.author.id;
+    final muted = await widget.repository.isAuthorMuted(authorId);
+    if (mounted && authorId == _group.author.id) {
+      setState(() => _authorMuted = muted);
+    }
+  }
+
+  /// كتم الشخص اللي بنشوف حالته دلوقتي. كان بيتقرا مرة واحدة عند الفتح،
+  /// فلو المستخدم اتنقل لشخص تاني كانت الحالة القديمة هي اللي معروضة
+  /// (والقائمة تقول «كتم» وهو مكتوم أصلًا).
+  void _refreshMuteState() {
+    if (_groups.isEmpty) return;
+    final authorId = _group.author.id;
+    if (_muteLoadedFor == authorId) return;
+    _muteLoadedFor = authorId;
+    unawaited(_loadMuteState());
+  }
+
+  /// مدة الفيديو الحقيقية من المشغل لما الصف مفيهوش `duration_ms`:
+  /// بنظبط مدة شريط التقدم ونكمّل من نفس النقطة.
+  void _applyVideoDuration(String itemId, Duration duration) {
+    if (!mounted || _groups.isEmpty) return;
+    if (_item.id != itemId || !_item.isVideo) return;
+    if ((_item.durationMs ?? 0) > 0) return;
+    final ms = duration.inMilliseconds.clamp(1000, statusVideoMaxMs);
+    final fraction = _progress.value;
+    _progress.stop();
+    _progress.duration = Duration(milliseconds: ms);
+    _progress.value = fraction.clamp(0.0, 0.99);
+    if (!_paused) _progress.forward();
   }
 
   StatusGroup get _group => _groups[_groupIndex];
   StatusItem get _item => _group.items[_itemIndex];
   bool get _isMine => _group.author.id == widget.meId;
 
-  Duration get _itemDuration =>
-      _item.isImage ? widget.imageDuration : widget.textDuration;
+  /// مدة عرض الحالة الحالية.
+  ///
+  /// الفيديو كان بياخد مدة النص (٥ ثواني) مهما كانت مدته: `duration_ms`
+  /// اللي بيتحفظ وقت النشر مكانش بيتقرأ خالص، فالمستخدم يشوف ٥ ثواني من
+  /// فيديو ٤٥ ثانية. دلوقتي الفيديو بيمشي على مدته الحقيقية (بحد أقصى
+  /// [statusVideoMaxMs])، ولو المدة مش معروفة بنستنى المشغل يقولها.
+  Duration get _itemDuration {
+    if (_item.isImage) return widget.imageDuration;
+    if (_item.isVideo) {
+      final ms = _item.durationMs ?? 0;
+      if (ms > 0) {
+        return Duration(milliseconds: ms.clamp(1000, statusVideoMaxMs));
+      }
+      return statusVideoFallbackDuration;
+    }
+    return widget.textDuration;
+  }
 
   void _startCurrent() {
     if (_groups.isEmpty) {
@@ -141,6 +187,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       return;
     }
     _markIfNeeded();
+    _refreshMuteState();
     _progress
       ..stop()
       ..duration = _itemDuration
@@ -279,7 +326,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           duration: statusDur3s,
-          content: Text('الحذف مافيش، جرّب تاني'),
+          content: Text('مش قادر أحذف الحالة، جرّب تاني'),
         ),
       );
       return;
@@ -467,7 +514,13 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              _StatusCanvas(item: item, key: ValueKey<String>(item.id)),
+              _StatusCanvas(
+                item: item,
+                key: ValueKey<String>(item.id),
+                paused: _paused,
+                onVideoDuration: (duration) =>
+                    _applyVideoDuration(item.id, duration),
+              ),
               const _Scrims(),
               Positioned.fill(
                 child: SafeArea(
@@ -480,8 +533,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                           children: <Widget>[
                             const SizedBox(height: Space.u8),
                             Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: Space.u12),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: Space.u12),
                               child: _ProgressBars(
                                 count: _group.items.length,
                                 index: _itemIndex,
@@ -510,7 +563,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                       const Spacer(),
                       if (_isMine)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, Space.u10),
+                          padding: const EdgeInsets.fromLTRB(
+                              Space.u12, Space.u0, Space.u12, Space.u10),
                           child: _ViewersCapsule(
                             repository: widget.repository,
                             statusId: item.id,
@@ -527,7 +581,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                             sending: _sendingReply,
                             expanded: _replyExpanded,
                             offline: !online,
-                            onExpand: () => setState(() => _replyExpanded = true),
+                            onExpand: () =>
+                                setState(() => _replyExpanded = true),
                             onSend: _sendReply,
                             tokens: t,
                           ),
@@ -546,9 +601,20 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
 /// جسم الحالة: صورة على خلفية سينمائية، أو نص على تدرّج لوني.
 class _StatusCanvas extends StatelessWidget {
-  const _StatusCanvas({super.key, required this.item});
+  const _StatusCanvas({
+    super.key,
+    required this.item,
+    this.paused = false,
+    this.onVideoDuration,
+  });
 
   final StatusItem item;
+
+  /// الحالة موقوفة (ضغط طويل): الفيديو يقف معاها.
+  final bool paused;
+
+  /// المدة الحقيقية من المشغل، للفيديو اللي مفيهوش `duration_ms`.
+  final ValueChanged<Duration>? onVideoDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -557,7 +623,11 @@ class _StatusCanvas extends StatelessWidget {
     if (item.isVideo && (item.mediaPath ?? '').isNotEmpty) {
       return ColoredBox(
         color: t.viewerCanvas,
-        child: StatusVideo(path: item.mediaPath!),
+        child: StatusVideo(
+          path: item.mediaPath!,
+          play: !paused,
+          onDuration: onVideoDuration,
+        ),
       );
     }
 
@@ -596,7 +666,8 @@ class _StatusCanvas extends StatelessWidget {
           // على الويب ويزح الـglass pane.
           constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.u28, vertical: Space.u24),
+            padding: const EdgeInsets.symmetric(
+                horizontal: Space.u28, vertical: Space.u24),
             child: Text(
               item.displayText,
               textAlign: TextAlign.center,
@@ -639,7 +710,10 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: <Color>[c.mediaScrimSoft, c.mediaScrimSoft.withValues(alpha: 0)],
+                colors: <Color>[
+                  c.mediaScrimSoft,
+                  c.mediaScrimSoft.withValues(alpha: 0)
+                ],
               ),
             ),
             // المواصفة: شريط التقدم والهيدر فوق ستارة ناعمة بارتفاع u88.
@@ -651,7 +725,10 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
-                colors: <Color>[c.mediaScrimStrong, c.mediaScrimStrong.withValues(alpha: 0)],
+                colors: <Color>[
+                  c.mediaScrimStrong,
+                  c.mediaScrimStrong.withValues(alpha: 0)
+                ],
               ),
             ),
             child: const SizedBox(height: Space.u140, width: double.infinity),
@@ -685,7 +762,8 @@ class _ProgressBars extends StatelessWidget {
                 end: i == count - 1 ? 0 : Space.u4,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(Sizes.progressBarHeight / 2),
+                borderRadius:
+                    BorderRadius.circular(Sizes.progressBarHeight / 2),
                 child: SizedBox(
                   height: Sizes.progressBarHeight,
                   child: Stack(
@@ -753,8 +831,9 @@ class _Header extends StatelessWidget {
 
     return SizedBox(
       // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
-      height:
-          MediaQuery.textScalerOf(context).scale(Space.u64).clamp(Space.u64, 140.0),
+      height: MediaQuery.textScalerOf(context)
+          .scale(Space.u64)
+          .clamp(Space.u64, 140.0),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.u12),
         child: Row(
@@ -821,7 +900,12 @@ class _Header extends StatelessWidget {
                 onNewStatus: onNewStatus,
               ),
             ] else
-              _MoreButton(isMine: false, onMute: onMute, onReport: onReport),
+              _MoreButton(
+                isMine: false,
+                onMute: onMute,
+                onReport: onReport,
+                muted: muted,
+              ),
             IconButton(
               tooltip: 'إغلاق',
               onPressed: onClose,
@@ -841,6 +925,7 @@ class _MoreButton extends StatelessWidget {
     this.onNewStatus,
     this.onMute,
     this.onReport,
+    this.muted = false,
   });
 
   final bool isMine;
@@ -848,6 +933,10 @@ class _MoreButton extends StatelessWidget {
   final VoidCallback? onNewStatus;
   final VoidCallback? onMute;
   final VoidCallback? onReport;
+
+  /// حالات صاحب الحالة مكتومة عندي؟ القائمة كانت بتقول «كتم» دايمًا حتى
+  /// وهو مكتوم، فالمستخدم يدوس عليها وهو فاكر إنه هيكتم فيلاقي العكس.
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
@@ -897,8 +986,12 @@ class _MoreButton extends StatelessWidget {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.volume_off_rounded),
-              title: const Text('كتم حالات صاحب الحالة'),
+              leading: Icon(
+                muted ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              ),
+              title: Text(
+                muted ? 'إلغاء كتم حالات صاحب الحالة' : 'كتم حالات صاحب الحالة',
+              ),
             ),
           ),
           PopupMenuItem<String>(
@@ -1065,7 +1158,9 @@ class _ReplyBar extends StatelessWidget {
                           child: Text(
                             emoji,
                             style: typo.pageTitle.copyWith(
-                              fontFamilyFallback: const <String>['Apple Color Emoji'],
+                              fontFamilyFallback: const <String>[
+                                'Apple Color Emoji'
+                              ],
                             ),
                           ),
                         ),
@@ -1132,9 +1227,7 @@ class _ReplyBar extends StatelessWidget {
                     width: Sizes.touchTargetMin,
                     height: Sizes.touchTargetMin,
                     decoration: BoxDecoration(
-                      color: offline
-                          ? c.onMediaSoft
-                          : tokens.brandPrimary,
+                      color: offline ? c.onMediaSoft : tokens.brandPrimary,
                       shape: BoxShape.circle,
                     ),
                     child: sending
@@ -1148,7 +1241,8 @@ class _ReplyBar extends StatelessWidget {
                         : Icon(
                             Icons.send_rounded,
                             size: Sizes.iconMd,
-                            color: offline ? c.onMediaDim : tokens.onBrandPrimary,
+                            color:
+                                offline ? c.onMediaDim : tokens.onBrandPrimary,
                             textDirection: TextDirection.rtl,
                           ),
                   ),

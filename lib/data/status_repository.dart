@@ -39,6 +39,9 @@ abstract class StatusRepository {
   });
 
   /// نشر صورة أو فيديو (بيرفع الأول على B2) مع تعليق اختياري.
+  ///
+  /// [abort] بيقطع الرفع لو المستخدم لغى أو قفل الشاشة: بعد الإلغاء مفيش
+  /// صف بيتكتب ومفيش ملف بيفضل على التخزين.
   Future<StatusItem> publishMedia({
     required StatusMediaBytes media,
     String? caption,
@@ -49,6 +52,7 @@ abstract class StatusRepository {
     /// مقاس الفيديو الأصلي (بيكسلات) — العارض بيستخدمه لنسبة العرض.
     int? width,
     int? height,
+    StatusUploadAbort? abort,
   });
 
   /// تسجيل مشاهدة — مرة واحدة لكل حالة (المفتاح الأساسي بيمنع التكرار).
