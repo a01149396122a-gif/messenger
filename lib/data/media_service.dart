@@ -384,6 +384,7 @@ class MediaService {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(double progress)? onProgress,
   }) async {
     if (media.size > limitFor(mime: media.mime, isVideo: media.isVideo)) {
       throw MediaTooLarge(media.size);
@@ -394,6 +395,7 @@ class MediaService {
       chatId: chatId,
       uid: uid,
       media: media,
+      onProgress: onProgress,
     );
   }
 

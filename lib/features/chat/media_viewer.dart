@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../../theme/app_theme.dart';
-import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart' as media_io;
+import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart'
+    as media_io;
 
 /// عنصر واحد في العارض.
 class MediaViewerItem {
@@ -49,8 +52,7 @@ class _MediaViewerState extends State<MediaViewer>
     with SingleTickerProviderStateMixin {
   // أي index برّه المدى بيتقص: PageController بـinitialPage أكبر من
   // عدد الصور بيدي شاشة سودة، والعداد كان بيطلع «9 / 8».
-  late final int _start =
-      widget.initialIndex.clamp(0, widget.items.length - 1);
+  late final int _start = widget.initialIndex.clamp(0, widget.items.length - 1);
   late final PageController _pages = PageController(initialPage: _start);
   late int _index = _start;
 
@@ -74,6 +76,29 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   MediaViewerItem get _current => widget.items[_safeIndex];
+
+  /// الاتجاه: في RTL أول صورة على اليمين، فالتقدّم لقدام = شمال.
+  bool get _rtl => Directionality.of(context) == TextDirection.rtl;
+
+  /// التنقّل بين الصور بالسهم أو بالزرار على الشاشة.
+  ///
+  /// كان الـPageView بيسحب باللمس بس: على الديسكتوب `dragDevices` الافتراضي
+  /// مافيهوش الماوس، فما كانش ينفع تقلّب صورة غير على الموبايل. دلوقتي
+  /// الماوس والتراكباد بيسحبوا زي اللمس، والسهمين بيمشوا نفس المسار.
+  void _goTo(int index) {
+    final n = widget.items.length;
+    if (n <= 1 || !_pages.hasClients) return;
+    final target = index.clamp(0, n - 1);
+    if (target == _safeIndex) return;
+    _pages.animateToPage(
+      target,
+      duration: context.motion.normal,
+      curve: context.motion.standardCurve,
+    );
+  }
+
+  void _next() => _goTo(_safeIndex + 1);
+  void _previous() => _goTo(_safeIndex - 1);
 
   @override
   void initState() {
@@ -120,15 +145,14 @@ class _MediaViewerState extends State<MediaViewer>
     final last = _lastTap[index];
     _lastTap[index] = (at: now, at_: position);
     if (last == null) return;
-    final quick =
-        now.difference(last.at) < const Duration(milliseconds: 300); // design-lint: ok
+    final quick = now.difference(last.at) <
+        const Duration(milliseconds: 300); // design-lint: ok
     final near = (position - last.at_).distance < 40;
     if (!quick || !near) return;
     _lastTap.remove(index);
     _toggleZoom(
       index,
-      position -
-          Offset(media.size.width / 2, media.size.height / 2),
+      position - Offset(media.size.width / 2, media.size.height / 2),
     );
   }
 
@@ -145,9 +169,10 @@ class _MediaViewerState extends State<MediaViewer>
           ..scale(2.5));
     final tween = Matrix4Tween(begin: begin, end: end);
     void tick() {
-      controller.value = tween.transform(
-        context.motion.standardCurve.transform(_zoomAnim.value));
+      controller.value = tween
+          .transform(context.motion.standardCurve.transform(_zoomAnim.value));
     }
+
     _zoomAnim
       ..removeListener(tick)
       ..addListener(tick)
@@ -192,64 +217,162 @@ class _MediaViewerState extends State<MediaViewer>
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // في RTL: الشمال = التالي، واليمين = السابق. في LTR العكس.
+    final forwardKey =
+        _rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
+    final backKey =
+        _rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
     return Scaffold(
       backgroundColor: c.shadowColor,
       body: SafeArea(
-        child: Stack(
-          children: <Widget>[
-            PageView.builder(
-              controller: _pages,
-              itemCount: widget.items.length,
-              // العداد ما يعديش الإجمالي أبدًا: أي index برّه المدى بيتقص.
-              onPageChanged: (i) => setState(
-                () => _index = i.clamp(0, widget.items.length - 1),
-              ),
-              itemBuilder: (context, index) {
-                final item = widget.items[index];
-                // Listener مش GestureDetector: الـInteractiveViewer بيمسك
-                // الـpointer في الـarena، فأي GestureDetector (برّه أو جوّه)
-                // ماكانش بياخد الدبل تاب خالص. الـListener بيشوف الضغطات
-                // كلها من غير ما ينافس.
-                return Listener(
-                  onPointerDown: (event) => _onPointerDown(
-                    index,
-                    event.position,
-                    MediaQuery.of(context),
-                  ),
-                  child: ValueListenableBuilder<Matrix4>(
-                    valueListenable: _controllerFor(index),
-                    builder: (context, matrix, _) {
-                      // السحب بيمشي على الصورة بس لما تكون مكبّرة؛ عند 1.0
-                      // الـPageView ياخده عشان يقلّب. من غير كده السحب كان
-                      // بيزح الصورة برّه الشاشة والعداد ما بيتحركش.
-                      final zoomed = matrix.getMaxScaleOnAxis() > 1.01;
-                      return InteractiveViewer(
-                        transformationController: _controllerFor(index),
-                        minScale: 1,
-                        maxScale: 4,
-                        panEnabled: zoomed,
-                        boundaryMargin: const EdgeInsets.all(double.infinity),
-                        child: Center(child: _image(context, index, item)),
-                      );
+        // CallbackShortcuts برّه الـFocus: مفاتيح الكيبورد بتطلع من الـfocus
+        // node اللي عليه التركيز لفوق، فلو كان جوه ماكانش هيشوفها.
+        child: CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            SingleActivator(forwardKey): _next,
+            SingleActivator(backKey): _previous,
+          },
+          child: Focus(
+            autofocus: true,
+            child: Stack(
+              children: <Widget>[
+                PageView.builder(
+                  controller: _pages,
+                  // الماوس مش من أجهزة السحب الافتراضية في PageView، فالسحب
+                  // على الديسكتوب ما كانش بيعمل حاجة خالص.
+                  scrollBehavior: ScrollConfiguration.of(context).copyWith(
+                    dragDevices: <PointerDeviceKind>{
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.mouse,
+                      PointerDeviceKind.trackpad,
+                      PointerDeviceKind.stylus,
+                      PointerDeviceKind.invertedStylus,
                     },
                   ),
-                );
-              },
+                  itemCount: widget.items.length,
+                  // العداد ما يعديش الإجمالي أبدًا: أي index برّه المدى بيتقص.
+                  onPageChanged: (i) => setState(
+                    () => _index = i.clamp(0, widget.items.length - 1),
+                  ),
+                  itemBuilder: (context, index) {
+                    final item = widget.items[index];
+                    // Listener مش GestureDetector: الـInteractiveViewer بيمسك
+                    // الـpointer في الـarena، فأي GestureDetector (برّه أو جوّه)
+                    // ماكانش بياخد الدبل تاب خالص. الـListener بيشوف الضغطات
+                    // كلها من غير ما ينافس.
+                    return Listener(
+                      // opaque: الدبل تاب لازم يوصل حتى لو الضغط على فراغ
+                      // حوالين الصورة مش على الصورة نفسها.
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (event) => _onPointerDown(
+                        index,
+                        event.position,
+                        MediaQuery.of(context),
+                      ),
+                      child: ValueListenableBuilder<Matrix4>(
+                        valueListenable: _controllerFor(index),
+                        builder: (context, matrix, _) {
+                          final zoomed = matrix.getMaxScaleOnAxis() > 1.01;
+                          // مش مكبّرة: الـInteractiveViewer بيتعزّل عن اللمس
+                          // (IgnorePointer) فالسحب بيروح للـPageView ويقلّب.
+                          //
+                          // قبل كده كان بيمسك السحب دايمًا ويفوز على الـPageView
+                          // في الـgesture arena، فالتقليب بالسحب كان واقف
+                          // تمامًا — باللمس والماوس الاتنين. لما تكون مكبّرة،
+                          // التحريك جوّه الصورة هو المطلوب، فبيرجع يشتغل.
+                          return IgnorePointer(
+                            ignoring: !zoomed,
+                            child: InteractiveViewer(
+                              transformationController: _controllerFor(index),
+                              minScale: 1,
+                              maxScale: 4,
+                              panEnabled: zoomed,
+                              scaleEnabled: zoomed,
+                              boundaryMargin:
+                                  const EdgeInsets.all(double.infinity),
+                              child: Center(
+                                child: _image(context, index, item),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: _topBar(context),
+                ),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: _bottomBar(context),
+                ),
+                // أسهم على الشاشة زي واتساب ويب: تظهر لما فيه صورة قبل أو بعد.
+                if (widget.items.length > 1) ...<Widget>[
+                  PositionedDirectional(
+                    start: context.spacing.xs,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: _safeIndex > 0
+                          ? _navArrow(
+                              context,
+                              icon: _rtl
+                                  ? Icons.chevron_right_rounded
+                                  : Icons.chevron_left_rounded,
+                              tooltip: 'السابق',
+                              onPressed: _previous,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    end: context.spacing.xs,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: _safeIndex < widget.items.length - 1
+                          ? _navArrow(
+                              context,
+                              icon: _rtl
+                                  ? Icons.chevron_left_rounded
+                                  : Icons.chevron_right_rounded,
+                              tooltip: 'التالي',
+                              onPressed: _next,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              ],
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: _topBar(context),
-            ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: _bottomBar(context),
-            ),
-          ],
+          ),
         ),
+      ),
+    );
+  }
+
+  /// زرار سهم دائري فوق الصورة.
+  Widget _navArrow(
+    BuildContext context, {
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    final c = context.colors;
+    return Material(
+      color: c.shadowColor.withValues(alpha: 0.35),
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, color: c.onMedia),
       ),
     );
   }

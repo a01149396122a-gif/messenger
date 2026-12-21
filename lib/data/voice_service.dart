@@ -1,28 +1,49 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import 'voice_recorder_web_stub.dart'
+    if (dart.library.html) 'voice_recorder_web.dart';
+
 /// رسالة صوتية جاهزة للإرسال.
+///
+/// على الموبايل بتبقى ملف ([file])، وعلى الويب بتبقى بايتس ([bytes]):
+/// المتصفح بيسجل في الذاكرة ومفيش ملف على القرص أصلًا.
 class RecordedVoice {
-  const RecordedVoice({
-    required this.file,
+  RecordedVoice({
+    required File file,
     required this.duration,
     required this.size,
     this.mime = 'audio/mp4',
-  });
+  })  : file = file,
+        bytes = null,
+        name = file.uri.pathSegments.last;
 
-  final File file;
+  RecordedVoice.bytes({
+    required Uint8List this.bytes,
+    required this.name,
+    required this.duration,
+    required this.size,
+    required this.mime,
+  }) : file = null;
+
+  final File? file;
+  final Uint8List? bytes;
+
+  /// اسم الملف اللي بيتحفظ بيه في الباكيت.
+  final String name;
+
   final Duration duration;
   final int size;
 
   /// نوع الملف اللي الإنكودر طلعه فعلًا — بيتبعت للباكت زي ما هو.
-  /// (Opus بيطلع audio/ogg، وAAC بيطلع audio/mp4.)
+  /// (Opus بيطلع audio/ogg، وAAC بيطلع audio/mp4، والويب بيطلع mp4/ogg.)
   final String mime;
-
-  String get name => file.uri.pathSegments.last;
 }
 
 /// تسجيل الصوت وتشغيله.
@@ -40,6 +61,9 @@ class VoiceService {
 
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _player = AudioPlayer();
+
+  /// مسجّل الويب (MediaRecorder) — شغال بس على المتصفح.
+  final VoiceRecorderWeb _web = VoiceRecorderWeb();
 
   DateTime? _startedAt;
   String? _currentPath;
@@ -108,6 +132,7 @@ class VoiceService {
   /// الميكروفون») — أو ولا حاجة خالص.
   Future<VoiceStartResult> startDetailed() async {
     if (_recording) return VoiceStartResult.ok;
+    if (kIsWeb) return _startWeb();
     try {
       if (!await _recorder.hasPermission()) return VoiceStartResult.denied;
       final dir = await getTemporaryDirectory();
@@ -159,20 +184,55 @@ class VoiceService {
   /// للاختبارات: نفس التصنيف المستخدم في [startDetailed].
   static VoiceStartResult classifyForTest(Object error) => _classify(error);
 
+  /// التسجيل على الويب: مفيش ملف ومفيش مجلد مؤقت — `MediaRecorder` بيرجّع
+  /// بايتس في الذاكرة، والصيغة بتتختار من اللي المتصفح بيدعمه والمسموح
+  /// في الباكيت (mp4 أو ogg).
+  Future<VoiceStartResult> _startWeb() async {
+    try {
+      if (!VoiceRecorderWeb.supported) return VoiceStartResult.unsupported;
+      await _web.start();
+      _currentPath = null;
+      _currentMime = _web.mime;
+      _startedAt = DateTime.now();
+      _recording = true;
+      return VoiceStartResult.ok;
+    } catch (e) {
+      _recording = false;
+      _currentPath = null;
+      return _classify(e);
+    }
+  }
+
   /// تصنيف خطأ المنصة إلى سبب يفهمه المستخدم.
   static VoiceStartResult _classify(Object error) {
     final text = error.toString().toLowerCase();
     bool has(List<String> keys) => keys.any(text.contains);
-    if (has(<String>['notfounderror', 'device not found', 'no audio input', 'requested device not found'])) {
+    if (has(<String>[
+      'notfounderror',
+      'device not found',
+      'no audio input',
+      'requested device not found'
+    ])) {
       return VoiceStartResult.noDevice;
     }
-    if (has(<String>['notallowederror', 'permission denied', 'permission_denied', 'not allowed'])) {
+    if (has(<String>[
+      'notallowederror',
+      'permission denied',
+      'permission_denied',
+      'not allowed'
+    ])) {
       return VoiceStartResult.denied;
     }
-    if (has(<String>['notreadableerror', 'trackstart', 'device in use', 'busy'])) {
+    if (has(
+        <String>['notreadableerror', 'trackstart', 'device in use', 'busy'])) {
       return VoiceStartResult.busy;
     }
-    if (has(<String>['unsupported', 'not supported', 'notsupported', 'not implemented'])) {
+    if (has(<String>[
+      'unsupported',
+      'not supported',
+      'notsupported',
+      'not implemented'
+    ])) {
       return VoiceStartResult.unsupported;
     }
     return VoiceStartResult.failed;
@@ -181,6 +241,7 @@ class VoiceService {
   /// بيوقف التسجيل ويرجع الملف. بيرجع null لو مفيش تسجيل أو حصل خطأ.
   Future<RecordedVoice?> stop() async {
     if (!_recording) return null;
+    if (kIsWeb) return _stopWeb();
     final started = _startedAt;
     _recording = false;
     _startedAt = null;
@@ -192,9 +253,8 @@ class VoiceService {
       final file = File(target);
       if (!await file.exists()) return null;
       final size = await file.length();
-      final duration = started == null
-          ? Duration.zero
-          : DateTime.now().difference(started);
+      final duration =
+          started == null ? Duration.zero : DateTime.now().difference(started);
       // أقل من ثانية = ضغطة بالغلط، مش رسالة
       if (size < 1024 || duration.inMilliseconds < 700) {
         try {
@@ -214,12 +274,46 @@ class VoiceService {
     }
   }
 
+  /// وقف تسجيل الويب: البايتس بترجع من المتصفح مباشرة.
+  Future<RecordedVoice?> _stopWeb() async {
+    final started = _startedAt;
+    final mime = _currentMime;
+    _recording = false;
+    _startedAt = null;
+    _currentPath = null;
+    Uint8List? bytes;
+    try {
+      bytes = await _web.stop();
+    } catch (_) {
+      bytes = null;
+    }
+    if (bytes == null || bytes.lengthInBytes < 1024) return null;
+    final duration =
+        started == null ? Duration.zero : DateTime.now().difference(started);
+    // أقل من ثانية = ضغطة بالغلط، مش رسالة.
+    if (duration.inMilliseconds < 700) return null;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    return RecordedVoice.bytes(
+      bytes: bytes,
+      name: 'صوت_$stamp.${mime.startsWith('audio/ogg') ? 'ogg' : 'm4a'}',
+      duration: duration,
+      size: bytes.lengthInBytes,
+      mime: mime,
+    );
+  }
+
   /// بيلغي التسجيل ويمسح الملف.
   Future<void> cancel() async {
     final path = _currentPath;
     _recording = false;
     _startedAt = null;
     _currentPath = null;
+    if (kIsWeb) {
+      try {
+        await _web.cancel();
+      } catch (_) {}
+      return;
+    }
     try {
       await _recorder.stop();
     } catch (_) {}

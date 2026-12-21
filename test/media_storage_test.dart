@@ -19,8 +19,10 @@ class _FakeStorage implements MediaStorage {
     required String chatId,
     required String uid,
     required PickedMedia media,
+    void Function(double progress)? onProgress,
   }) async {
     calls.add('upload');
+    onProgress?.call(1);
     return '$name/$chatId/$uid/${media.name}';
   }
 
