@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
+import '../../data/video_backfill.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
@@ -83,6 +84,8 @@ class _VideoBubbleState extends State<VideoBubble> {
   String? _activeId;
   ChatMessage? _repaired;
   bool _repairTried = false;
+  VideoBackfill? _backfill;
+  bool _backfillTried = false;
 
   /// الرسالة اللي بنعرضها: الأصل، أو النسخة الكاملة من الداتابيز لو
   /// الأصل كان ناقص.
@@ -103,6 +106,7 @@ class _VideoBubbleState extends State<VideoBubble> {
     if (_msg.attachmentPath == null || (_msg.thumbnailPath ?? '').isEmpty) {
       unawaited(_repair());
     }
+    if ((_msg.thumbnailPath ?? '').isEmpty) unawaited(_backfillThumb());
   }
 
   @override
@@ -134,6 +138,21 @@ class _VideoBubbleState extends State<VideoBubble> {
       setState(() => _failed = false);
       unawaited(_start());
     }
+  }
+
+  /// الرسالة قديمة ومصغرتها ما اتولدتش وقت الرفع: بنطلّع الفريم والمدة من
+  /// الفيديو نفسه مرة واحدة، ونعرضهم من الذاكرة (مفيش كتابة في الداتابيز).
+  Future<void> _backfillThumb() async {
+    if (_backfillTried) return;
+    _backfillTried = true;
+    final path = _msg.attachmentPath;
+    if (path == null || path.isEmpty) return;
+    final result = await VideoBackfillService.instance.forPath(
+      path,
+      sizeBytes: _msg.attachmentSize,
+    );
+    if (!mounted || result == null || result.isEmpty) return;
+    setState(() => _backfill = result);
   }
 
   void _onActiveChanged() {
@@ -399,8 +418,11 @@ class _VideoBubbleState extends State<VideoBubble> {
   Widget _idle(double width, double height) {
     final colors = context.colors;
     final thumb = _msg.thumbnailPath;
-    final seconds = _msg.videoSeconds;
-    final hasThumb = thumb != null && thumb.isNotEmpty;
+    final bytes = _backfill?.thumbnail;
+    final seconds = _msg.videoSeconds > 0
+        ? _msg.videoSeconds
+        : (_backfill?.duration?.inSeconds ?? 0);
+    final hasThumb = (thumb != null && thumb.isNotEmpty) || bytes != null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => VideoPlayback.instance.play(_id),
@@ -410,9 +432,16 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            if (hasThumb)
+            if (bytes != null)
+              Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => _noThumbFallback(seconds),
+              )
+            else if (hasThumb)
               CachedMediaImage(
-                path: thumb,
+                path: thumb!,
                 fit: BoxFit.cover,
                 placeholder: Container(color: colors.mediaScrimSoft),
                 // مصغرة مش قادرة تتحمّل: بديل نظيف بدل مربع مسطّح فاضي.
