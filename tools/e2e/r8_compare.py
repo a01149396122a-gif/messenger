@@ -43,30 +43,53 @@ def quiet_emulator():
 
 
 def uid_of():
-    out = E.shell("dumpsys package %s | grep -m1 userId=" % E.PKG).stdout or ""
+    # من غير -m1: toybox grep على أندرويد مش بيدعمها فكانت بترجّع فاضي.
+    out = E.shell("dumpsys package %s | grep userId" % E.PKG).stdout or ""
     m = re.search(r"userId=(\d+)", out)
     return int(m.group(1)) if m else None
 
 
 def mah_for(uid):
-    out = E.shell("dumpsys batterystats").stdout or ""
-    for m in re.finditer(r"UID u0a(\d+): ([\d.]+) mAh", out):
-        if int(m.group(1)) + 10000 == uid:
-            return float(m.group(2))
-    m = re.search(r"UID %d: ([\d.]+) mAh" % uid, out)
-    return float(m.group(1)) if m else None
+    for cmd in ("dumpsys batterystats", "dumpsys batterystats --charged"):
+        out = E.shell(cmd).stdout or ""
+        for m in re.finditer(r"(?:UID|Uid)\s+u0a(\d+):\s*([\d.]+)\s*mAh", out):
+            if int(m.group(1)) + 10000 == uid:
+                return float(m.group(2))
+        m2 = re.search(r"(?:UID|Uid)\s+%d:\s*([\d.]+)\s*mAh" % uid, out)
+        if m2:
+            return float(m2.group(1))
+        idx = out.find("Estimated power use")
+        if idx >= 0:
+            print("BATTERY_SNIPPET %s" % out[idx:idx + 500].replace("\n", " | "), flush=True)
+    return None
 
 
 def cold_start():
+    """بدء بارد: am start -W -S، ولو مفيش TotalTime نقرأ «Displayed» من اللوج."""
     times = []
+    raw = []
     for _ in range(COLD_RUNS):
-        E.shell("am force-stop %s" % E.PKG)
-        time.sleep(2)
-        out = E.shell("am start -W -n %s/.MainActivity" % E.PKG, timeout=120).stdout or ""
-        m = re.search(r"TotalTime: (\d+)", out)
+        E.shell("logcat -c")
+        out = E.shell("am start -W -S -n %s/.MainActivity" % E.PKG, timeout=120)
+        text = (out.stdout or "") + (out.stderr or "")
+        t = None
+        m = re.search(r"TotalTime:\s*(\d+)", text)
         if m:
-            times.append(int(m.group(1)))
-        time.sleep(2)
+            t = int(m.group(1))
+        else:
+            time.sleep(1)
+            lg = E.shell("logcat -d -s ActivityTaskManager:I | grep Displayed | tail -3").stdout or ""
+            m2 = re.search(
+                r"Displayed %s/\.MainActivity: \+(\d+)s(\d+)ms" % re.escape(E.PKG), lg
+            )
+            if m2:
+                t = int(m2.group(1)) * 1000 + int(m2.group(2))
+        raw.append(text.replace("\n", " | ")[:140])
+        if t is not None:
+            times.append(t)
+        time.sleep(3)
+    if not times:
+        print("COLD_RAW %s" % raw[:2], flush=True)
     times.sort()
     med = times[len(times) // 2] if times else None
     return times, med
