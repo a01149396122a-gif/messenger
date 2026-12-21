@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../theme/design_tokens.dart';
 import 'call_button.dart';
+import 'call_diagnostics_screen.dart';
 import 'call_kit_service.dart';
 import 'call_models.dart';
 import 'call_repository.dart';
@@ -127,6 +128,15 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       appBar: AppBar(
         title: const Text('سجل المكالمات'),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'تشخيص المكالمات',
+            icon: const Icon(Icons.monitor_heart_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const CallDiagnosticsScreen(),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'إعدادات المكالمات',
             icon: const Icon(Icons.settings_outlined),
