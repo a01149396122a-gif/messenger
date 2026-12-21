@@ -54,8 +54,8 @@ def _invite_code():
 INVITE = _invite_code()
 OUT = os.environ.get("E2E_OUT", "e2e-artifacts")
 PKG = "com.abdullah.messenger"
-REPLY_TEXT = "رد من الإشعار"
-REPLY_TEXT_B = "رد والتطبيق مقفول"
+REPLY_TEXT = "reply-from-notification"
+REPLY_TEXT_B = "reply-while-app-killed"
 MSG_1 = "رسالة تجربة أولى"
 MSG_2 = "رسالة تانية بعد الرد"
 MSG_3 = "رسالة بعد الكتم"
@@ -476,19 +476,26 @@ def reply_from_notification(text, tag):
         return False
     tap_xy(fields[0]["x"], fields[0]["y"], "reply-field")
     type_text(text)
+    time.sleep(1.5)
+    typed = [n for n in nodes(ui(tag + "-reply-typed")) if "EditText" in n["c"]]
+    log("typed value:", (typed[0]["t"][:40] if typed else "<no field>"))
     screencap(tag + "-reply-typed")
     ns = nodes(ui(tag + "-reply-typed"))
     send = find(ns, "Send") or find(ns, "إرسال") or find(ns, "send")
-    if send:
+    if send is None:
+        # زرار الإرسال في الرد المضمّن أيقونة سهم من غير نص: بناخد أي
+        # ImageButton/Button جوه نفس صف حقل الرد.
+        field = [n for n in ns if "EditText" in n["c"]]
+        fy = field[0]["y"] if field else None
+        cands = [n for n in ns if ("ImageButton" in n["c"] or "Button" in n["c"])
+                 and (fy is None or abs(n["y"] - fy) < 140)]
+        if cands:
+            send = max(cands, key=lambda n: n["x"])
+    if send is not None:
         tap_xy(send["x"], send["y"], "reply-send")
     else:
-        # زرار الإرسال في الرد المضمّن ساعات بيبقى أيقونة من غير نص
-        cands = [n for n in ns if "ImageButton" in n["c"] or "Button" in n["c"]]
-        if cands:
-            tap_xy(cands[-1]["x"], cands[-1]["y"], "reply-send-fallback")
-        else:
-            shell("input keyevent 66")
-            log("ENTER for reply send")
+        shell("input keyevent 66")
+        log("ENTER for reply send")
     time.sleep(6)
     screencap(tag + "-after-send")
     return True
@@ -575,8 +582,11 @@ def main():
         fail("A", "الرد مش ظاهر في المحادثة: " + summary(nodes(ui("A-chat-miss"))))
 
     # ===== B) الرد والتطبيق مقفول =====
+    # نرجع لقايمة المحادثات الأول: الشات المفتوح بيخفي إشعاراته.
     back()
     time.sleep(2)
+    shell("input keyevent 3")
+    time.sleep(6)
     before = our_notifications(notifications_raw())
     send_message(peer, chat, MSG_2)
     raw = wait_notification(before)
@@ -584,12 +594,16 @@ def main():
         fail("B", "الإشعار التاني مجاش")
     else:
         screencap("B-notification")
-    shell(f"am kill {PKG}")
+    # am kill بيقتل عمليات الخلفية بس؛ التطبيق هنا لسه perceptible، فبنقتل
+    # العملية نفسها من جوه حساب التطبيق (بناء debug بيسمح بـ run-as).
+    pid = app_pid()
+    if pid:
+        shell(f"run-as {PKG} kill -9 {pid}")
     time.sleep(3)
     pid = app_pid()
     log("B app pid after kill:", pid or "none")
     if pid:
-        fail("B", "التطبيق لسه شغال بعد am kill")
+        fail("B", "التطبيق لسه شغال بعد القتل")
     if not reply_from_notification(REPLY_TEXT_B, "B"):
         fail("B", "الرد والتطبيق مقفول فشل")
     else:
@@ -604,6 +618,10 @@ def main():
 
     # ===== C) الكتم من الإشعار =====
     launch()
+    time.sleep(8)
+    back()
+    time.sleep(2)
+    shell("input keyevent 3")
     time.sleep(6)
     before = our_notifications(notifications_raw())
     send_message(peer, chat, MSG_3)
@@ -641,6 +659,12 @@ def main():
         else:
             fail("C", "زرار الكتم مش موجود")
     screencap("final")
+    try:
+        with open(os.path.join(OUT, "logcat.txt"), "w") as f:
+            subprocess.run(["adb", "logcat", "-d", "-t", "4000"], stdout=f,
+                           stderr=subprocess.DEVNULL, timeout=120)
+    except Exception:  # noqa: BLE001
+        pass
     log("=== RESULT", "FAIL" if FAILS else "PASS", len(FAILS), "fails")
     for where, why in FAILS:
         log("  -", where, ":", why)
