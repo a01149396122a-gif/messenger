@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
@@ -288,13 +289,18 @@ class MediaCache {
   /// [activeMediaStorage] — اللي بيرجع لباكت سوبابيز لوحده للمسارات القديمة.
   /// باكت الملصقات مش جزء من واجهة التخزين دي: ليه باكت سوبابيز ثابت بيمرّره
   /// شيت الملصقات، فبيفضل على SDK سوبابيز زي ما كان.
-  Future<List<int>?> _fetchBytes(String path, String bucketId) async {
+  /// بيرجّع `Uint8List?` مش `List<int>?`: اللي بيستهلكه (فحص WebP والكتابة
+  /// على القرص) محتاج النوع ده، و`List<int>?` كان بيمنع التستات من
+  /// الكومبايل أصلاً.
+  Future<Uint8List?> _fetchBytes(String path, String bucketId) async {
     if (bucketId == stickerBucket) {
       return await Supabase.instance.client.storage
           .from(bucketId)
           .download(path);
     }
-    return await activeMediaStorage.download(path);
+    final bytes = await activeMediaStorage.download(path);
+    if (bytes == null) return null;
+    return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
   }
 
   /// لينك قراءة مؤقت (15 دقيقة) من نفس المصدر.
@@ -311,6 +317,8 @@ class MediaCache {
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
       final bytes = await _fetchBytes(path, bucketId);
+      // مفيش بايتس (المصدر رجّع null): مفيش حاجة تتحفظ.
+      if (bytes == null) return null;
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
           parseWebpHeader(bytes) == null) {
