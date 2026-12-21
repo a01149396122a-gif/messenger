@@ -38,7 +38,9 @@ void main() {
     await tester.drag(find.byType(ListView).first, const Offset(0, 400));
     await tester.pumpAndSettle();
 
-    final fab = find.byType(FloatingActionButton);
+    // زر «النزول لآخر المحادثة» بقى InkWell/CustomPaint مش FAB، فبندوّر
+    // عليه بأيقونته.
+    final fab = find.byIcon(Icons.keyboard_arrow_down_rounded);
     expect(fab, findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'رسالة اختبار');

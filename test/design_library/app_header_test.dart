@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/design_tokens.dart';
 import 'package:messenger/widgets/design/design_library.dart';
 
@@ -80,7 +81,10 @@ void main() {
           .descendant(of: find.byType(AppHeader), matching: find.byType(Container))
           .last,
     );
-    expect((dot.decoration! as BoxDecoration).color, context.colors.success);
+    // النقطة بتاخد توكن الاتصال من باليت الشات (أغمق عشان تعدّي 3:1 على
+    // الكانفس الفاتح)، مش success العام.
+    expect((dot.decoration! as BoxDecoration).color,
+        AppChatColors.of(context).online);
   });
 
   testWidgets('الحالة الهادية مش خضرا لما مش أونلاين', (tester) async {
