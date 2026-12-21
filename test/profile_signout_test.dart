@@ -31,7 +31,12 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('تسجيل خروج'));
+    // الزرار آخر الشاشة، والقايمة بتبني اللي ظاهر بس — لازم نسكرول له.
+    await tester.scrollUntilVisible(
+      find.text('تسجيل خروج'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('تسجيل خروج'));
