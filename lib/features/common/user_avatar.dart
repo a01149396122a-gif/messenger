@@ -59,6 +59,17 @@ String avatarInitials(String name, {int max = 1}) {
   return String.fromCharCodes(first.runes.take(2));
 }
 
+/// هل القيمة دي مسار تخزين حقيقي (avatar/<uid>/<file> أو chat/...)؟
+///
+/// أي حاجة تانية — لينك http قديم، أو لينك لخدمة صور بديلة — بتتعامل
+/// كأنها «مفيش صورة»، عشان ما نعرضش صورة بديلة أو نص غريب للمستخدم.
+bool isStorageAvatarPath(String? value) {
+  final path = (value ?? '').trim();
+  if (path.isEmpty) return false;
+  if (path.contains('://')) return false;
+  return path.startsWith('avatar/') || path.startsWith('chat/');
+}
+
 /// دائرة الاسم: اللون مشتق من الاسم، والحرف أبيض.
 class AvatarInitials extends StatelessWidget {
   const AvatarInitials({
@@ -222,7 +233,9 @@ class _UserAvatarState extends State<UserAvatar> {
           : widget.path;
       if (!mounted || token != _loadToken) return;
     }
-    final next = (path == null || path.isEmpty) ? null : path;
+    // أي قيمة مش مسار تخزين (لينك http قديم مثلاً) = «مفيش صورة»،
+    // فالافتراضي بيفضل الدايرة الرمادية + أيقونة الشخص.
+    final next = isStorageAvatarPath(path) ? path : null;
     if (next == _path && (_imageSource != null || next == null)) return;
     setState(() {
       if (_path != next) _imageSource = null;

@@ -154,4 +154,15 @@ void main() {
 
     expect(find.byIcon(Icons.person), findsOneWidget);
   });
+
+  group('حارس مسار الأفاتار', () {
+    test('مسارات التخزين بس اللي بتتحسب صورة', () {
+      expect(isStorageAvatarPath('avatar/u1/a.jpg'), isTrue);
+      expect(isStorageAvatarPath('chat/c1/a.jpg'), isTrue);
+      expect(isStorageAvatarPath('https://example.com/a.jpg'), isFalse);
+      expect(isStorageAvatarPath(''), isFalse);
+      expect(isStorageAvatarPath(null), isFalse);
+      expect(isStorageAvatarPath('u1/a.jpg'), isFalse);
+    });
+  });
 }

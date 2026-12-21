@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/status.dart';
 import '../chat/cached_media_image.dart';
+import '../common/user_avatar.dart';
 import 'status_tokens.dart';
 import '../../theme/app_theme.dart';
 
@@ -128,24 +129,17 @@ class _AvatarContent extends StatelessWidget {
       return SizedBox.expand(child: Image(image: ready, fit: BoxFit.cover));
     }
 
+    // أي قيمة مش مسار تخزين (زي لينك http قديم) = «مفيش صورة»، ومفيش
+    // Image.network في حلقة الحالة — الافتراضي أيقونة الشخص الرمادية.
     final url = (avatarUrl ?? '').trim();
-    if (url.isEmpty) return fallback;
-
-    final Widget image;
-    if (url.startsWith('http')) {
-      image = Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stack) => fallback,
-      );
-    } else {
-      image = CachedMediaImage(
+    if (!isStorageAvatarPath(url)) return fallback;
+    return SizedBox.expand(
+      child: CachedMediaImage(
         path: url,
         fit: BoxFit.cover,
         errorWidget: fallback,
-      );
-    }
-    return SizedBox.expand(child: image);
+      ),
+    );
   }
 }
 
