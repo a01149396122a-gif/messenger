@@ -189,23 +189,24 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                         ]),
                 ),
               ),
+              // على الويب الرقم بقى حقيقي: [MediaCache] بيجمع كاش
+              // الـservice worker كمان، والمسح بيشيله — فبنعرض الرقم
+              // والزرار بدل ما نقول «يديره المتصفح» وهي مش الحقيقة.
               SettingsTile(
                 icon: Icons.sd_storage_outlined,
                 title: 'حجم الكاش',
                 subtitle: kIsWeb
-                    ? 'المتصفح بيدير كاش الصور والفيديو بنفسه'
+                    ? 'صور وفويس وملفات التطبيق في المتصفح'
                     : 'صور وفويس محفوظة على الجهاز',
-                value: kIsWeb ? 'يديره المتصفح' : AppSettings.formatBytes(_cacheBytes),
+                value: AppSettings.formatBytes(_cacheBytes),
                 showChevron: false,
-                trailing: kIsWeb
-                    ? null
-                    : Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(AppSettings.formatBytes(_cacheBytes)),
-                        TextButton(
-                          onPressed: _busy ? null : _clearCache,
-                          child: const Text('امسح'),
-                        )
-                      ]),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(AppSettings.formatBytes(_cacheBytes)),
+                  TextButton(
+                    onPressed: _busy ? null : _clearCache,
+                    child: const Text('امسح'),
+                  )
+                ]),
               ),
             ],
           ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -58,7 +59,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _busy = false;
   bool _avatarBusy = false;
 
-  /// حجم كاش الميديا على القرص (للعرض في الإعدادات).
+  /// حجم الكاش (للعرض في الإعدادات): على الموبايل ملفات الميديا على
+  /// القرص، وعلى الويب كاش المتصفح اللي الـservice worker بيملاه.
   int _cacheBytes = 0;
 
   String get _cacheLabel {
@@ -80,7 +82,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('تمسح كاش الصور والفويس؟'),
         content: const Text(
           'الصور والرسايل الصوتية هتتنزّل تاني أول ما تفتحها. '
-          'مفيش رسايل هتتشال.',
+          'مفيش رسايل هتتشال.'
+          // على الويب الزرار ده بيمسح كمان كاش ملفات التطبيق في المتصفح،
+          // فلازم نقولها بدل ما المستخدم يتفاجئ بتحميل تاني.
+          '${kIsWeb ? ' وكمان ملفات التطبيق المتخزنة في المتصفح هتتنزّل تاني أول فتح.' : ''}',
         ),
         actions: [
           TextButton(
@@ -787,7 +792,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.sd_storage_outlined),
-                    title: const Text('كاش الصور والفويس'),
+                    title: Text(
+                      kIsWeb
+                          ? 'كاش الصور والفويس وملفات التطبيق'
+                          : 'كاش الصور والفويس',
+                    ),
                     subtitle: Text(_cacheLabel),
                     trailing: const Icon(Icons.delete_outline, size: 20),
                     onTap: _busy ? null : _clearCache,
