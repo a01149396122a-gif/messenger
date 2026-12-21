@@ -536,7 +536,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// شريط الإجراءات السريعة: بحث، كتم، وأضف عضو للأدمن.
+  /// شريط الإجراءات السريعة: بحث وكتم.
+  ///
+  /// «أضف عضو» ليه صف واحد بس في قسم الأعضاء — نسختين من نفس الإجراء في
+  /// شاشة واحدة بتبلبل، وبتخلي أي حد يعدّ الأزرار يلاقي اتنين.
   Widget _quickActions() {
     final colors = context.colors;
     return Container(
@@ -567,15 +570,6 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             label: _muted ? 'إلغاء الكتم' : 'كتم',
             onTap: _busy ? null : _toggleMute,
           ),
-          if (_isAdmin) ...<Widget>[
-            _actionDivider(),
-            _quickAction(
-              icon: Icons.person_add_alt_1,
-              label: 'أضف عضو',
-              gold: true,
-              onTap: _busy ? null : _addMember,
-            ),
-          ],
         ],
       ),
     );
@@ -638,11 +632,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             SettingsTile(
               icon: Icons.notes_rounded,
               title: 'وصف المجموعة',
-              // الوصف بيتعرض في هيدر الشاشة، فالصف بيقول إنه قابل
-              // للتعديل بدل ما يكرر نفس النص مرتين على شاشة واحدة.
-              subtitle: _description != null
-                  ? (_isAdmin ? 'اضغط للتعديل' : _description!)
-                  : (_isAdmin
+              subtitle: _description ??
+                  (_isAdmin
                       ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
                       : 'مفيش وصف للمجموعة دي'),
               onTap: _isAdmin && !_busy ? _editDescription : null,
