@@ -249,13 +249,24 @@ Deno.serve(async (req) => {
     return json({ error: "message_id must be a uuid" }, 400);
   }
 
+  // صف الـoutbox بيخص مستخدم واحد. لو النداء جاي من التريجر اللحظي أو من
+  // الـcron، الاتنين بيبعتوا user_id، فبنبعت للمستخدم ده بس. من غير
+  // user_id (نداء قديم) بنكمل السلوك القديم: كل أعضاء المحادثة.
+  const targetUserId =
+    typeof body?.user_id === "string" && UUID_RE.test(body.user_id)
+      ? body.user_id
+      : null;
+
   const now = Date.now();
   prune(now);
 
-  if (seenMessages.has(messageId)) {
+  // مفتاح التكرار: رسالة + مستخدم. كان بالرسالة بس، وده كان معناه إن أول
+  // صف في الرسالة بيمنع باقي الصفوف (باقي المستقبلين) إنهم يتبعتوا.
+  const dedupeKey = targetUserId ? `${messageId}:${targetUserId}` : messageId;
+  if (seenMessages.has(dedupeKey)) {
     return json({ sent: 0, skipped: "duplicate" });
   }
-  seenMessages.set(messageId, now);
+  seenMessages.set(dedupeKey, now);
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
@@ -286,7 +297,8 @@ Deno.serve(async (req) => {
     .filter((m: { muted_until: string | null }) =>
       !m.muted_until || Date.parse(m.muted_until) <= now
     )
-    .map((m: { user_id: string }) => m.user_id);
+    .map((m: { user_id: string }) => m.user_id)
+    .filter((id: string) => targetUserId === null || id === targetUserId);
   if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
 
   const { data: presence } = await admin
