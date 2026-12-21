@@ -520,7 +520,7 @@ class FakeRepository implements ChatRepository {
   final Map<String, DateTime?> lastSeen = <String, DateTime?>{};
 
   @override
-  Future<DateTime?> lastSeenOf(String uid) async {
+  Future<DateTime?> lastSeenOf(String chatId, String uid) async {
     calls.add('lastSeenOf:$uid');
     return lastSeen[uid];
   }

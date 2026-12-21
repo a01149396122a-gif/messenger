@@ -3360,7 +3360,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final uid = _otherUid;
     if (uid == null || uid.isEmpty) return;
     try {
-      final at = await widget.repository.lastSeenOf(uid);
+      final at = await widget.repository.lastSeenOf(widget.chat.id, uid);
       if (mounted && at != _otherLastSeen) {
         setState(() => _otherLastSeen = at);
       }
