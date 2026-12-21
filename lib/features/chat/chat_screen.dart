@@ -1324,7 +1324,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(context.motion.highlightHold, () {
+        Future<void>.delayed(AppTiming.base.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -4900,8 +4900,8 @@ class _ChatScreenState extends State<ChatScreen>
     // النهاية في آخر سطر (شوف التخطيط تحت). مفيش WidgetSpan خالص.
     final int? maxLines = long && !expanded ? 10 : null;
     final TextOverflow? overflow = long && !expanded ? TextOverflow.ellipsis : null;
-    const double metaGap = 8; // design-lint: ok
-    const double metaStackGap = 2; // design-lint: ok
+    // فاصل بين آخر سطر والميتا (الميتا بقت صف منفصل).
+    const double metaStackGap = Space.u4;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double avail = constraints.maxWidth;
@@ -4915,7 +4915,7 @@ class _ChatScreenState extends State<ChatScreen>
         final double metaW = _metaWidth(message, mine: mine, ctx: context);
         final double metaH =
             (metaStyle.fontSize ?? 11) * (metaStyle.height ?? 1.2);
-        double lastLine = 0;
+        double lastLine = 0; // ignore: unused_local_variable
         double widest = 0;
         double textH = 0;
         if (avail.isFinite && avail > 0) {
@@ -4934,25 +4934,16 @@ class _ChatScreenState extends State<ChatScreen>
           }
           textH = tp.height;
         }
-        // عرض الفقاعة على قد النص نفسه: أوسع سطر، أو (آخر سطر + المسافة +
-        // الميتا) لو الميتا تقدر تقف جنب آخر كلمة. لو مش بتقدر، العرض
-        // بيبقى أوسع سطر والميتا بتنزل سطر لوحدها.
-        double full = avail;
-        bool sharesLastLine = false;
+        // عرض الفقاعة على قد النص نفسه (أوسع سطر) والميتا صف منفصل تحته.
+        // «تقف جنب آخر كلمة» كانت بتلزق الوقت والعلامات في الكلام.
         if (avail.isFinite && avail > 0) {
-          // الميتا بتقدر تقف جنب آخر كلمة؟
-          final double inline = lastLine + metaGap + metaW;
-          if (inline <= avail) {
-            sharesLastLine = true;
-            full = inline > widest ? inline : widest;
-          } else {
-            full = widest;
-          }
+          // أوسع سطر، أو عرض الميتا لو أوسع منه: صف الميتا ما يتقصّش.
+          full = widest < metaW ? metaW : widest;
           if (full > avail) full = avail;
           if (full < 1) full = avail;
         }
         final double height = full.isFinite && full > 0
-            ? (sharesLastLine ? textH : textH + metaStackGap + metaH)
+            ? textH + metaStackGap + metaH
             : textH;
         return SizedBox(
           width: full.isFinite ? full : null,
@@ -5219,8 +5210,8 @@ class _ChatScreenState extends State<ChatScreen>
               if (_imageSizeNote(message, mine: mine) case final note?) note,
               if (isMedia)
                 Padding(
-                  // 8 مش 2: سطر حجم الصورة كان ملزوق في سطر الوقت.
-                  padding: const EdgeInsets.only(top: Space.u8),
+                  // 12: الوقت كان ملزوق في حرف الصورة من تحت.
+                  padding: const EdgeInsets.only(top: Space.u12),
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
                     // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،

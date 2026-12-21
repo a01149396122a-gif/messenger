@@ -460,7 +460,11 @@ class StatusTrayState extends State<StatusTray> {
 }
 
 /// عرض خانة واحدة في الشريط: حلقة ٦٤ + فراغ للاسم.
-const double _tileWidth = 68;
+///
+/// ٦٨ كان ضيّق: «اختبار ويب» و«حالتي» كانوا بيوصلوا لحافة الخانة، والاسم
+/// بيتقص عند الخط الفاصل بين الخانات. ٧٦ بيدي مساحة لاسم عربي عادي،
+/// والاسم الأطول بيتصغّر شوية بدل ما يتقص.
+const double _tileWidth = 76;
 
 /// أفاتار العنصر جوّه حلقة الحالة.
 ///
@@ -709,21 +713,25 @@ class _PersonTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Space.u6),
-          Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textDirection: statusTextDirection(name),
-            textAlign: TextAlign.center,
-            style: context.typography.meta.copyWith(
-              fontSize: statusFont12,
-              height: 1.33,
-              fontWeight: style == StatusRingStyle.unseen
-                  ? FontWeight.w600
-                  : FontWeight.w400,
-              color: style == StatusRingStyle.unseen
-                  ? t.textPrimary
-                  : t.textSecondary,
+          // الاسم كامل: بيتصغّر لو أطول من الخانة بدل ما يتقص بـ«…».
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              name,
+              maxLines: 1,
+              softWrap: false,
+              textDirection: statusTextDirection(name),
+              textAlign: TextAlign.center,
+              style: context.typography.meta.copyWith(
+                fontSize: statusFont12,
+                height: 1.33,
+                fontWeight: style == StatusRingStyle.unseen
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+                color: style == StatusRingStyle.unseen
+                    ? t.textPrimary
+                    : t.textSecondary,
+              ),
             ),
           ),
         ],

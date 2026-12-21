@@ -614,6 +614,12 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
             _dragY = (_dragY + details.delta.dy).clamp(-400.0, 400.0);
           });
         },
+        // السحب اللي بيتلغي (إيماءة تانية بتكسب، أو المؤشر بيسيب الشاشة)
+        // ماكانش بيرجّع `_dragY` لصفر، فالمحتوى بيفضل مرفوع/منزّل ثابت
+        // والهيدر يبان مقصوص من فوق.
+        onVerticalDragCancel: () {
+          if (_dragY != 0) setState(() => _dragY = 0);
+        },
         onVerticalDragEnd: (details) {
           final velocity = details.primaryVelocity ?? 0;
           if (_dragY > 96 || velocity > 500) {
