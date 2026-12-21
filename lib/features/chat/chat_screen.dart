@@ -903,6 +903,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             (m) => messageId == null || m.id == messageId,
             orElse: () => window.first,
           );
+      // القايمة lazy: الفقاعة البعيدة مش مبنية، و`ensureVisible` محتاجة
+      // الودجت موجود. فبنقرّب المكان أولًا بحسبة تقريبية على الفهرس
+      // (القايمة معكوسة: الفهرس من تحت)، وبعدين `_scrollToBubble` بتظبّط
+      // المكان بدقة لما الفقاعة تتبني.
+      if (_scroll.hasClients) {
+        final ordered = _visible();
+        final index = ordered.indexWhere((m) => m.id == target.id);
+        if (index >= 0) {
+          final fromBottom = ordered.length - 1 - index;
+          final estimate = (fromBottom * 64.0)
+              .clamp(0.0, _scroll.position.maxScrollExtent);
+          _scroll.jumpTo(estimate);
+        }
+      }
       _scrollToBubble(target.id);
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
