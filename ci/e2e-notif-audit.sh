@@ -45,6 +45,40 @@ skew() {
 }
 
 # measure <case> <marker> <expect yes|no> <seconds>
+# ===== دخول =====
+# الحقول بتتحدد من شجرة الواجهة مش بإحداثيات ثابتة (الإحداثيات كانت بتضرب
+# في الفراغ لما التصميم يتحرك)، و«دخول» ظاهر مرتين في الشاشة (تاب فوق وزر
+# تحت) — بنضغط آخر واحد.
+login_once() {
+  local tag=$1 xy
+  dump_ui "ui-login-$tag.xml"
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-$tag.xml" 0); echo "EMAIL_FIELD $xy"
+  adb shell input tap $xy; sleep 2
+  adb shell input text "$E2E_EMAIL"; sleep 2
+  adb shell input keyevent 111; sleep 1
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-$tag.xml" 1); echo "PASS_FIELD $xy"
+  adb shell input tap $xy; sleep 2
+  adb shell input text "$E2E_PASSWORD"; sleep 2
+  adb shell input keyevent 4; sleep 2
+  dump_ui "ui-login2-$tag.xml"
+  xy=$(python3 ci/parse_tap_last.py "$OUT/ui-login2-$tag.xml" "دخول" "تسجيل الدخول"); echo "LOGIN_BUTTON $xy"
+  adb shell input tap $xy
+  sleep 20
+  dump_ui "ui-after-login.xml"
+  tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح" "تمام"
+  sleep 3
+  dump_ui "ui-after-login.xml"
+  tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
+  sleep 4
+  dump_ui "ui-after-login.xml"
+  if grep -q "دوّر على محادثة" "$OUT/ui-after-login.xml" 2>/dev/null || grep -q "calltest2" "$OUT/ui-after-login.xml" 2>/dev/null; then
+    say "LOGIN_OK"
+    return 0
+  fi
+  say "LOGIN_UNCERTAIN"
+  return 1
+}
+
 measure() {
   local case=$1 marker=$2 expect=$3 secs=$4
   local start detected when lat found=0
