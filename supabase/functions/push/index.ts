@@ -136,13 +136,44 @@ async function googleAccessToken(): Promise<string> {
 
 /// بيرجّع كمان هل التوكن ميت فعلًا. مهم: ما نمسحش التوكنات لما جوجل
 /// ترد 500 أو 503 — كده انقطاع عندهم يمسح كل الأجهزة.
+type PushData = Record<string, string>;
+
 async function sendFcm(
   token: string,
-  chatId: string,
-  senderId: string,
-  seq: string,
+  data: PushData,
+  inlineReply: boolean,
 ): Promise<{ token: string; ok: boolean; dead: boolean }> {
   const accessToken = await googleAccessToken();
+  // جهاز بيدعم الردّ من الإشعار: data-only. مفيش notification object خالص،
+  // فالنظام مش بيرسم حاجة لوحده والتطبيق هو اللي بيرسم الإشعار من الحمولة
+  // دي — من غير أي طلب شبكة في الخلفية، يعني مفيش تأخير ومفيش فقدان.
+  //
+  // جهاز قديم (مش محدّث): نفس شكل اليوم بالحرف — notification + data —
+  // عشان النسخ المتسطبة تفضل تستقبل إشعارات عادية.
+  const message: Record<string, unknown> = inlineReply
+    ? {
+        token,
+        data,
+        android: { priority: "HIGH", ttl: "3600s" },
+      }
+    : {
+        token,
+        // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل في الإشعار نفسه.
+        notification: { title: "رسالة جديدة", body: "افتح التطبيق" },
+        data,
+        android: {
+          priority: "HIGH",
+          ttl: "3600s",
+          notification: {
+            // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
+            // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
+            channel_id: "messages_channel",
+            // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
+            tag: "chat_" + (data.chat_id ?? ""),
+          },
+        },
+      };
+
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
     {
@@ -151,32 +182,7 @@ async function sendFcm(
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        message: {
-          token,
-          // نص عام بس — مفيش محتوى الرسالة ولا اسم المرسل، فمفيش حاجة
-          // خاصة بتظهر على شاشة القفل. النص العام موجود عشان شاومي
-          // (MIUI) بتوصل الإشعار أسرع لما يكون فيه notification object،
-          // والتطبيق بيستبدله بالنص الحقيقي لو كان شغال.
-          notification: { title: "رسالة جديدة", body: "افتح التطبيق" },
-          data: {
-            type: "new_message",
-            chat_id: chatId,
-            sender_id: senderId,
-            seq: seq,
-          },
-          android: {
-            priority: "HIGH",
-            notification: {
-              // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
-              // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
-              channel_id: "messages_channel",
-              // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
-              tag: "chat_" + chatId,
-            },
-          },
-        },
-      }),
+      body: JSON.stringify({ message }),
     },
   );
 
@@ -185,6 +191,31 @@ async function sendFcm(
   const detail = await res.text().catch(() => "");
   const dead = detail.includes("UNREGISTERED") || detail.includes('"status":"NOT_FOUND"');
   return { token, ok: false, dead };
+}
+
+/// نص الإشعار من غير أي قراءة زيادة: المحتوى لو موجود، وإلا اسم النوع.
+function previewOf(message: {
+  content?: string | null;
+  type?: string | null;
+}): string {
+  const content = (message.content ?? "").toString().trim();
+  if (content.length > 0) {
+    return content.length > 180 ? content.slice(0, 180) + "…" : content;
+  }
+  switch ((message.type ?? "").toString()) {
+    case "image":
+      return "صورة";
+    case "video":
+      return "فيديو";
+    case "voice":
+      return "رسالة صوتية";
+    case "sticker":
+      return "ملصق";
+    case "file":
+      return "ملف";
+    default:
+      return "رسالة جديدة";
+  }
 }
 
 // ===== حماية بسيطة في الذاكرة (أفضل مجهود) =====
@@ -252,7 +283,7 @@ Deno.serve(async (req) => {
   // 2) نتأكد إن الرسالة فعلاً في الجدول (الحقيقة من الداتابيز نفسها)
   const { data: message } = await admin
     .from("messages")
-    .select("id, chat_id, sender_id, seq, deleted_at, type, created_at")
+    .select("id, chat_id, sender_id, seq, deleted_at, type, content, metadata, created_at")
     .eq("id", messageId)
     .maybeSingle();
 
@@ -265,6 +296,11 @@ Deno.serve(async (req) => {
   }
 
   // 3) باقي الأعضاء، ما عدا اللي قاعد قدام الشاشة دلوقتي
+  //
+  // مفيش أي استبعاد بحسب last_seen_at: كل رسالة بتتبعت لكل المستلمين.
+  // السكوت بيحصل على الجهاز نفسه — لو المستخدم فاتح نفس المحادثة، التطبيق
+  // مش بيعرض إشعار. كده مفيش نافذة ٣٠ ثانية يضيع فيها إشعار، ومفيش سباق
+  // بين النبضة والرسالة.
   const { data: members } = await admin
     .from("chat_members")
     .select("user_id, muted_until")
@@ -279,39 +315,57 @@ Deno.serve(async (req) => {
     .map((m: { user_id: string }) => m.user_id);
   if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
 
-  const { data: presence } = await admin
-    .from("profiles")
-    .select("id, last_seen_at")
-    .in("id", memberIds);
-
-  const cutoff = now - ACTIVE_WINDOW_MS;
-  const activeIds = new Set(
-    (presence ?? [])
-      .filter((p: { last_seen_at: string | null }) =>
-        p.last_seen_at ? Date.parse(p.last_seen_at) > cutoff : false
-      )
-      .map((p: { id: string }) => p.id),
-  );
-
-  const targets = memberIds.filter(
-    (id: string) => !activeIds.has(id) && userAllowed(id, now),
-  );
+  const targets = memberIds.filter((id: string) => userAllowed(id, now));
   if (targets.length === 0) {
-    return json({ sent: 0, skipped: "everyone is active or rate-limited" });
+    return json({ sent: 0, skipped: "rate-limited" });
   }
+
+  // اسم المرسل مرة واحدة، والنص مرة واحدة: الحمولة بقت هي مصدر الإشعار
+  const { data: sender } = await admin
+    .from("profiles")
+    .select("id, display_name, username")
+    .eq("id", message.sender_id)
+    .maybeSingle();
+
+  const senderName = (sender?.display_name ?? sender?.username ?? "")
+    .toString()
+    .trim();
+  const bodyText = previewOf(message);
+  const sentAt = new Date(now).toISOString();
 
   const { data: tokens } = await admin
     .from("device_tokens")
-    .select("token, user_id")
+    .select("token, user_id, supports_inline_reply")
     .in("user_id", targets);
 
   // نفس الجهاز ممكن يكون متسجل بحسابين — إشعار واحد بس
-  const uniqueTokens = [...new Set((tokens ?? []).map((t: { token: string }) => t.token))];
-  if (uniqueTokens.length === 0) return json({ sent: 0 });
+  const byToken = new Map<string, { token: string; inlineReply: boolean }>();
+  for (const t of tokens ?? []) {
+    const row = t as { token: string; supports_inline_reply?: boolean | null };
+    byToken.set(row.token, {
+      token: row.token,
+      inlineReply: row.supports_inline_reply === true,
+    });
+  }
+  if (byToken.size === 0) return json({ sent: 0 });
 
   const results = await Promise.all(
-    uniqueTokens.slice(0, MAX_TOKENS).map((token: string) =>
-      sendFcm(token, message.chat_id, message.sender_id, String(message.seq ?? ""))
+    [...byToken.values()].slice(0, MAX_TOKENS).map((t) =>
+      sendFcm(
+        t.token,
+        {
+          type: "new_message",
+          chat_id: message.chat_id,
+          sender_id: message.sender_id,
+          sender_name: senderName,
+          body: bodyText,
+          seq: String(message.seq ?? ""),
+          message_id: message.id,
+          sent_at: sentAt,
+          ...(t.inlineReply ? { supports_inline_reply: "1" } : {}),
+        },
+        t.inlineReply,
+      )
     ),
   );
 
@@ -324,5 +378,6 @@ Deno.serve(async (req) => {
     sent: results.filter((r) => r.ok).length,
     dead: dead.length,
     failed: results.filter((r) => !r.ok && !r.dead).length,
+    data_only: [...byToken.values()].filter((t) => t.inlineReply).length,
   });
 });

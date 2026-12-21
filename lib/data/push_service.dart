@@ -10,6 +10,7 @@ import '../features/calls/call_service.dart';
 import 'chat_repository.dart';
 import 'notification_service.dart';
 import 'notified_log.dart';
+import 'push_diagnostics.dart';
 import 'push_payload.dart';
 
 /// تسجيل توكن الإشعارات.
@@ -107,6 +108,7 @@ class PushService {
       return;
     }
     final payload = PushPayload.fromData(message.data);
+    unawaited(PushDiagnostics.instance.record(message.data));
     final chatId = payload.conversationId;
     if (chatId == null || chatId.isEmpty) return;
     // أي إشعار مش رسالة جديدة (تعديل/حذف) ميعملش تنبيه في المقدمة.
@@ -115,6 +117,8 @@ class PushService {
       chatId: chatId,
       messageId: payload.messageId,
       seq: payload.seq,
+      senderName: '${message.data['sender_name'] ?? ''}',
+      body: '${message.data['body'] ?? ''}',
     ));
   }
 
@@ -198,7 +202,12 @@ class PushService {
 
   Future<bool> _save(String userId, String token, ChatRepository repository) async {
     try {
-      await repository.saveDeviceToken(userId: userId, token: token);
+      // true = النسخة دي بتفهم الحمولة data-only وبترسم الإشعار بنفسها
+      await repository.saveDeviceToken(
+        userId: userId,
+        token: token,
+        supportsInlineReply: true,
+      );
       return true;
     } catch (_) {
       // لو الجدول أو RLS رفضوا، مش مشكلة حرجة — بس بنرجع false
@@ -224,5 +233,8 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
     );
     return;
   }
-  // باقي الإشعارات: النظام بيعرضها، والشات بيتحدّث لما التطبيق يفتح.
+  // باقي الإشعارات: الحمولة data-only، فالنظام مش بيعرض حاجة لوحده —
+  // بنرسم الإشعار هنا من النص اللي في الحمولة نفسها، من غير أي طلب شبكة.
+  unawaited(PushDiagnostics.instance.record(message.data));
+  await NotificationService.instance.showFromPush(message.data);
 }

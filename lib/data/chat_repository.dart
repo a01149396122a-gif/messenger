@@ -135,7 +135,11 @@ abstract class ChatRepository {
   ///
   /// بيتنادى مرة واحدة عند بدء التطبيق؛ اللي بيستهلكه [AvatarStore].
   Stream<AvatarUpdate> watchAvatarUpdates();
-  Future<void> saveDeviceToken({required String userId, required String token});
+  Future<void> saveDeviceToken({
+    required String userId,
+    required String token,
+    bool supportsInlineReply = false,
+  });
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.
   Future<void> unregisterDeviceToken({required String token});

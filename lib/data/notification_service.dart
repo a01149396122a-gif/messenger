@@ -353,6 +353,8 @@ class NotificationService with WidgetsBindingObserver {
     required String chatId,
     String? messageId,
     int? seq,
+    String senderName = '',
+    String body = '',
   }) async {
     if (chatId == _activeChatId) return;
     if (_mutedChats.contains(chatId)) return;
@@ -369,8 +371,48 @@ class NotificationService with WidgetsBindingObserver {
     ];
     if (!await NotifiedLog.instance.claimAny(keys)) return;
 
-    final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
-    final shown = await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
+    final title = senderName.isNotEmpty
+        ? senderName
+        : (_chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة');
+    final shown = await _show(
+      chatId: chatId,
+      title: title,
+      body: body.isEmpty ? 'رسالة جديدة' : body,
+    );
+    if (!shown) await NotifiedLog.instance.releaseAll(keys);
+  }
+
+  /// إشعار من حمولة FCM (data-only) — التطبيق في الخلفية أو مقفول.
+  ///
+  /// النص واسم المرسل جايين في الحمولة نفسها، فمفيش أي طلب شبكة هنا:
+  /// ده اللي بيمنع التأخير أو الفقدان على نت وحش. ولو التطبيق فاتح نفس
+  /// المحادثة، بنسكت (المستخدم شايف الرسالة أصلًا).
+  Future<void> showFromPush(Map<String, dynamic> data) async {
+    final chatId = '${data['chat_id'] ?? ''}';
+    if (chatId.isEmpty) return;
+    if (chatId == _activeChatId) return;
+    if (_mutedChats.contains(chatId)) return;
+
+    final messageId = '${data['message_id'] ?? ''}';
+    final seq = int.tryParse('${data['seq'] ?? ''}');
+    final keys = <String>[
+      if (messageId.isNotEmpty) NotifiedLog.keyForMessage(messageId),
+      if (seq != null) NotifiedLog.keyFor(chatId: chatId, seq: seq),
+    ];
+
+    await init();
+    // الـisolate الخلفي بيبدأ بإعدادات افتراضية، فبنقرا إعدادات الجهاز
+    // (نغمة/اهتزاز/معاينة) قبل العرض عشان نحترم اختيار المستخدم.
+    await AppSettings.instance.load();
+    if (!await NotifiedLog.instance.claimAny(keys)) return;
+
+    final sender = '${data['sender_name'] ?? ''}';
+    final body = '${data['body'] ?? ''}';
+    final shown = await _show(
+      chatId: chatId,
+      title: sender.isEmpty ? 'رسالة جديدة' : sender,
+      body: body.isEmpty ? 'رسالة جديدة' : body,
+    );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 }
