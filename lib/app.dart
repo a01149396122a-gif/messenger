@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'data/media_download_preferences.dart';
 import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
@@ -184,6 +185,28 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       PresenceService.instance.start(() => _repository.touchLastSeen());
       unawaited(PushService.instance.retryIfNeeded());
     }
+  }
+
+  /// تغيير مقاس النافذة أو الدوران.
+  ///
+  /// المشكلة اللي ده بيعالجها: على الويب، لما يتغيّر المقاس والمحرك يمسح
+  /// الكانفس ويعيد القياس، أحيانًا مفيش إطار جديد بيتطلب — لأن الشجرة
+  /// نفسها مش متغيّرة (شات مفتوح أو شيت فوق الشاشة). النتيجة: كانفس فاضي
+  /// (شاشة سودا) لحد ما الصفحة تتعمل لها reload.
+  ///
+  /// `scheduleFrame` بيطلب إطار صريح، فالمحرك بيرسم الشجرة الحالية على
+  /// المقاس الجديد من غير ما نفقد أي حالة (نص مكتوب، سكرول، أو شيت مفتوح).
+  /// بنكررها مرة بعد ما المتصفح يخلّص الـlayout، لأن بعض المتصفحات بتغيّر
+  /// المقاس على مرحلتين.
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    final binding = WidgetsBinding.instance;
+    binding.scheduleFrame();
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok
+      if (!mounted) return;
+      WidgetsBinding.instance.scheduleFrame();
+    }));
   }
 
   @override

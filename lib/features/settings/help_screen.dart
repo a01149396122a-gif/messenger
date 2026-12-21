@@ -1,0 +1,189 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../data/permission_service.dart';
+import '../../theme/app_theme.dart';
+import '../permissions/permissions_screen.dart';
+import 'settings_widgets.dart';
+
+/// المساعدة: أسئلة شائعة قصيرة، إصدار التطبيق، وحالة الأذونات الحقيقية.
+///
+/// «مش متاح على الجهاز ده» بتظهر بس لما المنصة نفسها متردّش على حالة
+/// الإذن (status == null)، مش لمجرد إن الإذن مقفول.
+class HelpScreen extends StatefulWidget {
+  const HelpScreen({super.key, this.service});
+
+  final PermissionService? service;
+
+  @override
+  State<HelpScreen> createState() => _HelpScreenState();
+}
+
+class _HelpScreenState extends State<HelpScreen> {
+  PermissionService get _service => widget.service ?? PermissionService.instance;
+
+  static const List<AppPermission> _order = <AppPermission>[
+    AppPermission.microphone,
+    AppPermission.photos,
+    AppPermission.notifications,
+  ];
+
+  static const List<(String, String)> _faq = <(String, String)>[
+    (
+      'مش لاقي رسالة وصلتني',
+      'افتح الشات واسحب لتحت عشان يحدّث. لو لسه مش ظاهرة، اتأكد من النت '
+          'وإن التطبيق مش مقفول من إعدادات البطارية.'
+    ),
+    (
+      'الصور والفويس مش بتفتح',
+      'لو «التحميل التلقائي» مقفول على نوع الشبكة اللي انت عليها، الميديا '
+          'بتتنزّل لما تضغط عليها. تقدر تغيّرها من البيانات والتخزين.'
+    ),
+    (
+      'مش بسمع نغمة الرسايل',
+      'الإشعارات محتاجة إذن من النظام. لو الإذن مرفوض نهائيًا، التطبيق مش '
+          'هيقدر يطلبه تاني — لازم تفعّله من إعدادات الجهاز.'
+    ),
+    (
+      'غيّرت اسم المستخدم ومش عارف أغيّره تاني',
+      'اسم المستخدم بيتغيّر مرة كل ٣٠ يوم، والتاريخ اللي تقدر تغيّره فيه '
+          'بيظهر في الرسالة نفسها.'
+    ),
+  ];
+
+  String? _version;
+  final Map<AppPermission, PermissionState?> _states =
+      <AppPermission, PermissionState?>{};
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadVersion());
+    unawaited(_loadPermissions());
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted && info.version.isNotEmpty) {
+        setState(() => _version = '${info.version}+${info.buildNumber}');
+      }
+    } catch (_) {
+      // من غير بيانات المنصة: «غير متاح» بدل رقم مخترع.
+    }
+  }
+
+  Future<void> _loadPermissions() async {
+    final states = <AppPermission, PermissionState?>{};
+    for (final permission in _order) {
+      // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
+      states[permission] = await _service
+          .status(permission)
+          .timeout(const Duration(seconds: 5), onTimeout: () => null); // design-lint: ok
+    }
+    if (!mounted) return;
+    setState(() {
+      _states
+        ..clear()
+        ..addAll(states);
+      _loading = false;
+    });
+  }
+
+  static String _permissionTitle(AppPermission permission) =>
+      switch (permission) {
+        AppPermission.microphone => 'الميكروفون',
+        AppPermission.photos => 'الصور',
+        AppPermission.notifications => 'الإشعارات',
+      };
+
+  static String _permissionState(PermissionState? state) => switch (state) {
+        PermissionState.granted => 'مفعّل',
+        PermissionState.denied => 'مقفول',
+        PermissionState.permanentlyDenied => 'مرفوض نهائيًا',
+        null => 'مش متاح على الجهاز ده',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const SettingsAppBar('المساعدة'),
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(
+          child: ListView(
+            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+            children: <Widget>[
+              const SettingsSectionLabel('أسئلة شائعة'),
+              SettingsCard(
+                children: <Widget>[
+                  for (final (question, answer) in _faq)
+                    ExpansionTile(
+                      leading: Icon(Icons.help_outline,
+                          size: 22, color: context.colors.textSecondary),
+                      title: Text(question, style: context.texts.bodyLarge),
+                      childrenPadding: EdgeInsetsDirectional.only(
+                        start: context.spacing.lg,
+                        end: context.spacing.lg,
+                        bottom: context.spacing.md,
+                      ),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(answer, style: context.texts.bodySmall),
+                      ],
+                    ),
+                ],
+              ),
+              const SettingsSectionLabel('الأذونات'),
+              SettingsCard(
+                children: <Widget>[
+                  for (final permission in _order)
+                    SettingsTile(
+                      icon: switch (permission) {
+                        AppPermission.microphone => Icons.mic_none,
+                        AppPermission.photos => Icons.photo_outlined,
+                        AppPermission.notifications => Icons.notifications_none,
+                      },
+                      title: _permissionTitle(permission),
+                      subtitle: _loading
+                          ? 'بنقرا الحالة…'
+                          : _permissionState(_states[permission]),
+                      showChevron: false,
+                    ),
+                  SettingsTile(
+                    icon: Icons.settings_outlined,
+                    title: 'إعدادات الأذونات',
+                    subtitle: 'تفتح شاشة الأذونات وإعدادات الجهاز',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => const PermissionsScreen()),
+                    ),
+                  ),
+                ],
+              ),
+              const SettingsSectionLabel('معلومات التطبيق'),
+              SettingsCard(
+                children: <Widget>[
+                  SettingsTile(
+                    icon: Icons.info_outline,
+                    title: 'إصدار التطبيق',
+                    value: _version ?? 'غير متاح',
+                    showChevron: false,
+                  ),
+                  const SettingsTile(
+                    icon: Icons.chat_bubble_outline,
+                    title: 'رسايل',
+                    subtitle: 'شات بينك وبين أصحابك',
+                    showChevron: false,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

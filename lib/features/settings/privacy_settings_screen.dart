@@ -120,18 +120,19 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SettingsAppBar('الخصوصية'),
-      body: _loading
-          ? Center(child: CircularProgressIndicator())
+      appBar: const SettingsAppBar('الخصوصية'),
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: _loading
+          ? const Center(child: CircularProgressIndicator())
           : _loadFailed
               ? Center(
                   child: OutlinedButton(
                       onPressed: _load,
-                      child: Text('الخصوصية محمّلتش. جرّب تاني')))
+                      child: const Text('الخصوصية محمّلتش. جرّب تاني')))
               : ListView(
                   padding: EdgeInsets.only(bottom: context.spacing.xxl),
                   children: <Widget>[
-                    SettingsSectionLabel('مين يشوف إيه'),
+                    const SettingsSectionLabel('مين يشوف إيه'),
                     SettingsCard(
                       children: <Widget>[
                         SettingsTile(
@@ -156,7 +157,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           onTap: () => _pick(
                             field: 'profile_photo',
                             title: 'مين يشوف صورتك؟',
-                            subtitle: 'الحجب بيحصل على السيرفر، مش في الواجهة.',
+                            subtitle: 'الصورة بتظهر للي تختارهم بس.',
                             current: _privacy.profilePhoto,
                             apply: (scope) =>
                                 _privacy.copyWith(profilePhoto: scope),
@@ -238,11 +239,12 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                       child: Text(
                         'اختيار «أصحابي» بيشمل بس الناس اللي ضفتهم بنفسك. حتى لو اتكلمت مع حد تاني، مش هيتضاف للقائمة.',
                         style: context.texts.bodySmall
-                            ?.copyWith(fontSize: context.typography.caption.fontSize, height: 1.45),
+                            ?.copyWith(fontSize: 12, height: 1.45), // design-lint: ok
                       ),
                     ),
                   ],
-                ),
+                )),
+      ),
     );
   }
 }

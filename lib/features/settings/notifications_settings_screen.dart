@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -19,6 +20,20 @@ class NotificationsSettingsScreen extends StatefulWidget {
 
 class _NotificationsSettingsScreenState
     extends State<NotificationsSettingsScreen> {
+
+  /// نسخة الويب مالهاش «أندرويد» — النص بيتغيّر حسب المنصة.
+  String _systemSettingsHint(BuildContext context) {
+    if (kIsWeb) return 'تحكّم في الصوت والاهتزاز من إعدادات المتصفح';
+    switch (Theme.of(context).platform) {
+      case TargetPlatform.android:
+        return 'تحكّم في الصوت والاهتزاز من أندرويد';
+      case TargetPlatform.iOS:
+        return 'تحكّم في الصوت والاهتزاز من إعدادات الآيفون';
+      default:
+        return 'تحكّم في الصوت والاهتزاز من إعدادات النظام';
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -27,11 +42,11 @@ class _NotificationsSettingsScreenState
 
   Future<void> _openSystemSettings() async {
     try {
-      await MethodChannel('messenger/permissions')
+      await const MethodChannel('messenger/permissions')
           .invokeMethod<bool>('openNotificationSettings');
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('افتح إشعارات رسايل من إعدادات الجهاز.')));
     }
   }
@@ -39,11 +54,12 @@ class _NotificationsSettingsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SettingsAppBar('الإشعارات'),
-      body: ListView(
+      appBar: const SettingsAppBar('الإشعارات'),
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
-          SettingsSectionLabel('الرسايل'),
+          const SettingsSectionLabel('الرسايل'),
           SettingsCard(
             children: <Widget>[
               ValueListenableBuilder<bool>(
@@ -88,7 +104,7 @@ class _NotificationsSettingsScreenState
             SettingsTile(
                 icon: Icons.settings_outlined,
                 title: 'إشعارات النظام',
-                subtitle: 'تحكّم في الصوت والاهتزاز من أندرويد',
+                subtitle: _systemSettingsHint(context),
                 onTap: _openSystemSettings)
           ]),
           Padding(
@@ -104,6 +120,7 @@ class _NotificationsSettingsScreenState
             ),
           ),
         ],
+      )),
       ),
     );
   }

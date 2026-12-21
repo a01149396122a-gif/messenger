@@ -258,6 +258,9 @@ abstract class ChatRepository {
   });
   Future<void> deleteMessage({required String chatId, required String messageId});
 
+  /// كل المحظورين ببياناتهم من دالة واحدة على السيرفر.
+  Future<List<AppUser>> blockedUsers();
+
   // ---------- الأعضاء ----------
   Future<void> addMember({required String chatId, required String uid});
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.

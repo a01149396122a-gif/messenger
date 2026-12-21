@@ -13,6 +13,21 @@ import 'package:messenger/data/models/profile_card.dart';
 /// من غير أي شبكة. الهدف إن الاختبار يشغّل الشاشات الحقيقية، مش نسخة
 /// منها.
 class FakeRepository implements ChatRepository {
+  /// آخر مسار صورة اتخزن لكل مستخدم (للاختبارات).
+  final Map<String, String?> avatars = <String, String?>{};
+
+  @override
+  Future<void> updateAvatarPath(String? path) async {
+    calls.add('updateAvatarPath:${path ?? 'null'}');
+    avatars[me.id] = path;
+  }
+
+  @override
+  Future<String?> publicAvatarPath(String uid) async => avatars[uid];
+
+  @override
+  Stream<AvatarUpdate> watchAvatarUpdates() => const Stream<AvatarUpdate>.empty();
+
   FakeRepository({
     List<ChatSummary>? chats,
     Map<String, List<ChatMessage>>? messages,
@@ -33,6 +48,8 @@ class FakeRepository implements ChatRepository {
   final List<String> calls = <String>[];
 
   final Set<String> starred = <String>{};
+  /// أسماء محجوزة في الاختبارات.
+  final Set<String> takenUsernames = <String>{};
   final Set<String> cleared = <String>{};
   final Set<String> left = <String>{};
   final Map<String, String> renamed = <String, String>{};
@@ -345,6 +362,20 @@ class FakeRepository implements ChatRepository {
   Future<List<String>> myBlockedIds() async => blocked.toList();
 
   @override
+  Future<List<AppUser>> blockedUsers() async {
+    calls.add('blockedUsers');
+    return <AppUser>[
+      for (final id in blocked)
+        AppUser(
+          id: id,
+          username: id == me.id ? me.username : id,
+          displayName: id == me.id ? me.displayName : 'صاحب',
+          onboarded: true,
+        ),
+    ];
+  }
+
+  @override
   Future<int> myBlockedCount() async => blocked.length;
 
   @override
@@ -508,29 +539,17 @@ class FakeRepository implements ChatRepository {
     return lastSeen[uid];
   }
 
-  /// صور البروفايل في الريبو الوهمي: uid → مسار.
-  final Map<String, String?> avatars = <String, String?>{};
-
-  /// التغييرات اللحظية اللي الاختبار بيبعتّها.
-  final StreamController<AvatarUpdate> avatarUpdates =
-      StreamController<AvatarUpdate>.broadcast();
-
-  void emitAvatar(AvatarUpdate update) => avatarUpdates.add(update);
-
   @override
-  Future<String?> publicAvatarPath(String uid) async {
-    calls.add('publicAvatarPath:$uid');
-    return avatars[uid];
+  Future<bool?> usernameAvailable(String username) async {
+    calls.add('usernameAvailable:$username');
+    return !takenUsernames.contains(username);
   }
 
   @override
-  Future<void> updateAvatarPath(String? path) async {
-    calls.add('updateAvatarPath:$path');
-    avatars[me.id] = path;
+  Future<String> renameUsername(String username) async {
+    calls.add('renameUsername:$username');
+    return username;
   }
-
-  @override
-  Stream<AvatarUpdate> watchAvatarUpdates() => avatarUpdates.stream;
 
   @override
   Future<void> updateDisplayName(String uid, String displayName) async {

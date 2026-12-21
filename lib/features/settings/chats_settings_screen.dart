@@ -43,11 +43,11 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
       await _store.setDefault(wallpaper);
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('الخلفية الافتراضية اتغيرت')));
+            const SnackBar(content: Text('الخلفية الافتراضية اتغيرت')));
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('الخلفية متحفظتش. جرّب تاني.')));
+            const SnackBar(content: Text('الخلفية متحفظتش. جرّب تاني.')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -56,11 +56,12 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SettingsAppBar('المحادثات'),
-      body: ListView(
+      appBar: const SettingsAppBar('المحادثات'),
+      body: DesktopSettingsBody(
+        child: SettingsScrollFade(child: ListView(
         padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
-          SettingsSectionLabel('خلفية المحادثات'),
+          const SettingsSectionLabel('خلفية المحادثات'),
           Padding(
             padding:
                 EdgeInsets.symmetric(horizontal: context.spacing.lg),
@@ -133,42 +134,8 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
               ],
             ),
           ),
-          const SettingsSectionLabel('الوسائط'),
-          ValueListenableBuilder<bool>(
-            valueListenable: AppSettings.instance.videoOriginalQuality,
-            builder: (context, original, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SettingsCard(
-                  children: <Widget>[
-                    SettingsSwitchTile(
-                      icon: Icons.video_settings_outlined,
-                      title: 'ابعت الفيديو بالجودة الأصلية',
-                      subtitle: original
-                          ? 'الفيديو بيترفع زي ما هو — استهلاك نت أكبر وتحميل أبطأ للطرف التاني.'
-                          : 'الفيديو بيتضغط لـ720p قبل الرفع — نفس الوضوح على شاشة الموبايل بحجم أقل بكتير.',
-                      value: original,
-                      onChanged: (value) => AppSettings.instance
-                          .setVideoOriginalQuality(value),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    context.spacing.xl,
-                    context.spacing.md,
-                    context.spacing.xl,
-                    0,
-                  ),
-                  child: Text(
-                    'الضغط بيحصل على الجهاز قبل الرفع، وبشريط تقدم. لو الضغط فشل، الفيديو بيتبعت زي ما هو.',
-                    style: context.texts.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
+      )),
       ),
     );
   }
@@ -216,6 +183,6 @@ class _WallpaperSwatch extends StatelessWidget {
       return null;
     final parsed = int.tryParse(value.substring(1), radix: 16);
     if (parsed == null) return null;
-    return Color(0xFF000000 | parsed); // design-lint: ok (لون محفوظ كـ int)
+    return Color(0xFF000000 | parsed); // design-lint: ok
   }
 }

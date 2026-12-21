@@ -8,7 +8,7 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
-import '../permissions/permissions_screen.dart';
+import 'help_screen.dart';
 import 'account_settings_screen.dart';
 import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
@@ -44,9 +44,17 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late String _displayName = widget.me.displayName;
+  late String _username = widget.me.username;
   String? _about;
   String? _version;
   bool _signingOut = false;
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -61,6 +69,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (card == null || !mounted) return;
       setState(() {
         _displayName = card.displayName;
+        _username = card.username;
         _about = card.about;
       });
     } catch (_) {
@@ -104,12 +113,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SettingsAppBar('الإعدادات'),
-      body: ListView(
+      appBar: const SettingsAppBar('الإعدادات'),
+      body: DesktopSettingsBody(child: SettingsScrollFade(child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: ListView(
+        controller: _scroll,
         padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
           _buildHeader(context),
-          SettingsSectionLabel('التطبيق'),
+          const SettingsSectionLabel('التطبيق'),
           SettingsCard(children: [
             SettingsTile(
                 compact: true,
@@ -143,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'المظهر',
                 subtitle: ThemeModeService.label(
                     ThemeModeService.instance.mode.value),
-                onTap: () => _open(AppearanceScreen())),
+                onTap: () => _open(const AppearanceScreen())),
             SettingsTile(
                 compact: true,
                 icon: Icons.chat_bubble_outline,
@@ -158,8 +171,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 compact: true,
                 icon: Icons.help_outline,
                 title: 'المساعدة',
-                subtitle: 'الأذونات وإعدادات الجهاز',
-                onTap: () => _open(const PermissionsScreen())),
+                subtitle: 'أسئلة شائعة والأذونات',
+                onTap: () => _open(const HelpScreen())),
             SettingsTile(
                 compact: true,
                 icon: Icons.language,
@@ -180,7 +193,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _signingOut || widget.onSignOut == null ? null : _signOut),
           ]),
         ],
-      ),
+      )))),
     );
   }
 
@@ -214,17 +227,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   SizedBox(height: context.spacing.xs),
                   Text(
-                    (about == null || about.isEmpty)
-                        ? '@${widget.me.username}'
-                        : about,
+                    '@$_username',
+                    textDirection: TextDirection.ltr,
                     style: context.texts.bodySmall,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (about != null && about.isNotEmpty)
+                    Text(
+                      about,
+                      style: context.texts.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_left, size: 20, color: context.colors.textDisabled),
+            Icon(Icons.chevron_right, size: 20, color: context.colors.textDisabled),
           ],
         ),
       ),
@@ -260,22 +279,21 @@ class _LanguageScreen extends StatelessWidget {
 
 /// أفاتار: الصورة لو موجودة، وإلا أول حرف من الاسم.
 class _Avatar extends StatelessWidget {
-  _Avatar({required this.name, required this.radius});
+  const _Avatar({required this.name, required this.radius});
 
   final String name;
   final double radius;
 
   @override
   Widget build(BuildContext context) {
-    // زي واتساب: أيقونة شخص رمادية، مفيش حروف.
+    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
     return CircleAvatar(
       radius: radius,
-      backgroundColor: context.colors.border,
-      child: Icon(
-        Icons.person,
-        size: radius,
-        color: context.colors.textSecondary,
-      ),
+      backgroundColor: context.colors.card,
+      child: Text(letter,
+          style: context.texts.headlineSmall?.copyWith(
+            color: context.colors.textPrimary,
+          )),
     );
   }
 }
