@@ -42,6 +42,15 @@ class SettingsScreen extends StatefulWidget {
   final AppUser me;
   final Future<void> Function()? onSignOut;
 
+  /// نص «كام جهاز» بالعربي: 0 = مفيش غيره، 1 = واحد، 2 = اتنين، وأكتر.
+  static String otherDevicesLabel(int others) {
+    if (others <= 0) return 'الجهاز ده بس';
+    if (others == 1) return 'الجهاز ده وجهاز تاني واحد';
+    if (others == 2) return 'الجهاز ده وجهازين تانيين';
+    if (others <= 10) return 'الجهاز ده و$others أجهزة تانية';
+    return 'الجهاز ده و$others جهاز تاني';
+  }
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -121,6 +130,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('الخروج مكملش. جرّب تاني.')),
         );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  /// خروج من كل الأجهزة — بيسأل الأول، وبيقول كام جهاز هيتطرد.
+  Future<void> _signOutEverywhere() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    final count = await widget.auth.sessionCount();
+    if (!mounted) return;
+    setState(() => _signingOut = false);
+    // count بيشمل الجهاز ده، فالتانيين = count - 1.
+    final others = count == null ? null : (count - 1).clamp(0, 99);
+    final scope = others == null
+        ? 'هيتم خروجك من الجهاز ده ومن كل جهاز تاني داخل بنفس الحساب.'
+        : 'هيتم خروجك من ${SettingsScreen.otherDevicesLabel(others)}.';
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('اخرج من كل الأجهزة'),
+        content: Text(
+          '$scope\n\n'
+          'الرسايل محفوظة على حسابك، وهترجع تلاقيها لما تدخل تاني. '
+          'أي جهاز تاني هيتقفل ومش هيقدر يفتح من غير الباسورد.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(context,
+              label: 'اخرج من الكل',
+              onPressed: () => Navigator.of(dialogContext).pop(true)),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    setState(() => _signingOut = true);
+    try {
+      await widget.auth.signOutEverywhere();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthService.arabicError(e))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
@@ -253,6 +310,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 showChevron: false,
                 onTap:
                     _signingOut || widget.onSignOut == null ? null : _signOut),
+            SettingsTile(
+                compact: true,
+                icon: Icons.devices_other_outlined,
+                title: 'اخرج من كل الأجهزة',
+                subtitle: 'يقفل حسابك على الجهاز ده وعلى كل جهاز تاني',
+                showChevron: false,
+                onTap: _signingOut ? null : _signOutEverywhere),
           ]),
         ],
       )))),

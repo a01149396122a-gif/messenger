@@ -182,7 +182,8 @@ class AuthService {
   static bool get signOutWasManualRecently {
     final at = lastManualSignOutAt;
     if (at == null) return false;
-    return DateTime.now().difference(at) < const Duration(seconds: 20);
+    return DateTime.now().difference(at) <
+        const Duration(seconds: 20); // design-lint: ok (نافذة زمنية، مش حركة)
   }
 
   Future<void> signOut() async {
@@ -201,6 +202,36 @@ class AuthService {
       await _clientOrThrow.auth.signOut();
     } finally {
       signingOutManually = false;
+    }
+  }
+
+  /// خروج من كل الأجهزة: بيقفل الجلسة على الجهاز ده وعلى كل جهاز تاني
+  /// داخل بنفس الحساب (Supabase scope=global).
+  ///
+  /// ليه ده في التطبيق؟ لأن الخروج العادي بيقفل الجهاز ده بس — حد سرق
+  /// الموبايل أو دخل حسابه من جهاز تاني، مفيش طريقة يطرده من غير ده.
+  Future<void> signOutEverywhere() async {
+    signingOutManually = true;
+    lastManualSignOutAt = DateTime.now();
+    try {
+      await _clientOrThrow.auth.signOut(scope: SignOutScope.global);
+    } finally {
+      signingOutManually = false;
+    }
+  }
+
+  /// عدد الجلسات المفتوحة على الحساب (بما فيها الجهاز ده).
+  ///
+  /// `null` معناها مش معروف: الدالة `my_session_count` لسه ما اتنشرتش،
+  /// أو الشبكة قطعت. الشاشة بتقول «كل الأجهزة» بدل رقم غلط.
+  Future<int?> sessionCount() async {
+    try {
+      final result = await _clientOrThrow.rpc('my_session_count');
+      if (result is int) return result;
+      if (result is num) return result.toInt();
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -302,6 +333,11 @@ class AuthService {
         return 'بعتنا رسايل كتير على الإيميل ده. استنى شوية وجرّب تاني.';
       }
       if (msg.contains('user not found')) return 'مفيش حساب بالإيميل ده.';
+      // حساب موقوف/مقفول من السيرفر: الرسالة الإنجليزية الخام مكانتش
+      // بتقول للمستخدم حاجة، وكان بيفتكر إن التطبيق بايظ.
+      if (msg.contains('banned') || msg.contains('user is blocked')) {
+        return 'الحساب ده مقفول. لو ده مش صح، كلّم الدعم.';
+      }
       if (msg.contains('same password') ||
           msg.contains('should be different from the old password')) {
         return 'الباسورد الجديد لازم يختلف عن القديم.';
