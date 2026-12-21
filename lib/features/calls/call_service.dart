@@ -305,8 +305,12 @@ class CallService {
       final call = await _repo.incomingRinging();
       if (call == null || call.calleeId != me) return;
       if (call.id == _lastRungId) return;
-      if (call.isExpired) return;
-      if (DateTime.now().difference(call.startedAt).inSeconds > 60) return;
+      final age = DateTime.now().difference(call.startedAt).inSeconds;
+      if (call.isExpired || age > 60) {
+        // صف رنين قديم: بنقفله بدل ما يفضل معلّق ويبقى «مشغول» للأبد.
+        await _repo.closeStaleCalls();
+        return;
+      }
       _lastRungId = call.id;
       await handleIncoming(call);
     } catch (_) {
@@ -486,6 +490,10 @@ class CallService {
   // مكالمة واردة
   // ---------------------------------------------------------------
   Future<void> _onIncomingBroadcast(String callId, String? chatId) async {
+    // نفس المكالمة اللي إحنا فيها: حدث متأخر أو مكرر، مش مكالمة تانية.
+    // قبل كده كنا بنعدّها «مشغول» ونرفضها، والمتصل كان يسمع «الطرف التاني
+    // مشغول» وهو لسه بيقبل المكالمة دي بالظبط.
+    if (callId == _call?.id) return;
     if (_state.isBusy) {
       // في مكالمة شغالة: بنرفض الجديدة ونقول للمتصل إننا مشغولين.
       unawaited(_declineAsBusy(callId));
@@ -508,6 +516,8 @@ class CallService {
 
   /// رفض تلقائي لمكالمة جاية وأنا في مكالمة تانية.
   Future<void> _declineAsBusy(String callId) async {
+    // مكالمتنا نفسها مش انشغال.
+    if (callId == _call?.id) return;
     try {
       final call = await _repo.loadCall(callId);
       if (call == null || call.isClosed) return;
