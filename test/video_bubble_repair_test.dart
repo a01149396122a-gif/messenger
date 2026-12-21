@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/video_backfill.dart';
+import 'package:messenger/features/chat/cached_media_image.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -149,5 +150,64 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('0:03'), findsOneWidget);
+  });
+
+  testWidgets('مسار بمصغرة: المؤشر ظاهر والصورة لسه بتتحمّل', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: Scaffold(
+          body: Center(
+            child: VideoBubble(
+              message: videoMessage(
+                id: 'm5',
+                metadata: <String, dynamic>{
+                  'path': 'chat/c1/u1/v5.mp4',
+                  'thumb': 'chat/c1/u1/thumb_5.jpg',
+                  'duration_ms': 5000,
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // المسار التاني: المصغرة موجودة كمسار بس الصورة نفسها لسه بتتحمّل،
+    // فالـplaceholder لازم يبقى فيه مؤشر بدل مستطيل مسطّح.
+    final image = find.byType(CachedMediaImage);
+    expect(image, findsOneWidget);
+    final placeholder = tester.widget<CachedMediaImage>(image).placeholder;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: Center(child: placeholder)),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('تشغيل الفيديو: الفريم بيفضل مكانه ودايرة تحميل فوقه',
+      (tester) async {
+    await pumpBubble(
+      tester,
+      videoMessage(
+        id: 'm6',
+        metadata: <String, dynamic>{
+          'path': 'chat/c1/u1/v6.mp4',
+          'thumb': 'chat/c1/u1/thumb_6.jpg',
+          'duration_ms': 5000,
+        },
+      ),
+    );
+    await tester.tap(find.byType(VideoBubble));
+    await tester.pump();
+    // النص القديم («بنجهّز الفيديو…») مش المفروض يظهر تاني.
+    expect(find.text('بنجهّز الفيديو…'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
   });
 }
