@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
+import '../../design/numerals.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -4206,14 +4207,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // تاريخ نسبي مش رقم مجرد: أيام، وبعد شهر شهور، وبعد سنة سنوات.
     if (diff.inDays < 30) {
       final days = diff.inDays;
-      return 'آخر ظهور قبل $days ${days == 1 ? 'يوم' : 'يوم'}';
+      return 'آخر ظهور قبل ${Ar.number(days)} ${days == 1 ? 'يوم' : 'يوم'}';
     }
     final months = (diff.inDays / 30).floor();
     if (months < 12) {
-      return 'آخر ظهور قبل $months ${months == 1 ? 'شهر' : 'شهور'}';
+      return 'آخر ظهور قبل ${Ar.number(months)} ${months == 1 ? 'شهر' : 'شهور'}';
     }
     final years = (months / 12).floor();
-    return 'آخر ظهور قبل $years ${years == 1 ? 'سنة' : 'سنين'}';
+    return 'آخر ظهور قبل ${Ar.number(years)} ${years == 1 ? 'سنة' : 'سنين'}';
   }
 
   /// بيسأل السيرفر عن آخر ظهور للطرف التاني.
