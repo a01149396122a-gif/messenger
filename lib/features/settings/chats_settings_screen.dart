@@ -108,7 +108,9 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
               spacing: context.spacing.sm,
               runSpacing: context.spacing.sm,
               children: <Widget>[
-                for (final preset in _presets)
+                // شبكة ٣×٣ بالظبط: البريستات في الداتا ١٠، والعاشر كان
+                // بيقع لوحده في صف تاني مقطوع.
+                for (final preset in _presets.take(9))
                   _WallpaperSwatch(
                     wallpaper: preset,
                     selected: _same(preset, _selected),

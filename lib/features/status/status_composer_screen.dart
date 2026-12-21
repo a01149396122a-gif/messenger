@@ -495,6 +495,10 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                     controller: _text,
                     focusNode: _textFocus,
                     autofocus: true,
+                    // Enter = سطر جديد. من غيرها الويب بيسيب مفتاح الإدخال
+                    // على سلوك المتصفح الافتراضي (submit) اللي بيطلع
+                    // إنجليزي للكيبورد وقارئ الشاشة.
+                    textInputAction: TextInputAction.newline,
                     maxLines: null,
                     maxLengthEnforcement: MaxLengthEnforcement.enforced,
                     maxLength: widget.maxTextLength,
@@ -612,6 +616,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   controller: _caption,
                   focusNode: _captionFocus,
                   maxLength: 140,
+                  textInputAction: TextInputAction.newline,
                   minLines: 1,
                   maxLines: 3,
                   style: const TextStyle(

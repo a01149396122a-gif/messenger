@@ -708,7 +708,9 @@ class SettingsRadioTile<T> extends StatelessWidget {
                 color: context.colors.textSecondary,
               ),
             ),
-      trailing: Icon(
+      // الدايرة جنب الليبل (leading) مش على الطرف التاني: كانت بتطلع
+      // منفصلة عن صفها بمسافة كبيرة في الشاشات العريضة.
+      leading: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
         size: Sizes.iconMd,
         color:

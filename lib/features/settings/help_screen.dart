@@ -100,7 +100,9 @@ class _HelpScreenState extends State<HelpScreen> {
         PermissionState.granted => 'مفعّل',
         PermissionState.denied => 'مقفول',
         PermissionState.permanentlyDenied => 'مرفوض نهائيًا',
-        null => 'مش متاح على الجهاز ده',
+        // «مش متاح على الجهاز ده» كانت بتطلع على الويب للتلات أذونات مع إن
+        // الإذن بيتطلب وقت الاستخدام فعلًا — نص محايد بدلها.
+        null => 'محتاج إذن',
       };
 
   @override
@@ -149,7 +151,7 @@ class _HelpScreenState extends State<HelpScreen> {
                       },
                       title: _permissionTitle(permission),
                       subtitle: _loading
-                          ? 'بنقرا الحالة…'
+                          ? 'بنتأكد…'
                           : _permissionState(_states[permission]),
                       showChevron: false,
                     ),

@@ -6,7 +6,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/features.dart';
 import 'ar_text.dart';
 import 'auto_download_settings.dart';
-import 'chat_presence_channel.dart';
 import 'chat_repository.dart';
 import 'crash_reporting.dart';
 import 'models/app_user.dart';
@@ -654,17 +653,6 @@ class SupabaseChatRepository implements ChatRepository {
       return DateTime.tryParse(raw)?.toLocal();
     }
     return null;
-  }
-
-  @override
-  ChatPresence watchPresence(String chatId) {
-    return ChatPresenceChannel(
-      db: _db,
-      chatId: chatId,
-      // مش مسجّل دخول: القناة بتشتغل للقراءة بس، و`me` الفاضي مش بيتسجّل
-      // في الحضور (القناة بتفلتر الأرقام الفاضية).
-      me: _db.auth.currentUser?.id ?? '',
-    );
   }
 
   // ================= الخصوصية والإعدادات =================
@@ -1597,9 +1585,58 @@ class SupabaseChatRepository implements ChatRepository {
       }
     }
     if (byId.isEmpty && firstError != null) throw firstError;
+    await _fillSearchChatTitles(byId);
     final out = byId.values.toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return out.take(limit).toList();
+  }
+
+  /// الدالة بترجّع `chat_title` من عمود `chats.title`، وده فاضي في
+  /// المحادثة الفردية (الاسم بيتحسب من الطرف التاني). من غير التعبية دي
+  /// كل نتيجة بحث كانت بتظهر بعنوان «محادثة».
+  ///
+  /// استعلام واحد لكل العناوين الناقصة، مش واحد لكل نتيجة. ولو فشل،
+  /// البحث بيكمّل — العنوان بس هو اللي بيفضل ناقص.
+  Future<void> _fillSearchChatTitles(
+    Map<String, MessageSearchHit> byId,
+  ) async {
+    final me = _db.auth.currentUser?.id ?? '';
+    final missing = <String>{
+      for (final hit in byId.values)
+        if (hit.chatTitle.trim().isEmpty && hit.chatId.isNotEmpty) hit.chatId,
+    };
+    if (missing.isEmpty) return;
+    try {
+      final rows = await _db
+          .from('chat_list')
+          .select()
+          .inFilter('id', missing.toList());
+      if (rows is! List) return;
+      final titles = <String, String>{};
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final summary = ChatSummary.fromMap(Map<String, dynamic>.from(row));
+        final title = summary.titleFor(me).trim();
+        if (title.isNotEmpty) titles[summary.id] = title;
+      }
+      if (titles.isEmpty) return;
+      for (final hit in byId.values.toList()) {
+        if (hit.chatTitle.trim().isNotEmpty) continue;
+        final title = titles[hit.chatId];
+        if (title == null) continue;
+        byId[hit.messageId] = MessageSearchHit(
+          messageId: hit.messageId,
+          chatId: hit.chatId,
+          chatTitle: title,
+          senderId: hit.senderId,
+          senderName: hit.senderName,
+          snippet: hit.snippet,
+          createdAt: hit.createdAt,
+        );
+      }
+    } catch (_) {
+      // فشل جلب العناوين مش سبب يفشّل البحث نفسه.
+    }
   }
 
   @override

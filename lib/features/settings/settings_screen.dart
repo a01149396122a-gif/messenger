@@ -274,20 +274,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // قبل كده الصف كان بيفتح شاشة كاملة جواها بند واحد ومفيش
             // منها أي اختيار: المستخدم بيروح ويرجع على الفاضي. دلوقتي
             // بيقول الحقيقة في سطر مكانه.
-            SettingsTile(
+            // الصف معلومة مش إجراء: مفيش لغات تانية تختارها، فمفيش
+            // onTap ومفيش سنيكبار مفاجئ بيوعد بحاجة مش موجودة.
+            const SettingsTile(
                 icon: Icons.language_rounded,
                 title: 'اللغة',
-                subtitle: 'العربية فقط',
-                value: 'العربية',
-                showChevron: false,
-                onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('التطبيق عربي بس دلوقتي — مفيش لغات تانية.')),
-                    )),
+                subtitle: 'العربية فقط حاليًا',
+                showChevron: false),
             SettingsTile(
                 icon: Icons.system_update_alt_rounded,
                 title: 'تحديث التطبيق',
-                subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
+                // LRI/PDI حوالين الرقم: من غيرهم الـbidi بيقلب
+                // «0.3.139+166» لـ«166+0.3.139» في سياق عربي.
+                subtitle:
+                    'النسخة الحالية \u2066${_version ?? 'غير معروفة'}\u2069',
                 value: _checkingUpdate ? 'بيفحص…' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
           ]),
@@ -299,13 +299,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               bottom: Space.u12,
             ),
             child: Center(
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(
-                  _version == null ? '' : 'رسايل $_version',
-                  style: context.typography.caption
-                      .copyWith(color: context.colors.textDisabled),
-                ),
+              // LRI/PDI حوالين الرقم بدل Directionality على السطر كله: كده
+              // الكلمة عربي والرقم بترتيبه اللاتيني من غير قلب.
+              child: Text(
+                _version == null ? '' : 'رسايل \u2066$_version\u2069',
+                textAlign: TextAlign.center,
+                style: context.typography.caption
+                    .copyWith(color: context.colors.textDisabled),
               ),
             ),
           ),
