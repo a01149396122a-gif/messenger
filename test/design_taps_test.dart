@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/chats/starred_screen.dart';
+import 'package:messenger/features/profile/blocked_users_screen.dart';
+import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
 import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/design/app_icons.dart';
 import 'package:messenger/widgets/design/app_chevron.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,5 +76,53 @@ void main() {
     expect(find.text('جرّب تاني'), findsNothing);
     // وفضل إنه حاول يقرا فعلًا — يعني مش معطّل.
     expect(repo.loadCalls, greaterThan(0));
+  });
+
+
+  /// قايمة المحادثات بتفتح حوار إذن الإشعارات في الاختبار (مفيش بلجن).
+  /// بنقفله قبل أي ضغطة، وإلا الحاجز بياكل اللمسة والاختبار بيفشل لسبب غلط.
+  Future<void> dismissPermissionDialog(WidgetTester tester) async {
+    final later = find.text('مش دلوقتي');
+    if (later.evaluate().isNotEmpty) {
+      await tester.tap(later);
+      await tester.pumpAndSettle();
+    }
+  }
+
+  testWidgets('أيقونات هيدر القايمة: النجمة بتفتح المحفوظات', (tester) async {
+    final repo = FakeRepository();
+    await tester.pumpWidget(app(ChatListScreen(repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+    await dismissPermissionDialog(tester);
+
+    // الأيقونة اتغيّرت لمفتاح AppIcons، لكن الضغط لسه بيفتح نفس الشاشة.
+    await tester.tap(find.byTooltip('المحفوظات'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StarredScreen), findsOneWidget);
+  });
+
+  testWidgets('أيقونة البروفايل في الهيدر بتفتح البروفايل', (tester) async {
+    final repo = FakeRepository();
+    await tester.pumpWidget(app(ChatListScreen(repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+    await dismissPermissionDialog(tester);
+
+    await tester.tap(find.byTooltip('بروفايلك'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+  });
+
+  testWidgets('صف البروفايل بسهم جديد بيفتح شاشته', (tester) async {
+    final repo = FakeRepository();
+    await tester.pumpWidget(app(ProfileScreen(repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppChevron), findsWidgets);
+    final blocked = find.text('المحظورون');
+    await tester.ensureVisible(blocked);
+    await tester.pumpAndSettle();
+    await tester.tap(blocked);
+    await tester.pumpAndSettle();
+    expect(find.byType(BlockedUsersScreen), findsOneWidget);
   });
 }
