@@ -109,7 +109,13 @@ void main() {
       await tester.scrollUntilVisible(find.text(entry.key), 160);
       await tester.pumpAndSettle();
       expect(find.text(entry.key), findsOneWidget);
-      expect(find.text(entry.value), findsOneWidget);
+      // الشارة جوه نفس الكارت: بنقصر البحث على عمود الكارت عشان
+      // كروت تانية ممكن تكون ظاهرة في نفس اللحظة بنفس النص.
+      final card = find
+          .ancestor(of: find.text(entry.key), matching: find.byType(Column))
+          .first;
+      expect(find.descendant(of: card, matching: find.text(entry.value)),
+          findsOneWidget);
     }
   });
 
