@@ -76,7 +76,11 @@ void main() {
     // قواعد الاستخدام بتفتح وتتقفل.
     await tester.tap(find.text('قواعد الاستخدام'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('رقم موبايلك مش مطلوب'), findsOneWidget);
+    expect(
+      find.text('رقم موبايلك مش مطلوب. لو ربطته، بيتحوّل لبصمة على جهازك — '
+          'الرقم نفسه مش بيتبعت ولا بيتخزن في أي مكان.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('كود الدعوة بيقول إنه مرة واحدة على الحساب', (tester) async {
