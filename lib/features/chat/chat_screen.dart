@@ -28,6 +28,7 @@ import '../../data/draft_store.dart';
 import '../../data/media_cache.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
+import 'camera_capture.dart';
 import 'media_send_sheet.dart';
 import 'media_size_note.dart';
 import 'media_io_stub.dart'
@@ -3445,8 +3446,8 @@ class _ChatScreenState extends State<ChatScreen>
           // نفس السبب: الهيكل بيفضل تحت الصورة لحد ما أول فريم يترسم،
           // فمفيش لحظة «مربع فاضي» بين اللينك والرسم.
           Positioned.fill(
-            child: _mediaSkeleton(
-                width: box.width, height: box.height ?? box.width),
+            child:
+                _mediaSkeleton(width: box.width, height: box.height ?? box.width),
           ),
           CachedMediaImage(
             path: path,
@@ -3454,8 +3455,8 @@ class _ChatScreenState extends State<ChatScreen>
             height: box.height,
             fit: box.fit,
             onTap: () => unawaited(_showImage(path)),
-            placeholder: _mediaSkeleton(
-                width: box.width, height: box.height ?? box.width),
+            placeholder:
+                _mediaSkeleton(width: box.width, height: box.height ?? box.width),
             errorWidget:
                 _mediaBroken(width: box.width, height: box.height ?? box.width),
           ),
@@ -3857,6 +3858,14 @@ class _ChatScreenState extends State<ChatScreen>
                 },
               ),
               option(
+                icon: Icons.photo_camera_outlined,
+                label: 'التقاط صورة',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_capturePhoto());
+                },
+              ),
+              option(
                 icon: Icons.video_library_outlined,
                 label: 'فيديو من المعرض',
                 hint: 'أقصى ١٥٠ ميجا',
@@ -3931,11 +3940,8 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (media == null) return;
     if (image) {
-      // الضغط صامت: الصورة بتتصغّر وتتحول WebP قبل الرفع من غير أي خطوة
-      // زيادة على المستخدم، والتوفير بيظهر في الفقاعة. اللي عايز الأصل
-      // بيفتح المفتاح من الإعدادات مرة واحدة.
-      media = await _compressImageForSend(media);
-      if (media == null) return;
+      await _sendPickedImage(media);
+      return;
     }
     if (!mounted) return;
     // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
@@ -3954,6 +3960,47 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// مسار الصورة الواحد: من المعرض أو من الكاميرا.
+  ///
+  /// الضغط صامت: الصورة بتتصغّر وتتحول WebP قبل الرفع من غير أي خطوة
+  /// زيادة على المستخدم، والتوفير بيظهر في الفقاعة. اللي عايز الأصل
+  /// بيفتح المفتاح من الإعدادات مرة واحدة.
+  Future<void> _sendPickedImage(PickedMedia picked) async {
+    final PickedMedia? compressed = await _compressImageForSend(picked);
+    if (compressed == null || !mounted) return;
+    final PickedMedia media = compressed;
+    await _previewMedia(
+      media,
+      onSend: (String caption, ValueNotifier<double> progress) async {
+        _previewProgress = progress;
+        try {
+          await _sendMedia(media, caption: caption);
+        } finally {
+          _previewProgress = null;
+        }
+      },
+    );
+  }
+
+  /// التقاط صورة من الكاميرا: على الويب معاينة حية بـgetUserMedia، وعلى
+  /// الموبايل كاميرا النظام. النتيجة بتمشي في نفس مسار صورة المعرض.
+  Future<void> _capturePhoto() async {
+    if (!widget.chat.canWrite) {
+      _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+    if (_sendingMedia) return;
+    PickedMedia? media;
+    try {
+      media = await captureFromCamera(context, video: false);
+    } catch (_) {
+      _toast('مش قادر أفتح الكاميرا');
+      return;
+    }
+    if (media == null || !mounted) return;
+    await _sendPickedImage(media);
+  }
+
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
   ///
   /// حد الـ١٥٠ ميجا بيتقال **قبل** أي رفع (في القائمة وفي أول ما يتختار
@@ -3965,12 +4012,6 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     if (_sendingMedia) return;
-    if (kIsWeb && camera) {
-      // الكاميرا من المتصفح مش مدعومة في منتقي الفيديو؛ الاختيار من
-      // الجهاز شغال عادي.
-      _toast('تصوير الفيديو من المتصفح مش متاح — اختار فيديو من جهازك.');
-      return;
-    }
 
     // التصوير بيمشي على كاميرا النظام. المعرض بيتشرح له الإذن، لكن رفضه
     // مش بيمنع الفتح: منتقي النظام بيفتح من غير إذن تخزين.
@@ -3981,7 +4022,11 @@ class _ChatScreenState extends State<ChatScreen>
 
     PickedMedia? media;
     try {
-      media = await MediaService.instance.pickVideo(camera: camera);
+      // على الويب التصوير بقى getUserMedia (معاينة حية + تسجيل)، وعلى
+      // الموبايل بيمشي على كاميرا النظام من نفس الدالة.
+      media = kIsWeb && camera
+          ? await captureFromCamera(context, video: true)
+          : await MediaService.instance.pickVideo(camera: camera);
     } on CameraPermissionDenied {
       // قبل كده كان بيرجع null والزرار بيبان ميّت من غير أي رسالة.
       final blocked =
