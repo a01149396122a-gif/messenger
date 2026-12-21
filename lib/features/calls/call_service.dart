@@ -9,6 +9,7 @@ import 'call_kit_service.dart';
 import 'call_models.dart';
 import 'call_ringer.dart';
 import 'call_repository.dart';
+import '../../data/user_realtime.dart';
 
 /// مراحل شاشة المكالمة.
 enum CallPhase { idle, outgoing, incoming, connecting, active, ended }
@@ -184,6 +185,14 @@ class CallService {
   RealtimeChannel? _chatChannel;
   RealtimeChannel? _userChannel;
 
+  /// اشتراك قناة المستخدم (UserRealtime هو مالكها)، وقراءة الجدول كل كام
+  /// ثانية كشبكة أمان. و`_lastRungId` آخر مكالمة رنّت خلاص، عشان ما نرنش
+  /// مرتين على نفس المكالمة.
+  StreamSubscription<Map<String, dynamic>>? _incomingSub;
+  Timer? _incomingTimer;
+  String? _lastRungId;
+  bool _foreground = true;
+
   /// كل معالجة إشارة بتتصف ورا اللي قبلها: الترتيب هو اللي بيمنع
   /// offer/answer/ICE إنهم يتلخبطوا.
   Future<void> _chain = Future<void>.value();
@@ -233,35 +242,83 @@ class CallService {
   Future<void> listenForIncoming() async {
     final me = _myUid;
     if (me == null) return;
-    if (_userChannel != null) return;
-    final channel = _db.channel(
-      'user:$me',
-      opts: const RealtimeChannelConfig(private: true),
+    if (_incomingSub != null) return;
+    // قناة `user:<uid>` ملك UserRealtime لوحده (اشتراك واحد للقناة كلها).
+    // قبل كده كنا بنفتح اشتراك تاني على نفس الـtopic من هنا، والسيرفر
+    // بيبعت الحدث لاشتراك واحد بس: الاشتراك التاني بيفضل من غير أحداث
+    // خالص، والمكالمة الواردة مكانتش توصل للمستقبل أبدًا.
+    _incomingSub = UserRealtime.instance.calls.listen(_onUserCallEvent);
+    _startIncomingWatch();
+  }
+
+  /// حدث `call_changed` من قناة المستخدم.
+  void _onUserCallEvent(Map<String, dynamic> map) {
+    final me = _myUid;
+    if (me == null) return;
+    final callId = map['call_id'] as String?;
+    final status = callStatusFrom(map['status'] as String?);
+    // مكالمة شغالة عندي وحالتها اتغيرت عند الطرف التاني: المسار ده احتياطي
+    // لـchat:<id> لو القناة دي وقعت أو اتأخرت.
+    if (callId != null && callId == _call?.id && status != CallStatus.ringing) {
+      _enqueue(() => _onRemoteStatus(status));
+      return;
+    }
+    if ((map['callee_id'] as String?) != me) return;
+    if (status != CallStatus.ringing) return;
+    if (callId == null) return;
+    if (callId == _lastRungId) return;
+    _lastRungId = callId;
+    unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
+  }
+
+  /// شبكة أمان: قراءة الجدول كل ٤ ثواني في المقدمة بس. البث بيوصل عادة،
+  /// لكن لو اتأخر أو القناة وقعت المكالمة لازم ترن برضه.
+  void _startIncomingWatch() {
+    _incomingTimer?.cancel();
+    if (!_foreground) return;
+    _incomingTimer = Timer.periodic(
+      const Duration(seconds: 4), // design-lint: ok
+      (_) => unawaited(_pollIncoming()),
     );
-    channel.onBroadcast(
-      event: 'call_changed',
-      callback: (payload) {
-        final map = _asMap(payload);
-        if (map == null) return;
-        final callId = map['call_id'] as String?;
-        final status = callStatusFrom(map['status'] as String?);
-        // مكالمة شغالة عندي وحالتها اتغيرت عند الطرف التاني: المسار ده
-        // احتياطي لـchat:<id> لو القناة دي وقعت أو اتأخرت.
-        if (callId != null && callId == _call?.id && status != CallStatus.ringing) {
-          _enqueue(() => _onRemoteStatus(status));
-          return;
-        }
-        if ((map['callee_id'] as String?) != me) return;
-        if (status != CallStatus.ringing) return;
-        if (callId == null) return;
-        unawaited(_onIncomingBroadcast(callId, map['chat_id'] as String?));
-      },
-    );
-    channel.subscribe();
-    _userChannel = channel;
+    unawaited(_pollIncoming());
+  }
+
+  /// التطبيق في المقدمة ولا في الخلفية. في الخلفية بنوقف قراءة الجدول
+  /// (الإشعار بيمسك المكالمة هناك)، وفي المقدمة بنرجع نقراه.
+  void setForeground(bool foreground) {
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    if (!foreground) {
+      _incomingTimer?.cancel();
+      _incomingTimer = null;
+      return;
+    }
+    if (_incomingSub != null) _startIncomingWatch();
+  }
+
+  /// مكالمة جاية من الجدول: نفس مسار البث بالظبط، بس من غير ما نعتمد عليه.
+  Future<void> _pollIncoming() async {
+    if (_state.isBusy) return;
+    final me = _myUid;
+    if (me == null) return;
+    try {
+      final call = await _repo.incomingRinging();
+      if (call == null || call.calleeId != me) return;
+      if (call.id == _lastRungId) return;
+      if (call.isExpired) return;
+      if (DateTime.now().difference(call.startedAt).inSeconds > 60) return;
+      _lastRungId = call.id;
+      await handleIncoming(call);
+    } catch (_) {
+      // الشبكة وقعت لحظة: المحاولة الجاية بعد ٤ ثواني
+    }
   }
 
   Future<void> stopListening() async {
+    _incomingTimer?.cancel();
+    _incomingTimer = null;
+    await _incomingSub?.cancel();
+    _incomingSub = null;
     final channel = _userChannel;
     _userChannel = null;
     if (channel != null) {
