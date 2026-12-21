@@ -82,6 +82,7 @@ class _VideoBubbleState extends State<VideoBubble> {
   bool _mutedBeforeExpand = false;
   String? _activeId;
   ChatMessage? _repaired;
+  bool _repairTried = false;
 
   /// الرسالة اللي بنعرضها: الأصل، أو النسخة الكاملة من الداتابيز لو
   /// الأصل كان ناقص.
@@ -96,7 +97,12 @@ class _VideoBubbleState extends State<VideoBubble> {
     VideoPlayback.instance.active.addListener(_onActiveChanged);
     VideoPlayback.instance.expanded.addListener(_onExpandedChanged);
     if (_activeId == _id) unawaited(_start());
-    if (_msg.attachmentPath == null) unawaited(_repair());
+    // مسار ناقص أو مصغرة ناقصة (نسخة كاش قديمة): بنقرا الصف مرة واحدة
+    // وقت العرض نفسه، مش بس عند فتح الشات — عشان الفقاعة تتصلّح من أول
+    // فتح من غير ما نستنى reload.
+    if (_msg.attachmentPath == null || (_msg.thumbnailPath ?? '').isEmpty) {
+      unawaited(_repair());
+    }
   }
 
   @override
@@ -112,9 +118,16 @@ class _VideoBubbleState extends State<VideoBubble> {
   /// بتحاول تجيب مسار المرفق من الصف الحقيقي في الداتابيز.
   Future<void> _repair() async {
     final resolve = widget.resolveMessage;
-    if (resolve == null) return;
+    if (resolve == null || _repairTried) return;
+    _repairTried = true;
     final full = await resolve();
     if (!mounted || full == null || full.attachmentPath == null) return;
+    // لو مفيش جديد فعلًا، ما نعملش setState على الفاضي.
+    if ((full.thumbnailPath ?? '').isEmpty &&
+        (_msg.thumbnailPath ?? '').isEmpty &&
+        full.videoDurationMs <= _msg.videoDurationMs) {
+      return;
+    }
     setState(() => _repaired = full);
     // لو المستخدم كان داس تشغيل والفيديو فشل، بنجرّب تاني بالمسار الصح.
     if (_failed) {
