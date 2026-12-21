@@ -1,15 +1,20 @@
 -- patch_031d_search_messages_live.sql
 -- الدالة العامة للبحث: أعلى N نتيجة في كل محادثات المستخدم.
 --
--- ⚠ التصحيح 2026-12-21: النسخة اللي كانت هنا (بارامترين: p_query وp_limit)
--- كانت **متأخرة عن الإنتاج**. الدالة الحية على القاعدة بتاخد ستة بارامترات:
+-- ✅ التصحيح 2026-12-21: النسخة اللي كانت هنا (بارامترين: p_query وp_limit)
+-- كانت **متأخرة عن الإنتاج**. الدالة الحية بتاخد ستة بارامترات:
 --   p_query, p_limit, p_type, p_sender, p_from, p_to
--- واتأكدت من ده على PostgREST (مش من الذاكرة): أي اسم بارامتر غلط بيرجع
--- PGRST202 «no matches found in the schema cache»، والستة بيرجعوا
--- «permission denied for function search_messages» — يعني التوقيع موجود
--- ومسموح للـauthenticated بس. العميل (searchAllMessages) كان بيبعت الستة
--- من زمان، فإعادة بناء القاعدة من الملف القديم ده كانت هتكسر فلترة البحث
--- في قايمة المحادثات بالكامل.
+-- العميل (searchAllMessages) كان بيبعت الستة من زمان، فإعادة بناء القاعدة من
+-- الملف القديم كانت هتكسر فلترة البحث في قايمة المحادثات بالكامل (نداء لستة
+-- بارامترات على دالة بتاعتها اتنين = PGRST202 «no matches in the schema cache»).
+--
+-- الجسم تحت **مسحوب من القاعدة نفسها**:
+--   select pg_get_functiondef(oid) from pg_proc where proname = 'search_messages';
+-- (2026-12-21، على مشروع الإنتاج mgfjceiordojeptwtspy). الفرق الوحيد عن
+-- المخرَج هو تنسيق المسافات والأسطر؛ مفيش أي تغيير في المنطق.
+--
+-- الصلاحيات من information_schema.routine_privileges وقت السحب:
+--   postgres:EXECUTE · authenticated:EXECUTE   (anon مالوش EXECUTE)
 --
 -- البارامترات الأربعة الزيادة اختيارية (افتراضيها null = من غير فلتر):
 --   p_type   نوع الرسالة (text / image / file / voice ...)
@@ -17,13 +22,12 @@
 --   p_from   من تاريخ (شامل)
 --   p_to     لـ تاريخ (شامل)
 --
--- ملاحظة أمانة: الجسم تحت مبني على تعريف الدالة القديم (بارامترين) اللي
--- كان هنا + شروط الفلاتر. التوقيع (الأسماء والأنواع) مقروء من القاعدة الحية
--- ومتحقَّق منه، لكن **نص** الجسم مش مسحوب بـpg_get_functiondef، فممكن يكون
--- فيه اختلافات في السطور الداخلية عن المنشور.
+-- ملاحظة: الدالة VOLATILE لأنها بتكتب صف في ميزانية المعدّل (private.bump_rate).
+-- لو خلّيتها STABLE، PostgREST بيشغّلها في معاملة قراءة فقط وكل نداء بيفشل
+-- بـ«cannot execute INSERT in a read-only transaction» (ده كان عيب patch_031c).
 --
 -- patch_029_search.sql أنشأ الدالة، وpatch_031c خلّاها VOLATILE وحط اسم
--- «حساب محذوف». البحث المقيّد بمحادثة واحدة في patch_100.
+-- «حساب محذوف». البحث المقيّد بمحادثة واحدة في patch_105.
 
 -- لازم النزول الأول: وجود النسختين (بارامترين + ستة بافتراضيات) بيخلّي
 -- النداء بـp_query/p_limit غامض عند PostgREST (PGRST203).
@@ -32,10 +36,10 @@ drop function if exists public.search_messages(text, integer);
 CREATE OR REPLACE FUNCTION public.search_messages(
   p_query text,
   p_limit integer DEFAULT 30,
-  p_type text DEFAULT NULL,
-  p_sender uuid DEFAULT NULL,
-  p_from timestamptz DEFAULT NULL,
-  p_to timestamptz DEFAULT NULL
+  p_type text DEFAULT NULL::text,
+  p_sender uuid DEFAULT NULL::uuid,
+  p_from timestamp with time zone DEFAULT NULL::timestamp with time zone,
+  p_to timestamp with time zone DEFAULT NULL::timestamp with time zone
 )
 RETURNS TABLE(
   message_id uuid,
@@ -44,11 +48,11 @@ RETURNS TABLE(
   sender_id uuid,
   sender_name text,
   snippet text,
-  created_at timestamptz
+  created_at timestamp with time zone
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path TO 'public', 'pg_temp'
+SET search_path TO ''
 AS $function$
 declare
   v_me uuid := (select auth.uid());

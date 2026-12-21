@@ -1,4 +1,4 @@
--- patch_100_search_in_chat.sql
+-- patch_105_search_in_chat.sql
 -- بحث في محادثة واحدة، بيرجّع صف الرسالة كامل، وبيحترم حد المسح (cleared_seq)
 -- والرسايل المحذوفة.
 --
@@ -18,7 +18,8 @@ begin;
 create or replace function public.ar_norm_digits(p_text text)
 returns text
 language sql
-stable
+immutable
+parallel safe
 as $$
   select translate(
     public.ar_norm(p_text),
@@ -89,9 +90,17 @@ grant execute on function public.search_messages_in_chat(text, uuid, integer)
 
 -- ملاحظة عن السرعة (مش في الترحيل ده عن قصد): الـlike على نص مطبَّع مش
 -- بيستخدم فهرس غير لو فيه expression index على ar_norm_digits(content).
--- ده محتاج الدالة تبقى IMMUTABLE، وده بدوره محتاج التأكد إن ar_norm نفسها
--- immutable. المقاس الحالي (خانة واحدة في محادثة واحدة، آلاف الرسايل) مش
--- محتاج الفهرس: الشغل على صفوف المحادثة بس، عن طريق فهرس chat_id.
--- لو المحادثة كبرت جدًا، ده تحسين منفصل بيتقاس قبل ما يتعمل.
+-- ده بقى ممكن: ar_norm الحية `IMMUTABLE PARALLEL SAFE` (مقروءة من pg_proc
+-- بتاريخ 2026-12-21)، فالدالة اللي فوق زيّها. الفهرس الجاهز للتطبيق بعد
+-- قياس EXPLAIN ANALYZE (زي patch_085 — قياس قبل تحسين):
+--
+--   create extension if not exists pg_trgm;
+--   create index if not exists messages_ar_norm_digits_trgm_idx
+--     on public.messages using gin (public.ar_norm_digits(content) gin_trgm_ops);
+--
+-- ما اتحطش هنا لأن messages هي أكثر جدول بيتكتب فيه في التطبيق: GIN زيادة
+-- بتكلّف وقت على كل INSERT، ومحدش قاس الفرق لسه. المقاس الحالي (خانة واحدة
+-- في محادثة واحدة، آلاف الرسايل) مش محتاجه: الشغل على صفوف المحادثة بس عن
+-- طريق فهرس chat_id.
 
 commit;
