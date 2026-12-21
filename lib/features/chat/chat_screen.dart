@@ -3243,10 +3243,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: context.colors.card,
+      // على التابلت الشيت كان بيتحسب بعرض المحتوى (~108px) فالنص بيتقطع.
+      // حد أقصى 400 وعرض كامل لحد الحد ده.
+      constraints: const BoxConstraints(maxWidth: 400),
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20.0),
-          child: Column(
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               UserAvatar(
@@ -3259,7 +3264,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Text(name, style: context.typography.chatTitle),
               if (member != null && member.username.isNotEmpty) ...<Widget>[
                 SizedBox(height: context.spacing.xs),
-                Text('@${member.username}', style: context.typography.meta),
+                Text(
+                  '@${member.username}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.ltr,
+                  style: context.typography.meta,
+                ),
               ],
               if (presence.known) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
@@ -3278,6 +3289,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: const Text('تمام'),
               ),
             ],
+            ),
           ),
         ),
       ),
