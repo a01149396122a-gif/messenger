@@ -79,8 +79,8 @@ void main() {
     }
 
     test('emerald وocean لكل واحد كانفس مكالمة مختلف', () {
-      expect(AppTheme.emeraldLight.callCanvas, const Color(0xFF0B141A));
-      expect(AppTheme.emeraldDark.callCanvas, const Color(0xFF0B141A));
+      expect(AppTheme.emeraldLight.callCanvas, const Color(0xFF071210));
+      expect(AppTheme.emeraldDark.callCanvas, const Color(0xFF071210));
       expect(AppTheme.oceanLight.callCanvas, const Color(0xFF0B1220));
       expect(AppTheme.oceanDark.callCanvas, const Color(0xFF0B1220));
     });

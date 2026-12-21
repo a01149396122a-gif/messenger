@@ -81,6 +81,11 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.textDisabled,
     required this.primary,
     required this.onPrimary,
+    required this.accentGold,
+    required this.onAccentGold,
+    required this.accentGoldBorder,
+    required this.accentGoldSubtle,
+    required this.accentGoldOnBubbleOut,
     required this.success,
     required this.onSuccess,
     required this.danger,
@@ -121,6 +126,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.dangerOnMedia,
     required this.mediaCanvas,
     required this.callCanvas,
+    required this.storyTextOnBright,
     required this.pressedOverlay,
     required this.hoverOverlay,
     required this.selectedRowBg,
@@ -136,6 +142,21 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color textDisabled;
   final Color primary;
   final Color onPrimary;
+
+  /// الذهب: لون التمييز الوحيد فوق الباليت (اسم المتصل، الدبوس، الشعار،
+  /// زر الإرسال). [onAccentGold] هو النص/الأيقونة اللي فوقه.
+  final Color accentGold;
+  final Color onAccentGold;
+
+  /// حد ذهبي: بيعدّي ٣:١ على السطح والكارت (حدود الفقاعات والشريط المثبت).
+  final Color accentGoldBorder;
+
+  /// سطح دافئ خفيف بلمسة ذهب (الشريط المثبت، كارت البروفايل).
+  final Color accentGoldSubtle;
+
+  /// ذهب النص جوه الفقاعة الصادرة (اقتباس الرد).
+  final Color accentGoldOnBubbleOut;
+
   final Color success;
   final Color onSuccess;
   final Color danger;
@@ -209,6 +230,9 @@ class AppColors extends ThemeExtension<AppColors> {
   /// كانفس شاشة المكالمة: غامق دايمًا، بلون الباليت (emerald أو ocean).
   final Color callCanvas;
 
+  /// نص غامق فوق خلفيات الحالات الفاتحة (الصور الساطعة).
+  final Color storyTextOnBright;
+
   /// طبقة الضغط على الصفوف والكروت والأزرار: [textPrimary] بشفافية.
   ///
   /// لون جاهز للرسم فوق أي خلفية، مش رقم شفافية مكتوب في الشاشة.
@@ -228,6 +252,11 @@ class AppColors extends ThemeExtension<AppColors> {
         'textDisabled': textDisabled,
         'primary': primary,
         'onPrimary': onPrimary,
+        'accentGold': accentGold,
+        'onAccentGold': onAccentGold,
+        'accentGoldBorder': accentGoldBorder,
+        'accentGoldSubtle': accentGoldSubtle,
+        'accentGoldOnBubbleOut': accentGoldOnBubbleOut,
         'success': success,
         'onSuccess': onSuccess,
         'danger': danger,
@@ -268,6 +297,7 @@ class AppColors extends ThemeExtension<AppColors> {
         'dangerOnMedia': dangerOnMedia,
         'mediaCanvas': mediaCanvas,
         'callCanvas': callCanvas,
+        'storyTextOnBright': storyTextOnBright,
         'selectedRowBg': selectedRowBg,
         'unreadHighlightBg': unreadHighlightBg,
       };
@@ -283,6 +313,11 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? textDisabled,
     Color? primary,
     Color? onPrimary,
+    Color? accentGold,
+    Color? onAccentGold,
+    Color? accentGoldBorder,
+    Color? accentGoldSubtle,
+    Color? accentGoldOnBubbleOut,
     Color? success,
     Color? onSuccess,
     Color? danger,
@@ -323,6 +358,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? dangerOnMedia,
     Color? mediaCanvas,
     Color? callCanvas,
+    Color? storyTextOnBright,
     Color? pressedOverlay,
     Color? hoverOverlay,
     Color? selectedRowBg,
@@ -338,6 +374,11 @@ class AppColors extends ThemeExtension<AppColors> {
       textDisabled: textDisabled ?? this.textDisabled,
       primary: primary ?? this.primary,
       onPrimary: onPrimary ?? this.onPrimary,
+      accentGold: accentGold ?? this.accentGold,
+      onAccentGold: onAccentGold ?? this.onAccentGold,
+      accentGoldBorder: accentGoldBorder ?? this.accentGoldBorder,
+      accentGoldSubtle: accentGoldSubtle ?? this.accentGoldSubtle,
+      accentGoldOnBubbleOut: accentGoldOnBubbleOut ?? this.accentGoldOnBubbleOut,
       success: success ?? this.success,
       onSuccess: onSuccess ?? this.onSuccess,
       danger: danger ?? this.danger,
@@ -379,6 +420,7 @@ class AppColors extends ThemeExtension<AppColors> {
       dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
       mediaCanvas: mediaCanvas ?? this.mediaCanvas,
       callCanvas: callCanvas ?? this.callCanvas,
+      storyTextOnBright: storyTextOnBright ?? this.storyTextOnBright,
       pressedOverlay: pressedOverlay ?? this.pressedOverlay,
       hoverOverlay: hoverOverlay ?? this.hoverOverlay,
       selectedRowBg: selectedRowBg ?? this.selectedRowBg,
@@ -401,6 +443,12 @@ class AppColors extends ThemeExtension<AppColors> {
       textDisabled: Color.lerp(textDisabled, other.textDisabled, t)!,
       primary: Color.lerp(primary, other.primary, t)!,
       onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
+      accentGold: Color.lerp(accentGold, other.accentGold, t)!,
+      onAccentGold: Color.lerp(onAccentGold, other.onAccentGold, t)!,
+      accentGoldBorder: Color.lerp(accentGoldBorder, other.accentGoldBorder, t)!,
+      accentGoldSubtle: Color.lerp(accentGoldSubtle, other.accentGoldSubtle, t)!,
+      accentGoldOnBubbleOut:
+          Color.lerp(accentGoldOnBubbleOut, other.accentGoldOnBubbleOut, t)!,
       success: Color.lerp(success, other.success, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
@@ -453,6 +501,8 @@ class AppColors extends ThemeExtension<AppColors> {
       dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
       callCanvas: Color.lerp(callCanvas, other.callCanvas, t)!,
+      storyTextOnBright:
+          Color.lerp(storyTextOnBright, other.storyTextOnBright, t)!,
       pressedOverlay: Color.lerp(pressedOverlay, other.pressedOverlay, t)!,
       hoverOverlay: Color.lerp(hoverOverlay, other.hoverOverlay, t)!,
       selectedRowBg: Color.lerp(selectedRowBg, other.selectedRowBg, t)!,

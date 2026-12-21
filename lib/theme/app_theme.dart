@@ -32,15 +32,20 @@ class AppTheme {
   const AppTheme._();
 
   static const AppColors _emeraldLightBase = AppColors(
-    surface: Color(0xFFF5F7F6),
-    chatCanvas: Color(0xFFEAE6DF),
+    surface: Color(0xFFF4F7F6),
+    chatCanvas: Color(0xFFECEAE2),
     card: Color(0xFFFFFFFF),
-    border: Color(0xFF849089),
+    border: Color(0xFF7B8C87),
     textPrimary: Color(0xFF111B21),
     textSecondary: Color(0xFF37444C),
     textDisabled: Color(0xFF57636B),
     primary: Color(0xFF006B58),
     onPrimary: Color(0xFFFFFFFF),
+    accentGold: Color(0xFF7A5900),
+    onAccentGold: Color(0xFFFFFFFF),
+    accentGoldBorder: Color(0xFF99781D),
+    accentGoldSubtle: Color(0xFFFBF6E8),
+    accentGoldOnBubbleOut: Color(0xFF7A5900),
     success: Color(0xFF166534),
     onSuccess: Color(0xFFFFFFFF),
     danger: Color(0xFFB42318),
@@ -51,12 +56,10 @@ class AppTheme {
     bubbleIncomingText: Color(0xFF111B21),
     bubbleIncomingMeta: Color(0xFF33424A),
     bubbleIncomingLink: Color(0xFF006B58),
-    bubbleOutgoingBg: Color(0xFFD9FDD3),
+    bubbleOutgoingBg: Color(0xFFDCF5EC),
     bubbleOutgoingText: Color(0xFF111B21),
     bubbleOutgoingMeta: Color(0xFF1F2B24),
     bubbleOutgoingLink: Color(0xFF004D40),
-    // تلات حالات بتتفرّق باللون مش بالشكل بس: رمادي فاتح = اتبعتت،
-    // رمادي غامق = وصلت، أزرق = اتقرت (نفس منطق واتساب).
     tickSent: Color(0xFF5F6F68),
     tickDelivered: Color(0xFF3C5348),
     tickRead: Color(0xFF0169A6),
@@ -82,40 +85,46 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-    callCanvas: Color(0xFF0B141A),
+    callCanvas: Color(0xFF071210),
+    storyTextOnBright: Color(0xFF111B21),
+
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
     pressedOverlay: Color(0x00000000),
     hoverOverlay: Color(0x00000000),
     selectedRowBg: Color(0x00000000),
     unreadHighlightBg: Color(0x00000000),
-
   );
 
   static final AppColors emeraldLight =
       _withTints(_emeraldLightBase, isDark: false);
 
   static const AppColors _emeraldDarkBase = AppColors(
-    surface: Color(0xFF0B141A),
-    chatCanvas: Color(0xFF0D1820),
-    card: Color(0xFF111B21),
-    border: Color(0xFF5F6B72),
-    textPrimary: Color(0xFFE9EDEF),
-    textSecondary: Color(0xFFB1BDC5),
-    textDisabled: Color(0xFF8696A0),
+    surface: Color(0xFF0A1715),
+    chatCanvas: Color(0xFF081311),
+    card: Color(0xFF10201D),
+    border: Color(0xFF56706A),
+    textPrimary: Color(0xFFEDF3F1),
+    textSecondary: Color(0xFFB2C2BE),
+    textDisabled: Color(0xFF849994),
     primary: Color(0xFF25D3B0),
     onPrimary: Color(0xFF06201B),
+    accentGold: Color(0xFFD4AF37),
+    onAccentGold: Color(0xFF0B141A),
+    accentGoldBorder: Color(0xFF9E8230),
+    accentGoldSubtle: Color(0xFF191810),
+    accentGoldOnBubbleOut: Color(0xFFF2D272),
     success: Color(0xFF4ADE80),
     onSuccess: Color(0xFF052E16),
     danger: Color(0xFFF87171),
     onDanger: Color(0xFF2B0808),
     warning: Color(0xFFFBBF24),
     onWarning: Color(0xFF291A02),
-    bubbleIncomingBg: Color(0xFF202C33),
-    bubbleIncomingText: Color(0xFFE9EDEF),
+    bubbleIncomingBg: Color(0xFF162724),
+    bubbleIncomingText: Color(0xFFEDF3F1),
     bubbleIncomingMeta: Color(0xFF9BAAB3),
     bubbleIncomingLink: Color(0xFF25D3B0),
-    bubbleOutgoingBg: Color(0xFF005C4B),
+    bubbleOutgoingBg: Color(0xFF0E3B33),
     bubbleOutgoingText: Color(0xFFF2FAF7),
     bubbleOutgoingMeta: Color(0xFFCBE3DC),
     bubbleOutgoingLink: Color(0xFF99F6E4),
@@ -144,14 +153,15 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-    callCanvas: Color(0xFF0B141A),
+    callCanvas: Color(0xFF071210),
+    storyTextOnBright: Color(0xFF111B21),
+
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
     pressedOverlay: Color(0x00000000),
     hoverOverlay: Color(0x00000000),
     selectedRowBg: Color(0x00000000),
     unreadHighlightBg: Color(0x00000000),
-
   );
 
   static final AppColors emeraldDark =
@@ -167,6 +177,11 @@ class AppTheme {
     textDisabled: Color(0xFF556270),
     primary: Color(0xFF1D4ED8),
     onPrimary: Color(0xFFFFFFFF),
+    accentGold: Color(0xFF7A5900),
+    onAccentGold: Color(0xFFFFFFFF),
+    accentGoldBorder: Color(0xFF99781D),
+    accentGoldSubtle: Color(0xFFFBF6E8),
+    accentGoldOnBubbleOut: Color(0xFF7A5900),
     success: Color(0xFF166534),
     onSuccess: Color(0xFFFFFFFF),
     danger: Color(0xFFB42318),
@@ -207,6 +222,8 @@ class AppTheme {
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
     callCanvas: Color(0xFF0B1220),
+    storyTextOnBright: Color(0xFF0F172A),
+
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
     pressedOverlay: Color(0x00000000),
@@ -228,6 +245,11 @@ class AppTheme {
     textDisabled: Color(0xFF8496AE),
     primary: Color(0xFF60A5FA),
     onPrimary: Color(0xFF081B33),
+    accentGold: Color(0xFFD4AF37),
+    onAccentGold: Color(0xFF0B141A),
+    accentGoldBorder: Color(0xFF9E8230),
+    accentGoldSubtle: Color(0xFF191810),
+    accentGoldOnBubbleOut: Color(0xFFF2D272),
     success: Color(0xFF4ADE80),
     onSuccess: Color(0xFF052E16),
     danger: Color(0xFFF87171),
@@ -268,6 +290,8 @@ class AppTheme {
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
     callCanvas: Color(0xFF0B1220),
+    storyTextOnBright: Color(0xFF0F172A),
+
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
     pressedOverlay: Color(0x00000000),
