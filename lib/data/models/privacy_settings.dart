@@ -31,6 +31,23 @@ String privacyScopeLabel(PrivacyScope scope) {
   }
 }
 
+/// سطر «مين هيشوف الحالة» اللي بيتعرض في شاشة النشر قبل ما المستخدم ينشر.
+///
+/// نفس القيم اللي في `privacy_settings.status`؛ أي قيمة غير معروفة بترجّع
+/// null عشان السطر ما يتعرضش بدل ما يقول حاجة غلط.
+String? statusAudienceLabel(String raw) {
+  switch (raw) {
+    case 'everyone':
+      return 'الحالة هتظهر لكل اللي بينك وبينهم شات';
+    case 'contacts':
+      return 'الحالة هتظهر لأصحابك في قائمة جهات الاتصال';
+    case 'nobody':
+      return 'الحالة مش هتظهر لحد غيرك';
+    default:
+      return null;
+  }
+}
+
 /// الشبكات اللي التحميل التلقائي للميديا بيشتغل عليها.
 enum MediaNetwork { wifi, mobile, roaming }
 
