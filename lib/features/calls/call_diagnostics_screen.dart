@@ -61,7 +61,9 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                       Text(
                         when == null
                             ? 'مكالمة'
-                            : '${when.day}/${when.month} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
+                            // \u2066…\u2069 = عزل LTR: من غيرهم التاريخ والوقت
+                            // بيتقلبوا في السطر العربي (13:04 21/12).
+                            : '\u2066${when.day}/${when.month} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}\u2069',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),

@@ -178,10 +178,10 @@ class CallDiagnostics {
       'وقت الاتصال: ${ms(connectMs)}',
       'وقت الرنين: ${ms(ringMs)}',
       'زمن الإشارات (offer→answer): ${ms(signalMs)}',
-      'زمن الذهاب والعودة: ${rttMs.round()} مللي',
-      'التذبذب (jitter): ${jitterMs.round()} مللي',
-      'فقد الباكت: ${lossPercent.toStringAsFixed(1)}%',
-      'محاولات إعادة ICE: $iceRetries',
+      'زمن الذهاب والعودة: \u2066${rttMs.round()}\u2069 مللي',
+      'التذبذب (jitter): \u2066${jitterMs.round()}\u2069 مللي',
+      'فقد الباكت: \u2066${lossPercent.toStringAsFixed(1)}%\u2069',
+      'محاولات إعادة ICE: \u2066$iceRetries\u2069',
       if (endReason.isNotEmpty) 'سبب النهاية: $endReason',
     ];
   }
