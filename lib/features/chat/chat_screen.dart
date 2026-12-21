@@ -1366,11 +1366,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           style: Tokens.body,
         ),
         actions: <Widget>[
+          // الفعل الخطير أحمر ومفصول عن الآمن، والآمن هو الافتراضي
+          // (autofocus) — قبل كده الاتنين كانوا بنفس اللون وجنب بعض،
+          // فضغطة غلط حظرت حساب حقيقي.
           TextButton(
+            autofocus: true,
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('إلغاء'),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFD93025),
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(blocking ? 'احظر' : 'إلغاء الحظر'),
           ),
