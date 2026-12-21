@@ -31,7 +31,12 @@ const MIN_SECRET_LENGTH = 24;
 /// رسالة أقدم من كده = الإشعار اتأخر أو اتكرر، مش هنبعت حد دلوقتي
 const STALE_AFTER_MS = 5 * 60 * 1000;
 const ACTIVE_WINDOW_MS = 30 * 1000;
-const CAP_PER_USER_PER_MINUTE = 5;
+/// سقف الرنّات لكل محادثة في الدقيقة. بعد كده الرسالة بتوصل صامتة:
+/// نفس الإشعار بيتحدّث والعدّاد بيزيد، من غير صوت ولا اهتزاز.
+/// مفيش رسالة بتضيع — الأسوأ إنها ماتعملش رنّة.
+const ALERT_CAP_PER_CHAT_PER_MINUTE = 3;
+/// سقف أمان لكل مستلم في الدقيقة عبر كل المحادثات — برضه صامت، مش إسقاط.
+const HARD_CAP_PER_USER_PER_MINUTE = 20;
 const MAX_TOKENS = 200;
 
 function json(body: unknown, status = 200): Response {
@@ -224,25 +229,38 @@ function previewOf(message: {
 // لكل رسالة) وفي الـ relay.
 
 const seenMessages = new Map<string, number>();
-const sentPerUser = new Map<string, number[]>();
+/// رنّات في الدقيقة لكل محادثة ولكل مستلم.
+const alertsPerChat = new Map<string, number[]>();
+const alertsPerUser = new Map<string, number[]>();
 
 function prune(now: number) {
   for (const [id, at] of seenMessages) {
     if (now - at > STALE_AFTER_MS) seenMessages.delete(id);
   }
-  for (const [userId, times] of sentPerUser) {
-    const fresh = times.filter((t) => now - t < 60 * 1000);
-    if (fresh.length === 0) sentPerUser.delete(userId);
-    else sentPerUser.set(userId, fresh);
+  for (const map of [alertsPerChat, alertsPerUser]) {
+    for (const [key, times] of map) {
+      const fresh = times.filter((t) => now - t < 60 * 1000);
+      if (fresh.length === 0) map.delete(key);
+      else map.set(key, fresh);
+    }
   }
 }
 
-function userAllowed(userId: string, now: number): boolean {
-  const times = sentPerUser.get(userId) ?? [];
-  if (times.length >= CAP_PER_USER_PER_MINUTE) return false;
-  times.push(now);
-  sentPerUser.set(userId, times);
-  return true;
+/// alert = صوت/اهتزاز، silent = تحديث لنفس الإشعار من غير رنّة.
+/// السقف لكل محادثة، مش لكل مستلم عبر المحادثات، عشان جروب مشغول
+/// مايسكّتش رسالة خاصة.
+function alertMode(userId: string, chatId: string, now: number): "alert" | "silent" {
+  const chatKey = `${userId}:${chatId}`;
+  const chatTimes = alertsPerChat.get(chatKey) ?? [];
+  const userTimes = alertsPerUser.get(userId) ?? [];
+  const silent =
+    chatTimes.length >= ALERT_CAP_PER_CHAT_PER_MINUTE ||
+    userTimes.length >= HARD_CAP_PER_USER_PER_MINUTE;
+  chatTimes.push(now);
+  userTimes.push(now);
+  alertsPerChat.set(chatKey, chatTimes);
+  alertsPerUser.set(userId, userTimes);
+  return silent ? "silent" : "alert";
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -315,10 +333,8 @@ Deno.serve(async (req) => {
     .map((m: { user_id: string }) => m.user_id);
   if (memberIds.length === 0) return json({ sent: 0, skipped: "muted or empty" });
 
-  const targets = memberIds.filter((id: string) => userAllowed(id, now));
-  if (targets.length === 0) {
-    return json({ sent: 0, skipped: "rate-limited" });
-  }
+  const modes = new Map<string, "alert" | "silent">();
+  for (const id of memberIds) modes.set(id, alertMode(id, message.chat_id, now));
 
   // اسم المرسل مرة واحدة، والنص مرة واحدة: الحمولة بقت هي مصدر الإشعار
   const { data: sender } = await admin
@@ -335,22 +351,42 @@ Deno.serve(async (req) => {
 
   const { data: tokens } = await admin
     .from("device_tokens")
-    .select("token, user_id, supports_inline_reply")
-    .in("user_id", targets);
+    .select("token, user_id, supports_inline_reply, device_id, updated_at")
+    .in("user_id", memberIds);
 
-  // نفس الجهاز ممكن يكون متسجل بحسابين — إشعار واحد بس
-  const byToken = new Map<string, { token: string; inlineReply: boolean }>();
+  // إشعار واحد لكل جهاز: نفس الجهاز ممكن يكون عنده أكتر من توكن (تنصيب
+  // قديم أو توكن اتجدد)، وبناخد أحدث توكن لكل (مستخدم، جهاز).
+  type Target = {
+    token: string;
+    userId: string;
+    inlineReply: boolean;
+    updatedAt: number;
+  };
+  const byDevice = new Map<string, Target>();
   for (const t of tokens ?? []) {
-    const row = t as { token: string; supports_inline_reply?: boolean | null };
-    byToken.set(row.token, {
-      token: row.token,
-      inlineReply: row.supports_inline_reply === true,
-    });
+    const row = t as {
+      token: string;
+      user_id: string;
+      supports_inline_reply?: boolean | null;
+      device_id?: string | null;
+      updated_at?: string | null;
+    };
+    const key = `${row.user_id}:${row.device_id ?? row.token}`;
+    const at = row.updated_at ? Date.parse(row.updated_at) || 0 : 0;
+    const prev = byDevice.get(key);
+    if (!prev || at >= prev.updatedAt) {
+      byDevice.set(key, {
+        token: row.token,
+        userId: row.user_id,
+        inlineReply: row.supports_inline_reply === true,
+        updatedAt: at,
+      });
+    }
   }
-  if (byToken.size === 0) return json({ sent: 0 });
+  if (byDevice.size === 0) return json({ sent: 0 });
 
   const results = await Promise.all(
-    [...byToken.values()].slice(0, MAX_TOKENS).map((t) =>
+    [...byDevice.values()].slice(0, MAX_TOKENS).map((t) =>
       sendFcm(
         t.token,
         {
@@ -363,6 +399,8 @@ Deno.serve(async (req) => {
           message_id: message.id,
           sent_at: sentAt,
           ...(t.inlineReply ? { supports_inline_reply: "1" } : {}),
+          // فوق سقف المحادثة: تحديث صامت لنفس الإشعار + عدّاد
+          ...(modes.get(t.userId) === "silent" ? { silent: "1" } : {}),
         },
         t.inlineReply,
       )
@@ -378,6 +416,7 @@ Deno.serve(async (req) => {
     sent: results.filter((r) => r.ok).length,
     dead: dead.length,
     failed: results.filter((r) => !r.ok && !r.dead).length,
-    data_only: [...byToken.values()].filter((t) => t.inlineReply).length,
+    data_only: [...byDevice.values()].filter((t) => t.inlineReply).length,
+    silent: [...byDevice.keys()].filter((k) => modes.get(k.split(":")[0]) === "silent").length,
   });
 });

@@ -144,6 +144,7 @@ abstract class ChatRepository {
     required String userId,
     required String token,
     bool supportsInlineReply = false,
+    String? deviceId,
   });
 
   /// بيمسح توكن الجهاز — بنادي عليها وقت تسجيل الخروج.

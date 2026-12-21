@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -26,10 +27,18 @@ class NotificationService with WidgetsBindingObserver {
 
   static final NotificationService instance = NotificationService._();
 
-  static const String _channelId = 'messages_channel';
+  // v2: الشانل القديم (messages_channel) اتعمل من غير اهتزاز، وإعدادات
+  // الشانل في أندرويد مبتتغيّرش بعد الإنشاء — فبنجيب شانل جديد بالاهتزاز.
+  static const String _channelId = 'messages_channel_v2';
   static const String _channelName = 'الرسائل';
   static const String _channelDescription = 'إشعارات الرسايل الجديدة';
   static const int _previewLimit = 90;
+  /// مجموعة إشعارات المحادثات + ملخّصها، عشان المحادثات تتجمّع مع بعض.
+  static const String _groupKey = 'messages';
+  /// عدّاد غير المقروء لكل محادثة — بيتحط على الإشعار كرقم (بادج).
+  final Map<String, int> _unread = <String, int>{};
+  /// المحادثة المفتوحة وقت ما التطبيق راح للخلفية (بنرجّعها عند الرجوع).
+  String? _pausedActiveChat;
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
@@ -49,6 +58,12 @@ class NotificationService with WidgetsBindingObserver {
   /// المحادثة المفتوحة على الشاشة دلوقتي — مش بنبعت إشعار عنها.
   void setActiveChat(String? chatId) {
     _activeChatId = chatId;
+    if (chatId == null) {
+      _pausedActiveChat = null;
+    } else {
+      // فتح المحادثة = اتقرأت: البادج بتاعها بيتصفّر
+      _unread.remove(chatId);
+    }
   }
 
   /// المحادثات المكتومة — بنسكت عنها تمامًا.
@@ -76,14 +91,26 @@ class NotificationService with WidgetsBindingObserver {
       final android =
           _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) {
-        await android.createNotificationChannel(
-          const AndroidNotificationChannel(
-            _channelId,
-            _channelName,
-            description: _channelDescription,
-            importance: Importance.high,
-          ),
-        );
+        // أربع شانلات: (صوت+اهتزاز) / (صوت) / (اهتزاز) / (صامت).
+        // الشانل هو اللي بيحدد الصوت والاهتزاز في أندرويد ٨+، مش الإشعار.
+        for (final sound in const [true, false]) {
+          for (final vibrate in const [true, false]) {
+            await android.createNotificationChannel(
+              AndroidNotificationChannel(
+                _channelIdFor(sound: sound, vibrate: vibrate),
+                _channelTitle(sound: sound, vibrate: vibrate),
+                description: _channelDescription,
+                importance: Importance.high,
+                playSound: sound,
+                enableVibration: vibrate,
+                vibrationPattern:
+                    vibrate ? Int64List.fromList(const [0, 250, 180, 250]) : null,
+                enableLights: true,
+                showBadge: true,
+              ),
+            );
+          }
+        }
       }
       _pluginReady = true;
     } catch (_) {
@@ -159,7 +186,15 @@ class NotificationService with WidgetsBindingObserver {
       // وهو في الخلفية (ForegroundServiceStartNotAllowedException)،
       // وأندرويد 14+ بيرفض أي خدمة من غير نوع معلن. الإشعارات في
       // الخلفية مسؤولية FCM، والخدمة دي بقت للاستخدام اليدوي بس.
+      //
+      // التطبيق في الخلفية = المستخدم مش قاعد قدام المحادثة، حتى لو كانت
+      // آخر شاشة مفتوحة. من غير السطرين دول أي رسالة في المحادثة دي
+      // كانت بتتسكت وهي في الخلفية.
+      _pausedActiveChat = _activeChatId;
+      _activeChatId = null;
     } else if (state == AppLifecycleState.resumed) {
+      _activeChatId = _pausedActiveChat;
+      _pausedActiveChat = null;
       unawaited(KeepAliveService.stop());
       if (_uid != null) {
         unawaited(_refreshChats());
@@ -309,18 +344,35 @@ class NotificationService with WidgetsBindingObserver {
     return '${flat.substring(0, _previewLimit)}…';
   }
 
+  /// معرّف الشانل حسب اختيار المستخدم — كل تركيبة ليها شانل، لأن أندرويد
+  /// بيثبّت إعدادات الشانل أول ما يتعمل.
+  String _channelIdFor({required bool sound, required bool vibrate}) {
+    if (sound && vibrate) return _channelId;
+    return '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
+  }
+
+  String _channelTitle({required bool sound, required bool vibrate}) {
+    if (sound && vibrate) return _channelName;
+    return '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})';
+  }
+
   Future<bool> _show({
     required String chatId,
     required String title,
     required String body,
+    bool silent = false,
   }) async {
     if (!_pluginReady) return false;
     final options = AppSettings.instance;
-    final sound = options.notificationSound.value;
-    final vibrate = options.notificationVibrate.value;
+    // silent: الرسالة عدّت سقف الإشعارات في الدقيقة — بتتحدّث في نفس الإشعار
+    // من غير صوت ولا اهتزاز، والعداد بيزيد. مفيش رسالة بتضيع.
+    final sound = silent ? false : options.notificationSound.value;
+    final vibrate = silent ? false : options.notificationVibrate.value;
     final preview = options.notificationPreview.value;
-    final channel = sound && vibrate ? _channelId : '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
+    final channel = _channelIdFor(sound: sound, vibrate: vibrate);
     final displayBody = preview ? body : 'افتح التطبيق';
+    final unread = (_unread[chatId] ?? 0) + 1;
+    _unread[chatId] = unread;
     try {
       await _plugin.show(
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
@@ -333,24 +385,63 @@ class NotificationService with WidgetsBindingObserver {
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             channel,
-            sound && vibrate ? _channelName : '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})',
+            _channelTitle(sound: sound, vibrate: vibrate),
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
             tag: 'chat_$chatId',
-            // النغمة والاهتزاز من الإعدادات (إعدادات الجهاز).
+            // التجميع: كل المحادثات في مجموعة واحدة وملخّص واحد
+            groupKey: _groupKey,
+            groupAlertBehavior: GroupAlertBehavior.children,
+            // رقم غير المقروء على الأيقونة
+            number: unread,
             playSound: sound,
             enableVibration: vibrate,
-            // النص الممتد لازم يبقى نص الرسالة نفسه؛ الفاضي كان بيخلي
-            // الإشعار في الوضع الممتد يبان فاضي.
+            // إشعار متحدّث (silent) مايعملش رنّة تانية
+            onlyAlertOnce: silent,
             styleInformation: BigTextStyleInformation(displayBody),
           ),
         ),
       );
+      await _showSummary(sound: sound, vibrate: vibrate);
       return true;
     } catch (_) {
       // الإشعار مش حرج
       return false;
+    }
+  }
+
+  /// ملخّص المجموعة: من غيره المحادثات بتفضل إشعارات منفصلة ومفيش تجميع.
+  Future<void> _showSummary({required bool sound, required bool vibrate}) async {
+    final chats = _unread.values.where((v) => v > 0).length;
+    if (chats < 2) return;
+    final total = _unread.values.fold<int>(0, (a, b) => a + b);
+    try {
+      await _plugin.show(
+        id: 1,
+        title: 'الرسائل',
+        body: '$chats محادثة · $total رسالة جديدة',
+        payload: '',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelIdFor(sound: sound, vibrate: vibrate),
+            _channelTitle(sound: sound, vibrate: vibrate),
+            channelDescription: _channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            tag: 'msg_summary',
+            groupKey: _groupKey,
+            setAsGroupSummary: true,
+            groupAlertBehavior: GroupAlertBehavior.children,
+            number: total,
+            playSound: false,
+            enableVibration: false,
+            onlyAlertOnce: true,
+          ),
+        ),
+      );
+    } catch (_) {
+      // الملخّص تحسين، مش شرط
     }
   }
 
@@ -366,6 +457,7 @@ class NotificationService with WidgetsBindingObserver {
     int? seq,
     String senderName = '',
     String body = '',
+    bool silent = false,
   }) async {
     if (chatId == _activeChatId) return;
     if (_mutedChats.contains(chatId)) return;
@@ -389,6 +481,7 @@ class NotificationService with WidgetsBindingObserver {
       chatId: chatId,
       title: title,
       body: body.isEmpty ? 'رسالة جديدة' : body,
+      silent: silent,
     );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
@@ -423,6 +516,7 @@ class NotificationService with WidgetsBindingObserver {
       chatId: chatId,
       title: sender.isEmpty ? 'رسالة جديدة' : sender,
       body: body.isEmpty ? 'رسالة جديدة' : body,
+      silent: '${data['silent'] ?? ''}' == '1',
     );
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }

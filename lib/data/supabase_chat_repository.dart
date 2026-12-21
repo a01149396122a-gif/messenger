@@ -328,12 +328,15 @@ class SupabaseChatRepository implements ChatRepository {
     required String userId,
     required String token,
     bool supportsInlineReply = false,
+    String? deviceId,
   }) async {
-    // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)
+    // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)،
+    // وبتشيل صف نفس الجهاز القديم لما التوكن يتغيّر (device_id).
     await _db.rpc('register_device_token', params: {
       'p_token': token,
       'p_supports_inline_reply': supportsInlineReply,
       'p_platform': 'android',
+      'p_device_id': deviceId,
     });
   }
 
