@@ -287,6 +287,36 @@ def net_mark(name, before):
 
 
 # ---------- السيناريو ----------
+def _login_direct(email, password):
+    """دخول من غير أي BACK: ESC يقفل الكيبورد، وبعدها دوسة على «دخول»."""
+    f = E.edit_fields_wait("login-fields", tries=8)
+    RESULTS["login_fields"] = len(f)
+    if len(f) < 2:
+        E.screencap("login-no-fields")
+        return False
+    E.tap_xy(f[0]["x"], f[0]["y"], "email")
+    E.clear_field()
+    E.type_text(email)
+    f = E.edit_fields_wait("login-fields2", tries=4) or f
+    E.tap_xy(f[1]["x"], f[1]["y"], "password")
+    E.clear_field()
+    E.type_text(password)
+    E.shell("input keyevent 111")
+    time.sleep(1)
+    if not E.tap("دخول", timeout=12, label="login"):
+        E.screencap("login-no-button")
+        return False
+    time.sleep(8)
+    E.dismiss_system_dialogs()
+    if E.redeem_invite():
+        return True
+    if E.at_chat_list():
+        return True
+    E.screencap("login-after")
+    RESULTS["after_login_text"] = E.summary(E.nodes(E.ui("after-login")))
+    return False
+
+
 def ensure_thread(target=80):
     """محادثة فيها تاريخ طويل: بنبعت [target] رسالة بسرعة قبل القياس.
 
@@ -415,7 +445,12 @@ def main():
             time.sleep(2)
             fields = E.edit_fields_wait("signin-fields2", tries=6)
             RESULTS["signin_fields_after_toggle"] = len(fields)
-        logged = E.login_or_signup(E.EMAIL, E.PASSWORD, E.ME_USER, E.ME_NAME, "perf")
+        # الدخول بضغطات مباشرة بدل login_or_signup: دالة hide_kb جوه
+        # login_or_signup بتدوس BACK، وBACK على شاشة الدخول بيقفل التطبيق
+        # ويرجّع اللانشر (شوفناه في اللوج). ESC (111) بيقفل الكيبورد بس.
+        logged = _login_direct(E.EMAIL, E.PASSWORD)
+        if not logged:
+            logged = E.login_or_signup(E.EMAIL, E.PASSWORD, E.ME_USER, E.ME_NAME, "perf")
         if not logged:
             E.screencap("login-failed")
             RESULTS["login_screen_text"] = E.summary(E.nodes(E.ui("login-fail")))
