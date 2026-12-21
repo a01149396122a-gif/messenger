@@ -81,6 +81,17 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// المحادثة المفتوحة دلوقتي (null = مفيش). للقراءة بس.
+  String? get activeChatId => _activeChatId;
+
+  /// الشاشة اتقفلت: بنلغي المحادثة النشطة بس لو هي لسه هي. شاشة تانية
+  /// مفتوحة فوقها مش المفروض تتلغي لما اللي تحتها يتقفل.
+  void releaseActiveChat(String chatId) {
+    if (_activeChatId != chatId) return;
+    _activeChatId = null;
+    _pausedActiveChat = null;
+  }
+
   /// إشعار المحادثة بيتشال من الدرج (اتقرأت أو الحساب خرج).
   Future<void> clearForChat(String chatId) async {
     if (chatId.isEmpty) return;

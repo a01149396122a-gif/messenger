@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'data/app_route_observer.dart';
 import 'data/auto_download_settings.dart';
 import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
@@ -59,6 +60,9 @@ class MessengerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
       navigatorKey: callNavigatorKey,
+      // المحادثة بتعرف من هنا امتى بقت هي اللي قدام المستخدم (شوف
+      // appRouteObserver): من غيره إشعارات بتوصل عن شات مفتوح قدامه.
+      navigatorObservers: <NavigatorObserver>[appRouteObserver],
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: mode,

@@ -1,10 +1,21 @@
 import 'package:flutter/foundation.dart';
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_settings.dart';
 import 'package:messenger/data/notification_counts.dart';
+import 'package:messenger/data/app_route_observer.dart';
+import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/notification_service.dart';
+import 'package:messenger/data/push_service.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+import 'fake_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// إشعارات الرسايل: إشعار واحد لكل محادثة، بيتشال أول ما المحادثة تتقرا،
@@ -238,5 +249,43 @@ void main() {
       NotificationService.summaryText(chats: 2, messages: 1),
       'محادثتين · رسالة واحدة جديدة',
     );
+  });
+
+  testWidgets('شات فوق شات: الرجوع بيرجّع المحادثة نشطة', (tester) async {
+    final chat = directChat();
+    final repo = FakeRepository(chats: <dynamic>[chat].cast());
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: <NavigatorObserver>[appRouteObserver],
+      theme: AppTheme.dark(),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // إشعار بيفتح المحادثة
+    PushService.instance.openChat(chat.id);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsOneWidget);
+    expect(NotificationService.instance.activeChatId, chat.id);
+
+    // شاشة تانية فوقها: المحادثة بقت مش قدام المستخدم
+    final context = tester.element(find.byType(ChatScreen));
+    unawaited(Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+    ));
+    await tester.pumpAndSettle();
+    expect(NotificationService.instance.activeChatId, isNull,
+        reason: 'المستخدم مش شايف المحادثة، فالإشعار لازم يبان');
+
+    // رجوع: المحادثة بقت قدامه تاني
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await tester.pumpAndSettle();
+    expect(NotificationService.instance.activeChatId, chat.id,
+        reason: 'من غير ده إشعارات بتوصل عن شات مفتوح قدام المستخدم');
+    // اختبار widget بيراجع إن متغيرات التصحيح رجعت زي ما كانت
+    debugDefaultTargetPlatformOverride = null;
   });
 }
