@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../design/app_motion.dart';
 
 import '../../config/features.dart';
@@ -11,9 +12,13 @@ import 'forgot_password_sheet.dart';
 import '../../theme/design_tokens.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.auth});
+  const SignInScreen({super.key, required this.auth, this.notice});
 
   final AuthService auth;
+
+  /// رسالة بتظهر فوق الشاشة أول ما تفتح — بتستخدم لما الجلسة تخلص لوحدها
+  /// أو المستخدم يطلع من حسابه، عشان يعرف ليه رجع لشاشة الدخول.
+  final String? notice;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -32,6 +37,13 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _showPassword = false;
   String? _error;
   String? _info;
+  bool _needsConfirm = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _info = widget.notice;
+  }
 
   @override
   void dispose() {
@@ -69,6 +81,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _busy = true;
       _error = null;
       _info = null;
+      _needsConfirm = false;
     });
 
     try {
@@ -91,6 +104,21 @@ class _SignInScreenState extends State<SignInScreen> {
           _displayName.text.isEmpty ? 'مستخدم' : _displayName.text,
           _username.text,
         );
+        // إيميل متسجل قبل كده: Supabase (مع تأكيد الإيميل) بيرجّع مستخدم
+        // من غير هويات ومن غير أي خطأ — يعني «نجح» والحساب مش جديد.
+        // من غير الفحص ده المستخدم بيفتكر إنه عمل حساب وهو لسه على
+        // الحساب القديم، ويفضل يدور على رسالة تأكيد مش هتيجي.
+        final identities = res.user?.identities;
+        if (identities != null && identities.isEmpty) {
+          if (mounted) {
+            setState(() {
+              _error = 'الإيميل ده متسجل قبل كده. ادخل بيه، أو استرجع كلمة السر لو نسيتها.';
+              _isSignUp = false;
+              _busy = false;
+            });
+          }
+          return;
+        }
         if (res.session == null && mounted) {
           setState(() {
             _info = 'اتعمل الحساب. لو الإيميل محتاج تأكيد، افتح اللينك اللي اتبعتلك وبعدين ادخل.';
@@ -101,13 +129,45 @@ class _SignInScreenState extends State<SignInScreen> {
         await widget.auth.signIn(_email.text, _password.text);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = AuthService.arabicError(e));
+      if (mounted) {
+        setState(() {
+          _error = AuthService.arabicError(e);
+          // الإيميل مش متأكد؟ بنوري المستخدم طريق يبعت التأكيد تاني بدل
+          // ما يفضل واقف عند رسالة مفيش بعدها حاجة يعملها.
+          _needsConfirm = e is AuthException &&
+              e.message.toLowerCase().contains('email not confirmed');
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// بعت لينك استرجاع كلمة السر على الإيميل.
+  /// إعادة إرسال لينك تأكيد الإيميل.
+  Future<void> _resendConfirm() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'اكتب الإيميل اللي سجلت بيه');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      await widget.auth.resendConfirmation(email);
+      if (!mounted) return;
+      setState(() {
+        _info = 'بعتنا لينك تأكيد جديد على $email. لو مش لاقيه، بص في الـ Spam.';
+        _needsConfirm = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
   ///
   /// على الويب: نفس عنوان الصفحة (لازم يكون مسجّل في Redirect URLs).
   /// على الموبايل: عنوان نسخة الويب، لأن اللينك بيفتح المتصفح — التطبيق
@@ -312,6 +372,12 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
 
+                  if (_needsConfirm) ...[
+                    TextButton(
+                      onPressed: _busy ? null : _resendConfirm,
+                      child: const Text('ابعت لينك التأكيد تاني'),
+                    ),
+                  ],
                   const SizedBox(height: Space.u24),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
@@ -359,6 +425,7 @@ class _SignInScreenState extends State<SignInScreen> {
                               _isSignUp = !_isSignUp;
                               _error = null;
                               _info = null;
+                              _needsConfirm = false;
                             }),
                     child: Text(_isSignUp ? 'عندي حساب بالفعل — دخول' : 'معنديش حساب — أعمل واحد'),
                   ),

@@ -54,6 +54,13 @@ class AuthService {
     }
   }
 
+  /// إعادة إرسال لينك تأكيد الإيميل.
+  ///
+  /// من غيرها: حساب اتسجل والإيميل مش وصل (سبام، أو عنوان غلط) كان
+  /// مقفول برّه التطبيق — مفيش أي زرار يعيد الإرسال.
+  Future<void> resendConfirmation(String email) =>
+      _clientOrThrow.auth.resend(email: email.trim(), type: OtpType.signup);
+
   Future<AuthResponse> signUp(
     String email,
     String password,
@@ -147,7 +154,12 @@ class AuthService {
     );
   }
 
+  /// خروج المستخدم بنفسه (زرار) — عشان شاشة الدخول تفرّق بينه وبين
+  /// جلسة خلصت لوحدها، وتقول للمستخدم الحقيقة في الحالة التانية.
+  static bool signingOutManually = false;
+
   Future<void> signOut() async {
+    signingOutManually = true;
     // على الويب مفيش GoogleSignIn شغّال (شوف signInWithGoogle)، فبنحاول
     // نقفله على الموبايل بس بدل ما نرمي استثناء كل خروج.
     if (!kIsWeb) {
@@ -157,7 +169,11 @@ class AuthService {
         // مش مسجل بجوجل أصلاً — مش مشكلة
       }
     }
-    await _clientOrThrow.auth.signOut();
+    try {
+      await _clientOrThrow.auth.signOut();
+    } finally {
+      signingOutManually = false;
+    }
   }
 
   /// الدخول بجوجل: بنجيب idToken من جوجل وبنسلّمه لـ Supabase.
@@ -235,6 +251,40 @@ class AuthService {
     }
     if (error is AuthException) {
       final msg = error.message.toLowerCase();
+      // كود الاسترجاع: غلط، أو انتهت مدته، أو اتستخدم قبل كده. الرسالة
+      // الإنجليزية الخام («Token has expired or is invalid») كانت بتوصل
+      // للمستخدم زي ما هي، وهو مش عارف يعمل إيه.
+      if (msg.contains('token has expired') ||
+          msg.contains('otp_expired') ||
+          msg.contains('invalid otp') ||
+          msg.contains('otp has expired') ||
+          msg.contains('invalid recovery')) {
+        return 'الكود غلط أو انتهت مدته. اطلب كود جديد وجرّب تاني.';
+      }
+      // حد الإرسال على الإيميل (Supabase بيمنع رسايل كتير في وقت قصير).
+      if (msg.contains('email rate limit') ||
+          msg.contains('over_email_send_rate_limit') ||
+          msg.contains('over email send rate limit')) {
+        return 'بعتنا رسايل كتير على الإيميل ده. استنى شوية وجرّب تاني.';
+      }
+      if (msg.contains('user not found')) return 'مفيش حساب بالإيميل ده.';
+      if (msg.contains('same password') ||
+          msg.contains('should be different from the old password')) {
+        return 'الباسورد الجديد لازم يختلف عن القديم.';
+      }
+      if (msg.contains('weak password') || msg.contains('password is too weak')) {
+        return 'الباسورد ضعيف، اختار باسورد أقوى.';
+      }
+      // فشل في تريجر إنشاء البروفايل (اسم محجوز مثلًا): GoTrue بيرجّع
+      // الرسالة دي بدل رسالة السيرفر العربية، فبنقولها بالعربي هنا.
+      if (msg.contains('database error saving new user')) {
+        return 'مش قادرين نعمل الحساب. ممكن اسم المستخدم محجوز — جرّب اسم تاني.';
+      }
+      if (msg.contains('auth session missing') ||
+          msg.contains('session missing') ||
+          msg.contains('session not found')) {
+        return 'الجلسة خلصت — ادخل تاني وجرّب.';
+      }
       if (msg.contains('invalid login credentials')) return 'الإيميل أو الباسورد غلط.';
       if (msg.contains('already registered') || msg.contains('already been registered')) {
         return 'الإيميل ده متسجل قبل كده.';
@@ -251,9 +301,13 @@ class AuthService {
         return 'الدخول بجوجل لسه متفعّلش من ناحية السيرفر. ادخل بالإيميل دلوقتي.';
       }
       if (msg.contains('invalid id token') ||
-          msg.contains('audience mismatch') ||
-          msg.contains('invalid token')) {
+          msg.contains('audience mismatch')) {
         return 'جوجل رجّع تصريح مش مطابق للإعداد. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+      }
+      // رسالة عربية جاهزة من عندنا (زي رفض الحذف): نعرضها زي ما هي بدل
+      // ما نغلّفها بـ«خطأ:» كأنها رسالة تقنية من السيرفر.
+      if (RegExp(r'[\u0600-\u06FF]').hasMatch(error.message)) {
+        return error.message;
       }
       return 'خطأ: ${error.message}';
     }

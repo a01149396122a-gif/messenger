@@ -111,6 +111,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   /// آخر محاولة لتحميل البروفايل فشلت (شبكة). بيتحكم في إعادة المحاولة
   /// التلقائية لما الشبكة ترجع.
   bool _profileFailed = false;
+
+  /// الجلسة خلصت لوحدها (توكن/refresh token رفضه السيرفر) من غير ما
+  /// المستخدم يدوس خروج. بنقولها في شاشة الدخول بدل ما الشاشة تتقلب له
+  /// من غير أي كلمة.
+  bool _sessionEnded = false;
   StreamSubscription<AuthState>? _sub;
   StreamSubscription<bool>? _networkSub;
   StreamSubscription<AuthState>? _recoverySub;
@@ -145,11 +150,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // لو نفس المستخدم، البروفايل وكود التفعيل اللي اتطلبوا في initState
       // كفاية — الطلب التاني كان بيضاعف أول حاجات الإقلاع ببلاش.
       if (nextUser?.id == _user?.id) return;
+      final endedOnItsOwn =
+          nextUser == null && _user != null && !AuthService.signingOutManually;
       setState(() {
         _invitePromptHandledFor = null;
         _inviteFuture = null;
         _user = nextUser;
         _profileFuture = null;
+        if (endedOnItsOwn) _sessionEnded = true;
+        if (nextUser != null) _sessionEnded = false;
       });
       _loadProfile();
     });
@@ -346,7 +355,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final user = _user;
     if (user == null) {
-      return SignInScreen(auth: _auth);
+      return SignInScreen(
+        auth: _auth,
+        notice: _sessionEnded
+            ? 'جلستك خلصت — ادخل تاني بنفس الإيميل والباسورد.'
+            : null,
+      );
     }
 
     return FutureBuilder<AppUser?>(
