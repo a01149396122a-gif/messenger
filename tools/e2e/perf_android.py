@@ -401,10 +401,27 @@ def main():
     time.sleep(6)
     E.dismiss_system_dialogs()
     logged = False
-    if E.wait_for("الإيميل", timeout=25, tag="signin"):
+    # شاشة الدخول والتسجيل في نفس الملف: لو ظهر ٤ حقول يبقى إحنا على
+    # التسجيل (اسم، اسم مستخدم، إيميل، باسورد) — والحساب موجود أصلًا،
+    # فبنسجّل الدخول بحقلين بس بعد ما نرجع لشاشة الدخول.
+    if E.wait_for("الإيميل", timeout=40, tag="signin"):
+        E.screencap("signin")
+        fields = E.edit_fields_wait("signin-fields", tries=6)
+        RESULTS["signin_fields"] = len(fields)
+        if len(fields) >= 4:
+            # على شاشة التسجيل: نضغط "معنديش حساب" لو موجودة، وإلا نكمّل
+            # بالتسجيل مباشرة (الحساب موجود فبيرجع لشاشة الدخول).
+            E.tap("عندي حساب", timeout=6, label="to-signin")
+            time.sleep(2)
+            fields = E.edit_fields_wait("signin-fields2", tries=6)
+            RESULTS["signin_fields_after_toggle"] = len(fields)
         logged = E.login_or_signup(E.EMAIL, E.PASSWORD, E.ME_USER, E.ME_NAME, "perf")
+        if not logged:
+            E.screencap("login-failed")
+            RESULTS["login_screen_text"] = E.summary(E.nodes(E.ui("login-fail")))
     else:
         logged = E.at_chat_list()
+        RESULTS["login_screen_missing"] = True
     RESULTS["logged_in"] = bool(logged)
     log("logged_in", logged)
     if logged:
