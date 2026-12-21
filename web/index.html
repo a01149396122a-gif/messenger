@@ -159,5 +159,15 @@
   </script>
 
   <script src="flutter_bootstrap.js" async></script>
+
+  <!-- PWA: service worker (network-first) so the app installs and works
+       offline without breaking the "no stale bundle" rule above. -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>
