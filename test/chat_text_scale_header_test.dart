@@ -41,14 +41,14 @@ void main() {
     await pump(tester);
 
     final normalMic = tester.getSize(find.byIcon(Icons.mic_rounded));
-    final normalHeader = tester.getSize(find.byIcon(Icons.arrow_back_rounded));
+    final normalHeader = tester.getSize(find.byIcon(Icons.arrow_back));
 
     AppSettings.instance.textScale.value = 2.0;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     final bigMic = tester.getSize(find.byIcon(Icons.mic_rounded));
-    final bigHeader = tester.getSize(find.byIcon(Icons.arrow_back_rounded));
+    final bigHeader = tester.getSize(find.byIcon(Icons.arrow_back));
 
     expect(bigMic.width, greaterThan(normalMic.width),
         reason: 'زر الكومبوزر ما كبرش ($normalMic → $bigMic)');

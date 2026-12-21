@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls.any((c) => c.startsWith('sendMessage:رسالة جديدة')), isTrue);
-    expect(find.text('رسالة جديدة'), findsOneWidget);
+    expect(find.textContaining('رسالة جديدة'), findsOneWidget);
   });
 
   testWidgets('الدوس المطول يفتح القائمة وفيها نسخ النص', (tester) async {
@@ -68,7 +68,7 @@ void main() {
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('انسخني'));
+    await tester.longPress(find.textContaining('انسخني'));
     await tester.pumpAndSettle();
 
     expect(find.text('انسخ النص'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('احفظني'));
+    await tester.longPress(find.textContaining('احفظني'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('احفظ الرسالة'));
     await tester.pumpAndSettle();
@@ -117,8 +117,8 @@ void main() {
 
     expect(repo.calls.any((c) => c.startsWith('searchMessages:كلمة')), isTrue);
     // النص موجود في نتيجة البحث (وممكن يكون ظاهر كمان في الشات اللي وراها)
-    expect(find.text('كلمة سر'), findsAtLeastNWidgets(1));
-    expect(find.text('حاجة تانية'), findsOneWidget);
+    expect(find.textContaining('كلمة سر'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('حاجة تانية'), findsOneWidget);
   });
 
   testWidgets('مسح المحادثة بينادي clear_chat وبيعلّم مقروء', (tester) async {
@@ -189,7 +189,7 @@ void main() {
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('حوّلني'));
+    await tester.longPress(find.textContaining('حوّلني'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تحويل'));
     await tester.pumpAndSettle();

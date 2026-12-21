@@ -43,6 +43,12 @@ abstract final class AppFonts {
   /// الإنتاج بيسيبه null، فالشاشة بتستخدم [chatNaskh].
   static String? chatNaskhOverride;
 
+  /// نسخة من الثيم بخط المحادثة بدل خط النظام. الشاشات بتستخدم الدالة دي
+  /// بدل ما تكتب اسم الخط بنفسها.
+  static ThemeData withChatFont(ThemeData base) => base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: chatNaskhOverride ?? chatNaskh),
+  );
+
   /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
   /// ولا لاتينية): بنروح لأول خط على الجهاز/المتصفح فيه الحرف.
   static const List<String> fallback = <String>[
@@ -779,6 +785,9 @@ abstract final class Sizes {
 abstract final class Opacities {
   static const double a05 = 0.05;
   static const double a06 = 0.06;
+
+  /// شفافية نقشة ورق الحائط في الشات (دودل خفيف فوق الخلفية).
+  static const double a065 = 0.065;
   static const double a08 = 0.08;
   static const double a12 = 0.12;
   static const double a14 = 0.14;

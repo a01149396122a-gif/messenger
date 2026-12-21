@@ -216,8 +216,8 @@ void main() {
       await tester.pumpWidget(chatApp(repo, chat));
       await tester.pumpAndSettle();
 
-      expect(find.text('رسالة خلص وقتها'), findsNothing);
-      expect(find.text('رسالة لسه موجودة'), findsOneWidget);
+      expect(find.textContaining('رسالة خلص وقتها'), findsNothing);
+      expect(find.textContaining('رسالة لسه موجودة'), findsOneWidget);
     });
   });
 }

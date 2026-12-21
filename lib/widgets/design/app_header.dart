@@ -65,6 +65,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const <AppHeaderAction>[],
     this.trailingWidgets = const <Widget>[],
     this.leading,
+    this.onTitleTap,
+    this.scale = 1,
     this.search,
     this.showDivider = false,
   });
@@ -82,6 +84,14 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
 
   /// بيخلي سطر الحالة أخضر — للحالة الحقيقية بس، مش للشكل.
   final bool isOnline;
+
+  /// ضغطة على الاسم/الحالة. في الشات بتفتح معلومات الجروب أو بروفايل الطرف
+  /// التاني، زي ما كان قبل ما الهيدر يوحّد.
+  final VoidCallback? onTitleTap;
+
+  /// معامل تكبير الهيدر مع تكبير نص النظام (1 = الحجم العادي). الشاشة اللي
+  /// بتكبر الهيدر بتمرّره، وبتحسب بيه preferredSize بتاعها كمان.
+  final double scale;
 
   /// صورة الأفاتار؛ لو null بنرسم الحروف الأولى.
   final ImageProvider? avatar;
@@ -129,7 +139,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       child: SafeArea(
         bottom: false,
         child: Container(
-          constraints: const BoxConstraints(minHeight: height),
+          constraints: BoxConstraints(minHeight: height * scale),
           decoration: BoxDecoration(
             border: showDivider
                 ? Border(
@@ -141,92 +151,100 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                 : null,
           ),
           padding: EdgeInsets.symmetric(horizontal: Space.u4),
-          child: search != null
-              ? _SearchBar(search: search)
-              : Row(
-            children: <Widget>[
-              if (leading != null)
-                leading!
-              else if (onBack != null)
-                _HeaderButton(
-                  // arrow_back بيتقلب لوحده في RTL، فالسهم بيشاور ناحية الرجوع.
-                  icon: Icons.arrow_back,
-                  onPressed: onBack!,
-                  tooltip: 'رجوع',
-                  color: chat.topBarIcon,
-                ),
-              if (avatarWidget != null)
-                Padding(
-                  padding: EdgeInsetsDirectional.only(end: Space.u8),
-                  child: SizedBox(
-                    width: Sizes.avatarSm,
-                    height: Sizes.avatarSm,
-                    child: avatarWidget,
-                  ),
-                )
-              else if (hasAvatar)
-                _HeaderAvatar(
-                  avatar: avatar,
-                  initials: initials,
-                  title: title,
-                  isOnline: isOnline,
-                ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: Space.u8),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: scale > 1 ? scale : 1.3,
+            child: search != null
+                ? _SearchBar(search: search)
+                : Row(
                     children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          if (titleIcon != null) ...<Widget>[
-                            Icon(
-                              titleIcon,
-                              size: Sizes.iconSm,
-                              color: tokens.textSecondary,
-                            ),
-                            SizedBox(width: Space.u4),
-                          ],
-                          Flexible(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.chatMessageText.copyWith(
-                                color: tokens.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                      if (leading != null)
+                        leading!
+                      else if (onBack != null)
+                        _HeaderButton(
+                          // arrow_back بيتقلب لوحده في RTL، فالسهم بيشاور ناحية الرجوع.
+                          icon: Icons.arrow_back,
+                          onPressed: onBack!,
+                          tooltip: 'رجوع',
+                          color: chat.topBarIcon,
+                          scale: scale,
+                        ),
+                      if (avatarWidget != null)
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(end: Space.u8),
+                          child: SizedBox(
+                            width: Sizes.avatarSm,
+                            height: Sizes.avatarSm,
+                            child: avatarWidget,
                           ),
-                        ],
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.meta.copyWith(
-                            color: isOnline
-                                ? tokens.success
-                                : tokens.textSecondary,
+                        )
+                      else if (hasAvatar)
+                        _HeaderAvatar(
+                          avatar: avatar,
+                          initials: initials,
+                          title: title,
+                          isOnline: isOnline,
+                        ),
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onTitleTap,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: Space.u8),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    if (titleIcon != null) ...<Widget>[
+                                      Icon(
+                                        titleIcon,
+                                        size: Sizes.iconSm,
+                                        color: tokens.textSecondary,
+                                      ),
+                                      SizedBox(width: Space.u4),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.chatMessageText.copyWith(
+                                          color: tokens.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (subtitle != null)
+                                  Text(
+                                    subtitle!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: typography.meta.copyWith(
+                                      color: isOnline
+                                          ? tokens.success
+                                          : tokens.textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
+                      ),
+                      for (final action in actions)
+                        _HeaderButton(
+                          icon: action.icon,
+                          onPressed: action.onPressed,
+                          tooltip: action.tooltip,
+                          color: action.color ?? chat.topBarIcon,
+                        ),
+                      ...trailingWidgets,
+                      if (actions.isEmpty && trailingWidgets.isEmpty)
+                        SizedBox(width: Space.u4),
                     ],
                   ),
-                ),
-              ),
-              for (final action in actions)
-                _HeaderButton(
-                  icon: action.icon,
-                  onPressed: action.onPressed,
-                  tooltip: action.tooltip,
-                  color: action.color ?? chat.topBarIcon,
-                ),
-              ...trailingWidgets,
-              if (actions.isEmpty && trailingWidgets.isEmpty)
-                SizedBox(width: Space.u4),
-            ],
           ),
         ),
       ),
@@ -315,12 +333,14 @@ class _HeaderButton extends StatelessWidget {
     required this.onPressed,
     required this.color,
     this.tooltip,
+    this.scale = 1,
   });
 
   final IconData icon;
   final VoidCallback onPressed;
   final Color color;
   final String? tooltip;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -332,9 +352,9 @@ class _HeaderButton extends StatelessWidget {
         onTap: onPressed,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: Sizes.touchTargetMin,
-          height: Sizes.touchTargetMin,
-          child: Icon(icon, size: Sizes.iconLg, color: color),
+          width: Sizes.touchTargetMin * scale,
+          height: Sizes.touchTargetMin * scale,
+          child: Icon(icon, size: Sizes.iconLg * scale, color: color),
         ),
       ),
     );
@@ -343,7 +363,6 @@ class _HeaderButton extends StatelessWidget {
     return Tooltip(message: tooltip!, child: button);
   }
 }
-
 
 /// شريط البحث اللي بياخد مكان الهيدر: حقل في النص وزرار قفل في البداية.
 class _SearchBar extends StatelessWidget {

@@ -233,20 +233,25 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       // اللي تحت الشارة (كانفس، فقاعة واردة، فقاعة صادرة، كارت).
       reactionSelectedBg: c.primary,
       reactionSelectedBorder: c.primary,
-      reactionSelectedText: c.primary,
+      reactionSelectedText: c.onPrimary,
       topBarBg: isDark ? darkCanvas : const Color(0xFFFFFFFF),
       inputBarBg: isDark ? darkCanvas : canvasTint,
-      barDivider: const Color(0x00000000),
+      // فاصل تحت البار: لازم يبان (3:1) بدل ما يكون شفاف تمامًا.
+      barDivider: const Color(0xFF8A9691),
       inputFieldBg: isDark ? darkSurface : const Color(0xFFFFFFFF),
-      inputFieldBorder: const Color(0x00000000),
+      // حد الحقل باين بدرجة كافية (3:1 مع خلفية الحقل) بدل حد شفاف: الحقل
+      // الأبيض على الشريط الأبيض كان من غير أي إشارة بصرية للحدود.
+      inputFieldBorder: const Color(0xFF7E8C88),
       inputIcon: isDark ? darkMuted : muted,
-      sendBtnBg: emerald,
+      sendBtnBg: c.primary,
       sendBtnIcon: const Color(0xFFFFFFFF),
       topBarIcon: isDark ? darkInk : ink,
       // اللون الوحيد المميز (الأكسنت) في التلات مواضع المسموحة؛ سطر
       // الحالة رمادي هادي مش أخضر.
       // نقطة الاتصال خضرا زي المرجع، وسطر الحالة نفسه رمادي.
-      online: isDark ? c.success : const Color(0xFF1FA855),
+      // أخضر نقطة الاتصال: أغمق شوية من قبل عشان يعدّي 3:1 على الكانفس
+      // الفاتح (#F4F4F4) — #1FA855 كان 2.81:1.
+      online: isDark ? c.success : const Color(0xFF178A46),
       bubbleShadow: isDark
           ? const <BoxShadow>[]
           : <BoxShadow>[

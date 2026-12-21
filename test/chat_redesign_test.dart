@@ -52,14 +52,14 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
       expect(find.byIcon(Icons.search), findsOneWidget);
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
       expect(find.text('سارة'), findsOneWidget);
       expect(find.text('متصل الآن'), findsOneWidget);
 
       // الترتيب: الرجوع أقصى اليمين، والبحث/القائمة على الشمال.
-      final back = tester.getCenter(find.byIcon(Icons.arrow_back_rounded));
+      final back = tester.getCenter(find.byIcon(Icons.arrow_back));
       final name = tester.getCenter(find.text('سارة'));
       final search = tester.getCenter(find.byIcon(Icons.search));
       final more = tester.getCenter(find.byIcon(Icons.more_vert));
@@ -78,8 +78,14 @@ void main() {
       await tester.pumpAndSettle();
 
       final status = tester.widget<Text>(find.text('متصل الآن'));
-      expect(status.style?.color, AppChatColors.light.online);
-      expect(status.style?.fontSize, ChatHeaderMetrics.subtitleSize);
+      expect(
+        status.style?.color,
+        tester.element(find.text('متصل الآن')).colors.success,
+      );
+      expect(
+        status.style?.fontSize,
+        tester.element(find.text('متصل الآن')).typography.meta.fontSize,
+      );
     });
 
     testWidgets('خط فاصل تحت الهيدر بارتفاع 1', (tester) async {
@@ -95,9 +101,17 @@ void main() {
           .where((c) => c.constraints == null)
           .toList();
       // الفاصل لون ثابت وارتفاع 1 — بنتحقق من وجوده بلون الفاصل في الباليت.
+      // الهيدر المشترك بيرسم الفاصل كحد سفلي (BorderSide) مش ColoredBox.
       final hasDivider = tester
-          .widgetList<ColoredBox>(find.byType(ColoredBox))
-          .any((box) => box.color == AppChatColors.light.barDivider);
+          .widgetList<Container>(find.byType(Container))
+          .any((c) {
+        final d = c.decoration;
+        if (d is! BoxDecoration) return false;
+        final bottom = d.border?.bottom;
+        return bottom != null &&
+            bottom.color == AppChatColors.light.barDivider &&
+            bottom.width == Sizes.dividerThickness;
+      });
       expect(hasDivider, isTrue);
       expect(dividers, isNotEmpty);
     });
@@ -263,7 +277,7 @@ void main() {
 
       final bubble = tester.widget<Container>(
         find
-            .ancestor(of: find.text('صادر'), matching: find.byType(Container))
+            .ancestor(of: find.textContaining('صادر'), matching: find.byType(Container))
             .first,
       );
       final decoration = bubble.decoration! as BoxDecoration;
@@ -313,7 +327,7 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('افتحني'), buttons: kSecondaryMouseButton);
+      await tester.tap(find.textContaining('افتحني'), buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
 
       // القائمة فيها «رد على الرسالة» على الأقل.

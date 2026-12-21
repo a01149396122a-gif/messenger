@@ -51,7 +51,7 @@ class ChatDoodlePainter extends CustomPainter {
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
         style: TextStyle(
-          fontFamily: icon.fontFamily,
+          fontFamily: icon.fontFamily, // design-lint: ok (خط الأيقونة جاي من IconData نفسه، مش خط مثبت)
           package: icon.fontPackage,
           fontSize: size,
           color: color,

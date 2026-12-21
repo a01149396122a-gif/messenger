@@ -6,6 +6,7 @@ import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
+import '../../theme/design_tokens.dart';
 import 'chat_doodle_painter.dart';
 
 /// طبقة خلفية المحادثة.
@@ -43,7 +44,7 @@ class ChatWallpaperLayer extends StatelessWidget {
             ColoredBox(color: chat.chatBackground),
             CustomPaint(
               painter: ChatDoodlePainter(
-                color: chat.incomingText.withValues(alpha: 0.065),
+                color: chat.incomingText.withValues(alpha: Opacities.a065),
               ),
             ),
           ],
@@ -83,7 +84,7 @@ class ChatWallpaperLayer extends StatelessWidget {
         return _dimmed(
           context,
           CustomPaint(
-            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: 0.065)),
+            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: Opacities.a065)),
             child: const SizedBox.expand(),
           ),
         );

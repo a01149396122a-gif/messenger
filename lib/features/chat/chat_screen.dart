@@ -5818,13 +5818,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// هيدر المحادثة: مش AppBar — الترتيب والحشو والخط الفاصل محدّدين
   /// بالظبط، وفي RTL أول عنصر في الـ Row بيبقى أقصى اليمين.
+  /// معامل تكبير الهيدر مع تكبير نص النظام (سقف 1.3 عشان الشريط ما يبقاش
+  /// عملاق). سهم الرجوع وأزرار الهيدر بيكبروا معاه، زي ما كان قبل التوحيد.
+  double get _headerScale {
+    final double factor = MediaQuery.textScalerOf(context).scale(1);
+    return factor.clamp(1.0, 1.3);
+  }
+
   PreferredSizeWidget _header(BuildContext context) {
     final AppChatColors c = AppChatColors.of(context);
     final double top = MediaQuery.paddingOf(context).top;
     final bool selecting = _selection.isNotEmpty;
     final String title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
     return PreferredSize(
-      preferredSize: Size.fromHeight(AppHeader.height + top),
+      preferredSize: Size.fromHeight(_headerScale * AppHeader.height + top),
       child: AppHeader(
         title: selecting ? '${_selection.length} محدد' : title,
         subtitle: selecting ? null : _headerSubtitle,
@@ -5833,6 +5840,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         avatarWidget: selecting ? null : _headerAvatar(c, online: _headerOnline),
         initials: widget.chat.titleFor(widget.me.id),
         leading: selecting ? _cancelSelectionButton(c) : null,
+        onTitleTap: selecting
+            ? null
+            : (widget.chat.isGroup ? _openGroupInfo : _openContactProfile),
+        scale: _headerScale,
+        showDivider: true,
         actions: selecting ? _selectionActions(c) : _conversationActions(c),
       ),
     );
@@ -5863,11 +5875,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return Theme(
-      data: Theme.of(context).copyWith(
-        textTheme: Theme.of(context)
-            .textTheme
-            .apply(fontFamily: AppFonts.chatNaskhOverride ?? AppFonts.chatNaskh),
-      ),
+      data: AppFonts.withChatFont(Theme.of(context)),
       child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
