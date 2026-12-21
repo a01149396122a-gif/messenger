@@ -50,6 +50,7 @@ import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
+import 'chat_snack.dart';
 import 'media_viewer.dart';
 import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
@@ -226,6 +227,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// التسجيل مش مدعوم على المنصة دي (متصفح من غير MediaRecorder مثلًا).
   /// الزرار بيفضل ظاهر بس بيشرح السبب بدل ما يبان ميّت.
   bool _voiceUnsupported = false;
+
+  /// لقياس ارتفاع الكومبوزر عشان الرسائل تظهر فوقه مش فوقه.
+  final GlobalKey _composerKey = GlobalKey();
+
+  /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
+  /// 72 (بُعده عن القاع) + 40 (FloatingActionButton.small) + 8 فاصل.
+  static const double _fabSpace = 120;
   int _recSeconds = 0;
   Timer? _recTimer;
   bool _sendingVoice = false;
@@ -1671,10 +1679,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return list;
   }
 
-  void _toast(String message) {
+  /// رسالة قصيرة فوق الكومبوزر.
+  ///
+  /// قبل كده كانت بتظهر في القاع (fixed) وبتغطي شريط الكتابة بالكامل —
+  /// على 360 كانت بتخفي المايك والحقل. دلوقتي floating وبهامش سفلي
+  /// بقدر ارتفاع الكومبوزر + 8، وعمرها 6 ثواني بدل 4، ومعاها «فهمت»
+  /// عشان المستخدم يقفلها بدل ما يستنى.
+  void _toast(String message, {String? actionLabel, VoidCallback? onAction}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    final composerHeight = _composerKey.currentContext?.size?.height ?? 72;
+    showChatSnack(
+      context,
+      message,
+      bottomInset: composerHeight,
+      actionLabel: actionLabel ?? 'فهمت',
+      onAction: onAction,
+    );
   }
 
   Future<void> _loadOlder() async {
@@ -3962,16 +3982,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     if (permission == PermissionOutcome.denied ||
         permission == PermissionOutcome.blocked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('محتاج إذن الميكروفون عشان تسجل'),
-          action: permission == PermissionOutcome.blocked
-              ? SnackBarAction(
-                  label: 'الإعدادات',
-                  onPressed: () => PermissionService.instance.openSettings(),
-                )
-              : null,
-        ),
+      final blocked = permission == PermissionOutcome.blocked;
+      _toast(
+        'محتاج إذن الميكروفون عشان تسجل',
+        actionLabel: blocked ? 'الإعدادات' : null,
+        onAction: blocked
+            ? () => PermissionService.instance.openSettings()
+            : null,
       );
       return;
     }
@@ -4026,16 +4043,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       VoiceStartResult.ok => '',
     };
     if (message.isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: result == VoiceStartResult.denied && !kIsWeb
-            ? SnackBarAction(
-                label: 'الإعدادات',
-                onPressed: () => PermissionService.instance.openSettings(),
-              )
-            : null,
-      ),
+    final canOpenSettings = result == VoiceStartResult.denied && !kIsWeb;
+    _toast(
+      message,
+      actionLabel: canOpenSettings ? 'الإعدادات' : null,
+      onAction: canOpenSettings
+          ? () => PermissionService.instance.openSettings()
+          : null,
     );
   }
 
@@ -5131,9 +5145,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // على الشاشات العريضة (1280) الرسايل كانت بتلزق في
                         // جنب وتسيب ~1050px فراغ. عمود المحادثة محصور في
                         // 800px ومتوسّط، والخلفية بتفضل بعرض الشاشة.
+                        // الـFAB بيقعد من 72 لـ112 من تحت؛ لما يبقى ظاهر
+                        // بنسيب مساحته كاملة (112 + 8) عشان ما يغطي آخر
+                        // رسالة. الرقم بيتحسب من مقاسه مش ثابت.
                         padding: EdgeInsets.only(
                           top: 10,
-                          bottom: 6,
+                          bottom: 6 + (_atBottom ? 0 : _fabSpace),
                           left: _sideInset(context),
                           right: _sideInset(context),
                         ),
@@ -5182,7 +5199,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _videoJobBar(),
           _outboxBar(),
           _typingBar(),
-          _composer(),
+          // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
+          KeyedSubtree(key: _composerKey, child: _composer()),
         ],
       ),
     );
