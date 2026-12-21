@@ -190,6 +190,71 @@ class ImageCompressor {
     );
   }
 
+  /// أقصى ضلع في التحويل لـJPEG.
+  ///
+  /// التحويل مش ضغط: بنسيب الصورة بمقاسها إلا لو أطول ضلع عدّى ٤٠٩٦
+  /// (بانوراما مثلًا). البلجن بيصغّر بس ومبيكبّرش.
+  static const int transcodeMaxEdge = 4096;
+
+  /// تحويل صورة بصيغة مش من قايمة الإرسال (HEIC/HEIF/AVIF/BMP/TIFF) لـJPEG.
+  ///
+  /// ليه؟ فلاتر (ومعظم المستقبلين) مش بيفكّوا ترميز HEIC، فالصورة بتوصل
+  /// مكسورة. الإنكودر الأصلي بيفكّها على أندرويد ٩+، والناتج JPEG عادي.
+  /// بيرجع null لو مش قادر — ساعتها الشات بيقول للمستخدم النوع مش مدعوم
+  /// بدل ما يبعت صورة مش هتتفتح.
+  static Future<CompressedImage?> toJpeg({
+    required File file,
+    required String name,
+    int quality = 88,
+    Duration timeout = timeout,
+  }) async {
+    try {
+      return await _toJpeg(
+        file: file,
+        name: name,
+        quality: quality,
+      ).timeout(timeout);
+    } catch (_) {
+      // مهلة أو فشل إنكودر
+      return null;
+    }
+  }
+
+  static Future<CompressedImage?> _toJpeg({
+    required File file,
+    required String name,
+    required int quality,
+  }) async {
+    final originalSize = await file.length();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final outPath = '${file.parent.path}/conv_$stamp.jpg';
+    final converted = await FlutterImageCompress.compressAndGetFile(
+      file.path,
+      outPath,
+      minWidth: transcodeMaxEdge,
+      minHeight: transcodeMaxEdge,
+      quality: quality,
+      format: CompressFormat.jpeg,
+      // صور الكاميرا بتيجي واخدة اتجاهها في EXIF، ومن غير التصحيح بتطلع
+      // نايمة على جنبها.
+      autoCorrectionAngle: true,
+    );
+    if (converted == null) return null;
+    final out = File(converted.path);
+    final outSize = await out.length();
+    if (outSize <= 0) {
+      await _delete(out);
+      return null;
+    }
+    return CompressedImage(
+      file: out,
+      name: nameFor(name, 'image/jpeg'),
+      mime: 'image/jpeg',
+      size: outSize,
+      originalSize: originalSize,
+    );
+  }
+
   /// ضغط صورة من بايتات (الويب، وأي مكان مفيش ملف).
   static Future<CompressedImage?> compressBytes({
     required Uint8List bytes,

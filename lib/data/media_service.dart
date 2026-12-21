@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../design/numerals.dart';
 import 'image_compressor.dart';
 import 'media_storage.dart';
 import 'permission_service.dart';
@@ -20,6 +21,26 @@ import 'video_media.dart';
 class UnsupportedMediaType implements Exception {
   const UnsupportedMediaType(this.name);
   final String name;
+}
+
+/// إيه اللي بيتعمل بصورة جاية من المعرض.
+enum ImagePickPlan {
+  /// تتفتح وبتتبعت زي ما هي.
+  asIs,
+
+  /// صيغة مش من قايمة الإرسال: بتتحوّل JPEG الأول.
+  transcode,
+}
+
+/// صورة بصيغة فلاتر مش بيفكّها (HEIC/AVIF/…) والتحويل لـJPEG فشل.
+///
+/// رسالة واضحة للمستخدم أحسن من صورة مكسورة عنده أو عند الطرف التاني.
+class ImageFormatUnsupported implements Exception {
+  const ImageFormatUnsupported(this.name);
+  final String name;
+
+  String get message =>
+      'الصورة دي بصيغة مش مدعومة — حوّلها JPG وابعت تاني';
 }
 
 /// الملف أكبر من حد الباكت.
@@ -162,6 +183,9 @@ class MediaService {
   /// سايبين الاسم منفصل عشان لو رجعنا نفرّق بينهم تاني، المكان واحد.
   static const int maxVideoBytes = VideoMedia.maxBytes;
 
+  /// نفس الحد بالظبط بس مكتوب للمستخدم في الرسالة.
+  static const int maxUploadMb = maxUploadBytes ~/ (1024 * 1024);
+
   /// الحد المناسب لنوع الملف.
   static int limitFor({String? mime, bool isVideo = false}) =>
       (isVideo || VideoMedia.isVideoMime(mime))
@@ -214,6 +238,27 @@ class MediaService {
     }
 
     final file = File(picked.path);
+    final plan = planForImageName(picked.name);
+    if (plan == ImagePickPlan.transcode) {
+      // صيغة مش من قايمة الإرسال (HEIC/HEIF/AVIF/BMP/TIFF أو اسم من غير
+      // امتداد). موبايلات كتير بتصور HEIC، وفلاتر مش بيفك ترميزه — فلو
+      // بعتناها بنوع JPEG الطرف التاني بيشوف صورة مكسورة. بنحوّلها هنا.
+      final converted = await ImageCompressor.toJpeg(
+        file: file,
+        name: picked.name,
+      );
+      if (converted == null || converted.file == null) {
+        throw ImageFormatUnsupported(picked.name);
+      }
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      return PickedMedia(
+        file: converted.file!,
+        name: 'صورة_$stamp.jpg',
+        mime: 'image/jpeg',
+        size: converted.size,
+        isImage: true,
+      );
+    }
     final mime = _mimeOf(picked.name) ?? 'image/jpeg';
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final ext = mime == 'image/png'
@@ -226,6 +271,32 @@ class MediaService {
       size: await file.length(),
       isImage: true,
     );
+  }
+
+  /// إيه اللي نعمله بصورة جاية من المعرض؟
+  ///
+  /// الصيغ اللي فلاتر بيفكّها وبيبعتها التطبيق زي ما هي بتعدي، والباقي
+  /// بيتحوّل JPEG قبل الرفع. GIF بيتعرض عادي في التطبيق رغم إن النوع
+  /// المعلن jpeg، والتحويل بيضيّع الأنيميشن فبنسيبه زي ما هو.
+  static ImagePickPlan planForImageName(String name) {
+    final ext = extensionOf(name);
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg':
+      case 'png':
+      case 'webp':
+      case 'gif':
+        return ImagePickPlan.asIs;
+      default:
+        return ImagePickPlan.transcode;
+    }
+  }
+
+  /// الامتداد بحروف صغيرة، من غير نقطة (فاضي لو مفيش امتداد).
+  static String extensionOf(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot < 0 || dot == name.length - 1) return '';
+    return name.substring(dot + 1).toLowerCase();
   }
 
   /// نسخة مضغوطة من الصورة + الأصل، عشان المستخدم يختار.
@@ -486,6 +557,6 @@ class MediaService {
   static String permanentUploadMessage(Object error) {
     if (error is MediaUploadRejected) return error.message;
     if (error is MediaStorageFull) return MediaStorageFull.message;
-    return 'الملف أكبر من ١٠ ميجا — مش هينفع يتبعت';
+    return 'الملف أكبر من ${Ar.number(maxUploadMb)} ميجا — مش هينفع يتبعت';
   }
 }

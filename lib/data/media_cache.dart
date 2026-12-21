@@ -78,6 +78,13 @@ class MediaCache {
     return sha256.convert(seed.codeUnits).toString();
   }
 
+  /// مفتاح الملف على القرص للباكت الشغال.
+  ///
+  /// أي مسار بيستخدم الباكت الافتراضي لو مش محدد، والتنزيل بيكتب بنفس
+  /// المفتاح ده بالظبط — أي اختلاف بينهم معناه cache miss في كل مرة.
+  static String storageKeyFor(String path, String? bucketId) =>
+      keyFor(path, bucketId: bucketId ?? bucket);
+
   String _nameFor(String path, String? bucketId) =>
       '${keyFor(path, bucketId: bucketId)}.bin';
 
@@ -147,13 +154,17 @@ class MediaCache {
   /// مؤقت وبعدين rename، فالكاش بيفضل ذرّي وبنفس المفاتيح والتنظيف.
   Future<File?> getStreamed(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
-    final cached = await lookup(path);
+    // نفس الباكت اللي التنزيل بيكتب بيه: قبل كده الـlookup كان بيدوّر
+    // بمفتاح من غير الباكت والتنزيل بيكتب بمفتاح فيه الباكت، فالملف
+    // كان بيتنزّل من الأول كل مرة تفتح فيها فيديو.
+    final effective = bucketId ?? bucket;
+    final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
 
     final existing = _inFlight[path];
     if (existing != null) return existing;
 
-    final future = _downloadStreamed(path, bucketId ?? bucket);
+    final future = _downloadStreamed(path, effective);
     _inFlight[path] = future;
     try {
       return await future;

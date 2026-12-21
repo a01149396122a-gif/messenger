@@ -187,14 +187,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// اختيار → قص مربع → ضغط → رفع على B2 → حفظ المسار في profiles.
   Future<void> _pickAvatar(ImageSource source) async {
+    // الإذن بيتشرح ويطلب، لكن رفضه مش بيمنع الفتح: منتقي النظام بيفتح من
+    // غير إذن تخزين، وقبل كده كان الرفض بيقفل اختيار الصورة خالص.
     if (source == ImageSource.gallery) {
-      final permission = await askForPermission(context, AppPermission.photos);
+      await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
-      if (permission == PermissionOutcome.denied ||
-          permission == PermissionOutcome.blocked) {
-        _toast('محتاج إذن الصور عشان تختار صورة');
-        return;
-      }
     }
     Uint8List? raw;
     try {

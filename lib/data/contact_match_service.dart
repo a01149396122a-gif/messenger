@@ -23,6 +23,16 @@ class ContactMatch {
   final String? hash;
 }
 
+/// نتيجة قراءة دفتر التليفونات: البصمات، وهل الإذن مرفوض.
+class ContactsReadResult {
+  const ContactsReadResult({required this.names, required this.denied});
+
+  final Map<String, String> names;
+
+  /// الإذن مرفوض (أو مقفول نهائيًا من إعدادات النظام).
+  final bool denied;
+}
+
 /// مطابقة دفتر التليفونات — الرقم نفسه مبيطلعش من الموبايل أبدًا.
 ///
 /// كل رقم بيتحوّل لـ SHA-256 هنا على الجهاز، والبصمات بس اللي بتتبعت.
@@ -104,9 +114,18 @@ class ContactMatchService {
   ///
   /// الحساب نفسه بيحصل على isolate تاني: ألف جهة اتصال × sha256 على
   /// الـ UI isolate كان بيجمّد الشاشة ثانية أو أكتر.
-  Future<Map<String, String>> contactHashes() async {
+  Future<Map<String, String>> contactHashes() async =>
+      (await readContacts()).names;
+
+  /// زي [contactHashes] بس بتفرّق بين «الإذن مرفوض» و«الدفتر فاضي».
+  ///
+  /// قبل كده الاتنين كانوا بيرجعوا map فاضي، فالمستخدم اللي دفتره فاضي
+  /// كان بيشوف «محتاج إذن التليفونات» وهو أصلاً واخد الإذن.
+  Future<ContactsReadResult> readContacts() async {
     final granted = await FlutterContacts.requestPermission(readonly: true);
-    if (!granted) return <String, String>{};
+    if (!granted) {
+      return const ContactsReadResult(names: <String, String>{}, denied: true);
+    }
 
     final contacts = await FlutterContacts.getContacts(
       withProperties: true,
@@ -121,8 +140,13 @@ class ContactMatchService {
         pairs.add(<String>[name, phone.number]);
       }
     }
-    if (pairs.isEmpty) return <String, String>{};
-    return compute(hashContactPairs, pairs);
+    if (pairs.isEmpty) {
+      return const ContactsReadResult(names: <String, String>{}, denied: false);
+    }
+    return ContactsReadResult(
+      names: await compute(hashContactPairs, pairs),
+      denied: false,
+    );
   }
 }
 
