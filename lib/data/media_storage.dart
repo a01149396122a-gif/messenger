@@ -317,23 +317,15 @@ class B2MediaStorage implements MediaStorage {
   Future<List<int>?> download(String path) async {
     final media = await readUrl(path);
     if (media == null) return null;
-    final client = HttpClient();
     try {
-      final request = await client.getUrl(Uri.parse(media.url));
-      final response = await request.close();
-      if (response.statusCode != 200) {
-        await response.drain<void>();
-        return null;
-      }
-      final bytes = await response.fold<List<int>>(
-        <int>[],
-        (acc, chunk) => acc..addAll(chunk),
-      );
-      return bytes;
+      // `http` مش `HttpClient`: المسار ده بيتنفّذ على الويب كمان، و`HttpClient`
+      // من `dart:io` بيرمي في المتصفح — فالكاش كان بيعدّي على الويب من غير
+      // ما يخزّن أي حاجة أصلًا.
+      final response = await http.get(Uri.parse(media.url));
+      if (response.statusCode != 200) return null;
+      return response.bodyBytes;
     } catch (_) {
       return null;
-    } finally {
-      client.close();
     }
   }
 
