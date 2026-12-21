@@ -1,4 +1,5 @@
 import '../../data/app_settings.dart';
+import '../../design/numerals.dart';
 
 /// سطر التوفير اللي بيتحط تحت صورة في الفقاعة، أو null لو مش مستاهل يظهر.
 ///
@@ -14,5 +15,8 @@ String? imageSizeNote({
   if (size <= 0 || originalSize <= size) return null;
   final saved = ((1 - size / originalSize) * 100).round();
   if (saved <= thresholdPercent) return null;
-  return '${format(size)} بدل ${format(originalSize)} · وفّرت $saved٪';
+  // النسبة بأرقام عربي-هندي زي باقي التطبيق — كانت $saved لاتيني
+  // في سطر عربي («وفّرت 98٪»).
+  return '${format(size)} بدل ${format(originalSize)} · وفّرت ${Ar.number(saved)}٪';
 }
+
