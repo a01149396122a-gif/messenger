@@ -178,12 +178,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                       child: sticker.path.startsWith('assets/')
                                           ? Image.asset(
                                               sticker.path,
+                                              semanticLabel: 'ملصق',
                                               width: 72,
                                               height: 72,
                                               fit: BoxFit.contain,
                                             )
                                           : CachedMediaImage(
                                         path: sticker.path,
+                                        semanticLabel: 'ملصق',
                                         bucket: StickerImportService.bucket,
                                         width: 72,
                                         height: 72,
