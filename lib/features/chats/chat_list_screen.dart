@@ -9,10 +9,9 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/app_header.dart';
-import '../../widgets/design/pressable.dart';
 import '../../widgets/design/offline_strip.dart';
+import '../../widgets/design/pressable.dart';
 import '../../data/models/app_user.dart';
-import '../../data/manual_unread_store.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
 import '../../data/user_realtime.dart';
@@ -35,6 +34,7 @@ import '../../widgets/chat_list_skeleton.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
+import '../../data/manual_unread_store.dart';
 import '../../data/incoming_intent.dart';
 import '../../data/web_links_stub.dart'
     if (dart.library.html) '../../data/web_links.dart' as web_links;
@@ -90,6 +90,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
   bool _showArchived = false;
 
+  /// محادثات علّمتها «غير مقروءة» بإيدي — محلية، عشان ما ترجعش علامة
+  /// القراءة عند الطرف التاني لورا.
+  Set<String> _manualUnread = <String>{};
+
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
 
@@ -110,8 +114,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   String? _error;
   bool _loading = true;
   bool _busy = false;
-  /// محادثات علّمتها كغير مقروءة بإيدي (محلي، مش على السيرفر).
-  Set<String> _manualUnread = <String>{};
   StreamSubscription<String>? _pushOpenSub;
 
   /// محادثة اتفتحت من إشعار والتطبيق مقفول: بنستناها لحد ما القفل يتفتح.
@@ -188,6 +190,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_primeFromCache());
     unawaited(_loadDrafts());
     unawaited(_loadBlocked());
+    unawaited(_loadManualUnread());
     _startOutboxTimer();
     // إعفاء البطارية: شريط فوق القايمة، مرة واحدة في عمر التسطيب.
     // مش حوار مودال: القايمة شغالة من أول ثانية والمستخدم يقرر لوحده.
@@ -323,8 +326,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (!mounted) return;
     setState(() => _flashChatIds.add(chatId));
     _flashTimer?.cancel();
-    // مهل العرض بقت في AppTiming ومش متأثرة بمفتاح الحركة.
-    _flashTimer = Timer(AppTiming.base.highlightHold, () {
+    _flashTimer = Timer(context.timing.highlightHold, () {
       if (!mounted) return;
       setState(_flashChatIds.clear);
     });
@@ -462,7 +464,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Future<void> _showChatActions(ChatSummary chat) async {
     final accent = context.colors.primary;
     final flags = _flags[chat.id] ?? const ChatFlags();
-    final unread = chat.unreadCount;
+    final unread = _unreadOf(chat);
     final canLeave = chat.isGroup && chat.myRole != ChatRole.owner;
 
     final action = await showAppSheet<String>(
@@ -493,7 +495,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 title: const Text('تحديد كمقروء'),
                 onTap: () => Navigator.of(sheetContext).pop('read'),
               )
-            else
+            else if (chat.seq > 0)
+              // محادثة من غير رسايل مالهاش معنى «غير مقروء» — البند
+              // كان بيظهر ويدوس عليه مفيش حاجة بتحصل.
               ListTile(
                 leading: Icon(Icons.mark_chat_unread_outlined, color: accent),
                 title: const Text('تحديد كغير مقروء'),
@@ -584,6 +588,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// في مكانها، من غير إعادة تحميل القايمة كلها.
   Future<void> _markChatRead(ChatSummary chat) async {
     if (chat.seq <= 0) return;
+    if (_manualUnread.contains(chat.id)) {
+      setState(() => _manualUnread = <String>{..._manualUnread}..remove(chat.id));
+      unawaited(ManualUnreadStore.instance.clear(chat.id));
+    }
     try {
       await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
       if (!mounted) return;
@@ -599,8 +607,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// [forever] = كتم دائم: بنكتب تاريخ بعيد جدًا في نفس العمود، والسيرفر
   /// بيفهمه على إنه مكتوم (مفيش عمود جديد ومفيش تغيير في الداتابيز).
   /// «تحديد كغير مقروء»: الشارة بترجع عشان المحادثة تفضل في دماغك.
-  /// التعليم محلي بالكامل: تنزيل last_read_seq على السيرفر كان بيرجّع
-  /// علامة «تمت القراءة» عند الطرف التاني، وأنا شفت الرسالة فعلًا.
+  ///
+  /// محلي بالكامل — مفيش نداء سيرفر: علامة القراءة اللي في السيرفر هي
+  /// اللي الطرف التاني بيشوفها، ولو رجّعتها لورا علامته هترجع «وصلت».
   Future<void> _markChatUnread(ChatSummary chat) async {
     if (chat.seq <= 0) return;
     setState(() => _manualUnread = <String>{..._manualUnread, chat.id});
@@ -1203,6 +1212,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Future<void> _open(ChatSummary chat) async {
+    // فتحت المحادثة = العلامة اليدوية خلصت.
+    if (_manualUnread.contains(chat.id)) {
+      setState(() => _manualUnread = <String>{..._manualUnread}..remove(chat.id));
+      unawaited(ManualUnreadStore.instance.clear(chat.id));
+    }
     await Navigator.of(context).push(
       appChatPageRoute<void>(
         (_) => ChatScreen(
@@ -1228,6 +1242,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // مش حرج
     }
   }
+
+  Future<void> _loadManualUnread() async {
+    final ids = await ManualUnreadStore.instance.loadAll();
+    if (!mounted) return;
+    setState(() => _manualUnread = ids);
+  }
+
+  /// عدد غير المقروء اللي بيتعرض: غير المقروء الحقيقي، وإلا العلامة
+  /// اليدوية.
+  int _unreadOf(ChatSummary chat) => chat.unreadCount > 0
+      ? chat.unreadCount
+      : (_manualUnread.contains(chat.id) ? 1 : 0);
 
   Future<void> _loadDrafts() async {
     final drafts = await _draftStore.loadAll();
@@ -1708,7 +1734,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           _timeLabel(hit.createdAt),
           style: texts.labelSmall?.copyWith(
             color: context.colors.textSecondary,
-            
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ));
@@ -1762,7 +1788,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 : (chat.isGroup ? '${Ar.number(chat.members.length)} أعضاء' : 'ابدأ الكلام'))
             : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
-    final unread = chat.unreadCount;
+    final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
     final isPinned = _flags[chat.id]?.pinned ?? false;
 
@@ -1878,7 +1904,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                         ? context.colors.unreadBadgeMutedText
                         : context.colors.unreadBadgeText,
                     fontWeight: FontWeight.w600,
-                    
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -1896,10 +1922,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       ? context.colors.textSecondary
                       : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
               fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
-              // ممنوع tabularFigures هنا: على الويب بتستبدل الأرقام
-              // العربية-الهندية بحروف من مجموعة تانية في خط Cairo،
-              // فالتوقيت بيطلع «IV:··» بدل «١٧:٠٠».
-              
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1980,12 +2003,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         ],
       ),
       // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.
-      // المواصفة: توهج ذهبي على زر المحادثة الجديدة (وممنوع في أي مكان
-      // تاني: لا صفوف ولا فقاعات).
-      // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
-      // ذهبية، وتوهج ذهبي (وممنوع في أي مكان تاني: لا صفوف ولا فقاعات).
-      // مش FloatingActionButton: الثيم بيحط لون الـFAB، والتوكنز اللي هنا
-      // كانت بتتغلب فيطلع مربع غامق. عنصر صريح بياخد التوكنز على طول.
+      // مش FloatingActionButton: الثيم بيحط لون الـFAB
+      // (FloatingActionButtonThemeData)، والتوكنز اللي هنا كانت بتتغلب
+      // فيطلع مربع غامق. عنصر صريح بياخد التوكنز على طول.
       floatingActionButton: Tooltip(
         message: 'محادثة جديدة',
         child: Semantics(
@@ -2010,6 +2030,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       color: context.colors.accentGoldBorder,
                       width: Sizes.borderWidth,
                     ),
+                    // ظل خفيف بس (قرار التصميم): floating مش card.
                     boxShadow: context.shadows.goldGlow,
                   ),
                   child: Icon(
@@ -2049,53 +2070,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       return;
     }
     await UpdateSheet.show(context, update: update);
-  }
-
-  /// صف «المؤرشفة» في القايمة: بيفتح وضع الأرشيف.
-  Widget _archiveRow() {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: Space.u48 + Space.u8),
-      child: ListTile(
-        onTap: () => setState(() => _showArchived = true),
-        contentPadding: const EdgeInsetsDirectional.fromSTEB(
-          Space.u16,
-          Space.u10,
-          Space.u16,
-          Space.u10,
-        ),
-        leading: SizedBox(
-          width: Space.u40,
-          height: Space.u40,
-          child: Icon(
-            Icons.archive_outlined,
-            size: Sizes.iconLg,
-            color: context.colors.textSecondary,
-          ),
-        ),
-        title: Text(
-          'المؤرشفة',
-          style: context.texts.titleMedium?.copyWith(
-            color: context.colors.textPrimary,
-          ),
-        ),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.u6),
-          constraints: const BoxConstraints(minHeight: Space.u22),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: context.colors.unreadBadgeMutedBg,
-            borderRadius: BorderRadius.circular(Radii.pill),
-          ),
-          child: Text(
-            Ar.number(_archivedCount),
-            style: context.texts.labelSmall?.copyWith(
-              color: context.colors.unreadBadgeMutedText,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _buildBody(List<ChatSummary>? chats) {
@@ -2185,8 +2159,69 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final visible = _filtered(chats);
     final showHits = _searching && _hitsQuery.isNotEmpty;
     if (visible.isEmpty && _searching && !showHits) {
+      // سطر واحد من غير طريق خروج كان بيسيب المستخدم واقف في بحث فاضي.
       return Center(
-        child: Text('مفيش محادثة بالاسم ده', style: texts.bodyMedium),
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.search_off_rounded,
+                  size: Sizes.iconXxl, color: context.colors.textDisabled),
+              SizedBox(height: context.spacing.sm),
+              Text('مفيش محادثة بالاسم ده', style: texts.titleMedium),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'جرّب حرف أقل، أو امسح البحث وارجع للقايمة.',
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
+              ),
+              SizedBox(height: context.spacing.md),
+              TextButton(
+                onPressed: () => setState(() {
+                  _searchQuery.clear();
+                  // نتايج البحث في نص الرسايل بتتمسح كمان، وإلا الصفحة
+                  // تفضل شايلة نتايج استعلام مش مكتوب في الحقل.
+                  _hits = <MessageSearchHit>[];
+                  _hitsQuery = '';
+                }),
+                child: const Text('امسح البحث'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    // كل المحادثات مؤرشفة: القايمة الرئيسية فاضية بس فيه حاجة تتشاف.
+    // من غير الرسالة دي المستخدم يشوف شاشة فاضية ويظن إن رسايليه راحت.
+    if (visible.isEmpty && !_showArchived && _archivedCount > 0) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.archive_outlined,
+                  size: Sizes.iconXxl, color: scheme.primary),
+              SizedBox(height: context.spacing.sm),
+              Text('كل محادثاتك في الأرشيف', style: texts.titleLarge),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'مفيش محادثة في القايمة دلوقتي. اللي أرشفته موجود في '
+                'الأرشيف ورسايله زي ما هي.',
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
+              ),
+              SizedBox(height: context.spacing.md),
+              FilledButton(
+                onPressed: () => setState(() => _showArchived = true),
+                child: const Text('افتح الأرشيف'),
+              ),
+            ],
+          ),
+        ),
       );
     }
     if (visible.isEmpty && _showArchived) {
@@ -2231,16 +2266,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // شريط الحالات عشان النتائج تبدأ من أول الشاشة.
     final cardCount =
         (_batteryCard && !_searching && !_showArchived) ? 1 : 0;
-    // صف «المؤرشفة» تحت شريط الحالات: بيظهر بس لو فيه محادثات مؤرشفة
-    // وانت مش في وضع الأرشيف ولا بتدوّر.
-    final archiveCount =
-        (!_searching && !_showArchived && _archivedCount > 0) ? 1 : 0;
-    final count = cardCount +
-        trayCount +
-        archiveCount +
-        visible.length +
-        hits.length +
-        footer;
+    final count = cardCount + trayCount + visible.length + hits.length + footer;
 
     // المساحة السفلية للزر العائم بتتحط **حوالين** القايمة مش جواها:
     // البادنج الداخلي بيحمي آخر صف بس لما تكون على أقصى سكرول، ولو
@@ -2273,11 +2299,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               showTitle: true,
             );
           }
-          final afterTray = afterCard - trayCount;
-          if (archiveCount == 1 && afterTray == 0) {
-            return _archiveRow();
-          }
-          final listIndex = afterTray - archiveCount;
+          final listIndex = afterCard - trayCount;
           if (listIndex < visible.length) {
             return Column(
               mainAxisSize: MainAxisSize.min,
