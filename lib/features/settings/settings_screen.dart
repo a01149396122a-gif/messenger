@@ -480,31 +480,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             SizedBox(height: context.spacing.xs),
-            // النجمة أيقونة Material مش حرف: الحرف ★/❄/✪ بيطلع مربع فاضي
-            // على أي خط مش فيه الرمز، والأيقونة موجودة في كل الأجهزة.
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  Icons.star_rounded,
-                  size: Sizes.iconXs,
-                  color: context.colors.accentGold,
-                ),
-                SizedBox(width: context.spacing.xs),
-                Text(
-                  'الإمبراطور',
-                  style: context.typography.chatTitle.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: context.colors.accentGold,
+            // الأيقونات أيقونات Material مش حروف: الحروف ★/❄/✪ بتطلع
+            // مربع فاضي على أي خط مش فيه الرمز، والأيقونات موجودة في كل
+            // الأجهزة. Semantics بيدّي قارئ الشاشة اللقب بالرموز الأصلية.
+            Semantics(
+              label: '❄✪✦الإمبراطور✦✪❄',
+              excludeSemantics: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final icon in <IconData>[
+                    Icons.ac_unit_rounded,
+                    Icons.stars_rounded,
+                    Icons.auto_awesome,
+                  ])
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(end: Space.u2),
+                      child: Icon(
+                        icon,
+                        size: Sizes.iconXs,
+                        color: context.colors.accentGold,
+                      ),
+                    ),
+                  Text(
+                    'الإمبراطور',
+                    style: context.typography.chatTitle.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: context.colors.accentGold,
+                    ),
                   ),
-                ),
-                SizedBox(width: context.spacing.xs),
-                Icon(
-                  Icons.star_rounded,
-                  size: Sizes.iconXs,
-                  color: context.colors.accentGold,
-                ),
-              ],
+                  for (final icon in <IconData>[
+                    Icons.auto_awesome,
+                    Icons.stars_rounded,
+                    Icons.ac_unit_rounded,
+                  ])
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(start: Space.u2),
+                      child: Icon(
+                        icon,
+                        size: Sizes.iconXs,
+                        color: context.colors.accentGold,
+                      ),
+                    ),
+                ],
+              ),
             ),
             SizedBox(height: context.spacing.xs),
             Directionality(

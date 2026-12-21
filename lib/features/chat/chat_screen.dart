@@ -6007,15 +6007,29 @@ class _ChatScreenState extends State<ChatScreen>
         // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
+        // المايك المعطّل (جهاز مش بيدعم التسجيل): الزر بيبان معطّل بخلفية
+        // card وحد border وأيقونة textDisabled — أوضح وأمين على التباين
+        // من تخفيف الذهبي.
+        final voiceDisabled = !hasText && !sending && _voiceUnsupported;
         // المواصفة: زر دائري واحد touchTargetMin (48).
         return SizedBox(
           width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
           height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
           child: Material(
-            color: sending
-                ? context.colors.accentGold.withValues(alpha: Opacities.a60)
-                : context.colors.accentGold,
-            shape: const CircleBorder(),
+            color: voiceDisabled
+                ? context.colors.card
+                : (sending
+                      ? context.colors.accentGold
+                          .withValues(alpha: Opacities.a60)
+                      : context.colors.accentGold),
+            shape: CircleBorder(
+              side: voiceDisabled
+                  ? BorderSide(
+                      color: context.colors.border,
+                      width: Sizes.borderWidth,
+                    )
+                  : BorderSide.none,
+            ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: hasText
@@ -6053,10 +6067,10 @@ class _ChatScreenState extends State<ChatScreen>
                           size: _scaled(context, 24, maxFactor: 1.2),
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
                           // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
-                          // المايك المعطّل: textSecondary (تباين 9.9) بدل
-                          // شفافية 0.45 اللي نزّلت التباين لـ2.68.
+                          // المايك المعطّل: textDisabled المعتم (قرار
+                          // التصميم) بدل تخفيف الذهبي بشفافية 0.45.
                           color: _voiceUnsupported
-                              ? context.colors.textSecondary
+                              ? context.colors.textDisabled
                               : context.colors.onAccentGold,
                         ),
                 ),
