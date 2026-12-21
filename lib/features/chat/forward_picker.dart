@@ -111,9 +111,9 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                           Space.u16,
                           Space.u10,
                         ),
-                        constraints: const BoxConstraints(
-                          minHeight: Sizes.listTileMinHeight,
-                        ),
+                        // ListTile مفيهاش constraints؛ minVerticalPadding
+                        // بيوصل لنفس الحد الأدنى للارتفاع.
+                        minVerticalPadding: Space.u12,
                         onChanged: (value) => setState(() {
                           if (value == true) {
                             _picked.add(chat.id);

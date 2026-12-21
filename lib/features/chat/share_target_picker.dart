@@ -96,9 +96,9 @@ class _ShareTargetSheetState extends State<_ShareTargetSheet> {
                           Space.u16,
                           Space.u10,
                         ),
-                        constraints: const BoxConstraints(
-                          minHeight: Sizes.listTileMinHeight,
-                        ),
+                        // ListTile مفيهاش constraints؛ minVerticalPadding
+                        // بيوصل لنفس الحد الأدنى للارتفاع.
+                        minVerticalPadding: Space.u12,
                         leading: CircleAvatar(
                           radius: Sizes.avatarMd / 2,
                           backgroundColor: context.colors.primary
