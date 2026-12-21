@@ -15,7 +15,19 @@
 // /canvaskit/): الملفات دي بتفضل بنفس الاسم مع كل بناء، فلو اتكاشت
 // للأبد، أول ترقية للمحرك بتشغّل باندل جديد على wasm قديم متكاش عند
 // المستخدم = شاشة بيضا. دي بتفضل network-first والكاش شبكة أمان بس.
-const CACHE = 'rasael-v3';
+//
+// ── كاش لكل بناء + سقف للمدخلات (2026-12-21) ─────────────────────────
+// الكاش اسمه `rasael-<رقم البناء>`. رقم البناء بيتحط في الملف ده وقت
+// النشر (tool/deploy_web.sh بيبدّل العلامة اللي تحت)، فالسكريبت نفسه
+// بيتغيّر مع كل بناء: المتصفح بيعمل تحديث للـSW، و`activate` بيمسح كاش
+// كل بناء قديم. يعني كاش المستخدم بيفضل قد البناء الحالي — مش بيكبر مع
+// كل بناء وخلاص.
+//
+// وفوق كده سقف لعدد المدخلات ([MAX_ENTRIES]): أي ملف بيتفتح بيتضاف، فمن
+// غير سقف الكاش بيكبر على جهاز المستخدم للأبد. أول ما نعدّي السقف بنشيل
+// الأقدم (ترتيب الإدخال في الـCache هو ترتيب الإضافة)، وبنحمي ملفات
+// الإقلاع عشان التطبيق يفضل بيفتح من غير نت.
+const CACHE_PREFIX = 'rasael-';
 const CORE = ['./', './index.html', './manifest.json'];
 
 // ملفات اسمه فيه رقم البناء: تتخدم من الكاش الأول.
@@ -27,8 +39,84 @@ const STAMPED = [
 // ملفات المحرك من gstatic (canvaskit + الخطوط).
 const CDN_HOSTS = ['www.gstatic.com', 'fonts.gstatic.com'];
 
+// سقف عدد المدخلات في كاش البناء الواحد. التطبيق العادي بيسيب حوالي 20
+// مدخل (باندل + محرك + خطوط + أيقونات)، فـ60 سقف واسع ومقفول.
+const MAX_ENTRIES = 60;
+
+// العلامة اللي tool/deploy_web.sh بيبدّلها برقم البناء. مكتوبة مقطّعة
+// (__SW_ + BUILD__) عشان سكربت النشر ما يلاقيش النص ده في المقارنة
+// اللي تحت ويبدّله هو كمان.
+const STAMPED_BUILD = '__SW_BUILD__';
+const PLACEHOLDER = '__SW_' + 'BUILD__';
+
+function buildFromScriptUrl() {
+  try {
+    const value = new URL(self.location.href).searchParams.get('v');
+    return value && /^[A-Za-z0-9._-]{1,24}$/.test(value) ? value : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+// لو الملف ماتبدّلش وقت النشر (تشغيل محلي): ?v= في رابط التسجيل، وإلا 'dev'.
+const BUILD =
+  STAMPED_BUILD === PLACEHOLDER
+    ? buildFromScriptUrl() || 'dev'
+    : /^[A-Za-z0-9._-]{1,24}$/.test(STAMPED_BUILD)
+      ? STAMPED_BUILD
+      : 'dev';
+
+const CACHE = CACHE_PREFIX + BUILD;
+
 const isStamped = (href) => STAMPED.some((re) => re.test(href));
 const isCdn = (url) => CDN_HOSTS.indexOf(url.hostname) !== -1;
+
+// ── سقف المدخلات ────────────────────────────────────────────────────
+// رقم البناء اللي في آخر الـquery (main.dart.js?v=150).
+const stampOf = (href) => {
+  const match = /[?&]v=([0-9]+)/.exec(href);
+  return match ? parseInt(match[1], 10) : -1;
+};
+
+const coreUrls = () => new Set(CORE.map((p) => new URL(p, self.location.href).href));
+
+// أحدث باندل: هو اللي التطبيق هيفتح بيه لو النت وقع، فمش بيتشال.
+function newestBundle(requests) {
+  return requests.reduce((best, current) =>
+    stampOf(current.url) >= stampOf(best.url) ? current : best
+  );
+}
+
+async function trimCache(cache) {
+  const keys = await cache.keys();
+  const extra = keys.length - MAX_ENTRIES;
+  if (extra <= 0) return;
+
+  const keep = coreUrls();
+  const bundles = keys.filter((r) => /\/main\.dart\.js\?/.test(r.url));
+  if (bundles.length) keep.add(newestBundle(bundles).url);
+
+  // keys() بترجع بترتيب الإضافة: الأقدم الأول.
+  let removed = 0;
+  for (const request of keys) {
+    if (removed >= extra) break;
+    if (keep.has(request.url)) continue;
+    await cache.delete(request);
+    removed += 1;
+  }
+}
+
+// كتابة متسلسلة: كذا رد بيتكتبوا في نفس اللحظة ما ينفعش كلهم يعدّوا
+// السقف مع بعض.
+let trimQueue = Promise.resolve();
+
+function putBounded(cache, request, response) {
+  trimQueue = trimQueue
+    .then(() => cache.put(request, response))
+    .then(() => trimCache(cache))
+    .catch(() => {});
+  return trimQueue;
+}
 
 async function cacheFirst(req) {
   try {
@@ -38,10 +126,7 @@ async function cacheFirst(req) {
     const res = await fetch(req);
     // بنكاش الردود السليمة بس (200). الـopaque مابنكاشهاش عشان ما نخزّنش
     // 404 مش قادرين نشوفها.
-    if (res && res.ok) {
-      const copy = res.clone();
-      cache.put(req, copy).catch(() => {});
-    }
+    if (res && res.ok) putBounded(cache, req, res.clone());
     return res;
   } catch (e) {
     return fetch(req);
@@ -52,8 +137,13 @@ async function networkFirst(req) {
   try {
     const fresh = await fetch(req, { cache: 'no-store' });
     if (fresh && fresh.ok) {
+      // النسخة بتتعمل هنا فورًا: لو استنينا لحد ما الكاش يفتح، المتصفح
+      // يكون بدأ يقرا الجسم الأصلي وclone() بترمي.
       const copy = fresh.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      caches
+        .open(CACHE)
+        .then((c) => putBounded(c, req, copy))
+        .catch(() => {});
     }
     return fresh;
   } catch (e) {
@@ -79,17 +169,17 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      // كل كاش بناء قديم (rasael-*) بيتشال. كاش أي حاجة تانية على نفس
+      // الأصل مش بتاعتنا، فمش بنلمسها.
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
-      // باندلات البناءات القديمة: بنسيب أحدث نسختين بس.
+      await Promise.all(
+        keys
+          .filter((k) => k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE)
+          .map((k) => caches.delete(k))
+      );
+      // كاش البناء الحالي ممكن يكون كبير من جلسة سابقة لنفس البناء.
       try {
-        const cache = await caches.open(CACHE);
-        const all = await cache.keys();
-        const bundles = all
-          .filter((r) => /main\.dart\.js\?/.test(r.url))
-          .sort((a, b) => a.url.localeCompare(b.url));
-        const extra = bundles.slice(0, Math.max(0, bundles.length - 2));
-        await Promise.all(extra.map((r) => cache.delete(r)));
+        await trimCache(await caches.open(CACHE));
       } catch (e) {
         // التنضيف مش حرج
       }
@@ -128,4 +218,3 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(networkFirst(req));
 });
-
