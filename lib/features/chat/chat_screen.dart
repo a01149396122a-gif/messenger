@@ -4918,6 +4918,8 @@ class _ChatScreenState extends State<ChatScreen>
         double lastLine = 0; // ignore: unused_local_variable
         double widest = 0;
         double textH = 0;
+        // عرض الفقاعة النهائي (أوسع سطر أو عرض الميتا، ومحدود بالمتاح).
+        double full = 0;
         if (avail.isFinite && avail > 0) {
           final TextPainter tp = TextPainter(
             text: TextSpan(text: text, style: measureStyle),

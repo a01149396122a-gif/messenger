@@ -64,17 +64,24 @@ class OfflineStrip extends StatelessWidget {
             ),
           ),
           if (tappable)
-            TextButton(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(
-                // جوه Row: العرض اللانهائي بيكسر التخطيط.
-                minimumSize: const Size(
-                  Sizes.touchTargetMin,
-                  Sizes.touchTargetMin,
+            // مرن: على شاشة ١٦٦px الزرار + النص كانوا بيفيضوا ٣٧px.
+            Flexible(
+              child: TextButton(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  // جوه Row: العرض اللانهائي بيكسر التخطيط.
+                  minimumSize: const Size(
+                    Sizes.touchTargetMin,
+                    Sizes.touchTargetMin,
+                  ),
+                  foregroundColor: colors.primary,
                 ),
-                foregroundColor: colors.primary,
+                child: Text(
+                  retryLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              child: Text(retryLabel),
             ),
         ],
       ),

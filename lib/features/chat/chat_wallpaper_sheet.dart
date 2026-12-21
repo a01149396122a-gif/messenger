@@ -223,38 +223,48 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
 
   Widget _buttons(BuildContext context) {
     final colors = context.colors;
+    final galleryButton = OutlinedButton.icon(
+      onPressed: _busy ? null : _pickImage,
+      icon: Icon(Icons.image_outlined, size: context.sizes.iconSm),
+      label: const Text('صورة من المعرض'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(Space.u48),
+        foregroundColor: colors.primary,
+        side: BorderSide(
+          color: colors.border,
+          width: context.sizes.borderWidth,
+        ),
+      ),
+    );
+    final doneButton = FilledButton(
+      onPressed: () => Navigator.of(context).pop(_value),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(Space.u48),
+        backgroundColor: colors.accentGold,
+        foregroundColor: colors.onAccentGold,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(context.radii.md),
+        ),
+      ),
+      child: const Text('تم'),
+    );
+    // على شاشة ضيقة (١٦٦px مثلًا) الزرّين جنب بعض بيفيضوا: «صورة من
+    // المعرض» لوحدها أوسع من نص العرض. تحت [Layout.maxWidthForm] بنكدّسهم.
+    if (MediaQuery.sizeOf(context).width < Layout.maxWidthForm) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          galleryButton,
+          const SizedBox(height: Space.u8),
+          doneButton,
+        ],
+      );
+    }
     return Row(
       children: <Widget>[
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _busy ? null : _pickImage,
-            icon: Icon(Icons.image_outlined, size: context.sizes.iconSm),
-            label: const Text('صورة من المعرض'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(Space.u48),
-              foregroundColor: colors.primary,
-              side: BorderSide(
-                color: colors.border,
-                width: context.sizes.borderWidth,
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: galleryButton),
         const SizedBox(width: Space.u12),
-        Expanded(
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(_value),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(Space.u48),
-              backgroundColor: colors.accentGold,
-              foregroundColor: colors.onAccentGold,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(context.radii.md),
-              ),
-            ),
-            child: const Text('تم'),
-          ),
-        ),
+        Expanded(child: doneButton),
       ],
     );
   }

@@ -80,17 +80,26 @@ class UpdateBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              TextButton(
-                onPressed: () => onOpen(update),
-                style: TextButton.styleFrom(
-                  // جوه Row: العرض اللانهائي بيكسر التخطيط.
-                  minimumSize: const Size(
-                    Sizes.touchTargetMin,
-                    Sizes.touchTargetMin,
+              // مرن: على شاشة ١٦٦px الأيقونة + الزرار + علامة الإغلاق
+              // كانوا بيفيضوا ٤٠px.
+              Flexible(
+                child: TextButton(
+                  onPressed: () => onOpen(update),
+                  style: TextButton.styleFrom(
+                    // جوه Row: العرض اللانهائي بيكسر التخطيط.
+                    minimumSize: const Size(
+                      Sizes.touchTargetMin,
+                      Sizes.touchTargetMin,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: Space.u8),
+                    foregroundColor: colors.primary,
                   ),
-                  foregroundColor: colors.primary,
+                  child: const Text(
+                    'تحديث',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                child: const Text('تحديث'),
               ),
               IconButton(
                 tooltip: 'بعدين',

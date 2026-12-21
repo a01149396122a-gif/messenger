@@ -682,17 +682,30 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 color: colors.accentGold,
               ),
               SizedBox(width: context.spacing.md),
+              // العنوان والشرح تحت بعض: على شاشة ١٦٦px السطر الواحد
+              // كان بيفيض ١٧٢px.
               Expanded(
-                child: Text(
-                  'أضف عضو',
-                  style: context.typography.listTitle
-                      .copyWith(color: colors.textPrimary),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      'أضف عضو',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.listTitle
+                          .copyWith(color: colors.textPrimary),
+                    ),
+                    const SizedBox(height: Space.u2),
+                    Text(
+                      'باسم المستخدم بتاعه',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.caption
+                          .copyWith(color: colors.textSecondary),
+                    ),
+                  ],
                 ),
-              ),
-              Text(
-                'باسم المستخدم بتاعه',
-                style: context.typography.caption
-                    .copyWith(color: colors.textSecondary),
               ),
             ],
           ),
@@ -746,7 +759,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 ),
               ),
               SizedBox(width: context.spacing.sm),
-              _roleBadge(m.role),
+              // الشارة مرنة: على شاشة ضيقة بتاخد اللي فاضل بدل ما تفيض.
+              Flexible(child: _roleBadge(m.role)),
               if (canManage) ...<Widget>[
                 SizedBox(width: context.spacing.xs),
                 Icon(
@@ -783,6 +797,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       child: Center(
         child: Text(
           roleToArabic(role),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: context.typography.badge.copyWith(
             color: elevated ? colors.primary : colors.accentGold,
             fontWeight: FontWeight.w700,
