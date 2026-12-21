@@ -8,7 +8,7 @@ import '../../theme/design_tokens.dart';
 /// أسباب الإبلاغ المتاحة.
 const List<String> statusReportReasons = <String>[
   'محتوى مسيء أو كراهية',
-  'احتيال أو رسائل مزعجة',
+  'احتيال أو رسايل مزعجة',
   'محتوى غير لائق',
   'انتحال شخصية',
 ];
@@ -124,7 +124,7 @@ class _ReportSheetState extends State<_ReportSheet> {
               onChanged: (value) => setState(() => _alsoMute = value ?? false),
               activeColor: t.brandPrimary,
               title: Text(
-                'كتم حالات هذا الشخص أيضاً',
+                'كتم حالات الشخص ده كمان',
                 style: TextStyle(fontSize: statusFont14, color: t.textPrimary),
               ),
             ),

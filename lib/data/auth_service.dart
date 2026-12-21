@@ -274,17 +274,17 @@ class AuthService {
     );
   }
 
-  static const String unexpectedError = 'حصل خطأ غير متوقع، جرب تاني.';
+  static const String unexpectedError = 'حصل خطأ غير متوقع. جرّب تاني، ولو كرر اتكلم مع الدعم.';
 
   /// نفس [arabicError] بس لزرار جوجل: لو الخطأ مش معروف نقول حاجة
   /// مفهومة عن جوجل بدل الرسالة العامة اللي مش بتفيد المستخدم.
   static String googleError(Object error) {
     if (error is GoogleLaunchFailed) {
-      return 'مفتدرناش نفتح صفحة جوجل. جرب تاني، أو ادخل بالإيميل.';
+      return 'مفتدرناش نفتح صفحة جوجل. جرّب تاني، أو ادخل بالإيميل.';
     }
     final msg = arabicError(error);
     if (msg == unexpectedError) {
-      return 'الدخول بجوجل مكملش. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+      return 'الدخول بجوجل مكملش. جرّب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
     }
     return msg;
   }
@@ -301,12 +301,12 @@ class AuthService {
     if (error is PlatformException) {
       // أشهر سبب: بصمة التطبيق مش متسجلة على الـ OAuth client في جوجل
       if (error.code == 'sign_in_failed' || error.code == 'network_error') {
-        return 'جوجل رفض الدخول من التطبيق ده. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+        return 'جوجل رفض الدخول من التطبيق ده. جرّب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
       }
-      return 'الدخول بجوجل مكملش. جرب تاني أو ادخل بالإيميل.';
+      return 'الدخول بجوجل مكملش. جرّب تاني أو ادخل بالإيميل.';
     }
     if (error is GoogleNoToken) {
-      return 'جوجل مرجّعش تصريح دخول. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+      return 'جوجل مرجّعش تصريح دخول. جرّب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
     }
     // رفع صورة البروفايل: الصورة مش بتتغيّر، فلازم نقول كده بصراحة بدل
     // «حصل خطأ غير متوقع» اللي مش بتقول للمستخدم يعمل إيه.
@@ -340,10 +340,10 @@ class AuthService {
       }
       if (msg.contains('same password') ||
           msg.contains('should be different from the old password')) {
-        return 'الباسورد الجديد لازم يختلف عن القديم.';
+        return 'كلمة السر الجديدة لازم تختلف عن القديمة.';
       }
       if (msg.contains('weak password') || msg.contains('password is too weak')) {
-        return 'الباسورد ضعيف، اختار باسورد أقوى.';
+        return 'كلمة السر ضعيفة، اختار كلمة سر أقوى.';
       }
       // فشل في تريجر إنشاء البروفايل (اسم محجوز مثلًا): GoTrue بيرجّع
       // الرسالة دي بدل رسالة السيرفر العربية، فبنقولها بالعربي هنا.
@@ -355,16 +355,16 @@ class AuthService {
           msg.contains('session not found')) {
         return 'الجلسة خلصت — ادخل تاني وجرّب.';
       }
-      if (msg.contains('invalid login credentials')) return 'الإيميل أو الباسورد غلط.';
+      if (msg.contains('invalid login credentials')) return 'الإيميل أو كلمة السر غلط.';
       if (msg.contains('already registered') || msg.contains('already been registered')) {
         return 'الإيميل ده متسجل قبل كده.';
       }
-      if (msg.contains('password should be at least')) return 'الباسورد قصير، خليه ٦ حروف على الأقل.';
+      if (msg.contains('password should be at least')) return 'كلمة السر قصيرة، خليها ٦ حروف على الأقل.';
       if (msg.contains('invalid format') || msg.contains('unable to validate email')) {
         return 'صيغة الإيميل مش صحيحة.';
       }
       if (msg.contains('email not confirmed')) return 'لازم تأكد الإيميل من اللينك اللي اتبعتلك.';
-      if (msg.contains('rate limit') || msg.contains('too many')) return 'محاولات كتير، استنى شوية وجرب.';
+      if (msg.contains('rate limit') || msg.contains('too many')) return 'محاولات كتير، استنى شوية وجرّب.';
       if (msg.contains('provider is not enabled') ||
           msg.contains('unsupported provider') ||
           msg.contains('provider not enabled')) {
@@ -372,14 +372,14 @@ class AuthService {
       }
       if (msg.contains('invalid id token') ||
           msg.contains('audience mismatch')) {
-        return 'جوجل رجّع تصريح مش مطابق للإعداد. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
+        return 'جوجل رجّع تصريح مش مطابق للإعداد. جرّب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
       }
       // رسالة عربية جاهزة من عندنا (زي رفض الحذف): نعرضها زي ما هي بدل
       // ما نغلّفها بـ«خطأ:» كأنها رسالة تقنية من السيرفر.
       if (RegExp(r'[\u0600-\u06FF]').hasMatch(error.message)) {
         return error.message;
       }
-      return 'خطأ: ${error.message}';
+      return unexpectedError;
     }
     if (error is PostgrestException) {
       if (error.code == '23505') return 'الاسم ده محجوز، جرّب غيره.';
@@ -398,7 +398,7 @@ class AuthService {
       if (error.message.contains('انتهت مدته')) return 'الكود ده انتهت مدته، اطلب كود جديد.';
       if (error.message.contains('استُخدم بالكامل')) return 'الكود ده اتستخدم قبل كده بالكامل.';
       if (error.message.contains('rate limit')) {
-        return 'بتبعت بسرعة أكتر من المسموح، استنى دقيقة وجرب.';
+        return 'بتبعت بسرعة أكتر من المسموح، استنى دقيقة وجرّب.';
       }
       // أخطاء إنشاء وإدارة المجموعات جاية من دوال السيرفر بالإنجليزي،
       // وكانت بتوصل للمستخدم زي ما هي («خطأ في الداتابيز: title required»).
@@ -425,7 +425,7 @@ class AuthService {
       if (RegExp(r'[\u0600-\u06FF]').hasMatch(error.message)) {
         return error.message;
       }
-      return 'خطأ في الداتابيز: ${error.message}';
+      return unexpectedError;
     }
     return unexpectedError;
   }

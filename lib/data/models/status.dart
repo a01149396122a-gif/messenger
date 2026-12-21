@@ -297,7 +297,7 @@ String statusAgeLabel(DateTime createdAt, DateTime now) {
   if (diff.inMinutes < 1) return 'الآن';
   if (diff.inMinutes < 60) return 'قبل ${Ar.number(diff.inMinutes)} د';
   if (diff.inHours < 24) return 'قبل ${Ar.number(diff.inHours)} س';
-  return 'قبل ${Ar.number(diff.inDays)} ي';
+  return 'قبل ${Ar.number(diff.inDays)} يوم';
 }
 
 /// ألوان صور الحالات اللي مالهاش صورة: ثابتة لكل اسم، مش عشوائية.

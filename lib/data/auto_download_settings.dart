@@ -24,7 +24,7 @@ String mediaKindLabel(MediaKind kind) => switch (kind) {
 
 String mediaKindHint(MediaKind kind) => switch (kind) {
       MediaKind.images =>
-        'صور الشات، صور البروفايل، والملصقات ومعاينات اللينكات',
+        'صور المحادثات، صور البروفايل، والملصقات ومعاينات اللينكات',
       MediaKind.video => 'مصغرة الفيديو بتتعمل من الفيديو نفسه، فتنزيلها تنزيل',
       MediaKind.statuses => 'صور وفيديوهات الحالات وقت ما تتفرج عليها',
     };

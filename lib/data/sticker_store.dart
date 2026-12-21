@@ -60,7 +60,7 @@ class StickerStore {
         if (pack is! Map) continue;
         packs.add(StickerPack(
           id: pack['id'] as String,
-          name: (pack['name'] as String?) ?? 'باكت',
+          name: (pack['name'] as String?) ?? 'حزمة',
           trayPath: pack['tray_path'] as String?,
         ));
       }

@@ -52,8 +52,8 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                 ),
                 const SizedBox(height: Space.u8),
                 Text(
-                  'ستُحذف الحالة نهائياً من عندك ومن عند من شاهدوها، '
-                  'ولا يمكن التراجع عن ذلك.',
+                  'الحالة هتتحذف نهائي من عندك ومن عند اللي شاهدوها، '
+                  'ومش هينفع ترجع تاني.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: statusFont14,

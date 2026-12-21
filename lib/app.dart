@@ -370,7 +370,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return SignInScreen(
         auth: _auth,
         notice: _sessionEnded
-            ? 'جلستك خلصت — ادخل تاني بنفس الإيميل والباسورد.'
+            ? 'جلستك خلصت — ادخل تاني بنفس الإيميل وكلمة السر.'
             : null,
       );
     }

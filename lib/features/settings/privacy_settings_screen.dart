@@ -205,7 +205,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                             field: 'status',
                             title: 'مين يشوف حالتك؟',
                             subtitle:
-                                'من الناس اللي بينك وبينهم شات، مين يشوف الحالة؟',
+                                'من الناس اللي بينك وبينهم محادثة، مين يشوف الحالة؟',
                             current: _privacy.status,
                             apply: (scope) => _privacy.copyWith(status: scope),
                           ),

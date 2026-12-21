@@ -54,7 +54,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     if (bytes <= 0) return '';
     if (bytes >= 1024 * 1024) {
       final mb = bytes / (1024 * 1024);
-      return '${Ar.digits(mb.toStringAsFixed(mb >= 10 ? 0 : 1))} ميجا';
+      return '${Ar.digits(mb.toStringAsFixed(mb >= 10 ? 0 : 1))} م.ب';
     }
     return '${Ar.number((bytes / 1024).round())} ك.ب';
   }
@@ -132,7 +132,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       style: context.typography.body
                           .copyWith(color: c.textPrimary),
                       decoration: InputDecoration(
-                        hintText: 'اكتب تعليق...',
+                        hintText: 'اكتب تعليق…',
                         hintStyle: context.typography.body
                             .copyWith(color: c.textSecondary),
                         filled: true,

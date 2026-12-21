@@ -40,7 +40,7 @@ class NotificationService with WidgetsBindingObserver {
   // v2: الشانل القديم (messages_channel) اتعمل من غير اهتزاز، وإعدادات
   // الشانل في أندرويد مبتتغيّرش بعد الإنشاء — فبنجيب شانل جديد بالاهتزاز.
   static const String _channelId = 'messages_channel_v2';
-  static const String _channelName = 'الرسائل';
+  static const String _channelName = 'الرسايل';
   static const String _channelDescription = 'إشعارات الرسايل الجديدة';
   static const int _previewLimit = 90;
   /// مجموعة إشعارات المحادثات + ملخّصها، عشان المحادثات تتجمّع مع بعض.
@@ -706,7 +706,7 @@ class NotificationService with WidgetsBindingObserver {
       messages,
       one: 'رسالة واحدة جديدة',
       two: 'رسالتين جديدتين',
-      few: 'رسائل جديدة',
+      few: 'رسايل جديدة',
       many: 'رسالة جديدة',
     );
     return '$chatsText · $messagesText';

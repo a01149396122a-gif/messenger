@@ -115,7 +115,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       return;
     }
     if (password.length < 6) {
-      setState(() => _error = 'الباسورد الجديد ٦ حروف على الأقل');
+      setState(() => _error = 'كلمة السر الجديدة ٦ حروف على الأقل');
       return;
     }
     setState(() {
@@ -161,7 +161,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 // وهو فعلاً داخل، وده كان بيلخبطه.
                 _hasSession
                     ? 'اتغيرت، وانت داخل على حسابك دلوقتي.'
-                    : 'اتغيرت. ادخل بالباسورد الجديد.',
+                    : 'اتغيرت. ادخل بكلمة السر الجديدة.',
                 style: context.texts.bodyLarge,
               ),
               SizedBox(height: context.spacing.lg),
@@ -171,7 +171,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
             ] else if (!_codeSent) ...<Widget>[
               Text(
-                'هنبعت كود ٦ أرقام على إيميلك، وتكتبه هنا مع الباسورد الجديد.',
+                'هنبعت كود ٦ أرقام على إيميلك، وتكتبه هنا مع كلمة السر الجديدة.',
                 style: context.texts.bodySmall,
               ),
               SizedBox(height: context.spacing.md),
@@ -205,7 +205,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
             ] else ...<Widget>[
               Text(
-                'الكود اتبعت على ${_email.text.trim()}. لو مش لاقيه، بص في الـ Spam.',
+                'الكود اتبعت على ${_email.text.trim()}. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.',
                 style: context.texts.bodySmall,
               ),
               SizedBox(height: context.spacing.md),
@@ -224,7 +224,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 controller: _password,
                 obscureText: true,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'الباسورد الجديد'),
+                decoration: const InputDecoration(labelText: 'كلمة السر الجديدة'),
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
@@ -246,7 +246,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('غيّر الباسورد'),
+                    : const Text('غيّر كلمة السر'),
               ),
               if (_info != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),

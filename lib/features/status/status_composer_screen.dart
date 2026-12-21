@@ -514,7 +514,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                       fillColor: Colors.transparent,
                       contentPadding: EdgeInsets.zero,
                       counterText: '',
-                      hintText: 'اكتب حالتك هنا...',
+                      hintText: 'اكتب حالتك هنا…',
                       hintStyle: style.copyWith(color: statusInkB3FFFFFF),
                     ),
                     onChanged: (_) => setState(() {}),

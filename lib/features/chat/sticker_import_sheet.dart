@@ -227,7 +227,7 @@ class _PackNameDialogState extends State<_PackNameDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('اسم الباكت'),
+      title: const Text('اسم الحزمة'),
       content: TextField(
         controller: _controller,
         autofocus: true,

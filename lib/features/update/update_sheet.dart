@@ -287,7 +287,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
               SizedBox(height: theme.spacing.sm),
               Text(
                 _phase == _Phase.verifying
-                    ? 'بنتأكد من الملف...'
+                    ? 'بنتأكد من الملف…'
                     : '${_bytes(_received)} من ${_total == null ? '؟' : _bytes(_total!)} (${Ar.number(_percent)}٪)',
                 style: theme.texts.bodySmall,
               ),
@@ -390,8 +390,8 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
   static String _bytes(int value) {
     if (value < 1024) return '$value بايت';
     if (value < 1024 * 1024) {
-      return '${Ar.digits((value / 1024).toStringAsFixed(0))} كيلو';
+      return '${Ar.digits((value / 1024).toStringAsFixed(0))} ك.ب';
     }
-    return '${Ar.digits((value / (1024 * 1024)).toStringAsFixed(1))} ميجا';
+    return '${Ar.digits((value / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 }

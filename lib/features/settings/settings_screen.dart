@@ -164,7 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Text(
           '$scope\n\n'
           'الرسايل محفوظة على حسابك، وهترجع تلاقيها لما تدخل تاني. '
-          'أي جهاز تاني هيتقفل ومش هيقدر يفتح من غير الباسورد.',
+          'أي جهاز تاني هيتقفل ومش هيقدر يفتح من غير كلمة السر.',
         ),
         actions: <Widget>[
           TextButton(
@@ -297,7 +297,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.system_update_alt_rounded,
                 title: 'تحديث التطبيق',
                 subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
-                value: _checkingUpdate ? 'بيفحص...' : null,
+                value: _checkingUpdate ? 'بيفحص…' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
           ]),
           // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.

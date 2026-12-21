@@ -173,7 +173,7 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<List<ChatMessage>>? _sub;
   Timer? _catchUpTimer;
 
-  /// إعداد الرسائل المختفية في المحادثة (ثواني). 0 = مقفول.
+  /// إعداد الرسايل المختفية في المحادثة (ثواني). 0 = مقفول.
   late int _disappearingSeconds;
 
   /// بيتغير لما عضو تاني يغيّر الإعداد (بث على قناة المحادثة).
@@ -463,7 +463,7 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(_loadBlocked());
     unawaited(_loadPinned());
     _boot();
-    // الرسائل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
+    // الرسايل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
     // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
     _disappearingSeconds = widget.chat.disappearingSeconds;
     _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
@@ -1676,7 +1676,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (!mounted) return;
     setState(() => _selection.clear());
-    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ ${Ar.number(ids.length)} - ${Ar.number(failed)} فشلوا');
+    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ ${Ar.number(ids.length)}، و${Ar.number(failed)} فشلوا');
   }
 
   /// حذف جماعي عندي أنا بس — نداء واحد للسيرفر.
@@ -1790,7 +1790,7 @@ class _ChatScreenState extends State<ChatScreen>
                 vertical: context.spacing.sm,
               ),
               child: Text(
-                'الرسائل المختفية',
+                'الرسايل المختفية',
                 style: context.typography.listTitle,
               ),
             ),
@@ -1815,7 +1815,7 @@ class _ChatScreenState extends State<ChatScreen>
                 context.spacing.lg,
               ),
               child: Text(
-                'الرسائل الجديدة بس اللي بتختفي، والعدّاد بيبدأ من لحظة الإرسال. '
+                'الرسايل الجديدة بس اللي بتختفي، والعدّاد بيبدأ من لحظة الإرسال. '
                 'لما الوقت يخلص الرسالة بتختفي عند الكل، وملفاتها بتتشال من التخزين.',
                 style: context.typography.caption
                     .copyWith(color: context.colors.textSecondary),
@@ -1833,8 +1833,8 @@ class _ChatScreenState extends State<ChatScreen>
       setState(() => _disappearingSeconds = picked);
       _toast(
         picked == 0
-            ? 'الرسائل المختفية اتقفلت'
-            : 'الرسائل الجديدة هتختفي بعد ${_disappearingLabel(picked)}',
+            ? 'الرسايل المختفية اتقفلت'
+            : 'الرسايل الجديدة هتختفي بعد ${_disappearingLabel(picked)}',
       );
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -1864,7 +1864,7 @@ class _ChatScreenState extends State<ChatScreen>
               SizedBox(width: context.spacing.sm),
               Expanded(
                 child: Text(
-                  'الرسائل بتختفي بعد ${_disappearingLabel(_disappearingSeconds)}',
+                  'الرسايل بتختفي بعد ${_disappearingLabel(_disappearingSeconds)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.typography.caption
@@ -5875,8 +5875,8 @@ class _ChatScreenState extends State<ChatScreen>
     final names = _typingNames;
     if (names.isEmpty) return const SizedBox.shrink();
     final text = names.length == 1
-        ? '${names.first} بيكتب...'
-        : '${Ar.number(names.length)} بيكتبوا...';
+        ? '${names.first} بيكتب…'
+        : '${Ar.number(names.length)} بيكتبوا…';
     return Container(
       width: double.infinity,
       padding: EdgeInsets.only(
@@ -6199,7 +6199,7 @@ class _ChatScreenState extends State<ChatScreen>
                               MediaQuery.textScalerOf(context).scale(1) >
                                   Layout.textScaleCompactThreshold
                                   ? null
-                                  : 'اكتب رسالة...',
+                                  : 'اكتب رسالة…',
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
                             fontSize: ChatTypography.messageSize + 1, // design-lint: ok
@@ -6357,8 +6357,8 @@ class _ChatScreenState extends State<ChatScreen>
           value: 'disappearing',
           child: Text(
             _disappearingSeconds > 0
-                ? 'الرسائل المختفية: ${_disappearingLabel(_disappearingSeconds)}'
-                : 'الرسائل المختفية',
+                ? 'الرسايل المختفية: ${_disappearingLabel(_disappearingSeconds)}'
+                : 'الرسايل المختفية',
           ),
         ),
         // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
@@ -6460,7 +6460,7 @@ class _ChatScreenState extends State<ChatScreen>
       if (!compact)
         AppHeaderAction(
           icon: Icons.search,
-          tooltip: 'دوّر في الشات',
+          tooltip: 'دوّر في المحادثة',
           onPressed: _openSearch,
         ),
       AppHeaderAction(

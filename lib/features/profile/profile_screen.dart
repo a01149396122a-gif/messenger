@@ -85,7 +85,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تمسح كاش الصور والفويس؟'),
+        title: const Text('تمسح كاش الصور والرسايل الصوتية؟'),
         content: const Text(
           'الصور والرسايل الصوتية هتتنزّل تاني أول ما تفتحها. '
           'مفيش رسايل هتتشال.'
@@ -396,7 +396,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       if (code.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('مش قادر أعمل كود دلوقتي، جرب تاني.')),
+          const SnackBar(content: Text('مش قادر أعمل كود دلوقتي، جرّب تاني.')),
         );
         return;
       }
@@ -612,7 +612,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     setDialogState(() => clearCache = value ?? false),
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('امسح كاش الصور والفويس من الجهاز'),
+                title: const Text('امسح كاش الصور والرسايل الصوتية من الجهاز'),
                 subtitle: Text(_cacheLabel, style: context.texts.bodySmall),
               ),
             ],
@@ -883,8 +883,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.sd_storage_outlined),
                     title: Text(
                       kIsWeb
-                          ? 'كاش الصور والفويس وملفات التطبيق'
-                          : 'كاش الصور والفويس',
+                          ? 'كاش الصور والرسايل الصوتية وملفات التطبيق'
+                          : 'كاش الصور والرسايل الصوتية',
                     ),
                     subtitle: Text(_cacheLabel),
                     trailing: const Icon(Icons.delete_outline, size: 20),

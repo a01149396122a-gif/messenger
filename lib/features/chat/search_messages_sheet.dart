@@ -252,7 +252,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                           : 'مفيش نتايج',
                       description: _query.text.trim().isEmpty && _type == null
                           ? 'اكتب كلمة أو جزء من رسالة، أو اختار نوع من فوق '
-                              'عشان تشوف وسايط المحادثة.'
+                              'عشان تشوف وسائط المحادثة.'
                           : _query.text.trim().isEmpty
                               ? 'مفيش حاجة من النوع ده في المحادثة دي.'
                               : 'مفيش رسالة فيها «${_query.text.trim()}». جرّب '

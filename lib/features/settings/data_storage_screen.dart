@@ -201,7 +201,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
           builder: (context, _, __) => ListView(
             padding: EdgeInsets.only(bottom: context.spacing.xxl),
             children: <Widget>[
-              const SettingsSectionLabel('التحميل التلقائي للميديا'),
+              const SettingsSectionLabel('التحميل التلقائي للوسائط'),
               SettingsCard(
                 children: <Widget>[
                   for (final kind in MediaKind.values)
@@ -273,8 +273,8 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                       icon: Icons.swap_vert,
                       title: 'استهلاك الشبكة',
                       subtitle: kIsWeb
-                          ? 'المتصفح هو اللي بينزّل الميديا على الويب'
-                          : 'ميديا نزلت على الجهاز ده',
+                          ? 'المتصفح هو اللي بينزّل الوسائط على الويب'
+                          : 'وسائط نزلت على الجهاز ده',
                       // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
                       // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
                       value: kIsWeb
@@ -302,8 +302,8 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                     icon: Icons.sd_storage_outlined,
                     title: 'حجم الكاش',
                     subtitle: kIsWeb
-                        ? 'صور وفويس وملفات التطبيق في المتصفح'
-                        : 'صور وفويس محفوظة على الجهاز',
+                        ? 'صور ورسايل صوتية وملفات التطبيق في المتصفح'
+                        : 'صور ورسايل صوتية محفوظة على الجهاز',
                     value: AppSettings.formatBytes(_cacheBytes),
                     showChevron: false,
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [

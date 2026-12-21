@@ -305,7 +305,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: Space.u16),
           Text(
-            'لا توجد مشاهدات حتى الآن',
+            'مفيش مشاهدات لسه',
             style: TextStyle(
               fontSize: statusFont16,
               fontWeight: FontWeight.w600,
@@ -314,7 +314,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: Space.u6),
           Text(
-            'سيظهر هنا كل من يشاهد حالتك خلال الـ ٢٤ ساعة القادمة.',
+            'هيظهر هنا كل اللي يشاهد حالتك خلال الـ٢٤ ساعة الجاية.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: statusFont13, color: t.textSecondary),
           ),

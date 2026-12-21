@@ -164,7 +164,7 @@ class _SignInScreenState extends State<SignInScreen> {
       await widget.auth.resendConfirmation(email);
       if (!mounted) return;
       setState(() {
-        _info = 'بعتنا لينك تأكيد جديد على $email. لو مش لاقيه، بص في الـ Spam.';
+        _info = 'بعتنا لينك تأكيد جديد على $email. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.';
         _needsConfirm = false;
       });
     } catch (e) {
@@ -363,7 +363,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                       validator: (v) {
                         final value = (v ?? '').trim().toLowerCase();
-                        if (value.isEmpty) return 'اختار يوزر';
+                        if (value.isEmpty) return 'اختار اسم مستخدم';
                         if (value.length < 3 || value.length > 20) return 'اسم المستخدم من ٣ لـ ٢٠ حرف';
                         if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
                           return 'حروف إنجليزي صغيرة وأرقام و _ بس';
@@ -409,12 +409,12 @@ class _SignInScreenState extends State<SignInScreen> {
                     textInputAction: TextInputAction.done,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: 'الباسورد',
+                      labelText: 'كلمة السر',
                       hintText: '٦ حروف على الأقل',
                       suffixIcon: IconButton(
                         tooltip: _showPassword
-                            ? 'إخفاء الباسورد'
-                            : 'إظهار الباسورد',
+                            ? 'إخفاء كلمة السر'
+                            : 'إظهار كلمة السر',
                         icon: Icon(_showPassword
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined),
@@ -424,8 +424,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     onFieldSubmitted: (_) => _busy ? null : _submit(),
                     validator: (v) {
-                      if ((v ?? '').isEmpty) return 'اكتب الباسورد';
-                      if ((v ?? '').length < 6) return 'الباسورد قصير';
+                      if ((v ?? '').isEmpty) return 'اكتب كلمة السر';
+                      if ((v ?? '').length < 6) return 'كلمة السر قصيرة';
                       return null;
                     },
                   ),
@@ -438,11 +438,11 @@ class _SignInScreenState extends State<SignInScreen> {
                       textInputAction: TextInputAction.done,
                       textDirection: TextDirection.ltr,
                       decoration:
-                          const InputDecoration(labelText: 'أكد الباسورد'),
+                          const InputDecoration(labelText: 'أكد كلمة السر'),
                       validator: (v) {
-                        if ((v ?? '').isEmpty) return 'أكد الباسورد';
+                        if ((v ?? '').isEmpty) return 'أكد كلمة السر';
                         if (v != _password.text) {
-                          return 'الباسورد مش زي بعضه';
+                          return 'الكلمتين مش زي بعض';
                         }
                         return null;
                       },

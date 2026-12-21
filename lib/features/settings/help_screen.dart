@@ -34,11 +34,11 @@ class _HelpScreenState extends State<HelpScreen> {
   static const List<(String, String)> _faq = <(String, String)>[
     (
       'مش لاقي رسالة وصلتني',
-      'افتح الشات واسحب لتحت عشان يحدّث. لو لسه مش ظاهرة، اتأكد من النت '
+      'افتح المحادثة واسحب لتحت عشان يحدّث. لو لسه مش ظاهرة، اتأكد من النت '
           'وإن التطبيق مش مقفول من إعدادات البطارية.'
     ),
     (
-      'الصور والفويس مش بتفتح',
+      'الصور والرسايل الصوتية مش بتفتح',
       'لو «التحميل التلقائي» مقفول على نوع الشبكة اللي انت عليها، الميديا '
           'بتتنزّل لما تضغط عليها. تقدر تغيّرها من البيانات والتخزين.'
     ),
@@ -172,7 +172,7 @@ class _HelpScreenState extends State<HelpScreen> {
                   const SettingsTile(
                     icon: Icons.chat_bubble_outline,
                     title: 'رسايل',
-                    subtitle: 'شات بينك وبين أصحابك',
+                    subtitle: 'محادثة بينك وبين أصحابك',
                     showChevron: false,
                   ),
                 ],

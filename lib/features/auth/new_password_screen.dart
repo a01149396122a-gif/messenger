@@ -95,7 +95,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       ),
                     ),
                     validator: (value) {
-                      if ((value ?? '').length < 6) return 'الباسورد قصير';
+                      if ((value ?? '').length < 6) return 'كلمة السر قصيرة';
                       return null;
                     },
                   ),

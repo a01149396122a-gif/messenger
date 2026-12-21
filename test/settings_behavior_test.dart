@@ -285,11 +285,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField).at(1)).obscureText,
         isTrue);
-    await tester.tap(find.byTooltip('إظهار الباسورد'));
+    await tester.tap(find.byTooltip('إظهار كلمة السر'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField).at(1)).obscureText,
         isFalse);
-    expect(find.byTooltip('إخفاء الباسورد'), findsOneWidget);
+    expect(find.byTooltip('إخفاء كلمة السر'), findsOneWidget);
   });
 
   testWidgets('settings keep a readable width on desktop', (tester) async {

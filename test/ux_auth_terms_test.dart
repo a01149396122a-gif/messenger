@@ -57,7 +57,7 @@ void main() {
       find.text('من ٣ لـ ٢٠ حرف: حروف إنجليزي صغيرة وأرقام و _ بس'),
       findsOneWidget,
     );
-    expect(find.text('أكد الباسورد'), findsOneWidget);
+    expect(find.text('أكد كلمة السر'), findsOneWidget);
     expect(find.text('قواعد الاستخدام'), findsOneWidget);
 
     // باسوردين مختلفين: رسالة واضحة ومفيش تسجيل.
@@ -71,7 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
     await tester.pumpAndSettle();
-    expect(find.text('الباسورد مش زي بعضه'), findsOneWidget);
+    expect(find.text('الكلمتين مش زي بعض'), findsOneWidget);
 
     // قواعد الاستخدام بتفتح وتتقفل.
     await tester.tap(find.text('قواعد الاستخدام'));
@@ -105,7 +105,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('الإيميل مش صحيح'), findsNothing);
     expect(find.text('اكتب اسمك'), findsNothing);
-    expect(find.text('اختار يوزر'), findsNothing);
+    expect(find.text('اختار اسم مستخدم'), findsNothing);
   });
 
   testWidgets('حقل الإيميل بيشيل المسافات وبيملأ نفسه', (tester) async {

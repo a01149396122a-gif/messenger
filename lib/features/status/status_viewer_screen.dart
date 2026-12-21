@@ -1340,7 +1340,7 @@ class _ReplyBar extends StatelessWidget {
                       focusedBorder: InputBorder.none,
                       disabledBorder: InputBorder.none,
                       contentPadding: EdgeInsets.zero,
-                      hintText: 'رد على حالة $authorName...',
+                      hintText: 'رد على حالة $authorName…',
                       hintMaxLines: 1,
                       hintStyle: typo.body.copyWith(color: c.onMediaDim),
                     ),

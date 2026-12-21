@@ -153,7 +153,7 @@ class AppDesign {
 /// الهوية الافتراضية للتطبيق.
 const AppBranding appBranding = AppBranding(
   appName: 'رسايل',
-  tagline: 'شات بينك وبين أصحابك',
+  tagline: 'محادثة بينك وبين أصحابك',
   logoAsset: null,
   logoIcon: Icons.chat_bubble_rounded,
 );

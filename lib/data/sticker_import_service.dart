@@ -207,7 +207,7 @@ class StickerImportService {
     }
     final name = normalizePackName(packName);
     if (name.isEmpty) {
-      return const StickerImportResult(error: 'اسم الباكت فاضي.');
+      return const StickerImportResult(error: 'اسم الحزمة فاضي.');
     }
     // حماية تانية بعد الشاشة: الشاشة بتوقف قبل كده، ولو الكود اتنادى من
     // مكان تاني الحد لسه بيتطبّق.
@@ -275,7 +275,7 @@ class StickerImportService {
       return StickerImportResult(
         rejected: reasons.values.fold<int>(0, (a, b) => a + b),
         reasons: reasons,
-        error: 'مقدرناش نعمل الباكت. جرّب تاني.',
+        error: 'مقدرناش نعمل الحزمة. جرّب تاني.',
       );
     }
 

@@ -85,7 +85,7 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
               0,
             ),
             child: Text(
-              'الخلفية دي على الجهاز ده، لكل شات ملُوش خلفية خاصة.',
+              'الخلفية دي على الجهاز ده، وكل محادثة ملها خلفية خاصة.',
               style: context.texts.bodySmall,
             ),
           ),

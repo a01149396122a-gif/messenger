@@ -361,7 +361,7 @@ class B2MediaStorage implements MediaStorage {
       }
       if (error.status == 415 && code == 'unsupported_type') {
         throw const MediaUploadRejected(
-          'النوع ده مش مسموح في الشات. جرّب صورة أو ملف تاني.',
+          'النوع ده مش مسموح في المحادثة. جرّب صورة أو ملف تاني.',
         );
       }
       if (error.status == 403) {
