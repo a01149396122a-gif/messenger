@@ -149,7 +149,8 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                       onPressed: _picked.isEmpty
                           ? null
                           : () => Navigator.of(context).pop(_picked.toSet()),
-                      icon: const Icon(Icons.forward_rounded, size: 18),
+                      icon: const Icon(Icons.forward_rounded, size: 18,
+                          matchTextDirection: true),
                       label: Text(
                         _picked.isEmpty
                             ? 'اختار محادثة'

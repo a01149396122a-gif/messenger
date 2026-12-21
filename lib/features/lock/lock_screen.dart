@@ -454,6 +454,7 @@ class _RecoveryFormState extends State<_RecoveryForm> {
             obscureText: true,
             autofocus: true,
             enabled: !_busy,
+            textDirection: TextDirection.ltr,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _recover(),
             decoration: const InputDecoration(

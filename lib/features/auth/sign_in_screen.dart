@@ -291,13 +291,16 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   if (_error != null) ...[
                     const SizedBox(height: Space.u16),
-                    Text(
-                      _error!,
-                      style: context.texts.labelMedium?.copyWith(
-                        color: context.colors.danger,
-                        height: 1.5,
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: context.texts.labelMedium?.copyWith(
+                          color: context.colors.danger,
+                          height: 1.5,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                      textAlign: TextAlign.center,
                     ),
                   ],
                   if (_info != null) ...[

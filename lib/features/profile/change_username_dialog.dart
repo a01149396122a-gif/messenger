@@ -206,9 +206,13 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
         ),
         if (_error != null) ...<Widget>[
           const SizedBox(height: Space.u8),
-          Text(
-            _error!,
-            style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style:
+                  context.texts.bodySmall?.copyWith(color: context.colors.danger),
+            ),
           ),
         ],
       ],

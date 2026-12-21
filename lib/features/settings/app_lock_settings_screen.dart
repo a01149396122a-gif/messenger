@@ -205,6 +205,7 @@ Future<String?> _askPin(BuildContext context, {required String title}) {
         controller: controller,
         autofocus: true,
         obscureText: true,
+        textDirection: TextDirection.ltr,
         keyboardType: TextInputType.number,
         inputFormatters: <TextInputFormatter>[
           FilteringTextInputFormatter.digitsOnly,
@@ -279,6 +280,7 @@ class _NewPinDialogState extends State<_NewPinDialog> {
             controller: _first,
             autofocus: true,
             obscureText: true,
+            textDirection: TextDirection.ltr,
             keyboardType: TextInputType.number,
             inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.digitsOnly,
@@ -289,6 +291,7 @@ class _NewPinDialogState extends State<_NewPinDialog> {
           TextField(
             controller: _second,
             obscureText: true,
+            textDirection: TextDirection.ltr,
             keyboardType: TextInputType.number,
             inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.digitsOnly,

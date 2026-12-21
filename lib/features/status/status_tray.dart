@@ -569,26 +569,24 @@ class _ThumbVideo extends StatelessWidget {
     return ColoredBox(
       color: t.surfaceSubtle,
       child: Center(
-        child: MediaQuery.withNoTextScaling(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                Icons.play_arrow_rounded,
-                size: 24,
-                color: t.textSecondary,
-              ),
-              if (ms != null && ms > 0)
-                Text(
-                  Ar.digits('0:${(ms / 1000).round().toString().padLeft(2, '0')}'),
-                  style: TextStyle(
-                    fontSize: statusFont9,
-                    height: 1.1,
-                    color: t.textSecondary,
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.play_arrow_rounded,
+              size: 24,
+              color: t.textSecondary,
+            ),
+            if (ms != null && ms > 0)
+              Text(
+                Ar.digits('0:${(ms / 1000).round().toString().padLeft(2, '0')}'),
+                style: TextStyle(
+                  fontSize: statusFont9,
+                  height: 1.1,
+                  color: t.textSecondary,
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

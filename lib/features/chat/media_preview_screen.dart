@@ -167,6 +167,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                         ),
                         child: Icon(
                           Icons.send_rounded,
+                          matchTextDirection: true,
                           size: 22,
                           color: c.onPrimary,
                         ),

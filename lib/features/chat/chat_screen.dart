@@ -1735,7 +1735,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       .copyWith(color: c.incomingText),
                 ),
               ),
-              Icon(Icons.chevron_left, size: 16, color: c.inputIcon),
+              Icon(Icons.chevron_right, size: 16, color: c.inputIcon,
+                  matchTextDirection: true),
             ],
           ),
         ),
@@ -2565,7 +2566,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.reply_outlined),
+                leading: const Icon(Icons.reply_outlined, matchTextDirection: true),
                 title: const Text('رد على الرسالة'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -3161,7 +3162,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       padding: const EdgeInsets.fromLTRB(Space.u12, Space.u6, Space.u12, Space.u0),
       child: Row(
         children: [
-          Icon(Icons.reply_outlined, size: 18, color: c.inputIcon),
+          Icon(Icons.reply_outlined, size: 18, color: c.inputIcon,
+              matchTextDirection: true),
           const SizedBox(width: Space.u6),
           Expanded(
             child: Column(
@@ -3183,6 +3185,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           IconButton(
             onPressed: () => setState(() => _replyingTo = null),
+            tooltip: 'إلغاء الرد',
             icon: const Icon(Icons.close, size: 18),
             color: c.secondaryText,
           ),
@@ -4643,6 +4646,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     children: <Widget>[
                       Icon(
                         Icons.forward_rounded,
+                        matchTextDirection: true,
                         size: 13,
                         color: context.colors.textSecondary,
                       ),
@@ -5193,7 +5197,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           color: context.colors.surface,
                         ),
                       )
-                    : const Icon(Icons.send_rounded, size: 22),
+                    : const Icon(Icons.send_rounded, size: 22,
+                        matchTextDirection: true),
               ),
             ),
           ],
@@ -5533,12 +5538,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   child: hasText || sending
                       ? Icon(
                           Icons.send_rounded,
+                          matchTextDirection: true,
+                          semanticLabel: 'إرسال',
                           key: const ValueKey<String>('send'),
                           size: _scaled(context, 22, maxFactor: 1.2),
                           color: c.sendBtnIcon,
                         )
                       : Icon(
                           Icons.mic_rounded,
+                          semanticLabel: 'تسجيل صوتي',
                           key: const ValueKey<String>('mic'),
                           size: _scaled(context, 24, maxFactor: 1.2),
                           // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
@@ -5810,6 +5818,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             context.sizes.touchTargetMin, double.infinity),
       ),
       icon: Icon(Icons.arrow_back_rounded,
+          matchTextDirection: true,
           size: _scaled(context, 24, maxFactor: 1.5), color: c.topBarIcon),
     );
   }

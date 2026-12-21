@@ -169,9 +169,12 @@ class _AppFieldState extends State<AppField> {
                 start: Space.u16,
                 top: Space.u4,
               ),
-              child: Text(
-                widget.errorText!,
-                style: typography.caption.copyWith(color: tokens.danger),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  widget.errorText!,
+                  style: typography.caption.copyWith(color: tokens.danger),
+                ),
               ),
             ),
         ],

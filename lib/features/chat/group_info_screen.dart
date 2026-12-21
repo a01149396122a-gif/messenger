@@ -287,6 +287,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           Center(
             child: Text(
               title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: context.texts.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: context.colors.textPrimary,

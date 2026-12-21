@@ -194,8 +194,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                         leading!
                       else if (onBack != null)
                         _HeaderButton(
-                          // arrow_back بيتقلب لوحده في RTL، فالسهم بيشاور ناحية الرجوع.
+                          // سهم الرجوع بيتقلب مع الاتجاه، فبيشاور ناحية الرجوع.
                           icon: Icons.arrow_back,
+                          mirrorInRtl: true,
                           onPressed: onBack!,
                           tooltip: 'رجوع',
                           color: chat.topBarIcon,
@@ -368,6 +369,7 @@ class _HeaderButton extends StatelessWidget {
     required this.color,
     this.tooltip,
     this.scale = 1,
+    this.mirrorInRtl = false,
   });
 
   final IconData icon;
@@ -375,6 +377,9 @@ class _HeaderButton extends StatelessWidget {
   final Color color;
   final String? tooltip;
   final double scale;
+
+  /// أيقونة اتجاهية (سهم الرجوع): بتتقلب في RTL.
+  final bool mirrorInRtl;
 
   @override
   Widget build(BuildContext context) {
@@ -388,7 +393,12 @@ class _HeaderButton extends StatelessWidget {
         child: SizedBox(
           width: Sizes.touchTargetMin * scale,
           height: Sizes.touchTargetMin * scale,
-          child: Icon(icon, size: Sizes.iconLg * scale, color: color),
+          child: Icon(
+            icon,
+            size: Sizes.iconLg * scale,
+            color: color,
+            matchTextDirection: mirrorInRtl,
+          ),
         ),
       ),
     );

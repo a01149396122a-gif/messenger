@@ -754,7 +754,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.confirmation_number_outlined),
                     title: const Text('كود الدعوة'),
                     subtitle: const Text('عندك كود؟ فعّله من هنا'),
-                    trailing: const Icon(Icons.chevron_left, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20,
+                        matchTextDirection: true),
                     onTap: _busy ? null : _enterInviteCode,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
@@ -806,7 +807,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       leading: const Icon(Icons.brightness_6_outlined),
                       title: const Text('المظهر'),
                       subtitle: Text(ThemeModeService.label(mode)),
-                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      trailing: const Icon(Icons.chevron_right, size: 20,
+                          matchTextDirection: true),
                       onTap: () => _pickThemeMode(context),
                     ),
                   ),
@@ -830,7 +832,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'الإشعارات، الميكروفون، الصور',
                       style: context.texts.bodySmall,
                     ),
-                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20,
+                        matchTextDirection: true),
                     onTap: () => Navigator.of(context).push(
                       AppPageRoute<void>(
                         builder: (_) => const PermissionsScreen(),
@@ -846,7 +849,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'الصادرة والواردة والفائتة',
                       style: context.texts.bodySmall,
                     ),
-                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20,
+                        matchTextDirection: true),
                     onTap: () => Navigator.of(context).push(
                       AppPageRoute<void>(
                         builder: (_) => const CallHistoryScreen(),
@@ -861,7 +865,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'تشوفهم وتفك الحظر',
                       style: context.texts.bodySmall,
                     ),
-                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20,
+                        matchTextDirection: true),
                     onTap: () => Navigator.of(context).push(
                       AppPageRoute<void>(
                         builder: (_) => BlockedUsersScreen(
@@ -875,7 +880,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
-                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    trailing: const Icon(Icons.chevron_right, size: 20,
+                        matchTextDirection: true),
                     onTap: _busy ? null : _createInvite,
                   ),
                 ],
