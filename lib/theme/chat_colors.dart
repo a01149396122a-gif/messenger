@@ -177,44 +177,71 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
   /// هنا، فتغيير البريست أو الوضع بيغيّر الفقاعات والهيدر وحقل الكتابة معاهم.
   factory AppChatColors.from(AppColors c, {required Brightness brightness}) {
     final isDark = brightness == Brightness.dark;
+    // أسلوب «الشات الزمردي» في الوضع الفاتح: خلفية #EFF3F1، الوارد أبيض،
+    // الصادر #007F5F، حبر #1A2422، ورمادي هادي #566561. مفيش حدود خالص —
+    // الفصل بين الأسطح بالصبغة مش بالخطوط. الوضع الغامق لسه على الباليت
+    // القديمة لحد ما يتعمل بالطريقة نفسها.
+    const Color emerald = Color(0xFF007F5F);
+    const Color canvasTint = Color(0xFFF4F4F4);
+    const Color dateTint = Color(0xFFE3EDE5);
+    const Color ink = Color(0xFF0E1112);
+    const Color muted = Color(0xFF566561);
+    // الوضع الغامق: نفس منطق الأسلوب (سطحين بلا حدود + أكسنت واحد)، بس
+    // على درجات داكنة من نفس العائلة.
+    const Color darkCanvas = Color(0xFF0E1513);
+    const Color darkOutgoing = Color(0xFF0B6B52);
+    const Color darkSurface = Color(0xFF16211D);
+    const Color darkQuote = Color(0xFF1B2A26);
+    const Color darkInk = Color(0xFFE9EFEC);
+    const Color darkMuted = Color(0xFF9BAAA5);
+    const Color darkEmeraldBar = Color(0xFF4FD1A5);
+    const Color darkEmeraldName = Color(0xFF7FE3BF);
     return AppChatColors(
-      chatBackground: c.chatCanvas,
-      incomingBubble: c.bubbleIncomingBg,
-      outgoingBubble: c.bubbleOutgoingBg,
-      incomingText: c.bubbleIncomingText,
-      outgoingText: c.bubbleOutgoingText,
-      secondaryText: c.textSecondary,
-      incomingTime: c.bubbleIncomingMeta,
-      outgoingTime: c.bubbleOutgoingMeta,
-      statusSent: c.tickSent,
-      statusDelivered: c.tickDelivered,
-      statusRead: c.tickRead,
-      dateChipBg: c.card,
-      dateChipText: c.textSecondary,
-      quoteInBg: c.card,
-      quoteInBar: c.primary,
-      quoteInSender: c.primary,
-      quoteInBody: c.bubbleIncomingMeta,
-      quoteOutBg: c.bubbleOutgoingBg,
-      quoteOutBar: c.bubbleOutgoingLink,
-      quoteOutSender: c.bubbleOutgoingLink,
-      quoteOutBody: c.bubbleOutgoingMeta,
+      chatBackground: isDark ? darkCanvas : canvasTint,
+      incomingBubble: isDark ? darkSurface : const Color(0xFFFFFFFF),
+      outgoingBubble: isDark ? darkOutgoing : emerald,
+      incomingText: isDark ? darkInk : ink,
+      outgoingText: const Color(0xFFFFFFFF),
+      secondaryText: isDark ? darkMuted : muted,
+      // الميتا 60–70% من لون النص: هادي بس مقروء.
+      incomingTime: isDark ? const Color(0xA6E9EDEF) : const Color(0xA6111B21),
+      // 90% مش 68%: على الزمردي الغامق الـ68% بتبقى باهتة و«مش واضحة».
+      outgoingTime: const Color(0xE6FFFFFF),
+      // على الزمردي: تدرّج في السطوع بدل تغيير العائلة اللونية.
+      // على الفقاعة الخضرا التكات بيضا، زي واتساب.
+      statusSent: const Color(0xD9FFFFFF),
+      statusDelivered: const Color(0xD9FFFFFF),
+      statusRead: const Color(0xFF6FD8F5),
+      dateChipBg: isDark ? darkQuote : dateTint,
+      dateChipText: isDark ? darkInk : ink,
+      // بلوك الاقتباس: صبغة فاتحة جوه الفقاعة، شريط زمردي على حرف البداية.
+      quoteInBg: isDark ? darkQuote : const Color(0xFFEFF3F1),
+      quoteInBar: isDark ? darkEmeraldBar : emerald,
+      quoteInSender: isDark ? darkEmeraldName : const Color(0xFF3F8F73),
+      quoteInBody: isDark ? darkMuted : const Color(0xFF404648),
+      quoteOutBg: isDark ? darkQuote : canvasTint,
+      quoteOutBar: isDark ? darkEmeraldBar : emerald,
+      quoteOutSender: isDark ? darkEmeraldName : const Color(0xFF3F8F73),
+      quoteOutBody: isDark ? darkMuted : const Color(0xFF404648),
       reactionBg: c.card,
       reactionBorder: c.border,
       reactionText: c.textPrimary,
       reactionSelectedBg: c.primary.withValues(alpha: 0.16),
       reactionSelectedBorder: c.primary,
       reactionSelectedText: c.primary,
-      topBarBg: c.card,
-      inputBarBg: c.card,
-      barDivider: c.border,
-      inputFieldBg: c.surface,
-      inputFieldBorder: c.border,
-      inputIcon: c.textSecondary,
-      sendBtnBg: c.primary,
-      sendBtnIcon: c.onPrimary,
-      topBarIcon: c.textPrimary,
-      online: c.success,
+      topBarBg: isDark ? darkCanvas : const Color(0xFFFFFFFF),
+      inputBarBg: isDark ? darkCanvas : canvasTint,
+      barDivider: const Color(0x00000000),
+      inputFieldBg: isDark ? darkSurface : const Color(0xFFFFFFFF),
+      inputFieldBorder: const Color(0x00000000),
+      inputIcon: isDark ? darkMuted : muted,
+      sendBtnBg: emerald,
+      sendBtnIcon: const Color(0xFFFFFFFF),
+      topBarIcon: isDark ? darkInk : ink,
+      // اللون الوحيد المميز (الأكسنت) في التلات مواضع المسموحة؛ سطر
+      // الحالة رمادي هادي مش أخضر.
+      // نقطة الاتصال خضرا زي المرجع، وسطر الحالة نفسه رمادي.
+      online: isDark ? c.success : const Color(0xFF1FA855),
       bubbleShadow: isDark
           ? const <BoxShadow>[]
           : <BoxShadow>[
@@ -389,12 +416,15 @@ abstract final class ChatTypography {
   ///
   /// الخط العربي المشحون (Cairo) بيحتاج ارتفاع سطر أوسع من الخط اللاتيني:
   /// 1.3 كان بيخلّي سطرين ورا بعض يلزقوا في الفقاعة.
-  static const double messageSize = 16;
-  static const double messageHeight = 1.5;
+  static const double messageSize = 17;
+  static const double messageHeight = 1.37;
+
+  /// وزن نص الرسالة: المرجع أتقل من 400 العادي.
+  static const FontWeight messageWeight = FontWeight.w500;
 
   /// الوقت جوه الفقاعة — أرقام بعرض متساوٍ عشان الفقاعة ماتتغيرش بين
   /// 10:11 و10:48.
-  static const double timeSize = 12;
+  static const double timeSize = 11;
   static const FontFeature tabular = FontFeature.tabularFigures();
 
   /// شيب التاريخ.
@@ -408,6 +438,6 @@ abstract final class ChatTypography {
   static const double quoteBodySize = 13;
 
   /// الهيدر.
-  static const double titleSize = 17.5;
+  static const double titleSize = 16;
   static const double statusSize = 12;
 }

@@ -1,0 +1,142 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/design_tokens.dart';
+
+/// شكل الزرار.
+enum AppButtonVariant {
+  /// ممتلئ بلون العلامة: الإجراء الأساسي في الشاشة.
+  filled,
+
+  /// محدود بإطار: إجراء ثانوي واضح.
+  outlined,
+
+  /// نص بس: إجراء خفيف جوه قايمة أو كارت.
+  text,
+}
+
+/// زرار التطبيق الواحد: ثلاثة أنواع، ارتفاع 48، استدارة كاملة، وحالات
+/// معطّل وتحميل.
+class AppButton extends StatelessWidget {
+  const AppButton({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.variant = AppButtonVariant.filled,
+    this.icon,
+    this.loading = false,
+    this.expanded = false,
+    this.autofocus = false,
+    this.focusNode,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final AppButtonVariant variant;
+  final IconData? icon;
+
+  /// بيحمّل: بيقفل الزرار ويحط مؤشر بدل النص من غير ما الشكل ينطّ.
+  final bool loading;
+
+  /// ياخد عرض السطر كله.
+  final bool expanded;
+
+  final bool autofocus;
+  final FocusNode? focusNode;
+
+  bool get _enabled => onPressed != null && !loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.colors;
+    final typography = context.typography;
+
+    final (background, foreground, border) = switch (variant) {
+      AppButtonVariant.filled => (
+          _enabled ? tokens.primary : tokens.border,
+          _enabled ? tokens.onPrimary : tokens.textDisabled,
+          null,
+        ),
+      AppButtonVariant.outlined => (
+          tokens.surface,
+          _enabled ? tokens.primary : tokens.textDisabled,
+          _enabled ? tokens.primary : tokens.border,
+        ),
+      AppButtonVariant.text => (
+          tokens.surface,
+          _enabled ? tokens.primary : tokens.textDisabled,
+          null,
+        ),
+    };
+
+    final radius = BorderRadiusDirectional.circular(Radii.pill);
+
+    final content = loading
+        ? SizedBox.square(
+            dimension: Sizes.iconMd,
+            child: CircularProgressIndicator(
+              strokeWidth: Sizes.ringSpread,
+              color: foreground,
+            ),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              if (icon != null) ...<Widget>[
+                Icon(icon, size: Sizes.iconMd, color: foreground),
+                const SizedBox(width: Space.u8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: typography.button.copyWith(color: foreground),
+                ),
+              ),
+            ],
+          );
+
+    final button = Semantics(
+      button: true,
+      enabled: _enabled,
+      label: label,
+      value: loading ? 'بيحمّل' : null,
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: Space.u48,
+          minWidth: Sizes.touchTargetMin,
+        ),
+        child: Material(
+          color: background,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: border == null
+                ? BorderSide.none
+                : BorderSide(color: border, width: Sizes.borderWidth),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: _enabled ? onPressed : null,
+            focusNode: focusNode,
+            autofocus: autofocus,
+            customBorder: RoundedRectangleBorder(borderRadius: radius),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.u20,
+                vertical: Space.u12,
+              ),
+              child: Center(widthFactor: 1, heightFactor: 1, child: content),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return expanded
+        ? SizedBox(width: double.infinity, child: button)
+        : button;
+  }
+}
