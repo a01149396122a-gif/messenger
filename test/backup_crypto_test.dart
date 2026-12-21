@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/backup/backup_crypto.dart';
+import 'package:messenger/data/backup/backup_format.dart';
 
 void main() {
   // ١٠ آلاف دورة في الاختبارات: نفس الكود، بس أسرع. الإنتاج ٢١٠ ألف.
@@ -34,6 +35,23 @@ void main() {
     final a = BackupCrypto.deriveKey('pass1', salt, iterations: testIterations);
     final b = BackupCrypto.deriveKey('pass2', salt, iterations: testIterations);
     expect(BackupCrypto.keyCheck(a), isNot(equals(BackupCrypto.keyCheck(b))));
+  });
+
+  test('هيدر بعدد دورات ضخم بيترفض قبل ما يعلّق الجهاز', () {
+    expect(
+      () => BackupHeader.fromJson(<String, dynamic>{
+        'v': 1,
+        'kdf': 'pbkdf2-hmac-sha256',
+        'cipher': 'aes-256-gcm',
+        'iter': 5000000,
+        'salt': 'AAAAAAAAAAAAAAAAAAAAAA==',
+        'chunk': 262144,
+        'created': '2026-12-21T00:00:00Z',
+        'with_media': false,
+        'check': 'x',
+      }),
+      throwsA(isA<CorruptBackupException>()),
+    );
   });
 
   test('التشفير والفك بيرجّعوا نفس البيانات', () {
