@@ -309,7 +309,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     super.didChangeMetrics();
     final binding = WidgetsBinding.instance;
     binding.scheduleFrame();
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (!mounted) return;
       WidgetsBinding.instance.scheduleFrame();
     }));
@@ -402,7 +402,7 @@ class _LoadingScreenState extends State<_LoadingScreen> {
     super.initState();
     // مش حركة: ده نص بيظهر لو الانتظار طال، عشان المستخدم يعرف إن فيه
     // حاجة بتحصل ببطء بدل ما يفضل قاعد على شاشة ساكتة.
-    _slowTimer = Timer(const Duration(seconds: 10), () { // design-lint: ok
+    _slowTimer = Timer(const Duration(seconds: 10), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       if (mounted) setState(() => _slow = true);
     });
   }

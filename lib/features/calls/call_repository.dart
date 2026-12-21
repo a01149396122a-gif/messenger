@@ -64,7 +64,7 @@ class CallRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final cutoff = DateTime.now()
         .toUtc()
-        .subtract(const Duration(seconds: 60)) // design-lint: ok
+        .subtract(const Duration(seconds: 60)) // design-lint: ok (مؤقت أو مهلة، مش حركة)
         .toIso8601String();
     try {
       var query = _db.from('call_sessions').update({
@@ -90,7 +90,7 @@ class CallRepository {
           .eq('status', 'accepted')
           .lt('updated_at', DateTime.now()
               .toUtc()
-              .subtract(const Duration(seconds: 90)) // design-lint: ok
+              .subtract(const Duration(seconds: 90)) // design-lint: ok (مؤقت أو مهلة، مش حركة)
               .toIso8601String())
           .or('caller_id.eq.$me,callee_id.eq.$me');
     } catch (_) {

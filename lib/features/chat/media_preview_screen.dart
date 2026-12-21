@@ -99,7 +99,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           Text(
                             meta,
                             style: context.typography.meta.copyWith(
-                              color: c.onMedia.withValues(alpha: 0.8),
+                              color: c.onMedia.withValues(alpha: Opacities.a80),
                             ),
                           ),
                       ],

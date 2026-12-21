@@ -44,7 +44,7 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
         leading: back
             ? Center(
                 child: SizedBox.square(
-                  dimension: 48,
+                  dimension: Sizes.touchTargetMin,
                   child: IconButton(
                     tooltip: 'رجوع',
                     onPressed: () => Navigator.of(context).maybePop(),
@@ -260,7 +260,7 @@ class SettingsSectionLabel extends StatelessWidget {
         text,
         style: context.texts.labelMedium?.copyWith(
           color: context.colors.textDisabled,
-          fontSize: 13, // design-lint: ok
+          fontSize: 13, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -278,8 +278,8 @@ class SettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = <Widget>[];
     final border = settingsDark(context)
-        ? const Color(0xFF232D36) // design-lint: ok
-        : const Color(0xFFE3E7EA); // design-lint: ok
+        ? const Color(0xFF232D36) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+        : const Color(0xFFE3E7EA); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
@@ -382,8 +382,8 @@ class SettingsTile extends StatelessWidget {
                     fontSize: privacyValue ? 14 : null,
                     color: privacyValue
                         ? (settingsDark(context)
-                            ? const Color(0xFF9EAAB1) // design-lint: ok
-                            : const Color(0xFF54656F)) // design-lint: ok
+                            ? const Color(0xFF9EAAB1) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+                            : const Color(0xFF54656F)) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
                         : context.colors.textDisabled,
                   ),
                 ),
@@ -422,14 +422,15 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     if (receiptStyle) {
       final dark = settingsDark(context);
-      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white; // design-lint: ok
-      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white; // design-lint: ok
-      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069); // design-lint: ok
-      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok
+      final thumbOn = dark ? const Color(0xFF0B141A) : Colors.white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final thumbOff = dark ? const Color(0xFF8696A0) : Colors.white; // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final trackOn = dark ? const Color(0xFF00A884) : const Color(0xFF008069); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+      final trackOff = dark ? const Color(0xFF2F3B43) : const Color(0xFFD1D7DB); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
       return MergeSemantics(
           child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
-        contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+        contentPadding: const EdgeInsetsDirectional.only(
+        start: Space.u16, end: Space.u12),
         leading: Icon(icon, size: 22, color: context.colors.textSecondary),
         title: Text(title, style: context.texts.bodyLarge),
         subtitle: subtitle == null

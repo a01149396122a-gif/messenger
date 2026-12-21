@@ -43,7 +43,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
 
   void _onChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () => _run(value)); // design-lint: ok
+    _debounce = Timer(const Duration(milliseconds: 350), () => _run(value)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
   }
 
   Future<void> _run(String value) async {

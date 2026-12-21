@@ -112,7 +112,7 @@ class SetupNeededApp extends StatelessWidget {
                   SizedBox(height: Space.u18),
                   Text(
                     'محتاج بيانات Supabase الأول',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                     textAlign: TextAlign.center,
                   ),
                   SizedBox(height: Space.u12),
@@ -121,7 +121,7 @@ class SetupNeededApp extends StatelessWidget {
                     'supabaseUrl و supabaseAnonKey\n'
                     'من Project Settings → API في لوحة Supabase.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok
+                    style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
                   ),
                 ],
               ),

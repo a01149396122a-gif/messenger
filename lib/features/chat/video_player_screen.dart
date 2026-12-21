@@ -331,7 +331,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           ),
           Text(
             '${_clock(value.position)} من ${_clock(value.duration)}',
-            style: TextStyle(color: colors.onMediaDim, fontSize: 12), // design-lint: ok
+            style: TextStyle(color: colors.onMediaDim, fontSize: 12), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
           ),
           IconButton(
             onPressed: _toggleMute,

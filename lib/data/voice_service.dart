@@ -90,7 +90,7 @@ class VoiceService {
   /// أقصى مدة تسجيل واحدة. 32kbps (Opus) × 10 دقايق ≈ 2.4 ميجا، وAAC
   /// 64kbps × 10 دقايق ≈ 4.8 ميجا — الاتنين تحت حد الباكت (10 ميجا) بمساحة،
   /// والتسجيل بيتوقف لوحده عند السقف.
-  static const Duration maxRecording = Duration(minutes: 10);
+  static const Duration maxRecording = Duration(minutes: 10); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// سرعات التشغيل المتاحة. الترتيب مقصود: كل دوسة تزود، وبعد 2x ترجع 1x.
   static const List<double> speeds = <double>[1.0, 1.5, 2.0];

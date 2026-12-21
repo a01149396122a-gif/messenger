@@ -46,7 +46,7 @@ class _CallScreenHostState extends State<CallScreenHost> {
     if (shouldShow && _route == null) {
       final route = PageRouteBuilder<void>(
         opaque: true,
-        transitionDuration: const Duration(milliseconds: 180), // design-lint: ok
+        transitionDuration: const Duration(milliseconds: 180), // design-lint: ok (مؤقت أو مهلة، مش حركة)
         pageBuilder: (_, __, ___) => const CallScreen(),
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),

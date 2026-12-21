@@ -69,7 +69,7 @@ class PlatformPermissionGateway implements PermissionGateway {
   static const MethodChannel _channel = MethodChannel('messenger/permissions');
 
   /// حوار إذن النظام ممكن يقعد مفتوح؛ مش عايزين Future معلّق للأبد.
-  static const Duration _callTimeout = Duration(seconds: 90); // design-lint: ok
+  static const Duration _callTimeout = Duration(seconds: 90); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   static String _name(AppPermission permission) {
     switch (permission) {

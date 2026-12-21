@@ -32,7 +32,7 @@ class AppEmptyState extends StatelessWidget {
     final texts = context.texts;
     final scheme = context.colors;
     final accent = isError ? scheme.danger : scheme.primary;
-    final circle = isError ? scheme.danger.withValues(alpha: 0.16) : scheme.primary.withValues(alpha: 0.14);
+    final circle = isError ? scheme.danger.withValues(alpha: Opacities.a16) : scheme.selectedRowBg;
 
     return Center(
       child: SingleChildScrollView(

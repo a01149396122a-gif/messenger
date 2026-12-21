@@ -69,6 +69,8 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
+    selectedRowBg: Color(0xFFD8E6E3),
+    unreadHighlightBg: Color(0xFFE1ECE9),
 
   );
 
@@ -76,7 +78,7 @@ class AppTheme {
     surface: Color(0xFF0B141A),
     chatCanvas: Color(0xFF0D1820),
     card: Color(0xFF111B21),
-    border: Color(0xFF5A666D),
+    border: Color(0xFF5F6B72),
     textPrimary: Color(0xFFE9EDEF),
     textSecondary: Color(0xFFB1BDC5),
     textDisabled: Color(0xFF8696A0),
@@ -121,6 +123,8 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
+    selectedRowBg: Color(0xFF0E2B2C),
+    unreadHighlightBg: Color(0xFF0D2326),
 
   );
 
@@ -173,6 +177,8 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
+    selectedRowBg: Color(0xFFDAE3F7),
+    unreadHighlightBg: Color(0xFFE3E9F8),
   );
 
   static const AppColors oceanDark = AppColors(
@@ -224,6 +230,8 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
+    selectedRowBg: Color(0xFF15243A),
+    unreadHighlightBg: Color(0xFF121E31),
   );
 
   static AppColors colorsFor({

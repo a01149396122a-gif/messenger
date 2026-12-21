@@ -220,7 +220,7 @@ class OutboxFlusher {
               await Outbox.instance.postpone(
                 item.clientMsgId,
                 attempts: attempts,
-                nextAttemptAt: DateTime.now().add(const Duration(hours: 1)),
+                nextAttemptAt: DateTime.now().add(const Duration(hours: 1)), // design-lint: ok (مؤقت أو مهلة، مش حركة)
                 rejections: rejections,
               );
             }

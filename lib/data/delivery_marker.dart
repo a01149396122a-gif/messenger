@@ -35,7 +35,7 @@ class DeliveryMarker {
 
   /// 500 مللي: كفاية عشان دفعة رسايل ورا بعض تتبعت في نداء واحد، وقليلة
   /// عشان العلامة تتحول بسرعة زي واتساب.
-  static const Duration _debounce = Duration(milliseconds: 500); // design-lint: ok
+  static const Duration _debounce = Duration(milliseconds: 500); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   void start({required ChatRepository repository, required String uid}) {
     _repository = repository;

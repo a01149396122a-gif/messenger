@@ -666,7 +666,9 @@ class _ProgressBars extends StatelessWidget {
         for (var i = 0; i < count; i++)
           Expanded(
             child: Padding(
-              padding: EdgeInsetsDirectional.only(end: i == count - 1 ? 0 : 4),
+              padding: EdgeInsetsDirectional.only(
+                end: i == count - 1 ? 0 : Space.u4,
+              ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(Radii.r1_5),
                 child: SizedBox(

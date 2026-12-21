@@ -306,7 +306,7 @@ class MediaCache {
     try {
       final snapshot = await _collect();
       var total = snapshot.total;
-      final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
+      final cutoff = DateTime.now().subtract(const Duration(minutes: 10)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       for (final tmp in snapshot.tmps) {
         try {
           final stat = await tmp.stat();

@@ -46,7 +46,7 @@ class HighlightedText extends StatelessWidget {
       spans.add(TextSpan(
         text: text.substring(hit, hit + target.length),
         style: TextStyle(
-          backgroundColor: context.colors.primary.withValues(alpha: 0.35),
+          backgroundColor: context.colors.primary.withValues(alpha: Opacities.a35),
           color: context.colors.textPrimary,
           fontWeight: FontWeight.w700,
         ),

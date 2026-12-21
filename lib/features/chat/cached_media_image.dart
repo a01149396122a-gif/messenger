@@ -73,7 +73,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
     if (url != null) {
       // 15 دقيقة صلاحية اللينك؛ بنستخدم 10 عشان ما نوصلش للحظة الموت.
-      _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10)));
+      _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10))); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     }
     return url;
   }

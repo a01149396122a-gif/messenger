@@ -165,7 +165,7 @@ Future<VideoProbeResult?> probeVideoBytes(
 
     // الملفات الغريبة أو المتصفح اللي ما بيبعتش حدث: منسيبش الشات مستني.
     // design-lint: ok — مهلة انتظار المتصفح، مش حركة.
-    guard = Timer(const Duration(seconds: 10), () {
+    guard = Timer(const Duration(seconds: 10), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       finish(VideoProbeResult(duration: duration));
     });
   } catch (_) {
