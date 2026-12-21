@@ -1,120 +1,58 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html>
 <head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="رسايل — تطبيق مراسلة">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0B1012">
+  <meta name="description" content="A new Flutter project.">
 
+  <!--
+    Uncomment the tag below to lay the app out underneath the parts of the
+    screen that the device obstructs, such as a display cutout, the rounded
+    corners of the screen, or a home indicator.
+
+    Without it, the browser keeps the app clear of them, and `SafeArea` and
+    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
+    screen, and it is up to the app to keep its own content out of the way,
+    which is what `SafeArea` is for.
+  -->
+  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
+
+  <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="رسايل">
+  <meta name="apple-mobile-web-app-title" content="messenger">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>رسايل</title>
+  <title>messenger</title>
   <link rel="manifest" href="manifest.json">
-
-  <!-- تحميل مسبق: الاتنين دول أكبر ملفين في أول فتح. بدونهم التحميل بيمشي
-       واحد ورا التاني (main.dart.js الأول وبعده canvaskit)، وده بيضاعف
-       وقت الانتظار على شبكة بطيئة. -->
-  <link rel="preload" href="main.dart.js" as="script">
-  <link rel="preload" href="canvaskit/canvaskit.wasm" as="fetch" type="application/wasm">
-
-  <style>
-    /* شاشة تحميل فورية من HTML: بترسم قبل ما أي حاجة من Flutter تنزل.
-       نفس لون التطبيق الداكن عشان مفيش وميض أبيض. */
-    :root { color-scheme: dark; }
-    html, body {
-      margin: 0; padding: 0; height: 100%;
-    }
-    #boot {
-      position: fixed; inset: 0;
-      display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
-      gap: 22px;
-      background: #0B1012;
-      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-      color: #E7ECEE;
-      z-index: 9999;
-      transition: opacity 240ms ease;
-    }
-    #boot.hidden { opacity: 0; pointer-events: none; }
-    #boot .logo {
-      font-size: 30px; font-weight: 700; letter-spacing: .5px;
-      color: #00A884;
-    }
-    #boot .ring {
-      width: 38px; height: 38px; border-radius: 50%;
-      border: 3px solid rgba(0,168,132,.22);
-      border-top-color: #00A884;
-      animation: spin 900ms linear infinite;
-    }
-    #boot .hint { font-size: 14px; color: #8FA0A8; text-align: center; max-width: 280px; line-height: 1.7; }
-    #boot .retry {
-      display: none;
-      margin-top: 4px;
-      padding: 10px 22px; border-radius: 10px; border: 0;
-      background: #00A884; color: #04110D;
-      font-size: 15px; font-weight: 600; cursor: pointer;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) {
-      #boot .ring { animation-duration: 3s; }
-    }
-  </style>
 </head>
 <body>
-  <div id="boot" role="status" aria-live="polite">
-    <div class="logo">رسايل</div>
-    <div class="ring"></div>
-    <div class="hint" id="boot-hint">بنجهّز التطبيق…</div>
-    <button class="retry" id="boot-retry" onclick="location.reload()">جرّب تاني</button>
-  </div>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
 
-  <script>
-    // 1) إخفاء شاشة التحميل عند أول إطار حقيقي من Flutter (مش عند تحميل
-    //    السكريبت). Flutter بيطلق الحدث ده لما يرسم أول إطار.
-    (function () {
-      var boot = document.getElementById('boot');
-      var hint = document.getElementById('boot-hint');
-      var retry = document.getElementById('boot-retry');
-      var done = false;
-
-      function hide() {
-        if (done) return;
-        done = true;
-        boot.classList.add('hidden');
-        setTimeout(function () { if (boot && boot.parentNode) boot.parentNode.removeChild(boot); }, 300);
-      }
-
-      window.addEventListener('flutter-first-frame', hide);
-      // شبكة أمان: لو الحدث ما وصلش لأي سبب، بنشيل الغلاف بعد 6 ثواني مهما
-      // كان — ما ينفعش شاشة التحميل تفضل فوق التطبيق.
-      setTimeout(hide, 6000);
-
-      // لو لأي سبب الحدث ما وصلش، بنخفي بعد أول رسم للـ body كخطة بديلة.
-      document.addEventListener('DOMContentLoaded', function () {
-        setTimeout(function () { if (document.querySelector('flt-glass-pane, flutter-view')) hide(); }, 1500);
-      });
-
-      // 2) النت بطيء: نقول للمستخدم إن فيه حاجة بتحصل بدل شاشة صامتة.
-      setTimeout(function () {
-        if (!done) hint.textContent = 'التحميل بياخد وقت أطول من المعتاد… النت عندك بطيء شوية.';
-      }, 12000);
-
-      // 3) بعد دقيقة: زرار إعادة محاولة بدل انتظار مفتوح.
-      setTimeout(function () {
-        if (done) return;
-        hint.textContent = 'مش قادرين نحمّل التطبيق. اتأكد إن النت شغال وجرّب تاني.';
-        retry.style.display = 'inline-block';
-      }, 60000);
-    }());
-  </script>
-
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
