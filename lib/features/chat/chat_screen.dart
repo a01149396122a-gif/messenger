@@ -332,6 +332,14 @@ class _ChatScreenState extends State<ChatScreen>
   static const double _bubbleMaxWidthWide = 520;
 
   static const double _fabHideWithin = 240;
+
+  /// المسافة اللي بنقصّر بيها القايمة من تحت وقت ما زر «النزول لآخر
+  /// المحادثة» ظاهر.
+  ///
+  /// الزر عائم فوق القايمة، فأي رسالة تحتيه بتتغطى — وده بيحصل في أي
+  /// مكان في القايمة مش عند آخرها بس. الرقم ده بيخلي القايمة تخلص فوق
+  /// الزر بالظبط (٤٨ طوله + ٨ مسافة + هامش).
+  static const double _fabBand = 64;
   bool _farFromBottom = false;
 
   /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
@@ -6576,7 +6584,15 @@ class _ChatScreenState extends State<ChatScreen>
                         wallpaper: _wallpaper,
                         store: _wallpapers,
                       ),
-                      ListView.builder(
+                      // القايمة بتقصّر من تحت لما الزر يظهر: من غير كده
+                      // الزر بيقعد فوق نص رسايل في أي مكان في القايمة.
+                      AnimatedPadding(
+                        duration: context.motion.fast,
+                        curve: context.motion.emphasizedCurve,
+                        padding: EdgeInsets.only(
+                          bottom: _farFromBottom ? _fabBand : 0,
+                        ),
+                        child: ListView.builder(
                         controller: _scroll,
                         reverse: true,
                         // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
@@ -6638,6 +6654,7 @@ class _ChatScreenState extends State<ChatScreen>
                             ],
                           );
                         },
+                        ),
                       ),
                     ],
                   ),
