@@ -248,7 +248,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         ],
       ),
     );
-    controller.dispose();
+    // حوار النبذة بيستخدم ArabicCountedField (بتدير نصها لوحدها)، فمفيش
+    // TextEditingController هنا يتعمله dispose.
     if (!mounted || result == null) return;
     setState(() => _busy = true);
     try {
