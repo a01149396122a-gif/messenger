@@ -315,3 +315,26 @@ or a decision; **accepted** = reviewed and left as is on purpose.
   checks membership or resolves the caller from `auth.uid()`. The two helpers that take `p_chat`
   (`chat_can_write`, `chat_is_admin`) go through `chat_role`, which is caller-scoped, and
   `chat_presence` returns rows only for a chat the caller belongs to.
+
+## 12. Realtime public access: flipped OFF, with the proof
+
+`Allow public access to channels` was flipped off on 2026-12-21 and left off. Measured from a real
+signed-in session against the live project, private joins only, switch already confirmed off:
+
+| topic | result |
+|---|---|
+| `avatars` (allowed user) | ok |
+| `chat:<a real chat the user is in>` | ok |
+| `user:<uid>` | ok |
+| `chat:<random uuid>` | Unauthorized |
+| `reactions:<random uuid>` | Unauthorized |
+
+The first attempt failed: `avatars` was refused because patch_094 compared the raw `topic` column to
+`'avatars'` and required `extension = 'postgres_changes'`. The authorization row carries the Phoenix
+topic with its prefix, so the comparison never matched. `patch_095` rebuilds both policies on the
+pattern the working ones use (`realtime.topic()`, no extension condition). The switch was put back on
+within a minute of that failure and flipped again only after both conditions passed.
+
+Consequence until the new build is installed: the currently installed app and the deployed web build
+still open `avatars` as a public channel, so avatar live updates stop for them. Chat, reactions and
+calls are unaffected (they were already private). Install the build from this branch to restore them.
