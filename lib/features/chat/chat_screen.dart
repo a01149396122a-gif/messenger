@@ -1184,6 +1184,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       switch (action) {
         case 'search':
           _openSearch();
+        case 'call':
+          _startVoiceCall();
         case 'mute8':
           await widget.repository.setChatMute(
             widget.chat.id,
@@ -4332,7 +4334,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           color: c.incomingText,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'اكتب رسالة...',
+                          // على تكبير كبير الـhint بيتقص؛ بنقصره بدل ما
+                          // يبان «اكت…».
+                          hintText: MediaQuery.textScalerOf(context).scale(1) >
+                                  1.4
+                              ? 'اكتب…'
+                              : 'اكتب رسالة...',
                           // على تكبير 2.0 في 320 الـhint كان بيتقص لـ«اكت…»؛
                           // سطرين بيعرضوه كامل.
                           hintMaxLines: 2,
@@ -4413,6 +4420,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ///
   /// الهيدر والكومبوزر كانوا بيقروا قياسات ثابتة (22px أيقونة، 46px زر،
   /// 40px أفاتار)، فالتكبير 2.0 كان بيكبّر الرسايل وبس.
+  /// الهيدر مضغوط؟ بنحسب العرض الفعلي بعد التكبير: 412 مع تكبير 2.0
+  /// محتاجة نفس مساحة 206، فبتتعامل زي شاشة ضيقة. لازم الهيدر والقايمة
+  /// يستخدموا نفس الشرط، وإلا أزرار بتختفي من غير ما تظهر في القايمة.
+  bool _compactHeader(BuildContext context) =>
+      MediaQuery.sizeOf(context).width /
+          MediaQuery.textScalerOf(context).scale(1) <
+      400;
+
   double _scaled(BuildContext context, double value, {double maxFactor = 2}) =>
       MediaQuery.textScalerOf(context)
           .scale(value)
@@ -4458,8 +4473,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? (_photoChanged ? _photoOverride : widget.chat.photoUrl)
         : widget.chat.otherAvatar(widget.me.id);
     return SizedBox(
-      width: _scaled(context, 40, maxFactor: 1.5),
-      height: _scaled(context, 40, maxFactor: 1.5),
+      width: _scaled(context, 40, maxFactor: 1.2),
+      height: _scaled(context, 40, maxFactor: 1.2),
       child: UserAvatar(
         uid: widget.chat.isGroup ? null : uid,
         chatId: widget.chat.isGroup ? widget.chat.id : null,
@@ -4511,12 +4526,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
         // على العرض الضيق (320) الأزرار دي بتتشال من الهيدر فبتظهر هنا،
         // عشان الوظايف تفضل موجودة مش مخفية.
-        if (MediaQuery.sizeOf(context).width < 400)
+        if (_compactHeader(context))
           const PopupMenuItem<String>(
             value: 'search',
             child: Text('دوّر في الشات'),
           ),
-        if (MediaQuery.sizeOf(context).width < 400 && !widget.chat.isGroup)
+        if (_compactHeader(context) && !widget.chat.isGroup)
+          const PopupMenuItem<String>(
+            value: 'call',
+            child: Text('مكالمة صوتية'),
+          ),
+        if (_compactHeader(context) && !widget.chat.isGroup)
           const PopupMenuItem<String>(
             value: 'callHistory',
             child: Text('سجل المكالمات'),
@@ -4562,10 +4582,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // قائمة الخيارات ونخفّف الحشو، والعنوان بياخد الباقي بـExpanded.
     // العرض «الفعلي» بعد التكبير: على 412 مع تكبير 2.0 الهيدر محتاج نفس
     // المساحة اللي محتاجها على 206، فبيبقى مضغوط زي شاشة ضيقة.
-    final compact =
-        MediaQuery.sizeOf(context).width /
-                MediaQuery.textScalerOf(context).scale(1) <
-            400;
+    final compact = _compactHeader(context);
     return <Widget>[
       _backButton(c),
       const SizedBox(width: 6),
@@ -4630,7 +4647,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       // مكالمة صوتية وسجلها — للمحادثات الفردية بس. على العرض الضيق
       // السجل والبحث بينتقلوا لقائمة الخيارات عشان الاسم ياخد مساحته.
-      if (!widget.chat.isGroup)
+      if (!compact && !widget.chat.isGroup)
         _headerAction(c, Icons.call, 'مكالمة صوتية', _startVoiceCall),
       if (!compact && !widget.chat.isGroup)
         _headerAction(c, Icons.history, 'سجل المكالمات', _openCallHistory),
