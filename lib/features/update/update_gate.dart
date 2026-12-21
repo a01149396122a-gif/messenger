@@ -1,25 +1,37 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_config_service.dart';
+import '../../data/app_update.dart';
+import '../../data/update_downloader.dart';
+import '../../data/update_installer.dart';
+import '../../data/update_notice.dart';
+import '../../data/update_prefs.dart';
+import '../../data/update_service.dart';
 import '../../theme/app_theme.dart';
+import 'update_sheet.dart';
 
 /// بوابة التحديث.
 ///
 /// التطبيق مش على متجر، فمفيش تحديث تلقائي. من غير الحتة دي، أي تغيير
 /// في الداتابيز بيسيب اللي عنده نسخة قديمة عالق من غير ما يعرف.
 ///
-/// القاعدة: مش بنقفل التطبيق غير لو الإعدادات على السيرفر قالت إن
-/// النسخة دي مش مسموحة خلاص. غير كده بنعرض تنبيه يتقفل عادي، لأن
-/// قفل تطبيق شغال أسوأ من نسخة قديمة.
+/// القاعدة:
+///   - النسخة اللي السيرفر شايفها غير مسموحة: نافذة إجبارية من غير «بعدين».
+///   - غير كده: شريط هادي في قايمة المحادثات، مرة واحدة لكل نسخة، ومش
+///     بيفتح نفسه كل مرة التطبيق يفتح.
+///   - التنزيل بيبدأ بس لما المستخدم يدوس، وبيكمّل لو النت قطع.
 class UpdateGate extends StatefulWidget {
   const UpdateGate({
     super.key,
     required this.child,
     this.configLoader,
     this.buildLoader,
+    this.checkLoader,
+    this.prefs,
+    this.downloader,
+    this.installer,
   });
 
   final Widget child;
@@ -28,95 +40,121 @@ class UpdateGate extends StatefulWidget {
   final Future<AppConfig?> Function()? configLoader;
   final Future<int> Function()? buildLoader;
 
+  /// للتجربة: نتيجة الفحص كاملة.
+  final Future<UpdateCheck> Function()? checkLoader;
+
+  final UpdatePrefs? prefs;
+  final UpdateDownloader? downloader;
+  final UpdateInstaller? installer;
+
   @override
-  State<UpdateGate> createState() => _UpdateGateState();
+  State<UpdateGate> createState() => UpdateGateState();
 }
 
-class _UpdateGateState extends State<UpdateGate> {
+class UpdateGateState extends State<UpdateGate> {
   bool _checked = false;
-  bool _promptShown = false;
+
+  late final UpdatePrefs _prefs = widget.prefs ?? UpdatePrefs();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+    WidgetsBinding.instance.addPostFrameCallback((_) => check());
   }
 
-  Future<void> _check() async {
-    if (_checked) return;
-    _checked = true;
-
-    try {
-      // بنعمل الخدمة بس لما نحتاجها فعلًا — إنشاؤها بيلمس Supabase،
-      // ولو الحقن موجود مش محتاجينها خالص.
-      final config = widget.configLoader != null
-          ? await widget.configLoader!()
-          : await AppConfigService().load();
-      if (config == null || !mounted) return;
-
-      final installed = widget.buildLoader != null
-          ? await widget.buildLoader!()
-          : await AppConfigService().installedBuild();
-      if (!mounted) return;
-
-    if (config.blocks(installed)) {
-      await _showUpdateDialog(config, blocking: true);
-      return;
-    }
-      if (config.outdated(installed) && !_promptShown) {
-        _promptShown = true;
-        await _showUpdateDialog(config, blocking: false);
+  Future<UpdateCheck?> _load() async {
+    if (widget.checkLoader != null) return widget.checkLoader!();
+    if (widget.configLoader != null || widget.buildLoader != null) {
+      final config =
+          widget.configLoader != null ? await widget.configLoader!() : null;
+      final installed =
+          widget.buildLoader != null ? await widget.buildLoader!() : 0;
+      if (config == null) return UpdateCheck(installedBuild: installed);
+      final uri = Uri.tryParse(config.downloadUrl);
+      if (!config.outdated(installed) || uri == null) {
+        return UpdateCheck(installedBuild: installed, config: config);
       }
+      return UpdateCheck(
+        installedBuild: installed,
+        config: config,
+        update: AppUpdate(
+          build: config.latestBuild,
+          version: config.version,
+          downloadUrl: uri,
+          notes: config.releaseNotes,
+          minSupportedBuild: config.minSupportedBuild,
+          verification: UpdateVerification(
+            source: UpdateVerificationSource.config,
+            sizeBytes: config.sizeBytes,
+            sha256: config.sha256,
+          ),
+        ),
+      );
+    }
+    return UpdateService().check();
+  }
+
+  /// بيفحص ويحدّث الشريط. بترجّع نتيجة الفحص عشان الإعدادات تعرضها.
+  Future<UpdateCheck?> check({bool force = false}) async {
+    if (_checked && !force) return null;
+    _checked = true;
+    try {
+      if (!force && widget.checkLoader == null && !await _prefs.shouldCheck()) {
+        // لسه فحصنا قريب — مش بنسأل السيرفر كل مرة التطبيق يفتح.
+        return null;
+      }
+      final result = await _load();
+      if (result == null) return null;
+      await _prefs.markChecked();
+      if (!mounted) return result;
+
+      final update = result.update;
+      if (update == null) {
+        UpdateNotice.clear();
+        return result;
+      }
+
+      if (result.blocking) {
+        UpdateNotice.set(update);
+        await _showBlockingDialog(update);
+        return result;
+      }
+
+      final show = await _prefs.shouldShow(update.build);
+      UpdateNotice.set(show ? update : null);
+      return result;
     } catch (_) {
       // مفيش معلومات النسخة (بلجن مش متاح أو نت واقف) — منمنعش التطبيق
+      return null;
     }
   }
 
-  Future<void> _showUpdateDialog(AppConfig config, {required bool blocking}) async {
+  Future<void> _showBlockingDialog(AppUpdate update) async {
     await showDialog<void>(
       context: context,
-      barrierDismissible: !blocking,
+      barrierDismissible: false,
       builder: (dialogContext) => PopScope(
-        canPop: !blocking,
+        canPop: false,
         child: AlertDialog(
-          title: Text(blocking ? 'لازم تحدّث التطبيق' : 'فيه نسخة أحدث'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                blocking
-                    ? 'النسخة اللي عندك مش هتشتغل صح مع السيرفر. نزّل النسخة الجديدة وكمّل.'
-                    : 'نزلت نسخة جديدة. التحديث بياخد دقيقة، ومش إجباري.',
-                style: context.texts.bodyLarge,
-              ),
-              if (config.releaseNotes.trim().isNotEmpty) ...[
-                SizedBox(height: context.spacing.md),
-                Text(config.releaseNotes.trim(), style: context.texts.bodySmall),
-              ],
-            ],
+          title: const Text('لازم تحدّث التطبيق'),
+          content: Text(
+            'النسخة اللي عندك مش هتشتغل صح مع السيرفر. نزّل النسخة الجديدة وكمّل.',
+            style: context.texts.bodyLarge,
           ),
-          actions: [
-            if (!blocking)
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('بعدين'),
-              ),
-            TextButton(
-              onPressed: () async {
-                final uri = Uri.tryParse(config.downloadUrl);
-                if (uri != null) {
-                  try {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  } catch (_) {
-                    // لو المتصفح مش متاح، السطر اللي تحت بيقول اللينك
-                  }
-                }
-                if (!blocking && dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
+          actions: <Widget>[
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(UpdateSheet.show(
+                  context,
+                  update: update,
+                  blocking: true,
+                  downloader: widget.downloader,
+                  installer: widget.installer,
+                  prefs: _prefs,
+                ));
               },
-              child: const Text('نزّل النسخة الجديدة'),
+              child: const Text('حدّث الآن'),
             ),
           ],
         ),
@@ -124,6 +162,35 @@ class _UpdateGateState extends State<UpdateGate> {
     );
   }
 
+  /// بتفتح شاشة التحديث لنسخة متاحة (من الشريط أو من الإعدادات).
+  Future<void> openSheet(AppUpdate update, {bool blocking = false}) async {
+    await UpdateSheet.show(
+      context,
+      update: update,
+      blocking: blocking,
+      downloader: widget.downloader,
+      installer: widget.installer,
+      prefs: _prefs,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// الوصول لبوابة التحديث من أي مكان (شاشة الإعدادات مثلًا).
+class UpdateGateScope extends InheritedWidget {
+  const UpdateGateScope({
+    super.key,
+    required this.state,
+    required super.child,
+  });
+
+  final UpdateGateState state;
+
+  static UpdateGateState? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UpdateGateScope>()?.state;
+
+  @override
+  bool updateShouldNotify(UpdateGateScope oldWidget) => false;
 }
