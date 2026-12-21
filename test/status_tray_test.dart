@@ -98,6 +98,79 @@ void main() {
     expect(find.text('ب'), findsNothing);
   });
 
+  testWidgets('مصغّر حالتي مافيهوش نص جوه الدايرة — أيقونة شخص بس',
+      (tester) async {
+    final repository = FakeStatusRepository(feed: feed());
+    await pumpTray(tester, repository);
+
+    // «حالتي» بتظهر مرة واحدة بس: اللابل تحت الدايرة، مش نص جوه الدايرة.
+    expect(find.text('حالتي'), findsOneWidget);
+    // ونص الحالة نفسه مابيتعرضش جوه الدايرة.
+    expect(find.textContaining('بناء'), findsNothing);
+    expect(find.byIcon(Icons.person), findsWidgets);
+  });
+
+  testWidgets('شارة + على حافة الدايرة مش فوق محتواها', (tester) async {
+    final repository = FakeStatusRepository(feed: feed());
+    await pumpTray(tester, repository);
+
+    final addIcon = find.byIcon(Icons.add_rounded);
+    expect(addIcon, findsOneWidget);
+    final badgeCenter = tester.getCenter(addIcon);
+    // مركز الدايرة = مركز صندوق 64×64 اللي جواه الشارة.
+    final circleBox = find.ancestor(
+      of: addIcon,
+      matching: find.byWidgetPredicate(
+        (w) => w is SizedBox && w.width == 64 && w.height == 64,
+      ),
+    );
+    expect(circleBox, findsWidgets);
+    final mineCenter = tester.getRect(circleBox.first).center;
+    final distance = (badgeCenter - mineCenter).distance;
+    // نصف قطر الحلقة 32: الشارة لازم تبقى على الحافة (>= 26) ومش برة أوي.
+    expect(distance, greaterThanOrEqualTo(24));
+    expect(distance, lessThan(40));
+  });
+
+  for (final size in const <Size>[
+    Size(320, 640),
+    Size(412, 915),
+    Size(1280, 900),
+  ]) {
+    for (final dark in const <bool>[false, true]) {
+      testWidgets(
+          'الشريط سليم على ${size.width.toInt()} (${dark ? 'غامق' : 'فاتح'})',
+          (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final repository = FakeStatusRepository(feed: feed());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? AppTheme.dark() : AppTheme.light(),
+            builder: (context, child) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: child ?? const SizedBox.shrink(),
+            ),
+            home: Scaffold(
+              body: StatusTray(
+                repository: repository,
+                me: me,
+                now: () => now,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(tester.takeException(), isNull);
+        // مفيش نص جوه الدواير، وفيه أيقونة شخص.
+        expect(find.textContaining('بناء'), findsNothing);
+        expect(find.byIcon(Icons.person), findsWidgets);
+      });
+    }
+  }
+
   testWidgets('من غير حالات: بيظهر «حالتي» بس والزرار بيودّي للنشر', (tester) async {
     final repository = FakeStatusRepository();
     await pumpTray(tester, repository);
