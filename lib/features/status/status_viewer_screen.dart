@@ -809,6 +809,9 @@ class _StatusCanvas extends StatelessWidget {
                   : StatusSceneTokens.textCardMaxWidth,
             ),
             child: CustomPaint(
+              // تبديل الثيم بيغيّر اللون من غير ما يتغيّر أي حاجة تانية في
+              // الشجرة، فالـkey بيفرض إعادة رسم الزوايا.
+              key: ValueKey<Color>(cardCorner),
               // زوايا L ذهبية رقيقة فوق حد الكارت.
               foregroundPainter: _StatusCardCornersPainter(color: cardCorner),
               child: Container(
@@ -881,8 +884,9 @@ class _StatusCardCornersPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StatusCardCornersPainter old) =>
-      old.color != color;
+  // اللون مربوط بـkey على الـCustomPaint، فمفيش داعي نعيد الرسم لما
+  // يتغيّر: الـkey نفسه بيعمل نسخة جديدة باللون الجديد.
+  bool shouldRepaint(covariant _StatusCardCornersPainter old) => false;
 }
 
 /// لون نص الحالة فوق خلفيتها: الأعلى تباينًا بين الأبيض والنص الغامق.

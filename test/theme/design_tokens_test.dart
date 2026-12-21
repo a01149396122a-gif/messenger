@@ -205,7 +205,11 @@ void main() {
     });
 
     test('AppShadows.lerp interpolates blurRadius and offset', () {
-      final a = AppShadows.fromColor(const Color(0xFF000000), isDark: false);
+      final a = AppShadows.fromColor(
+        const Color(0xFF000000),
+        isDark: false,
+        accentGold: const Color(0xFFD4AF37),
+      );
       final b = a.copyWith(
         card: const <BoxShadow>[
           BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6)),

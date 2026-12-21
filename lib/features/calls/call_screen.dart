@@ -581,12 +581,19 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
           ),
         );
       },
-      child: UserAvatar(
-        uid: widget.state.peerId,
-        name: widget.name,
-        path: widget.state.peerAvatar,
-        radius: Sizes.callAvatarSize / 2,
-        borderColor: CallTokens.callGoldBorder,
+      // توهج ذهبي حوالين أفاتار المكالمة (توكن goldGlow).
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: context.shadows.goldGlow,
+        ),
+        child: UserAvatar(
+          uid: widget.state.peerId,
+          name: widget.name,
+          path: widget.state.peerAvatar,
+          radius: Sizes.callAvatarSize / 2,
+          borderColor: CallTokens.callGoldBorder,
+        ),
       ),
     );
   }
@@ -814,6 +821,7 @@ class _Buttons extends StatelessWidget {
                       : Icons.hearing_rounded,
                   label: 'مكبر الصوت',
                   active: state.speakerOn,
+                  glow: state.speakerOn,
                   onTap: onSpeaker,
                 ),
               ),
@@ -850,6 +858,7 @@ class _CircleButton extends StatelessWidget {
     this.foreground,
     this.active = false,
     this.solid = false,
+    this.glow = false,
   });
 
   final IconData icon;
@@ -863,6 +872,9 @@ class _CircleButton extends StatelessWidget {
   final Color? foreground;
   final bool active;
   final bool solid;
+
+  /// توهج ذهبي حوالين الزرار (مكبر الصوت لما يكون مفعّل).
+  final bool glow;
 
   @override
   Widget build(BuildContext context) {
@@ -898,7 +910,9 @@ class _CircleButton extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              boxShadow: solid ? context.shadows.floating : null,
+              boxShadow: glow
+                  ? context.shadows.goldGlow
+                  : (solid ? context.shadows.floating : null),
             ),
             child: Material(
               color: fill,

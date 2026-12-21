@@ -1135,6 +1135,7 @@ class AppShadows extends ThemeExtension<AppShadows> {
     required this.card,
     required this.floating,
     required this.bubble,
+    required this.goldGlow,
   });
 
   final List<BoxShadow> none;
@@ -1142,7 +1143,17 @@ class AppShadows extends ThemeExtension<AppShadows> {
   final List<BoxShadow> floating;
   final List<BoxShadow> bubble;
 
-  factory AppShadows.fromColor(Color shadowColor, {required bool isDark}) {
+  /// توهج ذهبي هادي حول العنصر المميز (زر الإرسال، الشعار، الحلقة الذهبية).
+  ///
+  /// مش ظل: لونه من [AppColors.accentGold] بشفافية هادية (١٨٪ غامق / ١٢٪
+  /// فاتح)، فبينوّر حواف العنصر من غير ما يبان كبقعة.
+  final List<BoxShadow> goldGlow;
+
+  factory AppShadows.fromColor(
+    Color shadowColor, {
+    required bool isDark,
+    required Color accentGold,
+  }) {
     return AppShadows(
       none: const <BoxShadow>[],
       card: <BoxShadow>[
@@ -1166,6 +1177,13 @@ class AppShadows extends ThemeExtension<AppShadows> {
           offset: const Offset(0, 1),
         ),
       ],
+      goldGlow: <BoxShadow>[
+        BoxShadow(
+          color: accentGold.withValues(alpha: isDark ? 0.18 : 0.12),
+          blurRadius: 18,
+          offset: const Offset(0, 4),
+        ),
+      ],
     );
   }
 
@@ -1174,6 +1192,7 @@ class AppShadows extends ThemeExtension<AppShadows> {
         'card': card,
         'floating': floating,
         'bubble': bubble,
+        'goldGlow': goldGlow,
       };
 
   @override
@@ -1182,12 +1201,14 @@ class AppShadows extends ThemeExtension<AppShadows> {
     List<BoxShadow>? card,
     List<BoxShadow>? floating,
     List<BoxShadow>? bubble,
+    List<BoxShadow>? goldGlow,
   }) {
     return AppShadows(
       none: none ?? this.none,
       card: card ?? this.card,
       floating: floating ?? this.floating,
       bubble: bubble ?? this.bubble,
+      goldGlow: goldGlow ?? this.goldGlow,
     );
   }
 
@@ -1203,6 +1224,8 @@ class AppShadows extends ThemeExtension<AppShadows> {
           BoxShadow.lerpList(floating, other.floating, t) ?? const <BoxShadow>[],
       bubble:
           BoxShadow.lerpList(bubble, other.bubble, t) ?? const <BoxShadow>[],
+      goldGlow:
+          BoxShadow.lerpList(goldGlow, other.goldGlow, t) ?? const <BoxShadow>[],
     );
   }
 }
@@ -1705,6 +1728,7 @@ extension AppTokensContext on BuildContext {
   AppShadows get shadows => _ext(AppShadows.fromColor(
         colors.shadowColor,
         isDark: Theme.of(this).brightness == Brightness.dark,
+        accentGold: colors.accentGold,
       ));
   AppSizes get sizes => _ext(AppSizes.base);
   AppMotion get motion => _ext(AppMotion.base);

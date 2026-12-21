@@ -143,4 +143,25 @@ void main() {
       );
     }
   });
+
+  test('الظلال: goldGlow توهج هادي مبني على accentGold', () {
+    for (final MapEntry<String, AppColors> e in <String, AppColors>{
+      'emeraldLight': AppTheme.emeraldLight,
+      'emeraldDark': AppTheme.emeraldDark,
+      'oceanLight': AppTheme.oceanLight,
+      'oceanDark': AppTheme.oceanDark,
+    }.entries) {
+      final AppShadows shadows = AppShadows.fromColor(
+        e.value.shadowColor,
+        isDark: e.key.endsWith('Dark'),
+        accentGold: e.value.accentGold,
+      );
+      expect(shadows.goldGlow, hasLength(1), reason: e.key);
+      final BoxShadow glow = shadows.goldGlow.first;
+      expect(glow.color.a, lessThanOrEqualTo(0.2), reason: e.key);
+      expect(glow.color.r, closeTo(e.value.accentGold.r, 0.001), reason: e.key);
+      expect(glow.color.g, closeTo(e.value.accentGold.g, 0.001), reason: e.key);
+      expect(glow.blurRadius, greaterThan(0), reason: e.key);
+    }
+  });
 }

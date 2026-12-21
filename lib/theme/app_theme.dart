@@ -352,7 +352,12 @@ class AppTheme {
     final spacing = design?.spacing ?? AppSpacing.base;
     final radii = design?.radii ?? AppRadii.base;
     final shadows =
-        design?.shadows ?? AppShadows.fromColor(colors.shadowColor, isDark: isDark);
+        design?.shadows ??
+            AppShadows.fromColor(
+              colors.shadowColor,
+              isDark: isDark,
+              accentGold: colors.accentGold,
+            );
     final sizes = design?.sizes ?? AppSizes.base;
     final motion = design?.effectiveMotion ?? AppMotion.base;
 
