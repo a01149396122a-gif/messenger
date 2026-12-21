@@ -2602,6 +2602,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.image_outlined),
               title: const Text('صورة من المعرض'),
+              subtitle: const Text('أقصى 50 ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _pickAndSend(image: true);
@@ -2610,7 +2611,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
               title: const Text('فيديو من المعرض'),
-              subtitle: const Text('أقصى ٥٠ ميجا'),
+              subtitle: const Text('أقصى 50 ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(_pickAndSendVideo(camera: false));
@@ -2619,7 +2620,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
               title: const Text('تصوير فيديو'),
-              subtitle: const Text('أقصى ٥٠ ميجا'),
+              subtitle: const Text('أقصى 50 ميجا'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(_pickAndSendVideo(camera: true));
@@ -3497,8 +3498,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width *
-                activeDesign.value.images.bubbleMaxWidthFraction,
+            // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
+            // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
+            maxWidth: (MediaQuery.of(context).size.width *
+                    activeDesign.value.images.bubbleMaxWidthFraction)
+                .clamp(0.0, 320.0),
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
