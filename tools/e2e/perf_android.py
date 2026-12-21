@@ -287,6 +287,16 @@ def net_mark(name, before):
 
 
 # ---------- السيناريو ----------
+def _at_chat_list():
+    """القائمة ظاهرة؟ (البحث اسمه «دوّر» مش «دوّر على محادثة»)."""
+    ns = E.nodes(E.ui("cl"))
+    for n in ns:
+        t = (n["t"] or "") + (n["d"] or "")
+        if "دوّر" in t or "إضافة حالة" in t or "محادثة جديدة" in t:
+            return True
+    return False
+
+
 def _login_direct(email, password):
     """دخول من غير أي BACK: ESC يقفل الكيبورد، وبعدها دوسة على «دخول»."""
     f = E.edit_fields_wait("login-fields", tries=8)
@@ -310,7 +320,7 @@ def _login_direct(email, password):
     E.dismiss_system_dialogs()
     if E.redeem_invite():
         return True
-    if E.at_chat_list():
+    if _at_chat_list():
         return True
     E.screencap("login-after")
     RESULTS["after_login_text"] = E.summary(E.nodes(E.ui("after-login")))
@@ -455,8 +465,10 @@ def main():
             E.screencap("login-failed")
             RESULTS["login_screen_text"] = E.summary(E.nodes(E.ui("login-fail")))
     else:
-        logged = E.at_chat_list()
+        logged = _at_chat_list()
         RESULTS["login_screen_missing"] = True
+    if not logged and _at_chat_list():
+        logged = True
     RESULTS["logged_in"] = bool(logged)
     log("logged_in", logged)
     if logged:
