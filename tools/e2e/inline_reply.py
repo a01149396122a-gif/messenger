@@ -384,6 +384,11 @@ def tap_lowest(needle, timeout=15):
     return False
 
 
+def at_chat_list():
+    ns = nodes(ui("cl"))
+    return find(ns, "محادثة جديدة") is not None or find(ns, "بروفايلك") is not None
+
+
 def login(email, password):
     if not wait_for("الإيميل", timeout=30, tag="signin"):
         fail("login", "شاشة الدخول مش ظاهرة")
@@ -406,15 +411,19 @@ def login(email, password):
     time.sleep(12)
     shell("wm dismiss-keyguard")
     screencap("after-login")
-    if wait_for("دوّر على محادثة", timeout=30, tag="chatlist"):
-        ok("login")
-        return True
+    for _ in range(20):
+        if at_chat_list():
+            ok("login")
+            return True
+        time.sleep(1.5)
     # ممكن يظهر حوار إذن الإشعارات أو البطارية
     for label in ("السماح", "مش دلوقتي", "موافق", "تمام"):
         tap(label, timeout=3, label="dialog-" + label)
-    if wait_for("دوّر على محادثة", timeout=25, tag="chatlist2"):
-        ok("login")
-        return True
+    for _ in range(16):
+        if at_chat_list():
+            ok("login")
+            return True
+        time.sleep(1.5)
     fail("login", "ماوصلش لقايمة المحادثات: " + summary(nodes(ui("login-stuck"))))
     return False
 
