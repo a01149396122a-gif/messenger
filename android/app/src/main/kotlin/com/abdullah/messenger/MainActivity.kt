@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -101,6 +102,16 @@ class MainActivity : FlutterActivity() {
                 result.success(true)
             }
             "openAutostart" -> result.success(openAutostart())
+            // الضبط الذاتي: إعفاء البطارية بزرار واحد، وفحص الشاشة الكاملة،
+            // وتشغيل الخدمة الأمامية وقت المكالمة.
+            "isIgnoringBatteryOptimizations" -> result.success(isIgnoringBatteryOptimizations())
+            "requestIgnoreBatteryOptimizations" -> {
+                requestIgnoreBatteryOptimizations()
+                result.success(true)
+            }
+            "canUseFullScreenIntent" -> result.success(canUseFullScreenIntent())
+            "startCallForegroundService" -> result.success(startCallForegroundService())
+            "stopCallForegroundService" -> result.success(stopCallForegroundService())
             "deviceInfo" -> result.success(deviceInfo())
             else -> result.notImplemented()
         }
@@ -180,6 +191,66 @@ class MainActivity : FlutterActivity() {
         val granted =
             grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         result.success(if (granted) GRANTED else statusOf(name))
+    }
+
+    // هل النظام مستثني التطبيق من تحسين البطارية؟
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        return try {
+            val power = getSystemService(PowerManager::class.java) ?: return false
+            power.isIgnoringBatteryOptimizations(packageName)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // حوار النظام بتاع الإعفاء — بيفتح على طول، من غير أي خطوة زيادة.
+    private fun requestIgnoreBatteryOptimizations() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:$packageName"),
+            )
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            // بعض الشركات (زي XOS) بتشيل الحوار ده: بنفتح إعدادات التطبيق.
+            openAppSettings()
+        }
+    }
+
+    // أندرويد ١٤+ بيقفل الشاشة الكاملة لإشعار المكالمة لو الإذن ده مقفول.
+    // أقل من ١٤ مفيش شرط، فبترجع true.
+    private fun canUseFullScreenIntent(): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return true
+        return try {
+            val manager = getSystemService(NotificationManager::class.java) ?: return true
+            manager.canUseFullScreenIntent()
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun startCallForegroundService(): Boolean {
+        return try {
+            val intent = Intent(this, CallForegroundService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun stopCallForegroundService(): Boolean {
+        return try {
+            stopService(Intent(this, CallForegroundService::class.java))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun openAppSettings() {
