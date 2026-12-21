@@ -31,6 +31,7 @@ import '../../data/perf_log.dart';
 import '../../data/sticker_store.dart';
 import '../../data/sync_limits.dart';
 import '../../data/video_media.dart';
+import '../../data/video_probe.dart';
 import '../../data/video_service.dart';
 import '../../data/voice_service.dart';
 import '../../data/notification_service.dart';
@@ -2896,6 +2897,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // الفيديو بيتبعت زي ما هو (والحد ٥٠ ميجا بيتفرض وقت الاختيار).
     final native = original != null;
     File? compressed;
+    // مدة الفيديو: بتيجي مجانًا من الضغط، وبتتعرض كشارة على الفقاعة.
+    Duration? duration;
     // الافتراضي: أي فيديو أكبر من 3 ميجا بيتضغط لـ720p قبل الرفع (قرار
     // صاحب المشروع). الإعداد «ابعت بالجودة الأصلية» بيلغي ده. الملفات
     // الصغيرة بتعدي زي ما هي لأن إعادة الترميز بتاخد وقت وبطارية من غير
@@ -2909,6 +2912,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // فشل الضغط = نرفع الأصل. الإرسال ما بيفشلش بسبب الضغط.
       if (result != null && result.size > 0 && result.size < media.size) {
         compressed = result.file;
+        duration = result.duration;
         final ext = compressed.path.split('.').last.toLowerCase();
         final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
         media = PickedMedia(
@@ -2934,6 +2938,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         return;
       }
       compressed = result.file;
+      duration = result.duration;
       final ext = compressed.path.split('.').last.toLowerCase();
       final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
       media = PickedMedia(
@@ -2945,7 +2950,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
-    await _sendVideo(media, original: original, compressed: compressed);
+    await _sendVideo(
+      media,
+      original: original,
+      compressed: compressed,
+      duration: duration,
+    );
   }
 
   /// ضغط الفيديو الافتراضي لـ720p مع شريط تقدم واضح.
@@ -3023,15 +3033,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     PickedMedia media, {
     File? original,
     File? compressed,
+    Duration? duration,
   }) async {
     if (_sendingMedia) return;
     final replyTo = _replyingTo?.id;
     setState(() => _sendingMedia = true);
     // المصغرة من الفيديو الأصلي (جودة أعلى)، والضغط بيأثر على المرفوع بس.
-    // على الويب مفيش ملف ولا بلاجن أصلية: الفيديو بيتعرض ببديل بسيط لحد
-    // ما يتشغّل.
-    final thumb =
-        original == null ? null : await VideoService.instance.thumbnailFor(original);
+    //
+    // الموبايل: المصغرة والمدة من بلجن الفيديو. الويب: البلجن مش موجود
+    // (dart:io)، فبناخد أول فريم من عنصر <video> في المتصفح نفسه ونرسمه على
+    // canvas، والمدة من loadedmetadata — نفس الحاجة اللي بتشوفها على الموبايل.
+    File? thumb;
+    Uint8List? thumbBytes;
+    if (original != null) {
+      thumb = await VideoService.instance.thumbnailFor(original);
+      duration ??= await VideoService.instance.durationOf(original);
+    } else if (kIsWeb && media.bytes != null) {
+      final probe = await probeVideoBytes(media.bytes!, mime: media.mime);
+      thumbBytes = probe?.thumbnail;
+      duration ??= probe?.duration;
+    }
     try {
       final path = await MediaService.instance.upload(
         chatId: widget.chat.id,
@@ -3039,7 +3060,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         media: media,
       );
       // المصغرة مش حرجة: لو فشلت، الفيديو بيتبعت وبيتعرض ببديل بسيط.
-      final thumbPath = await _uploadThumb(thumb);
+      final thumbPath = thumbBytes != null
+          ? await _uploadThumbBytes(thumbBytes)
+          : await _uploadThumb(thumb);
       final clientId = newClientMessageId();
       final sent = await _insertVideoMessage(
         media: media,
@@ -3047,6 +3070,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         thumbPath: thumbPath,
         replyTo: replyTo,
         clientId: clientId,
+        duration: duration,
       );
       if (!mounted) return;
       if (sent != null) {
@@ -3066,7 +3090,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // على الويب مفيش طابور ملفات على القرص.
         _toast('مفيش نت — جرّب تبعت الفيديو تاني لما الشبكة ترجع.');
       } else if (_isOfflineError(e)) {
-        await _queueVideo(media: media, thumb: thumb, replyTo: replyTo);
+        await _queueVideo(
+          media: media,
+          thumb: thumb,
+          replyTo: replyTo,
+          duration: duration,
+        );
       } else {
         _toast('مش قادر أرفع الفيديو — ${AuthService.arabicError(e)}');
       }
@@ -3090,10 +3119,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     required String? thumbPath,
     required String? replyTo,
     required String clientId,
+    Duration? duration,
   }) async {
+    final seconds = duration?.inSeconds ?? 0;
     Map<String, dynamic> metadata() => <String, dynamic>{
           ...media.toMetadata(path),
           if (thumbPath != null) 'thumb': thumbPath,
+          // شارة المدة على الفقاعة — من غيرها الفيديو بيبان من غير طول.
+          if (seconds > 0) 'duration': seconds,
           ...?_replyMetadata(replyTo),
         };
     Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
@@ -3135,12 +3168,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// نفس [_uploadThumb] بس من بايتات (الويب: أول فريم من المتصفح).
+  Future<String?> _uploadThumbBytes(Uint8List bytes) async {
+    if (bytes.isEmpty) return null;
+    try {
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      return await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: PickedMedia.fromBytes(
+          bytes: bytes,
+          name: 'مصغرة_$stamp.jpg',
+          mime: 'image/jpeg',
+          isImage: true,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// فيديو مشي في الطابور: الفيديو والمصغرة بيتحفظوا على الجهاز، والمسار
   /// المحلي للمصغرة بيمشي في الـ metadata لحد ما تترفع مع الفيديو.
   Future<void> _queueVideo({
     required PickedMedia media,
     required File? thumb,
     String? replyTo,
+    Duration? duration,
   }) async {
     String? thumbLocal;
     if (thumb != null) {
@@ -3170,6 +3224,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       extra: <String, dynamic>{
         ...?_replyMetadata(replyTo),
         if (thumbLocal != null) 'thumb_local': thumbLocal,
+        if ((duration?.inSeconds ?? 0) > 0) 'duration': duration!.inSeconds,
       },
     );
     await VideoService.instance.discard(thumb);

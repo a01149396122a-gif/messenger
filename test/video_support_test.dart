@@ -288,5 +288,36 @@ void main() {
       playback.stopAll();
       expect(playback.active.value, isNull);
     });
+
+    test('المشغل الكامل بيعلّم الرسالة المفتوحة', () {
+      final playback = VideoPlayback.instance;
+      playback.stopAll();
+      expect(playback.expanded.value, isNull);
+      playback.expanded.value = 'v1';
+      expect(playback.expanded.value, 'v1');
+      playback.expanded.value = null;
+      expect(playback.expanded.value, isNull);
+    });
+
+    test('شارة المدة بتقرا duration من الـmetadata', () {
+      ChatMessage message(Map<String, dynamic> metadata) => ChatMessage(
+            id: 'm1',
+            chatId: 'c1',
+            seq: 1,
+            senderId: 'u1',
+            content: 'فيديو',
+            type: 'video',
+            metadata: <String, dynamic>{
+              'path': 'chat/c1/v.mp4',
+              'mime': 'video/mp4',
+              ...metadata,
+            },
+            createdAt: DateTime(2026, 1, 1),
+          );
+      expect(message(const <String, dynamic>{'duration': 42}).videoSeconds, 42);
+      expect(message(const <String, dynamic>{}).videoSeconds, 0);
+      // مدة غلط (null) ما تكسرش الفقاعة.
+      expect(message(const <String, dynamic>{'duration': null}).videoSeconds, 0);
+    });
   });
 }

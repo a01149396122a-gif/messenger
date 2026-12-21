@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../data/status_media.dart';
+import '../../data/video_probe.dart';
 import '../../data/status_repository.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
@@ -144,7 +145,16 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       setState(() {
         _picked = media;
         _error = null;
+        _videoDurationMs = null;
       });
+      // المدة على الويب: بلجن الفيديو مش موجود، فبنقراها من عنصر <video> في
+      // المتصفح — من غيرها الحالة بتتعرض من غير شريط تقدم (`duration_ms`
+      // بيفضل null).
+      if (media.isVideo && kIsWeb) {
+        final probe = await probeVideoBytes(media.bytes, mime: media.mime);
+        final ms = probe?.duration?.inMilliseconds ?? 0;
+        if (ms > 0 && mounted) setState(() => _videoDurationMs = ms);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'مش قادر أفتح الملف، جرّب تاني');
@@ -165,6 +175,13 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     try {
       // سقف زمني: طلب شبكة معلّق ما يسيبش الشاشة عالقة من غير نجاح ولا فشل.
       await Future<void>.delayed(Duration.zero).then((_) async {
+        if (_isImage && _isVideo && _videoDurationMs == null) {
+          // شبكة أمان: لو المعاينة ما وصلتش بالمدة، بنقراها من البايتات قبل
+          // النشر بدل ما `duration_ms` يبقى null.
+          final probe = await probeVideoBytes(_picked!.bytes, mime: _picked!.mime);
+          final ms = probe?.duration?.inMilliseconds ?? 0;
+          if (ms > 0) _videoDurationMs = ms;
+        }
         if (_isImage) {
           await widget.repository.publishMedia(
             media: _picked!,

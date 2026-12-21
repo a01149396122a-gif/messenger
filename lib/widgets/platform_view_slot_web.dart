@@ -22,7 +22,9 @@ external JSObject _querySelectorAll(String selector);
 /// بيتنادى كذا مرة بعد الرسم لأن العنصر ممكن يتزرّع بعد أول إطار.
 void pinPlatformViewSlot() {
   _pin();
+  // design-lint: ok — توقيت إعادة محاولة بعد الرسم، مش حركة.
   Future<void>.delayed(const Duration(milliseconds: 150), _pin);
+  // design-lint: ok — توقيت إعادة محاولة بعد الرسم، مش حركة.
   Future<void>.delayed(const Duration(milliseconds: 500), _pin);
 }
 
