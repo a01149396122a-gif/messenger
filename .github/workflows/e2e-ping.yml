@@ -1,0 +1,12 @@
+name: e2e ping
+
+on:
+  push:
+    paths:
+      - 'e2e/ping.txt'
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "runner acquired at $(date -u)"
