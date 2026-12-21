@@ -9,6 +9,7 @@ import 'package:messenger/features/status/status_viewer_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_status_repository.dart';
+import 'package:messenger/design/app_icons.dart';
 
 void main() {
   final now = DateTime(2026, 12, 20, 18);
@@ -94,7 +95,7 @@ void main() {
 
     final rings = tester.widgetList<StatusRing>(find.byType(StatusRing)).toList();
     expect(rings[0].avatarUrl, isNull);
-    expect(find.byIcon(Icons.person), findsWidgets);
+    expect(find.byIcon(AppIcons.person), findsWidgets);
     expect(find.text('ب'), findsNothing);
   });
 
@@ -149,14 +150,14 @@ void main() {
     final repository = FakeStatusRepository();
     await pumpTray(tester, repository);
 
-    expect(find.byIcon(Icons.person), findsOneWidget);
+    expect(find.byIcon(AppIcons.person), findsOneWidget);
   });
 
   testWidgets('شارة + على حافة الدايرة مش فوق محتواها', (tester) async {
     final repository = FakeStatusRepository(feed: feed());
     await pumpTray(tester, repository);
 
-    final addIcon = find.byIcon(Icons.add_rounded);
+    final addIcon = find.byIcon(AppIcons.addRounded);
     expect(addIcon, findsOneWidget);
     final badgeCenter = tester.getCenter(addIcon);
     // مركز الدايرة = مركز صندوق 64×64 اللي جواه الشارة.
@@ -208,7 +209,7 @@ void main() {
         expect(tester.takeException(), isNull);
         // مفيش نص جوه الدواير، وفيه أيقونة شخص.
         expect(find.textContaining('بناء'), findsNothing);
-        expect(find.byIcon(Icons.person), findsWidgets);
+        expect(find.byIcon(AppIcons.person), findsWidgets);
       });
     }
   }
