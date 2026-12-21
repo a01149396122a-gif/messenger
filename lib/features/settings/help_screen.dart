@@ -7,6 +7,7 @@ import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
 import '../permissions/permissions_screen.dart';
 import 'settings_widgets.dart';
+import '../../data/app_version.dart';
 
 /// المساعدة: أسئلة شائعة قصيرة، إصدار التطبيق، وحالة الأذونات الحقيقية.
 ///
