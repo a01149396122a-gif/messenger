@@ -491,11 +491,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  for (final icon in <IconData>[
-                    Icons.ac_unit_rounded,
-                    Icons.stars_rounded,
-                    Icons.auto_awesome,
-                  ])
+                  // أيقونات Material مكتوبة صريحة (مش لستة IconData في
+                  // وقت التشغيل) عشان tree-shaking بتاع الأيقونات في بناء
+                  // الويب يشوفها ويضمّنها — غير كده بتطلع رموز غلط.
+                  for (final IconData icon in _devIconsStart)
                     Padding(
                       padding: EdgeInsetsDirectional.only(end: Space.u2),
                       child: Icon(
@@ -511,11 +510,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: context.colors.accentGold,
                     ),
                   ),
-                  for (final icon in <IconData>[
-                    Icons.auto_awesome,
-                    Icons.stars_rounded,
-                    Icons.ac_unit_rounded,
-                  ])
+                  for (final IconData icon in _devIconsEnd)
                     Padding(
                       padding: EdgeInsetsDirectional.only(start: Space.u2),
                       child: Icon(
@@ -558,6 +553,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 // أفاتار الهيدر بقى `UserAvatar` زي البروفايل: صورة الحساب لو موجودة،
 // ونفس أيقونة الشخص لو مفيش — مفيش حرف ولا دايرة مختلفة بين الشاشتين.
+
+/// أيقونات لقب المطوّر. const عشان tree-shaking بتاع الأيقونات يشوفها.
+const List<IconData> _devIconsStart = <IconData>[
+  Icons.ac_unit_rounded,
+  Icons.stars_rounded,
+  Icons.auto_awesome,
+];
+const List<IconData> _devIconsEnd = <IconData>[
+  Icons.auto_awesome,
+  Icons.stars_rounded,
+  Icons.ac_unit_rounded,
+];
 
 /// زوايا L على بطاقة المطور: ذراع 14، سمك 1.2، بلون accentGold.
 ///

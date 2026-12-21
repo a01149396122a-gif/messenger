@@ -566,11 +566,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+          // الزرارين كانوا ملزوقين في الركن: مسافة بينهم وحشو حوليهم.
+          actionsPadding: EdgeInsetsDirectional.fromSTEB(
+            Space.u8,
+            0,
+            Space.u16,
+            Space.u12,
+          ),
+          actionsAlignment: MainAxisAlignment.end,
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('إلغاء'),
             ),
+            SizedBox(width: Space.u8),
             destructiveTextButton(context,
                 label: 'خروج',
                 onPressed: () => Navigator.of(dialogContext).pop(true)),
@@ -944,23 +953,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ]),
             const SizedBox(height: Space.u24),
-            // رابط حذف الحساب: نص danger 15 w600 بهدف 48.
-            SizedBox(
-              height: Sizes.touchTargetMin,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).push(
+            // صف «حذف الحساب» بنفس شكل باقي الصفوف (أيقونة + عنوان + سهم)
+            // بلون الخطر — قبل كده كان نص أحمر عريان مختلف عن الكارت كله.
+            SettingsCard(children: <Widget>[
+              ListTile(
+                leading: _rowIcon(context, Icons.delete_outline,
+                    color: context.colors.danger),
+                title: Text(
+                  'حذف الحساب',
+                  style: context.typography.listTitle.copyWith(
+                    color: context.colors.danger,
+                  ),
+                ),
+                trailing: Icon(Icons.chevron_right,
+                    size: Sizes.iconMd,
+                    color: context.colors.danger,
+                    textDirection: TextDirection.rtl),
+                onTap: () => Navigator.of(context).push(
                   AppPageRoute<void>(
                     builder: (_) => DeleteAccountScreen(auth: widget.auth),
                   ),
                 ),
-                child: Text(
-                  'حذف الحساب',
-                  style: context.typography.button.copyWith(
-                    color: context.colors.danger,
-                  ),
-                ),
               ),
-            ),
+            ]),
             const SizedBox(height: Space.u8),
             OutlinedButton.icon(
               onPressed: _busy ? null : _signOut,

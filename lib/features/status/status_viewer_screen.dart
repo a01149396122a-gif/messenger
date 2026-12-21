@@ -1058,11 +1058,15 @@ class _Header extends StatelessWidget {
     final name = typo.chatTitle.copyWith(color: c.onMedia);
     final time = typo.caption.copyWith(color: c.onMediaDim);
 
-    return SizedBox(
-      // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
-      height: MediaQuery.textScalerOf(context)
-          .scale(Space.u64)
-          .clamp(Space.u64, 140.0),
+    // ارتفاع أدنى مش ارتفاع ثابت: الوقت ممكن يحتاج سطرين مع تكبير الخط،
+    // والهيدر جوه Column فيه Spacer فمفيش مشكلة إنه يطول. الارتفاع الثابت
+    // كان بيقص السطر من غير ما الـellipsis يبان.
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.textScalerOf(context)
+            .scale(Space.u64)
+            .clamp(Space.u64, 140.0),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.u12),
         child: Row(
@@ -1127,7 +1131,10 @@ class _Header extends StatelessWidget {
                       expiresAt: item.expiresAt,
                       now: now,
                     ),
-                    maxLines: 1,
+                    // سطرين: «قبل ٣ س · متبقي ١٨ س» بيطول مع تكبير الخط،
+                    // وكان بيتقص عند حافة الشاشة من غير نقاط.
+                    maxLines: 2,
+                    softWrap: true,
                     overflow: TextOverflow.ellipsis,
                     textDirection: TextDirection.rtl,
                     style: time,

@@ -42,6 +42,7 @@ import 'features/update/update_gate.dart';
 import 'design/app_design.dart';
 import 'design/app_text_scale.dart';
 import 'theme/app_theme.dart';
+import 'theme/design_tokens.dart';
 import 'theme/arabic_material_localizations.dart';
 
 class MessengerApp extends StatelessWidget {
@@ -80,16 +81,35 @@ class MessengerApp extends StatelessWidget {
       // RTL من أول يوم
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
-        // تكبير الخط على مستوى التطبيق: خط النظام × إعداد التطبيق.
-        // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
-        // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
-        child: AppTextScale(
+        // التولتيب: الافتراضي أبيض على أسود، فكان بيطلع صندوق أبيض بيغطي
+        // الهيدر الغامق. بنلوّنه من باليت التطبيق في الوضعين.
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            tooltipTheme: TooltipThemeData(
+              decoration: BoxDecoration(
+                color: context.colors.card,
+                borderRadius: BorderRadius.circular(Radii.r8),
+                border: Border.all(color: context.colors.border),
+              ),
+              textStyle: context.typography.meta
+                  .copyWith(color: context.colors.textPrimary),
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u12,
+                vertical: Space.u8,
+              ),
+            ),
+          ),
+          // تكبير الخط على مستوى التطبيق: خط النظام × إعداد التطبيق.
+          // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
+          // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
+          child: AppTextScale(
           child: CallScreenHost(
             // بوابة القفل جوّه حاضنة المكالمات وفوق كل الشاشات: القفل
             // بيغطي المحتوى، والمكالمة الواردة بتفضل تظهر فوقه.
             child: AppLockGate(
               child: UpdateGate(child: child ?? const SizedBox.shrink()),
             ),
+          ),
           ),
         ),
       ),
