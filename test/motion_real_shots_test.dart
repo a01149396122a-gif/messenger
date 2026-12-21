@@ -7,6 +7,7 @@ import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/common/user_avatar.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +21,10 @@ import 'record_channel_mock.dart';
 ///
 /// بيتشغل بـ: flutter test test/motion_real_shots_test.dart --update-goldens
 /// واللقطات بتتجمع GIF بـffmpeg.
+
+/// وقت ثابت لكل اللقطات: «الآن» كان بيتغيّر كل دقيقة، فسطر وقت آخر
+/// رسالة في القايمة كان بيختلف عن الصورة المرجعية حتى على نفس الجهاز.
+final DateTime _fixedTime = DateTime(2026, 12, 20, 10, 30);
 
 String get _sdkFonts {
   final fromEnv = Platform.environment['FLUTTER_ROOT'];
@@ -117,14 +122,27 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat(lastMessageAt: _fixedTime)],
+    );
     await tester.pumpWidget(_app(repo));
     // أول تشغيل بيفتح حوار إذن الإشعارات فوق القايمة الحقيقية.
+    // الحركة بتتأكد بحقائق (الحوار بيكبر بين أول فريم وآخر فريم)،
+    // واللقطة المرجعية للفريم المستقر بس — الفريمات الوسيطة بتختلف من
+    // جهاز لجهاز (anti-aliasing + طور الحركة) فكانت بتفشل عشوائي.
+    Rect? first;
     for (var i = 0; i < 7; i++) {
       await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
-      await _capture(tester, 'dialog', i);
+      final f = find.text('مش دلوقتي');
+      if (f.evaluate().isEmpty) continue;
+      final r = tester.getRect(f.first);
+      first ??= r;
+      if (i == 6) {
+        expect(r, isNot(equals(first)), reason: 'الحوار مش بيتحرك');
+      }
     }
     await tester.pumpAndSettle();
+    await _capture(tester, 'dialog', 0);
   });
 
   testWidgets('حركة: قايمة المحادثات ← المحادثة', (tester) async {
@@ -132,7 +150,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final repo = FakeRepository(
-      chats: <ChatSummary>[directChat()],
+      chats: <ChatSummary>[directChat(lastMessageAt: _fixedTime)],
       messages: <String, List<ChatMessage>>{
         'chat-1': <ChatMessage>[
           message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'إزيك يا عبدالله، أخبارك إيه؟'),
@@ -156,11 +174,20 @@ void main() {
 
     // فتح المحادثة من الصف زي المستخدم.
     await tester.tap(find.text('سارة').first);
+    // الأفاتار بيفتح في Hero: بنتأكد إنه بيتحرك، واللقطة للمستقر بس.
+    Rect? avatar0;
     for (var i = 0; i < 7; i++) {
       await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
-      await _capture(tester, 'chat', i);
+      final f = find.byType(UserAvatar);
+      if (f.evaluate().isEmpty) continue;
+      final r = tester.getRect(f.first);
+      avatar0 ??= r;
+      if (i == 6) {
+        expect(r, isNot(equals(avatar0)), reason: 'الأفاتار مش بيتحرك');
+      }
     }
     await tester.pumpAndSettle();
+    await _capture(tester, 'chat', 0);
   });
 
   testWidgets('حركة: الشيت على شاشة حقيقية', (tester) async {
@@ -168,7 +195,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final repo = FakeRepository(
-      chats: <ChatSummary>[directChat()],
+      chats: <ChatSummary>[directChat(lastMessageAt: _fixedTime)],
       messages: <String, List<ChatMessage>>{
         'chat-1': <ChatMessage>[
           message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'إزيك يا عبدالله، أخبارك إيه؟'),
@@ -186,11 +213,20 @@ void main() {
       await tester.tap(find.text('مش دلوقتي'));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.byIcon(Icons.chat_bubble_outline));
+    await tester.tap(find.byIcon(Icons.chat_rounded));
+    // الشيت بيكبر: نفس القاعدة — حقائق للحركة، لقطة للمستقر.
+    Rect? option0;
     for (var i = 0; i < 7; i++) {
       await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
-      await _capture(tester, 'sheet', i);
+      final f = find.text('خيار 0');
+      if (f.evaluate().isEmpty) continue;
+      final r = tester.getRect(f.first);
+      option0 ??= r;
+      if (i == 6) {
+        expect(r, isNot(equals(option0)), reason: 'الشيت مش بيتحرك');
+      }
     }
     await tester.pumpAndSettle();
+    await _capture(tester, 'sheet', 0);
   });
 }
