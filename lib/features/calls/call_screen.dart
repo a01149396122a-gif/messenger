@@ -162,6 +162,12 @@ class _CallScreenState extends State<CallScreen> {
           Navigator.of(context).maybePop();
         },
         onRetry: () {
+          // الرنين فاضل شغال ومايك المتصل هو اللي فشل: بنعيد المايك على
+          // نفس المكالمة بدل ما نبدأ واحدة جديدة.
+          if (CallService.instance.mediaFailed) {
+            unawaited(CallService.instance.retryMedia());
+            return;
+          }
           final chatId = _state.chatId;
           final peerId = _state.peerId;
           if (chatId == null || peerId == null) return;
@@ -347,6 +353,23 @@ class CallView extends StatelessWidget {
             if (isActive && state.quality != CallQuality.unknown) ...<Widget>[
               const SizedBox(height: 8),
               _QualityBadge(quality: state.quality),
+            ],
+            // الرنين شغال بس المايك فشل: طريق سريع لإعادة المحاولة من غير
+            // ما نلغي المكالمة.
+            if (state.offersAction &&
+                (state.phase == CallPhase.outgoing ||
+                    state.phase == CallPhase.connecting) &&
+                onRetry != null) ...<Widget>[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('جرّب المايك تاني'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.colors.primary,
+                  foregroundColor: context.colors.onPrimary,
+                ),
+              ),
             ],
             if (state.turnUnavailable &&
                 (state.phase == CallPhase.outgoing ||
