@@ -84,6 +84,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _checkingUpdate = false;
 
   /// فحص عند الطلب: بيقرا السيرفر، ولو فيه نسخة أحدث بيفتح شاشة التحديث.
+  ///
+  /// لو الفحص نفسه فشل (نت أو سيرفر) لازم تظهر رسالة: قبل كده كان
+  /// السبينر بيقف وبس، والمستخدم مش عارف إذا كان في تحديث ولا لأ.
   Future<void> _checkUpdate() async {
     setState(() => _checkingUpdate = true);
     try {
@@ -100,6 +103,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (gate != null) {
         await gate.openSheet(update, blocking: result!.blocking);
       }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content:
+                Text('مش قادر أفحص التحديث دلوقتي — اتأكد من النت وجرّب تاني.')),
+      );
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
     }
@@ -209,7 +219,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'المساعدة',
                 subtitle: 'أسئلة شائعة والأذونات',
                 onTap: () => _open(const HelpScreen())),
-            // اللغة: «العربية» بس، بدون سهم وبلون باهت زي المواصفة.
+            // اللغة: «العربية» بس، بدون سهم زي المواصفة.
+            //
+            // قبل كده الصف كان بيفتح شاشة كاملة جواها بند واحد ومفيش
+            // منها أي اختيار: المستخدم بيروح ويرجع على الفاضي. دلوقتي
+            // بيقول الحقيقة في سطر مكانه.
             SettingsTile(
                 compact: true,
                 icon: Icons.language_rounded,
@@ -217,7 +231,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'العربية فقط',
                 value: 'العربية',
                 showChevron: false,
-                onTap: () => _open(const _LanguageScreen())),
+                onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('التطبيق عربي بس دلوقتي — مفيش لغات تانية.')),
+                    )),
             SettingsTile(
                 compact: true,
                 icon: Icons.system_update_alt_rounded,
@@ -321,25 +338,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         me: widget.me,
         initialName: _displayName,
       ));
-}
-
-class _LanguageScreen extends StatelessWidget {
-  const _LanguageScreen();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: const SettingsAppBar('اللغة'),
-        body: ListView(children: const [
-          SettingsSectionLabel('لغة التطبيق'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.check,
-                title: 'العربية',
-                subtitle: 'اللغة الوحيدة المتاحة حاليًا',
-                showChevron: false)
-          ]),
-        ]),
-      );
 }
 
 // أفاتار الهيدر بقى `UserAvatar` زي البروفايل: صورة الحساب لو موجودة،

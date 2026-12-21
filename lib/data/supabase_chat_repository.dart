@@ -1429,6 +1429,14 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setChatArchived(String chatId, bool archived) async {
+    await _db.rpc('set_chat_archived', params: {
+      'p_chat': chatId,
+      'p_archived': archived,
+    });
+  }
+
+  @override
   Future<void> setChatDisappearing(String chatId, int seconds) async {
     // اسم الباراميتر بالحرف: أي اسم تاني بيرجع PGRST202 والنداء بيعدّي
     // كأنه نجح من غير ما الإعداد يتغير.
@@ -1576,6 +1584,22 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<List<ChatMessage>> chatMediaMessages({
+    required String chatId,
+    int limit = 200,
+  }) async {
+    final rows = await _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .neq('type', 'text')
+        .order('seq', ascending: false)
+        .limit(limit);
+    return rows
+        .map((row) => ChatMessage.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList();
+  }
+
   Future<List<ChatMessage>> searchMessages({
     required String chatId,
     required String query,

@@ -1,0 +1,355 @@
+// احتكاك الاستخدام: الاختبارات دي بتمنع رجوع الأعطال اللي بتخلي
+// المستخدم يتضايق أو يحتار — صف بيدوس عليه مفيش حاجة بتحصل، حوار
+// بيقفل من غير ما يقول ليه، رسالة خطأ مش موجودة، أو خطوة زيادة.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/search_messages_sheet.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/features/chats/starred_screen.dart';
+import 'package:messenger/features/settings/notifications_settings_screen.dart';
+import 'package:messenger/features/settings/settings_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+import 'fake_status_repository.dart';
+
+Widget app(Widget home) => MaterialApp(theme: AppTheme.dark(), home: home);
+
+/// أول فتحة للتطبيق بتطلع سؤال إعفاء البطارية؛ بنقفله عشان نوصل للشاشة.
+Future<void> settleHome(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  final later = find.text('مش دلوقتي');
+  if (later.evaluate().isNotEmpty) {
+    await tester.tap(later);
+    await tester.pumpAndSettle();
+  }
+}
+
+/// محادثة فردية عليها رسايل مش مقروءة.
+ChatSummary unreadChat({int unread = 2, int seq = 3}) => ChatSummary(
+      id: 'chat-1',
+      type: ChatType.direct,
+      title: '',
+      myRole: ChatRole.owner,
+      seq: seq,
+      myLastReadSeq: seq - unread,
+      unreadCount: unread,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: 'me',
+            role: ChatRole.owner,
+            username: 'abdullah',
+            displayName: 'عبدالله'),
+        ChatMemberInfo(
+            userId: 'friend',
+            role: ChatRole.member,
+            username: 'sara',
+            displayName: 'سارة'),
+      ],
+      lastMessageText: 'آخر رسالة',
+      lastMessageAt: DateTime(2026, 12, 21, 12),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  testWidgets('حوار المجموعة بيفضل مفتوح ويقول المطلوب بدل ما يقفل',
+      (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+    int groupsCreated() =>
+        repo.calls.where((c) => c.startsWith('createGroupChat:')).length;
+    final groupsBefore = groupsCreated();
+
+    await tester.tap(find.byIcon(Icons.chat_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مجموعة جديدة'));
+    await tester.pumpAndSettle();
+    expect(find.text('اسم المجموعة'), findsOneWidget);
+
+    // اسم فاضي: الحوار بيفضل مفتوح ومبيتعملش حاجة.
+    await tester.tap(find.text('أنشئ'));
+    await tester.pumpAndSettle();
+    expect(find.text('اكتب اسم للمجموعة'), findsOneWidget);
+    expect(find.text('اسم المجموعة'), findsOneWidget);
+    expect(groupsCreated(), groupsBefore);
+
+    // اسم بس من غير أعضاء: رسالة تانية والحوار لسه مفتوح.
+    await tester.enterText(find.byType(TextField).first, 'أصحابي');
+    await tester.tap(find.text('أنشئ'));
+    await tester.pumpAndSettle();
+    expect(find.text('اكتب اسم عضو واحد على الأقل'), findsOneWidget);
+    expect(groupsCreated(), groupsBefore);
+
+    // البيانات كاملة: الحوار بيقفل والمجموعة بتتعمل.
+    await tester.enterText(find.byType(TextField).last, 'sara');
+    await tester.tap(find.text('أنشئ'));
+    await tester.pumpAndSettle();
+    expect(groupsCreated(), groupsBefore + 1);
+    expect(repo.calls, contains('createGroupChat:أصحابي'));
+  });
+
+  testWidgets('الرسالة المحفوظة صفها بيفتح مش صف ميت', (tester) async {
+    final saved =
+        message(id: 'm-1', chatId: 'chat-1', seq: 2, content: 'رسالة محفوظة');
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[saved],
+      },
+    )..starred.add('m-1');
+    await tester.pumpWidget(app(StarredScreen(repository: repo, me: repo.me)));
+    await tester.pumpAndSettle();
+    expect(find.text('رسالة محفوظة'), findsOneWidget);
+
+    // الصف بيفتح المحادثة اللي فيها الرسالة — قبل كده كان الدوس عليه
+    // مبيعملش أي حاجة خالص.
+    final row = tester.widget<ListTile>(find.byType(ListTile).first);
+    expect(row.onTap, isNotNull);
+  });
+
+  testWidgets('الضغطة المطولة على المحادثة بتعرض الخيارات وتحدد كمقروء',
+      (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[unreadChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+    expect(find.text('2'), findsOneWidget);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('تحديد كمقروء'), findsOneWidget);
+    expect(find.text('اكتم ٨ ساعات'), findsOneWidget);
+    expect(find.text('ثبّت المحادثة'), findsOneWidget);
+    expect(find.text('امسح المحادثة عندي'), findsOneWidget);
+
+    await tester.tap(find.text('تحديد كمقروء'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('markRead:3'));
+    expect(find.text('2'), findsNothing);
+  });
+
+  testWidgets('الكتم والتثبيت من القايمة بينادوا الريبو', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اكتم ٨ ساعات'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatMute:chat-1'));
+    // علامة الكتم بانت في الصف على طول.
+    expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('شيل الكتم'), findsOneWidget);
+    await tester.tap(find.text('ثبّت المحادثة'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatPin:chat-1:true'));
+  });
+
+  testWidgets('كتم دائم بيتكتب بتاريخ بعيد في نفس العمود', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('اكتم دائماً'), findsOneWidget);
+    await tester.tap(find.text('اكتم دائماً'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatMute:chat-1'));
+    // العلامة بانت في الصف على طول، والكتم بيفضل مفتوح مش بيقفل بعد ٨ ساعات.
+    expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.text('شيل الكتم'), findsOneWidget);
+    expect(find.text('اكتم دائماً'), findsNothing);
+  });
+
+  testWidgets('شيت الخيارات بيسع على شاشة 320 وبخط كبير', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    // الشيت بيتسكرول، فمفيش بند بيتقص ولا الشاشة بتطفح.
+    expect(find.text('امسح المحادثة عندي'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('مسح المحادثة من القايمة بيسأل الأول وبعدها بينفذ',
+      (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('امسح المحادثة عندي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('امسح المحادثة عندي'));
+    await tester.pumpAndSettle();
+    expect(find.text('تمسح المحادثة؟'), findsOneWidget);
+
+    await tester.tap(find.text('امسح'));
+    await tester.pumpAndSettle();
+    expect(repo.cleared, contains('chat-1'));
+  });
+
+  testWidgets('الأرشفة بتخفي المحادثة وترجعها', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+    expect(find.text('سارة'), findsOneWidget);
+    // مفيش زرار أرشيف قبل ما يكون فيه حاجة مؤرشفة.
+    expect(find.byTooltip('المؤرشفة'), findsNothing);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('أرشفة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أرشفة'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('setChatArchived:chat-1:true'));
+    // اختفت من القايمة الرئيسية والمجموعة لسه.
+    expect(find.text('سارة'), findsNothing);
+    expect(find.text('الشلة'), findsOneWidget);
+
+    // زرار الأرشيف بان، وبيفتح شاشة المؤرشفة.
+    await tester.tap(find.byTooltip('المؤرشفة'));
+    await tester.pumpAndSettle();
+    expect(find.text('سارة'), findsOneWidget);
+    expect(find.text('الشلة'), findsNothing);
+
+    // الرجوع من الأرشيف.
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('رجّعها للقايمة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رجّعها للقايمة'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatArchived:chat-1:false'));
+    expect(find.text('مفيش محادثات مؤرشفة'), findsOneWidget);
+
+    // رجوع للقايمة الرئيسية: سارة موجودة تاني.
+    await tester.tap(find.byTooltip('رجوع للمحادثات'));
+    await tester.pumpAndSettle();
+    expect(find.text('سارة'), findsOneWidget);
+  });
+
+  testWidgets('بحث المحادثة بيفلتر الوسائط من غير كلمة', (tester) async {
+    final image = ChatMessage(
+      id: 'm-img',
+      chatId: 'chat-1',
+      seq: 4,
+      senderId: 'friend',
+      content: '',
+      type: 'image',
+      createdAt: DateTime(2026, 12, 21, 11),
+    );
+    final text = message(id: 'm-txt', chatId: 'chat-1', seq: 3, content: 'كلام');
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[text, image],
+      },
+    );
+    await tester.pumpWidget(app(Scaffold(
+      body: SearchMessagesSheet(repository: repo, chatId: 'chat-1'),
+    )));
+    await tester.pumpAndSettle();
+
+    // من غير كلمة ومن غير فلتر: مفيش نتايج، بس الشاشة بتقول تعمل إيه.
+    expect(find.text('دوّر في المحادثة'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'صور'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('chatMediaMessages:chat-1'));
+    // الصورة ظهرت، والرسالة النصية اتشالت بالفلتر.
+    expect(find.byType(ListTile), findsOneWidget);
+    expect(find.text('كلام'), findsNothing);
+  });
+
+  testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {
+    final repo = FakeRepository();
+    await tester.pumpWidget(app(SettingsScreen(
+        repository: repo, auth: AuthService(), me: repo.me)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('اللغة'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اللغة'));
+    await tester.pumpAndSettle();
+
+    // مفيش شاشة فاضية: الصف بيقول الحقيقة في مكانه.
+    expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsNothing);
+    expect(find.text('الإعدادات'), findsOneWidget);
+    expect(find.textContaining('مفيش لغات تانية'), findsOneWidget);
+  });
+
+  testWidgets('الإشعارات: مفيش أدوات تشخيص للمطور', (tester) async {
+    await tester.pumpWidget(app(const NotificationsSettingsScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('قياس التأخير'), findsNothing);
+    expect(find.text('آخر إشعار'), findsNothing);
+    expect(find.text('قياس تأخير الإشعارات'), findsNothing);
+    // عنوان القسم مش مكرر بنفس نص الصف.
+    expect(find.text('الإشعارات في الخلفية'), findsOneWidget);
+    expect(find.text('مش بتوصلك إشعارات؟'), findsOneWidget);
+  });
+}

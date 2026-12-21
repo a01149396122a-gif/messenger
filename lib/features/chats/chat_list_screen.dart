@@ -79,6 +79,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Map<String, String> _drafts = <String, String>{};
   final DraftStore _draftStore = DraftStore();
 
+  /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
+  bool _showArchived = false;
+
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
 
@@ -120,6 +123,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// اتسجل قياس «القايمة وصلت» مرة واحدة في التشغيل ده.
   bool _bootMarked = false;
+
+  /// تاريخ الكتم الدائم. نفس عمود muted_until، وأبعد من أي «النهاردة».
+  static final DateTime _foreverUntil = DateTime.utc(9999, 12, 31);
 
   /// حجم صفحة قايمة المحادثات. القايمة مش مسقوفة: بتيجي صفحة صفحة مع
   /// التمرير، عشان صاحب 300 محادثة يشوفهم كلهم.
@@ -383,12 +389,337 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (mounted) _load(silent: true);
   }
 
+  /// ضغطة مطولة على صف محادثة: الوظايف اللي بتتطلب كل يوم من غير ما
+  /// المستخدم يفتح الشات ويرجع. نفس اللي جوه قايمة الشات، من مكانه.
+  Future<void> _showChatActions(ChatSummary chat) async {
+    final accent = context.colors.primary;
+    final flags = _flags[chat.id] ?? const ChatFlags();
+    final unread = chat.unreadCount;
+    final canLeave = chat.isGroup && chat.myRole != ChatRole.owner;
+
+    final action = await showAppSheet<String>(
+      context: context,
+      // الشيت بيتسكرول: على شاشة قصيرة أو بخط كبير البنود أكتر من الشاشة.
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                sheetContext.spacing.lg,
+                sheetContext.spacing.md,
+                sheetContext.spacing.lg,
+                sheetContext.spacing.sm,
+              ),
+              child: Text(
+                chat.titleFor(widget.me.id),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sheetContext.texts.titleMedium,
+              ),
+            ),
+            if (unread > 0)
+              ListTile(
+                leading: Icon(Icons.mark_chat_read_outlined, color: accent),
+                title: const Text('تحديد كمقروء'),
+                onTap: () => Navigator.of(sheetContext).pop('read'),
+              ),
+            if (!flags.muted) ...<Widget>[
+              ListTile(
+                leading: Icon(Icons.notifications_off_outlined, color: accent),
+                title: const Text('اكتم ٨ ساعات'),
+                onTap: () => Navigator.of(sheetContext).pop('mute8'),
+              ),
+              ListTile(
+                leading: Icon(Icons.notifications_off_outlined, color: accent),
+                title: const Text('اكتم أسبوع'),
+                onTap: () => Navigator.of(sheetContext).pop('mute7'),
+              ),
+              ListTile(
+                leading: Icon(Icons.notifications_off_outlined, color: accent),
+                title: const Text('اكتم دائماً'),
+                onTap: () => Navigator.of(sheetContext).pop('muteForever'),
+              ),
+            ] else
+              ListTile(
+                leading: Icon(Icons.notifications_active_outlined, color: accent),
+                title: const Text('شيل الكتم'),
+                onTap: () => Navigator.of(sheetContext).pop('unmute'),
+              ),
+            ListTile(
+              leading: Icon(
+                flags.pinned ? Icons.push_pin_outlined : Icons.push_pin,
+                color: accent,
+              ),
+              title: Text(flags.pinned ? 'شيل التثبيت' : 'ثبّت المحادثة'),
+              onTap: () => Navigator.of(sheetContext).pop('pin'),
+            ),
+            if (canLeave)
+              ListTile(
+                leading: Icon(Icons.logout_rounded, color: accent),
+                title: const Text('اخرج من المجموعة'),
+                onTap: () => Navigator.of(sheetContext).pop('leave'),
+              ),
+            ListTile(
+              leading: Icon(
+                flags.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+                color: accent,
+              ),
+              title: Text(flags.archived ? 'رجّعها للقايمة' : 'أرشفة'),
+              onTap: () => Navigator.of(sheetContext).pop('archive'),
+            ),
+            ListTile(
+              leading: Icon(Icons.cleaning_services_outlined, color: accent),
+              title: const Text('امسح المحادثة عندي'),
+              onTap: () => Navigator.of(sheetContext).pop('clear'),
+            ),
+            SizedBox(height: sheetContext.spacing.sm),
+          ],
+          ),
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'read':
+        await _markChatRead(chat);
+      case 'mute8':
+        await _muteChat(chat, const Duration(hours: 8)); // design-lint: ok (مدة كتم، مش حركة)
+      case 'mute7':
+        await _muteChat(chat, const Duration(days: 7)); // design-lint: ok (مدة كتم، مش حركة)
+      case 'muteForever':
+        await _muteChat(chat, null, forever: true);
+      case 'unmute':
+        await _muteChat(chat, null);
+      case 'pin':
+        await _pinChat(chat, !flags.pinned);
+      case 'leave':
+        await _leaveChat(chat);
+      case 'archive':
+        await _setArchived(chat, !flags.archived);
+      case 'clear':
+        await _clearChat(chat);
+    }
+  }
+
+  /// «تحديد كمقروء» من القايمة: بنعلّم آخر رقم كمقروء وبنشيل الشارة
+  /// في مكانها، من غير إعادة تحميل القايمة كلها.
+  Future<void> _markChatRead(ChatSummary chat) async {
+    if (chat.seq <= 0) return;
+    try {
+      await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+      if (!mounted) return;
+      _replaceChat(
+        chat.id,
+        (c) => c.copyWith(unreadCount: 0, myLastReadSeq: chat.seq),
+      );
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// [forever] = كتم دائم: بنكتب تاريخ بعيد جدًا في نفس العمود، والسيرفر
+  /// بيفهمه على إنه مكتوم (مفيش عمود جديد ومفيش تغيير في الداتابيز).
+  Future<void> _muteChat(ChatSummary chat, Duration? period,
+      {bool forever = false}) async {
+    final until =
+        forever ? _foreverUntil : (period == null ? null : DateTime.now().add(period));
+    final previous = _flags[chat.id];
+    try {
+      // الشكل بيتغير في السطر فورًا، والسيرفر بيثبّت بعدها.
+      setState(() {
+        _flags = <String, ChatFlags>{
+          ..._flags,
+          chat.id: ChatFlags(
+            mutedUntil: until,
+            pinnedAt: previous?.pinnedAt,
+            wallpaper: previous?.wallpaper,
+          ),
+        };
+      });
+      await widget.repository.setChatMute(chat.id, until);
+      NotificationService.instance.setMutedChats(
+        _flags.entries.where((e) => e.value.muted).map((e) => e.key).toSet(),
+      );
+      if (!mounted) return;
+      _toast(until == null
+          ? 'اتشال الكتم'
+          : (forever ? 'اتكتمت دائماً' : 'اتكتمت'));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        final restored = <String, ChatFlags>{..._flags};
+        if (previous != null) {
+          restored[chat.id] = previous;
+        } else {
+          restored.remove(chat.id);
+        }
+        _flags = restored;
+      });
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  Future<void> _pinChat(ChatSummary chat, bool pinned) async {
+    final previous = _flags[chat.id];
+    try {
+      setState(() {
+        _flags = <String, ChatFlags>{
+          ..._flags,
+          chat.id: ChatFlags(
+            mutedUntil: previous?.mutedUntil,
+            pinnedAt: pinned ? DateTime.now() : null,
+            wallpaper: previous?.wallpaper,
+          ),
+        };
+        final list = _chats;
+        if (list != null) _sortChats(list);
+      });
+      await widget.repository.setChatPin(chat.id, pinned);
+      if (mounted) _toast(pinned ? 'اتثبتت' : 'اتشال التثبيت');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        final restored = <String, ChatFlags>{..._flags};
+        if (previous != null) {
+          restored[chat.id] = previous;
+        } else {
+          restored.remove(chat.id);
+        }
+        _flags = restored;
+        final list = _chats;
+        if (list != null) _sortChats(list);
+      });
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  Future<void> _leaveChat(ChatSummary chat) async {
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تخرج من المجموعة؟'),
+        content: const Text('مش هتوصلك رسايلها تاني، وتقدر ترجع لو حد ضافك.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('اخرج'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await widget.repository.leaveChat(chat.id);
+      if (!mounted) return;
+      setState(() => _chats?.removeWhere((c) => c.id == chat.id));
+      _toast('خرجت من المجموعة');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  Future<void> _clearChat(ChatSummary chat) async {
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تمسح المحادثة؟'),
+        content: const Text(
+            'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('امسح'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await widget.repository.clearChat(chat.id);
+      // السيرفر مش بيغيّر رقم المحادثة بالمسح، فبنعلّم آخر رقم كمقروء
+      // عشان الشارة تختفي.
+      if (chat.seq > 0) {
+        try {
+          await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+        } catch (_) {
+          // الشارة هتختفي مع أول فتحة للشات.
+        }
+      }
+      if (!mounted) return;
+      _toast('اتمسحت');
+      await _load(silent: true);
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// أرشفة/رجوع. المؤرشفة بتختفي من القايمة الرئيسية وبتظهر في شاشة
+  /// الأرشيف، والرسايل بتوصل عادي — الأرشفة تنظيم مش كتم.
+  Future<void> _setArchived(ChatSummary chat, bool archived) async {
+    final previous = _flags[chat.id];
+    try {
+      setState(() {
+        _flags = <String, ChatFlags>{
+          ..._flags,
+          chat.id: ChatFlags(
+            mutedUntil: previous?.mutedUntil,
+            pinnedAt: previous?.pinnedAt,
+            wallpaper: previous?.wallpaper,
+            archivedAt: archived ? DateTime.now() : null,
+          ),
+        };
+      });
+      await widget.repository.setChatArchived(chat.id, archived);
+      if (!mounted) return;
+      _toast(archived ? 'اتأرشفت' : 'رجعت للقايمة');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        final restored = <String, ChatFlags>{..._flags};
+        if (previous != null) {
+          restored[chat.id] = previous;
+        } else {
+          restored.remove(chat.id);
+        }
+        _flags = restored;
+      });
+      _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// عدد المحادثات المؤرشفة — بيظهر زرار الأرشيف في الهيدر بس لو فيه.
+  int get _archivedCount =>
+      _flags.values.where((f) => f.archived).length;
+
+  /// بيستبدل صف في القايمة بالنسخة المعدّلة منه.
+  void _replaceChat(String id, ChatSummary Function(ChatSummary) update) {
+    final list = _chats;
+    if (list == null) return;
+    final index = list.indexWhere((c) => c.id == id);
+    if (index == -1) return;
+    setState(() => list[index] = update(list[index]));
+  }
+
   /// القايمة بعد الفلترة. البحث محلي لأن القايمة كلها في الذاكرة أصلاً.
   ///
   /// المحادثات الفردية اللي حاظر طرفها مش بتظهر — الحظر لازم يبان في
   /// المكان اللي المستخدم بيتوقع يشوفه، مش بس يمنع الإرسال.
   List<ChatSummary> _filtered(List<ChatSummary> chats) {
     final visible = chats.where((c) {
+      // الأرشيف شاشة لوحده: القايمة الرئيسية مش بتعرض المؤرشفة، وشاشة
+      // الأرشيف مش بتعرض غيرها.
+      final archived = _flags[c.id]?.archived ?? false;
+      if (archived != _showArchived) return false;
       if (c.isGroup || _blocked.isEmpty) return true;
       for (final id in c.memberIds) {
         if (id != widget.me.id && _blocked.contains(id)) return false;
@@ -1180,6 +1511,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
     return ListTile(
       onTap: () => _open(chat),
+      // الضغطة المطولة بتفتح خيارات المحادثة من غير ما تفتحها.
+      onLongPress: () => _showChatActions(chat),
       // صف ثابت: 52dp أفاتار + حشوة رأسية 12.
       minVerticalPadding: 0,
       horizontalTitleGap: context.spacing.md,
@@ -1301,7 +1634,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     return Scaffold(
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
       appBar: AppHeader(
-        title: appBranding.appName,
+        title: _showArchived ? 'المؤرشفة' : appBranding.appName,
         search: _searching
             ? AppHeaderSearch(
                 controller: _searchQuery,
@@ -1314,6 +1647,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               )
             : null,
         actions: <AppHeaderAction>[
+          // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
+          if (_showArchived || _archivedCount > 0)
+            AppHeaderAction(
+              icon: _showArchived
+                  ? Icons.unarchive_outlined
+                  : Icons.archive_outlined,
+              tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
+              onPressed: () => setState(() => _showArchived = !_showArchived),
+            ),
           if (!_searching)
             AppHeaderAction(
               icon: Icons.search_rounded,
@@ -1326,7 +1668,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () {
               Navigator.of(context).push(
                 AppPageRoute<void>(
-                  builder: (_) => StarredScreen(repository: widget.repository),
+                  builder: (_) => StarredScreen(
+                      repository: widget.repository, me: widget.me),
                 ),
               );
             },
@@ -1478,6 +1821,35 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         child: Text('مفيش محادثة بالاسم ده', style: texts.bodyMedium),
       );
     }
+    if (visible.isEmpty && _showArchived) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.archive_outlined,
+                  size: Sizes.iconXxl, color: scheme.primary),
+              SizedBox(height: context.spacing.sm),
+              Text('مفيش محادثات مؤرشفة', style: texts.titleLarge),
+              SizedBox(height: context.spacing.sm),
+              Text(
+                'الأرشفة بتخفي المحادثة من القايمة من غير ما تمسح رسايلها. '
+                'تقدر ترجعها من نفس المكان.',
+                textAlign: TextAlign.center,
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
+              ),
+              SizedBox(height: context.spacing.md),
+              TextButton(
+                onPressed: () => setState(() => _showArchived = false),
+                child: const Text('ارجع للمحادثات'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     final hits = showHits ? _buildHitSection() : const <Widget>[];
     // فوتر "بيحمّل" بيظهر بس لما يكون فيه صفحة جاية، وبيشغّل التحميل
@@ -1485,7 +1857,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final footer = (_hasMoreChats && !_searching) ? 1 : 0;
     // شريط الحالات بيقعد فوق القايمة. بيختفي وقت البحث عشان النتائج
     // تبدأ من أول الشاشة.
-    final trayCount = _searching ? 0 : 1;
+    // شريط الحالات مش جزء من الأرشيف: شاشة المؤرشفة بتعرض المحادثات بس.
+    final trayCount = (_searching || _showArchived) ? 0 : 1;
     final count = trayCount + visible.length + hits.length + footer;
 
     // المساحة السفلية للزر العائم بتتحط **حوالين** القايمة مش جواها:
@@ -1601,6 +1974,11 @@ class _GroupDialogState extends State<_GroupDialog> {
   final TextEditingController _title = TextEditingController();
   final TextEditingController _names = TextEditingController();
 
+  /// رسالة بتفضل جوه الحوار. قبل كده الدوسة على «أنشئ» باسم فاضي أو
+  /// من غير أعضاء كانت بتقفل الحوار من غير أي كلمة، والمستخدم يفتكر
+  /// إن المجموعة اتعملت.
+  String? _error;
+
   @override
   void dispose() {
     _title.dispose();
@@ -1614,11 +1992,16 @@ class _GroupDialogState extends State<_GroupDialog> {
         .map((e) => e.trim().toLowerCase())
         .where((e) => e.isNotEmpty)
         .toList();
-    if (_title.text.trim().isEmpty || list.isEmpty) {
-      Navigator.of(context).pop();
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'اكتب اسم للمجموعة');
       return;
     }
-    Navigator.of(context).pop(_GroupDraft(_title.text.trim(), list));
+    if (list.isEmpty) {
+      setState(() => _error = 'اكتب اسم عضو واحد على الأقل');
+      return;
+    }
+    Navigator.of(context).pop(_GroupDraft(title, list));
   }
 
   @override
@@ -1641,6 +2024,14 @@ class _GroupDialogState extends State<_GroupDialog> {
               helperText: 'افصل بينهم بفاصلة: ali, sara',
             ),
           ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: Space.u10),
+            Text(
+              _error!,
+              style: context.texts.bodySmall
+                  ?.copyWith(color: context.colors.danger),
+            ),
+          ],
         ],
       ),
       actions: [

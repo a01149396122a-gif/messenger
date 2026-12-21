@@ -28,6 +28,10 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   final TextEditingController _query = TextEditingController();
   Timer? _debounce;
 
+  /// فلتر النوع: null = الكل. بيفلتر النتايج، ولو مفيش كلمة مكتوبة
+  /// بيعرض وسايط المحادثة من النوع ده.
+  String? _type;
+
   /// آخر استعلام اتبعت — أي رد مش بتاعه بيترمي.
   String _activeQuery = '';
   List<ChatMessage> _results = const <ChatMessage>[];
@@ -46,9 +50,27 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
     _debounce = Timer(const Duration(milliseconds: 350), () => _run(value)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
   }
 
+  /// بيفلتر رسالة على النوع المختار.
+  bool _matchesType(ChatMessage m) {
+    switch (_type) {
+      case 'text':
+        return !m.isImage && !m.isVideo && !m.isVoice && !m.isFile;
+      case 'image':
+        return m.isImage;
+      case 'video':
+        return m.isVideo;
+      case 'file':
+        return m.isFile && !m.isVideo;
+      case 'voice':
+        return m.isVoice;
+      default:
+        return true;
+    }
+  }
+
   Future<void> _run(String value) async {
     final text = value.trim();
-    if (text.isEmpty) {
+    if (text.isEmpty && _type == null) {
       if (mounted) {
         setState(() {
           _results = const <ChatMessage>[];
@@ -67,13 +89,17 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
       _error = null;
     });
     try {
-      final found = await widget.repository.searchMessages(
-        chatId: widget.chatId,
-        query: text,
-      );
+      // مفيش كلمة + نوع مختار = تصفّح وسايط المحادثة من النوع ده.
+      // البحث النصي مش بيلاقي صورة من غير تعليق، فده الطريق التاني.
+      final found = text.isEmpty
+          ? await widget.repository.chatMediaMessages(chatId: widget.chatId)
+          : await widget.repository.searchMessages(
+              chatId: widget.chatId,
+              query: text,
+            );
       if (!mounted || _activeQuery != text) return;
       setState(() {
-        _results = found;
+        _results = found.where(_matchesType).toList();
         _busy = false;
       });
     } catch (e) {
@@ -134,6 +160,37 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 ),
               ),
             ),
+            // فلاتر النوع: بحث في الوسائط من غير كلمة مكتوبة.
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                context.spacing.lg,
+                0,
+                context.spacing.lg,
+                context.spacing.sm,
+              ),
+              child: Wrap(
+                spacing: context.spacing.xs,
+                runSpacing: context.spacing.xs,
+                children: <Widget>[
+                  for (final entry in <String?, String>{
+                    null: 'الكل',
+                    'text': 'نص',
+                    'image': 'صور',
+                    'video': 'فيديو',
+                    'file': 'ملفات',
+                    'voice': 'صوت',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _type == entry.key,
+                      onSelected: (_) {
+                        setState(() => _type = entry.key);
+                        unawaited(_run(_query.text));
+                      },
+                    ),
+                ],
+              ),
+            ),
             if (_busy) const LinearProgressIndicator(minHeight: 2),
             if (_error != null)
               Padding(
@@ -143,17 +200,19 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
             Expanded(
               child: _results.isEmpty
                   ? AppEmptyState(
-                      icon: _query.text.trim().isEmpty
+                      icon: _query.text.trim().isEmpty && _type == null
                           ? Icons.search
                           : Icons.search_off_rounded,
-                      title: _query.text.trim().isEmpty
+                      title: _query.text.trim().isEmpty && _type == null
                           ? 'دوّر في المحادثة'
                           : 'مفيش نتايج',
-                      description: _query.text.trim().isEmpty
-                          ? 'اكتب كلمة أو جزء من رسالة، وهتلاقي كل مكان '
-                              'اتقالت فيه.'
-                          : 'مفيش رسالة فيها «${_query.text.trim()}». جرّب '
-                              'كلمة أقصر أو جزء منها.',
+                      description: _query.text.trim().isEmpty && _type == null
+                          ? 'اكتب كلمة أو جزء من رسالة، أو اختار نوع من فوق '
+                              'عشان تشوف وسايط المحادثة.'
+                          : _query.text.trim().isEmpty
+                              ? 'مفيش حاجة من النوع ده في المحادثة دي.'
+                              : 'مفيش رسالة فيها «${_query.text.trim()}». جرّب '
+                                  'كلمة أقصر أو جزء منها.',
                     )
                   : ListView.builder(
                       itemCount: _results.length,

@@ -1482,6 +1482,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             widget.chat.id,
             DateTime.now().add(const Duration(days: 7)),
           );
+        case 'muteForever':
+          // كتم دائم: نفس عمود muted_until بتاريخ بعيد (زي القايمة).
+          await widget.repository.setChatMute(
+            widget.chat.id,
+            DateTime.utc(9999, 12, 31),
+          );
         case 'unmute':
           await widget.repository.setChatMute(widget.chat.id, null);
         case 'pin':
@@ -5971,6 +5977,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           const PopupMenuItem<String>(
               value: 'mute7', child: Text('اكتم أسبوع')),
+          const PopupMenuItem<String>(
+              value: 'muteForever', child: Text('اكتم دائماً')),
         ] else
           const PopupMenuItem<String>(
               value: 'unmute', child: Text('شيل الكتم')),

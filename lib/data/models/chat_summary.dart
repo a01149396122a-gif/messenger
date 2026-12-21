@@ -135,6 +135,33 @@ class ChatSummary {
 
   bool get isGroup => type == ChatType.group;
 
+  /// نسخة معدّلة من الصف من غير رجوع للسيرفر: القايمة بتحدّث
+  /// «مقروء» أو «مكتوم» في مكانها بدل ما تعيد تحميل كل حاجة.
+  ChatSummary copyWith({
+    String? title,
+    int? seq,
+    String? lastMessageText,
+    DateTime? lastMessageAt,
+    int? myLastReadSeq,
+    int? unreadCount,
+    String? photoUrl,
+    int? disappearingSeconds,
+  }) => ChatSummary(
+        id: id,
+        type: type,
+        title: title ?? this.title,
+        members: members,
+        myRole: myRole,
+        seq: seq ?? this.seq,
+        lastMessageText: lastMessageText ?? this.lastMessageText,
+        lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+        lastSenderId: lastSenderId,
+        myLastReadSeq: myLastReadSeq ?? this.myLastReadSeq,
+        unreadCount: unreadCount ?? this.unreadCount,
+        photoUrl: photoUrl ?? this.photoUrl,
+        disappearingSeconds: disappearingSeconds ?? this.disappearingSeconds,
+      );
+
   bool get canWrite => myRole != ChatRole.reader;
   bool get isAdmin => myRole == ChatRole.owner || myRole == ChatRole.admin;
 
@@ -240,9 +267,14 @@ class ChatSummary {
 }
 
 
-/// حالة الكتم والتثبيت لمحادثة، من my_chat_flags().
+/// حالة الكتم والتثبيت والأرشفة لمحادثة، من my_chat_flags().
 class ChatFlags {
-  const ChatFlags({this.mutedUntil, this.pinnedAt, this.wallpaper});
+  const ChatFlags({
+    this.mutedUntil,
+    this.pinnedAt,
+    this.wallpaper,
+    this.archivedAt,
+  });
 
   final DateTime? mutedUntil;
   final DateTime? pinnedAt;
@@ -250,12 +282,17 @@ class ChatFlags {
   /// خلفية المحادثة زي ما جاية من السيرفر (null = الافتراضي).
   final Map<String, dynamic>? wallpaper;
 
+  /// وقت الأرشفة (null = مش مؤرشفة). الأرشفة شخصية: بتخصني أنا بس.
+  final DateTime? archivedAt;
+
   bool get muted {
     final until = mutedUntil;
     return until != null && until.isAfter(DateTime.now());
   }
 
   bool get pinned => pinnedAt != null;
+
+  bool get archived => archivedAt != null;
 
   factory ChatFlags.fromMap(Map<String, dynamic> map) => ChatFlags(
         mutedUntil: map['muted_until'] is String
@@ -266,6 +303,9 @@ class ChatFlags {
             : null,
         wallpaper: map['wallpaper'] is Map
             ? Map<String, dynamic>.from(map['wallpaper'] as Map)
+            : null,
+        archivedAt: map['archived_at'] is String
+            ? DateTime.tryParse(map['archived_at'] as String)?.toLocal()
             : null,
       );
 }

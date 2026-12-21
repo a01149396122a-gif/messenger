@@ -178,6 +178,13 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('الكاش اتمسح')));
+    } catch (_) {
+      // قبل كده الفشل كان بيعدي صامت: الزرار بيترجع لحالته ومفيش أي
+      // رسالة، والمستخدم فاكر إن الكاش اتمسح.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الكاش متمسحش — جرّب تاني.')),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

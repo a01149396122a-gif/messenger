@@ -315,6 +315,9 @@ abstract class ChatRepository {
   /// تثبيت المحادثة في أول القائمة أو شيلها.
   Future<void> setChatPin(String chatId, bool pinned);
 
+  /// أرشفة المحادثة أو رجوعها. شخصية: بتخفيها من قايمتي أنا بس.
+  Future<void> setChatArchived(String chatId, bool archived);
+
   /// تغيير مدة اختفاء الرسائل في المحادثة (0 / 86400 / 604800 ثانية).
   ///
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
@@ -386,6 +389,15 @@ abstract class ChatRepository {
     required String chatId,
     required String query,
     int limit = 50,
+  });
+
+  /// رسايل الوسائط في محادثة (صور/فيديو/ملفات/صوت) — الأحدث الأول.
+  ///
+  /// البحث بالكلمة مش بيلاقي صورة من غير تعليق، فده طريق تاني: تختار
+  /// النوع وتشوف وسايط المحادثة من غير ما تمرّر عليها.
+  Future<List<ChatMessage>> chatMediaMessages({
+    required String chatId,
+    int limit = 200,
   });
 
   /// بحث في كل المحادثات اللي أنا عضو فيها.
