@@ -116,4 +116,58 @@ void main() {
     expect(MediaService.isTooLargeError(const SocketException('offline')),
         isFalse);
   });
+
+  _outboxQuarantineTests();
+}
+
+/// تخزين في الذاكرة للاختبار: بيعدّ عمليات النقل الجانبي.
+class _MemoryStore implements OutboxStore {
+  _MemoryStore([this.raw]);
+
+  String? raw;
+  bool failRead = false;
+  final List<String> quarantined = <String>[];
+
+  @override
+  Future<String?> read() async {
+    if (failRead) throw StateError('الملف مقفول');
+    return raw;
+  }
+
+  @override
+  Future<void> write(String data) async => raw = data;
+
+  @override
+  Future<void> clear() async => raw = null;
+
+  @override
+  Future<void> quarantine() async {
+    final current = raw;
+    if (current != null) quarantined.add(current);
+    raw = null;
+  }
+}
+
+void _outboxQuarantineTests() {
+  test('محتوى بايظ بيتنقل جانبًا بدل ما يتمسح في أول كتابة', () async {
+    final store = _MemoryStore('{ مش JSON');
+    Outbox.instance.useStoreForTest(store);
+
+    await Outbox.instance.load();
+
+    expect(store.quarantined, hasLength(1));
+    expect(store.quarantined.single, '{ مش JSON');
+    expect(store.raw, isNull);
+    expect(await Outbox.instance.count, 0);
+  });
+
+  test('فشل القراءة بيتعامل زي المحتوى البايظ: نقل جانبي مش مسح', () async {
+    final store = _MemoryStore('[]')..failRead = true;
+    Outbox.instance.useStoreForTest(store);
+
+    await Outbox.instance.load();
+
+    expect(store.quarantined, hasLength(1));
+    expect(await Outbox.instance.count, 0);
+  });
 }
