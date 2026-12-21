@@ -97,8 +97,10 @@ void main() {
     expect(find.text('الإشعارات'), findsOneWidget);
     expect(find.text('الميكروفون'), findsOneWidget);
     expect(find.text('الصور'), findsOneWidget);
+    expect(find.text('الكاميرا'), findsOneWidget);
     expect(find.text('مفتوح'), findsOneWidget);
-    expect(find.text('مقفول — ينفع تطلبه تاني'), findsOneWidget);
+    // الميكروفون والكاميرا: الستاب بيرجّع «مرفوض» لأي إذن مش في الخريطة.
+    expect(find.text('مقفول — ينفع تطلبه تاني'), findsNWidgets(2));
     expect(find.text('مقفول نهائيًا — من إعدادات النظام'), findsOneWidget);
   });
 
