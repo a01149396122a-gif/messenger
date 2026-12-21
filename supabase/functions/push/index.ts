@@ -456,6 +456,17 @@ Deno.serve(async (req) => {
     .eq("id", message.sender_id)
     .maybeSingle();
 
+  // اسم الجروب مع الحمولة: التطبيق وهو مقفول مالوش قايمة محادثات، فمن غير
+  // الاسم ده إشعار الجروب بيبقى اسم المرسل بس ومش عارف ده أنهي جروب.
+  // للفردية مفيش عنوان — اسم المرسل هو اللي بيبان.
+  const { data: chat } = await admin
+    .from("chats")
+    .select("id, type, title")
+    .eq("id", message.chat_id)
+    .maybeSingle();
+  const isGroup = chat?.type === "group";
+  const chatTitle = isGroup ? String(chat?.title ?? "").trim() : "";
+
   const senderName = (sender?.display_name ?? sender?.username ?? "")
     .toString()
     .trim();
@@ -507,6 +518,8 @@ Deno.serve(async (req) => {
           chat_id: message.chat_id,
           sender_id: message.sender_id,
           sender_name: senderName,
+          ...(isGroup ? { is_group: "1" } : {}),
+          ...(chatTitle ? { chat_title: chatTitle } : {}),
           body: bodyText,
           seq: String(message.seq ?? ""),
           message_id: message.id,

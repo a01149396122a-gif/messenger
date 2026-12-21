@@ -1,0 +1,177 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/notification_counts.dart';
+import 'package:messenger/data/notification_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// إشعارات الرسايل: إشعار واحد لكل محادثة، بيتشال أول ما المحادثة تتقرا،
+/// والملخّص والأرقام بتتحسب من اللي فعلاً في الدرج — مش من عدّاد في الذاكرة
+/// بيكبر ومابينقصش ولا بيتصفّر.
+///
+/// الدرج هنا وهمي: بنقلّد أندرويد (show / cancel / cancelAll /
+/// getActiveNotifications) على نفس قناة البلجن، فالاختبار بيمشي على نفس
+/// الكود الحقيقي مش على نسخة منه.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const MethodChannel channel =
+      MethodChannel('dexterous.com/flutter/local_notifications');
+
+  /// الدرج: مفتاحه (tag#id) زي ما أندرويد بيميّز الإشعارات.
+  final Map<String, Map<String, Object?>> tray =
+      <String, Map<String, Object?>>{};
+
+  String keyOf(Object? id, Object? tag) => '${tag ?? ''}#$id';
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tray.clear();
+    // البلجن في الاختبار مش مسجّل تلقائيًا زي التطبيق الحقيقي.
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+      final Object? args = call.arguments;
+      switch (call.method) {
+        // البلجن بيعتبر التسجيل فاشل لو مارجعش true
+        case 'initialize':
+          return true;
+        case 'show':
+          final Map<Object?, Object?> map = (args as Map).cast<Object?, Object?>();
+          final Map<Object?, Object?> specifics =
+              (map['platformSpecifics'] as Map?)?.cast<Object?, Object?>() ??
+                  <Object?, Object?>{};
+          final String tag = '${specifics['tag'] ?? ''}';
+          tray[keyOf(map['id'], tag)] = <String, Object?>{
+            'id': map['id'],
+            'tag': tag,
+            'title': map['title'],
+            'body': map['body'],
+            'number': specifics['number'],
+          };
+          return null;
+        case 'cancel':
+          final Map<Object?, Object?> map = (args as Map).cast<Object?, Object?>();
+          tray.remove(keyOf(map['id'], map['tag']));
+          return null;
+        case 'cancelAll':
+          tray.clear();
+          return null;
+        case 'getActiveNotifications':
+          return tray.values.toList();
+        default:
+          return null;
+      }
+    });
+    await NotificationCounts.instance.clear();
+    await NotificationService.instance.init();
+  });
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  Map<String, Object?>? chatEntry(String chatId) => tray['chat_$chatId#0'];
+  Map<String, Object?>? summaryEntry() => tray['msg_summary#1'];
+
+  test('الإشعار بيتشال أول ما المحادثة تتقرا', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    expect(chatEntry('c1'), isNotNull, reason: 'الإشعار لازم يكون في الدرج');
+
+    await NotificationService.instance.clearForChat('c1');
+
+    expect(chatEntry('c1'), isNull, reason: 'المحادثة اتقرأت — الإشعار يختفي');
+    expect(await NotificationCounts.instance.valueFor('c1'), 0);
+  });
+
+  test('فتح المحادثة على الشاشة بيشيل إشعارها', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    NotificationService.instance.setActiveChat('c1');
+    // المسح مش مستني الدوسة — بنسيب الـ microtask تخلص
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(chatEntry('c1'), isNull);
+    NotificationService.instance.setActiveChat(null);
+  });
+
+  test('الرقم على الإشعار بيبدأ من واحد وبيزيد مع كل رسالة', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    expect(chatEntry('c1')!['number'], 1);
+
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    expect(chatEntry('c1')!['number'], 2,
+        reason: 'إشعار واحد لكل محادثة، والرقم بيزيد');
+    expect(tray.length, 1, reason: 'مفيش إشعارين لنفس المحادثة');
+  });
+
+  test('الرقم بيفضل صح بعد ما التطبيق يتقفل ويتفتح', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    // عملية جديدة: الذاكرة فاضية، التخزين هو اللي فاضل
+    expect(await NotificationCounts.instance.valueFor('c1'), 2);
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    expect(chatEntry('c1')!['number'], 3);
+  });
+
+  test('الملخّص بيظهر مع محادثتين وبيتشال لما تفضل واحدة', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    expect(summaryEntry(), isNull, reason: 'محادثة واحدة مش محتاجة ملخّص');
+
+    await NotificationService.instance.debugShow(chatId: 'c2');
+    expect(summaryEntry(), isNotNull);
+    expect('${summaryEntry()!['body']}', contains('2 محادثة'));
+
+    await NotificationService.instance.clearForChat('c1');
+    expect(summaryEntry(), isNull,
+        reason: 'ملخّص بأرقام قديمة كان بيفضل في الدرج للأبد');
+  });
+
+  test('الإشعار اللي المستخدم مسحه بالإيد بيطلع من الحساب', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    await NotificationService.instance.debugShow(chatId: 'c2');
+    tray.remove('chat_c2#0'); // المستخدم مسح إشعار c2 من الدرج
+
+    await NotificationService.instance.clearForChat('c1');
+
+    expect(await NotificationCounts.instance.valueFor('c2'), 0);
+    expect(summaryEntry(), isNull);
+  });
+
+  test('الخروج من الحساب بيشيل كل الإشعارات', () async {
+    await NotificationService.instance.debugShow(chatId: 'c1');
+    await NotificationService.instance.debugShow(chatId: 'c2');
+    expect(tray, isNotEmpty);
+
+    await NotificationService.instance.stop();
+
+    expect(tray, isEmpty, reason: 'إشعارات حساب خرج مش تفضل لحد الحساب اللي بعده');
+    expect(await NotificationCounts.instance.valueFor('c1'), 0);
+  });
+
+  test('عنوان الإشعار: اسم الجروب مع المرسل، والفردية باسم المرسل', () {
+    expect(
+      NotificationService.notificationTitle(
+        senderName: 'أحمد',
+        chatTitle: 'العيلة',
+        isGroup: true,
+      ),
+      'العيلة · أحمد',
+    );
+    expect(
+      NotificationService.notificationTitle(
+        senderName: 'أحمد',
+        chatTitle: 'سارة',
+        isGroup: false,
+      ),
+      'أحمد',
+    );
+    expect(
+      NotificationService.notificationTitle(chatTitle: 'العيلة', isGroup: true),
+      'العيلة',
+      reason: 'مفيش اسم مرسل: اسم الجروب لوحده أنفع من «رسالة جديدة»',
+    );
+    expect(NotificationService.notificationTitle(), 'رسايل');
+  });
+}

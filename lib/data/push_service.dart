@@ -123,6 +123,9 @@ class PushService {
       body: '${message.data['body'] ?? ''}',
       // السيرفر بيعلّم الرسالة silent لما المحادثة تعدّي سقفها في الدقيقة
       silent: '${message.data['silent'] ?? ''}' == '1',
+      // اسم الجروب في الحمولة: من غيره إشعار الجروب بيبقى اسم المرسل بس.
+      chatTitle: '${message.data['chat_title'] ?? ''}',
+      isGroup: '${message.data['is_group'] ?? ''}' == '1',
     ));
   }
 
