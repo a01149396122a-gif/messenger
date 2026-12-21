@@ -103,8 +103,8 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
     final value = _controller.text.trim().toLowerCase();
     if (!kUsernamePattern.hasMatch(value)) {
       setState(() => _error =
-          'اسم المستخدم من ${Ar.digits(kUsernameMinLength)} لـ '
-          '${Ar.digits(kUsernameMaxLength)} حرف: '
+          'اسم المستخدم من ${Ar.number(kUsernameMinLength)} لـ '
+          '${Ar.number(kUsernameMaxLength)} حرف: '
           'حروف إنجليزي وأرقام و _ بس');
       return;
     }
@@ -165,7 +165,7 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
     if (daysLeft != null) {
       return Text(
         'اسم المستخدم بيتغيّر مرة كل أسبوعين. '
-        'باقي ${Ar.digits(daysLeft)} يوم وتقدر تغيّره.',
+        'باقي ${Ar.number(daysLeft)} يوم وتقدر تغيّره.',
         style: context.texts.bodyMedium,
       );
     }
@@ -198,8 +198,8 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
         const SizedBox(height: Space.u4),
         Text(
           'حروف إنجليزي وأرقام و _ بس، من '
-          '${Ar.digits(kUsernameMinLength)} لـ '
-          '${Ar.digits(kUsernameMaxLength)} حرف.',
+          '${Ar.number(kUsernameMinLength)} لـ '
+          '${Ar.number(kUsernameMaxLength)} حرف.',
           style: context.texts.bodySmall?.copyWith(
             color: context.colors.textSecondary,
           ),
