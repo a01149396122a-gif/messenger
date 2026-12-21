@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
+
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/avatar_service.dart';
 import 'package:messenger/features/auth/forgot_password_sheet.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/profile/delete_account_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
+import 'package:messenger/features/settings/settings_screen.dart';
 
 import 'fake_repository.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -22,6 +26,9 @@ class FakeAuth extends AuthService {
   Object? resendError;
   Object? deleteError;
   Object? signOutError;
+  Object? signOutEverywhereError;
+  int? sessionCountValue;
+  int signOutEverywhereCalls = 0;
   bool? usernameFree = true;
   AuthResponse? signUpResult;
   User? currentUserOverride;
@@ -94,6 +101,15 @@ class FakeAuth extends AuthService {
   }
 
   @override
+  Future<int?> sessionCount() async => sessionCountValue;
+
+  @override
+  Future<void> signOutEverywhere() async {
+    signOutEverywhereCalls++;
+    if (signOutEverywhereError != null) throw signOutEverywhereError!;
+  }
+
+  @override
   Future<void> signOut() async {
     signOutCalls++;
     if (signOutError != null) throw signOutError!;
@@ -152,6 +168,13 @@ void main() {
       expect(
         AuthService.arabicError(AuthException('Auth session missing!')),
         'الجلسة خلصت — ادخل تاني وجرّب.',
+      );
+    });
+
+    test('حساب مقفول من السيرفر بيقول مقفول مش رسالة إنجليزي', () {
+      expect(
+        AuthService.arabicError(AuthException('User is banned')),
+        'الحساب ده مقفول. لو ده مش صح، كلّم الدعم.',
       );
     });
 
@@ -380,6 +403,48 @@ void main() {
     });
   });
 
+  group('صورة البروفايل', () {
+    test('فشل رفع الصورة بيقول للمستخدم إنها مرفعتش، مش «خطأ غير متوقع»',
+        () {
+      final message = AuthService.arabicError(
+        const AvatarUploadFailed('upload 500'),
+      );
+      expect(message.contains('الصورة مرفعتش'), isTrue);
+      expect(message, isNot(AuthService.unexpectedError));
+    });
+
+    test('سبب رفض الصورة بيوصل زي ما هو', () {
+      expect(
+        AuthService.arabicError(
+          const AvatarRejected('الصورة كبيرة أوي — لازم تكون أقل من 200 ك.ب.'),
+        ),
+        'الصورة كبيرة أوي — لازم تكون أقل من 200 ك.ب.',
+      );
+    });
+
+    test('صورة أكبر من الحد بتترفض قبل ما تتحاول ترفع', () async {
+      final uploader = _RecordingUploader();
+      final service = AvatarService(uploader: uploader);
+      final big = Uint8List(AvatarService.maxBytes + 1);
+
+      await expectLater(
+        service.upload(uid: 'u1', jpeg: big),
+        throwsA(isA<AvatarRejected>()),
+      );
+      expect(uploader.uploads, 0);
+    });
+
+    test('صورة في الحد بتروح للرفع فعلًا وبترجّع مسارها', () async {
+      final uploader = _RecordingUploader();
+      final service = AvatarService(uploader: uploader);
+
+      final path = await service.upload(uid: 'u1', jpeg: Uint8List(1024));
+
+      expect(uploader.uploads, 1);
+      expect(path, startsWith('avatar/u1/'));
+    });
+  });
+
   group('تغيير الاسم', () {
     testWidgets('الاسم بيتقص عند 40 حرف زي شاشة الحساب', (tester) async {
       final auth = FakeAuth();
@@ -489,6 +554,93 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(auth.signOutCalls, 1);
+      expect(find.textContaining('network is down'), findsOneWidget);
+    });
+  });
+
+  group('اخرج من كل الأجهزة', () {
+    Future<void> openSettings(WidgetTester tester, FakeAuth auth) async {
+      final repo = FakeRepository();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: SettingsScreen(
+          repository: repo,
+          auth: auth,
+          me: repo.me,
+          onSignOut: () async {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('اخرج من كل الأجهزة'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    test('نص عدد الأجهزة بالعربي صح في كل الحالات', () {
+      expect(SettingsScreen.otherDevicesLabel(0), 'الجهاز ده بس');
+      expect(SettingsScreen.otherDevicesLabel(1), 'الجهاز ده وجهاز تاني واحد');
+      expect(SettingsScreen.otherDevicesLabel(2), 'الجهاز ده وجهازين تانيين');
+      expect(SettingsScreen.otherDevicesLabel(3), 'الجهاز ده و3 أجهزة تانية');
+      expect(SettingsScreen.otherDevicesLabel(12), 'الجهاز ده و12 جهاز تاني');
+    });
+
+    testWidgets('بيقول كام جهاز هيتطرد قبل ما ينفّذ', (tester) async {
+      final auth = FakeAuth()..sessionCountValue = 3;
+      await openSettings(tester, auth);
+
+      await tester.tap(find.text('اخرج من كل الأجهزة'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('الجهاز ده وجهازين تانيين'), findsOneWidget);
+      expect(auth.signOutEverywhereCalls, 0);
+
+      await tester.tap(find.text('اخرج من الكل'));
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutEverywhereCalls, 1);
+    });
+
+    testWidgets('لو العدد مش معروف بيقول كل الأجهزة بدل رقم غلط',
+        (tester) async {
+      final auth = FakeAuth(); // sessionCountValue = null
+      await openSettings(tester, auth);
+
+      await tester.tap(find.text('اخرج من كل الأجهزة'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('ومن كل جهاز تاني داخل بنفس الحساب'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('الإلغاء مش بيطرد أي جهاز', (tester) async {
+      final auth = FakeAuth()..sessionCountValue = 2;
+      await openSettings(tester, auth);
+
+      await tester.tap(find.text('اخرج من كل الأجهزة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutEverywhereCalls, 0);
+    });
+
+    testWidgets('فشل الطرد بيقول للمستخدم السبب', (tester) async {
+      final auth = FakeAuth()
+        ..sessionCountValue = 2
+        ..signOutEverywhereError = AuthException('network is down');
+      await openSettings(tester, auth);
+
+      await tester.tap(find.text('اخرج من كل الأجهزة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اخرج من الكل'));
+      await tester.pumpAndSettle();
+
+      expect(auth.signOutEverywhereCalls, 1);
       expect(find.textContaining('network is down'), findsOneWidget);
     });
   });
@@ -633,4 +785,22 @@ void main() {
       );
     });
   });
+}
+
+
+/// رافع صور وهمي: بيسجّل النداءات من غير أي شبكة.
+class _RecordingUploader implements AvatarUploader {
+  int uploads = 0;
+  final List<String> deleted = <String>[];
+
+  @override
+  Future<String> upload({required String uid, required Uint8List jpeg}) async {
+    uploads++;
+    return avatarPathFor(uid);
+  }
+
+  @override
+  Future<void> delete(String path) async {
+    deleted.add(path);
+  }
 }

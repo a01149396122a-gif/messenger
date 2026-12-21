@@ -49,7 +49,7 @@ class WebFileIntake {
     if (items == null) return;
     final length = items.length;
     for (var i = 0; i < length; i++) {
-      final item = items.item(i);
+      final item = items[i];
       if (item == null || item.kind != 'file') continue;
       final type = item.type;
       if (!type.startsWith('image/')) continue;

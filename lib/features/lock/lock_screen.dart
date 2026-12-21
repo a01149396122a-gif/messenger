@@ -37,7 +37,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
     if (_cooldown > 0) _startCooldown();
     // البصمة أول ما الشاشة تظهر: ده اللي المستخدم مستنيه لما يفتح التطبيق.
     if (service.biometricEnabled.value && service.biometricAvailable.value) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometrics());
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _tryBiometrics(auto: true));
     }
   }
 
@@ -61,9 +62,15 @@ class _AppLockScreenState extends State<AppLockScreen> {
     });
   }
 
-  Future<void> _tryBiometrics() async {
-    if (_checking || _biometricTried) return;
-    _biometricTried = true;
+  /// [auto] = النداء التلقائي أول ما الشاشة تفتح. لما المستخدم يدوس زرار
+  /// البصمة بنفسه، لازم نحاول تاني — قبل كده كان الزرار بيموت بعد أول
+  /// محاولة (ولو المستخدم لغى بصمته مرة، مفيش طريقة يجرّب تاني).
+  Future<void> _tryBiometrics({bool auto = false}) async {
+    if (_checking) return;
+    if (auto) {
+      if (_biometricTried) return;
+      _biometricTried = true;
+    }
     final result = await AppLockService.instance.unlockWithBiometrics();
     if (!mounted) return;
     if (result.isSuccess) {
@@ -207,7 +214,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                           ),
                           if (canBiometric) ...<Widget>[
                             TextButton.icon(
-                              onPressed: _tryBiometrics,
+                              onPressed: () => _tryBiometrics(),
                               icon: const Icon(Icons.fingerprint, size: 28),
                               label: const Text('افتح بالبصمة'),
                             ),
