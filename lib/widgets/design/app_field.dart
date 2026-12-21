@@ -115,10 +115,6 @@ class _AppFieldState extends State<AppField> {
           ],
           Expanded(
             child: TextField(
-              // الحقل بياخد اتجاه الشاشة: في RTL النص والمؤشر بيبدأوا من
-              // اليمين، من غير ما الشاشة تلفّ حاجة بنفسها.
-              textDirection: Directionality.of(context),
-              textAlign: TextAlign.start,
               controller: widget.controller,
               focusNode: _node,
               enabled: widget.enabled,

@@ -50,7 +50,6 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
-import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
@@ -290,12 +289,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// قبل كده كان بيظهر بمجرد ما pixels تعدّي 40، وفي الحالة دي آخر رسالة
   /// بتكون لسه ظاهرة تحته (لقطة 320: الـFAB غطّى M198). البادنج السفلي
   /// بيحمي آخر الشات بس لما تكون على أقصى سكرول، مش وأنت قريب منه.
+  /// ارتفاع شريط الرسالة المثبتة (المواصفة: pinnedBarMinHeight 48).
+  static const double _pinnedBarMinHeight = 48;
+
+  /// سقف عرض الفقاعة على الشاشات العريضة (المواصفة: 520).
+  static const double _bubbleMaxWidthWide = 520;
+
   static const double _fabHideWithin = 240;
   bool _farFromBottom = false;
 
   /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
   /// 72 (بُعده عن القاع) + 40 (FloatingActionButton.small) + 8 فاصل.
-  static const double _fabSpace = 120;
+  static const double _fabSpace = 128;
   int _recSeconds = 0;
   Timer? _recTimer;
   bool _sendingVoice = false;
@@ -1748,14 +1753,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         onTap: () => _jumpToSeq(seq: newest.seq, messageId: newest.id),
         child: Container(
           width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.lg,
-            vertical: context.spacing.sm,
-          ),
+          // المواصفة: pinnedBarMinHeight 48 (توكن محلي، مش في جدول ٤).
+          constraints: const BoxConstraints(minHeight: _pinnedBarMinHeight),
           decoration: BoxDecoration(
+            color: context.colors.card,
             border: Border(bottom: BorderSide(color: c.barDivider)),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // شريط جانبي primary بعرض u3 عند start.
+              Container(width: Space.u3, color: context.colors.primary),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.lg,
+                    vertical: context.spacing.sm,
+                  ),
+                  child: Row(
             children: <Widget>[
               Icon(Icons.push_pin_outlined, size: 16, color: c.inputIcon),
               SizedBox(width: context.spacing.sm),
@@ -1771,6 +1786,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Text(
                   '${_pinned.length} مثبتة',
                   style: context.typography.meta.copyWith(color: context.colors.textSecondary),
+                ),
+                  ],
+                ),
+                  ),
                 ),
             ],
           ),
@@ -2617,9 +2636,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 
 
+  static const List<String> _arabicDigits = <String>[
+    '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', //
+  ];
+
+  /// أي رقم لاتيني في نص بيتحول لعربي-هندي. الواجهة كلها عربية، والوقت
+  /// جزء منها، فـ«١٠:٢٦» مش «10:26».
+  String _toArabicDigits(String value) {
+    final StringBuffer out = StringBuffer();
+    for (final int rune in value.runes) {
+      if (rune >= 0x30 && rune <= 0x39) {
+        out.write(_arabicDigits[rune - 0x30]);
+      } else {
+        out.writeCharCode(rune);
+      }
+    }
+    return out.toString();
+  }
+
   String _clock(DateTime at) {
     final local = at.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final raw =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return _toArabicDigits(raw);
   }
 
   String _humanSize(int bytes) {
@@ -2707,7 +2746,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Padding(
         padding: const EdgeInsets.only(bottom: Space.u6),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.r8),
+          // استدارة 4 زي واتساب، والبلوك نفسه على 4dp من حرف الفقاعة
+          // (شوف حشوة الفقاعة في _bubble).
+          borderRadius: BorderRadius.circular(Radii.r10),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
@@ -4061,7 +4102,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else if (diff == 1) {
       label = 'أمس';
     } else {
-      label = '${local.day}/${local.month}/${local.year}';
+      label = _toArabicDigits('${local.day}/${local.month}/${local.year}');
     }
     // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
     return Container(
@@ -4080,6 +4121,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           fontSize: ChatTypography.dateSize + 0.5, // design-lint: ok
           fontWeight: FontWeight.w500,
           height: 1.2,
+          letterSpacing: 0,
           color: c.dateChipText,
         ),
       ),
@@ -4112,23 +4154,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           color: context.colors.danger,
         );
       case DeliveryState.sent:
-        return Icon(
-          Icons.check_rounded,
-          size: Sizes.tickIconInline,
-          color: c.statusSent,
-        );
+        return TickMark(color: c.statusSent, count: 1);
       case DeliveryState.delivered:
-        return Icon(
-          Icons.done_all_rounded,
-          size: Sizes.tickIconInline,
-          color: c.statusDelivered,
-        );
+        return TickMark(color: c.statusDelivered, count: 2);
       case DeliveryState.read:
-        return Icon(
-          Icons.done_all_rounded,
-          size: Sizes.tickIconInline,
-          color: c.statusRead,
-        );
+        return TickMark(color: c.statusRead, count: 2);
     }
   }
 
@@ -4264,6 +4294,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// الوقت والصح جوه الفقاعة: بيتلزقوا في آخر سطر لو فيه مكان، وإلا
   /// بينزلوا سطر جديد في نفس الناحية (نهاية النص = الشمال في RTL).
+  /// ستايل الوقت/«معدّلة» جوه الفقاعة. المقاس واللون من نفس المصدر عشان
+  /// حساب العرض والرسم ما يختلفوش.
+  TextStyle _metaStyle(AppChatColors c, {required bool mine}) {
+    return TextStyle(
+      // الميتا بخط نص الرسالة نفسه (Naskh): أرقامه العربية-الهندية أكبر
+      // وأوضح من Cairo على نفس المقاس، وده اللي واتساب أندرويد بيعمله.
+      fontFamily: AppFonts.chatNaskhOverride ?? AppFonts.chatNaskh, // design-lint: ok (خط المحادثة من التوكن)
+      fontSize: 13, // design-lint: ok (مقاس الميتا 13sp من القياس)
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      letterSpacing: 0,
+      fontFeatures: const <FontFeature>[ChatTypography.tabular],
+      color: mine ? c.outgoingTime : c.incomingTime,
+    );
+  }
+
+  /// عرض الميتا اللي محتاجينه في آخر سطر: الوقت + مسافة + التكات.
+  double _metaWidth(ChatMessage message,
+      {required bool mine, required BuildContext ctx}) {
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: _clock(message.createdAt),
+        style: DefaultTextStyle.of(ctx)
+            .style
+            .merge(_metaStyle(AppChatColors.of(ctx), mine: mine)),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(ctx),
+    )..layout();
+    double width = tp.width + 2; // عرض الأرقام في Cairo أوسع شوية من الحساب
+    if (message.editedAt != null) width += 34; // «معدّلة» + مسافتها
+    if (mine) width += 4 + TickMark.width;
+    return width;
+  }
+
   Widget _meta(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
     return Row(
@@ -4282,24 +4347,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         // الترتيب داخل الصف لاتجاه LTR عشان «✓✓ 10:26» تتقرأ صح مهما
         // كان اتجاه الفقاعة.
+        // في RTL الوقت في أول الصف (يمين) والتكات بعده (شمال)، زي واتساب.
+        // عزل اتجاهي حوالين الوقت عشان النقطتين ما يتقلبوش في العرض.
         Directionality(
-          textDirection: TextDirection.ltr,
+          textDirection: TextDirection.rtl,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                _clock(message.createdAt),
-                style: TextStyle(
-                  fontSize: ChatTypography.timeSize, // design-lint: ok
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                  letterSpacing: 0.1,
-                  fontFeatures: const <FontFeature>[ChatTypography.tabular],
-                  color: mine ? c.outgoingTime : c.incomingTime,
-                ),
+                '\u2066${_clock(message.createdAt)}\u2069',
+                style: _metaStyle(c, mine: mine),
               ),
               if (mine) ...<Widget>[
-                const SizedBox(width: Space.u4),
+                const SizedBox(width: 4), // design-lint: ok (مسافة الوقت-التك 4dp)
                 _tick(message),
               ],
             ],
@@ -4312,34 +4372,103 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _messageText(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
     final text = message.content;
+    // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
+    // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
     final style = TextStyle(
-      fontSize: ChatTypography.messageSize, // design-lint: ok
+      fontSize: 16, // design-lint: ok (نص الرسالة 16sp محلي لحد ما التوكنز تتحدّث)
       fontWeight: ChatTypography.messageWeight,
-      height: ChatTypography.messageHeight,
+      height: 1.5, // design-lint: ok (ارتفاع السطر 1.5 للنص العربي)
+      letterSpacing: 0,
+      leadingDistribution: TextLeadingDistribution.even,
       color: mine ? c.outgoingText : c.incomingText,
     );
     final long = text.length > 700 || '\n'.allMatches(text).length > 10;
     final expanded = _expandedMessages.contains(message.id);
-    // النص والوقت في Wrap واحد: الرسالة القصيرة بياخد وقتها جنبها على نفس
-    // السطر، والطويلة بينزل وقتها سطر لوحده في ناحية النهاية (الشمال).
-    // الوقت جوه نفس النص كـWidgetSpan: بيقعد في آخر سطر النص زي واتساب،
-    // ولو مفيش مكان بينزل سطر لوحده لوحده بدل ما الفقاعة تتطوّل سطر كامل.
-    final body = Text.rich(
-      TextSpan(
-        children: <InlineSpan>[
-          TextSpan(text: text),
-          WidgetSpan(
-            alignment: PlaceholderAlignment.bottom,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: Space.u6),
-              child: _meta(message, mine: mine),
-            ),
+    // الوقت مش جوه النص: النص بيتقاس بعرضه الكامل، والوقت بيتحط على حرف
+    // النهاية في آخر سطر (شوف التخطيط تحت). مفيش WidgetSpan خالص.
+    final int? maxLines = long && !expanded ? 10 : null;
+    final TextOverflow? overflow = long && !expanded ? TextOverflow.ellipsis : null;
+    const double metaGap = 8; // design-lint: ok
+    const double metaStackGap = 2; // design-lint: ok
+    final Widget body = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double avail = constraints.maxWidth;
+        final TextStyle metaStyle = _metaStyle(c, mine: mine);
+        // القياس بنفس الستايل الفعّال اللي النص بيترسم بيه، ومن نفس المكان
+        // في الشجرة (جوه الـScaffold): من غير كده الخط بيطلع فاضي في القياس
+        // والعرض المقاس بيطلع غلط والفقاعة بتاخد أقصى عرض على الفاضي.
+        final TextStyle measureStyle =
+            DefaultTextStyle.of(context).style.merge(style);
+        final TextScaler scaler = MediaQuery.textScalerOf(context);
+        final double metaW = _metaWidth(message, mine: mine, ctx: context);
+        final double metaH =
+            (metaStyle.fontSize ?? 11) * (metaStyle.height ?? 1.2);
+        double lastLine = 0;
+        double widest = 0;
+        double textH = 0;
+        if (avail.isFinite && avail > 0) {
+          final TextPainter tp = TextPainter(
+            text: TextSpan(text: text, style: measureStyle),
+            // RTL صريح: في RTL عرض آخر سطر هو اللي نحسب بيه، مش left.
+            textDirection: TextDirection.rtl,
+            maxLines: maxLines,
+            textAlign: TextAlign.start,
+            textScaler: scaler,
+          )..layout(maxWidth: avail);
+          final List<LineMetrics> metrics = tp.computeLineMetrics();
+          for (final LineMetrics m in metrics) {
+            lastLine = m.width;
+            if (m.width > widest) widest = m.width;
+          }
+          textH = tp.height;
+        }
+        // عرض الفقاعة على قد النص نفسه: أوسع سطر، أو (آخر سطر + المسافة +
+        // الميتا) لو الميتا تقدر تقف جنب آخر كلمة. لو مش بتقدر، العرض
+        // بيبقى أوسع سطر والميتا بتنزل سطر لوحدها.
+        double full = avail;
+        bool sharesLastLine = false;
+        if (avail.isFinite && avail > 0) {
+          // الميتا بتقدر تقف جنب آخر كلمة؟
+          final double inline = lastLine + metaGap + metaW;
+          if (inline <= avail) {
+            sharesLastLine = true;
+            full = inline > widest ? inline : widest;
+          } else {
+            full = widest;
+          }
+          if (full > avail) full = avail;
+          if (full < 1) full = avail;
+        }
+        final double height = full.isFinite && full > 0
+            ? (sharesLastLine ? textH : textH + metaStackGap + metaH)
+            : textH;
+        return SizedBox(
+          width: full.isFinite ? full : null,
+          height: full.isFinite && height > 0 ? height : null,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              PositionedDirectional(
+                start: 0,
+                end: 0,
+                top: 0,
+                child: Text(
+                  text,
+                  style: style,
+                  maxLines: maxLines,
+                  overflow: overflow,
+                  textAlign: TextAlign.start,
+                ),
+              ),
+              PositionedDirectional(
+                end: 0,
+                bottom: 0,
+                child: _meta(message, mine: mine),
+              ),
+            ],
           ),
-        ],
-      ),
-      style: style,
-      maxLines: long && !expanded ? 10 : null,
-      overflow: long && !expanded ? TextOverflow.ellipsis : null,
+        );
+      },
     );
     if (!long) return body;
     return Column(
@@ -4375,6 +4504,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _bubble(
     ChatMessage message, {
     bool firstInGroup = true,
+    bool lastInGroup = true,
     double gapBefore = Sizes.messageGapDifferentSender,
   }) {
     final c = AppChatColors.of(context);
@@ -4391,10 +4521,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // سحب لليمين على الرسالة = رد عليها، زي واتساب.
     double dragDx = 0;
     return Align(
-      // direction-aware: في العربي بيتقلب لوحده
-      alignment: mine
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
+      // جهة الفقاعة: المواصفة بتقول الصادر عند start (يمين في RTL).
+      // التحكم كله في _outgoingAtStart — سطر واحد لو احتاج يتقلب.
+      alignment: (mine == _ChatBubbleSide.outgoingAtStart)
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
       child: GestureDetector(
         onHorizontalDragStart: (_) => dragDx = 0,
         onHorizontalDragUpdate: (details) => dragDx += details.delta.dx,
@@ -4429,26 +4560,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
           // والنص كان قريب من حواف الفقاعة.
-          padding: const EdgeInsetsDirectional.only(
-            start: Space.u12,
-            end: Space.u12,
-            top: Space.u8,
-            bottom: Space.u6,
+          // الحشوة 4 عشان بلوك الرد يبقى على 4dp من حرف الفقاعة زي
+          // واتساب؛ النص نفسه بياخد 5 كمان جوه (شوف الـPadding تحت)،
+          // فالمجموع 9 زي الأول.
+          padding: const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+            start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+            end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+            top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+            bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
           ),
           constraints: BoxConstraints(
             // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
             // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
-            maxWidth: MediaQuery.of(context).size.width *
-                Sizes.messageMaxWidthFraction,
+            // المواصفة: نسبة 0.78 وبسقف bubbleMaxWidthWide 520 على الويب.
+            // التوكنز عندها السقف 320، والمواصفة 520 — فالسقف هنا محلي
+            // ومذكور في التقرير لحد ما جدول ٤ يتحدّث.
+            maxWidth: (MediaQuery.of(context).size.width *
+                    Sizes.messageMaxWidthFraction)
+                .clamp(0.0, _bubbleMaxWidthWide),
           ),
           decoration: BoxDecoration(
             color: mine ? c.outgoingBubble : c.incomingBubble,
             // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
+            // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية
+            // المرسل (bubbleTail 4) — الصادر على ناحية النهاية، والوارد
+            // على ناحية البداية.
             borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(Radii.r10),
-              topEnd: Radius.circular(Radii.r10),
-              bottomStart: Radius.circular(Radii.r10),
-              bottomEnd: Radius.circular(Radii.r10),
+              topStart: Radius.circular(Radii.r18),
+              topEnd: Radius.circular(Radii.r18),
+              bottomStart: Radius.circular(
+                (mine == _ChatBubbleSide.outgoingAtStart)
+                    ? context.radii.bubbleTail
+                    : Radii.r18,
+              ),
+              bottomEnd: Radius.circular(
+                (mine == _ChatBubbleSide.outgoingAtStart)
+                    ? Radii.r18
+                    : context.radii.bubbleTail,
+              ),
             ),
             // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
             // الصادر من غير ظل: لونه بيفصله. الوارد بس هو اللي عليه ظل خفيف.
@@ -4459,10 +4608,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 : (mine ? const <BoxShadow>[] : c.bubbleShadow),
           ),
           child: CustomPaint(
-            foregroundPainter: _BubbleTailPainter(
-              color: mine ? c.outgoingBubble : c.incomingBubble,
-              mine: mine,
-            ),
+            // الذيل لأول/آخر فقاعة بالمجموعة بس، زي المواصفة.
+            foregroundPainter: (firstInGroup || lastInGroup)
+                ? _BubbleTailPainter(
+                    color: mine ? c.outgoingBubble : c.incomingBubble,
+                    mine: mine,
+                    direction: Directionality.of(context),
+                    insetStart: 4,
+                    insetEnd: 4,
+                    insetBottom: 7,
+                  )
+                : null,
             child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -4503,6 +4659,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
               // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
               // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
               if (message.isSticker || message.stickerPackId != null)
@@ -4583,6 +4745,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     }).toList(),
                   ),
                 ),
+                  ],
+                ),
+              ),
             ],
           ),
           ),
@@ -5332,9 +5497,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = _sendingText;
+        // المواصفة: زر دائري واحد touchTargetMin (48).
         return SizedBox(
-          width: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
-          height: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
+          width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
+          height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
           child: Material(
             color: sending ? c.sendBtnBg.withValues(alpha: Opacities.a60) : c.sendBtnBg,
             shape: const CircleBorder(),
@@ -5423,7 +5589,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           decoration: BoxDecoration(
             color: c.inputFieldBg,
-            borderRadius: BorderRadius.circular(Radii.r22),
+            borderRadius: BorderRadius.circular(Radii.r24),
             border: Border.all(color: c.inputFieldBorder),
           ),
           padding: const EdgeInsets.all(Space.u4),
@@ -5473,9 +5639,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           _saveDraftSoon();
                         },
                         minLines: 1,
-                        // سطرين بس: المسودة الطويلة كانت بتكبر الكومبوزر
-                        // لـ4 أسطر وتاكل ~13% من الشاشة. الباقي بيتزحلق جوّه.
-                        maxLines: 2,
+                        // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
+                        // جوّه بدل ما الكومبوزر ياكل الشاشة.
+                        // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
+                        // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
+                        maxLines: 6,
                         textAlign: TextAlign.right,
                         textInputAction: kIsWeb
                             ? TextInputAction.done
@@ -5759,9 +5927,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ? groupMembersLabel(widget.chat.members.length)
       : _shortPresenceLabel;
 
-  /// أزرار الناحية التانية من الهيدر، بترتيب RTL: تليفون، بحث، قائمة.
-  /// مفيش مكالمة فيديو: التطبيق فيه مكالمات صوت بس، والزرار كان بيوعد
-  /// بحاجة مش موجودة.
+  /// أزرار الناحية التانية من الهيدر، بترتيب RTL: فيديو، تليفون، بحث، قائمة.
   List<AppHeaderAction> _conversationActions(AppChatColors c) {
     final bool compact = _compactHeader(context);
     return <AppHeaderAction>[
@@ -5831,7 +5997,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final bool selecting = _selection.isNotEmpty;
     final String title = _titleOverride ?? widget.chat.titleFor(widget.me.id);
     return PreferredSize(
-      preferredSize: Size.fromHeight(_headerScale * AppHeader.height + top),
+      preferredSize: Size.fromHeight(_headerScale * Space.u64 + top),
       child: AppHeader(
         title: selecting ? '${_selection.length} محدد' : title,
         subtitle: selecting ? null : _headerSubtitle,
@@ -5845,6 +6011,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             : (widget.chat.isGroup ? _openGroupInfo : _openContactProfile),
         scale: _headerScale,
         showDivider: true,
+        // المواصفة: هيدر المحادثة u64.
+        barHeight: Space.u64,
         actions: selecting ? _selectionActions(c) : _conversationActions(c),
       ),
     );
@@ -5883,28 +6051,51 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ? null
           : Padding(
               padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
-              child: FloatingActionButton.small(
-              onPressed: () {
-                setState(() => _missedWhileAway = 0);
-                if (_scroll.hasClients) {
-                  _scroll.animateTo(
-                    0,
-                    duration: context.motion.normal,
-                    curve: context.motion.emphasizedCurve,
-                  );
-                }
-              },
-              backgroundColor: context.colors.card,
-              foregroundColor: context.colors.primary,
-              child: _missedWhileAway > 0
-                  ? Badge.count(
-                      count: _missedWhileAway,
-                      backgroundColor: context.colors.primary,
-                      textColor: context.colors.onPrimary,
-                      child: const Icon(Icons.arrow_downward_rounded, size: 20),
-                    )
-                  : const Icon(Icons.arrow_downward_rounded, size: 20),
-            ),
+              // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
+              child: Container(
+                width: Sizes.touchTargetMin,
+                height: Sizes.touchTargetMin,
+                decoration: BoxDecoration(
+                  color: context.colors.card,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: context.colors.border),
+                  boxShadow: context.shadows.floating,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      setState(() => _missedWhileAway = 0);
+                      if (_scroll.hasClients) {
+                        _scroll.animateTo(
+                          0,
+                          duration: context.motion.normal,
+                          curve: context.motion.emphasizedCurve,
+                        );
+                      }
+                    },
+                    child: Center(
+                      child: _missedWhileAway > 0
+                          ? Badge.count(
+                              count: _missedWhileAway,
+                              backgroundColor: context.colors.primary,
+                              textColor: context.colors.onPrimary,
+                              child: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: Sizes.iconMd,
+                              ),
+                            )
+                          : Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: Sizes.iconMd,
+                              color: context.colors.primary,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
             ),
       appBar: _header(context),
       body: Column(
@@ -5960,11 +6151,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // الـFAB بيقعد من 72 لـ112 من تحت؛ لما يبقى ظاهر
                         // بنسيب مساحته كاملة (112 + 8) عشان ما يغطي آخر
                         // رسالة. الرقم بيتحسب من مقاسه مش ثابت.
+                        // المواصفة: حشوة أفقية sm–md (12) ورأسية u12.
                         padding: EdgeInsets.only(
-                          top: Space.u10,
-                          bottom: Space.u6 + (_farFromBottom ? _fabSpace : 0),
-                          left: _sideInset(context),
-                          right: _sideInset(context),
+                          top: Space.u12,
+                          bottom: Space.u12 + (_farFromBottom ? _fabSpace : 0),
+                          left: Space.u12 + _sideInset(context),
+                          right: Space.u12 + _sideInset(context),
                         ),
                         itemCount: reversed.length,
                         itemBuilder: (_, index) {
@@ -5995,6 +6187,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               _bubble(
                                 message,
                                 firstInGroup: showDay || !sameSender,
+                                lastInGroup: newer == null ||
+                                    newer.senderId != message.senderId,
                                 gapBefore: showDay
                                     ? 0
                                     : (sameSender
@@ -6268,37 +6462,150 @@ class _VideoSendChoice {
 /// ذيل الفقاعة: منحنى صغير على الزاوية السفلية الخارجية، بنفس لون الفقاعة،
 /// مرسوم بره حدودها (مفيش قص على الحاوية).
 class _BubbleTailPainter extends CustomPainter {
-  const _BubbleTailPainter({required this.color, required this.mine});
+  const _BubbleTailPainter({
+    required this.color,
+    required this.mine,
+    required this.direction,
+    required this.insetStart,
+    required this.insetEnd,
+    required this.insetBottom,
+  });
 
   final Color color;
   final bool mine;
 
+  /// اتجاه النص وقت الرسم. الذيل بيتحسب منه مش من رقم ثابت.
+  final TextDirection direction;
+
+  /// حشوة الفقاعة، عشان الذيل يترسم على حرف الفقاعة نفسه مش على النص.
+  final double insetStart;
+  final double insetEnd;
+  final double insetBottom;
+
+  /// مقاسات الذيل: 8 عرض × 10 طول، وبيوصل لحرف الفقاعة عند نقطة
+  /// استدارة الزاوية (12) عشان يبان جزء منها.
+  static const double tailWidth = 8;
+  static const double tailHeight = 10;
+  static const double cornerRadius = 12;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final double w = size.width;
+    // الذيل على ناحية المرسل: الصادر على ناحية النهاية، والوارد على ناحية
+    // البداية. في RTL البداية = يمين والنهاية = شمال.
+    final bool rtl = direction == TextDirection.rtl;
+    // نفس توكن الجهة اللي في الشاشة: الصادر عند start (يمين في RTL).
+    final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
+    final bool atLeft = atStart ? !rtl : rtl;
+
     final double h = size.height;
-    final Path path = Path();
-    if (mine) {
-      // الصادر بيتحاذى على الشمال، فالذيل عند الحرف الشمال تحت.
-      path
-        ..moveTo(Radii.r10, h - Space.u8)
-        ..quadraticBezierTo(-Space.u2, h - Space.u4, -Space.u6, h + Space.u6)
-        ..quadraticBezierTo(Space.u2, h, Radii.r10, h)
-        ..close();
-    } else {
-      path
-        ..moveTo(w - Radii.r10, h - Space.u8)
-        ..quadraticBezierTo(w + Space.u2, h - Space.u4, w + Space.u6, h + Space.u6)
-        ..quadraticBezierTo(w - Space.u2, h, w - Radii.r10, h)
-        ..close();
-    }
-    canvas.drawPath(path, paint);
+    final double x = atLeft ? -insetStart : size.width + insetEnd;
+    final double bottom = h + insetBottom;
+    // اتجاه الدخول جوّه الفقاعة: موجب = لليمين.
+    final double into = atLeft ? 1 : -1;
+
+    final Path path = Path()
+      // من حرف الفقاعة عند نقطة الاستدارة، نازل لتحت للطرف.
+      ..moveTo(x, bottom - cornerRadius)
+      ..lineTo(x, bottom + tailHeight)
+      // ونرجع لسطر النهاية بحنية خفيفة.
+      ..quadraticBezierTo(
+        x + into * tailWidth * 0.35,
+        bottom + tailHeight * 0.45,
+        x + into * tailWidth,
+        bottom,
+      )
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
+    );
   }
 
   @override
   bool shouldRepaint(_BubbleTailPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.mine != mine;
+      oldDelegate.color != color ||
+      oldDelegate.mine != mine ||
+      oldDelegate.direction != direction ||
+      oldDelegate.insetStart != insetStart ||
+      oldDelegate.insetEnd != insetEnd ||
+      oldDelegate.insetBottom != insetBottom;
+}
+
+/// علامة القراءة: مسارين بيتـرسموا بالكود، مش أيقونة من خط.
+///
+/// أيقونة الخط بتترسم على 12px وبعدها تتكبّر، فبتطلع خطين رفيعين ونقطة
+/// غريبة — «شخبطة» مش صح. هنا المسار هندسي: نزلة قصيرة من فوق، وبعدها
+/// طلعة طويلة، بنهايات وزوايا مدوّرة، وسُمك 1.4dp، ومثبّت على بكسلات
+/// الجهاز عشان ما يطلعش blur.
+/// توكن واحد لجهة الفقاعات في المحادثة. المواصفة: الصادر عند start
+/// (يمين في RTL) والوارد عند end. لو احتاج يتقلب، السطر ده لوحده.
+abstract final class _ChatBubbleSide {
+  static const bool outgoingAtStart = true;
+}
+
+class TickMark extends StatelessWidget {
+  const TickMark({super.key, required this.color, required this.count});
+
+  final Color color;
+
+  /// 1 = اتبعتت (صح واحدة)، 2 = وصلت/اتقرت (صحّين متراكبين).
+  final int count;
+
+  static const double box = 16;
+  static const double overlap = 5;
+  static const double width = box + overlap;
+
+  @override
+  Widget build(BuildContext context) {
+    final double dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
+    return CustomPaint(
+      size: Size(count == 2 ? width : box, box),
+      isComplex: false,
+      painter: _TickPainter(color: color, count: count, dpr: dpr),
+    );
+  }
+}
+
+class _TickPainter extends CustomPainter {
+  const _TickPainter({
+    required this.color,
+    required this.count,
+    required this.dpr,
+  });
+
+  final Color color;
+  final int count;
+  final double dpr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // سُمك مقرّب لعدد صحيح من بكسلات الجهاز: 1.4dp على 3x = 4px.
+    final double stroke =
+        ((2.2 * dpr).roundToDouble() / dpr).clamp(1.0, 2.6);
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final double dy = (size.height - TickMark.box) / 2;
+    for (int i = 0; i < count; i++) {
+      final double dx = i * TickMark.overlap;
+      final double left = dx + 1.6;
+      final double top = dy + 7.6;
+      final Path path = Path()
+        ..moveTo(_snap(left), _snap(top))
+        ..lineTo(_snap(left + 3.8), _snap(top + 4.2))
+        ..lineTo(_snap(left + 12.2), _snap(top - 6.4));
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  double _snap(double v) => (v * dpr).roundToDouble() / dpr;
+
+  @override
+  bool shouldRepaint(_TickPainter old) =>
+      old.color != color || old.count != count || old.dpr != dpr;
 }

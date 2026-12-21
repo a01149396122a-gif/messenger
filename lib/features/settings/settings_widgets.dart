@@ -264,9 +264,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
-    final border = settingsDark(context)
-        ? const Color(0xFF232D36) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-        : const Color(0xFFE3E7EA); // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+    final border = context.colors.border;
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         rows.add(
@@ -274,7 +272,7 @@ class SettingsCard extends StatelessWidget {
             height: 1,
             indent: 56,
             endIndent: 16,
-            thickness: 0.5,
+            thickness: Sizes.dividerThickness,
             color: border,
           ),
         );
@@ -284,13 +282,22 @@ class SettingsCard extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.symmetric(
           horizontal: context.spacing.lg),
-      child: Card(
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.r16),
-            side: BorderSide(color: border)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(children: rows),
+      // المواصفة: كارت r16 بحد border وظل card.
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.r16),
+          boxShadow: context.shadows.card,
+        ),
+        child: Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: context.colors.card,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.r16),
+              side: BorderSide(color: border)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: rows),
+        ),
       ),
     );
   }
@@ -342,7 +349,23 @@ class SettingsTile extends StatelessWidget {
         start: context.spacing.lg,
         end: context.spacing.md,
       ),
-      leading: Icon(icon, size: 22, color: color),
+      // المواصفة: الأيقونة iconMd جوه شارة 32 بحواف r10 وخلفية
+      // selectedRowBg، ولون primary (أو danger في الخروج).
+      leading: Container(
+        width: Space.u32,
+        height: Space.u32,
+        decoration: BoxDecoration(
+          color: iconColor == null
+              ? context.colors.selectedRowBg
+              : iconColor!.withValues(alpha: Opacities.a12),
+          borderRadius: BorderRadius.circular(Radii.r10),
+        ),
+        child: Icon(
+          icon,
+          size: Sizes.iconMd,
+          color: iconColor ?? context.colors.primary,
+        ),
+      ),
       title: Text(
         title,
         style: context.texts.bodyLarge?.copyWith(color: titleColor),

@@ -39,6 +39,10 @@ abstract final class AppFonts {
   /// أندرويد. مشحون في assets/fonts/noto_naskh، فالشكل واحد على كل جهاز.
   static const String chatNaskh = 'NotoNaskhArabic';
 
+  /// عيلة أيقونات ماتيريال: الرسم بالجليف محتاج العيلة صريحة، فبنجيبها من
+  /// هنا بدل ما تتكتب في الرسّام.
+  static const String iconFamily = 'MaterialIcons';
+
   /// خط بديل لشاشة المحادثة — للقطات المقارنة بس (Naskh مقابل Cairo).
   /// الإنتاج بيسيبه null، فالشاشة بتستخدم [chatNaskh].
   static String? chatNaskhOverride;
@@ -713,6 +717,14 @@ abstract final class Radii {
   static const double pill = 999;
 }
 
+/// لون حلقة أفاتار المكالمة.
+///
+/// زمردي العلامة نفسه في الوضعين: `primary` في الوضع الغامق بيطلع فاتح
+/// (نيون) على كانفس المكالمة الغامق، والحلقة المفروض تفضل بنفس سطوع
+/// زمردي التطبيق. توكن واحد للحلقة الثابتة وللحلقة اللي بتتمدّد أثناء
+/// الرنين، عشان نفس العنصر ما يطلعش بلونين.
+const Color callRingColor = Color(0xFF007F5F);
+
 /// Component sizes: icons, avatars, touch targets, borders, ring widths.
 abstract final class Sizes {
   static const double iconXs = 16;
@@ -727,6 +739,12 @@ abstract final class Sizes {
   static const double avatarMd = 52;
   static const double avatarLg = 64;
   static const double listTileMinHeight = 76;
+
+  /// قطر أفاتار المكالمة (شاشة ١٢ في المواصفة).
+  static const double callAvatarSize = 120;
+
+  /// ارتفاع شريط التقدم في عارض الحالة (شاشة ١١ في المواصفة).
+  static const double progressBarHeight = 3;
   static const double unreadBadgeMin = 22;
   static const double storyRingWidth = 2.5;
   static const double storyRingGap = 2;
@@ -739,22 +757,27 @@ abstract final class Sizes {
   static const double tickIconState = 12;
 
   /// أصغر حجم لرسمة في نقش خلفية المحادثة (الرسومات كبيرة ومقروءة).
-  static const double doodleGlyphMin = 16;
+  static const double doodleGlyphMin = 18;
 
   /// مدى تغيّر حجم الرسمة (من الأصغر لفوق).
-  static const double doodleGlyphRange = 9;
+  static const double doodleGlyphRange = 10;
 
   /// مسافة شبكة الرسومات الكبيرة.
-  static const double doodleCell = 22;
+  static const double doodleCell = 38;
 
   /// مسافة شبكة اللمسات الصغيرة (نقط ونجوم) اللي بتملا الفراغات.
-  static const double doodleAccentCell = 10;
+  static const double doodleAccentCell = 19;
 
   /// نصف قطر النقطة الصغيرة.
   static const double doodleDotRadius = 1.3;
 
   /// حجم النجمة الصغيرة.
   static const double doodleAccentGlyph = 6;
+
+  /// شفافية النقش فوق خلفية الشات: فاتح وغامق، ونقش الخلفية المخصّصة.
+  static const double doodleAlphaLight = 0.08;
+  static const double doodleAlphaDark = 0.04;
+  static const double doodleAlphaCustom = 0.065;
 
   /// أفاتار هيدر المحادثة.
   static const double avatarChatHeader = 36;

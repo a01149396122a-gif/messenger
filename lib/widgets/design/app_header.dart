@@ -66,6 +66,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.trailingWidgets = const <Widget>[],
     this.leading,
     this.onTitleTap,
+    this.barHeight = height,
     this.scale = 1,
     this.search,
     this.showDivider = false,
@@ -119,11 +120,15 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   /// فاصل تحت الهيدر؛ واتساب من غيره، فده مقفول افتراضيًا.
   final bool showDivider;
 
-  /// ارتفاع الشريط: 48 + 8 = 56.
+  /// ارتفاع الشريط: 48 + 8 = 56 (الافتراضي). الشاشات اللي المواصفة
+  /// بتطلب فيها u64 بتبعت [barHeight].
   static const double height = Space.u48 + Space.u8;
 
+  /// ارتفاع الشريط الفعلي للشاشة دي.
+  final double barHeight;
+
   @override
-  Size get preferredSize => const Size.fromHeight(height);
+  Size get preferredSize => Size.fromHeight(barHeight);
 
   @override
   Widget build(BuildContext context) {

@@ -144,17 +144,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: EdgeInsets.only(bottom: context.spacing.xxl),
         children: <Widget>[
           _buildHeader(context),
-          const SettingsSectionLabel('التطبيق'),
+          // المواصفة: ٤ مجموعات بينهم u20، وكل مجموعة sectionHeader + كارت.
+          const SettingsSectionLabel('الحساب والخصوصية'),
           SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.person_outline,
+                icon: Icons.person_outline_rounded,
                 title: 'الحساب',
                 subtitle: 'الاسم والنبذة',
                 onTap: _openAccount),
             SettingsTile(
                 compact: true,
-                icon: Icons.lock_outline,
+                icon: Icons.lock_outline_rounded,
                 title: 'الخصوصية',
                 subtitle: 'الظهور وعلامات القراءة والمحظورون',
                 onTap: () => _open(
@@ -165,29 +166,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'قفل التطبيق',
                 subtitle: 'رقم سري أو بصمة قبل ما يفتح',
                 onTap: () => _open(const AppLockSettingsScreen())),
+          ]),
+          const SettingsSectionLabel('الإشعارات والبيانات'),
+          SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.notifications_none,
+                icon: Icons.notifications_none_rounded,
                 title: 'الإشعارات',
                 subtitle: 'النغمة والاهتزاز والمعاينة',
                 onTap: () => _open(const NotificationsSettingsScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.data_usage,
+                icon: Icons.data_usage_rounded,
                 title: 'البيانات والتخزين',
                 subtitle: 'التحميل التلقائي واستهلاك الشبكة والكاش',
                 onTap: () =>
                     _open(DataStorageScreen(repository: widget.repository))),
+          ]),
+          const SettingsSectionLabel('الشكل والمحادثات'),
+          SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.brightness_6_outlined,
+                icon: Icons.palette_outlined,
                 title: 'المظهر',
                 subtitle: ThemeModeService.label(
                     ThemeModeService.instance.mode.value),
                 onTap: () => _open(const AppearanceScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.chat_bubble_outline,
+                icon: Icons.chat_outlined,
                 title: 'المحادثات',
                 subtitle: 'الخلفية وحجم الخط',
                 onTap: () =>
@@ -197,27 +204,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.help_outline,
+                icon: Icons.help_outline_rounded,
                 title: 'المساعدة',
                 subtitle: 'أسئلة شائعة والأذونات',
                 onTap: () => _open(const HelpScreen())),
+            // اللغة: «العربية» بس، بدون سهم وبلون باهت زي المواصفة.
             SettingsTile(
                 compact: true,
-                icon: Icons.language,
+                icon: Icons.language_rounded,
                 title: 'اللغة',
+                subtitle: 'العربية فقط',
                 value: 'العربية',
+                showChevron: false,
                 onTap: () => _open(const _LanguageScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.system_update_alt,
+                icon: Icons.system_update_alt_rounded,
                 title: 'تحديث التطبيق',
                 subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
                 value: _checkingUpdate ? 'بيفحص...' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
+          ]),
+          // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              top: Space.u20,
+              bottom: Space.u12,
+            ),
+            child: Center(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  _version == null ? '' : 'رسايل $_version',
+                  style: context.typography.meta
+                      .copyWith(color: context.colors.textSecondary),
+                ),
+              ),
+            ),
+          ),
+          SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.logout,
+                icon: Icons.logout_rounded,
+                iconColor: context.colors.danger,
+                titleColor: context.colors.danger,
                 title: 'تسجيل الخروج',
+                showChevron: false,
                 onTap:
                     _signingOut || widget.onSignOut == null ? null : _signOut),
           ]),

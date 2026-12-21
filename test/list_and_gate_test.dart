@@ -35,7 +35,7 @@ void main() {
 
     expect(find.text('الشلة'), findsAtLeastNWidgets(1));
 
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'الشلة');
     await tester.pumpAndSettle();
@@ -94,7 +94,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'حاجة مش موجودة');
     await tester.pumpAndSettle();

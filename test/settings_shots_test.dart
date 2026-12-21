@@ -246,7 +246,10 @@ void main() {
         (repo) =>
             SettingsScreen(repository: repo, auth: AuthService(), me: _me),
         afterPump: (tester) async {
-      await tester.ensureVisible(find.text('اللغة'));
+      // الشاشة بقت أطول (٤ مجموعات + فوتر الإصدار)، فبنمرّر لحد الصف
+      // بدل ensureVisible اللي كان بيسيبه على حرف الشاشة.
+      await tester.scrollUntilVisible(find.text('اللغة'), 200);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
       expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsOneWidget);

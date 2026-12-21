@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/models/status.dart';
+import '../../data/network_status.dart';
 import '../../data/status_media.dart';
 import '../../data/status_repository.dart';
 import 'status_delete_dialog.dart';
@@ -88,6 +89,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       });
     _loadMuteState();
     _warmNeighbours();
+    NetworkStatus.instance.start();
     // كل فتح بيبدأ بحقل فاضي، حتى لو فيه بقايا من مرة سابقة.
     _reply.clear();
     _replyFocus.addListener(() {
@@ -516,15 +518,19 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                           ),
                         )
                       else
-                        _ReplyBar(
-                          controller: _reply,
-                          focusNode: _replyFocus,
-                          authorName: _group.author.displayName,
-                          sending: _sendingReply,
-                          expanded: _replyExpanded,
-                          onExpand: () => setState(() => _replyExpanded = true),
-                          onSend: _sendReply,
-                          tokens: t,
+                        ValueListenableBuilder<bool>(
+                          valueListenable: NetworkStatus.instance.online,
+                          builder: (context, online, _) => _ReplyBar(
+                            controller: _reply,
+                            focusNode: _replyFocus,
+                            authorName: _group.author.displayName,
+                            sending: _sendingReply,
+                            expanded: _replyExpanded,
+                            offline: !online,
+                            onExpand: () => setState(() => _replyExpanded = true),
+                            onSend: _sendReply,
+                            tokens: t,
+                          ),
                         ),
                     ],
                   ),
@@ -575,7 +581,12 @@ class _StatusCanvas extends StatelessWidget {
     }
 
     final color = Color(item.backgroundColor ?? statusBackgroundColors.first);
-    final style = statusTextStyleFor(item.displayText.length);
+    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
+    // بينزل بمقاسه من statusTextStyleFor عشان ما يتقطعش، والارتفاع ثابت.
+    // المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45، بمقاس واحد لكل
+    // الحالات. النص الطويل بيتقصّر بـellipsis على سطور محدودة، مش يصغّر:
+    // مقاسين خط في نفس القايمة بيخلّوا الشاشة تبان مختلفة من حالة لحالة.
+    final style = context.typography.displayTitle.copyWith(height: 1.45);
     return DecoratedBox(
       decoration: BoxDecoration(gradient: statusBackgroundGradient(color)),
       child: Center(
@@ -590,7 +601,8 @@ class _StatusCanvas extends StatelessWidget {
               item.displayText,
               textAlign: TextAlign.center,
               softWrap: true,
-              overflow: TextOverflow.clip,
+              maxLines: 10,
+              overflow: TextOverflow.ellipsis,
               textDirection: TextDirection.rtl,
               // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع إعداد
               // حجم الخط زي المحادثات بالظبط.
@@ -618,7 +630,8 @@ class _Scrims extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const IgnorePointer(
+    final c = context.colors;
+    return IgnorePointer(
       child: Column(
         children: <Widget>[
           DecoratedBox(
@@ -626,21 +639,22 @@ class _Scrims extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: <Color>[statusInkA6000000, statusInk00000000],
+                colors: <Color>[c.mediaScrimSoft, c.mediaScrimSoft.withValues(alpha: 0)],
               ),
             ),
-            child: SizedBox(height: Space.u120, width: double.infinity),
+            // المواصفة: شريط التقدم والهيدر فوق ستارة ناعمة بارتفاع u88.
+            child: const SizedBox(height: Space.u88, width: double.infinity),
           ),
-          Spacer(),
+          const Spacer(),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
-                colors: <Color>[statusInkB3000000, statusInk00000000],
+                colors: <Color>[c.mediaScrimStrong, c.mediaScrimStrong.withValues(alpha: 0)],
               ),
             ),
-            child: SizedBox(height: Space.u140, width: double.infinity),
+            child: const SizedBox(height: Space.u140, width: double.infinity),
           ),
         ],
       ),
@@ -661,6 +675,7 @@ class _ProgressBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Row(
       children: <Widget>[
         for (var i = 0; i < count; i++)
@@ -670,22 +685,23 @@ class _ProgressBars extends StatelessWidget {
                 end: i == count - 1 ? 0 : Space.u4,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.r1_5),
+                borderRadius: BorderRadius.circular(Sizes.progressBarHeight / 2),
                 child: SizedBox(
-                  height: 3,
+                  height: Sizes.progressBarHeight,
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      const ColoredBox(color: statusInk6BFFFFFF),
+                      ColoredBox(color: c.onMediaSoft),
                       if (i < index)
-                        const ColoredBox(color: statusMatWhite)
+                        ColoredBox(color: c.onMedia)
                       else if (i == index)
                         AnimatedBuilder(
                           animation: progress,
                           builder: (context, _) => FractionallySizedBox(
+                            // RTL: الشريط بيتلي من اليمين (start) للشمال.
                             alignment: AlignmentDirectional.centerStart,
                             widthFactor: progress.value.clamp(0.0, 1.0),
-                            child: const ColoredBox(color: statusMatWhite),
+                            child: ColoredBox(color: c.onMedia),
                           ),
                         ),
                     ],
@@ -730,32 +746,25 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const name = TextStyle(
-      color: statusMatWhite,
-      fontSize: statusFont15,
-      fontWeight: FontWeight.w600,
-      height: 1.3,
-    );
-    const time = TextStyle(
-      color: statusInkFFE5ECE8,
-      fontSize: statusFont12,
-      fontWeight: FontWeight.w400,
-      height: 1.3,
-    );
+    final c = context.colors;
+    final typo = context.typography;
+    final name = typo.bodyStrong.copyWith(color: c.onMedia);
+    final time = typo.meta.copyWith(color: c.onMediaDim);
 
     return SizedBox(
       // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
-      height: MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 140.0),
+      height:
+          MediaQuery.textScalerOf(context).scale(Space.u64).clamp(Space.u64, 140.0),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.u12),
         child: Row(
           children: <Widget>[
             Container(
-              width: 40,
-              height: 40,
+              width: Sizes.avatarSm,
+              height: Sizes.avatarSm,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: statusInk66FFFFFF),
+                border: Border.all(color: c.onMediaBorder),
               ),
               child: ClipOval(
                 child: StatusRing(
@@ -766,7 +775,7 @@ class _Header extends StatelessWidget {
                   avatarUrl: group.author.avatarUrl,
                   avatarImage: avatarImage,
                   style: StatusRingStyle.seen,
-                  size: 38,
+                  size: Sizes.avatarSm - 2,
                 ),
               ),
             ),
@@ -789,6 +798,8 @@ class _Header extends StatelessWidget {
                     statusClockLabel(item.createdAt),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    // الوقت بس هو اللي ltr؛ الاسم جانبه عربي.
+                    textDirection: TextDirection.ltr,
                     style: time,
                   ),
                 ],
@@ -946,13 +957,13 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 44,
+          height: Sizes.touchTargetMin,
           constraints: const BoxConstraints(minWidth: 140),
           padding: const EdgeInsets.symmetric(horizontal: Space.u16),
           decoration: BoxDecoration(
-            color: statusInk29FFFFFF,
-            borderRadius: BorderRadius.circular(Radii.r22),
-            border: Border.all(color: statusInk4DFFFFFF),
+            color: context.colors.mediaScrimSoft,
+            borderRadius: BorderRadius.circular(Radii.r24),
+            border: Border.all(color: context.colors.onMediaBorder),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -992,6 +1003,7 @@ class _ReplyBar extends StatelessWidget {
     required this.authorName,
     required this.sending,
     required this.expanded,
+    required this.offline,
     required this.onExpand,
     required this.onSend,
     required this.tokens,
@@ -1002,24 +1014,35 @@ class _ReplyBar extends StatelessWidget {
   final String authorName;
   final bool sending;
   final bool expanded;
+
+  /// مفيش نت: المواصفة بتوقف الرد السريع وتنبّه بدل ما تخلّي المستخدم يبعت
+  /// رد ما بيوصلش.
+  final bool offline;
   final VoidCallback onExpand;
   final Future<void> Function([String? quick]) onSend;
   final StatusTokens tokens;
 
   @override
   Widget build(BuildContext context) {
-    final t = tokens;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = isDark ? statusInkFF1D2823 : statusMatWhite;
-    final textColor = isDark ? statusInkFFF0F5F2 : statusInkFF121815;
-    final hintColor = isDark ? statusInkFFA8B5AE : statusInkFF525D57;
+    final c = context.colors;
+    final typo = context.typography;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, Space.u10),
+      padding:
+          const EdgeInsets.fromLTRB(Space.u12, Space.u0, Space.u12, Space.u10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (focusNode.hasFocus)
+          if (offline)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.u8),
+              child: Text(
+                'مفيش اتصال — هتقدر ترد أول ما الشبكة ترجع',
+                textAlign: TextAlign.center,
+                style: typo.meta.copyWith(color: c.warning),
+              ),
+            ),
+          if (focusNode.hasFocus && !offline)
             Padding(
               padding: const EdgeInsets.only(bottom: Space.u8),
               child: Row(
@@ -1036,12 +1059,14 @@ class _ReplyBar extends StatelessWidget {
                     GestureDetector(
                       onTap: () => onSend(emoji),
                       child: SizedBox(
-                        width: 48,
-                        height: 44,
+                        width: Space.u48,
+                        height: Space.u48,
                         child: Center(
                           child: Text(
                             emoji,
-                            style: const TextStyle(fontSize: statusFont24),
+                            style: typo.pageTitle.copyWith(
+                              fontFamilyFallback: const <String>['Apple Color Emoji'],
+                            ),
                           ),
                         ),
                       ),
@@ -1057,36 +1082,42 @@ class _ReplyBar extends StatelessWidget {
                   // السقف نسبة من ارتفاع الشاشة مش رقم مثبت: مع تكبير الخط
                   // الحقل بيكبر، ولو زاد عن السقف بيسكرول من جوه.
                   constraints: BoxConstraints(
-                    minHeight: 44,
+                    minHeight: Sizes.touchTargetMin,
                     maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
-                        .clamp(44.0, 320.0),
+                        .clamp(Sizes.touchTargetMin, 320.0),
                   ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: Space.u14, vertical: Space.u10),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: Space.u16, vertical: Space.u10),
                   decoration: BoxDecoration(
-                    color: fill,
-                    borderRadius: BorderRadius.circular(Radii.r22),
-                    border:
-                        isDark ? Border.all(color: statusInkFF6E7D76) : null,
+                    // المواصفة: كبسولة r24 على mediaScrimSoft بحد onMediaBorder.
+                    color: c.mediaScrimSoft,
+                    borderRadius: BorderRadius.circular(Radii.r24),
+                    border: Border.all(color: c.onMediaBorder),
                   ),
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
+                    enabled: !offline,
                     onTap: onExpand,
                     minLines: 1,
                     maxLines: 3,
-                    style: TextStyle(fontSize: statusFont14, color: textColor),
+                    style: typo.body.copyWith(color: c.onMedia),
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => onSend(),
                     // النص الإرشادي على سطر واحد بـellipsis: مع تكبير الخط
                     // 2.0 على شاشة 320 كان بيلف سطرين ويقصّر الحقل.
                     decoration: InputDecoration(
                       isDense: true,
+                      // كل الحدود صفر: الكبسولة اللي حوالين الحقل هي الحد
+                      // الوحيد، وأي حد من الثيم كان بيرسم مستطيل جواها.
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
                       hintText: 'رد على حالة $authorName...',
                       hintMaxLines: 1,
-                      hintStyle:
-                          TextStyle(fontSize: statusFont14, color: hintColor),
+                      hintStyle: typo.body.copyWith(color: c.onMediaDim),
                     ),
                   ),
                 ),
@@ -1096,26 +1127,28 @@ class _ReplyBar extends StatelessWidget {
                 button: true,
                 label: 'إرسال',
                 child: GestureDetector(
-                  onTap: sending ? null : () => onSend(),
+                  onTap: sending || offline ? null : () => onSend(),
                   child: Container(
-                    width: 44,
-                    height: 44,
+                    width: Sizes.touchTargetMin,
+                    height: Sizes.touchTargetMin,
                     decoration: BoxDecoration(
-                      color: t.brandPrimary,
+                      color: offline
+                          ? c.onMediaSoft
+                          : tokens.brandPrimary,
                       shape: BoxShape.circle,
                     ),
                     child: sending
                         ? Padding(
-                            padding: const EdgeInsets.all(Space.u12),
+                            padding: const EdgeInsets.all(Space.u14),
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: t.onBrandPrimary,
+                              color: tokens.onBrandPrimary,
                             ),
                           )
                         : Icon(
                             Icons.send_rounded,
-                            size: 20,
-                            color: t.onBrandPrimary,
+                            size: Sizes.iconMd,
+                            color: offline ? c.onMediaDim : tokens.onBrandPrimary,
                             textDirection: TextDirection.rtl,
                           ),
                   ),
