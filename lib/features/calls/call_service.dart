@@ -850,10 +850,11 @@ class CallService {
       // أنا المتصل في الصف ده: إشعار «رفض» جالي متأخر مش معناه إني رفضت.
       // دي إلغاء من المتصل، ولو مايكي فشل تبقى فشلت.
       if (call.callerId == _myUid) {
+        // أنا المتصل: ده إلغاء مني، مش فشل مايك.
         await _repo.updateStatus(
           callId: call.id,
-          status: _mediaFailed ? 'failed' : 'ended',
-          reason: _mediaFailed ? 'mic_failed' : 'canceled',
+          status: 'ended',
+          reason: 'canceled',
         );
         await _repo.sendSignal(callId: call.id, kind: 'bye');
         return;
@@ -1610,9 +1611,12 @@ class CallService {
       status = 'ended';
       note = 'انتهت المكالمة';
       reason ??= 'hangup';
-    } else if (_mediaFailed && status != 'failed') {
+    } else if (_mediaFailed && status != 'failed' && reason != 'canceled') {
       // المايك هو اللي فشل: مفيش حد رفض ومفيش حد فاته حاجة. الطرف التاني
       // لازم يشوف «فشلت المكالمة»، مش «مرفوضة».
+      //
+      // لكن لو المستخدم لغى بنفسه (reason=canceled) فده إلغاء مش فشل مايك،
+      // حتى لو مايكه كان فاشل في نفس المكالمة.
       status = 'failed';
       reason = 'mic_failed';
     }
