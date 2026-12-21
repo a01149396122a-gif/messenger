@@ -69,6 +69,31 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
+                      // الحكم في سطر واحد قبل التفاصيل: المسار، ولو فشلت
+                      // المكالمة السبب. ده اللي بيتقرا في صورة واحدة.
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: <Widget>[
+                          _Chip(
+                            text: item.pathLabelAr,
+                            tone: item.usedRelay
+                                ? _ChipTone.good
+                                : _ChipTone.neutral,
+                          ),
+                          if (item.failed)
+                            _Chip(
+                              text: item.reasonAr,
+                              tone: _ChipTone.bad,
+                            ),
+                          if (!item.failed && item.endReason.isNotEmpty)
+                            _Chip(
+                              text: item.reasonAr,
+                              tone: _ChipTone.neutral,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       for (final line in item.linesAr)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
@@ -81,6 +106,46 @@ class _CallDiagnosticsScreenState extends State<CallDiagnosticsScreen> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+enum _ChipTone { good, bad, neutral }
+
+/// شيب صغير للحكم: لون + نص، من غير أي أرقام.
+class _Chip extends StatelessWidget {
+  const _Chip({required this.text, required this.tone});
+
+  final String text;
+  final _ChipTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (Color bg, Color fg) = switch (tone) {
+      _ChipTone.good => (
+          theme.colorScheme.primary.withValues(alpha: 0.14),
+          theme.colorScheme.primary,
+        ),
+      _ChipTone.bad => (
+          theme.colorScheme.error.withValues(alpha: 0.14),
+          theme.colorScheme.error,
+        ),
+      _ChipTone.neutral => (
+          theme.colorScheme.onSurface.withValues(alpha: 0.08),
+          theme.colorScheme.onSurfaceVariant,
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: theme.textTheme.labelMedium?.copyWith(color: fg),
       ),
     );
   }

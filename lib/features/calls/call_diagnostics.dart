@@ -166,6 +166,47 @@ class CallDiagnostics {
     );
   }
 
+  /// المسار بكلام واضح: سيرفر وسيط ولا اتصال مباشر.
+  String get pathLabelAr {
+    if (candidatePairType.isEmpty &&
+        localCandidateType.isEmpty &&
+        remoteCandidateType.isEmpty) {
+      return 'المسار مش معروف';
+    }
+    return usedRelay ? 'سيرفر وسيط (relay)' : 'اتصال مباشر (direct)';
+  }
+
+  /// المكالمة فشلت؟ (النهاية الطبيعية مش فشل)
+  bool get failed => const <String>{
+        'ice_failed',
+        'connect_timeout',
+        'mic_failed',
+        'start_failed',
+        'failed',
+        'disconnected',
+        'stale',
+      }.contains(endReason);
+
+  /// سبب النهاية بجملة مفهومة بدل كود.
+  String get reasonAr => switch (endReason) {
+        'ice_failed' => 'فشل تجهيز مسار الاتصال (ICE)',
+        'connect_timeout' => 'انتهت مهلة الاتصال قبل ما المسار يجهز',
+        'no_answer' => 'محدش رد قبل نهاية الرنين',
+        'mic_failed' => 'المايك فشل',
+        'start_failed' => 'المكالمة ما بدأتش',
+        'failed' => 'المكالمة فشلت',
+        'disconnected' => 'الاتصال انقطع',
+        'stale' => 'الطرف التاني اختفى (النبضة وقفت)',
+        'declined' => 'الطرف التاني رفض',
+        'canceled' => 'المستخدم لغى المكالمة',
+        'busy' => 'الطرف التاني كان مشغول',
+        'hangup' => 'انتهت المكالمة',
+        'ended' => 'انتهت المكالمة',
+        'bye' => 'الطرف التاني قفل',
+        '' => 'مفيش بيانات نهاية',
+        _ => endReason,
+      };
+
   /// السطور اللي بتتعرض في شاشة التشخيص.
   ///
   /// كل الأرقام بتمر على `Ar` عشان تطلع عربية-هندية زي باقي الشاشات، وكل

@@ -64,12 +64,27 @@ void main() {
         endReason: 'no_answer',
       ),
     ];
+    items.add(CallDiagnostics(
+      callId: 'c',
+      networkKind: CallNetworkKind.cellular,
+      relayOnly: true,
+      startedAt: start.subtract(const Duration(hours: 6)),
+      offerSentAt: start.subtract(const Duration(hours: 6)).add(const Duration(milliseconds: 500)),
+      iceRetries: 1,
+      endReason: 'ice_failed',
+    ));
     SharedPreferences.setMockInitialValues(<String, Object>{
       'call_diagnostics_v1': jsonEncode(items.map((e) => e.toJson()).toList()),
     });
 
     // التطبيق عربي بالكامل (RTL). من غير الاتجاه ده اللقطة مش بتمثل اللي
     // المستخدم بيشوفه: العنوان والعناصر بتتحاذى شمال.
+    // مقاس طويل عشان الثلاث مكالمات (ناجحة، فاشلة، ومحدش رد) يبانوا في
+    // صورة واحدة تتبعت زي ما هي.
+    tester.view.physicalSize = const Size(900, 1500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(fontFamily: 'Cairo', useMaterial3: true),
