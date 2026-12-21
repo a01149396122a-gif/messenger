@@ -34,15 +34,24 @@ void main() {
 
   testWidgets('العداد واسم المرسل بيظهروا', (tester) async {
     await pump(tester, 5, initial: 1);
-    expect(find.text('2 / 5'), findsOneWidget);
+    expect(find.text('2 من 5'), findsOneWidget);
     expect(find.text('عمر'), findsOneWidget);
     expect(find.text('حفظ على الجهاز'), findsOneWidget);
     expect(find.text('مشاركة'), findsOneWidget);
   });
 
+  // العداد في واجهة عربية بيتقري من اليمين للشمال: «8 / 9» كان بيبان
+  // «9 / 8» والناس فكراه «9 من 8». كلمة «من» بتشيل اللبس خالص.
+  testWidgets('العداد بيستخدم «من» مش الشرطة، والترتيب صح', (tester) async {
+    await pump(tester, 9, initial: 7);
+    expect(find.text('8 من 9'), findsOneWidget);
+    expect(find.textContaining(' / '), findsNothing);
+    expect(find.text('9 من 8'), findsNothing);
+  });
+
   testWidgets('صورة واحدة: مفيش عدّاد', (tester) async {
     await pump(tester, 1);
-    expect(find.text('1 / 1'), findsNothing);
+    expect(find.text('1 من 1'), findsNothing);
     expect(find.text('سارة'), findsOneWidget);
   });
 
@@ -76,16 +85,16 @@ void main() {
   });
 
   testWidgets('العداد ما يعديش عدد الصور', (tester) async {
-    // initialIndex أكبر من المدى: لازم يظهر «8 / 8» مش «9 / 8».
+    // initialIndex أكبر من المدى: لازم يظهر «8 من 8» مش «9 من 8».
     await pump(tester, 8, initial: 8);
-    expect(find.text('9 / 8'), findsNothing);
-    expect(find.text('8 / 8'), findsOneWidget);
+    expect(find.text('9 من 8'), findsNothing);
+    expect(find.text('8 من 8'), findsOneWidget);
   });
 
   testWidgets('العداد ما يعديش المدى لو القايمة قصرت والعارض اتبنى تاني',
       (tester) async {
     // اللي بيحصل في التطبيق: العارض بيتبني تاني بقايمة صور أقصر، والـindex
-    // القديم بيفضل زي ما هو — العدّاد كان بيطلع «9 / 5».
+    // القديم بيفضل زي ما هو — العدّاد كان بيطلع «9 من 5».
     tester.view.physicalSize = const Size(412, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -100,15 +109,15 @@ void main() {
       home: MediaViewer(items: items(9), initialIndex: 8),
     ));
     await tester.pump();
-    expect(find.text('9 / 9'), findsOneWidget);
+    expect(find.text('9 من 9'), findsOneWidget);
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: MediaViewer(items: items(5), initialIndex: 8),
     ));
     await tester.pump();
-    expect(find.text('9 / 5'), findsNothing);
-    expect(find.text('5 / 5'), findsOneWidget);
+    expect(find.text('9 من 5'), findsNothing);
+    expect(find.text('5 من 5'), findsOneWidget);
   });
 
   testWidgets('السحب على الصورة بيتقفل عند 1.0 ويفتح بعد التكبير', (tester) async {

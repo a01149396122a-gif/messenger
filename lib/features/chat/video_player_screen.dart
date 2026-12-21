@@ -330,7 +330,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             ),
           ),
           Text(
-            '${_clock(value.position)} / ${_clock(value.duration)}',
+            '${_clock(value.position)} من ${_clock(value.duration)}',
             style: TextStyle(color: colors.onMediaDim, fontSize: 12), // design-lint: ok
           ),
           IconButton(
