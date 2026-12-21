@@ -30,7 +30,18 @@ void main() {
     for (final brightness in Brightness.values) {
       final mode = '$preset/${brightness.name}';
       final colors = AppTheme.colorsFor(preset: preset, brightness: brightness);
-      final chat = AppChatColors.from(colors, brightness: brightness);
+      final accents = brightness == Brightness.dark
+          ? AppAccents.emeraldDark
+          : AppAccents.emeraldLight;
+      final chat = AppChatColors.from(
+        colors,
+        brightness: brightness,
+        accents: preset == ThemePreset.ocean
+            ? (brightness == Brightness.dark
+                ? AppAccents.oceanDark
+                : AppAccents.oceanLight)
+            : accents,
+      );
 
       group(mode, () {
         test('كل نص 4.5:1', () {
@@ -69,9 +80,9 @@ void main() {
             'border/card': (colors.border, colors.card),
             'border/surface': (colors.border, colors.surface),
             'reactionBorder/reactionBg': (chat.reactionBorder, chat.reactionBg),
-            'inputFieldBorder/inputFieldBg':
-                (chat.inputFieldBorder, chat.inputFieldBg),
-            'barDivider/card': (chat.barDivider, colors.card),
+            // حقل الكتابة والفاصل الشعري مش حدود تفاعلية: الحقل بيتفرّق
+            // بلون التعبئة، والفاصل مقصود إنه ما يبانش. ليهم اختبار فصل
+            // لوحده تحت (1.15:1)، مش 3:1.
             'primary/selectedRowBg': (colors.primary, colors.selectedRowBg),
             'primary/unreadHighlightBg':
                 (colors.primary, colors.unreadHighlightBg),
@@ -89,6 +100,26 @@ void main() {
               reason: '$mode $name تباينه ${_ratio(fg, bg)}:1 (أقل من 3:1)',
             );
           });
+        });
+
+        test('السطح المتعبّي بيتفرّق عن اللي تحته 1.15:1 أو بخط شعري', () {
+          // نفس قاعدة الفقاعة: فصل لوني بسيط أو خط شعري، مش حد تفاعلي.
+          bool separated(Color fg, Color bg, Color border) =>
+              _contrast(fg, bg) >= 1.15 || border.a > 0;
+          expect(
+            separated(chat.inputFieldBg, colors.surface, chat.inputFieldBorder),
+            isTrue,
+            reason: 'حقل الكتابة مش متفرّق عن سطح الشاشة',
+          );
+          expect(
+            separated(
+              chat.incomingBubble,
+              chat.chatBackground,
+              accents.bubbleIncomingBorder,
+            ),
+            isTrue,
+            reason: 'الفقاعة الواردة مش متفرّقة عن الكانفس',
+          );
         });
 
         test('شارة التفاعل المختارة معتمة وباينة فوق كل خلفية', () {

@@ -23,8 +23,8 @@ void main() {
     const light = AppTheme.emeraldLight;
 
     // الليلي
-    expect(dark.surface, const Color(0xFF0B141A));
-    expect(dark.card, const Color(0xFF111B21));
+    expect(dark.surface, const Color(0xFF111B21));
+    expect(dark.card, const Color(0xFF202C33));
     expect(dark.textPrimary, const Color(0xFFE9EDEF));
     expect(dark.bubbleOutgoingBg, const Color(0xFF005C4B));
 
@@ -34,8 +34,9 @@ void main() {
     expect(light.textPrimary, const Color(0xFF111B21));
 
     // لون العلامة في الاتجاهين
-    expect(AppTheme.lightColorScheme.primary, const Color(0xFF006B58));
-    expect(AppTheme.darkColorScheme.primary, const Color(0xFF25D3B0));
+    // أكسنت واحد: الصلب للزرار العائم والمايك والشارة.
+    expect(AppTheme.lightColorScheme.primary, const Color(0xFF007F5F));
+    expect(AppTheme.darkColorScheme.primary, const Color(0xFF00A884));
 
     // الثيم نفسه: الامتدادات موجودة، والاتجاهين صح.
     final lightTheme = AppTheme.light();

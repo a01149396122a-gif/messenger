@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
+import '../../widgets/design/app_chevron.dart';
 import '../../widgets/design/app_header.dart';
 
 bool settingsDark(BuildContext context) =>
@@ -13,6 +14,17 @@ bool settingsDark(BuildContext context) =>
 Color settingsDanger(BuildContext context) => settingsDark(context)
     ? const Color(0xFFFF8A94) // design-lint: ok — لون إجراء هدّام مقاس على خلفية الشاشة
     : const Color(0xFFA31515); // design-lint: ok — نفس اللون في الوضع الفاتح
+
+/// صندوق أيقونة الصف: 24 مربع، والأيقونة 22 جوّه. الصندوق الثابت هو اللي
+/// بيخلي كل الأيقونات على نفس المحور (قبل كده أيقونة عريضة وأيقونة رفيعة
+/// كانوا بيدفعوا النص بمسافات مختلفة).
+const double settingsIconBox = 24;
+const double settingsIconGlyph = 22;
+
+/// مسافة بداية عمود النص في الإعدادات = حشوة الكارت + حشوة الصف + صندوق
+/// الأيقونة + الفاصل. عنوان القسم وكل عناوين الصفوف بيستخدموها.
+double settingsTextColumnInset(BuildContext context) =>
+    context.spacing.lg + context.spacing.lg + settingsIconBox + context.spacing.lg;
 
 /// زرار إجراء هدّام: لون ووزن مختلفين عن «إلغاء» عشان ميبقوش شبه بعض.
 TextButton destructiveTextButton(
@@ -235,8 +247,11 @@ class SettingsSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
+      // عنوان القسم بيقف على نفس عمود نص الصفوف: حشوة الكارت + حشوة الصف
+      // + صندوق الأيقونة + الفاصل بين الأيقونة والنص. قبل كده كان على حرف
+      // الكارت، فكان فيه عمودين نص في نفس الشاشة.
       padding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
+        start: settingsTextColumnInset(context),
         end: context.spacing.lg,
         top: context.spacing.lg,
         bottom: context.spacing.sm,
@@ -340,7 +355,11 @@ class SettingsTile extends StatelessWidget {
         start: context.spacing.lg,
         end: context.spacing.md,
       ),
-      leading: Icon(icon, size: 22, color: color),
+      leading: SizedBox(
+        width: settingsIconBox,
+        height: settingsIconBox,
+        child: Icon(icon, size: settingsIconGlyph, color: color),
+      ),
       title: Text(
         title,
         style: context.texts.bodyLarge?.copyWith(color: titleColor),
@@ -374,9 +393,9 @@ class SettingsTile extends StatelessWidget {
                 ),
                 ),
               if (showChevron) ...<Widget>[
-                SizedBox(width: context.spacing.xs),
-                Icon(Icons.chevron_right,
-                    size: 20, color: context.colors.textDisabled),
+                SizedBox(width: context.spacing.sm),
+                // سهم واحد في التطبيق كله بوزن 1.75، مش أيقونة عيلة تانية.
+                AppChevron(color: context.accents.metaRead),
               ],
             ],
           ),
@@ -416,7 +435,12 @@ class SettingsSwitchTile extends StatelessWidget {
         onTap: onChanged == null ? null : () => onChanged!(!value),
         contentPadding: const EdgeInsetsDirectional.only(
         start: Space.u16, end: Space.u12),
-        leading: Icon(icon, size: 22, color: context.colors.textSecondary),
+        leading: SizedBox(
+          width: settingsIconBox,
+          height: settingsIconBox,
+          child: Icon(icon, size: settingsIconGlyph,
+              color: context.colors.textSecondary),
+        ),
         title: Text(title, style: context.texts.bodyLarge),
         subtitle: subtitle == null
             ? null
@@ -440,7 +464,12 @@ class SettingsSwitchTile extends StatelessWidget {
         start: context.spacing.lg,
         end: context.spacing.md,
       ),
-      secondary: Icon(icon, size: 22, color: context.colors.textSecondary),
+      secondary: SizedBox(
+        width: settingsIconBox,
+        height: settingsIconBox,
+        child: Icon(icon, size: settingsIconGlyph,
+            color: context.colors.textSecondary),
+      ),
       title: Text(title, style: context.texts.bodyLarge),
       subtitle: subtitle == null
           ? null

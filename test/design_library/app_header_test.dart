@@ -27,9 +27,12 @@ void main() {
     expect(backTarget.width, Sizes.touchTargetMin);
     expect(backTarget.height, Sizes.touchTargetMin);
 
+    // مقاس العنوان في الهيدر بقى 17 (مقياس النوع الموحّد)، وارتفاع السطر
+    // 1.25 عشان العمود ما يطفحش عند تكبير النص 1.3.
     final title = tester.widget<Text>(find.text('المحادثات'));
-    expect(title.style?.fontSize, 16);
+    expect(title.style?.fontSize, 17);
     expect(title.style?.fontWeight, FontWeight.w600);
+    expect(title.style?.letterSpacing, 0);
     final bar = tester.widget<Container>(
       find
           .descendant(of: find.byType(AppHeader), matching: find.byType(Container))

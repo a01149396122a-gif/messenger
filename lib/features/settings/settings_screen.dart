@@ -8,6 +8,7 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/design/app_chevron.dart';
 import '../common/user_avatar.dart';
 import '../update/update_gate.dart';
 import 'help_screen.dart';
@@ -49,7 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late String _displayName = widget.me.displayName;
   late String _username = widget.me.username;
   String? _about;
-  String? _version;
+  String _version = AppVersion.buildTime;
   bool _signingOut = false;
   final ScrollController _scroll = ScrollController();
 
@@ -106,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadVersion() async {
     final label = await AppVersion.label();
-    if (mounted && label != null) setState(() => _version = label);
+    if (mounted && label.isNotEmpty) setState(() => _version = label);
   }
 
   Future<void> _signOut() async {
@@ -175,15 +176,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 compact: true,
                 icon: Icons.data_usage,
                 title: 'البيانات والتخزين',
-                subtitle: 'التحميل التلقائي واستهلاك الشبكة والكاش',
+                subtitle: 'التحميل التلقائي واستهلاك الشبكة ومساحة التخزين',
                 onTap: () =>
                     _open(DataStorageScreen(repository: widget.repository))),
             SettingsTile(
                 compact: true,
                 icon: Icons.brightness_6_outlined,
                 title: 'المظهر',
-                subtitle: ThemeModeService.label(
-                    ThemeModeService.instance.mode.value),
+                // الوصف بيتقرا من نفس الوضع اللي بيرسم الشاشة فعلًا (الثيم
+                // اللي فوقنا)، مش من الإعداد المحفوظ. قبل كده كان ممكن
+                // يقول «داكن» والشاشة فاتحة.
+                subtitle: _themeSubtitle(context),
                 onTap: () => _open(const AppearanceScreen())),
             SettingsTile(
                 compact: true,
@@ -192,6 +195,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'الخلفية وحجم الخط',
                 onTap: () =>
                     _open(ChatsSettingsScreen(repository: widget.repository))),
+            // الخروج آخر جروب الحساب، بلون الخطر ومن غير سهم: مش تنقّل
+            // لشاشة تانية، ده إجراء بيلغي الجلسة.
+            SettingsTile(
+                compact: true,
+                icon: Icons.logout,
+                title: 'تسجيل الخروج',
+                showChevron: false,
+                titleColor: settingsDanger(context),
+                iconColor: settingsDanger(context),
+                onTap:
+                    _signingOut || widget.onSignOut == null ? null : _signOut),
           ]),
           const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
           SettingsCard(children: [
@@ -211,15 +225,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 compact: true,
                 icon: Icons.system_update_alt,
                 title: 'تحديث التطبيق',
-                subtitle: 'النسخة الحالية ${_version ?? 'غير معروفة'}',
+                subtitle: 'النسخة الحالية $_version',
                 value: _checkingUpdate ? 'بيفحص...' : null,
                 onTap: _checkingUpdate ? null : _checkUpdate),
-            SettingsTile(
-                compact: true,
-                icon: Icons.logout,
-                title: 'تسجيل الخروج',
-                onTap:
-                    _signingOut || widget.onSignOut == null ? null : _signOut),
           ]),
         ],
       )))),
@@ -275,11 +283,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, size: 20, color: context.colors.textDisabled),
+            AppChevron(color: context.accents.metaRead),
           ],
         ),
       ),
     );
+  }
+
+  /// «داكن»/«فاتح» للحالة الفعلية، ولو الاختيار «حسب النظام» بنقول
+  /// الحالة اللي النظام حسمها.
+  String _themeSubtitle(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final mode = ThemeModeService.instance.mode.value;
+    if (mode == ThemeMode.system) {
+      return 'حسب النظام — ${dark ? 'داكن' : 'فاتح'}';
+    }
+    return dark ? 'داكن' : 'فاتح';
   }
 
   void _openAccount() => _open(AccountSettingsScreen(

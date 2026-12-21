@@ -11,7 +11,7 @@ import '../../data/models/privacy_settings.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
 
-/// البيانات والتخزين: التحميل التلقائي للميديا، استهلاك الشبكة، الكاش.
+/// البيانات والتخزين: التحميل التلقائي للميديا، استهلاك الشبكة، مساحة التخزين.
 ///
 /// التحميل التلقائي محلي على الجهاز (زي نغمة الإشعار): بيخص الشبكة اللي
 /// الجهاز عليها، ومحتاج يشتغل من غير نت. كل نوع ميديا ليه شبكاته،
@@ -152,7 +152,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تمسح الكاش؟'),
+        title: const Text('تمسح البيانات المؤقتة؟'),
         content: const Text(
           'الصور والرسايل الصوتية هتتنزّل تاني أول ما تفتحها. '
           'مفيش رسايل هتتشال.',
@@ -176,7 +176,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
       await _loadCache();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('الكاش اتمسح')));
+          .showSnackBar(const SnackBar(content: Text('البيانات المؤقتة اتمسحت')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -292,7 +292,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                   // والزرار بدل ما نقول «يديره المتصفح» وهي مش الحقيقة.
                   SettingsTile(
                     icon: Icons.sd_storage_outlined,
-                    title: 'حجم الكاش',
+                    title: 'حجم البيانات المؤقتة',
                     subtitle: kIsWeb
                         ? 'صور وفويس وملفات التطبيق في المتصفح'
                         : 'صور وفويس محفوظة على الجهاز',

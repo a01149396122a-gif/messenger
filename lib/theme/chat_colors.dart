@@ -184,6 +184,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     final a = accents ?? AppAccents.forBrightness(brightness);
 
     // ===== فقاعات =====
+<<<<<<< HEAD
     // الفقاعة الصادرة بتاخد لونها من توكن واحد، والسطر ده هو المفتاح الوحيد
     // لتغييرها (الشكل الفاتح/الغامق الحالي، مش نسخة جديدة). الاختيار بين
     // الأخضر الغامق والأخضر الباهت قرار صاحب المشروع، مش قرار كود.
@@ -195,6 +196,24 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
     final pendingLightChoice = !isDark;
     final outgoing =
         pendingLightChoice ? kOutgoingBubbleLight : c.bubbleOutgoingBg;
+=======
+    // الفقاعة الصادرة: الاختيار بين الأخضر الغامق والأخضر الفاتح لسه عند
+    // صاحب المشروع. لحد ما يقول، الوضع الفاتح بيرسم الأخضر الغامق #007F5F
+    // بحبر أبيض — عشان مفيش لون يوصل له من غير موافقته.
+    //
+    // المفتاح الوحيد للتحويل: لما يقول «الفاتح»، بدّل السطرين دول
+    // (kOutgoingBubbleLight وkOutgoingBubbleLightInk) بقيم التوكن
+    // c.bubbleOutgoingBg وc.bubbleOutgoingText، ومش حاجة تانية.
+    const Color kOutgoingBubbleLight = Color(0xFF007F5F);
+    const Color kOutgoingBubbleLightInk = Color(0xFFFFFFFF);
+    final pendingLightChoice = !isDark;
+    final outgoing = pendingLightChoice ? kOutgoingBubbleLight : c.bubbleOutgoingBg;
+    final outgoingInk =
+        pendingLightChoice ? kOutgoingBubbleLightInk : c.bubbleOutgoingText;
+    final outgoingMeta = pendingLightChoice
+        ? const Color(0xE6FFFFFF)
+        : c.bubbleOutgoingMeta;
+>>>>>>> 83bb734 (design pass 2 (clusters 2-4, no chat_screen): badge from sender truth, one preview helper, real version + truthful theme label, quiet status strip, settings text column + logout + heavier chevron, storage wording, row two-stack, pending-choice outgoing bubble)
 
     return AppChatColors(
       chatBackground: c.chatCanvas,
@@ -202,6 +221,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       outgoingBubble: outgoing,
       // الوارد والصادر بنفس الحبر — لونين مختلفين لنفس النص كان باگ.
       incomingText: c.bubbleIncomingText,
+<<<<<<< HEAD
       outgoingText:
           pendingLightChoice ? kOutgoingBubbleLightInk : c.bubbleOutgoingText,
       secondaryText: isDark ? darkMuted : muted,
@@ -211,6 +231,15 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       // على الفقاعة الخضرا التكات بيضا، زي واتساب.
       statusSent: const Color(0xCCFFFFFF),
       statusDelivered: const Color(0xE6FFFFFF),
+=======
+      outgoingText: outgoingInk,
+      secondaryText: c.textSecondary,
+      incomingTime: a.metaRead,
+      outgoingTime: outgoingMeta,
+      // التكات على الفقاعة الصادرة: تدرّج في السطوع، مش عائلة لونية تانية.
+      statusSent: outgoingMeta.withValues(alpha: Opacities.a80),
+      statusDelivered: outgoingMeta,
+>>>>>>> 83bb734 (design pass 2 (clusters 2-4, no chat_screen): badge from sender truth, one preview helper, real version + truthful theme label, quiet status strip, settings text column + logout + heavier chevron, storage wording, row two-stack, pending-choice outgoing bubble)
       statusRead: c.tickRead,
       dateChipBg: isDark ? darkQuote : dateTint,
       dateChipText: isDark ? darkInk : ink,
@@ -226,6 +255,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       reactionBg: c.card,
       reactionBorder: c.border,
       reactionText: c.textPrimary,
+<<<<<<< HEAD
       // الشارة المختارة: خلفية معتمة بلون primary ونص onPrimary.
       //
       // قبل كده كانت primary بشفافية 0.16 والنص primary: فوق chatCanvas في
@@ -236,10 +266,19 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       reactionSelectedBorder: c.primary,
       reactionSelectedText: c.onPrimary,
       // الهيدر سطح مرتفع بدرجة عن الكانفس: الفصل باللون مش بخط.
+=======
+      // الشارة المختارة لازم تبان فوق الفقاعة الصادرة (2.63:1 كانت أقل من
+      // 3:1). في الغامق بنفتح درجة الأكسنت، وفي الفاتح الأكسنت الصلب.
+      reactionSelectedBg: isDark ? const Color(0xFF4FD1A5) : a.accentSolid,
+      reactionSelectedBorder: isDark ? const Color(0xFF4FD1A5) : a.accentSolid,
+      reactionSelectedText: a.onAccentSolid,
+      // الهيدر سطح مرتفع بدرجة، مش نفس الكانفس: الفصل باللون مش بخط فاصل.
+>>>>>>> 83bb734 (design pass 2 (clusters 2-4, no chat_screen): badge from sender truth, one preview helper, real version + truthful theme label, quiet status strip, settings text column + logout + heavier chevron, storage wording, row two-stack, pending-choice outgoing bubble)
       topBarBg: c.card,
       inputBarBg: isDark ? darkCanvas : canvasTint,
       // مفيش خط فاصل تحت الهيدر: فرق السطح (بطاقة مقابل كانفس) هو الفاصل.
       barDivider: const Color(0x00000000),
+<<<<<<< HEAD
       inputFieldBg: isDark ? darkSurface : const Color(0xFFFFFFFF),
       // حد الحقل باين بدرجة كافية (3:1 مع خلفية الحقل) بدل حد شفاف: الحقل
       // الأبيض على الشريط الأبيض كان من غير أي إشارة بصرية للحدود.
@@ -263,6 +302,20 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
                 offset: const Offset(0, 1),
               ),
             ],
+=======
+      inputFieldBg: c.card,
+      // الفاتح: خط شعري بيفصل الحقل الأبيض عن خلفية شبه بيضا (1.07:1 لون
+      // لوحده مش كفاية). الغامق: التعبئة لوحدها كفاية، فمفيش حد.
+      inputFieldBorder: isDark ? a.divider : c.border,
+      inputIcon: a.metaRead,
+      sendBtnBg: a.accentSolid,
+      sendBtnIcon: a.onAccentSolid,
+      topBarIcon: c.textPrimary,
+      // نقطة الاتصال لون حالة (نجاح) مش أكسنت العلامة.
+      online: c.success,
+      // الغامق: مفيش ظل خالص. الفاتح: خط شعري واحد بس.
+      bubbleShadow: a.hairlineShadow,
+>>>>>>> 83bb734 (design pass 2 (clusters 2-4, no chat_screen): badge from sender truth, one preview helper, real version + truthful theme label, quiet status strip, settings text column + logout + heavier chevron, storage wording, row two-stack, pending-choice outgoing bubble)
       groupSenderColors: <Color>[
         c.primary,
         c.tickRead,

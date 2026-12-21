@@ -238,36 +238,13 @@ class StatusTrayState extends State<StatusTray> {
     ];
 
     if (_error != null && _feed.isEmpty) {
-      // فشل تحميل الشريط: صف واضح فيه أيقونة تحذير وزرار «جرّب تاني»،
-      // مش نص رمادي في نص الشاشة.
-      return Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          spacing.lg,
-          spacing.sm,
-          spacing.lg,
-          spacing.sm,
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(Icons.error_outline,
-                size: sizes.iconSm, color: context.colors.warning),
-            SizedBox(width: spacing.sm),
-            Expanded(
-              child: Text(
-                _error!,
-                style: context.typography.meta,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            SizedBox(width: spacing.sm),
-            TextButton(
-              onPressed: () => unawaited(_load()),
-              child: const Text('جرّب تاني'),
-            ),
-          ],
-        ),
-      );
+      // فشل تحميل الحالات: الشريط بيسكت خالص.
+      //
+      // قبل كده كان بيرسم صف «تعذّر تحميل الحالات» + «جرّب تاني» فوق قايمة
+      // المحادثات، فبقى شريط خطأ دايم في وش المستخدم على شاشة مش شاشته.
+      // إعادة المحاولة مكانها السحب للتحديث أو فتح شريط الحالات نفسه —
+      // مش فوق الشاشة الأساسية.
+      return const SizedBox.shrink();
     }
 
     if (_loading && _feed.isEmpty) {

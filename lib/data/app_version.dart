@@ -8,15 +8,27 @@ import 'package:package_info_plus/package_info_plus.dart';
 class AppVersion {
   const AppVersion._();
 
-  /// «0.3.57+77» أو `null` لو مقدرناش نقرا بيانات الحزمة.
-  static Future<String?> label() async {
+  /// النسخة وقت البناء، بتتحقن من الـCI بـ`--dart-define=APP_VERSION=...`.
+  /// لو مش محقونة، بنرجع لنفس رقم `pubspec.yaml` المكتوب هنا — والقيمة دي
+  /// مربوطة بتست بيفشل لو اتنين منهم اختلفوا.
+  static const String buildTime = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: fallback,
+  );
+
+  /// مطابقة لسطر `version:` في pubspec.yaml.
+  static const String fallback = '0.3.132+152';
+
+  /// «0.3.132+152» — مش بترجع null أبدًا: أي تطبيق ليه رقم نسخة، و«غير
+  /// متاح» في الإعدادات كانت بتبان كأن التطبيق ناقص.
+  static Future<String> label() async {
     try {
       final info = await PackageInfo.fromPlatform();
-      if (info.version.isEmpty) return null;
+      if (info.version.isEmpty) return buildTime;
       final build = info.buildNumber;
       return build.isEmpty ? info.version : '${info.version}+$build';
     } catch (_) {
-      return null;
+      return buildTime;
     }
   }
 }

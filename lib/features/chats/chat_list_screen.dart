@@ -7,6 +7,7 @@ import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
 import '../../widgets/design/app_header.dart';
 import '../../data/models/app_user.dart';
+import '../../data/chat_preview.dart';
 import '../../data/models/chat_summary.dart';
 import '../../design/numerals.dart';
 import '../../data/notification_service.dart';
@@ -1141,9 +1142,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             ? (saved
                 ? 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك'
                 : (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام'))
-            : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
+            : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}'
+                '${previewText(preview, memberNames: chat.members.map((m) => m.displayName))}';
 
-    final unread = chat.unreadCount;
+    // الشارة حقيقة من الداتا مش قرار رسم: لو آخر رسالة منّي مفيش حاجة
+    // غير مقروءة، مهما قال العدّاد. قبل كده كان العدّاد بيتعرض زي ما هو
+    // فطلعت شارة «٢» على محادثة آخر رسالة فيها مني أنا.
+    final unread = mine ? 0 : chat.unreadCount;
     final isMuted = _flags[chat.id]?.muted ?? false;
 
     return ListTile(
@@ -1176,6 +1181,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               path: chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
               radius: 26,
             ),
+      // الصف عمودين فوق بعض (زي واتساب): الاسم والوقت في الأول، وآخر رسالة
+      // والشارة في التاني. الشارة تحت الوقت على نفس الطرف، مش جنبه.
       title: Row(
         children: [
           Expanded(
@@ -1183,7 +1190,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: texts.titleMedium?.copyWith(
+              style: context.typography.chatTitle.copyWith(
                 color: context.colors.textPrimary,
               ),
             ),
@@ -1193,13 +1200,39 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
               child: Icon(
                 Icons.notifications_off_outlined,
-                size: 16,
+                size: Sizes.iconXs,
                 color: context.colors.textDisabled,
               ),
             ),
-          if (unread > 0)
+          SizedBox(width: context.spacing.sm),
+          Text(
+            _timeLabel(chat.lastMessageAt),
+            style: context.typography.timestamp.copyWith(
+              color: unread > 0
+                  ? context.accents.accentText
+                  : context.accents.metaRead,
+              fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+      subtitle: Row(
+        children: [
+          Expanded(
+            child: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.listPreview.copyWith(
+                color: unread > 0
+                    ? context.colors.textPrimary
+                    : context.colors.textSecondary,
+              ),
+            ),
+          ),
+          if (unread > 0) ...<Widget>[
+            SizedBox(width: context.spacing.sm),
             Container(
-              margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
               padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
               constraints: BoxConstraints(
                 minWidth: context.sizes.unreadBadgeMin,
@@ -1207,44 +1240,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               ),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: context.colors.unreadBadgeBg,
+                color: context.accents.accentSolid,
                 borderRadius: BorderRadius.circular(context.radii.pill),
               ),
               child: Text(
-                unread > 99 ? '99+' : '$unread',
+                unread > 99 ? '٩٩+' : Ar.number(unread),
                 textAlign: TextAlign.center,
-                style: texts.labelSmall?.copyWith(
-                  color: context.colors.unreadBadgeText,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                style: context.typography.badge.copyWith(
+                  color: context.accents.onAccentSolid,
                 ),
               ),
             ),
-          SizedBox(width: context.spacing.sm),
-          Text(
-            _timeLabel(chat.lastMessageAt),
-            style: texts.labelSmall?.copyWith(
-              // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
-              // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
-              // الخلفية الفاتحة، وغير المقروء بيفضل بلون العلامة.
-              color: unread > 0
-                  ? scheme.primary
-                  : (Theme.of(context).brightness == Brightness.dark
-                      ? context.colors.textSecondary
-                      : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-              fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          ],
         ],
-      ),
-      subtitle: Text(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: texts.bodyMedium?.copyWith(
-          color: unread > 0 ? context.colors.textPrimary : context.colors.textSecondary,
-        ),
       ),
     );
   }
