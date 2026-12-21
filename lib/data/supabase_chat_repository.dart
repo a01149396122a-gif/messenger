@@ -106,6 +106,9 @@ class SupabaseChatRepository implements ChatRepository {
   /// والفشل المتكرر بيملأ اللوج من غير فايدة.
   bool _typingFailureLogged = false;
 
+  /// بيتسجل مرة واحدة: شكل حمولة «بيكتب» لو وصلت بشكل غير متوقع.
+  bool _typingShapeLogged = false;
+
   Future<void> sendTypingSignal(String chatId) async {
     if (_db.auth.currentUser == null) return;
     try {
@@ -832,7 +835,14 @@ class SupabaseChatRepository implements ChatRepository {
             // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
             .onBroadcast(event: 'typing', callback: (payload) {
           final signal = _signalOf(payload);
-          if (signal != null) _typingController(chatId).add(signal);
+          if (signal == null) {
+            if (!_typingShapeLogged) {
+              _typingShapeLogged = true;
+              debugPrint('typing payload shape: $payload');
+            }
+            return;
+          }
+          _typingController(chatId).add(signal);
         })
             .onBroadcast(event: 'read_receipt', callback: (payload) {
           final signal = _signalOf(payload);
@@ -898,7 +908,18 @@ class SupabaseChatRepository implements ChatRepository {
   /// الإشارة جوه payload.payload (شكل الرسالة)، أو في الجذر لو جت مسطّحة.
   Map<String, dynamic>? _signalOf(Map<String, dynamic> payload) {
     final inner = payload['payload'];
-    if (inner is Map) return Map<String, dynamic>.from(inner);
+    if (inner is Map) {
+      var map = Map<String, dynamic>.from(inner);
+      // السيرفر بيبعت {event, chat_id, user_id}، وممكن توصل متداخلة جوه
+      // مفتاح تاني. بنفكّها لحد ما نلاقي user_id بدل ما نرمي الحدث.
+      for (var depth = 0; depth < 3; depth++) {
+        if (map.containsKey('user_id') || map.containsKey('seq')) break;
+        final nested = map['payload'];
+        if (nested is! Map) break;
+        map = Map<String, dynamic>.from(nested);
+      }
+      return map;
+    }
     if (payload.containsKey('seq') ||
         payload.containsKey('user_id') ||
         payload.containsKey('message_id')) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
@@ -36,6 +37,24 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   bool _busy = false;
 
   bool get _isAdmin => widget.chat.isAdmin;
+
+  /// نص الخطأ من السيرفر لو موجود (زي «admins only» أو «cannot remove an
+  /// owner»)، وإلا النص العربي العام. الرسالة العامة بتخلي المستخدم يفتكر
+  /// إن الزرار بايظ بدل ما يعرف السبب الحقيقي.
+  String _errorText(Object error) {
+    if (error is PostgrestException) {
+      final raw = error.message.trim();
+      if (raw.isNotEmpty) {
+        if (raw.contains('groups only')) return 'ده مش جروب.';
+        if (raw.contains('admins only')) return 'الأدمن بس اللي يقدر يعمل ده.';
+        if (raw.contains('cannot remove an owner')) {
+          return 'مينفعش تشيل مالك المجموعة.';
+        }
+        return raw;
+      }
+    }
+    return AuthService.arabicError(error);
+  }
 
   void _toast(String text) {
     if (!mounted) return;
@@ -103,7 +122,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       });
       _toast('اتضاف');
     } catch (e) {
-      _toast(AuthService.arabicError(e));
+      _toast(_errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -167,7 +186,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       }
       _toast('تم');
     } catch (e) {
-      _toast(AuthService.arabicError(e));
+      _toast(_errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -201,7 +220,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       // true = خرج، فشاشة المحادثة بتقفل نفسها.
       Navigator.of(context).pop(true);
     } catch (e) {
-      _toast(AuthService.arabicError(e));
+      _toast(_errorText(e));
       if (mounted) setState(() => _busy = false);
     }
   }

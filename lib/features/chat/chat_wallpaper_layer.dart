@@ -37,10 +37,21 @@ class ChatWallpaperLayer extends StatelessWidget {
         // الوضع النهاري/الليلي من غير شرط هنا.
         return ColoredBox(color: AppChatColors.of(context).chatBackground);
       case WallpaperKind.solid:
-        return _dimmed(context, ColoredBox(color: _parse(wallpaper.colorA, context.colors.chatCanvas)));
+        // الافتراضي لازم ييجي من باليت الشات (نهاري/ليلي)، مش من توكنز
+        // الوضع الغامق: كان بيرجّع #0B141A في الفاتح، ومع التعتيم 0.45
+        // بيطلع #020403 — خلفية سودا في وضع فاتح.
+        final fallback = AppChatColors.of(context).chatBackground;
+        if (_parseOrNull(wallpaper.colorA) == null) {
+          return ColoredBox(color: fallback);
+        }
+        return _dimmed(
+          context,
+          ColoredBox(color: _parse(wallpaper.colorA, fallback)),
+        );
       case WallpaperKind.gradient:
-        final a = _parse(wallpaper.colorA, context.colors.card);
-        final b = _parse(wallpaper.colorB, context.colors.chatCanvas);
+        final fallback = AppChatColors.of(context).chatBackground;
+        final a = _parse(wallpaper.colorA, context.colors.surface);
+        final b = _parse(wallpaper.colorB, fallback);
         return _dimmed(
           context,
           DecoratedBox(
@@ -55,7 +66,8 @@ class ChatWallpaperLayer extends StatelessWidget {
           ),
         );
       case WallpaperKind.doodle:
-        final base = _parse(wallpaper.colorA, context.colors.chatCanvas);
+        final base =
+            _parse(wallpaper.colorA, AppChatColors.of(context).chatBackground);
         return _dimmed(
           context,
           CustomPaint(
@@ -83,6 +95,17 @@ class ChatWallpaperLayer extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// نفس تحليل [_parse] بس بترجّع null لو القيمة مش لون سليم، عشان نعرف
+  /// نفرّق بين «فيه لون» و«مفيش لون» قبل ما نعتّم.
+  static Color? _parseOrNull(String? hex) {
+    if (hex == null) return null;
+    final cleaned = hex.replaceAll('#', '');
+    if (cleaned.length != 6) return null;
+    final value = int.tryParse(cleaned, radix: 16);
+    if (value == null) return null;
+    return Color(0xFF000000 | value); // design-lint: ok
   }
 
   static Color _parse(String? hex, Color fallback) {

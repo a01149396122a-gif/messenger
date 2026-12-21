@@ -3901,7 +3901,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     final file = await MediaCache.instance.get(path);
-    if (file == null || !mounted) return;
+    if (file == null) {
+      // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
+      // موجود على التخزين مش إن الزرار بايظ.
+      if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
+      return;
+    }
+    if (!mounted) return;
     final url = file.path;
     if (_playingVoiceUrl == url && VoiceService.instance.isPlaying) {
       await VoiceService.instance.stopPlayback();
@@ -3924,6 +3930,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return '$m:${sec.toString().padLeft(2, '0')}';
   }
 
+  /// امتدادات الصوت المعروفة. رسالة نوعها voice ومسارها مش صوت = صف
+  /// خربان، ومكانه مش زرار تشغيل بيرجع 400.
+  static const Set<String> _audioExtensions = <String>{
+    'mp3',
+    'm4a',
+    'aac',
+    'ogg',
+    'opus',
+    'wav',
+    'webm',
+  };
+
+  static bool _looksLikeAudio(String path) {
+    final clean = path.split('?').first;
+    final dot = clean.lastIndexOf('.');
+    if (dot < 0 || dot == clean.length - 1) return false;
+    return _audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
+  }
+
   Widget _voiceBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -3932,8 +3957,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     final path = message.attachmentPath;
+    // نوع الرسالة في الداتابيز 'voice' بس الملف مش صوت (ملصق أو صورة
+    // اتحفظوا بالنوع الغلط). زرار التشغيل هنا كنترول مالوش وجود — بياخد
+    // 400 NoSuchKey ويفضل صامت.
+    if (path == null || !_looksLikeAudio(path)) {
+      return _expiredMedia(
+        'المرفق ده مش صوت — مفيش حاجة تتشغّل',
+        Icons.volume_off_outlined,
+      );
+    }
     final playing = _playingVoiceUrl != null &&
-        path != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
     final total = message.voiceSeconds > 0
         ? Duration(seconds: message.voiceSeconds) // design-lint: ok
@@ -4379,7 +4412,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       _openStickerPicker,
                     ),
                     Expanded(
-                      child: TextField(
+                      // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
+                      // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
+                      // لأن الكيبورد هو اللي بيحدد.
+                      child: CallbackShortcuts(
+                        bindings: kIsWeb
+                            ? <ShortcutActivator, VoidCallback>{
+                                const SingleActivator(LogicalKeyboardKey.enter):
+                                    _send,
+                              }
+                            : const <ShortcutActivator, VoidCallback>{},
+                        child: TextField(
                         controller: _input,
                         onChanged: (_) {
                           _signalTyping();
@@ -4390,7 +4433,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // لـ4 أسطر وتاكل ~13% من الشاشة. الباقي بيتزحلق جوّه.
                         maxLines: 2,
                         textAlign: TextAlign.right,
-                        textInputAction: TextInputAction.newline,
+                        textInputAction: kIsWeb
+                            ? TextInputAction.done
+                            : TextInputAction.newline,
                         style: TextStyle(
                           fontSize: ChatTypography.messageSize, // design-lint: ok
                           height: 1.3,
@@ -4410,6 +4455,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           isDense: true,
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 13),
+                        ),
                         ),
                       ),
                     ),
@@ -4681,7 +4727,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _headerAction(c, Icons.star_border, 'حفظ', _starSelection),
       _headerAction(c, Icons.delete_outline, 'حذف', _deleteSelection),
       if (widget.chat.isGroup)
-        _headerAction(c, Icons.group_outlined, 'الأعضاء', _showMembers),
+        _headerAction(c, Icons.group_outlined, 'الأعضاء', _openGroupInfo),
     ];
   }
 
