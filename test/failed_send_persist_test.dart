@@ -124,5 +124,7 @@ void main() {
 
     expect(find.textContaining('كلام فشل'), findsNothing);
     expect(await Outbox.instance.forChat('chat-1'), isEmpty);
+    // شريط «رسايل فشلت» فوق الكومبوزر بيختفي كمان.
+    expect(find.byType(OutboxBar), findsNothing);
   });
 }
