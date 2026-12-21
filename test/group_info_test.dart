@@ -65,4 +65,44 @@ void main() {
     expect(find.text('خروج من المجموعة'), findsOneWidget);
     expect(find.text('أضف عضو'), findsNothing);
   });
+
+  testWidgets('«شيله» بينادي removeMember فعلًا', (tester) async {
+    final chat = ChatSummary(
+      id: 'group-1',
+      type: ChatType.group,
+      title: 'الشلة',
+      myRole: ChatRole.admin,
+      seq: 2,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(userId: 'friend', role: ChatRole.owner, username: 'sara', displayName: 'سارة'),
+        ChatMemberInfo(userId: 'me', role: ChatRole.admin, username: 'abdullah', displayName: 'عبدالله'),
+        ChatMemberInfo(userId: 'u3', role: ChatRole.member, username: 'omar', displayName: 'عمر'),
+      ],
+      lastMessageText: 'أهلاً',
+      lastMessageAt: DateTime(2026, 12, 21, 1, 0),
+    );
+    final repo = FakeRepository(chats: <ChatSummary>[chat]);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: GroupInfoScreen(repository: repo, chat: chat, me: repo.me),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // قائمة عمر → «شيله من المجموعة» → تأكيد.
+    await tester.tap(find.byIcon(Icons.more_vert).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شيله من المجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شيله'));
+    await tester.pumpAndSettle();
+
+    expect(
+      repo.calls.any((c) => c.startsWith('removeMember:u3')),
+      isTrue,
+      reason: 'الزرار لازم ينادي الريبو، مش يقفل الديالوج بس',
+    );
+  });
 }

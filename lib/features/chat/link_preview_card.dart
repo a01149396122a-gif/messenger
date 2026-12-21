@@ -92,7 +92,7 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
             constraints: const BoxConstraints(maxWidth: 260),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: context.colors.surface,
+              color: context.colors.card,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: context.colors.border),
             ),
@@ -104,7 +104,7 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                 // خلفية صريحة تحت النص: من غيرها النص كان بيبان فوق
                 // الصورة في اللقطات لما الصورة تتحمّل بعد النص.
                 ColoredBox(
-                  color: context.colors.surface,
+                  color: context.colors.card,
                   child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: context.spacing.sm,

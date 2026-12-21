@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'call_kit_service.dart';
-import '../../data/user_realtime.dart';
 import 'call_models.dart';
 import 'call_ringer.dart';
 import 'call_repository.dart';

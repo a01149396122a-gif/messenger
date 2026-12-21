@@ -10,7 +10,6 @@ import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
 import 'data/media_cache.dart';
-import 'data/media_download_preferences.dart';
 import 'data/notification_service.dart';
 import 'data/push_service.dart';
 import 'data/outbox.dart';

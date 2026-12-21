@@ -549,13 +549,11 @@ class FakeRepository implements ChatRepository {
   @override
   Stream<AvatarUpdate> watchAvatarUpdates() => avatarUpdates.stream;
 
-  @override
   Future<bool?> usernameAvailable(String username) async {
     calls.add('usernameAvailable:$username');
     return !takenUsernames.contains(username);
   }
 
-  @override
   Future<String> renameUsername(String username) async {
     calls.add('renameUsername:$username');
     return username;

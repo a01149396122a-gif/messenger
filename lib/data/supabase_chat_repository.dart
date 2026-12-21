@@ -292,8 +292,6 @@ class SupabaseChatRepository implements ChatRepository {
     await _db.rpc('unregister_device_token', params: {'p_token': token});
   }
 
-  @override
-  @override
   Future<bool?> usernameAvailable(String username) async {
     try {
       final result = await _db.rpc(
@@ -306,7 +304,6 @@ class SupabaseChatRepository implements ChatRepository {
     }
   }
 
-  @override
   Future<String> renameUsername(String username) async {
     final result = await _db.rpc(
       'rename_username',
