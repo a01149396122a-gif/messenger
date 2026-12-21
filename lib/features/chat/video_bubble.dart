@@ -86,6 +86,7 @@ class _VideoBubbleState extends State<VideoBubble> {
   bool _repairTried = false;
   VideoBackfill? _backfill;
   bool _backfillTried = false;
+  bool _backfillLoading = false;
 
   /// الرسالة اللي بنعرضها: الأصل، أو النسخة الكاملة من الداتابيز لو
   /// الأصل كان ناقص.
@@ -147,12 +148,18 @@ class _VideoBubbleState extends State<VideoBubble> {
     _backfillTried = true;
     final path = _msg.attachmentPath;
     if (path == null || path.isEmpty) return;
+    // مؤشر من أول لحظة: التنزيل والفحص بياخدوا ثواني، ومن غير مؤشر الفقاعة
+    // بتبان كأن التطبيق واقف.
+    setState(() => _backfillLoading = true);
     final result = await VideoBackfillService.instance.forPath(
       path,
       sizeBytes: _msg.attachmentSize,
     );
-    if (!mounted || result == null || result.isEmpty) return;
-    setState(() => _backfill = result);
+    if (!mounted) return;
+    setState(() {
+      _backfillLoading = false;
+      if (result != null && !result.isEmpty) _backfill = result;
+    });
   }
 
   void _onActiveChanged() {
@@ -392,7 +399,7 @@ class _VideoBubbleState extends State<VideoBubble> {
   }
 
   /// بديل الفقاعة لما مفيش مصغرة (أو فشلت): شغّل + المدة على خلفية الميديا.
-  Widget _noThumbFallback(int seconds) {
+  Widget _noThumbFallback(int seconds, {bool loading = false}) {
     final colors = context.colors;
     return Container(
       color: colors.mediaScrim,
@@ -401,7 +408,19 @@ class _VideoBubbleState extends State<VideoBubble> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(Icons.play_arrow_rounded, color: colors.onMedia, size: 36),
-          if (seconds > 0)
+          if (loading)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SizedBox(
+                height: 16,
+                width: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.onMedia,
+                ),
+              ),
+            )
+          else if (seconds > 0)
             Text(
               _clock(Duration(seconds: seconds)),
               style: context.typography.meta.copyWith(color: colors.onMedia),
@@ -448,7 +467,7 @@ class _VideoBubbleState extends State<VideoBubble> {
                 errorWidget: _noThumbFallback(seconds),
               )
             else
-              _noThumbFallback(seconds),
+              _noThumbFallback(seconds, loading: _backfillLoading),
             if (hasThumb)
               Center(
                 child: Container(

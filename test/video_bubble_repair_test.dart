@@ -1,7 +1,10 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/data/video_backfill.dart';
 import 'package:messenger/features/chat/video_bubble.dart';
 import 'package:messenger/theme/app_theme.dart';
 
@@ -114,5 +117,37 @@ void main() {
     await tester.pump();
 
     expect(asked, 1, reason: 'نداء واحد لكل فقاعة، مش لكل إطار');
+  });
+
+  testWidgets('مؤشر تحميل من أول لحظة لحد ما المصغرة/المدة توصل',
+      (tester) async {
+    final completer = Completer<VideoBackfill?>();
+    VideoBackfillService.instance.debugReset();
+    VideoBackfillService.instance.debugLoader =
+        (String path, int size) => completer.future;
+    addTearDown(() {
+      VideoBackfillService.instance.debugLoader = null;
+      VideoBackfillService.instance.debugReset();
+    });
+
+    await pumpBubble(
+      tester,
+      videoMessage(
+        id: 'm4',
+        metadata: <String, dynamic>{'path': 'chat/c1/u1/v4.mp4'},
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    completer.complete(const VideoBackfill(duration: Duration(seconds: 3)));
+    // الطابور في الخدمة بيضيف hops للـmicrotasks، فنسيبها تخلص الأول.
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('0:03'), findsOneWidget);
   });
 }
