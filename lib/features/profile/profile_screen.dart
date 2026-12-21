@@ -46,7 +46,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _cacheBytes = 0;
 
   String get _cacheLabel {
-    if (_cacheBytes <= 0) return 'فاضي';
+    if (_cacheBytes <= 0) return 'مفيش حاجة متخزنة';
     if (_cacheBytes < 1024 * 1024) return '${(_cacheBytes / 1024).round()} ك.ب';
     return '${(_cacheBytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
   }
@@ -71,10 +71,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('امسح'),
-          ),
+          destructiveTextButton(context,
+              label: 'امسح',
+              onPressed: () => Navigator.of(dialogContext).pop(true)),
         ],
       ),
     );
@@ -496,10 +495,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('إلغاء'),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('خروج'),
-            ),
+            destructiveTextButton(context,
+                label: 'خروج',
+                onPressed: () => Navigator.of(dialogContext).pop(true)),
           ],
         ),
       ),

@@ -135,6 +135,24 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
   }
 }
 
+/// لون الإجراء الهدّام: مقاس على خلفية الشاشة (8.25:1 داكن، 7.85:1 فاتح).
+Color settingsDanger(BuildContext context) => settingsDark(context)
+    ? const Color(0xFFFF8A94)
+    : const Color(0xFFA31515);
+
+/// زرار إجراء هدّام: لون ووزن مختلفين عن «إلغاء» عشان ميبقوش شبه بعض.
+TextButton destructiveTextButton(
+  BuildContext context, {
+  required String label,
+  VoidCallback? onPressed,
+}) =>
+    TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(foregroundColor: settingsDanger(context)),
+      child: Text(label,
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+    );
+
 /// شارة «قريبًا»: بتقول الحقيقة بدل صف شكله شغال ومش شغال.
 class FeatureStatusBadge extends StatelessWidget {
   const FeatureStatusBadge({super.key, this.label = 'قريبًا'});

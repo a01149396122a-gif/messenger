@@ -169,11 +169,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final about = _about;
-    // تباين مقاس على خلفية الشاشة: 8.25:1 في الداكن و7.85:1 في الفاتح
-    // (النص الصغير محتاج 4.5:1، وده بيعدّي بمسافة مريحة).
-    final danger = settingsDark(context)
-        ? const Color(0xFFFF8A94)
-        : const Color(0xFFA31515);
+    final danger = settingsDanger(context);
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
       body: DesktopSettingsBody(
