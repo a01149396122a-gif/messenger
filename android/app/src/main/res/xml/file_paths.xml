@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  المسارات اللي الـFileProvider بيسمح بتسليمها للمثبّت.
+  التنزيل بيتحفظ في مجلد دعم التطبيق (files)، فالمسار ده مذكور هنا
+  والكاش كمان لأنه ممكن يستخدمه أي مسار تاني.
+-->
+<paths>
+    <files-path name="app_files" path="." />
+    <cache-path name="app_cache" path="." />
+</paths>

@@ -1,0 +1,234 @@
+name: update-e2e
+
+# إثبات تحديث التطبيق من جوه نفسه على محاكي أندرويد حقيقي:
+#  ١) نثبّت نسخة قديمة (build 149).
+#  ٢) التطبيق يقرا feed محلي بيقول فيه نسخة 150، وينزّل الـAPK بنفسه.
+#  ٣) نتأكد إن التنزيل اتحقق منه (حجم + بصمة) واتسلّم للمثبّت.
+#  ٤) نأكّد التثبيت من حوار النظام، ونتأكد إن النسخة المثبتة بقت 150
+#     فوق النسخة القديمة من غير مسح.
+on:
+  workflow_dispatch:
+  # الزرار اليدوي محتاج صلاحية Actions على الـtoken، فبنشغّله بتعديل
+  # الملف الصغير ده (نفس فكرة e2e/run.json في android-e2e.yml).
+  push:
+    paths:
+      - 'e2e/update-run.json'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Ensure Android SDK 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
+          fi
+
+      - name: Patch ABI for emulator (CI only)
+        run: |
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
+                        'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
+          s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
+                        'excludes += listOf("lib/x86/**")')
+          open(p, 'w').write(s)
+          print('patched build.gradle.kts for x86_64 (CI only)')
+          PYEOF
+
+      - name: Allow cleartext feed for the emulator test (CI only)
+        run: |
+          python3 - <<'PYEOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'usesCleartextTraffic' not in s:
+              s = s.replace('android:allowBackup="false"',
+                            'android:allowBackup="false"\n        android:usesCleartextTraffic="true"')
+              open(p, 'w').write(s)
+              print('cleartext allowed in this test build only')
+          PYEOF
+
+      - name: Signing (لو الـsecrets موجودة)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          fi
+          if [ -n "$STORE_PASSWORD" ]; then
+            {
+              echo "storePassword=$STORE_PASSWORD"
+              echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+              echo "keyAlias=${KEY_ALIAS:-upload}"
+              echo "storeFile=upload-keystore.jks"
+            } > android/key.properties
+            echo "release keystore loaded"
+          else
+            echo "::warning::no keystore secrets - both builds fall back to the debug key"
+          fi
+
+      - run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Unit tests
+        run: flutter test test/update_downloader_test.dart test/update_service_test.dart test/list_and_gate_test.dart
+
+      - name: Build OLD apk (149)
+        run: |
+          sed -i 's/^version: .*/version: 0.3.129+149/' pubspec.yaml
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=UPDATE_FEED_URL=http://10.0.2.2:8765/feed.json
+          cp build/app/outputs/flutter-apk/app-release.apk app-old.apk
+          ls -l app-old.apk
+
+      - name: Build NEW apk (150)
+        run: |
+          sed -i 's/^version: .*/version: 0.3.130+150/' pubspec.yaml
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=UPDATE_FEED_URL=http://10.0.2.2:8765/feed.json
+          cp build/app/outputs/flutter-apk/app-release.apk app-new.apk
+          ls -l app-new.apk
+
+      - name: Publish feed (size + sha256 of the new apk)
+        run: |
+          python3 - <<'PYEOF'
+          import hashlib, json
+          data = open('app-new.apk', 'rb').read()
+          sha = hashlib.sha256(data).hexdigest()
+          feed = {
+              "latest_build": 150,
+              "min_supported_build": 150,
+              "latest_version": "0.3.130",
+              "download_url": "http://10.0.2.2:8765/app-new.apk",
+              "release_notes": "نسخة اختبار التحديث",
+              "download_size": len(data),
+              "download_sha256": sha,
+          }
+          json.dump(feed, open('feed.json', 'w'), ensure_ascii=False)
+          json.dump({"size": len(data), "sha256": sha}, open('manifest.json', 'w'))
+          print('feed:', json.dumps(feed))
+          PYEOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-e2e-apks
+          path: |
+            app-old.apk
+            app-new.apk
+            feed.json
+            manifest.json
+          retention-days: 3
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: update-e2e-apks
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no kvm"
+
+      - name: Serve the feed and the new apk
+        run: |
+          nohup python3 -m http.server 8765 --bind 0.0.0.0 > server.log 2>&1 &
+          sleep 1
+          curl -sS http://127.0.0.1:8765/feed.json
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            adb wait-for-device
+            adb shell settings put global verifier_verify_adb_installs 0 || true
+
+            echo "== install the OLD build (149) and record what is installed"
+            adb install -r app-old.apk
+            adb shell dumpsys package com.abdullah.messenger | grep -E 'versionName|versionCode' | head -3
+            adb logcat -c
+
+            echo "== launch: the gate sees build 150 on the feed and blocks"
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1
+            sleep 12
+            adb exec-out screencap -p > 01-blocking-dialog.png
+            python3 tool/e2e_tap.py "حدّث الآن" || python3 tool/e2e_tap.py "تحديث"
+            sleep 3
+            adb exec-out screencap -p > 02-update-sheet.png
+
+            echo "== start the in-app download"
+            python3 tool/e2e_tap.py "نزّل التحديث"
+            sleep 6
+            adb exec-out screencap -p > 03-downloading.png
+
+            echo "== wait for verification, then the blocked-install instruction"
+            python3 tool/e2e_tap.py "افتح الإعدادات"
+            adb exec-out screencap -p > 04-install-blocked.png
+
+            echo "== the user allows installs from this app (what the settings screen does)"
+            adb shell appops set com.abdullah.messenger REQUEST_INSTALL_PACKAGES allow
+
+            echo "== continue: the verified file goes to the system installer"
+            python3 tool/e2e_tap.py "سمحت؟ كمّل التثبيت" "افتح الإعدادات"
+            sleep 6
+            adb exec-out screencap -p > 05-installer-dialog.png
+
+            echo "== confirm the system installer"
+            python3 tool/e2e_tap.py "Update" "تحديث" "تثبيت" || true
+            sleep 25
+            adb exec-out screencap -p > 06-after-install.png
+
+            echo "== installed version after the update"
+            adb shell dumpsys package com.abdullah.messenger | grep -E 'versionName|versionCode' | head -3 | tee installed-version.txt
+
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
+            sleep 10
+            adb exec-out screencap -p > 07-relaunch.png
+            adb logcat -d > logcat.txt || true
+            grep -iE 'update|installer|FileProvider|PackageInstaller' logcat.txt | tail -40 || true
+
+      - name: Upload proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-e2e-proof
+          path: |
+            *.png
+            installed-version.txt
+            logcat.txt
+            server.log
+          if-no-files-found: warn

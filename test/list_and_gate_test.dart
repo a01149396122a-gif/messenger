@@ -7,6 +7,8 @@ import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/chats/starred_screen.dart';
+import 'package:messenger/data/update_notice.dart';
+import 'package:messenger/data/update_prefs.dart';
 import 'package:messenger/features/update/update_gate.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,7 +122,8 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('تنبيه التحديث بيظهر ويتقفل', (tester) async {
+  testWidgets('نسخة أحدث بتظهر كشريط هادي مش نافذة كل مرة', (tester) async {
+    UpdateNotice.clear();
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: UpdateGate(
@@ -136,12 +139,35 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('فيه نسخة أحدث'), findsOneWidget);
-    await tester.tap(find.text('بعدين'));
+    // مفيش نافذة بتقفل التطبيق: التحديث الاختياري إشعار، مش بوابة.
+    expect(find.text('لازم تحدّث التطبيق'), findsNothing);
+    expect(UpdateNotice.available.value?.build, 99);
+    expect(find.text('التطبيق'), findsOneWidget);
+  });
+
+  testWidgets('التنبيه بيتخزن: نفس النسخة مش بتزعج تاني', (tester) async {
+    UpdateNotice.clear();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = UpdatePrefs();
+    await prefs.dismiss(99);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: UpdateGate(
+        prefs: prefs,
+        configLoader: () async => const AppConfig(
+          minSupportedBuild: 1,
+          latestBuild: 99,
+          downloadUrl: 'https://example.com/app.apk',
+          releaseNotes: '',
+        ),
+        buildLoader: () async => 5,
+        child: const Scaffold(body: Text('التطبيق')),
+      ),
+    ));
     await tester.pumpAndSettle();
 
-    expect(find.text('فيه نسخة أحدث'), findsNothing);
-    expect(find.text('التطبيق'), findsOneWidget);
+    expect(UpdateNotice.available.value, isNull);
   });
 
   testWidgets('نسخة قديمة جدًا بتقفل التطبيق من غير زرار بعدين', (tester) async {
