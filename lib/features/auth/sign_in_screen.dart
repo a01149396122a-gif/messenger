@@ -280,6 +280,8 @@ class _SignInScreenState extends State<SignInScreen> {
                   if (_isSignUp) ...[
                     const SizedBox(height: 4),
                     Row(
+                      // المربع على اليمين والنص بيتفرّع منه للشمال، زي أي صف عربي.
+                      textDirection: TextDirection.rtl,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
                         Checkbox(

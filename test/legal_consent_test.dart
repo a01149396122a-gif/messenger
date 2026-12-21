@@ -49,6 +49,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: SignInScreen(auth: AuthService()),
     ));
     await tester.pumpAndSettle();
