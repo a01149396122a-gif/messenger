@@ -539,10 +539,6 @@ class FakeRepository implements ChatRepository {
     }
   }
 
-  @override
-  Future<void> markUnread(String chatId) async {
-    calls.add('markUnread:$chatId');
-  }
 
   @override
   Future<void> setChatPhoto({required String chatId, String? path}) async {

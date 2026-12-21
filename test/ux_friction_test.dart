@@ -343,8 +343,11 @@ void main() {
     await tester.tap(find.text('تحديد كغير مقروء'));
     await tester.pumpAndSettle();
 
-    expect(repo.calls, contains('markUnread:chat-1'));
+    // الشارة بترجع، ومفيش نداء سيرفر: علامة القراءة عند الطرف التاني
+    // ماينفعش ترجع لورا.
     expect(find.text('١'), findsOneWidget);
+    expect(repo.calls.where((c) => c.startsWith('markUnread')), isEmpty);
+    expect(repo.calls.where((c) => c.startsWith('markRead')), isEmpty);
   });
 
   testWidgets('وصف المجموعة بيظهر وبيتعدل من الأدمن', (tester) async {
@@ -367,6 +370,54 @@ void main() {
 
     expect(repo.calls, contains('setChatDescription:group-1'));
     expect(find.text('شلة الشغل والقهوة'), findsOneWidget);
+  });
+
+  testWidgets('كل المحادثات مؤرشفة: الشاشة بتقول كده مش فاضية', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.longPress(find.text('سارة'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('أرشفة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أرشفة'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('كل محادثاتك في الأرشيف'), findsOneWidget);
+    await tester.tap(find.text('افتح الأرشيف'));
+    await tester.pumpAndSettle();
+    expect(find.text('سارة'), findsOneWidget);
+  });
+
+  testWidgets('بحث فاضي فيه طريق خروج', (tester) async {
+    final repo = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await tester.pumpWidget(app(ChatListScreen(
+      repository: repo,
+      auth: AuthService(),
+      me: repo.me,
+      statusRepository: FakeStatusRepository(),
+    )));
+    await settleHome(tester);
+
+    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'كلمة مش موجودة');
+    await tester.pumpAndSettle();
+    expect(find.text('مفيش محادثة بالاسم ده'), findsOneWidget);
+
+    await tester.tap(find.text('امسح البحث'));
+    await tester.pumpAndSettle();
+    // البحث رجع فاضي والقايمة رجعت.
+    expect(find.text('مفيش محادثة بالاسم ده'), findsNothing);
+    expect(find.text('سارة'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+        isEmpty);
   });
 
   testWidgets('الإعدادات: اللغة صف معلوماتي مش شاشة فاضية', (tester) async {
