@@ -295,13 +295,23 @@ def kb_shown():
 
 
 def hide_kb():
-    """يقفل الكيبورد بس لو مفتوح فعلاً.
+    """يقفل الكيبورد بـ ESCAPE مش BACK.
 
-    BACK من غير كيبورد بيرجع لشاشة تانية — وده اللي كان بيودّي لصفحة جوجل.
+    BACK بيقفل الشاشة نفسها لما الكيبورد مش مفتوح (أو لما الفوكس ضاع)،
+    وده اللي كان بيرمي التطبيق على الهوم قبل الدوس على "دخول".
     """
-    if kb_shown():
-        shell("input keyevent 4")
-        time.sleep(1.0)
+    shell("input keyevent 111")
+    time.sleep(0.8)
+
+
+def foreground_package():
+    out = shell("dumpsys activity activities").stdout or ""
+    for line in out.splitlines():
+        if "mResumedActivity" in line:
+            m = re.search(r"([a-zA-Z0-9_.]+)/", line)
+            if m:
+                return m.group(1)
+    return ""
 
 
 def back():
@@ -382,8 +392,16 @@ def login(email, password):
         fail("login", "ملء حقول الدخول فشل")
         return False
     hide_kb()
+    if foreground_package() != PKG:
+        log("WARN app left foreground after fill, relaunching")
+        launch()
+        time.sleep(8)
+        if not fill_all([email, password]):
+            fail("login", "إعادة الملء فشلت")
+            return False
+        hide_kb()
     if not tap_lowest("دخول", timeout=15):
-        fail("login", "زرار الدخول مش موجود")
+        fail("login", "زرار الدخول مش موجود: " + summary(nodes(ui("login-miss"))))
         return False
     time.sleep(12)
     shell("wm dismiss-keyguard")
