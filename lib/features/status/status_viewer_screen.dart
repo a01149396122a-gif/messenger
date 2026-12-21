@@ -69,6 +69,12 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   final FocusNode _replyFocus = FocusNode();
   bool _sendingReply = false;
   bool _replyExpanded = false;
+
+  /// حفظ جاري: بيمنع تنزيلين متوازيين لنفس الحالة.
+  bool _saving = false;
+
+  /// نسبة تنزيل الحالة اللي بتتحفظ (null = الحجم الكلي مش معروف).
+  final ValueNotifier<double?> _saveProgress = ValueNotifier<double?>(null);
   bool _authorMuted = false;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
@@ -102,6 +108,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _saveProgress.dispose();
     _progress.dispose();
     _replyFocus.unfocus();
     _reply.clear();
@@ -381,9 +388,53 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   }
 
   Future<void> _save() async {
-    final message = await widget.repository.saveStatus(_item);
+    if (_saving) return;
+    _saving = true;
+    final messenger = ScaffoldMessenger.of(context);
+    // تنزيل الصورة أو الفيديو ممكن ياخد ثواني: بنعرض مؤشر تقدّم فورًا
+    // بالنسبة المئوية، وإلا المستخدم بيدوس تاني وهو فاكر إن الزرار ما اشتغلش
+    // (وكل دوسة بتنزيل جديد).
+    _saveProgress.value = null;
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(minutes: 5), // design-lint: ok (مهلة عرض، مش حركة)
+        content: ValueListenableBuilder<double?>(
+          valueListenable: _saveProgress,
+          builder: (context, progress, _) {
+            final percent =
+                progress == null ? '' : ' ${(progress * 100).round()}%';
+            return Row(
+              children: <Widget>[
+                SizedBox(
+                  width: Space.u18,
+                  height: Space.u18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2, // design-lint: ok (سُمك مؤشر التقدّم، مش حركة)
+                    value: progress,
+                  ),
+                ),
+                const SizedBox(width: Space.u12),
+                Expanded(
+                  child: Text(
+                    'بيتم الحفظ…$percent',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    final message = await widget.repository.saveStatus(
+      _item,
+      onProgress: (progress) => _saveProgress.value = progress,
+    );
+    _saving = false;
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
       SnackBar(
         duration: statusDur3s,
         content: Text(message),

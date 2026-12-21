@@ -152,8 +152,21 @@ class FakeStatusRepository implements StatusRepository {
     reports.add(reason);
   }
 
+  /// بوابة لاختبار الحفظ: لو موجودة، الحفظ بيستناها.
+  Completer<void>? saveGate;
+
   @override
-  Future<String> saveStatus(StatusItem item) async => 'تم الحفظ في /tmp/status';
+  Future<String> saveStatus(
+    StatusItem item, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    onProgress?.call(0);
+    final gate = saveGate;
+    if (gate != null) await gate.future;
+    onProgress?.call(0.5);
+    onProgress?.call(1);
+    return 'تم الحفظ في /tmp/status';
+  }
 
   @override
   Future<Set<String>> mutedAuthorIds() async => Set<String>.from(mutedAuthors);

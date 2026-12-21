@@ -78,7 +78,14 @@ abstract class StatusRepository {
   Future<void> reportStatus({required StatusItem item, required String reason});
 
   /// حفظ الحالة على الجهاز. بيرجع رسالة تتعرض للمستخدم.
-  Future<String> saveStatus(StatusItem item);
+  ///
+  /// [onProgress] بيتنادى أثناء التنزيل بنسبة 0..1، وnull لما الحجم الكلي
+  /// مش معروف (السيرفر مش بيبعته). الشاشة بتعرض النسبة بدل ما تسيب المستخدم
+  /// من غير أي إشارة إن الحفظ شغال.
+  Future<String> saveStatus(
+    StatusItem item, {
+    void Function(double? progress)? onProgress,
+  });
 
   /// المكتومين عندي.
   Future<Set<String>> mutedAuthorIds();

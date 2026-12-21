@@ -332,7 +332,10 @@ class SupabaseStatusRepository implements StatusRepository {
   }
 
   @override
-  Future<String> saveStatus(StatusItem item) async {
+  Future<String> saveStatus(
+    StatusItem item, {
+    void Function(double? progress)? onProgress,
+  }) async {
     // الصور بتتحفظ كملف في مجلد التطبيق (مفيش بلاجن معرض معتمد بعد)،
     // والنص بيتحفظ كملف نصي. الرسالة بتقول المكان بالظبط.
     final dir = await getApplicationDocumentsDirectory();
@@ -359,7 +362,24 @@ class SupabaseStatusRepository implements StatusRepository {
         final file = File(
           '${folder.path}/status_$stamp${_savedExtension(item)}',
         );
-        await response.pipe(file.openWrite());
+        // التنزيل بيتكتب على دفعات عشان نقدر نقول للمستخدم هو وصل فين.
+        final total = response.contentLength;
+        final sink = file.openWrite();
+        var written = 0;
+        onProgress?.call(total > 0 ? 0 : null);
+        try {
+          await for (final chunk in response) {
+            sink.add(chunk);
+            written += chunk.length;
+            if (total > 0) {
+              onProgress?.call((written / total).clamp(0.0, 1.0));
+            }
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
+        onProgress?.call(1);
         return 'تم الحفظ في ${file.path}';
       } finally {}
     }

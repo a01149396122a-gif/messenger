@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/status.dart';
@@ -451,5 +453,54 @@ void main() {
 
     expect(find.textContaining('قبل 3 س'), findsOneWidget);
     expect(find.textContaining('متبقي 21 س'), findsOneWidget);
+  });
+
+  testWidgets('الحفظ بيقول «بيتم الحفظ…» فورًا وبعدها النتيجة', (tester) async {
+    final repository = FakeStatusRepository();
+    repository.saveGate = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatusViewerScreen(
+          groups: <StatusGroup>[
+            StatusGroup(
+              author: fakeAuthor('me', 'أنا'),
+              items: <StatusItem>[
+                fakeTextStatus(id: 'm1', userId: 'me', text: 'حالتي', createdAt: now),
+              ],
+              seenIds: const <String>{},
+            ),
+          ],
+          initialGroup: 0,
+          repository: repository,
+          meId: 'me',
+          now: () => now,
+          textDuration: const Duration(seconds: 5),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('المزيد'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('حفظ على الجهاز'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // التنزيل لسه شغال: المستخدم لازم يشوف إن الحفظ بدأ ونسبة التقدّم.
+    expect(find.textContaining('بيتم الحفظ'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    repository.saveGate!.complete();
+    await tester.pump();
+    // إخفاء «بيتم الحفظ…» بياخد أنيميشن قبل ما نتيجة الحفظ تظهر.
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(find.text('تم الحفظ في /tmp/status'), findsOneWidget);
   });
 }
