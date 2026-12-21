@@ -231,6 +231,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// لقياس ارتفاع الكومبوزر عشان الرسائل تظهر فوقه مش فوقه.
   final GlobalKey _composerKey = GlobalKey();
 
+  /// الزر العائم بيظهر بس لما تبعد عن آخر الشات مسافة كفاية.
+  ///
+  /// قبل كده كان بيظهر بمجرد ما pixels تعدّي 40، وفي الحالة دي آخر رسالة
+  /// بتكون لسه ظاهرة تحته (لقطة 320: الـFAB غطّى M198). البادنج السفلي
+  /// بيحمي آخر الشات بس لما تكون على أقصى سكرول، مش وأنت قريب منه.
+  static const double _fabHideWithin = 240;
+  bool _farFromBottom = false;
+
   /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
   /// 72 (بُعده عن القاع) + 40 (FloatingActionButton.small) + 8 فاصل.
   static const double _fabSpace = 120;
@@ -484,9 +492,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final atBottom = _scroll.position.pixels <= 40;
-    if (atBottom != _atBottom && mounted) {
+    final far = _scroll.position.pixels > _fabHideWithin;
+    if ((atBottom != _atBottom || far != _farFromBottom) && mounted) {
       setState(() {
         _atBottom = atBottom;
+        _farFromBottom = far;
         if (atBottom) _missedWhileAway = 0;
       });
       // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
@@ -5069,7 +5079,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
-      floatingActionButton: _atBottom
+      floatingActionButton: !_farFromBottom
           ? null
           : Padding(
               padding: const EdgeInsets.only(bottom: 72), // design-lint: ok
@@ -5151,7 +5161,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         // رسالة. الرقم بيتحسب من مقاسه مش ثابت.
                         padding: EdgeInsets.only(
                           top: 10,
-                          bottom: 6 + (_atBottom ? 0 : _fabSpace),
+                          bottom: 6 + (_farFromBottom ? _fabSpace : 0),
                           left: _sideInset(context),
                           right: _sideInset(context),
                         ),
