@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_settings.dart';
+import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
 import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
@@ -873,6 +874,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _flushRead() async {
     _readTimer?.cancel();
     _readTimer = null;
+    // والتطبيق مقفول مفيش قراءة بتتبعت: المستخدم مش شايف الشاشة، وعلامة
+    // القراءة بتقول لصاحب الرسالة إنه اتقرأ — وده مش صح.
+    if (AppLockService.instance.isLocked) return;
     final seq = _latestSeq;
     if (seq <= 0 || seq <= _lastReadSent) return;
     _lastReadSent = seq;

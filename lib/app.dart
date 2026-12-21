@@ -5,6 +5,7 @@ import 'design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/auto_download_settings.dart';
+import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
 import 'data/chat_repository.dart';
@@ -123,6 +124,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // ٢) فحص صلاحية الشاشة الكاملة في الخلفية؛ لو ناقصة بتتسجل في اللوج
     //    بس، ومفيش أي كارت أو طلب.
     CallForegroundGuard.instance.start(CallService.instance);
+    // القفل بيوقف نبضة «أنا هنا»: حد يشوفك أونلاين والتطبيق مقفول قدامك
+    // معناه إنه فاكرك شايف الرسالة. أول ما تفتح القفل بترجع النبضة.
+    AppLockService.instance.locked.addListener(_onLockChanged);
     unawaited(SelfSetupChannel.logFullScreenIntent());
     _user = _auth.currentUser;
     _loadProfile();
@@ -255,6 +259,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
       unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      // القفل بيتبع الحساب اللي فعّله: حساب تاني على نفس الجهاز بيصفّره
+      // بدل ما يقفله على رقم مش بتاعه.
+      unawaited(AppLockService.instance.bindAccount(user.id));
       // بلاغ التسليم: «الرسالة وصلت لجهازي» — من غيرها العلامة التانية
       // في واتساب (✓✓ رمادي) ملهاش مصدر حقيقة.
       DeliveryMarker.instance.start(repository: _repository, uid: user.id);
@@ -264,6 +271,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       unawaited(CallService.instance.listenForIncoming());
       AvatarStore.instance.start(_repository);
       unawaited(UserRealtime.instance.useUser(user.id));
+    }
+  }
+
+  /// القفل اتفتح أو اتقفل: الحضور يتبع الحالة.
+  void _onLockChanged() {
+    if (_user == null) return;
+    if (AppLockService.instance.isLocked) {
+      PresenceService.instance.stop();
+    } else {
+      PresenceService.instance.start(() => _repository.touchLastSeen());
     }
   }
 
@@ -281,6 +298,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _sub?.cancel();
     _recoverySub?.cancel();
     PresenceService.instance.stop();
+    AppLockService.instance.locked.removeListener(_onLockChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

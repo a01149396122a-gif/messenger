@@ -1,0 +1,19 @@
+name: notification_privacy
+description: النسخة العامة من إشعارات الرسايل — شاشة قفل الموبايل تشوف اسم المرسل بس.
+version: 1.0.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.abdullah.notification_privacy
+        pluginClass: NotificationPrivacyPlugin

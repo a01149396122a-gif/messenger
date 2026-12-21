@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:notification_privacy/notification_privacy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'delivery_marker.dart';
@@ -238,7 +239,12 @@ class NotificationService with WidgetsBindingObserver {
   // ================= إشعار الرسالة =================
 
   Future<void> _onSignal(String chatId, Map<String, dynamic> payload) async {
-    if (chatId == _activeChatId) return;
+    if (suppressForActiveChat(
+      isActiveChat: chatId == _activeChatId,
+      locked: AppLockService.instance.isLocked,
+    )) {
+      return;
+    }
     if (_mutedChats.contains(chatId)) return;
 
     final inner = payload['payload'];
@@ -341,6 +347,18 @@ class NotificationService with WidgetsBindingObserver {
   /// القاعدة: النص بيبان بس لو المعاينة مفعّلة **والتطبيق مفتوح**. غير كده
   /// الإشعار بيقول «رسالة جديدة» والاسم بس في العنوان. دالة صريحة عشان
   /// الاختبارات تتحقق من السلوك من غير بلجن إشعارات.
+  /// النص اللي شاشة قفل الموبايل بتعرضه لما الجسم فيه نص حقيقي.
+  static const String safeBody = 'رسالة جديدة';
+
+  /// هل الإشعار ده محتاج نسخة عامة؟ (جسمه فيه نص رسالة)
+  @visibleForTesting
+  static bool needsPublicVersion({
+    required bool previewEnabled,
+    required bool locked,
+  }) {
+    return previewEnabled && !locked;
+  }
+
   @visibleForTesting
   static String visibleBody(
     String text, {
@@ -351,6 +369,17 @@ class NotificationService with WidgetsBindingObserver {
     final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (flat.isEmpty) return 'رسالة جديدة';
     return flat;
+  }
+
+  /// المحادثة المفتوحة بتسكت الإشعار — بس طول ما المستخدم شايفها.
+  /// والتطبيق مقفول هو مش شايف حاجة: الشاشة قدامه شاشة القفل، فالسكوت هنا
+  /// معناه إن الرسالة تفضل من غير أي تنبيه لحد ما يفتح التطبيق بنفسه.
+  @visibleForTesting
+  static bool suppressForActiveChat({
+    required bool isActiveChat,
+    required bool locked,
+  }) {
+    return isActiveChat && !locked;
   }
 
   String _preview(String text) {
@@ -426,6 +455,16 @@ class NotificationService with WidgetsBindingObserver {
           ),
         ),
       );
+      // شاشة قفل الموبايل: اسم المرسل و«رسالة جديدة» بس، والنص لما
+      // الجهاز يتفتح. لو الجسم أصلًا مفيهوش نص، مفيش حاجة نخفيها.
+      if (visible != safeBody) {
+        unawaited(NotificationPrivacy.addPublicVersion(
+          tag: 'chat_$chatId',
+          id: 0,
+          title: title,
+          body: safeBody,
+        ));
+      }
       await _showSummary(sound: sound, vibrate: vibrate);
       return true;
     } catch (_) {
@@ -482,13 +521,23 @@ class NotificationService with WidgetsBindingObserver {
     String body = '',
     bool silent = false,
   }) async {
-    if (chatId == _activeChatId) return;
+    if (suppressForActiveChat(
+      isActiveChat: chatId == _activeChatId,
+      locked: AppLockService.instance.isLocked,
+    )) {
+      return;
+    }
     if (_mutedChats.contains(chatId)) return;
     final uid = _uid;
     if (uid == null) return;
 
     await Future<void>.delayed(const Duration(milliseconds: 1200)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
-    if (chatId == _activeChatId) return;
+    if (suppressForActiveChat(
+      isActiveChat: chatId == _activeChatId,
+      locked: AppLockService.instance.isLocked,
+    )) {
+      return;
+    }
 
     final keys = <String>[
       if (messageId != null && messageId.isNotEmpty)
@@ -513,12 +562,10 @@ class NotificationService with WidgetsBindingObserver {
   ///
   /// النص واسم المرسل جايين في الحمولة نفسها، فمفيش أي طلب شبكة هنا:
   /// ده اللي بيمنع التأخير أو الفقدان على نت وحش. ولو التطبيق فاتح نفس
-  /// المحادثة، بنسكت (المستخدم شايف الرسالة أصلًا).
+  /// المحادثة والمستخدم مش مقفول، بنسكت (المستخدم شايف الرسالة أصلًا).
   Future<void> showFromPush(Map<String, dynamic> data) async {
     final chatId = '${data['chat_id'] ?? ''}';
     if (chatId.isEmpty) return;
-    if (chatId == _activeChatId) return;
-    if (_mutedChats.contains(chatId)) return;
 
     final messageId = '${data['message_id'] ?? ''}';
     final seq = int.tryParse('${data['seq'] ?? ''}');
@@ -531,6 +578,18 @@ class NotificationService with WidgetsBindingObserver {
     // الـisolate الخلفي بيبدأ بإعدادات افتراضية، فبنقرا إعدادات الجهاز
     // (نغمة/اهتزاز/معاينة) قبل العرض عشان نحترم اختيار المستخدم.
     await AppSettings.instance.load();
+    // وحالة القفل كمان: الإشعار بيوصل والتطبيق مقتول، فلازم نعرف إنه مقفول
+    // عشان النص يفضل مخفي (load بتقرا من التخزين وتعتبره مقفول).
+    await AppLockService.instance.load();
+    // بعد ما عرفنا حالة القفل: المحادثة المفتوحة بتسكت الإشعار بس لو
+    // المستخدم شايفها فعلاً.
+    if (suppressForActiveChat(
+      isActiveChat: chatId == _activeChatId,
+      locked: AppLockService.instance.isLocked,
+    )) {
+      return;
+    }
+    if (_mutedChats.contains(chatId)) return;
     if (!await NotifiedLog.instance.claimAny(keys)) return;
 
     final sender = '${data['sender_name'] ?? ''}';
