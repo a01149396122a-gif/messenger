@@ -94,6 +94,77 @@ class StatusItem {
   }
 }
 
+/// الإمبوجي المسموح للتفاعل مع الحالة — ستة زي واتساب.
+const List<String> statusReactionEmojis = <String>[
+  '❤️',
+  '😂',
+  '😮',
+  '😢',
+  '🙏',
+  '👍',
+];
+
+/// تفاعلات حالة واحدة: إمبوجي → عدد، وإمبوجي بتاعي، ومين حط كل واحد.
+///
+/// صاحب الحالة هو اللي بيشوف الملخص ده (السياسة في الداتابيز بتسمح له
+/// بس)، فالشاشة بتعرض جنب كل إمبوجي عدد اللي حطوه وأسماءهم.
+class StatusReactions {
+  const StatusReactions({
+    this.counts = const <String, int>{},
+    this.mine,
+    this.reactors = const <String, List<String>>{},
+  });
+
+  static const StatusReactions empty = StatusReactions();
+
+  /// إمبوجي → عدد.
+  final Map<String, int> counts;
+
+  /// الإمبوجي اللي أنا حاطه على الحالة دي (واحد بس).
+  final String? mine;
+
+  /// إمبوجي → ids اللي حاطينه.
+  final Map<String, List<String>> reactors;
+
+  bool get isEmpty => counts.isEmpty;
+
+  int get total => counts.values.fold<int>(0, (sum, value) => sum + value);
+
+  List<String> reactorsFor(String emoji) =>
+      reactors[emoji] ?? const <String>[];
+
+  /// نفس الملخص بعد ما أنا بدّلت تفاعلي — بيتحسب محليًا عشان الشاشة
+  /// تتحدّث في نفس اللحظة بدل ما تستنى إعادة القراءة.
+  StatusReactions withMine(String? emoji, String myId) {
+    final nextCounts = Map<String, int>.from(counts);
+    final nextReactors = <String, List<String>>{
+      for (final entry in reactors.entries)
+        entry.key: List<String>.from(entry.value),
+    };
+    final previous = mine;
+    if (previous != null) {
+      final list = nextReactors[previous] ?? <String>[];
+      list.remove(myId);
+      if (list.isEmpty) nextReactors.remove(previous);
+      final count = (nextCounts[previous] ?? 1) - 1;
+      if (count <= 0) {
+        nextCounts.remove(previous);
+      } else {
+        nextCounts[previous] = count;
+      }
+    }
+    if (emoji != null) {
+      nextCounts[emoji] = (nextCounts[emoji] ?? 0) + 1;
+      nextReactors.putIfAbsent(emoji, () => <String>[]).add(myId);
+    }
+    return StatusReactions(
+      counts: nextCounts,
+      mine: emoji,
+      reactors: nextReactors,
+    );
+  }
+}
+
 /// صاحب الحالة: الاسم والصورة اللي بيتعرضوا في الشريط والعارض.
 class StatusAuthor {
   const StatusAuthor({

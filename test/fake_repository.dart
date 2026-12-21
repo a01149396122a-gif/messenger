@@ -184,6 +184,43 @@ class FakeRepository implements ChatRepository {
         .toList();
   }
 
+  /// عناصر المعرض في الاختبارات: نفس ترشيح السيرفر بالظبط (النوع + الـmime
+  /// للفيديو)، وبنفس ترتيبه (seq تنازلي) وبنفس الترقيم.
+  @override
+  Future<GalleryPage> loadGallery({
+    required String chatId,
+    required GalleryKind kind,
+    int offset = 0,
+    int limit = 60,
+  }) async {
+    calls.add('loadGallery:${kind.name}:$offset');
+    final all = <ChatMessage>[
+      for (final message in _messages[chatId] ?? const <ChatMessage>[])
+        if (!message.isDeleted && _inGallery(kind, message)) message,
+    ]..sort((a, b) => b.seq.compareTo(a.seq));
+    return GalleryPage(
+      items: all.skip(offset).take(limit).toList(growable: false),
+      total: all.length,
+    );
+  }
+
+  bool _inGallery(GalleryKind kind, ChatMessage message) {
+    switch (kind) {
+      case GalleryKind.image:
+        return message.type == 'image';
+      case GalleryKind.voice:
+        return message.type == 'voice';
+      case GalleryKind.video:
+        return message.type == 'file' &&
+            (message.attachmentMime ?? '').startsWith('video/');
+      case GalleryKind.file:
+        return message.type == 'file' &&
+            !(message.attachmentMime ?? '').startsWith('video/');
+      case GalleryKind.link:
+        return message.type == 'text' && message.content.contains('http');
+    }
+  }
+
   @override
   Future<List<ChatMessage>> loadOlder({
     required String chatId,

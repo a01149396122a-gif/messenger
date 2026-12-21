@@ -36,6 +36,27 @@ class ReactionSummary {
       reactors[emoji] ?? const <String>[];
 }
 
+/// نوع العنصر في معرض وسائط المحادثة.
+///
+/// الخمسة دول نفس تبويبات المعرض: صور، فيديو، ملفات، روابط، صوت.
+enum GalleryKind { image, video, file, link, voice }
+
+/// صفحة واحدة من عناصر المعرض.
+///
+/// [total] عدد العناصر الكلي على السيرفر (مش المحمّل)، عشان العدّاد في
+/// التبويب يبان صح من أول لحظة؛ [hasMore] معناها فيه صفحة تانية بعد دي.
+class GalleryPage {
+  const GalleryPage({
+    this.items = const <ChatMessage>[],
+    this.total = 0,
+  });
+
+  final List<ChatMessage> items;
+  final int total;
+
+  bool get hasMore => items.length < total;
+}
+
 /// نتيجة بحث في كل المحادثات (من الدالة الحية search_messages).
 class MessageSearchHit {
   const MessageSearchHit({
@@ -425,6 +446,19 @@ abstract class ChatRepository {
 
   Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
+
+  // ---------- معرض الوسائط ----------
+  /// صفحة من عناصر المعرض لمحادثة واحدة.
+  ///
+  /// الترشيح والترقيم بيتعملوا على السيرفر (seq تنازلي + range)، فالمحادثة
+  /// اللي فيها آلاف الرسايل مش بتتحمّل كلها عشان المعرض يفتح: كل تبويب
+  /// بيجيب [limit] عنصر بس، والباقي لما المستخدم ينزل.
+  Future<GalleryPage> loadGallery({
+    required String chatId,
+    required GalleryKind kind,
+    int offset = 0,
+    int limit = 60,
+  });
 }
 
 /// uuid v4 من غير أي باكدج زيادة — العميل بيولّد بيه client_msg_id.

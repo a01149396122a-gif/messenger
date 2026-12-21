@@ -139,6 +139,13 @@ class StatusViewersSheet extends StatelessWidget {
                       ],
                     ),
                   ),
+                  SliverToBoxAdapter(
+                    child: _ReactionsStrip(
+                      repository: repository,
+                      statusId: statusId,
+                      tokens: t,
+                    ),
+                  ),
                   if (loading)
                     const SliverFillRemaining(
                       hasScrollBody: false,
@@ -300,6 +307,74 @@ class _EmptyState extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// شريط تفاعلات الحالة لصاحبها: كل إمبوجي وعدده.
+///
+/// بيتحمّل مع الشيت، ولو لسه مفيش تفاعلات بيفضل مخفي — صاحب الحالة مش
+/// محتاج سطر فاضي يقول «مفيش».
+class _ReactionsStrip extends StatelessWidget {
+  const _ReactionsStrip({
+    required this.repository,
+    required this.statusId,
+    required this.tokens,
+  });
+
+  final StatusRepository repository;
+  final String statusId;
+  final StatusTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<StatusReactions>(
+      future: repository.reactions(statusId),
+      builder: (context, snapshot) {
+        final reactions = snapshot.data ?? StatusReactions.empty;
+        if (reactions.isEmpty) return const SizedBox.shrink();
+        final entries = reactions.counts.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(Space.u16, Space.u12, Space.u16, Space.u4),
+          child: Wrap(
+            spacing: Space.u8,
+            runSpacing: Space.u8,
+            children: <Widget>[
+              for (final entry in entries)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.u10,
+                    vertical: Space.u6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(Radii.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        entry.key,
+                        style: const TextStyle(fontSize: statusFont14),
+                      ),
+                      const SizedBox(width: Space.u6),
+                      Text(
+                        '${entry.value}',
+                        style: TextStyle(
+                          fontSize: statusFont13,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

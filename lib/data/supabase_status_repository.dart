@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -434,6 +435,74 @@ class SupabaseStatusRepository implements StatusRepository {
   @override
   Future<void> setAuthorMuted(String authorId, bool muted) =>
       _mutes.setMuted(authorId, muted);
+
+  @override
+  Future<StatusReactions> reactions(String statusId) async {
+    final me = _db.auth.currentUser?.id;
+    final rows = await _db
+        .from('status_reactions')
+        .select('user_id, emoji')
+        .eq('status_id', statusId);
+    final counts = <String, int>{};
+    final reactors = <String, List<String>>{};
+    String? mine;
+    for (final row in rows) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final emoji = map['emoji'] as String?;
+      final uid = map['user_id'] as String?;
+      if (emoji == null || emoji.isEmpty) continue;
+      counts[emoji] = (counts[emoji] ?? 0) + 1;
+      if (uid != null && uid.isNotEmpty) {
+        reactors.putIfAbsent(emoji, () => <String>[]).add(uid);
+        if (me != null && uid == me) mine = emoji;
+      }
+    }
+    return StatusReactions(counts: counts, mine: mine, reactors: reactors);
+  }
+
+  @override
+  Future<String?> toggleReaction({
+    required String statusId,
+    required String emoji,
+  }) async {
+    final result = await _db.rpc('toggle_status_reaction', params: {
+      'p_status': statusId,
+      'p_emoji': emoji,
+    });
+    return result as String?;
+  }
+
+  @override
+  Stream<String> watchReactionChanges(String statusId) {
+    late final StreamController<String> controller;
+    RealtimeChannel? channel;
+    controller = StreamController<String>.broadcast(
+      onListen: () {
+        channel = _db.channel('status-reactions:$statusId')
+          ..onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'status_reactions',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'status_id',
+              value: statusId,
+            ),
+            callback: (_) {
+              if (!controller.isClosed) controller.add(statusId);
+            },
+          )
+          ..subscribe();
+      },
+      onCancel: () async {
+        final current = channel;
+        channel = null;
+        await current?.unsubscribe();
+        await controller.close();
+      },
+    );
+    return controller.stream;
+  }
 
   @override
   Future<int> cleanupExpired() async {

@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
+import 'media_gallery_screen.dart';
 import '../../design/numerals.dart';
 
 /// نص الخطأ اللي بيتعرض للمستخدم في شاشة معلومات المجموعة.
@@ -345,6 +346,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           SizedBox(height: context.spacing.lg),
           if (widget.chat.isGroup) _actions(canLeave: canLeave),
           SizedBox(height: context.spacing.lg),
+          _mediaCard(),
+          SizedBox(height: context.spacing.lg),
           SettingsSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
           SettingsCard(children: <Widget>[for (final m in _members) _memberTile(m)]),
           SizedBox(height: context.spacing.xl),
@@ -352,6 +355,46 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// مدخل معرض الوسائط — صور، فيديو، ملفات، روابط، صوت.
+  Widget _mediaCard() {
+    return SettingsCard(
+      children: <Widget>[
+        SettingsTile(
+          icon: Icons.photo_library_outlined,
+          title: 'الوسائط والملفات',
+          subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
+          onTap: () => Navigator.of(context).push(
+            ChatMediaGalleryScreen.route(
+              repository: widget.repository,
+              chatId: widget.chat.id,
+              chatTitle: widget.chat.titleFor(widget.me.id),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// مدخل معرض الوسائط — صور، فيديو، ملفات، روابط، صوت.
+  Widget _mediaCard() {
+    return SettingsCard(
+      children: <Widget>[
+        SettingsTile(
+          icon: Icons.photo_library_outlined,
+          title: 'الوسائط والملفات',
+          subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
+          onTap: () => Navigator.of(context).push(
+            ChatMediaGalleryScreen.route(
+              repository: widget.repository,
+              chatId: widget.chat.id,
+              chatTitle: widget.chat.titleFor(widget.me.id),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -12,6 +12,7 @@ import 'status_image.dart';
 import 'status_report_sheet.dart';
 import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
+import 'status_reaction_bar.dart';
 import 'status_viewers_sheet.dart';
 import '../../theme/design_tokens.dart';
 
@@ -662,20 +663,29 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                           ),
                         )
                       else
-                        ValueListenableBuilder<bool>(
-                          valueListenable: NetworkStatus.instance.online,
-                          builder: (context, online, _) => _ReplyBar(
-                            controller: _reply,
-                            focusNode: _replyFocus,
-                            authorName: _group.author.displayName,
-                            sending: _sendingReply,
-                            expanded: _replyExpanded,
-                            offline: !online,
-                            onExpand: () =>
-                                setState(() => _replyExpanded = true),
-                            onSend: _sendReply,
-                            tokens: t,
-                          ),
+                        Column(
+                          children: <Widget>[
+                            StatusReactionBar(
+                              repository: widget.repository,
+                              statusId: item.id,
+                              myId: widget.meId,
+                            ),
+                            ValueListenableBuilder<bool>(
+                              valueListenable: NetworkStatus.instance.online,
+                              builder: (context, online, _) => _ReplyBar(
+                                controller: _reply,
+                                focusNode: _replyFocus,
+                                authorName: _group.author.displayName,
+                                sending: _sendingReply,
+                                expanded: _replyExpanded,
+                                offline: !online,
+                                onExpand: () =>
+                                    setState(() => _replyExpanded = true),
+                                onSend: _sendReply,
+                                tokens: t,
+                              ),
+                            ),
+                          ],
                         ),
                     ],
                   ),

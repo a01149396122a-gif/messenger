@@ -27,6 +27,63 @@ class FakeStatusRepository implements StatusRepository {
   /// عدد مرات تحميل الشريط — الاختبارات بتتأكد بيه إن الشريط بيعيد القراءة.
   int loadCalls = 0;
 
+  /// المستخدم اللي بيعمل التفاعل في الاختبار.
+  String myId = 'me';
+
+  /// تفاعلات كل حالة: status id → إمبوجي → قائمة الـids اللي حطوه.
+  final Map<String, Map<String, List<String>>> reactionsByStatus =
+      <String, Map<String, List<String>>>{};
+
+  /// عدد نداءات تبديل التفاعل — بيتأكد إن الضغط وصل للريبو.
+  int toggleCalls = 0;
+
+  @override
+  Future<StatusReactions> reactions(String statusId) async {
+    final map = reactionsByStatus[statusId] ?? const <String, List<String>>{};
+    final counts = <String, int>{
+      for (final entry in map.entries) entry.key: entry.value.length,
+    };
+    String? mine;
+    for (final entry in map.entries) {
+      if (entry.value.contains(myId)) mine = entry.key;
+    }
+    return StatusReactions(
+      counts: counts,
+      mine: mine,
+      reactors: <String, List<String>>{
+        for (final entry in map.entries)
+          entry.key: List<String>.from(entry.value),
+      },
+    );
+  }
+
+  @override
+  Future<String?> toggleReaction({
+    required String statusId,
+    required String emoji,
+  }) async {
+    toggleCalls++;
+    final map = reactionsByStatus.putIfAbsent(
+      statusId,
+      () => <String, List<String>>{},
+    );
+    String? current;
+    for (final entry in map.entries) {
+      if (entry.value.contains(myId)) current = entry.key;
+    }
+    if (current != null) {
+      map[current]!.remove(myId);
+      if (map[current]!.isEmpty) map.remove(current);
+    }
+    if (current == emoji) return null;
+    map.putIfAbsent(emoji, () => <String>[]).add(myId);
+    return emoji;
+  }
+
+  @override
+  Stream<String> watchReactionChanges(String statusId) =>
+      Stream<String>.empty();
+
   /// بوابة لاختبار الإلغاء: لو موجودة، رفع الميديا بيستناها، ولو الرفع اتلغى
   /// في الوقت ده بيرمي استثناء إلغاء زي التنفيذ الحقيقي بالظبط.
   Completer<void>? publishGate;

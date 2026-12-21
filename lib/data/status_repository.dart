@@ -95,4 +95,21 @@ abstract class StatusRepository {
 
   /// كتم/إلغاء كتم حالات شخص.
   Future<void> setAuthorMuted(String authorId, bool muted);
+
+  // ---------- تفاعلات الحالات ----------
+  /// ملخص تفاعلات حالة: الأعداد، وإمبوجي بتاعي، ومين حط كل إمبوجي.
+  ///
+  /// صاحب الحالة بيشوف الكل؛ غير صاحب الحالة بيشوف تفاعله هو بس (السياسة
+  /// في الداتابيز بتفرض ده، والعميل مش بيفلتر بنفسه).
+  Future<StatusReactions> reactions(String statusId);
+
+  /// بيضيف/بيشيل/بيبدّل تفاعلي على حالة. بيرجع الإمبوجي الجديد أو null
+  /// لو التفاعل اتشال.
+  Future<String?> toggleReaction({
+    required String statusId,
+    required String emoji,
+  });
+
+  /// تغييرات تفاعلات الحالة (realtime) — بترجّع status_id لكل تغيير.
+  Stream<String> watchReactionChanges(String statusId);
 }

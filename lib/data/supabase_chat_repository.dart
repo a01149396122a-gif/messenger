@@ -1883,6 +1883,74 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> removeMember({required String chatId, required String uid}) async {
     await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': uid});
   }
+
+  @override
+  Future<GalleryPage> loadGallery({
+    required String chatId,
+    required GalleryKind kind,
+    int offset = 0,
+    int limit = 60,
+  }) async {
+    // العدّاد استعلام لوحده (count فقط) والصفحة استعلام تاني — الاتنين
+    // بيتنفذوا على السيرفر، فالعميل بيستلم [limit] صف بس مهما كان عدد
+    // رسايل المحادثة.
+    final counted = await _galleryTotal(chatId, kind);
+    final rows = await _galleryQuery(chatId, kind)
+        .order('seq', ascending: false)
+        .range(offset, offset + limit - 1);
+    final items = rows.map(ChatMessage.fromMap).toList(growable: false);
+    // لو العدّاد رجع صفر (إصدار postgrest مختلف) منسيبش المعرض يقف على
+    // صفحة واحدة: أقل حاجة بنعرفها إن فيه عناصر بمقدار اللي اتحمّل.
+    final total = counted < offset + items.length
+        ? offset + items.length
+        : counted;
+    return GalleryPage(items: items, total: total);
+  }
+
+  /// عدد عناصر المعرض. بيتقرأ من نفس الاستعلام بـ`count=exact` — السيرفر
+  /// بيرجّع الرقم في الهيدر، فمفيش صفوف بتتحمّل عشان العدّاد.
+  Future<int> _galleryTotal(String chatId, GalleryKind kind) async {
+    final dynamic value =
+        await _galleryQuery(chatId, kind).count(CountOption.exact);
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    // بعض إصدارات postgrest بترجّع الاستجابة كاملة بدل الرقم.
+    try {
+      final dynamic count = (value as dynamic).count;
+      if (count is num) return count.toInt();
+    } catch (_) {
+      // مفيش حقل count — بنرجع صفر والسقف تحت بيصلّحه من طول الصفحة.
+    }
+    return 0;
+  }
+
+  /// استعلام المعرض: نفس الفلاتر للعدّاد والصفحة عشان الرقم يطابق اللي بيتعرض.
+  PostgrestFilterBuilder<PostgrestList> _galleryQuery(
+    String chatId,
+    GalleryKind kind,
+  ) {
+    final base = _db
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        // الرسالة المحذوفة مش عنصر في المعرض — الشات بيعرضها كسطر «اتحذفت».
+        .isFilter('deleted_at', null);
+    switch (kind) {
+      case GalleryKind.image:
+        return base.eq('type', 'image');
+      case GalleryKind.voice:
+        return base.eq('type', 'voice');
+      case GalleryKind.video:
+        // الفيديو بيتخزن نوعه 'file' والفرق في الـmime (نفس قاعدة ChatMessage.isVideo).
+        return base.eq('type', 'file').like('metadata->>mime', 'video/%');
+      case GalleryKind.file:
+        return base
+            .eq('type', 'file')
+            .not('metadata->>mime', 'like', 'video/%');
+      case GalleryKind.link:
+        return base.eq('type', 'text').ilike('content', '%http%');
+    }
+  }
 }
 
 /// إشارة تغيير تفاعل، جاية على قناة المحادثة نفسها.
