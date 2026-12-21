@@ -468,3 +468,16 @@ since `ar_norm_digits` was fixed. There was never a SECURITY DEFINER function wi
 `search_path`, so the real exposure from this lint was always zero; it is an improvement item, not a
 blocker. Moving the two extensions out of `public` would silence it but rewrites every reference, so
 it is listed as accepted (section 11, item 11).
+
+Re-read live at 18:06 after the fix, all in one row:
+
+| check | value |
+|---|---|
+| public tables without RLS | 0 |
+| policies with unwrapped `auth.uid()` | 0 |
+| our functions without fixed `search_path` (extensions excluded) | **0** |
+| SECURITY DEFINER functions without fixed `search_path` | **0** |
+| anon-executable SECURITY DEFINER functions | 0 |
+| security-definer views | 0 |
+| public storage buckets | 0 |
+| raw `public` functions without fixed `search_path` (includes extensions) | 31 |
