@@ -79,6 +79,7 @@ class _VideoBubbleState extends State<VideoBubble> {
   bool _failed = false;
   bool _muted = false;
   bool _resumeAfterExpand = false;
+  bool _mutedBeforeExpand = false;
   String? _activeId;
   ChatMessage? _repaired;
 
@@ -135,16 +136,22 @@ class _VideoBubbleState extends State<VideoBubble> {
     }
   }
 
-  /// المشغّل الكامل اتفتح على نفس الفيديو: نوقف الفقاعة ونكمّل لما يتقفل.
+  /// المشغّل الكامل اتفتح على نفس الفيديو: نوقف الفقاعة **ونكتمها** (عشان
+  /// يبقى مستحيل يطلع صوتين)، ونرجّع الحالة زي ما كانت لما يتقفل.
   void _onExpandedChanged() {
     final controller = _controller;
     if (controller == null) return;
     if (VideoPlayback.instance.expanded.value == _id) {
       _resumeAfterExpand = controller.value.isPlaying;
+      _mutedBeforeExpand = _muted || controller.value.volume == 0;
       unawaited(controller.pause());
-    } else if (_resumeAfterExpand) {
-      _resumeAfterExpand = false;
-      unawaited(controller.play());
+      unawaited(controller.setVolume(0));
+    } else {
+      if (!_mutedBeforeExpand) unawaited(controller.setVolume(1));
+      if (_resumeAfterExpand) {
+        _resumeAfterExpand = false;
+        unawaited(controller.play());
+      }
     }
     if (mounted) setState(() {});
   }
@@ -220,6 +227,13 @@ class _VideoBubbleState extends State<VideoBubble> {
       });
       // على الويب بنثبّت مكان الـslot بعد ما العنصر يترسم.
       WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
+      if (VideoPlayback.instance.expanded.value == _id) {
+        // الشاشة الكاملة مفتوحة على نفس الفيديو: الفقاعة تفضل ساكتة وواقفة.
+        await controller.setVolume(0);
+        await controller.pause();
+        _resumeAfterExpand = true;
+        return;
+      }
       await controller.play();
     } catch (_) {
       if (!mounted) return;

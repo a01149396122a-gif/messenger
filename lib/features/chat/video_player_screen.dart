@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../data/media_cache.dart';
@@ -174,6 +175,21 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Esc على الويب بيقفل المشغّل زي زرار ✕ (الرجوع على أندرويد بيقفل
+    // الحوار أصلًا).
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).maybePop(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: _shell(context, colors),
+      ),
+    );
+  }
+
+  Widget _shell(BuildContext context, AppColors colors) {
     return Material(
       color: colors.chatCanvas,
       child: Stack(

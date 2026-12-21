@@ -3116,6 +3116,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// نفس [_uploadThumb] بس من بايتات (الويب: أول فريم من المتصفح).
+  Future<String?> _uploadThumbBytes(Uint8List bytes) async {
+    if (bytes.isEmpty) return null;
+    try {
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      return await MediaService.instance.upload(
+        chatId: widget.chat.id,
+        uid: widget.me.id,
+        media: PickedMedia.fromBytes(
+          bytes: bytes,
+          name: 'مصغرة_$stamp.jpg',
+          mime: 'image/jpeg',
+          isImage: true,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// بيرفع الصورة المصغرة ويرجّع مسارها، أو null لو مش قادر.
   Future<String?> _uploadThumb(File? thumb) async {
     if (thumb == null) return null;
@@ -3130,26 +3150,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           name: 'مصغرة_$stamp.jpg',
           mime: 'image/jpeg',
           size: size,
-          isImage: true,
-        ),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// نفس [_uploadThumb] بس من بايتات (الويب: أول فريم من المتصفح).
-  Future<String?> _uploadThumbBytes(Uint8List bytes) async {
-    if (bytes.isEmpty) return null;
-    try {
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      return await MediaService.instance.upload(
-        chatId: widget.chat.id,
-        uid: widget.me.id,
-        media: PickedMedia.fromBytes(
-          bytes: bytes,
-          name: 'مصغرة_$stamp.jpg',
-          mime: 'image/jpeg',
           isImage: true,
         ),
       );
