@@ -23,11 +23,14 @@
   <title>رسايل</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- تحميل مسبق: الاتنين دول أكبر ملفين في أول فتح. بدونهم التحميل بيمشي
-       واحد ورا التاني (main.dart.js الأول وبعده canvaskit)، وده بيضاعف
-       وقت الانتظار على شبكة بطيئة. -->
+  <!-- تحميل مسبق: main.dart.js أكبر ملف في أول فتح، فبنبدأ تنزيله بدري.
+       canvaskit نفسه بييجي من gstatic (tool/deploy_web.sh بيمسح النسخة
+       المحلية من الموقع)، فالـpreload القديم بتاع canvaskit/canvaskit.wasm
+       كان بيروح 404 على الموقع الحقيقي — طلب زيادة من غير فايدة. بدله
+       preconnect لنفس السيرفر اللي بيجيب canvaskit، عشان الـTLS يبقى
+       جاهز قبل الطلب. -->
   <link rel="preload" href="main.dart.js" as="script">
-  <link rel="preload" href="canvaskit/canvaskit.wasm" as="fetch" type="application/wasm">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
   <style>
     /* شاشة تحميل فورية من HTML: بترسم قبل ما أي حاجة من Flutter تنزل.
@@ -171,3 +174,4 @@
   </script>
 </body>
 </html>
+
