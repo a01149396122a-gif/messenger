@@ -293,13 +293,33 @@ def main():
     if not ready:
         return
 
+    # الإرسال: زرار الإرسال بيظهر بعد الكتابة، والدوسة الثابتة على يمين الشريط
+    # كانت بتفتح لوحة الملصقات (run 50918833249). بنكتب، وندوّر على الزرار
+    # بالاسم، وإلا ENTER.
+    comp = E.composer_field()
+    if comp:
+        E.tap_xy(comp["x"], comp["y"], "composer")
     E.type_text("R8 smoke")
     time.sleep(1)
-    E.tap_send()
+    btn = None
+    for n in E.nodes(E.ui("send")):
+        label = ((n["t"] or "") + " " + (n["d"] or "")).strip()
+        if label in ("إرسال", "ارسال", "send", "Send"):
+            btn = n
+            break
+    if btn:
+        E.shell("input tap %d %d" % (btn["x"], btn["y"]))
+        print("TAP_SEND_BTN %d,%d" % (btn["x"], btn["y"]), flush=True)
+    else:
+        E.shell("input keyevent 66")
+        print("SEND_ENTER", flush=True)
     time.sleep(5)
     E.screencap("after-send")
-    texts = E.summary(E.nodes(E.ui("after-send")))
-    step("send", "R8 smoke" in (texts or ""), (texts or "")[-80:])
+    ns2 = E.nodes(E.ui("after-send"))
+    texts = E.summary(ns2)
+    fields = [n for n in ns2 if "EditText" in n["c"]]
+    empty = not fields or not (fields[-1]["t"] or "").strip()
+    step("send", "R8 smoke" in (texts or "") and empty, (texts or "")[-80:])
 
 
 if __name__ == "__main__":
