@@ -591,6 +591,12 @@ class MediaService {
   ///
   /// بيفحص الحجم قبل أي رفع: الملف اللي عدّى حد الباكت مش هيتبعت، وبيترمي
   /// [MediaTooLarge] بدل ما نستنى 413 بعد ما البايتات تروح كلها.
+  ///
+  /// [onProgress] نسبة **بايتات حقيقية** من 0 لـ1، مش تقدير: على الويب
+  /// XHR بيبلّغ `upload.progress`، وعلى الموبايل بنعدّ البايتات اللي
+  /// بتعدّي في الستريم. بيتنادى بـ0 قبل أول بايت (عشان الشريط يبقى محدد
+  /// من أول لحظة مش indeterminate) وبـ1 بعد ما السيرفر يأكّد الحجم في
+  /// media-verify.
   Future<String> upload({
     required String chatId,
     required String uid,
@@ -600,6 +606,7 @@ class MediaService {
     if (media.size > limitFor(mime: media.mime, isVideo: media.isVideo)) {
       throw MediaTooLarge(media.size);
     }
+    onProgress?.call(0);
     // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
     // MediaService، فالتحويل ما بيلمسش ولا شاشة.
     return activeMediaStorage.upload(
@@ -640,3 +647,4 @@ class MediaService {
     return 'الملف أكبر من ${Ar.number(maxUploadMb)} ميجا — مش هينفع يتبعت';
   }
 }
+

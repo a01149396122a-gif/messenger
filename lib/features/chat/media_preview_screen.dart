@@ -19,7 +19,13 @@ class MediaPreviewScreen extends StatefulWidget {
     required this.name,
     required this.size,
     this.isVideo = false,
+    this.onSend,
   });
+
+  /// لو موجودة، الشاشة بتنفّذ الإرسال بنفسها وتفضل مفتوحة لحد ما يخلص،
+  /// وبعدها بس بتقفل. من غيرها بترجّع التعليق زي الأول.
+  final Future<void> Function(String caption, ValueNotifier<double> progress)?
+      onSend;
 
   /// الصورة أو مصغّرة الفيديو أو أيقونة الملف — جاهزة من الشات.
   final Widget preview;
@@ -38,15 +44,43 @@ class MediaPreviewScreen extends StatefulWidget {
 
 class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   final TextEditingController _caption = TextEditingController();
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0);
+  bool _sending = false;
+  String? _error;
 
   @override
   void dispose() {
     _caption.dispose();
+    _progress.dispose();
     super.dispose();
   }
 
-  void _send() {
-    Navigator.of(context).pop<String>(_caption.text.trim());
+  Future<void> _send() async {
+    final caption = _caption.text.trim();
+    final send = widget.onSend;
+    // المسار القديم: الشاشة بترجّع التعليق والرفع بيحصل بره.
+    if (send == null) {
+      Navigator.of(context).pop<String>(caption);
+      return;
+    }
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    _progress.value = 0;
+    try {
+      await send(caption, _progress);
+      if (!mounted) return;
+      // الرفع خلص: بنقفل من غير ما نرجّع حاجة (الرسالة اتبعتت).
+      Navigator.of(context).pop<String>();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _error = 'مش قادر أبعت الملف — جرّب تاني';
+      });
+    }
   }
 
   String get _sizeLabel {
@@ -116,7 +150,52 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                 padding: EdgeInsets.symmetric(
                   horizontal: context.spacing.sm,
                 ),
-                child: Center(child: widget.preview),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    widget.preview,
+                    // مؤشر الرفع جوه الشاشة: من غيره المستخدم بيقعد
+                    // يستنى من غير أي إشارة ويفتكر إن الإرسال فشل.
+                    if (_sending) ...<Widget>[
+                      SizedBox(height: context.spacing.lg),
+                      ValueListenableBuilder<double>(
+                        valueListenable: _progress,
+                        builder: (BuildContext context, double p, _) {
+                          final int pct = (p * 100).round();
+                          return Column(
+                            children: <Widget>[
+                              SizedBox(
+                                width: Space.u140,
+                                child: LinearProgressIndicator(
+                                  value: p > 0 && p < 1 ? p : null,
+                                  minHeight: Sizes.progressBarHeight,
+                                  color: c.onMedia,
+                                  backgroundColor: c.onMediaSoft,
+                                ),
+                              ),
+                              SizedBox(height: context.spacing.xs),
+                              Text(
+                                p > 0 && p < 1
+                                    ? 'بيتبعت… ${Ar.number(pct)}٪'
+                                    : 'بيتبعت…',
+                                style: context.typography.meta
+                                    .copyWith(color: c.onMediaDim),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                    if (_error != null) ...<Widget>[
+                      SizedBox(height: context.spacing.sm),
+                      Text(
+                        _error!,
+                        style: context.typography.meta
+                            .copyWith(color: c.dangerOnMedia),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
             Container(
@@ -183,7 +262,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       child: Tooltip(
                       message: 'إرسال',
                       child: ElevatedButton(
-                        onPressed: _send,
+                        onPressed: _sending ? null : _send,
                         style: ElevatedButton.styleFrom(
                           padding: EdgeInsets.zero,
                           elevation: 0,
@@ -195,12 +274,21 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                             Sizes.sendButton,
                           ),
                         ),
-                        child: Icon(
-                          Icons.send_rounded,
-                          textDirection: TextDirection.rtl,
-                          size: context.sizes.iconMd + Space.u2,
-                          color: c.onAccentGold,
-                        ),
+                        child: _sending
+                            ? SizedBox(
+                                width: Sizes.iconMd,
+                                height: Sizes.iconMd,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: Sizes.borderWidth,
+                                  color: c.onAccentGold,
+                                ),
+                              )
+                            : Icon(
+                                Icons.send_rounded,
+                                textDirection: TextDirection.rtl,
+                                size: context.sizes.iconMd + Space.u2,
+                                color: c.onAccentGold,
+                              ),
                       ),
                     ),
                     ),

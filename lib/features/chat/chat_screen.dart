@@ -409,6 +409,9 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// الحضور اللحظي: قناة presence المحادثة. لو ما اتصلتش، «متصل الآن»
   /// بيرجع لـ lastSeenOf زي الأول.
+  /// النسبة اللي شاشة المعاينة بتستقبلها أثناء الرفع (null = الشاشة مقفولة).
+  ValueNotifier<double>? _previewProgress;
+
   ChatPresence? _presence;
   StreamSubscription<Set<String>>? _presenceSub;
   final Set<String> _liveOnline = <String>{};
@@ -3814,9 +3817,18 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (!mounted) return;
     // معاينة قبل الإرسال: المستخدم بيشوف اللي هيبعته ويكتب تعليق.
-    final caption = await _previewMedia(media);
-    if (caption == null || !mounted) return;
-    await _sendMedia(media, caption: caption);
+    // الشاشة بتفضل مفتوحة لحد ما الإرسال يخلص (مؤشر رفع جواها).
+    await _previewMedia(
+      media,
+      onSend: (String caption, ValueNotifier<double> progress) async {
+        _previewProgress = progress;
+        try {
+          await _sendMedia(media, caption: caption);
+        } finally {
+          _previewProgress = null;
+        }
+      },
+    );
   }
 
   /// اختيار فيديو من المعرض أو تصويره، ومساره كله: مصغرة، رفع، إرسال.
@@ -3916,14 +3928,24 @@ class _ChatScreenState extends State<ChatScreen>
       if (compressed == null || !mounted) return;
       prepared = compressed;
     }
-    final caption = await _previewMedia(prepared);
-    if (caption == null || !mounted) return;
-    await _sendMedia(prepared, caption: caption);
+    await _previewMedia(
+      prepared,
+      onSend: (String caption, ValueNotifier<double> progress) async {
+        _previewProgress = progress;
+        try {
+          await _sendMedia(prepared, caption: caption);
+        } finally {
+          _previewProgress = null;
+        }
+      },
+    );
   }
 
   Future<String?> _previewMedia(
     PickedMedia media, {
     bool isVideo = false,
+    Future<void> Function(String caption, ValueNotifier<double> progress)?
+        onSend,
   }) async {
     if (!mounted) return null;
     final Widget preview;
@@ -3940,6 +3962,7 @@ class _ChatScreenState extends State<ChatScreen>
           name: media.name,
           size: media.size,
           isVideo: isVideo || media.isVideo,
+          onSend: onSend,
         ),
       ),
     );
@@ -5823,6 +5846,9 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   void _onUploadProgress(double value) {
+    // شاشة المعاينة مفتوحة أثناء الرفع: بنمرّر نفس النسبة الحقيقية ليها.
+    final preview = _previewProgress;
+    if (preview != null) preview.value = value.clamp(0.0, 1.0);
     if (!mounted) return;
     setState(() => _uploadProgress = value.clamp(0.0, 1.0));
   }
