@@ -578,6 +578,23 @@ Future<void> showScopeSheet({
                       size: 20, color: sheetContext.colors.primary)
                   : null,
             ),
+          // «تم» صريح: الشيت كان بيتقفل بالاختيار بس، واللي عايز يخرج من
+          // غير ما يغيّر حاجة كان بيدوّر على زرار ومش بيجيبه.
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              sheetContext.spacing.xl,
+              sheetContext.spacing.sm,
+              sheetContext.spacing.xl,
+              0,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('تم'),
+              ),
+            ),
+          ),
           SizedBox(height: sheetContext.spacing.md),
         ],
         ),
