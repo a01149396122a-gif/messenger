@@ -32,6 +32,7 @@ import 'features/auth/new_password_screen.dart';
 import 'features/auth/profile_setup_screen.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/calls/call_foreground_guard.dart';
+import 'features/calls/call_kit_service.dart';
 import 'features/calls/call_navigator.dart';
 import 'features/calls/call_service.dart';
 import 'features/chats/chat_list_screen.dart';
@@ -286,6 +287,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
       unawaited(CallService.instance.listenForIncoming());
+      // شاشة المكالمة الواردة من النظام (CallKit): من غير السماع ده،
+      // «قبول» و«رفض» من الإشعار مش بيوصلوا للتطبيق خالص.
+      unawaited(CallKitService.instance.init());
       AvatarStore.instance.start(_repository);
       unawaited(UserRealtime.instance.useUser(user.id));
     }

@@ -143,6 +143,59 @@ String endStatusFor(CallPhase phase, {required bool answered}) {
   };
 }
 
+/// الحالة اللي بتتكتب لما إشارة `bye` توصل من الطرف التاني.
+///
+/// المتصل قفل قبل ما أرد: دي «مكالمة فائتة» عندي، مش «انتهت المكالمة».
+/// قبل كده الإشارة كانت بتكتب ended، فالسجل والشاشة يقولوا إن مكالمة
+/// فاتت كانت مكالمة انتهت، ومن غير زرار «جرّب تاني» اللي بيظهر للفائتة.
+String endStatusForBye(CallPhase phase, {required bool answered}) {
+  if (answered) return 'ended';
+  return phase == CallPhase.incoming ? 'missed' : 'ended';
+}
+
+/// هل الإشارة اللي وصلت على البث تخص المكالمة دي؟
+///
+/// الفلترة بتتطبق جوه كل اشتراك لوحده: شاشة المحادثة وخدمة المكالمة ممكن
+/// يكونوا مشتركين على نفس الـtopic `chat:<id>` في نفس اللحظة، والاتنين
+/// بيوصلهم نفس البث — فمفيش اشتراك «بيسرق» الحدث من التاني، وكل واحد
+/// بيفلتر اللي يخصه.
+bool isSignalForCall({
+  required Map<String, dynamic> payload,
+  required String? callId,
+  required String? myUid,
+}) {
+  if (callId == null || callId.isEmpty) return false;
+  if (payload['call_id'] != callId) return false;
+  // إشارتنا نفسها بترجع لينا على نفس القناة: مفيش داعي نطبّقها تاني.
+  return payload['from_user'] != myUid;
+}
+
+/// كل قد إيه بنقرا صف المكالمة من الجدول في المرحلة دي.
+///
+/// الرنين و«بيتوصل» محتاجين قراءة سريعة: البث ممكن يضيع، والقراءة دي هي
+/// اللي بتحدد وقت الاتصال. بعد ما المكالمة تبقى جارية الحالة بتتغير
+/// نادرًا (إنهاء الطرف التاني) والبث بيغطيها، فقراءة كل ٥ ثواني كفاية —
+/// قبل كده كنا بنقرا كل ١٫٥ ثانية طول المكالمة (حوالي ٢٤٠٠ طلب في الساعة
+/// على مكالمة نص ساعة).
+Duration statusPollInterval(CallPhase phase) => switch (phase) {
+      CallPhase.active => const Duration(seconds: 5), // design-lint: ok (مهلة شبكة، مش حركة)
+      _ => const Duration(milliseconds: 1500), // design-lint: ok (توقيت شبكة/إشارات، مش حركة واجهة)
+    };
+
+/// مرشحين محليين فشلت كتابتهم (الشبكة قطعت لحظة) بيرجعوا للدور بدل ما
+/// يضيعوا: من غير مرشح واحد الاتصال ممكن ما يتمش خالص. [max] بيمنع
+/// القايمة إنها تكبر بلا نهاية لو الشبكة واقعة، وبنحتفظ بالأحدث.
+List<Map<String, dynamic>> mergeUnsentCandidates({
+  required List<Map<String, dynamic>> pending,
+  required List<Map<String, dynamic>> unsent,
+  int max = 60,
+}) {
+  if (unsent.isEmpty) return pending;
+  final merged = <Map<String, dynamic>>[...unsent, ...pending];
+  if (merged.length <= max) return merged;
+  return merged.sublist(merged.length - max);
+}
+
 /// محرك المكالمة الصوتية الفردية (1:1).
 ///
 /// الإشارات (offer / answer / ICE) بتتكتب في جدول `call_signals`، وتريجر على
@@ -235,6 +288,12 @@ class CallService {
   String? _lastRungId;
   bool _foreground = true;
 
+  /// قبول/رفض جاي من شاشة النظام قبل ما الجلسة تكون جاهزة (التطبيق كان
+  /// مقفول). بيتنفّذ أول ما الاشتراك يبدأ، وإلا القبول بيضيع والمتصل يفضل
+  /// بيرن لحد ما الرنين يخلص.
+  String? _pendingCallKitAccept;
+  String? _pendingCallKitDecline;
+
   /// لحد امتى بنقرا جدول المكالمات بسرعة بعد إعادة اتصال.
   DateTime? _fastPollUntil;
   StreamSubscription<String>? _reconnectSub;
@@ -324,6 +383,13 @@ class CallService {
     // خالص، والمكالمة الواردة مكانتش توصل للمستقبل أبدًا.
     _incomingSub = UserRealtime.instance.calls.listen(_onUserCallEvent);
     _startIncomingWatch();
+    // قرار من شاشة النظام وصل قبل الجلسة: بننفّذه دلوقتي.
+    final accept = _pendingCallKitAccept;
+    final decline = _pendingCallKitDecline;
+    _pendingCallKitAccept = null;
+    _pendingCallKitDecline = null;
+    if (decline != null) unawaited(declineFromCallKit(decline));
+    if (accept != null) unawaited(acceptFromCallKit(accept));
   }
 
   /// حدث `call_changed` من قناة المستخدم.
@@ -948,6 +1014,12 @@ class CallService {
   /// قبول من إشعار CallKit (التطبيق كان مقفول أو في الخلفية).
   Future<void> acceptFromCallKit(String callId) async {
     if (callId.isEmpty) return;
+    // لسه مفيش جلسة (التطبيق كان مقفول واتفتح دلوقتي): بنحفظ القرار
+    // وينفّذ أول ما الاشتراك يبدأ بدل ما يضيع.
+    if (_myUid == null) {
+      _pendingCallKitAccept = callId;
+      return;
+    }
     if (_call?.id != callId) {
       try {
         final call = await _repo.loadCall(callId);
@@ -963,6 +1035,10 @@ class CallService {
   /// رفض من إشعار CallKit.
   Future<void> declineFromCallKit(String callId) async {
     if (callId.isEmpty || _accepting) return;
+    if (_myUid == null) {
+      _pendingCallKitDecline = callId;
+      return;
+    }
     if (_call?.id == callId) {
       await declineIncoming();
       return;
@@ -991,6 +1067,42 @@ class CallService {
       );
       await _repo.sendSignal(callId: call.id, kind: 'bye');
     } catch (_) {}
+  }
+
+  /// مهلة الرنين من شاشة النظام (CallKit): مكالمة فائتة.
+  ///
+  /// مسارها منفصل عن الرفض: الرفض قرار من المستخدم («مرفوضة» عند المتصل)،
+  /// والمهلة معناها إن حد ما ردّش («مفيش رد» / «مكالمة فائتة»). قبل كده
+  /// الاتنين كانوا بيكتبوا declined، فالمتصل كان بيشوف رفض في مكالمة
+  /// محدش لمسها.
+  Future<void> timeoutFromCallKit(String callId) async {
+    if (callId.isEmpty) return;
+    if (_call?.id == callId &&
+        (_state.phase == CallPhase.incoming ||
+            _state.phase == CallPhase.connecting)) {
+      if (_call?.answeredAt != null) {
+        // اتقبلت في اللحظة الأخيرة: دي نهاية عادية مش فائتة.
+        await _finish(status: 'ended', note: 'انتهت المكالمة', reason: 'hangup');
+        return;
+      }
+      await _finish(status: 'missed', note: 'مكالمة فائتة', reason: 'no_answer');
+      return;
+    }
+    if (_myUid == null) return;
+    try {
+      final call = await _repo.loadCall(callId);
+      if (call == null || call.isClosed) return;
+      if (call.calleeId != _myUid) return;
+      if (call.status != CallStatus.ringing || call.answeredAt != null) return;
+      await _repo.updateStatus(
+        callId: callId,
+        status: 'missed',
+        reason: 'no_answer',
+      );
+      await _repo.sendSignal(callId: callId, kind: 'bye');
+    } catch (_) {
+      // الصف هيتقفل لوحده مع انتهاء مدة الرنين
+    }
   }
 
   /// إنهاء من أي طرف (أو إلغاء قبل الرد).
@@ -1040,13 +1152,20 @@ class CallService {
   Future<void> toggleSpeaker() async {
     if (!supportsSpeakerToggle) return;
     final next = !_state.speakerOn;
-    try {
-      await Helper.setSpeakerphoneOn(next);
-    } catch (_) {
-      // فشل التحويل: ما نغيّرش حالة الزرار عشان ما نكدبش على المستخدم
-      return;
-    }
+    // فشل التحويل: ما نغيّرش حالة الزرار عشان ما نكدبش على المستخدم
+    if (!await _applySpeakerRoute(next)) return;
     _setState(_state.copyWith(speakerOn: next));
+  }
+
+  /// تحويل الصوت بين السماعة والأذن. بترجّع نجح ولا لأ.
+  Future<bool> _applySpeakerRoute(bool on) async {
+    if (!supportsSpeakerToggle) return false;
+    try {
+      await Helper.setSpeakerphoneOn(on);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------
@@ -1239,6 +1358,32 @@ class CallService {
     return out;
   }
 
+  /// إعدادات RTCPeerConnection من مكان واحد.
+  ///
+  /// ليه دالة مش خريطة مكرّرة: الترقية لـTURN وإعادة المحاولة بعد فشل ICE
+  /// بيستخدموا `setConfiguration`، ونسيان `iceTransportPolicy` هناك كان
+  /// بيرجّع المسار المباشر على بيانات الموبايل بعد ما كنا قفلناه. الإعداد
+  /// الكامل (`full`) للاتصال الجديد بس: `bundlePolicy` و`rtcpMuxPolicy`
+  /// مينفعش يتغيّروا بعد الإنشاء.
+  static Map<String, dynamic> iceConfiguration({
+    required List<Map<String, dynamic>> stun,
+    required List<Map<String, dynamic>> turn,
+    required bool relayOnly,
+    bool includeTurn = false,
+    bool full = false,
+  }) {
+    return <String, dynamic>{
+      'iceServers': <Map<String, dynamic>>[
+        ...stun,
+        if (includeTurn) ...turn,
+      ],
+      'iceTransportPolicy': relayOnly ? 'relay' : 'all',
+      'sdpSemantics': 'unified-plan',
+      if (full) 'bundlePolicy': 'max-bundle',
+      if (full) 'rtcpMuxPolicy': 'require',
+    };
+  }
+
   /// بياخد إذن المايك ويرجّع الستريم، أو null لو المستخدم رفض أو مفيش مايك.
   ///
   /// بيتنادى من المتصل **قبل** ما صف المكالمة يتكتب، عشان الإذن ما يبقاش
@@ -1347,16 +1492,13 @@ class CallService {
       networkKind: _policy.kind,
       relayOnly: _policy.relayOnly,
     );
-    final iceForCall = _policy.relayOnly
-        ? <Map<String, dynamic>>[..._stunServers, ..._turnServers]
-        : _stunServers;
-    final pc = await createPeerConnection(<String, dynamic>{
-      'iceServers': iceForCall,
-      'iceTransportPolicy': _policy.relayOnly ? 'relay' : 'all',
-      'sdpSemantics': 'unified-plan',
-      'bundlePolicy': 'max-bundle',
-      'rtcpMuxPolicy': 'require',
-    });
+    final pc = await createPeerConnection(iceConfiguration(
+      stun: _stunServers,
+      turn: _turnServers,
+      relayOnly: _policy.relayOnly,
+      includeTurn: _policy.relayOnly,
+      full: true,
+    ));
 
     final local = _localStream;
     if (local != null) {
@@ -1463,14 +1605,12 @@ class CallService {
     _diag = _diag.copyWith(iceRetries: _iceRetries);
     _setState(_state.copyWith(note: 'بيحاول يوصل تاني…'));
     try {
-      await pc.setConfiguration(<String, dynamic>{
-        'iceServers': <Map<String, dynamic>>[
-          ..._stunServers,
-          ..._turnServers,
-        ],
-        'iceTransportPolicy': _policy.relayOnly ? 'relay' : 'all',
-        'sdpSemantics': 'unified-plan',
-      });
+      await pc.setConfiguration(iceConfiguration(
+        stun: _stunServers,
+        turn: _turnServers,
+        relayOnly: _policy.relayOnly,
+        includeTurn: true,
+      ));
       await pc.restartIce();
       _connectTimer?.cancel();
       _connectTimer = Timer(connectTimeout, () {
@@ -1543,10 +1683,12 @@ class CallService {
       turnUnavailable: false,
     ));
     try {
-      await pc.setConfiguration(<String, dynamic>{
-        'iceServers': <Map<String, dynamic>>[..._stunServers, ..._turnServers],
-        'sdpSemantics': 'unified-plan',
-      });
+      await pc.setConfiguration(iceConfiguration(
+        stun: _stunServers,
+        turn: _turnServers,
+        relayOnly: _policy.relayOnly,
+        includeTurn: true,
+      ));
       await pc.restartIce();
       _connectTimer?.cancel();
       _connectTimer = Timer(connectTimeout, () {
@@ -1677,8 +1819,27 @@ class CallService {
         payload: <String, dynamic>{'candidates': batch},
       );
     } catch (_) {
-      // الشبكة وقعت: اللي بعده هيحاول
+      // الشبكة وقعت: المرشحين بيرجعوا للدور ويتكتبوا في المحاولة الجاية.
+      // قبل كده كانوا بيتحطوا في صف فاضي ويضيعوا، والاتصال ممكن ما يتمش.
+      _localCandidates
+        ..clear()
+        ..addAll(mergeUnsentCandidates(
+          pending: _localCandidates,
+          unsent: batch,
+        ));
+      _scheduleIceFlushRetry();
     }
+  }
+
+  /// إعادة محاولة كتابة المرشحين اللي فشلت بعد ثانيتين، بشرط إن المكالمة
+  /// لسه مفتوحة (مفيش داعي نبعت مرشحين لمكالمة خلصت).
+  void _scheduleIceFlushRetry() {
+    final call = _call;
+    if (call == null || call.isClosed) return;
+    if (_iceFlush?.isActive ?? false) return;
+    _iceFlush = Timer(const Duration(seconds: 2), () { // design-lint: ok (مهلة شبكة، مش حركة)
+      unawaited(_flushLocalCandidates());
+    });
   }
 
   /// تحديد بت ريت الصوت في SDP.
@@ -1721,7 +1882,11 @@ class CallService {
     _diag = _diag.copyWith(iceConnectedAt: DateTime.now());
     _setState(_state.copyWith(phase: CallPhase.active, note: ''));
     // المكالمة بقت متصلة: مفيش داعي نقرا الجدول كل ثانية.
-    _startStatusPolling();
+    _startStatusPolling(statusPollInterval(CallPhase.active));
+    // الصوت بيرجع للمسار الافتراضي لما الاتصال يتم: لو المستخدم اختار
+    // السماعة وهو بيتوصل، بنعيد تطبيق اختياره بدل ما الصوت يرجع للأذن
+    // من غير ما هو يعرف.
+    if (_state.speakerOn) unawaited(_applySpeakerRoute(true));
     _startHeartbeat();
     unawaited(_sampleUsage());
     _usageTimer?.cancel();
@@ -1752,8 +1917,13 @@ class CallService {
           callback: (payload) {
             final map = _asMap(payload);
             if (map == null) return;
-            if (map['call_id'] != _call?.id) return;
-            if (map['from_user'] == _myUid) return;
+            if (!isSignalForCall(
+              payload: map,
+              callId: _call?.id,
+              myUid: _myUid,
+            )) {
+              return;
+            }
             // البث بقى شايل الإشارة نفسها: بنطبقها فورًا من غير رحلة قراءة.
             // لو وصلت مش بالترتيب (أو مفيش payload لسه) بنرجع للجدول.
             final signalId = (map['signal_id'] as num?)?.toInt();
@@ -1953,7 +2123,15 @@ class CallService {
         break;
       case 'bye':
         if (_state.phase != CallPhase.ended) {
-          await _finish(status: 'ended', note: 'انتهت المكالمة', reason: 'bye');
+          final status = endStatusForBye(
+            _state.phase,
+            answered: _call?.answeredAt != null,
+          );
+          await _finish(
+            status: status,
+            note: status == 'missed' ? 'مكالمة فائتة' : 'انتهت المكالمة',
+            reason: status == 'missed' ? 'no_answer' : 'bye',
+          );
         }
         break;
     }

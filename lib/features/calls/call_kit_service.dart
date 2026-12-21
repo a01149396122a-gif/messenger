@@ -26,12 +26,18 @@ class CallKitService {
   bool _ready = false;
   StreamSubscription<CallEvent?>? _sub;
 
+  /// بيبدأ يسمع أحداث شاشة المكالمة. لازم يتنادى مرة واحدة مع بداية
+  /// الجلسة، وإلا القبول والرفض والإنهاء من شاشة النظام مش بيوصلوا
+  /// للمحرك خالص (الحدث بيتشال لو مفيش سامع).
   Future<void> init() async {
     // CallKit أندرويد/iOS بس. على الويب مفيش بلجن أصلاً، ونده عليه بيرمي
     // MissingPluginException في اللوج من غير أي فايدة.
     if (kIsWeb) return;
     if (_ready) return;
     try {
+      // التطبيق كان مقفول والمستخدم دوس «قبول»: البلجن بينادي الـhandle
+      // ده بعد ما المحرك يقوم، والحدث العادي بيتبعت قبل ما حد يسمعه.
+      FlutterCallkitIncoming.acceptCallHandle(_onColdAccept);
       _sub = FlutterCallkitIncoming.onEvent.listen(
         _onEvent,
         onError: (Object _) {},
@@ -40,6 +46,12 @@ class CallKitService {
     } catch (_) {
       // من غير البلجن (اختبارات/منصة مش مدعومة) التطبيق بيكمل عادي
     }
+  }
+
+  static void _onColdAccept(Map<dynamic, dynamic> data) {
+    final callId = callIdOf(extra: data);
+    if (callId.isEmpty) return;
+    unawaited(CallService.instance.acceptFromCallKit(callId));
   }
 
   Future<void> dispose() async {
@@ -130,7 +142,9 @@ class CallKitService {
         );
         break;
       case CallEventActionCallTimeout(:final id):
-        unawaited(CallService.instance.declineFromCallKit(id));
+        // الرنين خلص ومحدش رد: دي «فائتة». قبل كده كانت بتتكتب declined
+        // والمتصل يشوف «الطرف التاني رفض» وهو ما ردّش أصلًا.
+        unawaited(CallService.instance.timeoutFromCallKit(id));
         break;
       case CallEventActionCallEnded(:final callKitParams):
         unawaited(
@@ -142,9 +156,14 @@ class CallKitService {
     }
   }
 
-  static String _callIdOf(CallKitParams params) {
-    final fromExtra = params.extra?['call_id'];
+  static String _callIdOf(CallKitParams params) =>
+      callIdOf(extra: params.extra, fallback: params.id);
+
+  /// رقم المكالمة من حدث CallKit: الـextra هو مصدرنا (بنحط فيه رقم
+  /// المكالمة)، ورقم البلجن احتياطي لو الـextra ناقص.
+  static String callIdOf({Map<dynamic, dynamic>? extra, String? fallback}) {
+    final fromExtra = extra?['call_id'];
     if (fromExtra is String && fromExtra.isNotEmpty) return fromExtra;
-    return params.id;
+    return fallback ?? '';
   }
 }
