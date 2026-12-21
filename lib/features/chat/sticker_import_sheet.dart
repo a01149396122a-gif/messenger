@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
+import '../../design/numerals.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -328,7 +329,7 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
               if (progress.rejected > 0) ...<Widget>[
                 SizedBox(height: context.spacing.xs),
                 Text(
-                  'اترفض ${progress.rejected} لحد دلوقتي',
+                  'اترفض ${Ar.number(progress.rejected)} لحد دلوقتي',
                   style: context.texts.labelSmall!,
                 ),
               ],

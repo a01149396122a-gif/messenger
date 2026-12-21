@@ -184,8 +184,8 @@ void main() {
       expect(packSizeError(stickerMaxPackFiles), isNull);
       final over = packSizeError(stickerMaxPackFiles + 1);
       expect(over, isNotNull);
-      expect(over!.contains('$stickerMaxPackFiles'), isTrue);
-      expect(over.contains('121'), isTrue);
+      expect(over!.contains('١٢٠'), isTrue);
+      expect(over.contains('١٢١'), isTrue);
     });
 
     test('اسم الباكت بيتقصّر على ٦٠', () {
