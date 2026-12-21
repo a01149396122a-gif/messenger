@@ -9,9 +9,32 @@ import 'app_theme.dart' show AppTheme;
 /// الملفات في `assets/fonts/cairo` ومعلنة في `pubspec.yaml`، فالتطبيق بيرسم
 /// بيها أوفلاين من غير أي طلب شبكة. أي حاجة عايزة خط مختلف عن خط الواجهة
 /// الافتراضي تجيب العيلة من هنا بدل ما تكتب اسمها في الشاشة.
+/// مقاسات هيدر المحادثة في مكان واحد.
+///
+/// الهيدر كان بياخد مقاساته من أرقام مكتوبة في الشاشة، وده اللي خلّى سطر
+/// «آخر ظهور» يفيض ويتقطع. القيم هنا هي مواصفة صاحب المشروع: أفاتار 36،
+/// اسم 16 semibold، حالة 12، أيقونة 24 في هدف لمس 48.
+abstract final class ChatHeaderMetrics {
+  static const double avatar = 36;
+  static const FontWeight titleWeight = FontWeight.w600;
+  static const double titleSize = 16;
+  static const double subtitleSize = 12;
+  static const double subtitleGap = Space.u2;
+  static const double actionIcon = Sizes.iconLg;
+  static const double actionTapTarget = Sizes.touchTargetMin;
+  static const double edgePadding = Space.u12;
+  static const double avatarGap = Space.u8;
+  static const double backGap = Space.u6;
+  static const double barHeight = 60;
+}
+
 abstract final class AppFonts {
   /// عيلة خط الواجهة (الافتراضي لكل نص في التطبيق).
   static const String family = 'Cairo';
+
+  /// خط شاشة المحادثة: Noto Naskh Arabic، نفس شكل العربي في واتساب على
+  /// أندرويد. مشحون في assets/fonts/noto_naskh، فالشكل واحد على كل جهاز.
+  static const String chatNaskh = 'NotoNaskhArabic';
 
   /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
   /// ولا لاتينية): بنروح لأول خط على الجهاز/المتصفح فيه الحرف.
@@ -673,6 +696,25 @@ abstract final class Sizes {
   static const double storyRingWidth = 2.5;
   static const double storyRingGap = 2;
   static const double dividerThickness = 0.8;
+  /// حجم علامة القراءة جوه الفقاعة: أصغر من سطر الوقت عشان تبقى علامة،
+  /// مش نص.
+  static const double tickIconInline = 11;
+
+  /// حجم علامة الحالة الكبيرة: ساعة الانتظار وعلامة الخطأ.
+  static const double tickIconState = 12;
+
+  /// أفاتار هيدر المحادثة.
+  static const double avatarChatHeader = 36;
+
+  /// قطر زر الإرسال/المايك الدائري في الكومبوزر.
+  static const double sendButton = 44;
+
+  /// المسافة بين رسالتين من نفس المرسل.
+  static const double messageGapSameSender = 2;
+
+  /// المسافة بين رسالتين من مرسلين مختلفين.
+  static const double messageGapDifferentSender = 10;
+
   static const double bubbleTailWidth = 8;
   static const double bubbleTailHeight = 10;
   static const double messageMaxWidthFraction = 0.78;

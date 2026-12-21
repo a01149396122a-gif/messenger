@@ -394,7 +394,7 @@ abstract final class ChatTypography {
 
   /// الوقت جوه الفقاعة — أرقام بعرض متساوٍ عشان الفقاعة ماتتغيرش بين
   /// 10:11 و10:48.
-  static const double timeSize = 12;
+  static const double timeSize = 11.5;
   static const FontFeature tabular = FontFeature.tabularFigures();
 
   /// شيب التاريخ.
@@ -408,6 +408,6 @@ abstract final class ChatTypography {
   static const double quoteBodySize = 13;
 
   /// الهيدر.
-  static const double titleSize = 17.5;
+  static const double titleSize = 16;
   static const double statusSize = 12;
 }
