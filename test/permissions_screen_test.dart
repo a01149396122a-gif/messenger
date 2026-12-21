@@ -121,7 +121,17 @@ void main() {
     expect(find.text('مش متاح على الجهاز ده'), findsNothing);
     expect(find.text('بيتطلب وقت الاستخدام'), findsWidgets);
 
-    await tester.tap(find.text('الإشعارات'));
+    // القسم ٨ حوّل الصف لكارت بزرار صريح: «مفتوح — إزاي أقفله» أو
+    // «فعّل الإذن». الإشعارات أول كارت في الترتيب، فبندوس زراره.
+    final notifCard = find
+        .ancestor(
+          of: find.text('الإشعارات'),
+          matching: find.byType(Container),
+        )
+        .first;
+    await tester.tap(
+      find.descendant(of: notifCard, matching: find.byType(FilledButton)),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(PermissionDialog), findsOneWidget);
@@ -142,7 +152,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('الإشعارات'));
+    // القسم ٨ حوّل الصف لكارت بزرار صريح: «مفتوح — إزاي أقفله» أو
+    // «فعّل الإذن». الإشعارات أول كارت في الترتيب، فبندوس زراره.
+    final notifCard = find
+        .ancestor(
+          of: find.text('الإشعارات'),
+          matching: find.byType(Container),
+        )
+        .first;
+    await tester.tap(
+      find.descendant(of: notifCard, matching: find.byType(FilledButton)),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(PermissionDialog), findsOneWidget);
