@@ -16,6 +16,7 @@ import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
 import 'models/privacy_settings.dart';
+import 'status_privacy_signal.dart';
 import 'models/profile_card.dart';
 
 /// التنفيذ الحقيقي على Supabase.
@@ -652,6 +653,33 @@ class SupabaseChatRepository implements ChatRepository {
     final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
     unawaited(AutoDownloadSettings.instance
         .seedFromLegacy(PrivacySettings.fromMap(row).mediaAutoDownload));
+    // خصوصية الحالة: صفوف privacy_settings محمية بـRLS (كل واحد بيقرا صفه)،
+    // فمفيش حدث realtime بيوصل لباقي الناس لما صاحب الحالة يغيّرها. الإشارة
+    // دي بتخلي الشريط عندهم يعيد القراءة فورًا، وRLS بتخفي الصفوف بعدها.
+    if (only == null || only.contains('status')) {
+      unawaited(_signalStatusPrivacyChange(me));
+    }
+  }
+
+  /// إشارة broadcast واحدة على قناة عامة — مفيش بيانات فيها غير معرّف المُرسل.
+  Future<void> _signalStatusPrivacyChange(String userId) async {
+    RealtimeChannel? channel;
+    try {
+      channel = _db.channel(
+        '$statusPrivacySignalTopic-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await channel.subscribe();
+      await channel.sendBroadcastMessage(
+        event: statusPrivacyChangedEvent,
+        payload: statusPrivacySignalPayload(userId),
+      );
+    } catch (_) {
+      // القناة مش حرجة: الشريط هيعيد القراءة أول ما يفتح تاني على أي حال.
+    } finally {
+      try {
+        await channel?.unsubscribe();
+      } catch (_) {}
+    }
   }
 
   @override

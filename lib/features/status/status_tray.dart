@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/models/app_user.dart';
+import '../../data/status_privacy_signal.dart';
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
 import '../../theme/app_theme.dart';
@@ -78,6 +79,22 @@ class StatusTrayState extends State<StatusTray> {
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'statuses',
+            callback: (_) => _scheduleReload(),
+          )
+          // صاحب الحالة اللي بيغيّر خصوصيته (everyone/contacts/nobody) لازم
+          // تتطبق فورًا عند الناس التانية: RLS بتخفي الصفوف بس الشريط عندهم
+          // بيفضل شايل الحالات اللي اتقرت قبل التغيير لحد إعادة قراءة.
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'privacy_settings',
+            callback: (_) => _scheduleReload(),
+          )
+          // نفس الإشارة على قناة broadcast: RLS بتمنع المشترك إنه يقرا صف
+          // خصوصية حد تاني، فالإشارة اللي بتوصل للناس التانية بتبعت من
+          // جهاز صاحب الحالة نفسه (شوف SupabaseChatRepository.savePrivacySettings).
+          .onBroadcast(
+            event: statusPrivacyChangedEvent,
             callback: (_) => _scheduleReload(),
           )
           .subscribe();
