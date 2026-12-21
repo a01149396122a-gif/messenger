@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_storage.dart';
 import 'local_message_store.dart';
 import 'sticker_import.dart';
 import 'app_settings.dart';
@@ -86,10 +88,27 @@ class MediaCache {
   }
 
   /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
+  ///
+  /// الباكت مش معروف ([bucketId] فاضي): بنجرّب مفتاح الباكت الأساسي الأول —
+  /// ده اللي التنزيل بيكتب بيه فعلًا — وبعده المفتاح القديم بالمسار بس،
+  /// عشان كاش الأجهزة اللي اتكتب قبل ما الباكت يبقى جزء من المفتاح ما يضيعش.
+  /// من غير الترتيب ده القراءة بمفتاح والكتابة بمفتاح تاني، والكاش عمره ما
+  /// بيضرب فكل فتح صورة بينزّلها من الشبكة تاني.
   Future<File?> lookup(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
     final override = debugResolver;
     if (override != null) return override(path, bucketId);
+    final keys = bucketId == null
+        ? const <String?>[bucket, null]
+        : <String?>[bucketId];
+    for (final key in keys) {
+      final file = await _lookupKey(path, key);
+      if (file != null) return file;
+    }
+    return null;
+  }
+
+  Future<File?> _lookupKey(String path, String? bucketId) async {
     try {
       final file = await _fileFor(path, bucketId);
       if (!await file.exists()) return null;
@@ -139,6 +158,52 @@ class MediaCache {
     }
   }
 
+  /// المزوّد اللي بنقرا منه.
+  ///
+  /// هو نفس مزوّد الرفع ([activeMediaStorage] = B2): هوية المرفق هي المسار،
+  /// والمكان اللي الملف بيترفع عليه هو نفسه اللي لازم يتقرا منه. القراءة من
+  /// باكت سوبابيز مباشرة بعد التحويل معناها 404 لكل ميديا جديدة (والباكت
+  /// القديم لسه بيتجرّب كاحتياطي جوه [FallbackMediaStorage]).
+  /// الاختبارات بتستبدل الحقل ده بمزوّد وهمي.
+  ///
+  /// البناء متأجّل لحد أول قراءة: مزوّد B2 بيمسك عميل سوبابيز في مُنشئه،
+  /// وده مش موجود في اختبار وحدة عادي.
+  static MediaStorage? _storage;
+  static MediaStorage get storage => _storage ??= activeMediaStorage;
+  static set storage(MediaStorage provider) => _storage = provider;
+
+  /// يرجّع المزوّد الافتراضي — للاختبارات بعد ما تستبدله.
+  static void resetStorage() => _storage = null;
+
+  /// لينك قراءة للمسار: B2 الأول (عن طريق `media-read-url`)، وبعده سوبابيز
+  /// (`createSignedUrl`).
+  ///
+  /// الباكت الوحيد اللي لسه على سوبابيز هو باكت الملصقات. كل مرفقات
+  /// المحادثات (وصور البروفايل) بقت على B2، فأي قراءة بتمر من هنا.
+  Future<MediaUrl?> _mint(String path, String bucketId) async {
+    if (bucketId == MediaCache.bucket) {
+      try {
+        final media = await storage.readUrl(path);
+        if (media != null) return media;
+      } catch (_) {
+        // شبكة أو صلاحية: بنجرّب الباكت القديم تحت بدل ما نرجّع فاضي.
+      }
+    }
+    try {
+      final signed = await Supabase.instance.client.storage
+          .from(bucketId)
+          .createSignedUrl(path, 900);
+      if (signed.isEmpty) return null;
+      return MediaUrl(
+        url: signed,
+        provider: 'supabase',
+        expiresAt: DateTime.now().add(const Duration(minutes: 15)),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// الملف من الكاش، أو تنزيل بتيار للفيديوهات الكبيرة.
   ///
   /// [get] بيقرا الملف كله في الذاكرة (بايتس) — ده تمام لصورة، ومش تمام
@@ -146,7 +211,7 @@ class MediaCache {
   /// مؤقت وبعدين rename، فالكاش بيفضل ذرّي وبنفس المفاتيح والتنظيف.
   Future<File?> getStreamed(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
-    final cached = await lookup(path);
+    final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
 
     final existing = _inFlight[path];
@@ -162,23 +227,27 @@ class MediaCache {
   }
 
   Future<File?> _downloadStreamed(String path, String bucketId) async {
-    // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
+    final file = await _fileFor(path, bucketId);
+    // محاولتين: اللينك بيموت بعد 15 دقيقة، والـ401/403 معناه «اطلب لينك
+    // جديد» مش «مفيش صلاحية». كل محاولة بتاخد لينك طازة من [_mint].
     for (var attempt = 0; attempt < 2; attempt++) {
+      final media = await _mint(path, bucketId);
+      if (media == null) return null;
       final client = HttpClient();
       File? tmp;
       try {
-        final url = await Supabase.instance.client.storage
-            .from(bucketId)
-            .createSignedUrl(path, 900);
-        final file = await _fileFor(path, bucketId);
-        tmp = File('${file.path}.tmp');
-
-        final request = await client.getUrl(Uri.parse(url));
+        final request = await client.getUrl(Uri.parse(media.url));
         final response = await request.close();
-        if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          // اللينك مات — محاولة تانية بلينك جديد
           await response.drain<void>();
           continue;
         }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          await response.drain<void>();
+          return null;
+        }
+        tmp = File('${file.path}.tmp');
         final sink = tmp.openWrite();
         await response.pipe(sink);
 
@@ -224,8 +293,7 @@ class MediaCache {
         ? const <String>[bucket, stickerBucket]
         : <String>[bucketId];
     for (final name in candidates) {
-      final attempts = bucketId == null ? 1 : 2;
-      for (var attempt = 0; attempt < attempts; attempt++) {
+      for (var attempt = 0; attempt < 2; attempt++) {
         final file = await _downloadOnce(path, name);
         if (file != null) return file;
       }
@@ -253,20 +321,37 @@ class MediaCache {
 
   Future<File?> _downloadOnce(String path, String bucketId) async {
     try {
-      final bytes =
-          await Supabase.instance.client.storage.from(bucketId).download(path);
-      // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
-      if (path.toLowerCase().endsWith('.webp') &&
-          parseWebpHeader(bytes) == null) {
-        return null;
+      final media = await _mint(path, bucketId);
+      if (media == null) return null;
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(Uri.parse(media.url));
+        final response = await request.close();
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          await response.drain<void>();
+          return null;
+        }
+        final raw = await response.fold<List<int>>(
+          <int>[],
+          (acc, chunk) => acc..addAll(chunk),
+        );
+        if (raw.isEmpty) return null;
+        final bytes = Uint8List.fromList(raw);
+        // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
+        if (path.toLowerCase().endsWith('.webp') &&
+            parseWebpHeader(bytes) == null) {
+          return null;
+        }
+        final file = await _fileFor(path, bucketId);
+        final tmp = File('${file.path}.tmp');
+        await tmp.writeAsBytes(bytes, flush: true);
+        await tmp.rename(file.path);
+        unawaited(AppSettings.instance.addNetworkBytes(bytes.length));
+        unawaited(_evictIfNeeded());
+        return file;
+      } finally {
+        client.close();
       }
-      final file = await _fileFor(path, bucketId);
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsBytes(bytes, flush: true);
-      await tmp.rename(file.path);
-      unawaited(AppSettings.instance.addNetworkBytes(bytes.length));
-      unawaited(_evictIfNeeded());
-      return file;
     } catch (_) {
       // شبكة أو صلاحيات: مش بنكسر الواجهة، بترجع null والمحاولة الجاية
       return null;
