@@ -245,10 +245,15 @@ def main():
     time.sleep(2)
     # محادثة معروفة من تاريخ الحساب على المحاكي، وإلا أول صف فيه نص تحت الهيدر.
     ns = E.nodes(E.ui("rows"))
+    # بنختار «الرسائل المحفوظة» الأول (محادثة مع النفس، مفيش حد بيتبعت له)،
+    # وبناخد آخر تطابق في الشاشة لأن أسماء المحادثات بتتكرر في شريط الحالات
+    # فوق (الدوسة كانت بتقع على دايرة الحالة مش على المحادثة).
     known = None
-    for name in ("اختبار ويب", "جروب ويب", "أصحابي", "الرسائل المحفوظة"):
-        known = E.find(ns, name)
-        if known:
+    for name in ("الرسائل المحفوظة", "اختبار ويب", "جروب ويب", "أصحابي"):
+        hits = [n for n in ns if (n["t"] or "").strip() == name or (n["d"] or "").strip() == name]
+        if hits:
+            known = max(hits, key=lambda item: item["y"])
+            print("PICK %s y=%d" % (name, known["y"]), flush=True)
             break
     if not known:
         cands = [
@@ -273,7 +278,8 @@ def main():
         E.dismiss_system_dialogs()
         time.sleep(2)
         ns2 = E.nodes(E.ui("rows2"))
-        row = E.find(ns2, known["t"]) if known["t"] else None
+        hits = [n for n in ns2 if (n["t"] or "").strip() == (known["t"] or "").strip() and (known["t"] or "").strip()]
+        row = max(hits, key=lambda item: item["y"]) if hits else None
         if row:
             E.shell("input tap %d %d" % (row["x"], row["y"]))
         print("CHAT_RETRY %d" % attempt, flush=True)
