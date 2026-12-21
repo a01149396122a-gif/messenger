@@ -7,6 +7,7 @@ import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// قاعدة اسم المستخدم: التغيير مرة كل أسبوعين.
 ///
@@ -102,8 +103,8 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
     final value = _controller.text.trim().toLowerCase();
     if (!kUsernamePattern.hasMatch(value)) {
       setState(() => _error =
-          'اسم المستخدم من ${arabicDigits(kUsernameMinLength)} لـ '
-          '${arabicDigits(kUsernameMaxLength)} حرف: '
+          'اسم المستخدم من ${Ar.digits(kUsernameMinLength)} لـ '
+          '${Ar.digits(kUsernameMaxLength)} حرف: '
           'حروف إنجليزي وأرقام و _ بس');
       return;
     }
@@ -164,7 +165,7 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
     if (daysLeft != null) {
       return Text(
         'اسم المستخدم بيتغيّر مرة كل أسبوعين. '
-        'باقي ${arabicDigits(daysLeft)} يوم وتقدر تغيّره.',
+        'باقي ${Ar.digits(daysLeft)} يوم وتقدر تغيّره.',
         style: context.texts.bodyMedium,
       );
     }
@@ -197,8 +198,8 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
         const SizedBox(height: Space.u4),
         Text(
           'حروف إنجليزي وأرقام و _ بس، من '
-          '${arabicDigits(kUsernameMinLength)} لـ '
-          '${arabicDigits(kUsernameMaxLength)} حرف.',
+          '${Ar.digits(kUsernameMinLength)} لـ '
+          '${Ar.digits(kUsernameMaxLength)} حرف.',
           style: context.texts.bodySmall?.copyWith(
             color: context.colors.textSecondary,
           ),

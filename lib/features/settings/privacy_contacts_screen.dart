@@ -84,7 +84,7 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text(
-                'اسم المستخدم لازم يكون من 3 لـ 20 حرف إنجليزي صغير أو أرقام أو _.')),
+                'اسم المستخدم لازم يكون من ٣ لـ ٢٠ حرف إنجليزي صغير أو أرقام أو _.')),
       );
       return;
     }

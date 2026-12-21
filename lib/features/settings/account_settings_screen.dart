@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../profile/delete_account_screen.dart';
 import 'settings_widgets.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// Edit the account name and bio. Profile photos have a separate feature.
 class AccountSettingsScreen extends StatefulWidget {
@@ -212,7 +213,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     : !_loaded
                         ? 'النبذة محمّلتش. اضغط وحاول تاني.'
                         : (about == null || about.isEmpty)
-                            ? 'اكتب حاجة عنك (${AccountSettingsScreen.aboutMaxLength} حرف كحد أقصى)'
+                            ? 'اكتب حاجة عنك (${Ar.number(AccountSettingsScreen.aboutMaxLength)} حرف كحد أقصى)'
                             : about,
                 onTap: _busy || _loadingAbout
                     ? null

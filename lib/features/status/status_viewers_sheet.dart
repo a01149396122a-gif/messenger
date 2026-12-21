@@ -6,6 +6,7 @@ import '../../data/status_repository.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// قائمة اللي شافوا حالة معيّنة — لصاحب الحالة بس.
 ///
@@ -109,7 +110,7 @@ class StatusViewersSheet extends StatelessWidget {
                                     ),
                                     alignment: Alignment.center,
                                     child: Text(
-                                      '${viewers.length}',
+                                      '${Ar.number(viewers.length)}',
                                       style: TextStyle(
                                         fontSize: statusFont12,
                                         fontWeight: FontWeight.w700,
@@ -293,7 +294,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: Space.u6),
           Text(
-            'سيظهر هنا كل من يشاهد حالتك خلال الـ 24 ساعة القادمة.',
+            'سيظهر هنا كل من يشاهد حالتك خلال الـ ٢٤ ساعة القادمة.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: statusFont13, color: t.textSecondary),
           ),

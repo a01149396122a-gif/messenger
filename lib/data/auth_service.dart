@@ -239,7 +239,7 @@ class AuthService {
       if (msg.contains('already registered') || msg.contains('already been registered')) {
         return 'الإيميل ده متسجل قبل كده.';
       }
-      if (msg.contains('password should be at least')) return 'الباسورد قصير، خليه 6 حروف على الأقل.';
+      if (msg.contains('password should be at least')) return 'الباسورد قصير، خليه ٦ حروف على الأقل.';
       if (msg.contains('invalid format') || msg.contains('unable to validate email')) {
         return 'صيغة الإيميل مش صحيحة.';
       }

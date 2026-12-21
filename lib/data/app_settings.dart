@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../design/numerals.dart';
 
 /// إعدادات التطبيق اللي بتتحفظ على الجهاز بس (مش على السيرفر):
 /// الإشعارات (نغمة/اهتزاز/معاينة)، حجم الخط، وعدّاد استهلاك الشبكة.
@@ -165,11 +166,13 @@ class AppSettings {
   /// تنسيق الحجم بالعربي: ٩٦٠ ك.ب / ١٢.٤ م.ب.
   static String formatBytes(int bytes) {
     if (bytes <= 0) return 'صفر';
-    if (bytes < 1024) return '$bytes بايت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} ك.ب';
-    if (bytes < 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+    if (bytes < 1024) return '${Ar.number(bytes)} بايت';
+    if (bytes < 1024 * 1024) {
+      return '${Ar.number((bytes / 1024).round())} ك.ب';
     }
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} ج.ب';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${Ar.digits((bytes / (1024 * 1024)).toStringAsFixed(1))} م.ب';
+    }
+    return '${Ar.digits((bytes / (1024 * 1024 * 1024)).toStringAsFixed(2))} ج.ب';
   }
 }

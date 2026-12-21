@@ -300,7 +300,7 @@ class CallDiagnostics {
       'زمن الإشارات (offer→answer): ${ms(signalMs)}',
       'زمن الذهاب والعودة: ${iso(Ar.digits(rttMs.round().toString()))} مللي',
       'التذبذب (jitter): ${iso(Ar.digits(jitterMs.round().toString()))} مللي',
-      'فقد الباكت: ${iso('${Ar.digits(lossPercent.toStringAsFixed(1))}%')}',
+      'فقد الباكت: ${iso('${Ar.digits(lossPercent.toStringAsFixed(1))}٪')}',
       'محاولات إعادة ICE: ${iso(Ar.digits('$iceRetries'))}',
       'سيرفرات الوسيط: ${iso(Ar.digits('$turnServers'))}'
           '${iceSource == 'function' ? ' (من الدالة)' : iceSource == 'fallback' ? ' (احتياطي مكتوب في الكود)' : ''}',

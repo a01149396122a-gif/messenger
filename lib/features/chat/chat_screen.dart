@@ -1542,7 +1542,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     setState(() => _selection.clear());
-    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ $ids.length - $failed فشلوا');
+    _toast(failed == 0 ? 'اتحفظوا' : 'اتحفظ ${Ar.number(ids.length)} - ${Ar.number(failed)} فشلوا');
   }
 
   /// حذف جماعي عندي أنا بس — نداء واحد للسيرفر.
@@ -1552,7 +1552,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('حذف ${ids.length} رسالة؟'),
+        title: Text('حذف ${Ar.number(ids.length)} رسالة؟'),
         content: Text(
           'هتتشال من عندك انت بس. الطرف التاني هيفضل شايفها.',
           style: context.typography.body,
@@ -1793,7 +1793,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
               if (_pinned.length > 1)
                 Text(
-                  '${_pinned.length} مثبتة',
+                  '${Ar.number(_pinned.length)} مثبتة',
                   style: context.typography.meta.copyWith(color: context.colors.textSecondary),
                 ),
                   ],
@@ -2657,36 +2657,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 
 
-  static const List<String> _arabicDigits = <String>[
-    '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', //
-  ];
-
-  /// أي رقم لاتيني في نص بيتحول لعربي-هندي. الواجهة كلها عربية، والوقت
-  /// جزء منها، فـ«١٠:٢٦» مش «10:26».
-  String _toArabicDigits(String value) {
-    final StringBuffer out = StringBuffer();
-    for (final int rune in value.runes) {
-      if (rune >= 0x30 && rune <= 0x39) {
-        out.write(_arabicDigits[rune - 0x30]);
-      } else {
-        out.writeCharCode(rune);
-      }
-    }
-    return out.toString();
-  }
-
-  String _clock(DateTime at) {
-    final local = at.toLocal();
-    final raw =
-        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    return _toArabicDigits(raw);
-  }
+  /// الساعة من `Ar` — مصدر واحد للأرقام العربية-الهندية في التطبيق كله.
+  String _clock(DateTime at) => Ar.clock(at);
 
   String _humanSize(int bytes) {
     if (bytes <= 0) return '';
-    if (bytes < 1024) return '$bytes بايت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} ك.ب';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+    if (bytes < 1024) return '${Ar.number(bytes)} بايت';
+    if (bytes < 1024 * 1024) {
+      return '${Ar.digits((bytes / 1024).toStringAsFixed(0))} ك.ب';
+    }
+    return '${Ar.digits((bytes / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 
   ChatMessage? _byId(String id) {
@@ -3300,7 +3280,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               option(
                 icon: Icons.image_outlined,
                 label: 'صورة من المعرض',
-                hint: 'أقصى 50 ميجا',
+                hint: 'أقصى ٥٠ ميجا',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _pickAndSend(image: true);
@@ -3309,7 +3289,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               option(
                 icon: Icons.video_library_outlined,
                 label: 'فيديو من المعرض',
-                hint: 'أقصى 50 ميجا',
+                hint: 'أقصى ٥٠ ميجا',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(_pickAndSendVideo(camera: false));
@@ -3318,7 +3298,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               option(
                 icon: Icons.videocam_outlined,
                 label: 'تصوير فيديو',
-                hint: 'أقصى 50 ميجا',
+                hint: 'أقصى ٥٠ ميجا',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(_pickAndSendVideo(camera: true));
@@ -3425,7 +3405,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       media = await MediaService.instance.pickVideo(camera: camera);
     } on UnsupportedMediaType {
-      _toast('صيغة الفيديو دي مش مدعومة. المسموح: mp4 وmov.');
+      _toast('صيغة الفيديو دي مش مدعومة. المسموح: mp4 وmov.'); // numerals-lint: ok (امتدادات ملفات)
       return;
     } catch (_) {
       _toast('مش قادر أفتح الفيديو');
@@ -3631,7 +3611,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return 'الفيديو طويل جدًا: بعد الضغط لسه $size والحد $limit. جرّب فيديو أقصر.';
     }
     return 'الفيديو طويل جدًا: بعد الضغط لسه $size والحد $limit. '
-        'أقصى مدة تنفع حوالي ${allowed.inMinutes} دقيقة — قصّ الفيديو وجرّب تاني.';
+        'أقصى مدة تنفع حوالي ${Ar.number(allowed.inMinutes)} دقيقة — قصّ الفيديو وجرّب تاني.';
   }
 
   /// بيبعت فيديو: مصغرة أولاً (لو ممكن)، وبعدين الفيديو، وبعدين الرسالة.
@@ -4123,7 +4103,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } else if (diff == 1) {
       label = 'أمس';
     } else {
-      label = _toArabicDigits('${local.day}/${local.month}/${local.year}');
+      label = Ar.date(local);
     }
     // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
     return Container(
@@ -5013,14 +4993,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// «1x» و«1.5x» و«2x» — زي واتساب، من غير «2.0x».
   String _speedLabel(double speed) {
-    if (speed == speed.roundToDouble()) return '${speed.round()}x';
-    return '${speed.toStringAsFixed(1)}x';
+    if (speed == speed.roundToDouble()) return '${Ar.number(speed.round())}x';
+    return '${Ar.digits(speed.toStringAsFixed(1))}x';
   }
 
   String _durationLabel(int seconds) {
     final m = seconds ~/ 60;
     final sec = seconds % 60;
-    return '$m:${sec.toString().padLeft(2, '0')}';
+    return Ar.digits('$m:${sec.toString().padLeft(2, '0')}');
   }
 
   /// امتدادات الصوت المعروفة. رسالة نوعها voice ومسارها مش صوت = صف
@@ -5186,7 +5166,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم
                     // مكتوب بالإيد بيتنسى لما السقف يتغيّر.
                     Text(
-                      '${VoiceService.maxRecording.inMinutes} دقايق بالكتير',
+                      '${Ar.number(VoiceService.maxRecording.inMinutes)} دقايق بالكتير',
                       style: context.typography.meta,
                     ),
                   ],
@@ -5248,7 +5228,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               const SizedBox(width: Space.u6),
               Expanded(
                 child: Text(
-                  '$label $percent٪',
+                  '$label ${Ar.number(percent)}٪',
                   style: context.typography.meta.copyWith(color: context.colors.textSecondary),
                 ),
               ),
@@ -5357,7 +5337,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               const SizedBox(width: Space.u6),
               Expanded(
                 child: Text(
-                  failed ? error : 'بنرفع $_uploadLabel… $percent٪',
+                  failed ? error : 'بنرفع $_uploadLabel… ${Ar.number(percent)}٪',
                   style: context.typography.meta.copyWith(
                     color: failed
                         ? context.colors.danger
@@ -5465,7 +5445,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (names.isEmpty) return const SizedBox.shrink();
     final text = names.length == 1
         ? '${names.first} بيكتب...'
-        : '${names.length} بيكتبوا...';
+        : '${Ar.number(names.length)} بيكتبوا...';
     return Container(
       width: double.infinity,
       padding: EdgeInsets.only(
@@ -5872,7 +5852,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (!_flags.muted) ...[
           const PopupMenuItem<String>(
             value: 'mute8',
-            child: Text('اكتم 8 ساعات'),
+            child: Text('اكتم ٨ ساعات'),
           ),
           const PopupMenuItem<String>(
               value: 'mute7', child: Text('اكتم أسبوع')),
@@ -6037,7 +6017,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return PreferredSize(
       preferredSize: Size.fromHeight(_headerScale * Space.u64 + top),
       child: AppHeader(
-        title: selecting ? '${_selection.length} محدد' : title,
+        title: selecting ? '${Ar.number(_selection.length)} محدد' : title,
         subtitle: selecting ? null : _headerSubtitle,
         isOnline: selecting ? false : _headerOnline,
         onBack: () => Navigator.of(context).maybePop(),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../design/numerals.dart';
 
 /// حالة واحدة (ستوري ٢٤ ساعة).
 ///
@@ -225,9 +226,9 @@ class StatusViewer {
 String statusAgeLabel(DateTime createdAt, DateTime now) {
   final diff = now.difference(createdAt);
   if (diff.inMinutes < 1) return 'الآن';
-  if (diff.inMinutes < 60) return 'قبل ${diff.inMinutes} د';
-  if (diff.inHours < 24) return 'قبل ${diff.inHours} س';
-  return 'قبل ${diff.inDays} ي';
+  if (diff.inMinutes < 60) return 'قبل ${Ar.number(diff.inMinutes)} د';
+  if (diff.inHours < 24) return 'قبل ${Ar.number(diff.inHours)} س';
+  return 'قبل ${Ar.number(diff.inDays)} ي';
 }
 
 /// ألوان صور الحالات اللي مالهاش صورة: ثابتة لكل اسم، مش عشوائية.

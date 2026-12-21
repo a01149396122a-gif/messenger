@@ -14,6 +14,7 @@ import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -435,7 +436,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                         Padding(
                           padding: const EdgeInsets.all(Space.u8),
                           child: Text(
-                            'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
+                            'فيديو جاهز للنشر (${Ar.number((media.size / 1024).round())} ك.ب)',
                             style: const TextStyle(
                               color: statusMatWhite70,
                               fontSize: statusFont13,
@@ -860,7 +861,7 @@ String _durationLabel(int ms) {
   final total = (ms / 1000).round();
   final seconds = (total % 60).toString().padLeft(2, '0');
   final minutes = total ~/ 60;
-  return '$minutes:$seconds';
+  return Ar.digits('$minutes:$seconds');
 }
 
 class _VideoFramePreview extends StatefulWidget {

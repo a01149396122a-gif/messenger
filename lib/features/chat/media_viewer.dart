@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import 'media_io_stub.dart' if (dart.library.html) 'media_io_web.dart'
     as media_io;
+import '../../design/numerals.dart';
 
 /// عنصر واحد في العارض.
 class MediaViewerItem {
@@ -404,7 +405,7 @@ class _MediaViewerState extends State<MediaViewer>
                   ),
                 if (widget.items.length > 1)
                   Text(
-                    '${_safeIndex + 1} من ${widget.items.length}',
+                    '${Ar.number(_safeIndex + 1)} من ${Ar.number(widget.items.length)}',
                     style: context.typography.meta
                         .copyWith(color: c.onMedia.withValues(alpha: Opacities.a80)),
                   ),

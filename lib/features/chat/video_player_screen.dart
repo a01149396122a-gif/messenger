@@ -13,6 +13,7 @@ import '../../theme/design_tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'video_bubble.dart' show VideoPlayback;
+import '../../design/numerals.dart';
 
 /// مشغّل فيديو كامل الشاشة.
 ///
@@ -170,7 +171,7 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
     final total = value.inSeconds;
     final minutes = (total ~/ 60).toString();
     final seconds = (total % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
+    return Ar.digits('$minutes:$seconds');
   }
 
   @override

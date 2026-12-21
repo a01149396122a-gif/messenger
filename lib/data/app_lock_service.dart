@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../design/numerals.dart';
 
 /// قفل التطبيق: رقم سري + بصمة، بفترة سماح، وحالة بتعيش بعد ما النظام يقتل
 /// التطبيق.
@@ -470,8 +471,8 @@ class AppLockService {
   /// بيرجّع وصف فترة السماح بالعربي للعرض في الإعدادات.
   static String graceLabel(Duration value) {
     if (value == Duration.zero) return 'فورًا';
-    if (value.inMinutes < 60) return 'بعد ${value.inMinutes} دقيقة';
-    return 'بعد ${value.inHours} ساعة';
+    if (value.inMinutes < 60) return 'بعد ${Ar.number(value.inMinutes)} دقيقة';
+    return 'بعد ${Ar.number(value.inHours)} ساعة';
   }
 }
 

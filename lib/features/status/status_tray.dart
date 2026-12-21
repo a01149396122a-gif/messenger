@@ -13,6 +13,7 @@ import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///
@@ -579,7 +580,7 @@ class _ThumbVideo extends StatelessWidget {
               ),
               if (ms != null && ms > 0)
                 Text(
-                  '0:${(ms / 1000).round().toString().padLeft(2, '0')}',
+                  Ar.digits('0:${(ms / 1000).round().toString().padLeft(2, '0')}'),
                   style: TextStyle(
                     fontSize: statusFont9,
                     height: 1.1,

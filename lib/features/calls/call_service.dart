@@ -1176,8 +1176,8 @@ class CallService {
   /// مفتاح الشهر الحالي زي `2026-12`.
   static String _currentTurnMonth([DateTime? at]) {
     final now = at ?? DateTime.now();
-    final month = now.month < 10 ? '0${now.month}' : '${now.month}';
-    return '${now.year}-$month';
+    final month = now.month < 10 ? '0${now.month}' : '${now.month}'; // numerals-lint: ok (مفتاح شهر تقني للسيرفر، مش بيتعرض)
+    return '${now.year}-$month'; // numerals-lint: ok (نفس المفتاح التقني)
   }
 
   /// العدّاد اللي بنبدأ بيه الشهر ده: عدّاد الشهر اللي فات ما بيتحملش على

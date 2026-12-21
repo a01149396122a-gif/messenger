@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/design/app_header.dart';
+import '../../design/numerals.dart';
 
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -46,12 +47,6 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
         trailingWidgets: actions ?? const <Widget>[],
       );
 }
-
-String arabicDigits(int value) => value
-    .toString()
-    .split('')
-    .map((digit) => '٠١٢٣٤٥٦٧٨٩'[int.parse(digit)])
-    .join();
 
 /// حقل نص بعدّاد عربي تحت الحقل. عدّاد Flutter الافتراضي إنجليزي
 /// وبيتزحم على حدود الحقل، فبنحطه سطر لوحده.
@@ -141,7 +136,7 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
             hintText: widget.hintText,
             prefixText: widget.prefixText,
             helperText:
-                '${arabicDigits(count)} من ${arabicDigits(widget.maxLength)} حرف',
+                '${Ar.number(count)} من ${Ar.number(widget.maxLength)} حرف',
             helperMaxLines: 1,
           ),
         );

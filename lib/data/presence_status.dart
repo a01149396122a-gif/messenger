@@ -1,3 +1,5 @@
+import '../design/numerals.dart';
+
 /// حالة الطرف التاني: "متصل الآن" ولا "آخر ظهور ...".
 ///
 /// مفيش websocket presence هنا: PresenceService بتنادي touch_last_seen كل
@@ -44,7 +46,7 @@ PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {
     final at = lastSeen.toLocal();
     return PresenceStatus(
       online: false,
-      label: 'آخر ظهور ${at.day}/${at.month}/${at.year}',
+      label: 'آخر ظهور ${Ar.date(at)}',
     );
   }
   return PresenceStatus(online: false, label: 'آخر ظهور ${_days(days)}');
@@ -53,20 +55,20 @@ PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {
 String _minutes(int n) {
   if (n <= 1) return 'قبل دقيقة';
   if (n == 2) return 'قبل دقيقتين';
-  if (n <= 10) return 'قبل $n دقايق';
-  return 'قبل $n دقيقة';
+  if (n <= 10) return 'قبل ${Ar.number(n)} دقايق';
+  return 'قبل ${Ar.number(n)} دقيقة';
 }
 
 String _hours(int n) {
   if (n <= 1) return 'قبل ساعة';
   if (n == 2) return 'قبل ساعتين';
-  if (n <= 10) return 'قبل $n ساعات';
-  return 'قبل $n ساعة';
+  if (n <= 10) return 'قبل ${Ar.number(n)} ساعات';
+  return 'قبل ${Ar.number(n)} ساعة';
 }
 
 String _days(int n) {
   if (n <= 1) return 'امبارح';
   if (n == 2) return 'قبل يومين';
-  if (n <= 10) return 'قبل $n أيام';
-  return 'قبل $n يوم';
+  if (n <= 10) return 'قبل ${Ar.number(n)} أيام';
+  return 'قبل ${Ar.number(n)} يوم';
 }

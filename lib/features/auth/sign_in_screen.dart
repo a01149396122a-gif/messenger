@@ -237,7 +237,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       validator: (v) {
                         final value = (v ?? '').trim().toLowerCase();
                         if (value.isEmpty) return 'اختار يوزر';
-                        if (value.length < 3 || value.length > 20) return 'اسم المستخدم من 3 لـ 20 حرف';
+                        if (value.length < 3 || value.length > 20) return 'اسم المستخدم من ٣ لـ ٢٠ حرف';
                         if (!RegExp(r'^[a-z0-9_]+$').hasMatch(value)) {
                           return 'حروف إنجليزي صغيرة وأرقام و _ بس';
                         }
@@ -269,7 +269,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
                       labelText: 'الباسورد',
-                      hintText: '6 حروف على الأقل',
+                      hintText: '٦ حروف على الأقل',
                       suffixIcon: IconButton(
                         tooltip: _showPassword
                             ? 'إخفاء الباسورد'
