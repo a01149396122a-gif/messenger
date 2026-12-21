@@ -122,13 +122,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     labelText: 'اسم المستخدم',
                     hintText: 'abdullah_k',
                     prefixText: '@',
-                    helperText: 'حروف إنجليزي صغيرة وأرقام و _ (3 لـ 20 حرف)',
+                    helperText: 'حروف إنجليزي صغيرة وأرقام و _ (٣ لـ ٢٠ حرف)',
                   ),
                   validator: (v) {
                     final value = (v ?? '').trim().toLowerCase();
                     if (value.isEmpty) return 'اكتب اسم المستخدم';
                     if (!_usernamePattern.hasMatch(value)) {
-                      return '3 لـ 20 حرف: a-z و 0-9 و _ بس';
+                      return '٣ لـ ٢٠ حرف: a-z و 0-9 و _ بس'; // numerals-lint: ok (0-9 دي حروف مسموحة في اسم المستخدم، مش رقم بيتعرض)
                     }
                     return null;
                   },
@@ -163,13 +163,16 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: Space.u14),
-                  Text(
-                    _error!,
-                    style: context.texts.labelMedium?.copyWith(
-                      color: context.colors.danger,
-                      height: 1.5,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: context.texts.labelMedium?.copyWith(
+                        color: context.colors.danger,
+                        height: 1.5,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
                 ],
                 const SizedBox(height: Space.u24),

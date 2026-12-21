@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import 'message_bubble.dart' show MessageStatus;
+import '../../design/numerals.dart';
 
 /// صف المحادثة في قايمة الشاتات.
 ///
@@ -245,10 +246,10 @@ class _UnreadBadge extends StatelessWidget {
     final tokens = context.colors;
     final typography = context.typography;
 
-    final label = count > 99 ? '99+' : '$count';
+    final label = count > 99 ? '${Ar.number(99)}+' : Ar.number(count);
 
     return Semantics(
-      label: '$count رسالة غير مقروءة',
+      label: '${Ar.number(count)} رسالة غير مقروءة',
       excludeSemantics: true,
       child: Container(
         constraints: const BoxConstraints(minWidth: Sizes.unreadBadgeMin),

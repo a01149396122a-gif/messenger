@@ -9,6 +9,7 @@ import '../../widgets/design/pressable.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import 'call_service.dart';
+import '../../design/numerals.dart';
 
 /// شاشة المكالمة: صادرة / واردة / جارية / انتهت.
 ///
@@ -425,8 +426,10 @@ String formatCallDuration(Duration duration) {
   final seconds = total % 60;
   final mm = minutes.toString().padLeft(2, '0');
   final ss = seconds.toString().padLeft(2, '0');
-  if (hours > 0) return '${hours.toString().padLeft(2, '0')}:$mm:$ss';
-  return '$mm:$ss';
+  if (hours > 0) {
+    return Ar.digits('${hours.toString().padLeft(2, '0')}:$mm:$ss');
+  }
+  return Ar.digits('$mm:$ss');
 }
 
 /// أفاتار المتصل محاط بحلقتين رفيعتين، بيتوسّعوا أثناء الرنين بس.

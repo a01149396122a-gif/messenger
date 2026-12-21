@@ -8,6 +8,7 @@ import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../chat/chat_screen.dart';
+import '../../design/numerals.dart';
 
 /// الرسايل المحفوظة: كل اللي حافظه في أي محادثة، الأحدث الأول.
 class StarredScreen extends StatefulWidget {
@@ -125,8 +126,7 @@ class _StarredScreenState extends State<StarredScreen> {
                   itemBuilder: (_, index) {
                     final m = items[index];
                     final local = m.createdAt.toLocal();
-                    final when =
-                        '${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                    final when = '${Ar.dayMonth(local)} · ${Ar.clock(local)}';
                     final label = m.isImage
                         ? 'صورة'
                         : m.isFile

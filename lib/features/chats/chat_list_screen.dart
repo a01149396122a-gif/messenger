@@ -46,6 +46,7 @@ import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/battery_prompt.dart';
+import '../../design/numerals.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({
@@ -1344,14 +1345,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final local = at.toLocal();
     final now = DateTime.now();
     final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
-    if (isToday) {
-      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    }
+    if (isToday) return Ar.clock(local);
     final yesterday = now.subtract(const Duration(days: 1));
     final isYesterday =
         local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
     if (isYesterday) return 'أمس';
-    return '${local.day}/${local.month}';
+    return Ar.dayMonth(local);
   }
 
   /// قسم نتايج البحث في نص الرسايل.
@@ -1514,7 +1513,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         : preview.isEmpty
             ? (saved
                 ? 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك'
-                : (chat.isGroup ? '${chat.members.length} أعضاء' : 'ابدأ الكلام'))
+                : (chat.isGroup ? '${Ar.number(chat.members.length)} أعضاء' : 'ابدأ الكلام'))
             : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
     final unread = chat.unreadCount;
@@ -1600,7 +1599,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   borderRadius: BorderRadius.circular(context.radii.pill),
                 ),
                 child: Text(
-                  unread > 99 ? '99+' : '$unread',
+                  unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
                   textAlign: TextAlign.center,
                   style: texts.labelSmall?.copyWith(
                     color: context.colors.unreadBadgeText,

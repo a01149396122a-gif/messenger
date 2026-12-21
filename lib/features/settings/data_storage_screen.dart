@@ -255,7 +255,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                     builder: (context, value, _) => SettingsSwitchTile(
                       icon: Icons.videocam_outlined,
                       title: 'ابعت الفيديو بالجودة الأصلية',
-                      subtitle: 'مقفول: الفيديو بيتضغط لـ720p قبل الرفع. '
+                      subtitle: 'مقفول: الفيديو بيتضغط لـ720p قبل الرفع. ' // numerals-lint: ok (اسم دقة الفيديو)
                           'المفتاح ده بيبدأ شيت الإرسال على الأصل.',
                       value: value,
                       onChanged: (next) =>

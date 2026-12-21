@@ -631,6 +631,10 @@ class _ThumbVideo extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = statusTokensOf(context);
     final ms = item.durationMs;
+    // المدة من الثواني الكاملة: 59.6ث بتبقى «1:00» مش «0:60».
+    final total = ms == null ? 0 : (ms / 1000).round();
+    final duration =
+        '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
     return ColoredBox(
       color: t.surfaceSubtle,
       child: Center(
@@ -652,8 +656,8 @@ class _ThumbVideo extends StatelessWidget {
                     color: t.textSecondary,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

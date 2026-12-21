@@ -117,11 +117,14 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                   ),
                   if (_error != null) ...<Widget>[
                     const SizedBox(height: Space.u12),
-                    Text(
-                      _error!,
-                      style: context.texts.bodySmall
-                          ?.copyWith(color: context.colors.danger),
-                      textAlign: TextAlign.center,
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: context.colors.danger),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ],
                   const SizedBox(height: Space.u20),

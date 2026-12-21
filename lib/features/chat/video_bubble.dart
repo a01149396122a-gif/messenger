@@ -15,6 +15,7 @@ import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'cached_media_image.dart';
 import 'video_player_screen.dart';
+import '../../design/numerals.dart';
 
 /// مشغل الفيديو النشط — واحد بس في الوقت نفسه.
 ///
@@ -316,7 +317,7 @@ class _VideoBubbleState extends State<VideoBubble> {
     final total = value.inSeconds;
     final minutes = (total ~/ 60).toString();
     final seconds = (total % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
+    return Ar.digits('$minutes:$seconds');
   }
 
   @override

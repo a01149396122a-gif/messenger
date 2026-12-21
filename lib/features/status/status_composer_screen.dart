@@ -14,6 +14,7 @@ import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.
 ///
@@ -517,7 +518,7 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                         Padding(
                           padding: const EdgeInsets.all(Space.u8),
                           child: Text(
-                            'فيديو جاهز للنشر (${(media.size / 1024).round()} ك.ب)',
+                            'فيديو جاهز للنشر (${Ar.number((media.size / 1024).round())} ك.ب)',
                             style: const TextStyle(
                               color: statusMatWhite70,
                               fontSize: statusFont13,
@@ -591,6 +592,8 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
                   ),
                   child: Icon(
                     Icons.send_rounded,
+                    matchTextDirection: true,
+                    semanticLabel: 'نشر الحالة',
                     size: 20,
                     color: t.onBrandPrimary,
                     textDirection: TextDirection.rtl,

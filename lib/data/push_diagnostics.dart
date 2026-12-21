@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_settings.dart';
+import '../design/numerals.dart';
 
 /// قياس «السيرفر بعت → الجهاز استقبل».
 ///
@@ -59,8 +60,8 @@ class PushDiagnostics {
 
   /// نص عربي قصير للعرض: «١.٢ ثانية» أو «٨٤٠ مللي».
   static String describe(int gapMs) {
-    if (gapMs < 1000) return '$gapMs مللي ثانية';
+    if (gapMs < 1000) return '${Ar.number(gapMs)} مللي ثانية';
     final seconds = gapMs / 1000;
-    return '${seconds.toStringAsFixed(seconds < 10 ? 1 : 0)} ثانية';
+    return '${Ar.digits(seconds.toStringAsFixed(seconds < 10 ? 1 : 0))} ثانية';
   }
 }

@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media_service.dart';
 import 'permission_service.dart';
+import '../design/numerals.dart';
 
 /// عميل HTTP واحد لرفع/تنزيل صور البروفايل (نفس سبب media_cache).
 final HttpClient _sharedHttp = HttpClient();
@@ -188,7 +189,7 @@ class B2AvatarUploader implements AvatarUploader {
     if (status == 413) {
       final verified = data is Map ? data['size'] : null;
       final kb = verified is int && verified > 0
-          ? ' (${(verified / 1024).round()} ك.ب)'
+          ? ' (${Ar.number((verified / 1024).round())} ك.ب)'
           : '';
       return 'الصورة كبيرة أوي$kb. جرّب صورة تانية أصغر.';
     }
@@ -305,9 +306,11 @@ class AvatarService {
 
   /// نص الحجم للعرض في الشاشة (اختياري).
   static String sizeLabel(int bytes) {
-    if (bytes < 1024) return '$bytes بايت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} ك.ب';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+    if (bytes < 1024) return '${Ar.number(bytes)} بايت';
+    if (bytes < 1024 * 1024) {
+      return '${Ar.number((bytes / 1024).round())} ك.ب';
+    }
+    return '${Ar.digits((bytes / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 
   /// بيانات الـ base64 للاختبارات فقط (مش مستخدمة في التطبيق).

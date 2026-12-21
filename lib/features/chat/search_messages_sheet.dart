@@ -8,6 +8,7 @@ import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
 import '../common/highlighted_text.dart';
+import '../../design/numerals.dart';
 
 /// ورقة البحث داخل المحادثة: تكتب، تشوف النتايج، تدوس على واحدة.
 class SearchMessagesSheet extends StatefulWidget {
@@ -219,8 +220,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                       itemBuilder: (_, index) {
                         final m = _results[index];
                         final local = m.createdAt.toLocal();
-                        final clock =
-                            '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                        final clock = Ar.clock(local);
                         return ListTile(
                           // الكلمة المطابقة بتتظلل: من غيرها المستخدم مش
                           // عارف ليه النتيجة دي ظهرت.
@@ -230,7 +230,7 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                             style: texts.bodyLarge,
                           ),
                           subtitle: Text(
-                            '${local.day}/${local.month} · $clock',
+                            '${Ar.dayMonth(local)} · $clock',
                             style: texts.labelSmall?.copyWith(
                               color: context.colors.textSecondary,
                               fontFeatures: const [FontFeature.tabularFigures()],

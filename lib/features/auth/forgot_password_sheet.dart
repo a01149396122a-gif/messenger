@@ -67,11 +67,11 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     final code = _code.text.trim();
     final password = _password.text;
     if (code.length < 6) {
-      setState(() => _error = 'الكود 6 أرقام');
+      setState(() => _error = 'الكود ٦ أرقام');
       return;
     }
     if (password.length < 6) {
-      setState(() => _error = 'الباسورد الجديد 6 حروف على الأقل');
+      setState(() => _error = 'الباسورد الجديد ٦ حروف على الأقل');
       return;
     }
     setState(() {
@@ -122,7 +122,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
             ] else if (!_codeSent) ...<Widget>[
               Text(
-                'هنبعت كود 6 أرقام على إيميلك، وتكتبه هنا مع الباسورد الجديد.',
+                'هنبعت كود ٦ أرقام على إيميلك، وتكتبه هنا مع الباسورد الجديد.',
                 style: context.texts.bodySmall,
               ),
               SizedBox(height: context.spacing.md),
@@ -134,7 +134,14 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
-                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.danger)),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: context.texts.bodySmall
+                        ?.copyWith(color: context.colors.danger),
+                  ),
+                ),
               ],
               SizedBox(height: context.spacing.lg),
               FilledButton(
@@ -172,7 +179,14 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
-                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.danger)),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: context.texts.bodySmall
+                        ?.copyWith(color: context.colors.danger),
+                  ),
+                ),
               ],
               SizedBox(height: context.spacing.lg),
               FilledButton(

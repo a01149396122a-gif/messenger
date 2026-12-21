@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../common/user_avatar.dart';
+import '../../design/numerals.dart';
 
 /// نص الخطأ اللي بيتعرض للمستخدم في شاشة معلومات المجموعة.
 ///
@@ -318,6 +319,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           Center(
             child: Text(
               title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: context.texts.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: context.colors.textPrimary,
@@ -341,7 +345,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           SizedBox(height: context.spacing.lg),
           if (widget.chat.isGroup) _actions(canLeave: canLeave),
           SizedBox(height: context.spacing.lg),
-          SettingsSectionLabel('الأعضاء (${_members.length})'),
+          SettingsSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
           SettingsCard(children: <Widget>[for (final m in _members) _memberTile(m)]),
           SizedBox(height: context.spacing.xl),
             ],

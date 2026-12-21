@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'design_tokens.dart';
+import '../design/numerals.dart';
 
 /// ألوان ومقاسات الحالات، في الوضعين.
 ///
@@ -238,13 +239,13 @@ String statusTimeLabel({
   final ageText = age.inMinutes < 1
       ? 'الآن'
       : age.inMinutes < 60
-          ? 'قبل ${age.inMinutes} د'
-          : 'قبل ${age.inHours} س';
+          ? 'قبل ${Ar.number(age.inMinutes)} د'
+          : 'قبل ${Ar.number(age.inHours)} س';
   final leftText = left.isNegative
       ? 'انتهت'
       : left.inHours >= 1
-          ? 'متبقي ${left.inHours} س'
-          : 'متبقي ${left.inMinutes} د';
+          ? 'متبقي ${Ar.number(left.inHours)} س'
+          : 'متبقي ${Ar.number(left.inMinutes)} د';
   return '$ageText · $leftText';
 }
 
@@ -254,7 +255,7 @@ String statusClockLabel(DateTime time) {
   final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
   final minute = time.minute.toString().padLeft(2, '0');
   final suffix = hour24 < 12 ? 'ص' : 'م';
-  return '$hour12:$minute $suffix';
+  return '${Ar.number(hour12)}:$minute $suffix';
 }
 
 // ---------------------------------------------------------------------------
@@ -321,8 +322,8 @@ String statusViewersLabel(int? count) {
   if (count <= 0) return 'لا مشاهدات بعد';
   if (count == 1) return 'مشاهد واحد';
   if (count == 2) return 'مشاهدان';
-  if (count <= 10) return '$count مشاهدين';
-  return '$count مشاهد';
+  if (count <= 10) return '${Ar.number(count)} مشاهدين';
+  return '${Ar.number(count)} مشاهد';
 }
 
 /// أقصى مدة نستنى فيها لينك القراءة قبل ما نقول للمستخدم إن التحميل فشل.

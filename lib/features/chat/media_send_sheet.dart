@@ -4,6 +4,7 @@ import '../../design/app_motion.dart';
 
 import '../../data/app_settings.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// نوع الوسيط اللي بنسأل عنه.
 enum MediaSendKind { image, video }
@@ -239,7 +240,7 @@ class _SizeRow extends StatelessWidget {
                 if (state.hasSmaller)
                   Text(
                     'هيتبعت ${AppSettings.formatBytes(state.compressedBytes!)}'
-                    '، وفّرت ${(state.savedFraction * 100).round()}٪',
+                    '، وفّرت ${Ar.number((state.savedFraction * 100).round())}٪',
                     style: context.texts.bodySmall?.copyWith(
                       color: colors.success,
                       fontWeight: FontWeight.w600,

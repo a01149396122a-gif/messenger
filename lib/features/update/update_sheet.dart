@@ -10,6 +10,7 @@ import '../../data/update_downloader.dart';
 import '../../data/update_installer.dart';
 import '../../data/update_prefs.dart';
 import '../../theme/app_theme.dart';
+import '../../design/numerals.dart';
 
 /// شاشة التحديث: تنزيل بجوه التطبيق، بمؤشر تقدّم، مع استكمال لو النت قطع،
 /// وتحقق من الملف قبل التثبيت.
@@ -287,7 +288,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
               Text(
                 _phase == _Phase.verifying
                     ? 'بنتأكد من الملف...'
-                    : '${_bytes(_received)} من ${_total == null ? '؟' : _bytes(_total!)} ($_percent%)',
+                    : '${_bytes(_received)} من ${_total == null ? '؟' : _bytes(_total!)} (${Ar.number(_percent)}٪)',
                 style: theme.texts.bodySmall,
               ),
             ],
@@ -388,7 +389,9 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
 
   static String _bytes(int value) {
     if (value < 1024) return '$value بايت';
-    if (value < 1024 * 1024) return '${(value / 1024).toStringAsFixed(0)} كيلو';
-    return '${(value / (1024 * 1024)).toStringAsFixed(1)} ميجا';
+    if (value < 1024 * 1024) {
+      return '${Ar.digits((value / 1024).toStringAsFixed(0))} كيلو';
+    }
+    return '${Ar.digits((value / (1024 * 1024)).toStringAsFixed(1))} ميجا';
   }
 }

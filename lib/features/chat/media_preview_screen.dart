@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// معاينة قبل الإرسال — زي واتساب.
 ///
@@ -53,9 +54,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     if (bytes <= 0) return '';
     if (bytes >= 1024 * 1024) {
       final mb = bytes / (1024 * 1024);
-      return '${mb.toStringAsFixed(mb >= 10 ? 0 : 1)} ميجا';
+      return '${Ar.digits(mb.toStringAsFixed(mb >= 10 ? 0 : 1))} ميجا';
     }
-    return '${(bytes / 1024).round()} ك.ب';
+    return '${Ar.number((bytes / 1024).round())} ك.ب';
   }
 
   @override
@@ -166,6 +167,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                         ),
                         child: Icon(
                           Icons.send_rounded,
+                          matchTextDirection: true,
                           size: 22,
                           color: c.onPrimary,
                         ),

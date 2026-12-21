@@ -3,6 +3,7 @@ import '../../design/app_motion.dart';
 
 import '../../data/models/chat_summary.dart';
 import '../../theme/design_tokens.dart';
+import '../../design/numerals.dart';
 
 /// اختيار محادثة أو أكتر للتحويل.
 ///
@@ -68,7 +69,7 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                 Text('تحويل لـ', style: context.typography.dialogTitle),
                 const Spacer(),
                 Text(
-                  _picked.isEmpty ? '' : '${_picked.length} محادثة',
+                  _picked.isEmpty ? '' : '${Ar.number(_picked.length)} محادثة',
                   style: context.typography.meta,
                 ),
               ],
@@ -148,11 +149,12 @@ class _ForwardPickerSheetState extends State<_ForwardPickerSheet> {
                       onPressed: _picked.isEmpty
                           ? null
                           : () => Navigator.of(context).pop(_picked.toSet()),
-                      icon: const Icon(Icons.forward_rounded, size: 18),
+                      icon: const Icon(Icons.forward_rounded, size: 18,
+                          matchTextDirection: true),
                       label: Text(
                         _picked.isEmpty
                             ? 'اختار محادثة'
-                            : 'حوّل (${_picked.length})',
+                            : 'حوّل (${Ar.number(_picked.length)})',
                       ),
                     ),
                   ),

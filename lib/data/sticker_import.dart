@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../design/numerals.dart';
 
 /// حدود الملصق — نفس أرقام patch_023 بالحرف: الباكت `stickers` مسجل
 /// عليه `file_size_limit = 524288` و`allowed_mime_types = image/webp`،
@@ -19,8 +20,9 @@ const int stickerMaxPackFiles = 120;
 /// رسالة الحزمة الكبيرة، أو null لو العدد مسموح.
 String? packSizeError(int count) {
   if (count <= stickerMaxPackFiles) return null;
-  return 'الحزمة كبيرة: $count ملف. أقصى عدد $stickerMaxPackFiles ملصق '
-      'في الحزمة الواحدة — قسّمها حزمتين وارفع كل واحدة لوحدها.';
+  return 'الحزمة كبيرة: ${Ar.number(count)} ملف. أقصى عدد '
+      '${Ar.number(stickerMaxPackFiles)} ملصق في الحزمة الواحدة — '
+      'قسّمها حزمتين وارفع كل واحدة لوحدها.';
 }
 
 /// سبب رفض ملف. كل ملف بيترفض بيتحسب بواحد من دول، والعدّاد بيوصل
@@ -38,8 +40,8 @@ extension StickerRejectReasonText on StickerRejectReason {
   String get arabic => switch (this) {
         StickerRejectReason.empty => 'الملف فاضي',
         StickerRejectReason.notWebp => 'مش WebP (البصمة مش RIFF/WEBP)',
-        StickerRejectReason.tooLarge => 'أكبر من 512 كيلوبايت',
-        StickerRejectReason.tooBig => 'أكبر من 512 بكسل في البعد',
+        StickerRejectReason.tooLarge => 'أكبر من ٥١٢ كيلوبايت',
+        StickerRejectReason.tooBig => 'أكبر من ٥١٢ بكسل في البعد',
         StickerRejectReason.unreadable => 'الملف مش مقروء',
         StickerRejectReason.uploadFailed => 'الرفع فشل',
       };

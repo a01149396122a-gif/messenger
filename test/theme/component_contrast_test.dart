@@ -53,6 +53,38 @@ void main() {
                 (colors.unreadBadgeText, colors.unreadBadgeBg),
             'storyLiveText/storyLiveBadge':
                 (colors.storyLiveText, colors.storyLiveBadge),
+            // نص الواجهة الأساسي على كل خلفية بيظهر عليها: الكروت،
+            // الشاشة، كانفس المحادثة. الحد 4.5:1 لكل واحدة.
+            'textPrimary/card': (colors.textPrimary, colors.card),
+            'textSecondary/card': (colors.textSecondary, colors.card),
+            'textPrimary/surface': (colors.textPrimary, colors.surface),
+            'textSecondary/surface': (colors.textSecondary, colors.surface),
+            'textPrimary/chatCanvas': (colors.textPrimary, colors.chatCanvas),
+            'textSecondary/chatCanvas':
+                (colors.textSecondary, colors.chatCanvas),
+            'textDisabled/surface': (colors.textDisabled, colors.surface),
+            // نص الفقاعة نفسه: الرسالة، سطر الوقت والحالة، واللينك.
+            'bubbleIncomingText/bubbleIncomingBg':
+                (colors.bubbleIncomingText, colors.bubbleIncomingBg),
+            'bubbleIncomingMeta/bubbleIncomingBg':
+                (colors.bubbleIncomingMeta, colors.bubbleIncomingBg),
+            'bubbleIncomingLink/bubbleIncomingBg':
+                (colors.bubbleIncomingLink, colors.bubbleIncomingBg),
+            'bubbleOutgoingText/bubbleOutgoingBg':
+                (colors.bubbleOutgoingText, colors.bubbleOutgoingBg),
+            'bubbleOutgoingMeta/bubbleOutgoingBg':
+                (colors.bubbleOutgoingMeta, colors.bubbleOutgoingBg),
+            'bubbleOutgoingLink/bubbleOutgoingBg':
+                (colors.bubbleOutgoingLink, colors.bubbleOutgoingBg),
+            // علامات التسليم: أيقونات صغيرة جوه الفقاعة الصادرة.
+            'tickSent/bubbleOutgoingBg':
+                (colors.tickSent, colors.bubbleOutgoingBg),
+            'tickDelivered/bubbleOutgoingBg':
+                (colors.tickDelivered, colors.bubbleOutgoingBg),
+            'tickRead/bubbleOutgoingBg':
+                (colors.tickRead, colors.bubbleOutgoingBg),
+            // نص فوق الميديا (العارض وشاشة الحالة).
+            'onMedia/mediaCanvas': (colors.onMedia, colors.mediaCanvas),
           };
           pairs.forEach((name, pair) {
             final (fg, bg) = pair;
