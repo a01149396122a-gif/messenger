@@ -6602,6 +6602,7 @@ class _ChatScreenState extends State<ChatScreen>
                               )
                             : Icon(
                                 Icons.keyboard_arrow_down_rounded,
+                                semanticLabel: 'النزول لآخر الرسايل',
                                 size: Sizes.iconMd,
                                 color: context.colors.primary,
                               ),
