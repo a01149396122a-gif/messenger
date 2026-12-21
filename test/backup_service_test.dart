@@ -129,6 +129,30 @@ void main() {
     );
   });
 
+  test('الاستعادة بترفض حقن جلسة أو إعدادات قفل من ملف متلاعب بيه', () async {
+    final target = File('${dir.path}/backup.rsbak');
+    await service.create(
+      targetPath: target.path,
+      password: 'pass',
+      includeMedia: false,
+      prefsOverride: <String, Object?>{
+        'sb-abcdef-auth-token': '{"access_token":"مسروق"}',
+        'app_lock_hash_v1': 'هاش',
+        'draft_v1_u1_c1': 'مسودة',
+      },
+    );
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await service.restore(
+      sourcePath: target.path,
+      password: 'pass',
+      mediaDirOverride: Directory('${dir.path}/media2'),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('sb-abcdef-auth-token'), isNull);
+    expect(prefs.getString('app_lock_hash_v1'), isNull);
+    expect(prefs.getString('draft_v1_u1_c1'), 'مسودة');
+  });
+
   test('الدمج بيضيف الناقص ويسيب الأحدث اللي على الجهاز', () async {
     final target = File('${dir.path}/backup.rsbak');
     await service.create(
@@ -242,6 +266,59 @@ void main() {
     expect(restored.mediaFiles, 2);
     expect(await File('${media2.path}/a1b2').length(), 2048);
     expect(await File('${media2.path}/c3d4').length(), 1024);
+  });
+
+  test('ملف ميديا كبير بيتنقل صح (بيتقرا في قطع)', () async {
+    final media1 = Directory('${dir.path}/media1')..createSync();
+    final media2 = Directory('${dir.path}/media2');
+    final big = List<int>.generate(3 * 1024 * 1024, (i) => i % 251);
+    await File('${media1.path}/big').writeAsBytes(big);
+
+    final target = File('${dir.path}/backup.rsbak');
+    await service.create(
+      targetPath: target.path,
+      password: 'pass',
+      includeMedia: true,
+      mediaDirOverride: media1,
+      prefsOverride: <String, Object?>{'draft_v1_u1_c1': 'x'},
+    );
+    await service.restore(
+      sourcePath: target.path,
+      password: 'pass',
+      mediaDirOverride: media2,
+    );
+    final back = await File('${media2.path}/big').readAsBytes();
+    expect(back.length, big.length);
+    expect(back.sublist(0, 1000), equals(big.sublist(0, 1000)));
+    expect(back.sublist(big.length - 1000), equals(big.sublist(big.length - 1000)));
+  });
+
+  test('الإلغاء في نص الميديا مابيسيبش ملف', () async {
+    final media1 = Directory('${dir.path}/media1')..createSync();
+    await File('${media1.path}/big').writeAsBytes(
+      List<int>.generate(2 * 1024 * 1024, (i) => i % 200),
+    );
+    final target = File('${dir.path}/backup.rsbak');
+    var calls = 0;
+    await expectLater(
+      service.create(
+        targetPath: target.path,
+        password: 'pass',
+        includeMedia: true,
+        mediaDirOverride: media1,
+        prefsOverride: <String, Object?>{'draft_v1_u1_c1': 'x'},
+        isCanceled: () => ++calls > 2,
+      ),
+      throwsA(isA<BackupCanceledException>()),
+    );
+    expect(await target.exists(), isFalse);
+    expect(await File('${target.path}.part').exists(), isFalse);
+  });
+
+  test('resolveTarget بيرجّع المكان المطلوب لو قابل للكتابة', () async {
+    final wanted = '${dir.path}/sub/out.rsbak';
+    final resolved = await service.resolveTarget(wanted, 'out.rsbak');
+    expect(resolved, wanted);
   });
 
   test('نص الرسايل مش موجود في الملف المشفّر', () async {
