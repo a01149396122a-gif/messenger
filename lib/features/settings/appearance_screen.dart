@@ -12,7 +12,8 @@ class AppearanceScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: const SettingsAppBar('المظهر', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(child: ValueListenableBuilder<ThemeMode>(
@@ -27,7 +28,7 @@ class AppearanceScreen extends StatelessWidget {
             // وفيها عينتان 24: primary وaccentGold.
             const SettingsSectionLabel('باليت التطبيق'),
             ValueListenableBuilder<ThemePreset>(
-              valueListenable: activePreset,
+              valueListenable: ThemePresetService.instance.value,
               builder: (context, preset, _) => Padding(
                 padding: EdgeInsetsDirectional.symmetric(
                   horizontal: Space.u16,
@@ -171,6 +172,7 @@ class AppearanceScreen extends StatelessWidget {
           ],
         ),
       )),
+      ),
       ),
     );
   }

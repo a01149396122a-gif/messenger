@@ -202,7 +202,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: const SettingsAppBar('الإعدادات', divider: true),
       body: DesktopSettingsBody(child: SettingsScrollFade(child: Scrollbar(
         controller: _scroll,
@@ -328,6 +329,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ],
       )))),
+      ),
     );
   }
 

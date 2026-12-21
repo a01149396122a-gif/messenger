@@ -448,11 +448,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     await Navigator.of(context).push(
       appChatPageRoute<void>(
         // التكبير بقى على مستوى التطبيق كله (AppTextScale في app.dart).
-        (_) => ChatScreen(
-          repository: widget.repository,
-          me: widget.me,
-          chat: chat!,
-          initialMessageId: hit.messageId,
+        // BlockSemantics: القايمة اللي تحت بتفضل في شجرة السيمانتكس، فمن
+        // غير كده قارئ الشاشة بيقرا أسماء مكررة.
+        (_) => BlockSemantics(
+          child: ChatScreen(
+            repository: widget.repository,
+            me: widget.me,
+            chat: chat!,
+            initialMessageId: hit.messageId,
+          ),
         ),
       ),
     );
@@ -906,12 +910,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     await Navigator.of(context).push(
       appChatPageRoute<void>(
-        (_) => ChatScreen(
-          repository: widget.repository,
-          me: widget.me,
-          chat: chat,
-          initialText: intent.text,
-          initialShares: media,
+        (_) => BlockSemantics(
+          child: ChatScreen(
+            repository: widget.repository,
+            me: widget.me,
+            chat: chat,
+            initialText: intent.text,
+            initialShares: media,
+          ),
         ),
       ),
     );
@@ -1219,10 +1225,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     await Navigator.of(context).push(
       appChatPageRoute<void>(
-        (_) => ChatScreen(
-          repository: widget.repository,
-          me: widget.me,
-          chat: chat,
+        (_) => BlockSemantics(
+          child: ChatScreen(
+            repository: widget.repository,
+            me: widget.me,
+            chat: chat,
+          ),
         ),
       ),
     );
@@ -1979,8 +1987,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () {
               Navigator.of(context).push(
                 AppPageRoute<void>(
-                  builder: (_) => StarredScreen(
-                      repository: widget.repository, me: widget.me),
+                  // BlockSemantics: القايمة اللي تحت بتفضل في شجرة
+                  // الـsemantics، فقارئ الشاشة بيقول اسم الزرار مرتين.
+                  builder: (_) => BlockSemantics(
+                    child: StarredScreen(
+                        repository: widget.repository, me: widget.me),
+                  ),
                 ),
               );
             },
@@ -1991,10 +2003,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () {
               Navigator.of(context).push(
                 AppPageRoute<void>(
-                  builder: (_) => ProfileScreen(
-                    repository: widget.repository,
-                    auth: widget.auth,
-                    me: widget.me,
+                  builder: (_) => BlockSemantics(
+                    child: ProfileScreen(
+                      repository: widget.repository,
+                      auth: widget.auth,
+                      me: widget.me,
+                    ),
                   ),
                 ),
               );

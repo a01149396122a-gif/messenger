@@ -195,7 +195,8 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: const SettingsAppBar('البيانات والتخزين', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(
@@ -325,6 +326,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
             ],
           ),
         )),
+      ),
       ),
     );
   }

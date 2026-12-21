@@ -77,7 +77,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: const SettingsAppBar('حذف الحساب'),
       body: DesktopSettingsBody(child: SettingsScrollFade(child: ListView(
         padding: EdgeInsetsDirectional.symmetric(
@@ -246,6 +247,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           ),
         ],
       ))),
+      ),
     );
   }
 }

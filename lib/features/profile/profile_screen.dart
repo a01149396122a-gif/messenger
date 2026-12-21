@@ -650,7 +650,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: SettingsAppBar(
         'بروفايلك',
         divider: true,
@@ -997,6 +998,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
         ),
+      ),
       ),
     );
   }

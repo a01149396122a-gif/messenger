@@ -105,7 +105,8 @@ class _HelpScreenState extends State<HelpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: const SettingsAppBar('المساعدة', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(
@@ -183,6 +184,7 @@ class _HelpScreenState extends State<HelpScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

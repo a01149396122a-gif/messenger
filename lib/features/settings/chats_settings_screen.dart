@@ -90,7 +90,8 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       appBar: const SettingsAppBar('المحادثات', divider: true),
       body: DesktopSettingsBody(
         child: SettingsScrollFade(child: ListView(
@@ -214,6 +215,7 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
           ),
         ],
       )),
+      ),
       ),
     );
   }

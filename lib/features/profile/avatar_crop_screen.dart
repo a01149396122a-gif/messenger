@@ -155,7 +155,8 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BlockSemantics(
+      child: Scaffold(
       backgroundColor: context.colors.mediaCanvas,
       appBar: AppBar(
         backgroundColor: context.colors.mediaCanvas,
@@ -325,6 +326,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
