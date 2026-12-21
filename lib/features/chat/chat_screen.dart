@@ -543,6 +543,9 @@ class _ChatScreenState extends State<ChatScreen>
     _reconnectSub = UserRealtime.instance.reconnected.listen((uid) {
       if (!mounted || uid != widget.me.id) return;
       unawaited(_flushAfterReconnect());
+      // اللي فات أثناء الانقطاع: القناة كانت ميتة، فالرسايل الجديدة ما
+      // وصلتش. بنعمل مزامنة كاملة بدل ما نستنى رسالة جديدة تحرّك الشاشة.
+      unawaited(_syncAfterResume());
     });
     // علامة القراءة بتتأخر عن الرسالة (الطرف التاني بيفتح الشات بعدها)،
     // فبنعيد السؤال كل شوية بسيط بدل ما نستنى حدث مش موجود.
@@ -1327,7 +1330,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        Future<void>.delayed(AppTiming.base.highlightHold, () {
+        Future<void>.delayed(context.motion.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -4941,8 +4944,6 @@ class _ChatScreenState extends State<ChatScreen>
         double lastLine = 0; // ignore: unused_local_variable
         double widest = 0;
         double textH = 0;
-        // عرض الفقاعة النهائي (أوسع سطر أو عرض الميتا، ومحدود بالمتاح).
-        double full = 0;
         if (avail.isFinite && avail > 0) {
           final TextPainter tp = TextPainter(
             text: TextSpan(text: text, style: measureStyle),

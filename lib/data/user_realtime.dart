@@ -33,6 +33,24 @@ class UserRealtime {
   String? _uid;
   int _generation = 0;
 
+  /// هل القناة مشتركة فعلًا دلوقتي؟ بتتظبط من رد subscribe نفسه، مش من
+  /// وجود الكائن — عشان الكائن بيفضل موجود بعد ما القناة تموت.
+  bool _subscribed = false;
+
+  /// إعادة الاشتراك التلقائي: مؤقت الباك أوف وعدّاد المحاولات.
+  Timer? _resubscribeTimer;
+  int _resubscribeAttempt = 0;
+
+  /// نبضة الحياة: بتكشف القناة الميتة قبل ما المستخدم يحس بالصمت.
+  Timer? _heartbeat;
+  int _missedBeats = 0;
+  static const Duration _heartbeatEvery = Duration(seconds: 20);
+  static const Duration _maxResubscribeDelay = Duration(seconds: 60);
+
+  /// اشتغلنا مرة على الأقل في العمر ده. أول اشتراك مش «إعادة اتصال»،
+  /// فمش بنبعت حدث reconnect؛ أي اشتراك بعده إعادة اتصال بيعمل refetch.
+  bool _everConnected = false;
+
   /// فحص الشبكة بعد ما الاشتراك يقع، وإعادة الفحص طول ما إحنا أوفلاين.
   Timer? _linkCheck;
   Timer? _linkRetry;
@@ -51,12 +69,40 @@ class UserRealtime {
   }
 
   Future<void> useUser(String? uid) async {
-    if (uid == _uid && (_channel != null || uid == null)) return;
+    if (uid == null) {
+      if (_uid == null) return;
+      _generation++;
+      _uid = null;
+      _stopTimers();
+      _subscribed = false;
+      _connectedOnce = false;
+      _everConnected = false;
+      final previous = _channel;
+      _channel = null;
+      if (previous != null) {
+        try {
+          await Supabase.instance.client.removeChannel(previous);
+        } catch (_) {
+          // ممكن يكون اتقفل بالفعل.
+        }
+      }
+      return;
+    }
+    final sameUser = uid == _uid;
+    // نفس المستخدم وقناته شغالة فعلًا: مفيش حاجة تتعمل.
+    if (sameUser && _channel != null && _subscribed) return;
+    // غير كده — مستخدم جديد، أو نفس المستخدم وقناته ماتت (أو ما اشتركتش
+    // أصلًا) — بنعيد الاشتراك. الرجوع بدري هنا كان بيسيب التطبيق أصم
+    // للأبد بعد أول مرة القناة تقع.
     final generation = ++_generation;
     _uid = uid;
+    _stopTimers();
+    _subscribed = false;
+    _connectedOnce = false;
+    _resubscribeAttempt = 0;
+    if (!sameUser) _everConnected = false;
     final previous = _channel;
     _channel = null;
-    _connectedOnce = false;
     if (previous != null) {
       try {
         await Supabase.instance.client.removeChannel(previous);
@@ -64,8 +110,15 @@ class UserRealtime {
         // ممكن يكون اتقفل بالفعل.
       }
     }
+    if (generation != _generation) return;
+    _openChannel(generation);
+  }
+
+  /// بتفتح قناة `user:<uid>` جديدة وبتشترك. منفصلة عن [useUser] عشان
+  /// إعادة الاشتراك التلقائي تستخدمها من غير ما تعمل دورة حياة كاملة.
+  void _openChannel(int generation) {
+    final uid = _uid;
     if (uid == null || generation != _generation) return;
-    var connectedBefore = false;
     try {
       final channel = Supabase.instance.client.channel(
         'user:$uid',
@@ -95,32 +148,139 @@ class UserRealtime {
               })
           .subscribe((status, _) {
         if (generation != _generation) return;
-        if (status != RealtimeSubscribeStatus.subscribed) {
-          if (status == RealtimeSubscribeStatus.channelError ||
-              status == RealtimeSubscribeStatus.timedOut ||
-              status == RealtimeSubscribeStatus.closed) {
-            _connectedOnce = false;
-            // الاشتراك وقع: ممكن تكون الشبكة قطعت (طيران) وممكن الوب
-            // سوكت بس هو اللي ممنوع والنت شغال. فحص خفيف بعد لحظة
-            // بيفرّق بينهم — ولو النت قاطع بنعلنه عشان الإرسال يدخل
-            // الطابور فورًا بدل ما يستنى ٢٠ ثانية لكل رسالة.
-            _scheduleLinkCheck(generation);
-          }
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          _onSubscribed(generation);
           return;
         }
-        _linkCheck?.cancel();
-        _linkCheck = null;
-        _linkRetry?.cancel();
-        _linkRetry = null;
-        // رجعنا متصلين: بنعلنها قبل أي حاجة عشان الطابور يتفرّغ.
-        NetworkStatus.instance.reportLink(online: true);
-        _connectedOnce = true;
-        if (connectedBefore) _connected.add(uid);
-        connectedBefore = true;
+        if (status == RealtimeSubscribeStatus.channelError ||
+            status == RealtimeSubscribeStatus.timedOut ||
+            status == RealtimeSubscribeStatus.closed) {
+          _onChannelDown(generation);
+        }
       });
     } catch (_) {
-      if (generation == _generation) _channel = null;
+      if (generation == _generation) {
+        _channel = null;
+        _onChannelDown(generation);
+      }
     }
+  }
+
+  /// الاشتراك نجح (أول مرة أو بعد إعادة اتصال).
+  void _onSubscribed(int generation) {
+    if (generation != _generation) return;
+    _subscribed = true;
+    _missedBeats = 0;
+    _resubscribeAttempt = 0;
+    _resubscribeTimer?.cancel();
+    _resubscribeTimer = null;
+    _linkCheck?.cancel();
+    _linkCheck = null;
+    _linkRetry?.cancel();
+    _linkRetry = null;
+    // رجعنا متصلين: بنعلنها قبل أي حاجة عشان الطابور يتفرّغ.
+    NetworkStatus.instance.reportLink(online: true);
+    _connectedOnce = true;
+    // إعادة اتصال (مش أول اشتراك): اللي فات أثناء الانقطاع لازم يتجاب.
+    // القايمة والمحادثة المفتوحة بيسمعوا للحدث ده وبيعملوا refetch.
+    if (_everConnected) {
+      final uid = _uid;
+      if (uid != null) _connected.add(uid);
+    }
+    _everConnected = true;
+    _startHeartbeat(generation);
+  }
+
+  /// القناة وقعت: بنعلنها، بنفحص الشبكة، وبنعيد الاشتراك بـباك أوف.
+  void _onChannelDown(int generation) {
+    if (generation != _generation) return;
+    _subscribed = false;
+    _connectedOnce = false;
+    // النبضة بتتقفل هنا: مهمتها كشف الموت *وأنا مشترك*. بعد ما القناة
+    // وقعت، إعادة الاشتراك هي اللي مسؤولة (وبتشتغل بنبضتها من جديد).
+    _heartbeat?.cancel();
+    _heartbeat = null;
+    _missedBeats = 0;
+    // الاشتراك وقع: ممكن تكون الشبكة قطعت (طيران) وممكن الوب
+    // سوكت بس هو اللي ممنوع والنت شغال. فحص خفيف بعد لحظة
+    // بيفرّق بينهم — ولو النت قاطع بنعلنه عشان الإرسال يدخل
+    // الطابور فورًا بدل ما يستنى ٢٠ ثانية لكل رسالة.
+    _scheduleLinkCheck(generation);
+    _resubscribe(generation);
+  }
+
+  /// بتجدول إعادة اشتراك واحدة. الباك أوف: ٢، ٤، ٨، ١٦، ٣٢، وبعدها ٦٠
+  /// ثانية كسقف. السقف مش صغير بالعمد: السوكيت بيعيد الاتصال لوحده،
+  /// وإحنا مش عايزين نعمل قناة جديدة كل ثانيتين على شبكة بتقطّع.
+  void _resubscribe(int generation) {
+    if (generation != _generation || _uid == null) return;
+    // واحد بس في الطريق — الاشتراك بيرمي أكتر من حالة في التتابع.
+    if (_resubscribeTimer != null) return;
+    final attempt = _resubscribeAttempt++;
+    final shift = attempt > 4 ? 4 : attempt;
+    var delay = Duration(seconds: 2 * (1 << shift));
+    if (delay > _maxResubscribeDelay) delay = _maxResubscribeDelay;
+    _resubscribeTimer = Timer(delay, () { // design-lint: ok (باك أوف شبكة، مش حركة)
+      _resubscribeTimer = null;
+      unawaited(_reconnectNow(generation));
+    });
+  }
+
+  Future<void> _reconnectNow(int generation) async {
+    if (generation != _generation || _uid == null) return;
+    final previous = _channel;
+    _channel = null;
+    if (previous != null) {
+      try {
+        await Supabase.instance.client.removeChannel(previous);
+      } catch (_) {
+        // ممكن يكون اتقفل بالفعل.
+      }
+    }
+    if (generation != _generation) return;
+    _openChannel(generation);
+  }
+
+  /// نبضة حياة كل ٢٠ ثانية.
+  ///
+  /// ليه: القناة ممكن تموت من غير ما الـsubscribe callback يتبعت (سوكيت
+  /// نص-مفتوح، تبويب نام، شبكة موبايل بدّلت). في الحالة دي الكود بيفضل
+  /// فاكر نفسه مشترك والنبض بيوقف ساكت. النبضة بتقارن الحقيقة بالسوكيت.
+  void _startHeartbeat(int generation) {
+    _heartbeat?.cancel();
+    _heartbeat = Timer.periodic(_heartbeatEvery, (_) { // design-lint: ok (نبضة حياة، مش حركة)
+      if (generation != _generation || _uid == null) return;
+      final socketUp = Supabase.instance.client.realtime.isConnected;
+      if (socketUp && _subscribed) {
+        _missedBeats = 0;
+        return;
+      }
+      if (!socketUp) {
+        // السوكيت نفسه قاطع: RealtimeClient بيعيد الاتصال لوحده والقناة
+        // بترجع تشترك لوحدها. مش بنعمل قنوات جديدة على نت قاطع.
+        _missedBeats = 0;
+        return;
+      }
+      _missedBeats++;
+      // نبضة واحدة بايظة مش كفاية: السوكيت بيعيد الاتصال لوحده في ثانية،
+      // والاشتراك بيرجع من غير تدخل. تنتين ورا بعض = القناة ميتة فعلًا.
+      if (_missedBeats < 2) return;
+      _missedBeats = 0;
+      _subscribed = false;
+      _resubscribe(generation);
+    });
+  }
+
+  void _stopTimers() {
+    _heartbeat?.cancel();
+    _heartbeat = null;
+    _resubscribeTimer?.cancel();
+    _resubscribeTimer = null;
+    _linkCheck?.cancel();
+    _linkCheck = null;
+    _linkRetry?.cancel();
+    _linkRetry = null;
+    _missedBeats = 0;
   }
 
   /// فحص الشبكة بعد وقوع الاشتراك، وإعادة الفحص طول ما إحنا أوفلاين.
