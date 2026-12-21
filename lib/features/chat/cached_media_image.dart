@@ -44,6 +44,29 @@ class CachedMediaImage extends StatefulWidget {
 class _CachedMediaImageState extends State<CachedMediaImage> {
   Future<Object?>? _future;
 
+  /// على الويب الصورة بتترسم من لينك موقّع، واللينك بيتغير كل ما نطلبه.
+  /// والمفتاح اللي Flutter بيستخدمه للصورة هو اللينك نفسه — فلينك جديد =
+  /// صورة جديدة = spinner وفلicker وتنزيل تاني لنفس الملف. بنحتفظ باللينك
+  /// لكل مسار لحد ما يقرب يموت، فالمفتاح يفضل ثابت.
+  static final Map<String, _WebUrl> _webUrls = <String, _WebUrl>{};
+
+  static String _webKey(String path, String? bucket) =>
+      bucket == null ? path : '$bucket|$path';
+
+  Future<String?> _webUrl(String path, String? bucket) async {
+    final key = _webKey(path, bucket);
+    final cached = _webUrls[key];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.url;
+    }
+    final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
+    if (url != null) {
+      // 15 دقيقة صلاحية اللينك؛ بنستخدم 10 عشان ما نوصلش للحظة الموت.
+      _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10)));
+    }
+    return url;
+  }
+
   // Stickers are part of the existing sticker picker, not message attachments.
   Future<Object?> _load({bool manual = false}) async {
     final path = widget.path;
@@ -58,7 +81,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
         throw const _DownloadOnTap();
       }
     }
-    if (kIsWeb) return MediaService.instance.signedUrl(path, bucketId: bucket);
+    if (kIsWeb) return _webUrl(path, bucket);
     return cache.get(path, bucketId: bucket);
   }
 
@@ -171,4 +194,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
 
 class _DownloadOnTap implements Exception {
   const _DownloadOnTap();
+}
+
+/// لينك موقّع محفوظ على الويب مع وقت انتهائه.
+class _WebUrl {
+  const _WebUrl(this.url, this.expiresAt);
+
+  final String url;
+  final DateTime expiresAt;
 }
