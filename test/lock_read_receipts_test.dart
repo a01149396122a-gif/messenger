@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/app_lock_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/notification_service.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -56,5 +57,47 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(repo.calls.any((c) => c.startsWith('markRead')), isTrue);
+  });
+
+  // نفس القاعدة على الإشعارات: المحادثة المفتوحة بتسكت الإشعار طول ما
+  // المستخدم شايفها. والقفل معناه إنه مش شايفها — فالسكوت كان بيخلي
+  // الرسالة توصل من غير أي تنبيه لحد ما يفتح التطبيق بنفسه.
+  group('سكوت إشعار المحادثة المفتوحة', () {
+    test('مفتوح على المحادثة: مفيش إشعار', () {
+      expect(
+        NotificationService.suppressForActiveChat(
+          isActiveChat: true,
+          locked: false,
+        ),
+        isTrue,
+      );
+    });
+
+    test('مقفول على المحادثة: الإشعار بيوصل', () {
+      expect(
+        NotificationService.suppressForActiveChat(
+          isActiveChat: true,
+          locked: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('محادثة تانية: الإشعار بيوصل في الحالتين', () {
+      expect(
+        NotificationService.suppressForActiveChat(
+          isActiveChat: false,
+          locked: false,
+        ),
+        isFalse,
+      );
+      expect(
+        NotificationService.suppressForActiveChat(
+          isActiveChat: false,
+          locked: true,
+        ),
+        isFalse,
+      );
+    });
   });
 }
