@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/oauth.dart';
+import 'avatar_service.dart';
 import 'offline_error.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
@@ -276,6 +277,12 @@ class AuthService {
     if (error is GoogleNoToken) {
       return 'جوجل مرجّعش تصريح دخول. جرب تاني، ولو كررت نفس الحكاية ادخل بالإيميل.';
     }
+    // رفع صورة البروفايل: الصورة مش بتتغيّر، فلازم نقول كده بصراحة بدل
+    // «حصل خطأ غير متوقع» اللي مش بتقول للمستخدم يعمل إيه.
+    if (error is AvatarUploadFailed) {
+      return 'الصورة مرفعتش — الرفع وقف في النص. جرّب تاني، ولو كررت نفس الحكاية جرّب صورة تانية.';
+    }
+    if (error is AvatarRejected) return error.message;
     if (error is AuthException) {
       final msg = error.message.toLowerCase();
       // كود الاسترجاع: غلط، أو انتهت مدته، أو اتستخدم قبل كده. الرسالة

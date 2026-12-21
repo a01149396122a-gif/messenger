@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
+
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/avatar_service.dart';
 import 'package:messenger/features/auth/forgot_password_sheet.dart';
 import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/profile/delete_account_screen.dart';
@@ -380,6 +383,48 @@ void main() {
     });
   });
 
+  group('صورة البروفايل', () {
+    test('فشل رفع الصورة بيقول للمستخدم إنها مرفعتش، مش «خطأ غير متوقع»',
+        () {
+      final message = AuthService.arabicError(
+        const AvatarUploadFailed('upload 500'),
+      );
+      expect(message.contains('الصورة مرفعتش'), isTrue);
+      expect(message, isNot(AuthService.unexpectedError));
+    });
+
+    test('سبب رفض الصورة بيوصل زي ما هو', () {
+      expect(
+        AuthService.arabicError(
+          const AvatarRejected('الصورة كبيرة أوي — لازم تكون أقل من 200 ك.ب.'),
+        ),
+        'الصورة كبيرة أوي — لازم تكون أقل من 200 ك.ب.',
+      );
+    });
+
+    test('صورة أكبر من الحد بتترفض قبل ما تتحاول ترفع', () async {
+      final uploader = _RecordingUploader();
+      final service = AvatarService(uploader: uploader);
+      final big = Uint8List(AvatarService.maxBytes + 1);
+
+      await expectLater(
+        service.upload(uid: 'u1', jpeg: big),
+        throwsA(isA<AvatarRejected>()),
+      );
+      expect(uploader.uploads, 0);
+    });
+
+    test('صورة في الحد بتروح للرفع فعلًا وبترجّع مسارها', () async {
+      final uploader = _RecordingUploader();
+      final service = AvatarService(uploader: uploader);
+
+      final path = await service.upload(uid: 'u1', jpeg: Uint8List(1024));
+
+      expect(uploader.uploads, 1);
+      expect(path, startsWith('avatar/u1/'));
+    });
+  });
+
   group('تغيير الاسم', () {
     testWidgets('الاسم بيتقص عند 40 حرف زي شاشة الحساب', (tester) async {
       final auth = FakeAuth();
@@ -633,4 +678,22 @@ void main() {
       );
     });
   });
+}
+
+
+/// رافع صور وهمي: بيسجّل النداءات من غير أي شبكة.
+class _RecordingUploader implements AvatarUploader {
+  int uploads = 0;
+  final List<String> deleted = <String>[];
+
+  @override
+  Future<String> upload({required String uid, required Uint8List jpeg}) async {
+    uploads++;
+    return avatarPathFor(uid);
+  }
+
+  @override
+  Future<void> delete(String path) async {
+    deleted.add(path);
+  }
 }
