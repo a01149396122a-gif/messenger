@@ -1983,26 +1983,47 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.
       // المواصفة: توهج ذهبي على زر المحادثة الجديدة (وممنوع في أي مكان
       // تاني: لا صفوف ولا فقاعات).
-      floatingActionButton: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.r16),
-          boxShadow: context.shadows.goldGlow,
-        ),
-        child: FloatingActionButton(
-        onPressed: _busy ? null : _showNewChatSheet,
-        tooltip: 'محادثة جديدة',
-        // المواصفة: 56×56، خلفية card، حد ذهبي رفيع، أيقونة ذهبية.
-        backgroundColor: context.colors.card,
-        foregroundColor: context.colors.accentGold,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.r16),
-          side: BorderSide(
-            color: context.colors.accentGoldBorder,
-            width: Sizes.borderWidth,
+      // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
+      // ذهبية، وتوهج ذهبي (وممنوع في أي مكان تاني: لا صفوف ولا فقاعات).
+      // مش FloatingActionButton: الثيم بيحط لون الـFAB
+      // (FloatingActionButtonThemeData)، والتوكنز اللي هنا كانت بتتغلب
+      // فيطلع مربع غامق. عنصر صريح بياخد التوكنز على طول.
+      floatingActionButton: Tooltip(
+        message: 'محادثة جديدة',
+        child: Semantics(
+          button: true,
+          label: 'محادثة جديدة',
+          child: Pressable(
+            enabled: !_busy,
+            scale: 1,
+            child: Material(
+              color: context.colors.card,
+              borderRadius: BorderRadius.circular(Radii.r16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _busy ? null : _showNewChatSheet,
+                child: Container(
+                  key: const Key('new_chat_fab'),
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(Radii.r16),
+                    border: Border.all(
+                      color: context.colors.accentGoldBorder,
+                      width: Sizes.borderWidth,
+                    ),
+                    boxShadow: context.shadows.goldGlow,
+                  ),
+                  child: Icon(
+                    Icons.chat_rounded,
+                    size: Sizes.iconLg,
+                    color: context.colors.accentGold,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-        child: const Icon(Icons.chat_rounded, size: Sizes.iconLg),
-      ),
       ),
       body: Column(
         children: <Widget>[
