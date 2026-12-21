@@ -37,7 +37,10 @@ class ChatWallpaperLayer extends StatelessWidget {
         // الوضع النهاري/الليلي من غير شرط هنا.
         return ColoredBox(color: AppChatColors.of(context).chatBackground);
       case WallpaperKind.solid:
-        return _dimmed(context, ColoredBox(color: _parse(wallpaper.colorA, context.colors.chatCanvas)));
+        return _dimmed(
+            context,
+            ColoredBox(
+                color: _parse(wallpaper.colorA, context.colors.chatCanvas)));
       case WallpaperKind.gradient:
         final a = _parse(wallpaper.colorA, context.colors.card);
         final b = _parse(wallpaper.colorB, context.colors.chatCanvas);
@@ -59,12 +62,14 @@ class ChatWallpaperLayer extends StatelessWidget {
         return _dimmed(
           context,
           CustomPaint(
-            painter: _DoodlePainter(base, context.colors.onMedia.withValues(alpha: 0.05)),
+            painter: _DoodlePainter(
+                base, context.colors.onMedia.withValues(alpha: 0.05)),
             child: const SizedBox.expand(),
           ),
         );
       case WallpaperKind.customLocal:
-        return _dimmed(context, _CustomImage(sha256: wallpaper.sha256, store: store));
+        return _dimmed(
+            context, _CustomImage(sha256: wallpaper.sha256, store: store));
     }
   }
 
@@ -78,7 +83,8 @@ class ChatWallpaperLayer extends StatelessWidget {
         child,
         IgnorePointer(
           child: ColoredBox(
-            color: context.colors.mediaScrim.withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
+            color: context.colors.mediaScrim
+                .withValues(alpha: wallpaper.dim.clamp(0.0, 0.85)),
           ),
         ),
       ],

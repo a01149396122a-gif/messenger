@@ -121,6 +121,83 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
   });
 
+  testWidgets('فشل رفع الملف برسالة واضحة ومفيش صف', (tester) async {
+    final repository = FakeStatusRepository()
+      ..publishError = StatusMediaUploadException('put', 404);
+    final media = StatusMediaBytes(
+      bytes: Uint8List.fromList(<int>[0, 1, 2, 3]),
+      name: 'photo.jpg',
+      mime: 'image/jpeg',
+    );
+    await pumpComposer(
+      tester,
+      repository,
+      pickMedia: ({bool video = false}) async => media,
+    );
+    await tester.tap(find.byTooltip('إضافة صورة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('مقدرتش أرفع الملف، جرّب تاني'), findsWidgets);
+    expect(repository.publishedImages, isEmpty);
+  });
+
+  testWidgets('ملف mp4 جاي من مسار الصور بيتنشر فيديو مش صورة', (tester) async {
+    final repository = FakeStatusRepository();
+    // المنتقي رجّع النوع غلط (صورة) لكن الملف mp4 — التصنيف لازم يصحّح.
+    final media = StatusMediaBytes(
+      bytes: Uint8List.fromList(<int>[0, 1, 2, 3]),
+      name: 'qa-status-4s.mp4',
+      mime: 'image/jpeg',
+      isVideo: false,
+    );
+    await pumpComposer(
+      tester,
+      repository,
+      pickMedia: ({bool video = false}) async => media,
+    );
+    await tester.tap(find.byTooltip('إضافة صورة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byTooltip('شيل الفيديو'), findsOneWidget);
+    expect(find.byTooltip('شيل الصورة'), findsNothing);
+
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(repository.publishedImages, hasLength(1));
+    expect(repository.publishedImages.single['kind'], 'video');
+    expect(repository.publishedImages.single['mime'], 'video/mp4');
+  });
+
+  testWidgets('ملف jpg بيفضل صورة', (tester) async {
+    final repository = FakeStatusRepository();
+    final media = StatusMediaBytes(
+      bytes: Uint8List.fromList(<int>[0, 1, 2, 3]),
+      name: 'photo.jpg',
+      mime: 'image/jpeg',
+    );
+    await pumpComposer(
+      tester,
+      repository,
+      pickMedia: ({bool video = false}) async => media,
+    );
+    await tester.tap(find.byTooltip('إضافة صورة'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byTooltip('شيل الصورة'), findsOneWidget);
+    await tester.tap(find.text('نشر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(repository.publishedImages.single['kind'], 'image');
+  });
+
   testWidgets('تبديل المعاينة ما بيسيبش حقل نص زيادة', (tester) async {
     final handle = tester.ensureSemantics();
     final repository = FakeStatusRepository();

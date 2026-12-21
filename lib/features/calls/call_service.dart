@@ -161,7 +161,8 @@ class CallService {
   static const Duration ringTimeout = Duration(seconds: 45); // design-lint: ok
 
   /// لو الاتصال ما اتظبطش في المدة دي بعد القبول.
-  static const Duration connectTimeout = Duration(seconds: 10); // design-lint: ok
+  static const Duration connectTimeout =
+      Duration(seconds: 10); // design-lint: ok
 
   final CallRepository _repo = CallRepository();
   final StreamController<CallUiState> _states =
@@ -241,7 +242,9 @@ class CallService {
         final status = callStatusFrom(map['status'] as String?);
         // مكالمة شغالة عندي وحالتها اتغيرت عند الطرف التاني: المسار ده
         // احتياطي لـchat:<id> لو القناة دي وقعت أو اتأخرت.
-        if (callId != null && callId == _call?.id && status != CallStatus.ringing) {
+        if (callId != null &&
+            callId == _call?.id &&
+            status != CallStatus.ringing) {
           _enqueue(() => _onRemoteStatus(status));
           return;
         }
@@ -322,7 +325,8 @@ class CallService {
       await _preparePeer();
 
       final offer = await _pc!.createOffer();
-      final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+      final tuned =
+          RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
       await _pc!.setLocalDescription(tuned);
       await _repo.sendSignal(
         callId: call.id,
@@ -514,7 +518,8 @@ class CallService {
       if (!_remoteDescriptionSet) {
         // لسه موصلش: بنحاول كام مرة قصيرة قبل ما نستسلم
         for (var i = 0; i < 10 && !_remoteDescriptionSet; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 500)); // design-lint: ok
+          await Future<void>.delayed(
+              const Duration(milliseconds: 500)); // design-lint: ok
           await _drainSignals();
         }
       }
@@ -601,7 +606,8 @@ class CallService {
       // إنهاء سابق لسه بيكتب في الشبكة: الشاشة بتتقفل فورًا بدل ما الزرار
       // يبان كأنه مش شغال.
       if (_state.phase != CallPhase.ended) {
-        _setState(_state.copyWith(phase: CallPhase.ended, note: 'انتهت المكالمة'));
+        _setState(
+            _state.copyWith(phase: CallPhase.ended, note: 'انتهت المكالمة'));
       }
       return;
     }
@@ -789,16 +795,14 @@ class CallService {
     // الشاشة تفضل «بيتوصل…» والصف يفضل accepted من غير نهاية.
     final MediaStream stream;
     try {
-      stream = await navigator.mediaDevices
-          .getUserMedia(<String, dynamic>{
-            'audio': <String, dynamic>{
-              'echoCancellation': true,
-              'noiseSuppression': false,
-              'autoGainControl': false,
-            },
-            'video': false,
-          })
-          .timeout(const Duration(seconds: 12)); // design-lint: ok
+      stream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+        'audio': <String, dynamic>{
+          'echoCancellation': true,
+          'noiseSuppression': false,
+          'autoGainControl': false,
+        },
+        'video': false,
+      }).timeout(const Duration(seconds: 12)); // design-lint: ok
     } on TimeoutException {
       throw StateError('mic_timeout');
     }
@@ -847,7 +851,8 @@ class CallService {
       });
       // بنستنى ٣٠٠ مللي (أو اكتمال الجمع) وبنبعتهم مرة واحدة.
       _iceFlush?.cancel();
-      _iceFlush = Timer(const Duration(milliseconds: 300), () { // design-lint: ok
+      _iceFlush = Timer(const Duration(milliseconds: 300), () {
+        // design-lint: ok
         unawaited(_flushLocalCandidates());
       });
     };
@@ -865,8 +870,7 @@ class CallService {
         _connectTimer?.cancel();
         _dropTimer?.cancel();
         _markActive();
-      } else if (state ==
-          RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         unawaited(_finish(
           status: 'failed',
           note: 'الاتصال فشل',
@@ -882,7 +886,8 @@ class CallService {
             await _pc?.restartIce();
           } catch (_) {}
         }());
-        _dropTimer = Timer(const Duration(seconds: 20), () { // design-lint: ok
+        _dropTimer = Timer(const Duration(seconds: 20), () {
+          // design-lint: ok
           if (_state.phase == CallPhase.active ||
               _state.phase == CallPhase.connecting) {
             unawaited(_finish(
@@ -1092,9 +1097,11 @@ class CallService {
       (_) => unawaited(_sampleUsage()),
     );
     _durationTimer?.cancel();
-    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok
+    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // design-lint: ok
       _setState(_state.copyWith(
-        duration: _state.duration + const Duration(seconds: 1), // design-lint: ok
+        duration:
+            _state.duration + const Duration(seconds: 1), // design-lint: ok
       ));
     });
   }
@@ -1141,13 +1148,15 @@ class CallService {
     final call = _call;
     if (call == null) return;
     // المكالمة اتقفلت عندنا خلاص: مفيش حالة جديدة تغيّر الشاشة.
-    if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) return;
+    if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle)
+      return;
     switch (status) {
       case CallStatus.accepted:
         // المتصل: الطرف التاني رد، بنستنى الـ answer والاتصال
         if (_state.phase == CallPhase.outgoing) {
           _ringTimer?.cancel();
-          _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
+          _setState(
+              _state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
           _startConnectTimer();
         }
         break;
@@ -1219,7 +1228,8 @@ class CallService {
         _remoteDescriptionSet = true;
         await _flushPendingCandidates();
         final answer = await pc.createAnswer();
-        final tuned = RTCSessionDescription(_tuneSdp(answer.sdp ?? ''), answer.type);
+        final tuned =
+            RTCSessionDescription(_tuneSdp(answer.sdp ?? ''), answer.type);
         await pc.setLocalDescription(tuned);
         await _repo.sendSignal(
           callId: row.callId,
@@ -1237,9 +1247,7 @@ class CallService {
         break;
       case 'ice':
         final batch = row.payload['candidates'];
-        final items = batch is List
-            ? batch
-            : <dynamic>[row.payload];
+        final items = batch is List ? batch : <dynamic>[row.payload];
         for (final item in items) {
           if (item is! Map) continue;
           final candidate = item['candidate'] as String?;

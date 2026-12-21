@@ -186,13 +186,16 @@ class ChatSummary {
     final lastAt = map['last_message_at'];
     return ChatSummary(
       id: map['id'] as String,
-      type: (map['type'] as String?) == 'group' ? ChatType.group : ChatType.direct,
+      type: (map['type'] as String?) == 'group'
+          ? ChatType.group
+          : ChatType.direct,
       title: (map['title'] as String?) ?? '',
       members: members,
       myRole: roleFromString(map['my_role'] as String?),
       seq: (map['seq'] as num?)?.toInt() ?? 0,
       lastMessageText: (map['last_message_text'] as String?) ?? '',
-      lastMessageAt: lastAt is String ? DateTime.tryParse(lastAt)?.toLocal() : null,
+      lastMessageAt:
+          lastAt is String ? DateTime.tryParse(lastAt)?.toLocal() : null,
       myLastReadSeq: (map['my_last_read_seq'] as num?)?.toInt() ?? 0,
       unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,
       photoUrl: map['photo_url'] as String?,
@@ -200,7 +203,6 @@ class ChatSummary {
     );
   }
 }
-
 
 /// حالة الكتم والتثبيت لمحادثة، من my_chat_flags().
 class ChatFlags {

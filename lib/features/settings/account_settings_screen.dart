@@ -74,15 +74,15 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           width: 300,
           height: 110,
           child: Form(
-          key: form,
-          child: ArabicCountedField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 40,
-            labelText: 'الاسم الظاهر',
-            validator: (value) =>
-                (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
-          ),
+            key: form,
+            child: ArabicCountedField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 40,
+              labelText: 'الاسم الظاهر',
+              validator: (value) =>
+                  (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
+            ),
           ),
         ),
         actions: <Widget>[
@@ -125,13 +125,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           width: 300,
           height: 190,
           child: ArabicCountedField(
-          initialValue: draft,
-          autofocus: true,
-          maxLength: AccountSettingsScreen.aboutMaxLength,
-          maxLines: 3,
-          hintText: 'اكتب حاجة عنك',
-          onChanged: (value) => draft = value,
-        ),
+            initialValue: draft,
+            autofocus: true,
+            maxLength: AccountSettingsScreen.aboutMaxLength,
+            maxLines: 3,
+            hintText: 'اكتب حاجة عنك',
+            onChanged: (value) => draft = value,
+          ),
         ),
         actions: <Widget>[
           TextButton(
@@ -139,8 +139,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(draft.trim()),
+            onPressed: () => Navigator.of(dialogContext).pop(draft.trim()),
             child: const Text('حفظ'),
           ),
         ],
@@ -179,74 +178,75 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     return Scaffold(
       appBar: const SettingsAppBar('الحساب'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          SizedBox(height: context.spacing.xl),
-          Center(
-            child: Text(
-              '@$_username',
-              textDirection: TextDirection.ltr,
-              style: context.texts.bodySmall,
-            ),
-          ),
-          SizedBox(height: context.spacing.xl),
-          SettingsCard(
-            children: <Widget>[
-              SettingsTile(
-                icon: Icons.badge_outlined,
-                title: 'الاسم',
-                subtitle: _name,
-                onTap: _busy ? null : _editName,
+        child: SettingsScrollFade(
+            child: ListView(
+          padding: EdgeInsets.only(bottom: context.spacing.xxl),
+          children: <Widget>[
+            SizedBox(height: context.spacing.xl),
+            Center(
+              child: Text(
+                '@$_username',
+                textDirection: TextDirection.ltr,
+                style: context.texts.bodySmall,
               ),
-              SettingsTile(
-                icon: Icons.info_outline,
-                title: 'النبذة',
-                subtitle: _loadingAbout
-                    ? 'بنحمّل النبذة…'
-                    : !_loaded
-                        ? 'النبذة محمّلتش. اضغط وحاول تاني.'
-                        : (about == null || about.isEmpty)
-                            ? 'اكتب حاجة عنك (${AccountSettingsScreen.aboutMaxLength} حرف كحد أقصى)'
-                            : about,
-                onTap: _busy || _loadingAbout
+            ),
+            SizedBox(height: context.spacing.xl),
+            SettingsCard(
+              children: <Widget>[
+                SettingsTile(
+                  icon: Icons.badge_outlined,
+                  title: 'الاسم',
+                  subtitle: _name,
+                  onTap: _busy ? null : _editName,
+                ),
+                SettingsTile(
+                  icon: Icons.info_outline,
+                  title: 'النبذة',
+                  subtitle: _loadingAbout
+                      ? 'بنحمّل النبذة…'
+                      : !_loaded
+                          ? 'النبذة محمّلتش. اضغط وحاول تاني.'
+                          : (about == null || about.isEmpty)
+                              ? 'اكتب حاجة عنك (${AccountSettingsScreen.aboutMaxLength} حرف كحد أقصى)'
+                              : about,
+                  onTap: _busy || _loadingAbout
+                      ? null
+                      : (_loaded ? _editAbout : _load),
+                ),
+              ],
+            ),
+            SizedBox(height: context.spacing.lg),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: context.spacing.xl),
+              child: Text(
+                'تقدر تحدد مين يشوف نبذتك من شاشة الخصوصية.',
+                textAlign: TextAlign.center,
+                style: context.texts.bodySmall,
+              ),
+            ),
+            SizedBox(height: context.spacing.xl),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.delete_outline, size: 20),
+                label: const Text('حذف حسابي'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  foregroundColor: danger,
+                  side: BorderSide(color: danger),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
+                onPressed: _busy
                     ? null
-                    : (_loaded ? _editAbout : _load),
+                    : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) =>
+                              DeleteAccountScreen(auth: widget.auth),
+                        )),
               ),
-            ],
-          ),
-          SizedBox(height: context.spacing.lg),
-          Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: context.spacing.xl),
-            child: Text(
-              'تقدر تحدد مين يشوف نبذتك من شاشة الخصوصية.',
-              textAlign: TextAlign.center,
-              style: context.texts.bodySmall,
             ),
-          ),
-          SizedBox(height: context.spacing.xl),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.delete_outline, size: 20),
-              label: const Text('حذف حسابي'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: danger,
-                side: BorderSide(color: danger),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: _busy
-                  ? null
-                  : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => DeleteAccountScreen(auth: widget.auth),
-                      )),
-            ),
-          ),
-        ],
-      )),
+          ],
+        )),
       ),
     );
   }

@@ -110,19 +110,15 @@ WebpInfo? parseWebpHeader(Uint8List bytes) {
       return WebpInfo(width: width, height: height);
     case 'VP8L':
       if (bytes[20] != 0x2F) return null;
-      final bits = bytes[21] |
-          (bytes[22] << 8) |
-          (bytes[23] << 16) |
-          (bytes[24] << 24);
+      final bits =
+          bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24);
       final width = (bits & 0x3FFF) + 1;
       final height = ((bits >> 14) & 0x3FFF) + 1;
       return WebpInfo(width: width, height: height);
     case 'VP8X':
       final flags = bytes[20];
-      final width =
-          (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1;
-      final height =
-          (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1;
+      final width = (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1;
+      final height = (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1;
       return WebpInfo(
         width: width,
         height: height,
@@ -176,8 +172,10 @@ int naturalCompare(String a, String b) {
       while (j < right.length && _isDigit(right.codeUnitAt(j))) {
         j++;
       }
-      final na = left.substring(startI, i).replaceFirst(RegExp(r'^0+(?=\d)'), '');
-      final nb = right.substring(startJ, j).replaceFirst(RegExp(r'^0+(?=\d)'), '');
+      final na =
+          left.substring(startI, i).replaceFirst(RegExp(r'^0+(?=\d)'), '');
+      final nb =
+          right.substring(startJ, j).replaceFirst(RegExp(r'^0+(?=\d)'), '');
       if (na.length != nb.length) return na.length - nb.length;
       final byValue = na.compareTo(nb);
       if (byValue != 0) return byValue;

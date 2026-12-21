@@ -106,7 +106,8 @@ String normalizeLink(String raw) {
 }
 
 /// بصمة اللينك — نفس العمود `url_hash` في الجدول.
-String linkHash(String url) => sha256.convert(utf8.encode(normalizeLink(url))).toString();
+String linkHash(String url) =>
+    sha256.convert(utf8.encode(normalizeLink(url))).toString();
 
 final RegExp _linkPattern = RegExp(
   '''https?://[^\\s<>"']+''',
@@ -135,7 +136,8 @@ class LinkPreviewService {
   final SupabaseClient? _client;
   final Future<LinkPreview?> Function(String url)? _loader;
 
-  final Map<String, Future<LinkPreview?>> _pending = <String, Future<LinkPreview?>>{};
+  final Map<String, Future<LinkPreview?>> _pending =
+      <String, Future<LinkPreview?>>{};
   final Map<String, LinkPreview?> _done = <String, LinkPreview?>{};
 
   /// مش بنلمس Supabase.instance في الباني: الاختبارات بتبني الشاشة من غير تهيئة.

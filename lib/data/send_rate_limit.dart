@@ -50,7 +50,8 @@ class SendRateLimit {
 
   static int? _secondsFrom(String raw) {
     // الشكل المتوقع: {"retry_after_seconds": 20} أو retry_after_seconds=20
-    final match = RegExp(r'retry_after_seconds"?\s*[:=]\s*(\d+)').firstMatch(raw);
+    final match =
+        RegExp(r'retry_after_seconds"?\s*[:=]\s*(\d+)').firstMatch(raw);
     if (match != null) return int.tryParse(match.group(1)!);
     return null;
   }

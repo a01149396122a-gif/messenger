@@ -39,7 +39,8 @@ class AppConfigService {
 
   Future<AppConfig?> load() async {
     try {
-      final row = await _client.from('app_config').select().eq('id', 1).maybeSingle();
+      final row =
+          await _client.from('app_config').select().eq('id', 1).maybeSingle();
       if (row == null) return null;
       return AppConfig(
         minSupportedBuild: (row['min_supported_build'] as num?)?.toInt() ?? 1,

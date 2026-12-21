@@ -104,16 +104,18 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
           );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
+    // النوع من الملف نفسه: ممكن يختار mp4 من مسار الصور.
+    final isVideo = video || isVideoFile(file.name, declared: file.mimeType);
     final mime = mediaMimeFor(
       name: file.name,
       declared: file.mimeType,
-      video: video,
+      video: isVideo,
     );
     return StatusMediaBytes(
       bytes: bytes,
       name: file.name,
       mime: mime,
-      isVideo: video,
+      isVideo: isVideo,
       previewPath: file.path,
     );
   }
@@ -133,11 +135,24 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
     _releaseTextInput();
     final picker = widget.pickMedia ?? _defaultPicker;
     try {
-      final media = await picker(video: video);
+      var media = await picker(video: video);
       if (media == null || !mounted) return;
+      // أي منتقي (حتى لو رجّع النوع غلط) بنعيد تصنيفه من اسم الملف ونوعه.
+      if (!media.isVideo && isVideoFile(media.name, declared: media.mime)) {
+        media = StatusMediaBytes(
+          bytes: media.bytes,
+          name: media.name,
+          mime:
+              mediaMimeFor(name: media.name, declared: media.mime, video: true),
+          isVideo: true,
+          previewPath: media.previewPath,
+        );
+      }
       if (media.size > maxMediaBytes) {
         setState(() {
-          _error = video ? 'الفيديو أكبر من 50 ميجا' : 'الصورة أكبر من 50 ميجا';
+          _error = media!.isVideo
+              ? 'الفيديو أكبر من 50 ميجا'
+              : 'الصورة أكبر من 50 ميجا';
         });
         return;
       }
@@ -183,16 +198,21 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       // في شجرة الوصول (textbox بنص الحالة) وهو مش ظاهر.
       _releaseTextInput(clear: true);
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+      // فشل الرفع مش زي فشل الحفظ: لازم رسالة تقول للمستخدم إن الملف نفسه
+      // ما اترفعش، وإن مفيش حالة اتنشرت.
+      final message = error is StatusMediaUploadException
+          ? 'مقدرتش أرفع الملف، جرّب تاني'
+          : 'النشر فشل، جرّب تاني';
       setState(() {
         _publishing = false;
-        _error = 'النشر فشل، جرّب تاني';
+        _error = message;
       });
       // الرسالة السطرية تحت الحقل ممكن تطلع برة الشاشة مع الكيبورد مفتوح،
       // فبنقولها كمان في SnackBar يبان في أي حالة.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('النشر فشل، جرّب تاني')),
+        SnackBar(content: Text(message)),
       );
     }
   }
@@ -779,7 +799,8 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
       await controller.initialize();
       // فريم مش صفر بالظبط: بعض الملفات أول فريم فيها أسود.
       // مش حركة: نقطة سحب عشان الفريم يترسم مش يطلع أسود.
-      await controller.seekTo(const Duration(milliseconds: 1)); // design-lint: ok
+      await controller
+          .seekTo(const Duration(milliseconds: 1)); // design-lint: ok
       await controller.pause();
       if (!mounted) {
         await controller.dispose();
@@ -787,7 +808,8 @@ class _VideoFramePreviewState extends State<_VideoFramePreview> {
       }
       setState(() => _controller = controller);
       // على الويب: تثبيت مكان عنصر الفيديو بعد ما يترسم (شوف platform_view_slot).
-      WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => pinPlatformViewSlot());
       final duration = controller.value.duration;
       if (duration.inMilliseconds > 0) widget.onDuration?.call(duration);
     } catch (_) {

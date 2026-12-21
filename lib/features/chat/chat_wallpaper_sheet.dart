@@ -36,8 +36,10 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
     ChatWallpaper(kind: WallpaperKind.solid, colorA: '#141018'),
     ChatWallpaper(kind: WallpaperKind.solid, colorA: '#0E1A14'),
     ChatWallpaper(kind: WallpaperKind.solid, colorA: '#1A1410'),
-    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#0B0E11', colorB: '#072229'),
-    ChatWallpaper(kind: WallpaperKind.gradient, colorA: '#101820', colorB: '#1A1410'),
+    ChatWallpaper(
+        kind: WallpaperKind.gradient, colorA: '#0B0E11', colorB: '#072229'),
+    ChatWallpaper(
+        kind: WallpaperKind.gradient, colorA: '#101820', colorB: '#1A1410'),
     ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#0B0E11'),
     ChatWallpaper(kind: WallpaperKind.doodle, colorA: '#101820'),
   ];
@@ -73,7 +75,8 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -82,7 +85,10 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
       top: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          context.spacing.lg, context.spacing.md, context.spacing.lg, context.spacing.lg,
+          context.spacing.lg,
+          context.spacing.md,
+          context.spacing.lg,
+          context.spacing.lg,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -95,25 +101,30 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _presets.length,
-                separatorBuilder: (_, __) => SizedBox(width: context.spacing.md),
+                separatorBuilder: (_, __) =>
+                    SizedBox(width: context.spacing.md),
                 itemBuilder: (context, index) {
                   final preset = _presets[index];
                   final selected = _same(preset, _value);
                   return GestureDetector(
-                    onTap: () => setState(() => _value = preset.copyWith(dim: _value.dim)),
+                    onTap: () => setState(
+                        () => _value = preset.copyWith(dim: _value.dim)),
                     child: Container(
                       width: 68,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(context.radii.lg),
                         border: Border.all(
-                          color: selected ? context.colors.primary : context.colors.border,
+                          color: selected
+                              ? context.colors.primary
+                              : context.colors.border,
                           width: selected ? 2 : 1,
                         ),
                         color: context.colors.card,
                       ),
                       child: Center(
                         child: preset.kind == WallpaperKind.inherit
-                            ? Icon(Icons.block, size: 20, color: context.colors.textSecondary)
+                            ? Icon(Icons.block,
+                                size: 20, color: context.colors.textSecondary)
                             : _PresetSwatch(preset: preset),
                       ),
                     ),
@@ -132,7 +143,8 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
                     max: 0.85,
                     divisions: 17,
                     activeColor: context.colors.primary,
-                    onChanged: (value) => setState(() => _value = _value.copyWith(dim: value)),
+                    onChanged: (value) =>
+                        setState(() => _value = _value.copyWith(dim: value)),
                   ),
                 ),
               ],
@@ -199,7 +211,10 @@ class _PresetSwatch extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(context.radii.pill),
         gradient: preset.kind == WallpaperKind.gradient
-            ? LinearGradient(colors: <Color>[a, b], begin: Alignment.topCenter, end: Alignment.bottomCenter)
+            ? LinearGradient(
+                colors: <Color>[a, b],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter)
             : null,
         color: preset.kind == WallpaperKind.gradient ? null : a,
       ),

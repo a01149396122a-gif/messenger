@@ -108,8 +108,7 @@ class AppDesign {
   final bool motionEnabled;
 
   /// الحركة الفعلية: لو الحركة مقفولة بترجع صفر.
-  AppMotion get effectiveMotion =>
-      motionEnabled ? motion : AppMotion.disabled;
+  AppMotion get effectiveMotion => motionEnabled ? motion : AppMotion.disabled;
 
   AppDesign copyWith({
     String? id,
@@ -192,7 +191,8 @@ final Map<String, AppDesign> appDesigns = <String, AppDesign>{
     typography: AppTypography.standard(),
     spacing: AppSpacing.base,
     radii: AppRadii.base,
-    shadows: AppShadows.fromColor(AppTheme.emeraldLight.shadowColor, isDark: false),
+    shadows:
+        AppShadows.fromColor(AppTheme.emeraldLight.shadowColor, isDark: false),
     sizes: AppSizes.base,
     motion: AppMotion.base,
     images: appImageSettings,
@@ -205,7 +205,8 @@ final Map<String, AppDesign> appDesigns = <String, AppDesign>{
     typography: AppTypography.standard(),
     spacing: AppSpacing.base,
     radii: AppRadii.base,
-    shadows: AppShadows.fromColor(AppTheme.oceanLight.shadowColor, isDark: false),
+    shadows:
+        AppShadows.fromColor(AppTheme.oceanLight.shadowColor, isDark: false),
     sizes: AppSizes.base,
     motion: AppMotion.base,
     images: appImageSettings,

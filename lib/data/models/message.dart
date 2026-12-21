@@ -144,9 +144,12 @@ class ChatMessage {
       senderId: (map['sender_id'] as String?) ?? '',
       content: (map['content'] as String?) ?? '',
       type: (map['type'] as String?) ?? 'text',
-      createdAt: created is String ? (DateTime.tryParse(created)?.toLocal() ?? DateTime.now()) : DateTime.now(),
+      createdAt: created is String
+          ? (DateTime.tryParse(created)?.toLocal() ?? DateTime.now())
+          : DateTime.now(),
       editedAt: edited is String ? DateTime.tryParse(edited)?.toLocal() : null,
-      deletedAt: deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
+      deletedAt:
+          deleted is String ? DateTime.tryParse(deleted)?.toLocal() : null,
       revision: (map['revision'] as num?)?.toInt() ?? 0,
       replyTo: map['reply_to'] as String?,
       clientMsgId: map['client_msg_id'] as String?,

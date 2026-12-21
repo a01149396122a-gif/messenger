@@ -22,7 +22,8 @@ class PermissionsScreen extends StatefulWidget {
 
 class _PermissionsScreenState extends State<PermissionsScreen>
     with WidgetsBindingObserver {
-  PermissionService get _service => widget.service ?? PermissionService.instance;
+  PermissionService get _service =>
+      widget.service ?? PermissionService.instance;
 
   static const List<AppPermission> _order = <AppPermission>[
     AppPermission.notifications,
@@ -76,7 +77,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     }
     // نفس مسار الشرح والطلب بتاع باقي الشاشات: حوار قصير، طلب النظام،
     // ولو بقى مقفول نهائيًا بيطلع زرار «افتح الإعدادات».
-    final outcome = await askForPermission(context, permission, service: _service);
+    final outcome =
+        await askForPermission(context, permission, service: _service);
     if (!mounted) return;
     if (outcome == PermissionOutcome.granted) await _load();
   }
@@ -146,7 +148,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                         trailing: const Icon(Icons.chevron_right, size: 20),
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => XiaomiGuideScreen(service: _service),
+                            builder: (_) =>
+                                XiaomiGuideScreen(service: _service),
                           ),
                         ),
                       ),
@@ -167,7 +170,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         color: granted ? context.colors.success : context.colors.textDisabled,
       ),
       title: Text(permissionCopy[permission]!.title),
-      subtitle: Text(permissionStateLabel(state), style: context.typography.meta),
+      subtitle:
+          Text(permissionStateLabel(state), style: context.typography.meta),
       trailing: granted
           ? Icon(Icons.check_circle, color: context.colors.success, size: 20)
           : const Icon(Icons.chevron_right, size: 20),

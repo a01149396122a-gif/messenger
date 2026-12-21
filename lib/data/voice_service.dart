@@ -158,9 +158,8 @@ class VoiceService {
       final file = File(target);
       if (!await file.exists()) return null;
       final size = await file.length();
-      final duration = started == null
-          ? Duration.zero
-          : DateTime.now().difference(started);
+      final duration =
+          started == null ? Duration.zero : DateTime.now().difference(started);
       // أقل من ثانية = ضغطة بالغلط، مش رسالة
       if (size < 1024 || duration.inMilliseconds < 700) {
         try {

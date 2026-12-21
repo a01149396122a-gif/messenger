@@ -4,7 +4,6 @@ import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 
-
 /// موجة صوتية حقيقية لرسالة صوتية.
 ///
 /// البيانات بتتستخرج من الملف نفسه مرة واحدة (مش رسمة تزيين)، وبتتخزن
@@ -80,8 +79,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
     return GestureDetector(
       onTapDown: (details) {
         if (widget.total.inMilliseconds <= 0) return;
-        final ratio =
-            (details.localPosition.dx / widget.width).clamp(0.0, 1.0);
+        final ratio = (details.localPosition.dx / widget.width).clamp(0.0, 1.0);
         widget.onSeek(widget.total * ratio);
       },
       child: SizedBox(

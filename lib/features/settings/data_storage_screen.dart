@@ -118,99 +118,103 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     return Scaffold(
       appBar: const SettingsAppBar('البيانات والتخزين'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          const SettingsSectionLabel('التحميل التلقائي للميديا'),
-          SettingsCard(
-            children: <Widget>[
-              for (final network in MediaNetwork.values)
-                SettingsSwitchTile(
-                  icon: switch (network) {
-                    MediaNetwork.wifi => Icons.wifi,
-                    MediaNetwork.mobile => Icons.network_cell,
-                    MediaNetwork.roaming => Icons.public,
-                  },
-                  title: mediaNetworkLabel(network),
-                  subtitle: network == MediaNetwork.mobile
-                      ? 'بيستهلك من باقة النت'
-                      : null,
-                  value: _privacy?.mediaAutoDownload.contains(network) ?? false,
-                  onChanged: _privacy == null || _saving
-                      ? null
-                      : (value) => _toggleNetwork(network, value),
-                ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.xl,
-              context.spacing.sm,
-              context.spacing.xl,
-              0,
+        child: SettingsScrollFade(
+            child: ListView(
+          padding: EdgeInsets.only(bottom: context.spacing.xxl),
+          children: <Widget>[
+            const SettingsSectionLabel('التحميل التلقائي للميديا'),
+            SettingsCard(
+              children: <Widget>[
+                for (final network in MediaNetwork.values)
+                  SettingsSwitchTile(
+                    icon: switch (network) {
+                      MediaNetwork.wifi => Icons.wifi,
+                      MediaNetwork.mobile => Icons.network_cell,
+                      MediaNetwork.roaming => Icons.public,
+                    },
+                    title: mediaNetworkLabel(network),
+                    subtitle: network == MediaNetwork.mobile
+                        ? 'بيستهلك من باقة النت'
+                        : null,
+                    value:
+                        _privacy?.mediaAutoDownload.contains(network) ?? false,
+                    onChanged: _privacy == null || _saving
+                        ? null
+                        : (value) => _toggleNetwork(network, value),
+                  ),
+              ],
             ),
-            child: InkWell(
-                onTap: _privacy == null ? _loadPrivacy : null,
-                child: Text(
-                  _privacy == null
-                      ? 'اضغط هنا لإعادة قراءة الإعداد.'
-                      : 'تنزيل معاينات الصور في الشات على: ${_privacy!.autoDownloadLabel}. الفيديو والفويس بيتنزّلوا لما تشغّلهم.',
-                  style: context.texts.bodySmall,
-                )),
-          ),
-          const SettingsSectionLabel('الاستهلاك'),
-          SettingsCard(
-            children: <Widget>[
-              ValueListenableBuilder<int>(
-                valueListenable: AppSettings.instance.networkBytes,
-                builder: (context, bytes, _) => SettingsTile(
-                  icon: Icons.swap_vert,
-                  title: 'استهلاك الشبكة',
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                context.spacing.xl,
+                context.spacing.sm,
+                context.spacing.xl,
+                0,
+              ),
+              child: InkWell(
+                  onTap: _privacy == null ? _loadPrivacy : null,
+                  child: Text(
+                    _privacy == null
+                        ? 'اضغط هنا لإعادة قراءة الإعداد.'
+                        : 'تنزيل معاينات الصور في الشات على: ${_privacy!.autoDownloadLabel}. الفيديو والفويس بيتنزّلوا لما تشغّلهم.',
+                    style: context.texts.bodySmall,
+                  )),
+            ),
+            const SettingsSectionLabel('الاستهلاك'),
+            SettingsCard(
+              children: <Widget>[
+                ValueListenableBuilder<int>(
+                  valueListenable: AppSettings.instance.networkBytes,
+                  builder: (context, bytes, _) => SettingsTile(
+                    icon: Icons.swap_vert,
+                    title: 'استهلاك الشبكة',
+                    subtitle: kIsWeb
+                        ? 'المتصفح هو اللي بينزّل الميديا على الويب'
+                        : 'ميديا نزلت على الجهاز ده',
+                    // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
+                    // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
+                    value: kIsWeb
+                        ? 'بيتحسب على الموبايل'
+                        : AppSettings.formatBytes(bytes),
+                    showChevron: false,
+                    trailing: kIsWeb
+                        ? null
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(AppSettings.formatBytes(bytes)),
+                            TextButton(
+                              onPressed: bytes == 0
+                                  ? null
+                                  : () =>
+                                      AppSettings.instance.resetNetworkBytes(),
+                              child: const Text('تصفير'),
+                            )
+                          ]),
+                  ),
+                ),
+                SettingsTile(
+                  icon: Icons.sd_storage_outlined,
+                  title: 'حجم الكاش',
                   subtitle: kIsWeb
-                      ? 'المتصفح هو اللي بينزّل الميديا على الويب'
-                      : 'ميديا نزلت على الجهاز ده',
-                  // على الويب مفيش عدّاد: المتصفح هو اللي بينزّل، فبنقول
-                  // الحقيقة بدل ما نعرض صفر كأنه استهلاك حقيقي.
+                      ? 'المتصفح بيدير كاش الصور والفيديو بنفسه'
+                      : 'صور وفويس محفوظة على الجهاز',
                   value: kIsWeb
-                      ? 'بيتحسب على الموبايل'
-                      : AppSettings.formatBytes(bytes),
+                      ? 'يديره المتصفح'
+                      : AppSettings.formatBytes(_cacheBytes),
                   showChevron: false,
                   trailing: kIsWeb
                       ? null
                       : Row(mainAxisSize: MainAxisSize.min, children: [
-                          Text(AppSettings.formatBytes(bytes)),
+                          Text(AppSettings.formatBytes(_cacheBytes)),
                           TextButton(
-                            onPressed: bytes == 0
-                                ? null
-                                : () => AppSettings.instance
-                                    .resetNetworkBytes(),
-                            child: const Text('تصفير'),
+                            onPressed: _busy ? null : _clearCache,
+                            child: const Text('امسح'),
                           )
                         ]),
                 ),
-              ),
-              SettingsTile(
-                icon: Icons.sd_storage_outlined,
-                title: 'حجم الكاش',
-                subtitle: kIsWeb
-                    ? 'المتصفح بيدير كاش الصور والفيديو بنفسه'
-                    : 'صور وفويس محفوظة على الجهاز',
-                value: kIsWeb ? 'يديره المتصفح' : AppSettings.formatBytes(_cacheBytes),
-                showChevron: false,
-                trailing: kIsWeb
-                    ? null
-                    : Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(AppSettings.formatBytes(_cacheBytes)),
-                        TextButton(
-                          onPressed: _busy ? null : _clearCache,
-                          child: const Text('امسح'),
-                        )
-                      ]),
-              ),
-            ],
-          ),
-        ],
-      )),
+              ],
+            ),
+          ],
+        )),
       ),
     );
   }

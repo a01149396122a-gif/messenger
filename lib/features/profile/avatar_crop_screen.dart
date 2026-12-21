@@ -167,8 +167,8 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
               'تم',
               style: TextStyle(
                 color: _busy
-              ? context.colors.onMedia.withValues(alpha: 0.54)
-              : context.colors.onMedia,
+                    ? context.colors.onMedia.withValues(alpha: 0.54)
+                    : context.colors.onMedia,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -235,7 +235,9 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
         child: Text(
           'كبّر أو اسحب لحد ما الصورة تبان جوه المربع',
           textAlign: TextAlign.center,
-          style: TextStyle(color: context.colors.textDisabled, fontSize: context.typography.subtitle.fontSize),
+          style: TextStyle(
+              color: context.colors.textDisabled,
+              fontSize: context.typography.subtitle.fontSize),
         ),
       ),
     );

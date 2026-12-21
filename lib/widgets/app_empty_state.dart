@@ -32,7 +32,9 @@ class AppEmptyState extends StatelessWidget {
     final texts = context.texts;
     final scheme = context.colors;
     final accent = isError ? scheme.danger : scheme.primary;
-    final circle = isError ? scheme.danger.withValues(alpha: 0.16) : scheme.primary.withValues(alpha: 0.14);
+    final circle = isError
+        ? scheme.danger.withValues(alpha: 0.16)
+        : scheme.primary.withValues(alpha: 0.14);
 
     return Center(
       child: SingleChildScrollView(
@@ -58,7 +60,8 @@ class AppEmptyState extends StatelessWidget {
               child: Text(
                 description,
                 textAlign: TextAlign.center,
-                style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
               ),
             ),
             if (actionLabel != null && onAction != null) ...[

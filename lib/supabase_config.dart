@@ -8,7 +8,8 @@
 /// عمرك ما تحط الـ service_role key هنا.
 class SupabaseConfig {
   static const String supabaseUrl = 'https://mgfjceiordojeptwtspy.supabase.co';
-  static const String supabaseAnonKey = 'sb_publishable_N0OiMXBGYePzn5Cnnzc_Rg_ZSLh6qGP';
+  static const String supabaseAnonKey =
+      'sb_publishable_N0OiMXBGYePzn5Cnnzc_Rg_ZSLh6qGP';
 
   static bool get isConfigured =>
       !supabaseUrl.startsWith('PUT_') && !supabaseAnonKey.startsWith('PUT_');

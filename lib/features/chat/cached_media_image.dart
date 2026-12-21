@@ -164,7 +164,6 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     if (height == null || !height.isFinite) return null;
     return (height * MediaQuery.devicePixelRatioOf(context)).round();
   }
-
 }
 
 class _DownloadOnTap implements Exception {

@@ -23,7 +23,8 @@ class ChatWallpaperStore {
   final ChatRepository? _repository;
 
   static String? _userOverride;
-  static String get _scope => _userOverride ?? LocalMessageStore.currentUser ?? 'anon';
+  static String get _scope =>
+      _userOverride ?? LocalMessageStore.currentUser ?? 'anon';
 
   String get _defaultKey => 'wallpaper_default_v1_$_scope';
 
@@ -50,7 +51,8 @@ class ChatWallpaperStore {
     if (encoded == null) {
       if (!await prefs.remove(key)) throw StateError('wallpaper not saved');
     } else {
-      if (!await prefs.setString(key, jsonEncode(encoded))) throw StateError('wallpaper not saved');
+      if (!await prefs.setString(key, jsonEncode(encoded)))
+        throw StateError('wallpaper not saved');
     }
   }
 
@@ -103,7 +105,8 @@ class ChatWallpaperStore {
     try {
       final bytes = await source.readAsBytes();
       final digest = sha256.convert(bytes).toString();
-      final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$_scope');
+      final dir = Directory(
+          '${(await getApplicationSupportDirectory()).path}/wallpapers/$_scope');
       if (!await dir.exists()) await dir.create(recursive: true);
       final target = File('${dir.path}/$digest.img');
       if (!await target.exists()) {
@@ -117,7 +120,8 @@ class ChatWallpaperStore {
 
   Future<File?> customImageFile(String sha256) async {
     try {
-      final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$_scope');
+      final dir = Directory(
+          '${(await getApplicationSupportDirectory()).path}/wallpapers/$_scope');
       final file = File('${dir.path}/$sha256.img');
       return await file.exists() ? file : null;
     } catch (_) {

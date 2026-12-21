@@ -56,7 +56,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     final filtered = widget.chatId == null
         ? calls
         : calls.where((call) => call.chatId == widget.chatId).toList();
-    final names = await _repo.namesFor(filtered.map((call) => call.peerOf(mine)));
+    final names =
+        await _repo.namesFor(filtered.map((call) => call.peerOf(mine)));
     return _HistoryData(calls: filtered, names: names, myUid: mine);
   }
 

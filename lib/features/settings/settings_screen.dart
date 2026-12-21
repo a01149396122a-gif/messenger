@@ -114,86 +114,90 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('الإعدادات'),
-      body: DesktopSettingsBody(child: SettingsScrollFade(child: Scrollbar(
-        controller: _scroll,
-        thumbVisibility: true,
-        child: ListView(
-        controller: _scroll,
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          _buildHeader(context),
-          const SettingsSectionLabel('التطبيق'),
-          SettingsCard(children: [
-            SettingsTile(
-                compact: true,
-                icon: Icons.person_outline,
-                title: 'الحساب',
-                subtitle: 'الاسم والنبذة',
-                onTap: _openAccount),
-            SettingsTile(
-                compact: true,
-                icon: Icons.lock_outline,
-                title: 'الخصوصية',
-                subtitle: 'الظهور وعلامات القراءة والمحظورون',
-                onTap: () => _open(
-                    PrivacySettingsScreen(repository: widget.repository))),
-            SettingsTile(
-                compact: true,
-                icon: Icons.notifications_none,
-                title: 'الإشعارات',
-                subtitle: 'النغمة والاهتزاز والمعاينة',
-                onTap: () => _open(const NotificationsSettingsScreen())),
-            SettingsTile(
-                compact: true,
-                icon: Icons.data_usage,
-                title: 'البيانات والتخزين',
-                subtitle: 'التحميل التلقائي واستهلاك الشبكة والكاش',
-                onTap: () =>
-                    _open(DataStorageScreen(repository: widget.repository))),
-            SettingsTile(
-                compact: true,
-                icon: Icons.brightness_6_outlined,
-                title: 'المظهر',
-                subtitle: ThemeModeService.label(
-                    ThemeModeService.instance.mode.value),
-                onTap: () => _open(const AppearanceScreen())),
-            SettingsTile(
-                compact: true,
-                icon: Icons.chat_bubble_outline,
-                title: 'المحادثات',
-                subtitle: 'الخلفية وحجم الخط',
-                onTap: () =>
-                    _open(ChatsSettingsScreen(repository: widget.repository))),
-          ]),
-          const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
-          SettingsCard(children: [
-            SettingsTile(
-                compact: true,
-                icon: Icons.help_outline,
-                title: 'المساعدة',
-                subtitle: 'أسئلة شائعة والأذونات',
-                onTap: () => _open(const HelpScreen())),
-            SettingsTile(
-                compact: true,
-                icon: Icons.language,
-                title: 'اللغة',
-                value: 'العربية',
-                onTap: () => _open(const _LanguageScreen())),
-            SettingsTile(
-                compact: true,
-                icon: Icons.info_outline,
-                title: 'إصدار التطبيق',
-                value: _version ?? 'غير متاح',
-                showChevron: false),
-            SettingsTile(
-                compact: true,
-                icon: Icons.logout,
-                title: 'تسجيل الخروج',
-                onTap:
-                    _signingOut || widget.onSignOut == null ? null : _signOut),
-          ]),
-        ],
-      )))),
+      body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+              child: Scrollbar(
+                  controller: _scroll,
+                  thumbVisibility: true,
+                  child: ListView(
+                    controller: _scroll,
+                    padding: EdgeInsets.only(bottom: context.spacing.xxl),
+                    children: <Widget>[
+                      _buildHeader(context),
+                      const SettingsSectionLabel('التطبيق'),
+                      SettingsCard(children: [
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.person_outline,
+                            title: 'الحساب',
+                            subtitle: 'الاسم والنبذة',
+                            onTap: _openAccount),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.lock_outline,
+                            title: 'الخصوصية',
+                            subtitle: 'الظهور وعلامات القراءة والمحظورون',
+                            onTap: () => _open(PrivacySettingsScreen(
+                                repository: widget.repository))),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.notifications_none,
+                            title: 'الإشعارات',
+                            subtitle: 'النغمة والاهتزاز والمعاينة',
+                            onTap: () =>
+                                _open(const NotificationsSettingsScreen())),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.data_usage,
+                            title: 'البيانات والتخزين',
+                            subtitle: 'التحميل التلقائي واستهلاك الشبكة والكاش',
+                            onTap: () => _open(DataStorageScreen(
+                                repository: widget.repository))),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.brightness_6_outlined,
+                            title: 'المظهر',
+                            subtitle: ThemeModeService.label(
+                                ThemeModeService.instance.mode.value),
+                            onTap: () => _open(const AppearanceScreen())),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.chat_bubble_outline,
+                            title: 'المحادثات',
+                            subtitle: 'الخلفية وحجم الخط',
+                            onTap: () => _open(ChatsSettingsScreen(
+                                repository: widget.repository))),
+                      ]),
+                      const SettingsSectionLabel('المساعدة ومعلومات التطبيق'),
+                      SettingsCard(children: [
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.help_outline,
+                            title: 'المساعدة',
+                            subtitle: 'أسئلة شائعة والأذونات',
+                            onTap: () => _open(const HelpScreen())),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.language,
+                            title: 'اللغة',
+                            value: 'العربية',
+                            onTap: () => _open(const _LanguageScreen())),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.info_outline,
+                            title: 'إصدار التطبيق',
+                            value: _version ?? 'غير متاح',
+                            showChevron: false),
+                        SettingsTile(
+                            compact: true,
+                            icon: Icons.logout,
+                            title: 'تسجيل الخروج',
+                            onTap: _signingOut || widget.onSignOut == null
+                                ? null
+                                : _signOut),
+                      ]),
+                    ],
+                  )))),
     );
   }
 
@@ -243,7 +247,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, size: 20, color: context.colors.textDisabled),
+            Icon(Icons.chevron_right,
+                size: 20, color: context.colors.textDisabled),
           ],
         ),
       ),

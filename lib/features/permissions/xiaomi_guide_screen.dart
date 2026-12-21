@@ -19,7 +19,8 @@ class XiaomiGuideScreen extends StatefulWidget {
 }
 
 class _XiaomiGuideScreenState extends State<XiaomiGuideScreen> {
-  PermissionService get _service => widget.service ?? PermissionService.instance;
+  PermissionService get _service =>
+      widget.service ?? PermissionService.instance;
 
   bool _ignoringBattery = false;
   bool _busy = false;
@@ -126,7 +127,8 @@ class _XiaomiGuideScreenState extends State<XiaomiGuideScreen> {
             const SizedBox(height: 20),
             TextButton(
               onPressed: _openDetails,
-              child: const Text('لو الأزرار مش ظاهرة على جهازك — الخطوات بالتفصيل'),
+              child: const Text(
+                  'لو الأزرار مش ظاهرة على جهازك — الخطوات بالتفصيل'),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
@@ -174,7 +176,8 @@ class _StepCard extends StatelessWidget {
               children: <Widget>[
                 CircleAvatar(
                   radius: 14,
-                  backgroundColor: context.colors.primary.withValues(alpha: 0.14),
+                  backgroundColor:
+                      context.colors.primary.withValues(alpha: 0.14),
                   child: Text(
                     number,
                     style: TextStyle(

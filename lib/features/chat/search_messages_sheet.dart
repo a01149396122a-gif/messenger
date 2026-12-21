@@ -38,7 +38,8 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
 
   void _onChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () => _run(value)); // design-lint: ok
+    _debounce = Timer(const Duration(milliseconds: 350),
+        () => _run(value)); // design-lint: ok
   }
 
   Future<void> _run(String value) async {
@@ -101,8 +102,10 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 style: texts.bodyLarge,
                 decoration: InputDecoration(
                   hintText: 'دوّر في الرسايل',
-                  hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textDisabled),
-                  prefixIcon: Icon(Icons.search, color: context.colors.textSecondary),
+                  hintStyle: texts.bodyLarge
+                      ?.copyWith(color: context.colors.textDisabled),
+                  prefixIcon:
+                      Icon(Icons.search, color: context.colors.textSecondary),
                   filled: true,
                   fillColor: context.colors.card,
                   isDense: true,
@@ -159,7 +162,9 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                             '${local.day}/${local.month} · $clock',
                             style: texts.labelSmall?.copyWith(
                               color: context.colors.textSecondary,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
                             ),
                           ),
                           onTap: () => Navigator.of(context).pop(m),

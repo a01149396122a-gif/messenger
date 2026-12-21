@@ -34,7 +34,8 @@ class PerfLog {
         'ms': ms,
         'at': DateTime.now().toIso8601String(),
       });
-      final trimmed = list.length > _max ? list.sublist(list.length - _max) : list;
+      final trimmed =
+          list.length > _max ? list.sublist(list.length - _max) : list;
       await prefs.setString(_key, jsonEncode(trimmed));
     } catch (_) {
       // القياس مش حرج
@@ -64,7 +65,8 @@ class PerfLog {
     final items = await all();
     final values = <int>[
       for (final item in items)
-        if (item['name'] == name && item['ms'] is num) (item['ms'] as num).toInt(),
+        if (item['name'] == name && item['ms'] is num)
+          (item['ms'] as num).toInt(),
     ];
     if (values.isEmpty) return null;
     final total = values.reduce((a, b) => a + b);

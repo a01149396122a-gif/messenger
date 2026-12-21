@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'
-    show PostgrestException;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
@@ -93,50 +92,52 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: const SettingsAppBar('جهات الاتصال'),
         body: DesktopSettingsBody(
-          child: SettingsScrollFade(child: FutureBuilder<List<AppUser>>(
-          future: _contacts,
-          builder: (context, snapshot) {
-            if (snapshot.hasError)
-              return AppEmptyState(
-                icon: Icons.cloud_off_rounded,
-                title: 'القائمة محمّلتش',
-                description: 'اتأكد من الاتصال وجرّب تاني.',
-                actionLabel: 'جرّب تاني',
-                onAction: _refresh,
-              );
-            final contacts = snapshot.data;
-            if (contacts == null)
-              return const Center(child: CircularProgressIndicator());
-            return ListView(
-              padding: EdgeInsets.all(context.spacing.lg),
-              children: [
-                Text('بس الناس اللي ضفتهم هنا هيتحسبوا ضمن اختيار «أصحابي».',
-                    style: context.texts.bodyMedium),
-                SizedBox(height: context.spacing.md),
-                OutlinedButton.icon(
-                    onPressed: _saving ? null : _add,
-                    icon: const Icon(Icons.person_add_alt_outlined),
-                    label: const Text('ضيف باسم المستخدم')),
-                if (contacts.isEmpty)
-                  const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('لسه مفيش حد في القائمة.')),
-                for (final contact in contacts)
-                  ListTile(
-                      title: Text(contact.displayName),
-                      subtitle: Text('@${contact.username}',
-                          textDirection: TextDirection.ltr),
-                      trailing: IconButton(
-                          tooltip: 'شيل ${contact.displayName} من القائمة',
-                          icon: const Icon(Icons.person_remove_outlined),
-                          onPressed: _saving
-                              ? null
-                              : () => _mutate(() => widget.repository
-                                  .removePrivacyContact(contact.id)))),
-              ],
-            );
-          },
-          ),
+          child: SettingsScrollFade(
+            child: FutureBuilder<List<AppUser>>(
+              future: _contacts,
+              builder: (context, snapshot) {
+                if (snapshot.hasError)
+                  return AppEmptyState(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'القائمة محمّلتش',
+                    description: 'اتأكد من الاتصال وجرّب تاني.',
+                    actionLabel: 'جرّب تاني',
+                    onAction: _refresh,
+                  );
+                final contacts = snapshot.data;
+                if (contacts == null)
+                  return const Center(child: CircularProgressIndicator());
+                return ListView(
+                  padding: EdgeInsets.all(context.spacing.lg),
+                  children: [
+                    Text(
+                        'بس الناس اللي ضفتهم هنا هيتحسبوا ضمن اختيار «أصحابي».',
+                        style: context.texts.bodyMedium),
+                    SizedBox(height: context.spacing.md),
+                    OutlinedButton.icon(
+                        onPressed: _saving ? null : _add,
+                        icon: const Icon(Icons.person_add_alt_outlined),
+                        label: const Text('ضيف باسم المستخدم')),
+                    if (contacts.isEmpty)
+                      const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('لسه مفيش حد في القائمة.')),
+                    for (final contact in contacts)
+                      ListTile(
+                          title: Text(contact.displayName),
+                          subtitle: Text('@${contact.username}',
+                              textDirection: TextDirection.ltr),
+                          trailing: IconButton(
+                              tooltip: 'شيل ${contact.displayName} من القائمة',
+                              icon: const Icon(Icons.person_remove_outlined),
+                              onPressed: _saving
+                                  ? null
+                                  : () => _mutate(() => widget.repository
+                                      .removePrivacyContact(contact.id)))),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       );

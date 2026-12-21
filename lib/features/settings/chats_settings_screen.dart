@@ -58,84 +58,83 @@ class _ChatsSettingsScreenState extends State<ChatsSettingsScreen> {
     return Scaffold(
       appBar: const SettingsAppBar('المحادثات'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          const SettingsSectionLabel('خلفية المحادثات'),
-          Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: context.spacing.lg),
-            child: Wrap(
-              spacing: context.spacing.sm,
-              runSpacing: context.spacing.sm,
-              children: <Widget>[
-                for (final preset in _presets)
-                  _WallpaperSwatch(
-                    wallpaper: preset,
-                    onTap: _busy ? null : () => _setDefault(preset),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.xl,
-              context.spacing.md,
-              context.spacing.xl,
-              0,
-            ),
-            child: Text(
-              'الخلفية دي على الجهاز ده، لكل شات ملُوش خلفية خاصة.',
-              style: context.texts.bodySmall,
-            ),
-          ),
-          const SettingsSectionLabel('حجم الخط'),
-          ValueListenableBuilder<double>(
-            valueListenable: AppSettings.instance.textScale,
-            builder: (context, scale, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SettingsCard(
-                  children: <Widget>[
-                    for (final option in AppSettings.textScaleOptions)
-                      SettingsRadioTile<double>(
-                        value: option,
-                        groupValue: scale,
-                        title: AppSettings.textScaleLabel(option),
-                        onSelected: (value) =>
-                            AppSettings.instance.setTextScale(value),
-                      ),
-                  ],
-                ),
-                Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    context.spacing.lg,
-                    context.spacing.md,
-                    context.spacing.lg,
-                    0,
-                  ),
-                  child: Container(
-                    padding: EdgeInsets.all(context.spacing.lg),
-                    decoration: BoxDecoration(
-                      color: context.colors.card,
-                      borderRadius:
-                          BorderRadius.circular(context.radii.lg),
-                      border: Border.all(color: context.colors.border),
+        child: SettingsScrollFade(
+            child: ListView(
+          padding: EdgeInsets.only(bottom: context.spacing.xxl),
+          children: <Widget>[
+            const SettingsSectionLabel('خلفية المحادثات'),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
+              child: Wrap(
+                spacing: context.spacing.sm,
+                runSpacing: context.spacing.sm,
+                children: <Widget>[
+                  for (final preset in _presets)
+                    _WallpaperSwatch(
+                      wallpaper: preset,
+                      onTap: _busy ? null : () => _setDefault(preset),
                     ),
-                    child: Text(
-                      'دي معاينة: إزيك، أخبار الشغل إيه؟',
-                      style: context.texts.bodyLarge?.copyWith(
-                        fontSize:
-                            (context.texts.bodyLarge?.fontSize ?? 15) * scale,
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                context.spacing.xl,
+                context.spacing.md,
+                context.spacing.xl,
+                0,
+              ),
+              child: Text(
+                'الخلفية دي على الجهاز ده، لكل شات ملُوش خلفية خاصة.',
+                style: context.texts.bodySmall,
+              ),
+            ),
+            const SettingsSectionLabel('حجم الخط'),
+            ValueListenableBuilder<double>(
+              valueListenable: AppSettings.instance.textScale,
+              builder: (context, scale, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  SettingsCard(
+                    children: <Widget>[
+                      for (final option in AppSettings.textScaleOptions)
+                        SettingsRadioTile<double>(
+                          value: option,
+                          groupValue: scale,
+                          title: AppSettings.textScaleLabel(option),
+                          onSelected: (value) =>
+                              AppSettings.instance.setTextScale(value),
+                        ),
+                    ],
+                  ),
+                  Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      context.spacing.lg,
+                      context.spacing.md,
+                      context.spacing.lg,
+                      0,
+                    ),
+                    child: Container(
+                      padding: EdgeInsets.all(context.spacing.lg),
+                      decoration: BoxDecoration(
+                        color: context.colors.card,
+                        borderRadius: BorderRadius.circular(context.radii.lg),
+                        border: Border.all(color: context.colors.border),
+                      ),
+                      child: Text(
+                        'دي معاينة: إزيك، أخبار الشغل إيه؟',
+                        style: context.texts.bodyLarge?.copyWith(
+                          fontSize:
+                              (context.texts.bodyLarge?.fontSize ?? 15) * scale,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      )),
+          ],
+        )),
       ),
     );
   }
@@ -171,7 +170,8 @@ class _WallpaperSwatch extends StatelessWidget {
           child: wallpaper.isInherit
               ? Icon(Icons.block, size: 20, color: context.colors.textDisabled)
               : wallpaper.kind == WallpaperKind.doodle
-                  ? Icon(Icons.grain, size: 20, color: context.colors.textDisabled)
+                  ? Icon(Icons.grain,
+                      size: 20, color: context.colors.textDisabled)
                   : null,
         ),
       ),

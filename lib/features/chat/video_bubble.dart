@@ -159,7 +159,8 @@ class _VideoBubbleState extends State<VideoBubble> {
         _loading = false;
       });
       // على الويب بنثبّت مكان الـslot بعد ما العنصر يترسم.
-      WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => pinPlatformViewSlot());
       await controller.play();
     } catch (_) {
       if (!mounted) return;
@@ -218,12 +219,14 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.videocam_off_outlined, size: 18, color: colors.textSecondary),
+            Icon(Icons.videocam_off_outlined,
+                size: 18, color: colors.textSecondary),
             SizedBox(width: context.spacing.sm),
             Flexible(
               child: Text(
                 'الفيديو ده اتشال لتوفير المساحة',
-                style: context.typography.meta.copyWith(color: colors.textSecondary),
+                style: context.typography.meta
+                    .copyWith(color: colors.textSecondary),
               ),
             ),
           ],
@@ -245,7 +248,8 @@ class _VideoBubbleState extends State<VideoBubble> {
             SizedBox(
               height: 26,
               width: 26,
-              child: CircularProgressIndicator(strokeWidth: 2, color: colors.onMedia),
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: colors.onMedia),
             ),
             const SizedBox(height: 6),
             Text(
@@ -262,7 +266,8 @@ class _VideoBubbleState extends State<VideoBubble> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(Icons.videocam_off_outlined, size: 24, color: colors.onMediaDim),
+            Icon(Icons.videocam_off_outlined,
+                size: 24, color: colors.onMediaDim),
             TextButton(
               onPressed: _retry,
               child: Text(
@@ -336,14 +341,16 @@ class _VideoBubbleState extends State<VideoBubble> {
                 bottom: 6,
                 start: 6,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: colors.mediaScrimStrong,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
                     _clock(Duration(seconds: seconds)),
-                    style: context.typography.meta.copyWith(color: colors.onMedia),
+                    style:
+                        context.typography.meta.copyWith(color: colors.onMedia),
                   ),
                 ),
               ),
@@ -414,18 +421,22 @@ class _VideoBubbleState extends State<VideoBubble> {
                 IconButton(
                   onPressed: _togglePlay,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  constraints:
+                      const BoxConstraints(minWidth: 30, minHeight: 30),
                   iconSize: 20,
                   color: colors.onMedia,
                   tooltip: value.isPlaying ? 'إيقاف' : 'تشغيل',
                   icon: Icon(
-                    value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    value.isPlaying
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
                   ),
                 ),
                 Expanded(
                   child: Text(
                     '${_clock(value.position)} / ${_clock(value.duration)}',
-                    style: context.typography.meta.copyWith(color: colors.onMediaDim),
+                    style: context.typography.meta
+                        .copyWith(color: colors.onMediaDim),
                   ),
                 ),
                 IconButton(
@@ -435,7 +446,8 @@ class _VideoBubbleState extends State<VideoBubble> {
                     setState(() {});
                   },
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  constraints:
+                      const BoxConstraints(minWidth: 30, minHeight: 30),
                   iconSize: 18,
                   color: colors.onMedia,
                   tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',

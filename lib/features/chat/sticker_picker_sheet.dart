@@ -14,7 +14,8 @@ import 'sticker_import_sheet.dart';
 /// جديد ولا على الويب. باكتات السيرفر من جداول patch_023 بتتحط بعدها،
 /// وزرار الاستيراد بيفضل ظاهر عشان المستخدم يضيف اللي عنده.
 class StickerPickerSheet extends StatefulWidget {
-  const StickerPickerSheet({super.key, required this.store, this.importService});
+  const StickerPickerSheet(
+      {super.key, required this.store, this.importService});
 
   final StickerStore store;
 
@@ -80,7 +81,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
+      padding: EdgeInsets.fromLTRB(
+          context.spacing.lg, context.spacing.sm, context.spacing.sm, 0),
       child: Row(
         children: <Widget>[
           Text('الملصقات', style: context.texts.labelMedium!),
@@ -88,7 +90,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           // نسب الترخيص: الحزمة المدمجة من Microsoft Fluent Emoji (MIT).
           Text(
             'Fluent Emoji · MIT',
-            style: context.texts.labelSmall!.copyWith(color: context.colors.textSecondary),
+            style: context.texts.labelSmall!
+                .copyWith(color: context.colors.textSecondary),
           ),
           const Spacer(),
           TextButton.icon(
@@ -161,8 +164,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                 ),
                                 itemCount: packs[_tab].stickers.length,
                                 itemBuilder: (context, index) {
-                                  final sticker =
-                                      packs[_tab].stickers[index];
+                                  final sticker = packs[_tab].stickers[index];
                                   return InkWell(
                                     onTap: () =>
                                         Navigator.of(context).pop(sticker),
@@ -175,15 +177,17 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                               fit: BoxFit.contain,
                                             )
                                           : CachedMediaImage(
-                                        path: sticker.path,
-                                        bucket: StickerImportService.bucket,
-                                        width: 72,
-                                        height: 72,
-                                        fit: BoxFit.contain,
-                                        errorWidget: Icon(
-                                          Icons.emoji_emotions_outlined,
-                                          color: context.colors.textSecondary,
-                                        ),
+                                              path: sticker.path,
+                                              bucket:
+                                                  StickerImportService.bucket,
+                                              width: 72,
+                                              height: 72,
+                                              fit: BoxFit.contain,
+                                              errorWidget: Icon(
+                                                Icons.emoji_emotions_outlined,
+                                                color: context
+                                                    .colors.textSecondary,
+                                              ),
                                             ),
                                     ),
                                   );

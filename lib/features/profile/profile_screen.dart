@@ -96,6 +96,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .showSnackBar(const SnackBar(content: Text('اتمسح')));
     }
   }
+
   late bool _phoneLinked = widget.me.phoneHash != null;
   bool _contactsDiscovery = false;
 
@@ -140,7 +141,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             if ((_avatarPath ?? '').isNotEmpty)
               ListTile(
-                leading: Icon(Icons.delete_outline, color: context.colors.danger),
+                leading:
+                    Icon(Icons.delete_outline, color: context.colors.danger),
                 title: Text(
                   'حذف الصورة',
                   style: TextStyle(color: context.colors.danger),
@@ -257,7 +259,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _editName() async {
@@ -277,7 +280,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: const Text('حفظ'),
           ),
         ],
@@ -466,7 +470,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('إلغاء'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: const Text('اربط'),
           ),
         ],
@@ -693,13 +698,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.edit_outlined, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
-                    subtitle: Text(widget.me.username, textDirection: TextDirection.ltr),
+                    subtitle: Text(widget.me.username,
+                        textDirection: TextDirection.ltr),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
                   // في التسجيل يلاقيه من غير ما يتوه.
                   ListTile(
@@ -709,11 +723,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.chevron_left, size: 20),
                     onTap: _busy ? null : _enterInviteCode,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ListTile(
                     leading: Icon(
-                      _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
-                      color: _phoneLinked ? context.colors.success : context.colors.primary,
+                      _phoneLinked
+                          ? Icons.phone_android
+                          : Icons.phone_iphone_outlined,
+                      color: _phoneLinked
+                          ? context.colors.success
+                          : context.colors.primary,
                     ),
                     title: const Text('رقم الموبايل'),
                     subtitle: Text(
@@ -727,9 +749,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     onTap: _busy ? null : _linkPhone,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   SwitchListTile(
-                    secondary: Icon(Icons.people_outline, color: context.colors.primary),
+                    secondary: Icon(Icons.people_outline,
+                        color: context.colors.primary),
                     title: const Text('لقاء الأصحاب من التليفونات'),
                     subtitle: Text(
                       _contactsDiscovery
@@ -751,7 +778,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       setState(() => _contactsDiscovery = value);
                     },
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ValueListenableBuilder<ThemeMode>(
                     valueListenable: ThemeModeService.instance.mode,
                     builder: (context, mode, _) => ListTile(
@@ -762,7 +793,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: () => _pickThemeMode(context),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.sd_storage_outlined),
                     title: const Text('كاش الصور والفويس'),
@@ -770,7 +805,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: const Icon(Icons.delete_outline, size: 20),
                     onTap: _busy ? null : _clearCache,
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.verified_user_outlined),
                     title: const Text('الأذونات'),
@@ -785,7 +824,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   // مدخل سجل المكالمات: الصادرة والواردة والفائتة.
                   ListTile(
                     leading: const Icon(Icons.call_outlined),
@@ -801,7 +844,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ListTile(
                     leading: const Icon(Icons.block_outlined),
                     title: const Text('المحظورون'),
@@ -818,9 +865,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
+                  Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: context.colors.border),
                   ListTile(
-                    leading: Icon(Icons.card_giftcard_outlined, color: context.colors.primary),
+                    leading: Icon(Icons.card_giftcard_outlined,
+                        color: context.colors.primary),
                     title: const Text('اعمل كود دعوة'),
                     subtitle: const Text('كود يدخل بيه صاحبك'),
                     trailing: const Icon(Icons.chevron_right, size: 20),
@@ -838,7 +890,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Text(
                 'حذف الحساب',
-                style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
+                style: context.texts.bodySmall
+                    ?.copyWith(color: context.colors.danger),
               ),
             ),
             const SizedBox(height: 8),

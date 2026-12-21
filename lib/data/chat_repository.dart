@@ -31,8 +31,7 @@ class ReactionSummary {
   bool get isEmpty => counts.isEmpty;
 
   /// اللي حاطين الإمبوجي ده بالترتيب اللي رجع من السيرفر.
-  List<String> reactorsFor(String emoji) =>
-      reactors[emoji] ?? const <String>[];
+  List<String> reactorsFor(String emoji) => reactors[emoji] ?? const <String>[];
 }
 
 /// نتيجة بحث في كل المحادثات (من الدالة الحية search_messages).
@@ -57,16 +56,17 @@ class MessageSearchHit {
   final String snippet;
   final DateTime createdAt;
 
-  factory MessageSearchHit.fromMap(Map<String, dynamic> map) => MessageSearchHit(
+  factory MessageSearchHit.fromMap(Map<String, dynamic> map) =>
+      MessageSearchHit(
         messageId: (map['message_id'] ?? '') as String,
         chatId: (map['chat_id'] ?? '') as String,
         chatTitle: (map['chat_title'] as String?) ?? '',
         senderId: (map['sender_id'] as String?) ?? '',
         senderName: (map['sender_name'] as String?) ?? '',
         snippet: (map['snippet'] as String?) ?? '',
-        createdAt:
-            DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
-                DateTime.now(),
+        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '')
+                ?.toLocal() ??
+            DateTime.now(),
       );
 }
 
@@ -95,8 +95,10 @@ abstract class ChatRepository {
   Future<AppUser?> getProfile(String uid);
   Future<AppUser?> findByUsername(String username);
   Future<bool> isUsernameFree(String username);
+
   /// تثبيت اسم المستخدم لأول مرة (الصف نفسه بيتعمل تلقائي عند التسجيل).
-  Future<void> claimUsername({required String username, required String displayName});
+  Future<void> claimUsername(
+      {required String username, required String displayName});
 
   /// بيستخدم كود دعوة للحساب الحالي. بيرجع true لو الحساب بقى مسموح.
   Future<bool> redeemInvite(String code);
@@ -145,7 +147,8 @@ abstract class ChatRepository {
 
   /// حفظ إعدادات الخصوصية. الفرض الحقيقي على السيرفر (RLS + can_see)،
   /// فالحفظ هنا مش بيغيّر حاجة في الواجهة بس.
-  Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only});
+  Future<void> savePrivacySettings(PrivacySettings settings,
+      {Set<String>? only});
 
   /// النبذة (139 حرف كحد أقصى). null أو فاضي = مسحها.
   Future<void> setMyAbout(String? about);
@@ -206,19 +209,22 @@ abstract class ChatRepository {
     int afterSeq = 0,
     int afterRevision = 0,
   });
+
   /// الرسايل الأحدث من seq معيّن — للتعافي بعد انقطاع الشبكة وسدّ أي فجوة.
   /// هل أنا لسه عضو في المحادثة؟ بيتسأل عند كل رجوع للتطبيق، لأن حدث
   /// الطرد ممكن يضيع لو الجهاز كان مقفول.
   Future<bool> isMember(String chatId);
 
   /// بيعيد قراءة آخر رسايل المحادثة عشان نلحق أي تعديل أو حذف حصل وإحنا بعيد.
-  Future<List<ChatMessage>> refreshRecent({required String chatId, int count = 50});
+  Future<List<ChatMessage>> refreshRecent(
+      {required String chatId, int count = 50});
 
   Future<List<ChatMessage>> loadNewer({
     required String chatId,
     required int afterSeq,
     int limit = 50,
   });
+
   /// نافذة حوالين رسالة معيّنة: اللي قبلها واللي بعدها.
   ///
   /// بيستخدمها البحث وفتح إشعار قديم والرد على رسالة قديمة — من غيرها
@@ -239,6 +245,7 @@ abstract class ChatRepository {
     required int beforeSeq,
     int limit = 30,
   });
+
   /// [clientMsgId] بيتولّد عند العميل مرة واحدة، وبيتبعت مع كل محاولة.
   /// لو المحاولة الأولى فشلت والنت رجع، إعادة الإرسال بنفس الـ id مش
   /// بتخزّن رسالة تانية.
@@ -256,19 +263,22 @@ abstract class ChatRepository {
     required String messageId,
     required String text,
   });
-  Future<void> deleteMessage({required String chatId, required String messageId});
+  Future<void> deleteMessage(
+      {required String chatId, required String messageId});
 
   /// كل المحظورين ببياناتهم من دالة واحدة على السيرفر.
   Future<List<AppUser>> blockedUsers();
 
   // ---------- الأعضاء ----------
   Future<void> addMember({required String chatId, required String uid});
+
   /// آخر رسالة اتقرأت في المحادثة. بيرجع الرقم الجديد.
   Future<int> markRead({required String chatId, required int seq});
 
   /// أعلى رقم قرأه الطرف التاني (أو أقل رقم في الجروب).
   /// منه بنرسم علامة القراءة: رسالتي رقمها <= الرقم ده يعني اتقرت.
   Future<int> fetchReadCeiling(String chatId);
+
   /// كتم المحادثة لحد تاريخ معين، أو null لإلغاء الكتم.
   Future<void> setChatMute(String chatId, DateTime? until);
 
@@ -319,7 +329,8 @@ abstract class ChatRepository {
   });
 
   /// بيضيف/بيشيل/بيبدّل رد فعلي. بيرجع الإمبوجي الجديد أو null لو اتشال.
-  Future<String?> toggleReaction({required String messageId, required String emoji});
+  Future<String?> toggleReaction(
+      {required String messageId, required String emoji});
 
   /// تغييرات ردود الفعل على الرسايل (realtime).
   ///
@@ -355,9 +366,11 @@ abstract class ChatRepository {
 
   /// تثبيت رسالة / إلغاء تثبيتها.
   Future<void> pinMessage({required String chatId, required String messageId});
-  Future<void> unpinMessage({required String chatId, required String messageId});
+  Future<void> unpinMessage(
+      {required String chatId, required String messageId});
 
-  Future<void> setMemberRole({required String chatId, required String uid, required ChatRole role});
+  Future<void> setMemberRole(
+      {required String chatId, required String uid, required ChatRole role});
   Future<void> removeMember({required String chatId, required String uid});
 }
 

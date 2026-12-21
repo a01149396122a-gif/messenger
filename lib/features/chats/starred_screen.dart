@@ -71,7 +71,9 @@ class _StarredScreenState extends State<StarredScreen> {
                       'مفيش رسايل محفوظة. دوس مطوّل على أي رسالة واختار "احفظ الرسالة".',
                   isError: _error != null,
                   actionLabel: _error == null ? 'ارجع للمحادثات' : 'جرّب تاني',
-                  onAction: _error == null ? () => Navigator.of(context).maybePop() : _load,
+                  onAction: _error == null
+                      ? () => Navigator.of(context).maybePop()
+                      : _load,
                 )
               : ListView.separated(
                   itemCount: items.length,

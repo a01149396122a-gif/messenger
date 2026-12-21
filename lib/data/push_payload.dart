@@ -38,8 +38,7 @@ class PushPayload {
 
   static PushPayload fromData(Map<String, dynamic> data) {
     return PushPayload(
-      conversationId:
-          _text(data['conversation_id']) ?? _text(data['chat_id']),
+      conversationId: _text(data['conversation_id']) ?? _text(data['chat_id']),
       messageId: _text(data['message_id']),
       senderId: _text(data['sender_id']),
       seq: _int(data['seq']),

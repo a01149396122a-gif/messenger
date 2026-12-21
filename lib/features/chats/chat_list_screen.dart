@@ -53,7 +53,8 @@ class ChatListScreen extends StatefulWidget {
   State<ChatListScreen> createState() => _ChatListScreenState();
 }
 
-class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObserver {
+class _ChatListScreenState extends State<ChatListScreen>
+    with WidgetsBindingObserver {
   List<ChatSummary>? _chats;
   Map<String, ChatFlags> _flags = <String, ChatFlags>{};
 
@@ -113,13 +114,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _messageChanges = (widget.messageChanges ?? UserRealtime.instance.messages).listen((event) {
+    _messageChanges = (widget.messageChanges ?? UserRealtime.instance.messages)
+        .listen((event) {
       final chatId = event['chat_id'];
       if (chatId is! String || chatId.isEmpty || !_appActive) return;
       _changedChatIds.add(chatId);
       _scheduleChatChanges();
     });
-    _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected).listen((uid) {
+    _reconnections = (widget.reconnections ?? UserRealtime.instance.reconnected)
+        .listen((uid) {
       if (uid == widget.me.id && _appActive) unawaited(_load(silent: true));
     });
     _load();
@@ -163,7 +166,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         return;
       }
       // استنى شوية عشان الحوار ما يطلعش فوق شاشة بتتفتح لسه.
-      await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok
+      await Future<void>.delayed(
+          const Duration(milliseconds: 800)); // design-lint: ok
       if (!mounted) return;
       final outcome = await askForPermission(
         context,
@@ -184,7 +188,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       final service = PermissionService.instance;
       if (!await service.supported) return;
       if (!await service.shouldShowXiaomiGuide()) return;
-      await Future<void>.delayed(const Duration(milliseconds: 1400)); // design-lint: ok
+      await Future<void>.delayed(
+          const Duration(milliseconds: 1400)); // design-lint: ok
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const XiaomiGuideScreen()),
@@ -218,13 +223,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _scheduleChatChanges() {
     _changesDebounce?.cancel();
-    _changesDebounce = Timer(const Duration(milliseconds: 250), () { // design-lint: ok
+    _changesDebounce = Timer(const Duration(milliseconds: 250), () {
+      // design-lint: ok
       unawaited(_applyChatChanges());
     });
   }
 
   Future<void> _applyChatChanges() async {
-    if (!mounted || !_appActive || _applyingChanges || _fullLoadInFlight || _chats == null) return;
+    if (!mounted ||
+        !_appActive ||
+        _applyingChanges ||
+        _fullLoadInFlight ||
+        _chats == null) return;
     _applyingChanges = true;
     final ids = _changedChatIds.toList(growable: false);
     final generation = _fullLoadGeneration;
@@ -251,7 +261,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       }
     } finally {
       _applyingChanges = false;
-      if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
+      if (mounted && _appActive && _changedChatIds.isNotEmpty)
+        _scheduleChatChanges();
     }
   }
 
@@ -305,7 +316,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       });
       return;
     }
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () { // design-lint: ok
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+      // design-lint: ok
       unawaited(_runSearch(query));
     });
   }
@@ -462,7 +474,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     } finally {
       if (generation == _fullLoadGeneration) {
         _fullLoadInFlight = false;
-        if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
+        if (mounted && _appActive && _changedChatIds.isNotEmpty)
+          _scheduleChatChanges();
       }
     }
   }
@@ -514,7 +527,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _open(ChatSummary chat) async {
@@ -690,7 +704,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   itemCount: matches.length,
                   itemBuilder: (_, index) {
                     final m = matches[index];
-                                    final scheme = context.colors;
+                    final scheme = context.colors;
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor: context.colors.border,
@@ -699,7 +713,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                           color: context.colors.textSecondary,
                         ),
                       ),
-                      title: Text(m.displayName.isEmpty ? m.username : m.displayName),
+                      title: Text(
+                          m.displayName.isEmpty ? m.username : m.displayName),
                       subtitle: Text(
                         m.contactName.isEmpty
                             ? '@${m.username}'
@@ -878,13 +893,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     if (at == null) return '';
     final local = at.toLocal();
     final now = DateTime.now();
-    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
+    final isToday = local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
     if (isToday) {
       return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     }
     final yesterday = now.subtract(const Duration(days: 1));
-    final isYesterday =
-        local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day;
+    final isYesterday = local.year == yesterday.year &&
+        local.month == yesterday.month &&
+        local.day == yesterday.day;
     if (isYesterday) return 'أمس';
     return '${local.day}/${local.month}';
   }
@@ -895,7 +913,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final items = <Widget>[
       Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
-          context.spacing.lg, context.spacing.lg, context.spacing.lg, context.spacing.sm,
+          context.spacing.lg,
+          context.spacing.lg,
+          context.spacing.lg,
+          context.spacing.sm,
         ),
         child: Text(
           'رسايل فيها "${_hitsQuery}"',
@@ -973,7 +994,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     for (final hit in _hits) {
       items.add(ListTile(
         onTap: () => _openHit(hit),
-        leading: Icon(Icons.chat_bubble_outline, color: context.colors.textSecondary),
+        leading: Icon(Icons.chat_bubble_outline,
+            color: context.colors.textSecondary),
         title: Text(
           hit.chatTitle.isEmpty ? 'محادثة' : hit.chatTitle,
           style: texts.titleMedium,
@@ -981,7 +1003,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          hit.senderName.isEmpty ? hit.snippet : '${hit.senderName}: ${hit.snippet}',
+          hit.senderName.isEmpty
+              ? hit.snippet
+              : '${hit.senderName}: ${hit.snippet}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: texts.bodyMedium,
@@ -1090,7 +1114,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: texts.bodyMedium?.copyWith(
-          color: unread > 0 ? context.colors.textPrimary : context.colors.textSecondary,
+          color: unread > 0
+              ? context.colors.textPrimary
+              : context.colors.textSecondary,
         ),
       ),
     );
@@ -1113,7 +1139,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 style: texts.bodyLarge,
                 decoration: InputDecoration(
                   hintText: 'دوّر على محادثة أو رسالة',
-                  hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textDisabled),
+                  hintStyle: texts.bodyLarge
+                      ?.copyWith(color: context.colors.textDisabled),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
@@ -1196,7 +1223,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               Text(
                 _error!,
                 textAlign: TextAlign.center,
-                style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
+                style: texts.bodyMedium
+                    ?.copyWith(color: context.colors.textSecondary),
               ),
               SizedBox(height: context.spacing.xl),
               FilledButton(onPressed: _load, child: Text('جرّب تاني')),
@@ -1233,7 +1261,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 child: Text(
                   'دوس على الزرار تحت وابدأ محادثة باسم صاحبك.',
                   textAlign: TextAlign.center,
-                  style: texts.bodyMedium?.copyWith(color: context.colors.textSecondary),
+                  style: texts.bodyMedium
+                      ?.copyWith(color: context.colors.textSecondary),
                 ),
               ),
               SizedBox(height: context.spacing.md),
@@ -1347,7 +1376,8 @@ class _UsernameDialogState extends State<_UsernameDialog> {
         controller: _controller,
         autofocus: true,
         textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
+        decoration:
+            const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
       ),
       actions: [
         TextButton(

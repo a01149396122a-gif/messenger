@@ -103,11 +103,10 @@ class PlatformPermissionGateway implements PermissionGateway {
 
   @override
   Future<PermissionState> request(AppPermission permission) async {
-    final raw = await _channel
-        .invokeMethod<String>('request', <String, dynamic>{
-          'permission': _name(permission),
-        })
-        .timeout(_callTimeout);
+    final raw =
+        await _channel.invokeMethod<String>('request', <String, dynamic>{
+      'permission': _name(permission),
+    }).timeout(_callTimeout);
     return _parse(raw);
   }
 

@@ -34,8 +34,10 @@ class NotificationService with WidgetsBindingObserver {
   static const String _batteryAskedKey = 'notif_battery_prompted_v1';
   static const int _previewLimit = 90;
 
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
+
   /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
   StreamSubscription<Map<String, dynamic>>? _messageSub;
 
@@ -76,8 +78,8 @@ class NotificationService with WidgetsBindingObserver {
           }
         },
       );
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) {
         await android.createNotificationChannel(
           const AndroidNotificationChannel(
@@ -102,8 +104,8 @@ class NotificationService with WidgetsBindingObserver {
   Future<bool> notificationsEnabled() async {
     try {
       await init();
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
       return await android?.areNotificationsEnabled() ?? false;
     } catch (_) {
       return false;
@@ -116,8 +118,8 @@ class NotificationService with WidgetsBindingObserver {
   Future<void> requestPermission() async {
     try {
       await init();
-      final android =
-          _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
       await android?.requestNotificationsPermission();
     } catch (_) {
       // لو رفض، التطبيق شغال عادي — بس مفيش إشعارات
@@ -125,7 +127,8 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   /// بيتنادى بعد ما المستخدم يسجّل دخوله ويبقى عنده بروفايل.
-  Future<void> start({required String uid, required ChatRepository repository}) async {
+  Future<void> start(
+      {required String uid, required ChatRepository repository}) async {
     _repository = repository;
     if (!_observing) {
       WidgetsBinding.instance.addObserver(this);
@@ -157,7 +160,8 @@ class NotificationService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       // مبنبدأش خدمة أمامية من حالة paused: أندرويد 12+ بيرفض البدء
       // وهو في الخلفية (ForegroundServiceStartNotAllowedException)،
       // وأندرويد 14+ بيرفض أي خدمة من غير نوع معلن. الإشعارات في
@@ -188,7 +192,6 @@ class NotificationService with WidgetsBindingObserver {
     _chats
       ..clear()
       ..addEntries(chats.map((chat) => MapEntry(chat.id, chat)));
-
   }
 
   // ================= إشعار الرسالة =================
@@ -281,7 +284,9 @@ class NotificationService with WidgetsBindingObserver {
     final chat = _chats[chatId];
     final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
     final sender = name.isEmpty ? 'رسالة جديدة' : name;
-    final title = (chat != null && chat.isGroup) ? '${chat.titleFor(uid)} · $sender' : sender;
+    final title = (chat != null && chat.isGroup)
+        ? '${chat.titleFor(uid)} · $sender'
+        : sender;
 
     final shown = await _show(
       chatId: chatId,
@@ -312,7 +317,9 @@ class NotificationService with WidgetsBindingObserver {
     final sound = options.notificationSound.value;
     final vibrate = options.notificationVibrate.value;
     final preview = options.notificationPreview.value;
-    final channel = sound && vibrate ? _channelId : '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
+    final channel = sound && vibrate
+        ? _channelId
+        : '${_channelId}_${sound ? 1 : 0}${vibrate ? 1 : 0}';
     final displayBody = preview ? body : 'افتح التطبيق';
     try {
       await _plugin.show(
@@ -326,7 +333,9 @@ class NotificationService with WidgetsBindingObserver {
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             channel,
-            sound && vibrate ? _channelName : '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})',
+            sound && vibrate
+                ? _channelName
+                : '$_channelName (${sound ? "صوت" : "صامت"}، ${vibrate ? "اهتزاز" : "بدون اهتزاز"})',
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
@@ -363,7 +372,8 @@ class NotificationService with WidgetsBindingObserver {
     final uid = _uid;
     if (uid == null) return;
 
-    await Future<void>.delayed(const Duration(milliseconds: 1200)); // design-lint: ok
+    await Future<void>.delayed(
+        const Duration(milliseconds: 1200)); // design-lint: ok
     if (chatId == _activeChatId) return;
 
     final keys = <String>[
@@ -374,7 +384,8 @@ class NotificationService with WidgetsBindingObserver {
     if (!await NotifiedLog.instance.claimAny(keys)) return;
 
     final title = _chats[chatId]?.titleFor(uid) ?? 'رسالة جديدة';
-    final shown = await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
+    final shown =
+        await _show(chatId: chatId, title: title, body: 'رسالة جديدة');
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
   }
 

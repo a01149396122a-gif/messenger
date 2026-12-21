@@ -59,10 +59,10 @@ class _UpdateGateState extends State<UpdateGate> {
           : await AppConfigService().installedBuild();
       if (!mounted) return;
 
-    if (config.blocks(installed)) {
-      await _showUpdateDialog(config, blocking: true);
-      return;
-    }
+      if (config.blocks(installed)) {
+        await _showUpdateDialog(config, blocking: true);
+        return;
+      }
       if (config.outdated(installed) && !_promptShown) {
         _promptShown = true;
         await _showUpdateDialog(config, blocking: false);
@@ -72,7 +72,8 @@ class _UpdateGateState extends State<UpdateGate> {
     }
   }
 
-  Future<void> _showUpdateDialog(AppConfig config, {required bool blocking}) async {
+  Future<void> _showUpdateDialog(AppConfig config,
+      {required bool blocking}) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: !blocking,
@@ -92,7 +93,8 @@ class _UpdateGateState extends State<UpdateGate> {
               ),
               if (config.releaseNotes.trim().isNotEmpty) ...[
                 SizedBox(height: context.spacing.md),
-                Text(config.releaseNotes.trim(), style: context.texts.bodySmall),
+                Text(config.releaseNotes.trim(),
+                    style: context.texts.bodySmall),
               ],
             ],
           ),

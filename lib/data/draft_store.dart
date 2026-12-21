@@ -60,10 +60,8 @@ class DraftStore {
   static Future<void> clearAllUsers() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final keys = prefs
-          .getKeys()
-          .where((k) => k.startsWith('draft_v1_'))
-          .toList();
+      final keys =
+          prefs.getKeys().where((k) => k.startsWith('draft_v1_')).toList();
       for (final key in keys) {
         await prefs.remove(key);
       }

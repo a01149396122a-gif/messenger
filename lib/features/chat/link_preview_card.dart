@@ -68,7 +68,8 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
           return const SizedBox.shrink();
         }
         final preview = snapshot.data;
-        if (preview == null || !preview.isUseful) return const SizedBox.shrink();
+        if (preview == null || !preview.isUseful)
+          return const SizedBox.shrink();
         return _card(preview, url);
       },
     );
@@ -114,7 +115,8 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
                           site,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.texts.labelSmall!.copyWith(color: context.colors.primary),
+                          style: context.texts.labelSmall!
+                              .copyWith(color: context.colors.primary),
                         ),
                       SizedBox(height: context.spacing.xs),
                       Text(

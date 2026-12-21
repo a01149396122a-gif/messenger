@@ -64,11 +64,8 @@ class CallRepository {
   }
 
   Future<CallSession?> loadCall(String callId) async {
-    final row = await _db
-        .from('call_sessions')
-        .select()
-        .eq('id', callId)
-        .maybeSingle();
+    final row =
+        await _db.from('call_sessions').select().eq('id', callId).maybeSingle();
     if (row == null) return null;
     return CallSession.fromMap(Map<String, dynamic>.from(row));
   }
@@ -121,7 +118,8 @@ class CallRepository {
         .order('started_at', ascending: false)
         .limit(limit);
     return (rows as List)
-        .map((row) => CallSession.fromMap(Map<String, dynamic>.from(row as Map)))
+        .map(
+            (row) => CallSession.fromMap(Map<String, dynamic>.from(row as Map)))
         .toList();
   }
 
@@ -214,7 +212,8 @@ class CallRepository {
         .gt('id', afterId)
         .order('id', ascending: true);
     return (rows as List)
-        .map((row) => CallSignalRow.fromMap(Map<String, dynamic>.from(row as Map)))
+        .map((row) =>
+            CallSignalRow.fromMap(Map<String, dynamic>.from(row as Map)))
         .toList();
   }
 }

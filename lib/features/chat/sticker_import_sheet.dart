@@ -47,8 +47,7 @@ class StickerFileAccess {
     );
     if (proceed != true) return false;
 
-    final afterRequest =
-        await _call<bool>('requestStoragePermission') ?? false;
+    final afterRequest = await _call<bool>('requestStoragePermission') ?? false;
     if (afterRequest) return true;
 
     if (!context.mounted) return false;
@@ -190,8 +189,7 @@ String _suggestedName(List<StickerCandidate> picked) {
 
 void _toast(BuildContext context, String text) {
   try {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   } catch (_) {
     // مفيش Scaffold حوالينا
   }

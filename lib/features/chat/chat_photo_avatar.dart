@@ -43,10 +43,11 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
   Future<void> _load() async {
     final path = widget.path;
     if (path == null || path.isEmpty) {
-      if (mounted) setState(() {
-        _file = null;
-        _forPath = null;
-      });
+      if (mounted)
+        setState(() {
+          _file = null;
+          _forPath = null;
+        });
       return;
     }
     if (_forPath == path && _file != null) return;

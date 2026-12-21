@@ -139,7 +139,9 @@ class SupabaseChatRepository implements ChatRepository {
     final own = uid == _db.auth.currentUser?.id;
     final row = await _db
         .from(own ? 'profiles' : 'profiles_public')
-        .select(own ? 'id, username, display_name, onboarded' : 'id, username, display_name')
+        .select(own
+            ? 'id, username, display_name, onboarded'
+            : 'id, username, display_name')
         .eq('id', uid)
         .maybeSingle();
     if (row == null) return null;
@@ -176,7 +178,8 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<bool> redeemInvite(String code) async {
-    final result = await _db.rpc('redeem_invite', params: {'p_code': code.trim().toUpperCase()});
+    final result = await _db
+        .rpc('redeem_invite', params: {'p_code': code.trim().toUpperCase()});
     return result == true;
   }
 
@@ -258,7 +261,8 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> saveDeviceToken({required String userId, required String token}) async {
+  Future<void> saveDeviceToken(
+      {required String userId, required String token}) async {
     // الدالة دي بتشيل التوكن من أي حساب تاني الأول (توكن واحد = مستخدم واحد)
     await _db.rpc('register_device_token', params: {
       'p_token': token,
@@ -298,7 +302,9 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   Future<void> updateDisplayName(String uid, String displayName) async {
-    await _db.from('profiles').update({'display_name': displayName.trim()}).eq('id', uid);
+    await _db
+        .from('profiles')
+        .update({'display_name': displayName.trim()}).eq('id', uid);
   }
 
   @override
@@ -339,7 +345,8 @@ class SupabaseChatRepository implements ChatRepository {
       if (id is! String || id.isEmpty || controller.isClosed) return;
       final raw = row[chat ? 'photo_url' : 'avatar_url'];
       final path = raw is String && raw.isNotEmpty ? raw : null;
-      controller.add(chat ? AvatarUpdate.chat(id, path) : AvatarUpdate.user(id, path));
+      controller.add(
+          chat ? AvatarUpdate.chat(id, path) : AvatarUpdate.user(id, path));
     }
 
     controller = StreamController<AvatarUpdate>.broadcast(
@@ -411,11 +418,8 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<ChatSummary?> loadChat(String chatId) async {
-    final row = await _db
-        .from('chat_list')
-        .select()
-        .eq('id', chatId)
-        .maybeSingle();
+    final row =
+        await _db.from('chat_list').select().eq('id', chatId).maybeSingle();
     if (row == null) return null;
     return ChatSummary.fromMap(Map<String, dynamic>.from(row));
   }
@@ -460,20 +464,26 @@ class SupabaseChatRepository implements ChatRepository {
   Future<PrivacySettings> loadPrivacySettings() async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
-    final row = await _db.from('privacy_settings').select().eq('user_id', me).single();
+    final row =
+        await _db.from('privacy_settings').select().eq('user_id', me).single();
     final settings = PrivacySettings.fromMap(row);
     MediaDownloadPreferences.instance.apply(me, settings);
     return settings;
-
   }
 
   @override
-  Future<void> savePrivacySettings(PrivacySettings settings, {Set<String>? only}) async {
+  Future<void> savePrivacySettings(PrivacySettings settings,
+      {Set<String>? only}) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
     final values = settings.toMap();
     if (only != null) values.removeWhere((key, _) => !only.contains(key));
-    final row = await _db.from('privacy_settings').update(values).eq('user_id', me).select().single();
+    final row = await _db
+        .from('privacy_settings')
+        .update(values)
+        .eq('user_id', me)
+        .select()
+        .single();
     MediaDownloadPreferences.instance.apply(me, PrivacySettings.fromMap(row));
   }
 
@@ -494,9 +504,11 @@ class SupabaseChatRepository implements ChatRepository {
   Future<ProfileCard?> profileCard(String uid) async {
     if (uid.isEmpty) return null;
     try {
-      final rows = await _db.rpc('readable_profile_card', params: {'p_user': uid});
+      final rows =
+          await _db.rpc('readable_profile_card', params: {'p_user': uid});
       if (rows is List && rows.isNotEmpty) {
-        return ProfileCard.fromMap(Map<String, dynamic>.from(rows.first as Map));
+        return ProfileCard.fromMap(
+            Map<String, dynamic>.from(rows.first as Map));
       }
       return null;
     } on PostgrestException catch (error) {
@@ -513,19 +525,26 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<List<AppUser>> loadPrivacyContacts() async {
     final rows = await _db.rpc('list_privacy_contacts');
-    return (rows as List).map((row) => AppUser.fromMap(Map<String, dynamic>.from(row as Map))).toList();
+    return (rows as List)
+        .map((row) => AppUser.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList();
   }
 
   @override
   Future<void> addPrivacyContact(String username) async {
-    await _db.rpc('add_privacy_contact', params: {'p_username': username.trim().toLowerCase()});
+    await _db.rpc('add_privacy_contact',
+        params: {'p_username': username.trim().toLowerCase()});
   }
 
   @override
   Future<void> removePrivacyContact(String uid) async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
-    await _db.from('privacy_contacts').delete().eq('owner_id', me).eq('contact_id', uid);
+    await _db
+        .from('privacy_contacts')
+        .delete()
+        .eq('owner_id', me)
+        .eq('contact_id', uid);
   }
 
   @override
@@ -565,7 +584,8 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<String> createDirectChat(String otherUid) async {
-    final result = await _db.rpc('create_direct_chat', params: {'p_other': otherUid});
+    final result =
+        await _db.rpc('create_direct_chat', params: {'p_other': otherUid});
     return result as String;
   }
 
@@ -579,7 +599,8 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> renameChat({required String chatId, required String title}) async {
+  Future<void> renameChat(
+      {required String chatId, required String title}) async {
     await _db.from('chats').update({'title': title.trim()}).eq('id', chatId);
   }
 
@@ -637,7 +658,8 @@ class SupabaseChatRepository implements ChatRepository {
     /// 50ms أقل من أي تأخير محسوس، وأقل بكتير من الـ500ms بتاعة المزامنة.
     void pushSoon() {
       if (pushTimer != null) return;
-      pushTimer = Timer(const Duration(milliseconds: 50), () { // design-lint: ok (تأخير دفع)
+      pushTimer = Timer(const Duration(milliseconds: 50), () {
+        // design-lint: ok (تأخير دفع)
         pushTimer = null;
         push();
       });
@@ -720,7 +742,9 @@ class SupabaseChatRepository implements ChatRepository {
         for (final row in rows) {
           final m = ChatMessage.fromMap(row);
           final old = state.at(m.seq);
-          if (old == null || old.content != m.content || old.isDeleted != m.isDeleted) {
+          if (old == null ||
+              old.content != m.content ||
+              old.isDeleted != m.isDeleted) {
             state.upsert(m);
             changed = true;
           }
@@ -787,7 +811,8 @@ class SupabaseChatRepository implements ChatRepository {
       // الإشارة مجرد "في حاجة جديدة" — مزامنة واحدة بعد 500ms
       // بدل مطاردة كل seq لوحده.
       signalDebounce?.cancel();
-      signalDebounce = Timer(const Duration(milliseconds: 500), () { // design-lint: ok
+      signalDebounce = Timer(const Duration(milliseconds: 500), () {
+        // design-lint: ok
         unawaited(catchUp());
       });
     }
@@ -820,48 +845,52 @@ class SupabaseChatRepository implements ChatRepository {
     /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
     /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
     Future<void> openChannel() async {
-        // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
-        final realtime = _db.channel(
-          'chat:$chatId',
-          opts: const RealtimeChannelConfig(private: true),
-        );
-        realtime
-            .onBroadcast(event: 'message_changed', callback: onSignal)
-            .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
-            .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
-            // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
-            .onBroadcast(event: 'typing', callback: (payload) {
-          final signal = _signalOf(payload);
-          if (signal != null) _typingController(chatId).add(signal);
-        })
-            .onBroadcast(event: 'read_receipt', callback: (payload) {
-          final signal = _signalOf(payload);
-          if (signal != null) _receiptController(chatId).add(signal);
-        })
-            .subscribe((status, error) {
-          _channelStatus[chatId] = status;
-          if (status == RealtimeSubscribeStatus.subscribed) {
-            // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
-            // وقبلها: هل أنا لسه عضو؟ حدث الطرد بيضيع لو الجهاز كان مقفول.
-            unawaited(() async {
-              if (await _isMember(chatId) == false && !controller.isClosed) {
-                controller.addError(const ChatAccessRevoked());
-                await controller.close();
-                return;
-              }
-              await catchUp();
-            }());
-          } else if (status == RealtimeSubscribeStatus.channelError ||
-              status == RealtimeSubscribeStatus.timedOut) {
-            if (!controller.isClosed) {
-              controller.addError(error ?? 'realtime: $status');
+      // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
+      final realtime = _db.channel(
+        'chat:$chatId',
+        opts: const RealtimeChannelConfig(private: true),
+      );
+      realtime
+          .onBroadcast(event: 'message_changed', callback: onSignal)
+          .onBroadcast(event: 'member_removed', callback: onMemberRemoved)
+          .onBroadcast(event: 'reaction_changed', callback: onReactionSignal)
+          // «بيكتب» و«قرأ» على نفس الاشتراك: قناة واحدة لكل محادثة.
+          .onBroadcast(
+              event: 'typing',
+              callback: (payload) {
+                final signal = _signalOf(payload);
+                if (signal != null) _typingController(chatId).add(signal);
+              })
+          .onBroadcast(
+              event: 'read_receipt',
+              callback: (payload) {
+                final signal = _signalOf(payload);
+                if (signal != null) _receiptController(chatId).add(signal);
+              })
+          .subscribe((status, error) {
+        _channelStatus[chatId] = status;
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
+          // وقبلها: هل أنا لسه عضو؟ حدث الطرد بيضيع لو الجهاز كان مقفول.
+          unawaited(() async {
+            if (await _isMember(chatId) == false && !controller.isClosed) {
+              controller.addError(const ChatAccessRevoked());
+              await controller.close();
+              return;
             }
-            // على الأقل نعرض اللي في الداتابيز
-            unawaited(catchUp());
+            await catchUp();
+          }());
+        } else if (status == RealtimeSubscribeStatus.channelError ||
+            status == RealtimeSubscribeStatus.timedOut) {
+          if (!controller.isClosed) {
+            controller.addError(error ?? 'realtime: $status');
           }
-        });
-        channel = realtime;
-        _chatChannels[chatId] = realtime;
+          // على الأقل نعرض اللي في الداتابيز
+          unawaited(catchUp());
+        }
+      });
+      channel = realtime;
+      _chatChannels[chatId] = realtime;
     }
 
     controller = StreamController<List<ChatMessage>>(
@@ -960,7 +989,8 @@ class SupabaseChatRepository implements ChatRepository {
         .limit(after);
     final byId = <String, ChatMessage>{};
     for (final row in <dynamic>[...older, ...newer]) {
-      final message = ChatMessage.fromMap(Map<String, dynamic>.from(row as Map));
+      final message =
+          ChatMessage.fromMap(Map<String, dynamic>.from(row as Map));
       byId[message.id] = message;
     }
     final list = byId.values.toList()..sort((a, b) => a.seq.compareTo(b.seq));
@@ -1028,7 +1058,8 @@ class SupabaseChatRepository implements ChatRepository {
       // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار
       // (chat_id, seq)) لازم يطلع كخطأ حقيقي، مش يتجاهل.
       final detail = '${e.message} ${e.details ?? ''}';
-      final isDuplicateSend = e.code == '23505' && detail.contains('client_msg_id');
+      final isDuplicateSend =
+          e.code == '23505' && detail.contains('client_msg_id');
       if (!isDuplicateSend) rethrow;
 
       final existing = await _db
@@ -1067,7 +1098,8 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> deleteMessage({required String chatId, required String messageId}) async {
+  Future<void> deleteMessage(
+      {required String chatId, required String messageId}) async {
     final rows = await _db
         .from('messages')
         // deleted_at كمان السيرفر بيحطه، ومحتوى الرسالة بيتشال من عنده.
@@ -1097,7 +1129,8 @@ class SupabaseChatRepository implements ChatRepository {
 
   @override
   Future<void> setChatPin(String chatId, bool pinned) async {
-    await _db.rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
+    await _db
+        .rpc('set_chat_pin', params: {'p_chat': chatId, 'p_pinned': pinned});
   }
 
   @override
@@ -1152,13 +1185,15 @@ class SupabaseChatRepository implements ChatRepository {
     if (rows is! List) return <MessageSearchHit>[];
     return <MessageSearchHit>[
       for (final row in rows)
-        if (row is Map) MessageSearchHit.fromMap(Map<String, dynamic>.from(row)),
+        if (row is Map)
+          MessageSearchHit.fromMap(Map<String, dynamic>.from(row)),
     ];
   }
 
   @override
   Future<List<ChatMessage>> pinnedMessages(String chatId) async {
-    final rows = await _db.rpc('my_pinned_messages', params: {'p_chat': chatId});
+    final rows =
+        await _db.rpc('my_pinned_messages', params: {'p_chat': chatId});
     if (rows is! List) return <ChatMessage>[];
     final out = <ChatMessage>[];
     for (final row in rows) {
@@ -1171,7 +1206,8 @@ class SupabaseChatRepository implements ChatRepository {
         senderId: (map['sender_id'] as String?) ?? '',
         content: (map['content'] as String?) ?? '',
         type: (map['type'] as String?) ?? 'text',
-        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
+        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '')
+                ?.toLocal() ??
             DateTime.now(),
       ));
     }
@@ -1179,7 +1215,8 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> pinMessage({required String chatId, required String messageId}) async {
+  Future<void> pinMessage(
+      {required String chatId, required String messageId}) async {
     final me = _db.auth.currentUser?.id;
     await _db.from('pinned_messages').insert(<String, dynamic>{
       'chat_id': chatId,
@@ -1189,7 +1226,8 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> unpinMessage({required String chatId, required String messageId}) async {
+  Future<void> unpinMessage(
+      {required String chatId, required String messageId}) async {
     await _db
         .from('pinned_messages')
         .delete()
@@ -1250,7 +1288,8 @@ class SupabaseChatRepository implements ChatRepository {
         .order('seq', ascending: false)
         .limit(limit);
     return rows
-        .map((row) => ChatMessage.fromMap(Map<String, dynamic>.from(row as Map)))
+        .map(
+            (row) => ChatMessage.fromMap(Map<String, dynamic>.from(row as Map)))
         .where((m) => !m.isDeleted)
         .toList();
   }
@@ -1423,7 +1462,10 @@ class SupabaseChatRepository implements ChatRepository {
   Future<int> myBlockedCount() async {
     final me = _db.auth.currentUser?.id;
     if (me == null) throw const AuthException('مفيش جلسة صالحة');
-    return _db.from('blocked_users').count(CountOption.exact).eq('blocker_id', me);
+    return _db
+        .from('blocked_users')
+        .count(CountOption.exact)
+        .eq('blocker_id', me);
   }
 
   @override
@@ -1446,8 +1488,7 @@ class SupabaseChatRepository implements ChatRepository {
       final rows = await _db.from('blocked_users').select('blocked_id');
       return <String>[
         for (final row in rows as List)
-          if ((row as Map)['blocked_id'] is String)
-            row['blocked_id'] as String,
+          if ((row as Map)['blocked_id'] is String) row['blocked_id'] as String,
       ];
     } catch (_) {
       return <String>[];
@@ -1460,12 +1501,15 @@ class SupabaseChatRepository implements ChatRepository {
     if (me == null) throw StateError('not signed in');
     // نفس دالة الإزالة: الداتابيز بتفهم إن المستخدم بيشيل نفسه،
     // وبترفض لو هو المالك الوحيد.
-    await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': me});
+    await _db
+        .rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': me});
   }
 
   @override
-  Future<void> removeMember({required String chatId, required String uid}) async {
-    await _db.rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': uid});
+  Future<void> removeMember(
+      {required String chatId, required String uid}) async {
+    await _db
+        .rpc('remove_chat_member', params: {'p_chat': chatId, 'p_user': uid});
   }
 }
 

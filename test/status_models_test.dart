@@ -268,6 +268,22 @@ void main() {
     });
   });
 
+  group('isVideoFile', () {
+    test('بيصنّف من الامتداد والنوع المعلن', () {
+      expect(isVideoFile('qa-status-4s.mp4'), isTrue);
+      expect(isVideoFile('clip.WEBM'), isTrue);
+      expect(isVideoFile('x.mov'), isTrue);
+      expect(isVideoFile('photo.jpg'), isFalse);
+      expect(isVideoFile('x.png'), isFalse);
+      expect(isVideoFile('noext'), isFalse);
+      // النوع المعلن بيكسب لو موجود.
+      expect(isVideoFile('weird', declared: 'video/mp4'), isTrue);
+      expect(isVideoFile('weird', declared: 'image/png'), isFalse);
+      // ملف mp4 جاي من مسار الصور بنوع غلط: الامتداد بيكسب.
+      expect(isVideoFile('qa.mp4', declared: 'image/jpeg'), isTrue);
+    });
+  });
+
   group('mediaMimeFor', () {
     test('الامتداد بيكسب لو مفيش نوع معلن', () {
       expect(mediaMimeFor(name: 'clip.webm', video: true), 'video/webm');

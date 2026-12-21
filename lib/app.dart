@@ -39,31 +39,31 @@ class MessengerApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeModeService.instance.mode,
       builder: (context, mode, _) => MaterialApp(
-      title: appBranding.appName,
-      // زر الرجوع الافتراضي يقول «رجوع» لقارئ الشاشة زي زر المحادثة.
-      localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-        ArabicMaterialLocalizations.delegate,
-        DefaultWidgetsLocalizations.delegate,
-      ],
-      debugShowCheckedModeBanner: false,
-      // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
-      navigatorKey: callNavigatorKey,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: mode,
-      // RTL من أول يوم
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        // تكبير الخط على مستوى التطبيق: خط النظام × إعداد التطبيق.
-        // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
-        // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
-        child: AppTextScale(
-          child: CallScreenHost(
-            child: UpdateGate(child: child ?? const SizedBox.shrink()),
+        title: appBranding.appName,
+        // زر الرجوع الافتراضي يقول «رجوع» لقارئ الشاشة زي زر المحادثة.
+        localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+          ArabicMaterialLocalizations.delegate,
+          DefaultWidgetsLocalizations.delegate,
+        ],
+        debugShowCheckedModeBanner: false,
+        // شاشة المكالمة بتتفتح من هنا (بث وارد أو إشعار مكالمة).
+        navigatorKey: callNavigatorKey,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: mode,
+        // RTL من أول يوم
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          // تكبير الخط على مستوى التطبيق: خط النظام × إعداد التطبيق.
+          // بوابة التحديث حوالين كل الشاشات: بتقرا app_config وتنبّه لو
+          // فيه نسخة أحدث، وتقفل بس لو النسخة دي مش مسموحة خلاص.
+          child: AppTextScale(
+            child: CallScreenHost(
+              child: UpdateGate(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         ),
-      ),
-      home: const AuthGate(),
+        home: const AuthGate(),
       ),
     );
   }
@@ -146,7 +146,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       LocalMessageStore.currentUser = user.id;
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.useUser(user.id));
-      unawaited(NotificationService.instance.start(uid: user.id, repository: _repository));
+      unawaited(NotificationService.instance
+          .start(uid: user.id, repository: _repository));
       PresenceService.instance.start(() => _repository.touchLastSeen());
       // مكالمات: قناة المستخدم هي اللي بتوصل عليها المكالمات الواردة حتى
       // لو التطبيق مفتوح على شاشة تانية.
@@ -203,7 +204,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     super.didChangeMetrics();
     final binding = WidgetsBinding.instance;
     binding.scheduleFrame();
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () { // design-lint: ok
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 120), () {
+      // design-lint: ok
       if (!mounted) return;
       WidgetsBinding.instance.scheduleFrame();
     }));
@@ -248,8 +250,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                   body: SafeArea(
                     child: InviteCodePrompt(
                       repository: _repository,
-                      subtitle: 'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
-                      onDone: (_) => setState(() => _invitePromptHandledFor = user.id),
+                      subtitle:
+                          'فعّل الكود عشان تبدأ محادثات. لو الكود مش معاك، تقدر تدخله من الإعدادات بعدين.',
+                      onDone: (_) =>
+                          setState(() => _invitePromptHandledFor = user.id),
                     ),
                   ),
                 );
@@ -291,7 +295,8 @@ class _ErrorScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.error),
+              Icon(Icons.error_outline,
+                  size: 48, color: Theme.of(context).colorScheme.error),
               const SizedBox(height: 12),
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 16),

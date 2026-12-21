@@ -104,7 +104,8 @@ class OutboxFlusher {
               continue;
             }
             final name = (metadata?['name'] as String?) ?? 'ملف';
-            final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
+            final mime =
+                (metadata?['mime'] as String?) ?? 'application/octet-stream';
             // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
             // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
             // الحد بيتحسب من نوع الملف: الفيديو ٥٠ ميجا والباقي ١٠.
@@ -126,7 +127,8 @@ class OutboxFlusher {
                 file: file,
                 name: name,
                 mime: mime,
-                size: (metadata?['size'] as num?)?.toInt() ?? await file.length(),
+                size:
+                    (metadata?['size'] as num?)?.toInt() ?? await file.length(),
                 isImage: item.type == 'image',
               ),
             );
@@ -137,8 +139,7 @@ class OutboxFlusher {
                 chatId: item.chatId,
                 uid: uid,
               );
-              metadata = <String, dynamic>{...metadata}
-                ..remove('thumb_local');
+              metadata = <String, dynamic>{...metadata}..remove('thumb_local');
               if (thumbPath != null) metadata['thumb'] = thumbPath;
             }
           }

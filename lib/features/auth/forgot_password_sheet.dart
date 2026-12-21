@@ -134,7 +134,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
-                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.danger)),
+                Text(_error!,
+                    style: context.texts.bodySmall
+                        ?.copyWith(color: context.colors.danger)),
               ],
               SizedBox(height: context.spacing.lg),
               FilledButton(
@@ -172,7 +174,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
               if (_error != null) ...<Widget>[
                 SizedBox(height: context.spacing.sm),
-                Text(_error!, style: context.texts.bodySmall?.copyWith(color: context.colors.danger)),
+                Text(_error!,
+                    style: context.texts.bodySmall
+                        ?.copyWith(color: context.colors.danger)),
               ],
               SizedBox(height: context.spacing.lg),
               FilledButton(

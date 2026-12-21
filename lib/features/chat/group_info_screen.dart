@@ -151,8 +151,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         );
         if (!mounted) return;
         setState(() {
-          final index =
-              _members.indexWhere((m) => m.userId == member.userId);
+          final index = _members.indexWhere((m) => m.userId == member.userId);
           if (index >= 0) {
             _members[index] = ChatMemberInfo(
               userId: member.userId,
@@ -246,9 +245,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               widget.chat.isGroup
                   ? groupMembersLabel(_members.length)
                   : '@${_members.firstWhere(
-                      (m) => m.userId != widget.me.id,
-                      orElse: () => _members.first,
-                    ).username}',
+                        (m) => m.userId != widget.me.id,
+                        orElse: () => _members.first,
+                      ).username}',
               style: context.texts.bodySmall?.copyWith(
                 color: context.colors.textSecondary,
               ),
@@ -301,7 +300,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 onPressed: _busy ? null : _leaveGroup,
                 icon: const Icon(Icons.logout_rounded, size: 18),
                 label: const Text('خروج من المجموعة'),
-                style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+                style: TextButton.styleFrom(
+                    foregroundColor: context.colors.danger),
               ),
             ),
         ],

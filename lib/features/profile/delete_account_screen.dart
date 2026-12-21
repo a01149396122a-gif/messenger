@@ -36,7 +36,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     super.dispose();
   }
 
-  bool get _canDelete => _confirm.text.trim() == DeleteAccountScreen.confirmWord;
+  bool get _canDelete =>
+      _confirm.text.trim() == DeleteAccountScreen.confirmWord;
 
   Future<void> _delete() async {
     if (!_canDelete || _busy) return;
@@ -62,7 +63,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       setState(() {
         _busy = false;
         // الحساب زي ما هو — بنقول إيه اللي فشل بدل ما نسيب المستخدم شاكك
-        _error = 'الحذف متمّش: ${AuthService.arabicError(e)}\nالحساب زي ما هو، ومفيش حاجة اتشالت.';
+        _error =
+            'الحذف متمّش: ${AuthService.arabicError(e)}\nالحساب زي ما هو، ومفيش حاجة اتشالت.';
       });
     }
   }
@@ -71,7 +73,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const SettingsAppBar('حذف الحساب'),
-      body: DesktopSettingsBody(child: SettingsScrollFade(child: ListView(
+      body: DesktopSettingsBody(
+          child: SettingsScrollFade(
+              child: ListView(
         padding: EdgeInsets.all(context.spacing.xl),
         children: <Widget>[
           Container(
@@ -79,7 +83,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             decoration: BoxDecoration(
               color: context.colors.card,
               borderRadius: BorderRadius.circular(context.radii.lg),
-              border: Border.all(color: context.colors.danger.withValues(alpha: 0.4)),
+              border: Border.all(
+                  color: context.colors.danger.withValues(alpha: 0.4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,7 +137,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             SizedBox(height: context.spacing.md),
             Text(
               _error!,
-              style: context.texts.bodySmall?.copyWith(color: context.colors.danger),
+              style: context.texts.bodySmall
+                  ?.copyWith(color: context.colors.danger),
             ),
           ],
           // الزرار رمادي وهو مقفول، فبنقول للمستخدم إيه اللي ناقص بالظبط

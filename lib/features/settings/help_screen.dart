@@ -22,7 +22,8 @@ class HelpScreen extends StatefulWidget {
 }
 
 class _HelpScreenState extends State<HelpScreen> {
-  PermissionService get _service => widget.service ?? PermissionService.instance;
+  PermissionService get _service =>
+      widget.service ?? PermissionService.instance;
 
   static const List<AppPermission> _order = <AppPermission>[
     AppPermission.microphone,
@@ -80,9 +81,9 @@ class _HelpScreenState extends State<HelpScreen> {
     final states = <AppPermission, PermissionState?>{};
     for (final permission in _order) {
       // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
-      states[permission] = await _service
-          .status(permission)
-          .timeout(const Duration(seconds: 5), onTimeout: () => null); // design-lint: ok
+      states[permission] = await _service.status(permission).timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => null); // design-lint: ok
     }
     if (!mounted) return;
     setState(() {

@@ -26,7 +26,8 @@ class PushService {
   bool _started = false;
 
   /// مستمعات لازم تتلغي مع unregister، وإلا كل دخول بيضيف مستمع جديد.
-  final List<StreamSubscription<dynamic>> _subs = <StreamSubscription<dynamic>>[];
+  final List<StreamSubscription<dynamic>> _subs =
+      <StreamSubscription<dynamic>>[];
 
   /// آخر مستخدم اتسجل — عشان إعادة المحاولة عند الرجوع للمقدمة.
   String? _userId;
@@ -196,7 +197,8 @@ class PushService {
     _subs.clear();
   }
 
-  Future<bool> _save(String userId, String token, ChatRepository repository) async {
+  Future<bool> _save(
+      String userId, String token, ChatRepository repository) async {
     try {
       await repository.saveDeviceToken(userId: userId, token: token);
       return true;
@@ -207,7 +209,6 @@ class PushService {
     }
   }
 }
-
 
 /// معالج الإشعارات والتطبيق في الخلفية — لازم يبقى دالة على المستوى
 /// الأعلى ومتسجل في main قبل runApp، وإلا أندرويد مش هيقدر ينادي عليه.

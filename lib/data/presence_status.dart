@@ -15,7 +15,8 @@ class PresenceStatus {
 
   bool get known => label.isNotEmpty;
 
-  static const PresenceStatus unknown = PresenceStatus(online: false, label: '');
+  static const PresenceStatus unknown =
+      PresenceStatus(online: false, label: '');
 }
 
 /// 20 ثانية نبضة × 3 = 60 ثانية: بتغطي تأخير شبكة بسيط من غير ما حد
@@ -33,7 +34,8 @@ PresenceStatus presenceStatusOf(DateTime? lastSeen, {DateTime? now}) {
   }
   final minutes = diff.inMinutes;
   if (minutes < 60) {
-    return PresenceStatus(online: false, label: 'آخر ظهور ${_minutes(minutes)}');
+    return PresenceStatus(
+        online: false, label: 'آخر ظهور ${_minutes(minutes)}');
   }
   final hours = diff.inHours;
   if (hours < 24) {

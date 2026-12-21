@@ -315,7 +315,8 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       reactionBorder: reactionBorder ?? this.reactionBorder,
       reactionText: reactionText ?? this.reactionText,
       reactionSelectedBg: reactionSelectedBg ?? this.reactionSelectedBg,
-      reactionSelectedBorder: reactionSelectedBorder ?? this.reactionSelectedBorder,
+      reactionSelectedBorder:
+          reactionSelectedBorder ?? this.reactionSelectedBorder,
       reactionSelectedText: reactionSelectedText ?? this.reactionSelectedText,
       topBarBg: topBarBg ?? this.topBarBg,
       inputBarBg: inputBarBg ?? this.inputBarBg,
@@ -377,8 +378,7 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       topBarIcon: mix(topBarIcon, other.topBarIcon),
       online: mix(online, other.online),
       bubbleShadow: t < 0.5 ? bubbleShadow : other.bubbleShadow,
-      groupSenderColors:
-          t < 0.5 ? groupSenderColors : other.groupSenderColors,
+      groupSenderColors: t < 0.5 ? groupSenderColors : other.groupSenderColors,
     );
   }
 }

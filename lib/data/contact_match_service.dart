@@ -81,7 +81,8 @@ class ContactMatchService {
   /// يكون محلي في بلد المستخدم أو دولي من غير +. قبل كده كنا بنحطه على
   /// +20 على طول، فأي رقم مش مصري كان بيتحوّل لرقم مصري غلط ومش بيتطابق
   /// أبدًا. دلوقتي بنرجّع الاحتمالين، والسيرفر بيرد على اللي موجود.
-  static List<String> candidateE164(String raw, {String defaultCountry = '+20'}) {
+  static List<String> candidateE164(String raw,
+      {String defaultCountry = '+20'}) {
     final cleaned = raw.replaceAll(RegExp(r'[^0-9+]'), '');
     if (cleaned.isEmpty) return const <String>[];
     final primary = normalizeE164(raw, defaultCountry: defaultCountry);

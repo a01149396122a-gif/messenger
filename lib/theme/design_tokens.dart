@@ -56,8 +56,6 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onMediaDim,
     required this.dangerOnMedia,
     required this.mediaCanvas,
-
-
   });
 
   final Color surface;
@@ -179,8 +177,6 @@ class AppColors extends ThemeExtension<AppColors> {
         'onMediaDim': onMediaDim,
         'dangerOnMedia': dangerOnMedia,
         'mediaCanvas': mediaCanvas,
-
-
       };
 
   @override
@@ -233,8 +229,6 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onMediaDim,
     Color? dangerOnMedia,
     Color? mediaCanvas,
-
-
   }) {
     return AppColors(
       surface: surface ?? this.surface,
@@ -286,8 +280,6 @@ class AppColors extends ThemeExtension<AppColors> {
       onMediaDim: onMediaDim ?? this.onMediaDim,
       dangerOnMedia: dangerOnMedia ?? this.dangerOnMedia,
       mediaCanvas: mediaCanvas ?? this.mediaCanvas,
-
-
     );
   }
 
@@ -351,13 +343,13 @@ class AppColors extends ThemeExtension<AppColors> {
       mediaScrim: Color.lerp(mediaScrim, other.mediaScrim, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       mediaScrimSoft: Color.lerp(mediaScrimSoft, other.mediaScrimSoft, t)!,
-      mediaScrimStrong: Color.lerp(mediaScrimStrong, other.mediaScrimStrong, t)!,
+      mediaScrimStrong:
+          Color.lerp(mediaScrimStrong, other.mediaScrimStrong, t)!,
       onMediaSoft: Color.lerp(onMediaSoft, other.onMediaSoft, t)!,
       onMediaBorder: Color.lerp(onMediaBorder, other.onMediaBorder, t)!,
       onMediaDim: Color.lerp(onMediaDim, other.onMediaDim, t)!,
       dangerOnMedia: Color.lerp(dangerOnMedia, other.dangerOnMedia, t)!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
-
     );
   }
 }
@@ -797,8 +789,8 @@ class AppShadows extends ThemeExtension<AppShadows> {
     return AppShadows(
       none: BoxShadow.lerpList(none, other.none, t) ?? const <BoxShadow>[],
       card: BoxShadow.lerpList(card, other.card, t) ?? const <BoxShadow>[],
-      floating:
-          BoxShadow.lerpList(floating, other.floating, t) ?? const <BoxShadow>[],
+      floating: BoxShadow.lerpList(floating, other.floating, t) ??
+          const <BoxShadow>[],
       bubble:
           BoxShadow.lerpList(bubble, other.bubble, t) ?? const <BoxShadow>[],
     );

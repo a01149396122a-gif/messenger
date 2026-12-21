@@ -91,7 +91,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بروفايلك'), automaticallyImplyLeading: false),
+      appBar: AppBar(
+          title: const Text('بروفايلك'), automaticallyImplyLeading: false),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -139,7 +140,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   decoration: const InputDecoration(
                     labelText: 'كود الدعوة',
                     hintText: 'ABCD2345',
-                    helperText: 'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
+                    helperText:
+                        'هتحتاج كود عشان تبدأ محادثات لو حسابك لسه مش متفعّل.',
                   ),
                 ),
                 const SizedBox(height: 14),

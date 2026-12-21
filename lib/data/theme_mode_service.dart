@@ -13,7 +13,8 @@ class ThemeModeService {
   static const String _key = 'theme_mode';
 
   /// الوضع الحالي. أي ويدجت بيسمع عليه بيتحدّث لوحده.
-  final ValueNotifier<ThemeMode> mode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+  final ValueNotifier<ThemeMode> mode =
+      ValueNotifier<ThemeMode>(ThemeMode.dark);
 
   bool _loaded = false;
 

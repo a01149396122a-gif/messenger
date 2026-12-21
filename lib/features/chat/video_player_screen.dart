@@ -125,7 +125,8 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         _controller = controller;
         _loading = false;
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) => pinPlatformViewSlot());
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => pinPlatformViewSlot());
       await controller.play();
     } catch (_) {
       if (!mounted) return;
@@ -232,25 +233,30 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           SizedBox(
             height: 32,
             width: 32,
-            child: CircularProgressIndicator(strokeWidth: 2, color: colors.onMedia),
+            child: CircularProgressIndicator(
+                strokeWidth: 2, color: colors.onMedia),
           ),
           const SizedBox(height: 12),
           Text('بنجهّز الفيديو…', style: TextStyle(color: colors.onMediaDim)),
         ],
       );
     }
-    final ratio = controller.value.aspectRatio == 0 ? 16 / 9 : controller.value.aspectRatio;
+    final ratio = controller.value.aspectRatio == 0
+        ? 16 / 9
+        : controller.value.aspectRatio;
     return LayoutBuilder(
       builder: (context, constraints) {
         // بنسيب مساحة للتحكم تحت.
-        final maxHeight = (constraints.maxHeight - 96).clamp(80.0, constraints.maxHeight);
+        final maxHeight =
+            (constraints.maxHeight - 96).clamp(80.0, constraints.maxHeight);
         var width = constraints.maxWidth;
         var height = width / ratio;
         if (height > maxHeight) {
           height = maxHeight;
           width = height * ratio;
         }
-        return VideoSurface(controller: controller, width: width, height: height);
+        return VideoSurface(
+            controller: controller, width: width, height: height);
       },
     );
   }
@@ -290,21 +296,23 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
                 min: 0,
                 max: durationMs <= 0 ? 1 : durationMs,
                 value: durationMs <= 0 ? 0 : positionMs,
-                onChanged: (ms) =>
-                    unawaited(controller.seekTo(Duration(milliseconds: ms.round()))),
+                onChanged: (ms) => unawaited(
+                    controller.seekTo(Duration(milliseconds: ms.round()))),
               ),
             ),
           ),
           Text(
             '${_clock(value.position)} / ${_clock(value.duration)}',
-            style: TextStyle(color: colors.onMediaDim, fontSize: 12), // design-lint: ok
+            style: TextStyle(
+                color: colors.onMediaDim, fontSize: 12), // design-lint: ok
           ),
           IconButton(
             onPressed: _toggleMute,
             iconSize: 20,
             color: colors.onMedia,
             tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',
-            icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded),
+            icon: Icon(
+                _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded),
           ),
         ],
       ),

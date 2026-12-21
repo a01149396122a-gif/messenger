@@ -20,7 +20,6 @@ class NotificationsSettingsScreen extends StatefulWidget {
 
 class _NotificationsSettingsScreenState
     extends State<NotificationsSettingsScreen> {
-
   /// نسخة الويب مالهاش «أندرويد» — النص بيتغيّر حسب المنصة.
   String _systemSettingsHint(BuildContext context) {
     if (kIsWeb) return 'تحكّم في الصوت والاهتزاز من إعدادات المتصفح';
@@ -56,71 +55,72 @@ class _NotificationsSettingsScreenState
     return Scaffold(
       appBar: const SettingsAppBar('الإشعارات'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: ListView(
-        padding: EdgeInsets.only(bottom: context.spacing.xxl),
-        children: <Widget>[
-          const SettingsSectionLabel('الرسايل'),
-          SettingsCard(
-            children: <Widget>[
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.instance.notificationSound,
-                builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.volume_up_outlined,
-                  title: 'النغمة',
-                  subtitle: 'صوت لما توصلك رسالة',
-                  value: value,
-                  onChanged: (next) =>
-                      AppSettings.instance.setNotificationSound(next),
+        child: SettingsScrollFade(
+            child: ListView(
+          padding: EdgeInsets.only(bottom: context.spacing.xxl),
+          children: <Widget>[
+            const SettingsSectionLabel('الرسايل'),
+            SettingsCard(
+              children: <Widget>[
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppSettings.instance.notificationSound,
+                  builder: (context, value, _) => SettingsSwitchTile(
+                    icon: Icons.volume_up_outlined,
+                    title: 'النغمة',
+                    subtitle: 'صوت لما توصلك رسالة',
+                    value: value,
+                    onChanged: (next) =>
+                        AppSettings.instance.setNotificationSound(next),
+                  ),
                 ),
-              ),
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.instance.notificationVibrate,
-                builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.vibration,
-                  title: 'الاهتزاز',
-                  subtitle: 'اهتزاز مع الإشعار',
-                  value: value,
-                  onChanged: (next) =>
-                      AppSettings.instance.setNotificationVibrate(next),
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppSettings.instance.notificationVibrate,
+                  builder: (context, value, _) => SettingsSwitchTile(
+                    icon: Icons.vibration,
+                    title: 'الاهتزاز',
+                    subtitle: 'اهتزاز مع الإشعار',
+                    value: value,
+                    onChanged: (next) =>
+                        AppSettings.instance.setNotificationVibrate(next),
+                  ),
                 ),
-              ),
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.instance.notificationPreview,
-                builder: (context, value, _) => SettingsSwitchTile(
-                  icon: Icons.visibility_outlined,
-                  title: 'معاينة الرسالة',
-                  subtitle: value
-                      ? 'نص الرسالة بيبان في الإشعار'
-                      : 'بيبان "رسالة جديدة" بس — أأمن لو حد شايف شاشتك',
-                  value: value,
-                  onChanged: (next) =>
-                      AppSettings.instance.setNotificationPreview(next),
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppSettings.instance.notificationPreview,
+                  builder: (context, value, _) => SettingsSwitchTile(
+                    icon: Icons.visibility_outlined,
+                    title: 'معاينة الرسالة',
+                    subtitle: value
+                        ? 'نص الرسالة بيبان في الإشعار'
+                        : 'بيبان "رسالة جديدة" بس — أأمن لو حد شايف شاشتك',
+                    value: value,
+                    onChanged: (next) =>
+                        AppSettings.instance.setNotificationPreview(next),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SettingsSectionLabel('التطبيق مقفول'),
-          SettingsCard(children: [
-            SettingsTile(
-                icon: Icons.settings_outlined,
-                title: 'إشعارات النظام',
-                subtitle: _systemSettingsHint(context),
-                onTap: _openSystemSettings)
-          ]),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.xl,
-              context.spacing.lg,
-              context.spacing.xl,
-              0,
+              ],
             ),
-            child: Text(
-              'مفاتيح النغمة والاهتزاز والمعاينة للإشعارات اللي بيعرضها التطبيق وهو شغّال. لما يكون مقفول، الإشعار بيظهر من غير نص الرسالة.',
-              style: context.texts.bodySmall,
+            const SettingsSectionLabel('التطبيق مقفول'),
+            SettingsCard(children: [
+              SettingsTile(
+                  icon: Icons.settings_outlined,
+                  title: 'إشعارات النظام',
+                  subtitle: _systemSettingsHint(context),
+                  onTap: _openSystemSettings)
+            ]),
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                context.spacing.xl,
+                context.spacing.lg,
+                context.spacing.xl,
+                0,
+              ),
+              child: Text(
+                'مفاتيح النغمة والاهتزاز والمعاينة للإشعارات اللي بيعرضها التطبيق وهو شغّال. لما يكون مقفول، الإشعار بيظهر من غير نص الرسالة.',
+                style: context.texts.bodySmall,
+              ),
             ),
-          ),
-        ],
-      )),
+          ],
+        )),
       ),
     );
   }

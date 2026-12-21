@@ -154,7 +154,8 @@ class OutboxItem {
       chatId: chatId,
       text: (map['text'] as String?) ?? '',
       type: (map['type'] as String?) ?? 'text',
-      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ?? DateTime.now(),
+      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+          DateTime.now(),
       replyTo: map['reply_to'] as String?,
       kind: (map['kind'] as String?) ?? 'send',
       messageId: map['message_id'] as String?,

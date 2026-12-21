@@ -4,7 +4,8 @@ import 'chat_repository.dart';
 
 /// إشارة "بيكتب" من عضو تاني في نفس المحادثة.
 class TypingEvent {
-  const TypingEvent({required this.userId, required this.name, required this.at});
+  const TypingEvent(
+      {required this.userId, required this.name, required this.at});
 
   final String userId;
   final String name;

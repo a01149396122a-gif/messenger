@@ -69,7 +69,6 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-
   );
 
   static const AppColors emeraldDark = AppColors(
@@ -121,7 +120,6 @@ class AppTheme {
     onMediaDim: Color(0xB3FFFFFF),
     dangerOnMedia: Color(0xFFFFB3B3),
     mediaCanvas: Color(0xFF111815),
-
   );
 
   static const AppColors oceanLight = AppColors(
@@ -243,13 +241,13 @@ class AppTheme {
     AppDesign? design,
   }) {
     final isDark = brightness == Brightness.dark;
-    final colors =
-        design?.colorsFor(brightness) ?? colorsFor(preset: preset, brightness: brightness);
+    final colors = design?.colorsFor(brightness) ??
+        colorsFor(preset: preset, brightness: brightness);
     final typography = design?.typography ?? AppTypography.standard();
     final spacing = design?.spacing ?? AppSpacing.base;
     final radii = design?.radii ?? AppRadii.base;
-    final shadows =
-        design?.shadows ?? AppShadows.fromColor(colors.shadowColor, isDark: isDark);
+    final shadows = design?.shadows ??
+        AppShadows.fromColor(colors.shadowColor, isDark: isDark);
     final sizes = design?.sizes ?? AppSizes.base;
     final motion = design?.effectiveMotion ?? AppMotion.base;
 
@@ -265,7 +263,8 @@ class AppTheme {
       'sans-serif',
     ];
     final textTheme = TextTheme(
-      headlineSmall: typography.displayTitle.copyWith(color: colors.textPrimary),
+      headlineSmall:
+          typography.displayTitle.copyWith(color: colors.textPrimary),
       titleLarge: typography.pageTitle.copyWith(color: colors.textPrimary),
       titleMedium: typography.chatTitle.copyWith(color: colors.textPrimary),
       titleSmall: typography.sectionHeader.copyWith(color: colors.primary),
@@ -287,7 +286,8 @@ class AppTheme {
         foregroundColor: colors.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleTextStyle: typography.pageTitle.copyWith(color: colors.textPrimary),
+        titleTextStyle:
+            typography.pageTitle.copyWith(color: colors.textPrimary),
         iconTheme: IconThemeData(color: colors.textPrimary, size: sizes.iconLg),
       ),
       cardTheme: CardThemeData(
@@ -328,17 +328,20 @@ class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide(color: colors.border, width: sizes.borderWidth),
+          borderSide:
+              BorderSide(color: colors.border, width: sizes.borderWidth),
           gapPadding: spacing.xs,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide(color: colors.border, width: sizes.borderWidth),
+          borderSide:
+              BorderSide(color: colors.border, width: sizes.borderWidth),
           gapPadding: spacing.xs,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radii.md),
-          borderSide: BorderSide(color: colors.primary, width: sizes.borderWidth * 2),
+          borderSide:
+              BorderSide(color: colors.primary, width: sizes.borderWidth * 2),
           gapPadding: spacing.xs,
         ),
         labelStyle: typography.subtitle.copyWith(color: colors.textSecondary),
@@ -405,4 +408,3 @@ class AppTheme {
         design: activeDesign.value,
       );
 }
-

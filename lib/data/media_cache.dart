@@ -37,6 +37,7 @@ class MediaCache {
   /// وشيت الملصقات بيمرّر الباكت ده صريح. أي حد تاني (فقاعة الملصق في
   /// الشات مثلاً) مش عارف الباكت، فبنجرّب الاتنين بالترتيب.
   static const String stickerBucket = 'stickers';
+
   /// خطّاف للاختبارات بس: بدل ما نقرا من الكاش/الشبكة، بنسأل الدالة دي
   /// عن ملف محلي. الإنتاج مبيلمسهوش أبدًا (بيفضل null).
   static Future<File?> Function(String path, String? bucketId)? debugResolver;

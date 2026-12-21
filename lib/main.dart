@@ -54,7 +54,6 @@ Future<void> main() async {
     publishableKey: SupabaseConfig.supabaseAnonKey,
   );
 
-
   // إشعارات الرسايل: القناة بس. إذن الإشعارات (أندرويد 13+) بيتطلب
   // بعد تسجيل الدخول ومعاه شرح بالعربي — مش على شاشة فاضية.
   await NotificationService.instance.init();
@@ -104,7 +103,9 @@ class SetupNeededApp extends StatelessWidget {
                   SizedBox(height: 18),
                   Text(
                     'محتاج بيانات Supabase الأول',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold), // design-lint: ok
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold), // design-lint: ok
                     textAlign: TextAlign.center,
                   ),
                   SizedBox(height: 12),
@@ -113,7 +114,8 @@ class SetupNeededApp extends StatelessWidget {
                     'supabaseUrl و supabaseAnonKey\n'
                     'من Project Settings → API في لوحة Supabase.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, height: 1.7), // design-lint: ok
+                    style:
+                        TextStyle(fontSize: 15, height: 1.7), // design-lint: ok
                   ),
                 ],
               ),

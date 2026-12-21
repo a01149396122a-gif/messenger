@@ -43,7 +43,8 @@ class StatusMuteService {
     }
   }
 
-  Future<bool> isMuted(String authorId) async => (await mutedIds()).contains(authorId);
+  Future<bool> isMuted(String authorId) async =>
+      (await mutedIds()).contains(authorId);
 
   Future<void> setMuted(String authorId, bool muted) async {
     await _cache.setMuted(authorId, muted);

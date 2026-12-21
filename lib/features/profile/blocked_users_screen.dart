@@ -56,8 +56,8 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       await widget.repository.unblockUser(user.id);
       if (!mounted) return;
       setState(() => _users = <AppUser>[
-        ...?_users?.where((u) => u.id != user.id),
-      ]);
+            ...?_users?.where((u) => u.id != user.id),
+          ]);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('اتفك الحظر عن ${user.displayName}')),
       );
@@ -77,48 +77,52 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     return Scaffold(
       appBar: const SettingsAppBar('المحظورون'),
       body: DesktopSettingsBody(
-        child: SettingsScrollFade(child: _failed
-            ? AppEmptyState(
-                icon: Icons.cloud_off_rounded,
-                title: 'القائمة محمّلتش',
-                description: 'اتأكد من الاتصال وجرّب تاني.',
-                actionLabel: 'جرّب تاني',
-                onAction: _load,
-              )
-            : users == null
-          ? const Center(child: CircularProgressIndicator())
-          : users.isEmpty
-              ? AppEmptyState(
-                  icon: Icons.block_rounded,
-                  title: 'مفيش حد محظور',
-                  description:
-                      'لو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
-                  actionLabel: 'ارجع للبروفايل',
-                  onAction: () => Navigator.of(context).maybePop(),
-                )
-              : ListView.separated(
-                  itemCount: users.length,
-                  separatorBuilder: (_, __) =>
-                      Divider(height: 1, color: context.colors.border),
-                  itemBuilder: (context, index) {
-                    final user = users[index];
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: context.colors.border,
-                        child: Icon(
-                          Icons.person,
-                          color: context.colors.textSecondary,
-                        ),
-                      ),
-                      title: Text(user.displayName, style: context.texts.titleMedium),
-                      subtitle: Text('@${user.username}', style: context.texts.bodySmall),
-                      trailing: TextButton(
-                        onPressed: _busy ? null : () => _unblock(user),
-                        child: const Text('إلغاء الحظر'),
-                      ),
-                    );
-                  },
-                ))),
+          child: SettingsScrollFade(
+              child: _failed
+                  ? AppEmptyState(
+                      icon: Icons.cloud_off_rounded,
+                      title: 'القائمة محمّلتش',
+                      description: 'اتأكد من الاتصال وجرّب تاني.',
+                      actionLabel: 'جرّب تاني',
+                      onAction: _load,
+                    )
+                  : users == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : users.isEmpty
+                          ? AppEmptyState(
+                              icon: Icons.block_rounded,
+                              title: 'مفيش حد محظور',
+                              description:
+                                  'لو حظرت حد، هتلاقيه هنا وتقدر ترجع في أي وقت.',
+                              actionLabel: 'ارجع للبروفايل',
+                              onAction: () => Navigator.of(context).maybePop(),
+                            )
+                          : ListView.separated(
+                              itemCount: users.length,
+                              separatorBuilder: (_, __) => Divider(
+                                  height: 1, color: context.colors.border),
+                              itemBuilder: (context, index) {
+                                final user = users[index];
+                                return ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: context.colors.border,
+                                    child: Icon(
+                                      Icons.person,
+                                      color: context.colors.textSecondary,
+                                    ),
+                                  ),
+                                  title: Text(user.displayName,
+                                      style: context.texts.titleMedium),
+                                  subtitle: Text('@${user.username}',
+                                      style: context.texts.bodySmall),
+                                  trailing: TextButton(
+                                    onPressed:
+                                        _busy ? null : () => _unblock(user),
+                                    child: const Text('إلغاء الحظر'),
+                                  ),
+                                );
+                              },
+                            ))),
     );
   }
 }

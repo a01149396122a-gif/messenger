@@ -83,7 +83,8 @@ class _CallScreenState extends State<CallScreen> {
   void _showMicBlocked({required bool canOpenSettings}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(SnackBar(
-      content: const Text('الميكروفون مرفوض — لازم تسمح بيه عشان المكالمة تشتغل'),
+      content:
+          const Text('الميكروفون مرفوض — لازم تسمح بيه عشان المكالمة تشتغل'),
       action: canOpenSettings
           ? SnackBarAction(
               label: 'الإعدادات',
@@ -283,7 +284,9 @@ class CallView extends StatelessWidget {
                       label: const Text('ابعت رسالة صوتية بدلًا من كده'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: context.colors.primary,
-                        side: BorderSide(color: context.colors.primary.withValues(alpha: 0.45)),
+                        side: BorderSide(
+                            color:
+                                context.colors.primary.withValues(alpha: 0.45)),
                       ),
                     ),
                   ],
@@ -436,6 +439,7 @@ class _Avatar extends StatelessWidget {
     );
   }
 }
+
 class _Buttons extends StatelessWidget {
   const _Buttons({
     required this.state,
