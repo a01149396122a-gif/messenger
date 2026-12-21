@@ -434,7 +434,9 @@ void main() {
     // مفيش شاشة فاضية: الصف بيقول الحقيقة في مكانه.
     expect(find.text('اللغة الوحيدة المتاحة حاليًا'), findsNothing);
     expect(find.text('الإعدادات'), findsOneWidget);
-    expect(find.textContaining('مفيش لغات تانية'), findsOneWidget);
+    // الصف بقى معلوماتي ومابيفتحش شاشة، ونصه «العربية فقط حاليًا».
+    expect(find.text('العربية فقط حاليًا'), findsOneWidget);
+    expect(find.textContaining('مفيش لغات تانية'), findsNothing);
   });
 
   testWidgets('الإشعارات: مفيش أدوات تشخيص للمطور', (tester) async {
