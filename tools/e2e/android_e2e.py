@@ -207,8 +207,9 @@ def fill_all(values, tag=""):
     """
     done = []
     for i, v in enumerate(values):
-        hide_kb()
-        time.sleep(0.6)
+        if i > 0:
+            hide_kb()
+            time.sleep(0.6)
         f = edit_fields()
         if i >= len(f):
             fail(tag or "fill", "حقل رقم %d مش موجود (%d حقول)" % (i, len(f)))
@@ -224,9 +225,22 @@ def fill_all(values, tag=""):
     return True
 
 
+def kb_shown():
+    out = shell("dumpsys input_method").stdout or ""
+    return ("mInputShown=true" in out) or ("mIsInputViewShown=true" in out)
+
+
 def hide_kb():
-    shell("input keyevent 4")
-    time.sleep(0.8)
+    """Close the keyboard only when it is actually open.
+
+    A blind BACK press pops the screen when no keyboard is up, which is how a
+    fill step can land on the previous activity.
+    """
+    for _ in range(3):
+        if not kb_shown():
+            return
+        shell("input keyevent 4")
+        time.sleep(0.8)
 
 
 def back():
