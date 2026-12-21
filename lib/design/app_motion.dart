@@ -313,7 +313,11 @@ Future<T?> showAppSheet<T>({
         // تمرير داخلي للشيتات اللي محتواها عمود طويل (قوايم خيارات، شيتات
         // إعدادات). من غيره آخر عنصر بيتقطع ومفيش طريقة توصله.
         content = SingleChildScrollView(
-          padding: EdgeInsets.zero,
+          // مسافة سفلية آمنة: آخر بند ما يلزقش في حرف الشاشة على الأجهزة
+          // اللي فيها شريط إيماءات.
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(sheetContext).bottom + Space.u16,
+          ),
           child: content,
         );
       }

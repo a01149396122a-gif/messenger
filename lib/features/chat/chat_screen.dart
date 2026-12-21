@@ -2428,7 +2428,8 @@ class _ChatScreenState extends State<ChatScreen>
     if (clientId == null) return;
     final action = await showAppSheet<String>(
       context: context,
-      // ١٤ بند: على شاشة قصيرة «حذف» كان بيتقطع من تحت.
+      // ١٤ بند: على شاشة قصيرة «حذف» كان بيتقطع من تحت. المسافة السفلية
+      // الآمنة بتخلي آخر بند بعيد عن حرف الشاشة.
       scrollBody: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
