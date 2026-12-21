@@ -96,8 +96,10 @@ class _AppFieldState extends State<AppField> {
     // null: النص العربي في حقل اتجاهه مش صريح كان بيتقص من اليمين في
     // بعض الأماكن، والحقل لازم يفضل صح لو التطبيق بقى LTR يوم من الأيام.
     final textDirection = Directionality.of(context);
-    final textAlign =
-        textDirection == TextDirection.rtl ? TextAlign.right : TextAlign.left;
+    // start بدل right/left: نفس النتيجة بالظبط في الاتجاهين (start بيتحل
+    // باتجاه النص نفسه)، لكنها بتفضل صح لو الاتجاه اتغيّر، وبتفضل محاذاة
+    // «بداية النص» مش محاذاة فيزيائية.
+    const textAlign = TextAlign.start;
 
     final field = Container(
       constraints: const BoxConstraints(minHeight: AppField.fieldHeight),
