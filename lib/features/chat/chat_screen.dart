@@ -1304,8 +1304,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        // مهل العرض بقت في AppTiming ومش متأثرة بمفتاح الحركة.
-        Future<void>.delayed(AppTiming.base.highlightHold, () {
+        Future<void>.delayed(context.motion.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -1930,7 +1929,13 @@ class _ChatScreenState extends State<ChatScreen>
             horizontal: context.spacing.md,
             vertical: Space.u6,
           ),
-          constraints: const BoxConstraints(minHeight: _pinnedBarMinHeight),
+          // سقف ارتفاع صريح: الشريط بيتبني جوه Column بارتفاع غير محدود،
+          // وأي ولد بياخد ارتفاع غير محدود بياكل مساحة القايمة والكومبوزر
+          // كلها (ده اللي كان بيحصل: الشريط ظاهر والباقي كله مختفي).
+          constraints: const BoxConstraints(
+            minHeight: _pinnedBarMinHeight,
+            maxHeight: _pinnedBarMinHeight * 2,
+          ),
           decoration: BoxDecoration(
             color: context.colors.accentGoldSubtle,
             border: Border.all(
