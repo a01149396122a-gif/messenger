@@ -1,0 +1,87 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/video_bubble.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+/// الرسالة ممكن توصل للواجهة ناقصة (كاش قديم أو بث ناقص) والصف في الداتابيز
+/// سليم. الفقاعة لازم تجيب المسار من الصف بدل ما تقول «جرّب تاني».
+void main() {
+  ChatMessage videoMessage({
+    required String id,
+    Map<String, dynamic>? metadata,
+  }) =>
+      ChatMessage(
+        id: id,
+        chatId: 'c1',
+        seq: 1,
+        senderId: 'u1',
+        content: 'qa-status-4s.mp4',
+        type: 'video',
+        metadata: metadata,
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+  Future<void> pumpBubble(
+    WidgetTester tester,
+    ChatMessage message, {
+    Future<ChatMessage?> Function()? resolve,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: Scaffold(
+          body: Center(
+            child: VideoBubble(message: message, resolveMessage: resolve),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('رسالة ناقصة: الفقاعة بتقرا الصف وبتعرض الفيديو', (tester) async {
+    var asked = 0;
+    await pumpBubble(
+      tester,
+      videoMessage(id: 'm1'),
+      resolve: () async {
+        asked++;
+        return videoMessage(
+          id: 'm1',
+          metadata: <String, dynamic>{'path': 'chat/c1/u1/v.mp4'},
+        );
+      },
+    );
+    await tester.pump();
+
+    expect(asked, greaterThan(0), reason: 'لازم تسأل الداتابيز');
+    expect(find.text('جرّب تاني'), findsNothing);
+    // من غير مصغرة: بديل بسيط، مش حالة فشل.
+    expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+  });
+
+  testWidgets('رسالة كاملة: مفيش نداء للداتابيز', (tester) async {
+    var asked = 0;
+    await pumpBubble(
+      tester,
+      videoMessage(
+        id: 'm2',
+        metadata: <String, dynamic>{'path': 'chat/c1/u1/v.mp4'},
+      ),
+      resolve: () async {
+        asked++;
+        return null;
+      },
+    );
+    await tester.pump();
+
+    expect(asked, 0);
+    expect(find.text('جرّب تاني'), findsNothing);
+  });
+}

@@ -53,10 +53,21 @@ class VideoPlayback {
 /// القرص (كاش الميديا) وبعدين بيتشغل من الملف — يعني إعادة التشغيل بعد كده
 /// من غير نت.
 class VideoBubble extends StatefulWidget {
-  const VideoBubble({super.key, required this.message, this.maxWidth = 220});
+  const VideoBubble({
+    super.key,
+    required this.message,
+    this.maxWidth = 220,
+    this.resolveMessage,
+  });
 
   final ChatMessage message;
   final double maxWidth;
+
+  /// بترجّع الرسالة كاملة من الداتابيز لو النسخة اللي في الواجهة ناقصة.
+  ///
+  /// الرسالة ممكن توصل من كاش قديم أو بث ناقص من غير `metadata`، والصف
+  /// نفسه سليم. من غير ده الفقاعة بتقول «جرّب تاني» على فيديو شغال.
+  final Future<ChatMessage?> Function()? resolveMessage;
 
   @override
   State<VideoBubble> createState() => _VideoBubbleState();
@@ -69,6 +80,11 @@ class _VideoBubbleState extends State<VideoBubble> {
   bool _muted = false;
   bool _resumeAfterExpand = false;
   String? _activeId;
+  ChatMessage? _repaired;
+
+  /// الرسالة اللي بنعرضها: الأصل، أو النسخة الكاملة من الداتابيز لو
+  /// الأصل كان ناقص.
+  ChatMessage get _msg => _repaired ?? widget.message;
 
   String get _id => widget.message.id;
 
@@ -79,6 +95,7 @@ class _VideoBubbleState extends State<VideoBubble> {
     VideoPlayback.instance.active.addListener(_onActiveChanged);
     VideoPlayback.instance.expanded.addListener(_onExpandedChanged);
     if (_activeId == _id) unawaited(_start());
+    if (_msg.attachmentPath == null) unawaited(_repair());
   }
 
   @override
@@ -89,6 +106,20 @@ class _VideoBubbleState extends State<VideoBubble> {
     VideoPlayback.instance.stop(_id);
     _disposeController();
     super.dispose();
+  }
+
+  /// بتحاول تجيب مسار المرفق من الصف الحقيقي في الداتابيز.
+  Future<void> _repair() async {
+    final resolve = widget.resolveMessage;
+    if (resolve == null) return;
+    final full = await resolve();
+    if (!mounted || full == null || full.attachmentPath == null) return;
+    setState(() => _repaired = full);
+    // لو المستخدم كان داس تشغيل والفيديو فشل، بنجرّب تاني بالمسار الصح.
+    if (_failed) {
+      setState(() => _failed = false);
+      unawaited(_start());
+    }
   }
 
   void _onActiveChanged() {
@@ -134,10 +165,16 @@ class _VideoBubbleState extends State<VideoBubble> {
 
   Future<void> _start() async {
     if (_controller != null || _loading) return;
-    final path = widget.message.attachmentPath;
+    var path = _msg.attachmentPath;
     if (path == null || path.isEmpty) {
-      setState(() => _failed = true);
-      return;
+      // الرسالة نفسها ناقصة: بنقرا الصف مرة واحدة قبل ما نقول «فشل».
+      await _repair();
+      if (!mounted) return;
+      path = _msg.attachmentPath;
+      if (path == null || path.isEmpty) {
+        setState(() => _failed = true);
+        return;
+      }
     }
     setState(() {
       _loading = true;
@@ -311,8 +348,8 @@ class _VideoBubbleState extends State<VideoBubble> {
   /// صورة مصغرة + شارة تشغيل + المدة + زرار توسيع.
   Widget _idle(double width, double height) {
     final colors = context.colors;
-    final thumb = widget.message.thumbnailPath;
-    final seconds = widget.message.videoSeconds;
+    final thumb = _msg.thumbnailPath;
+    final seconds = _msg.videoSeconds;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => VideoPlayback.instance.play(_id),
@@ -481,7 +518,7 @@ class _VideoBubbleState extends State<VideoBubble> {
       button: true,
       label: 'تكبير الفيديو',
       child: InkWell(
-        onTap: () => showVideoPlayer(context, widget.message),
+        onTap: () => showVideoPlayer(context, _msg),
         borderRadius: BorderRadius.circular(6),
         child: Container(
           padding: const EdgeInsets.all(4),

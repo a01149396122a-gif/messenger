@@ -192,6 +192,18 @@ class FakeRepository implements ChatRepository {
   /// لو مش null: الإرسال بيستنى الـ completer — لاختبار الإرسال المتفائل.
   Completer<void>? sendGate;
 
+  /// الصفوف اللي `fetchMessage` بيرجّعها (بتحاكي الداتابيز).
+  final Map<String, ChatMessage> storedMessages = <String, ChatMessage>{};
+
+  @override
+  Future<ChatMessage?> fetchMessage({
+    required String chatId,
+    required String messageId,
+  }) async {
+    calls.add('fetchMessage:$messageId');
+    return storedMessages[messageId];
+  }
+
   /// لو مش null: الإرسال بيرمي الخطأ ده مرة واحدة وبعدين يتشال.
   Object? sendError;
 

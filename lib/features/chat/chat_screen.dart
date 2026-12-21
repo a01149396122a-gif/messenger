@@ -84,6 +84,9 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final LocalMessageStore _store = LocalMessageStore();
+
+  /// الرسايل اللي جرّبنا نصلّح مسارها مرة واحدة (ما نكررش النداء).
+  final Set<String> _repairTried = <String>{};
   final Map<int, ChatMessage> _bySeq = <int, ChatMessage>{};
 
   /// رسايل لسه ما اتأكدتش من السيرفر — بتتعرض فوق الكل فورًا.
@@ -474,6 +477,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _bySeq[m.seq] = m;
         }
       });
+      _repairMissingMedia(cached);
     }
 
     // مفيش _catchUp هنا: watchMessages بقى بياخد afterSeq من الكاش
@@ -493,6 +497,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ));
     final target = widget.initialMessageId;
     if (target != null) unawaited(_jumpToSeq(messageId: target));
+  }
+
+  /// رسالة ميديا وصلت من غير مسار (كاش قديم أو بث ناقص) والصف في
+  /// الداتابيز سليم: بنقرا الصف مرة واحدة ونحدّث القايمة.
+  ///
+  /// من غير كده كل فقاعة كانت بتقع على «جرّب تاني» رغم إن الملف موجود —
+  /// وده كان بيبان كأن الميديا مكسورة وهي سليمة.
+  void _repairMissingMedia(Iterable<ChatMessage> messages) {
+    for (final m in messages) {
+      if (m.attachmentPath != null) continue;
+      if (!(m.isImage || m.isVideo || m.isFile || m.isVoice)) continue;
+      if (!_repairTried.add(m.id)) continue;
+      unawaited(() async {
+        final full = await widget.repository.fetchMessage(
+          chatId: widget.chat.id,
+          messageId: m.id,
+        );
+        if (!mounted || full == null) return;
+        if (full.attachmentPath == null || full.seq != m.seq) return;
+        final current = _bySeq[m.seq];
+        // ما نكتبش فوق نسخة أحدث وصلت في الوقت ده.
+        if (current != null && current.revision > m.revision) return;
+        setState(() => _bySeq[full.seq] = full);
+      }());
+    }
   }
 
   void _listen() {
@@ -533,6 +562,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _trimHeld();
           _error = null;
         });
+        _repairMissingMedia(incoming);
         _scheduleCacheSave();
         _loadReactionsSoon();
         // بنحفظ أعلى revision وصلناه: من غيره كل فتح للشات بيعيد تنزيل
@@ -3786,7 +3816,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (message.isImage) _imageBubble(message),
               // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
               // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
-              if (message.isVideo) VideoBubble(message: message),
+              if (message.isVideo)
+                VideoBubble(
+                  message: message,
+                  // لو النسخة اللي في الواجهة ناقصة، الفقاعة بتجيب الصف
+                  // الحقيقي من الداتابيز بدل ما تعرض «جرّب تاني».
+                  resolveMessage: () => widget.repository.fetchMessage(
+                    chatId: widget.chat.id,
+                    messageId: message.id,
+                  ),
+                ),
               if (message.isFile && !message.isVideo) _fileBubble(message),
               if (message.isVoice) _voiceBubble(message),
               if (!isMedia) ...<Widget>[

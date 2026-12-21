@@ -242,6 +242,16 @@ abstract class ChatRepository {
   /// [clientMsgId] بيتولّد عند العميل مرة واحدة، وبيتبعت مع كل محاولة.
   /// لو المحاولة الأولى فشلت والنت رجع، إعادة الإرسال بنفس الـ id مش
   /// بتخزّن رسالة تانية.
+  /// بيقرا رسالة واحدة بالـid من الداتابيز.
+  ///
+  /// ليه؟ الرسالة ممكن توصل للواجهة ناقصة (نسخة كاش قديمة أو بث ناقص)،
+  /// وساعتها المرفق بيبان «مش قادر» رغم إن الصف سليم. الفقاعة بتستخدم ده
+  /// عشان تجيب المسار الحقيقي بدل «جرّب تاني» على حاجة شغالة.
+  Future<ChatMessage?> fetchMessage({
+    required String chatId,
+    required String messageId,
+  });
+
   Future<ChatMessage?> sendMessage({
     required String chatId,
     required String senderId,

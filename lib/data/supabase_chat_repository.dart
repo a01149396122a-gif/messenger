@@ -986,6 +986,24 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<ChatMessage?> fetchMessage({
+    required String chatId,
+    required String messageId,
+  }) async {
+    try {
+      final row = await _db
+          .from('messages')
+          .select()
+          .eq('chat_id', chatId)
+          .eq('id', messageId)
+          .maybeSingle();
+      return row == null ? null : ChatMessage.fromMap(row);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<ChatMessage?> sendMessage({
     required String chatId,
     required String senderId,
