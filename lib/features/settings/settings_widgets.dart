@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/design/app_header.dart';
 
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -34,28 +35,14 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool back;
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => const Size.fromHeight(AppHeader.height);
 
+  /// هيدر التطبيق الواحد: الإعدادات مش بتمتلك نسخة خاصة، بتلبس AppHeader.
   @override
-  Widget build(BuildContext context) => AppBar(
-        automaticallyImplyLeading: false,
-        leadingWidth: back ? 48 : 0,
-        titleSpacing: 4,
-        leading: back
-            ? Center(
-                child: SizedBox.square(
-                  dimension: Sizes.touchTargetMin,
-                  child: IconButton(
-                    tooltip: 'رجوع',
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_forward,
-                        textDirection: TextDirection.ltr),
-                  ),
-                ),
-              )
-            : null,
-        title: Text(title),
-        actions: actions,
+  Widget build(BuildContext context) => AppHeader(
+        title: title,
+        onBack: back ? () => Navigator.of(context).maybePop() : null,
+        trailingWidgets: actions ?? const <Widget>[],
       );
 }
 

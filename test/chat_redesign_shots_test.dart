@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
+import 'record_channel_mock.dart';
 
 /// لقطات شاشة حقيقية لشاشة المحادثة: الشاشة بتترسم في اختبار ويجت على
 /// مقاس 390×844، والصور بتتحفظ في test/shots.
@@ -319,6 +320,9 @@ Widget _appFor({
 }
 
 void main() {
+  // الشاشة بتبني مسجّل الصوت، والبلجن مش موجود في بيئة الاختبار.
+  setUp(mockRecordChannel);
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_loadAppFonts);

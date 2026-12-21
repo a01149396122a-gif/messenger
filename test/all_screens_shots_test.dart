@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
+import 'record_channel_mock.dart';
 
 /// لقطات كل الشاشات الموجودة في البناء الحالي، نهاري وليلي، بصور حقيقية.
 /// بيتشغل بـ:
@@ -332,6 +333,9 @@ FakeRepository _chatRepo() {
 }
 
 void main() {
+  // الشاشة بتبني مسجّل الصوت، والبلجن مش موجود في بيئة الاختبار.
+  setUp(mockRecordChannel);
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_loadAppFonts);

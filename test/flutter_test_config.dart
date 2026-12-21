@@ -1,0 +1,68 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// بيشتغل قبل كل اختبار في المشروع.
+///
+/// اللقطات كانت بتترسم بمربعات فاضية: الثيم بيطلب عيلة الخط المشحونة
+/// (`Cairo`) واختبارات اللقطات كانت بتحمّل عيلة تانية، فالنص كله كان
+/// بيتحول لصناديق — يعني الـgoldens كانت بتقارن فراغ بفراغ وتنجح من غير
+/// ما تختبر شكل. هنا بنحمّل نفس الخطوط اللي التطبيق بيشحنها، بنفس الأسماء،
+/// فالصور بتبقى شكل التطبيق الحقيقي.
+Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  await _loadAppFonts();
+  await testMain();
+}
+
+Future<void> _loadAppFonts() async {
+  await _load('Cairo', <String>[
+    'assets/fonts/cairo/Cairo-Regular.ttf',
+    'assets/fonts/cairo/Cairo-Medium.ttf',
+    'assets/fonts/cairo/Cairo-SemiBold.ttf',
+    'assets/fonts/cairo/Cairo-Bold.ttf',
+  ]);
+  await _load('NotoNaskhArabic', <String>[
+    'assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf',
+  ]);
+  await _load('MaterialIcons', <String>[
+    '$_sdkFonts/MaterialIcons-Regular.otf',
+  ]);
+  // الخط الافتراضي في بيئة الاختبار بيرسم مربعات لأي نص من غير عيلة؛
+  // تحميل Cairo تحته بيخلّي أي نص من برّه الثيم (AppBar قديم، Tooltip)
+  // يتقري.
+  await _load('FlutterTest', <String>[
+    'assets/fonts/cairo/Cairo-Regular.ttf',
+  ]);
+}
+
+Future<void> _load(String family, List<String> paths) async {
+  final loader = FontLoader(family);
+  var any = false;
+  for (final path in paths) {
+    final file = File(path);
+    if (!file.existsSync()) continue;
+    loader.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
+    any = true;
+  }
+  if (any) await loader.load();
+}
+
+String get _sdkFonts {
+  final fromEnv = Platform.environment['FLUTTER_ROOT'];
+  final root = fromEnv != null && fromEnv.isNotEmpty
+      ? fromEnv
+      : File(Platform.resolvedExecutable)
+          .parent
+          .parent
+          .parent
+          .parent
+          .parent
+          .path;
+  return '$root/bin/cache/artifacts/material_fonts';
+}

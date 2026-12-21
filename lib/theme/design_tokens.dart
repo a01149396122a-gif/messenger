@@ -1541,4 +1541,19 @@ extension AppTokensContext on BuildContext {
       ));
   AppSizes get sizes => _ext(AppSizes.base);
   AppMotion get motion => _ext(AppMotion.base);
+
+  /// نمط نص رسالة المحادثة: مقاس `AppTypography.message` (16) وعيلته من
+  /// الثيم المحلي. شاشة المحادثة بتحوّل الـTextTheme لـNoto Naskh Arabic
+  /// (خط واتساب العربي على أندرويد)، فالمكوّنات اللي جواها بتترسم بنفس الخط
+  /// من غير ما حد يكتب اسم عيلة في الشاشة.
+  TextStyle get chatMessageText => typography.message.copyWith(
+        fontFamily: texts.bodyLarge?.fontFamily,
+        fontFamilyFallback: texts.bodyLarge?.fontFamilyFallback,
+      );
+
+  /// سطر الوقت/الحالة في الفقاعة (11.5) بنفس وراثة العيلة.
+  TextStyle get chatMetaText => typography.badge.copyWith(
+        fontFamily: texts.bodyLarge?.fontFamily,
+        fontFamilyFallback: texts.bodyLarge?.fontFamilyFallback,
+      );
 }

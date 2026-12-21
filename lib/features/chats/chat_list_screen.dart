@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
+import '../../widgets/design/app_header.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/notification_service.dart';
@@ -1249,44 +1250,32 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    final texts = context.texts;
     final chats = _chats;
     return Scaffold(
-      appBar: AppBar(
-        title: _searching
-            ? TextField(
+      // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
+      appBar: AppHeader(
+        title: appBranding.appName,
+        search: _searching
+            ? AppHeaderSearch(
                 controller: _searchQuery,
-                autofocus: true,
-                // الحقل كان بيلتزم اتجاه الـAppBar (ltr) فالنص العربي
-                // بيتقص من اليمين والمؤشر واقف على الشمال.
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
+                onClose: _toggleSearch,
+                hintText: 'دوّر على محادثة أو رسالة',
                 onChanged: (_) {
                   setState(() {});
                   _scheduleSearch();
                 },
-                style: texts.bodyLarge,
-                decoration: InputDecoration(
-                  hintText: 'دوّر على محادثة أو رسالة',
-                  hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textDisabled),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  filled: false,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
               )
-            : Text(appBranding.appName),
-        actions: [
-          IconButton(
-            tooltip: _searching ? 'اقفل البحث' : 'دوّر',
-            icon: Icon(_searching ? Icons.close : Icons.search),
-            onPressed: _toggleSearch,
-          ),
-          IconButton(
+            : null,
+        actions: <AppHeaderAction>[
+          if (!_searching)
+            AppHeaderAction(
+              icon: Icons.search,
+              tooltip: 'دوّر',
+              onPressed: _toggleSearch,
+            ),
+          AppHeaderAction(
+            icon: Icons.star_border,
             tooltip: 'المحفوظات',
-            icon: const Icon(Icons.star_border),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -1295,9 +1284,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               );
             },
           ),
-          IconButton(
+          AppHeaderAction(
+            icon: Icons.person_outline,
             tooltip: 'بروفايلك',
-            icon: const Icon(Icons.person_outline),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
