@@ -18,6 +18,10 @@
          6 ساعات في اليوم، فالنوع الصح لتطبيق مراسلة هو remoteMessaging. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- الخدمة الأمامية وقت المكالمة الصوتية -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- شاشة كاملة لإشعار المكالمة الواردة (أندرويد ١٤+) -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- مكالمات صوتية: تحويل الصوت بين السماعة والأذن، ومعرفة حالة الشبكة
          عشان WebRTC يختار المسار الصح. -->
@@ -58,6 +62,12 @@
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="remoteMessaging"
+            android:exported="false"
+            android:stopWithTask="true" />
+        <!-- خدمة المكالمة: بتشتغل طول المكالمة بس، من غير أي موافقة -->
+        <service
+            android:name=".CallForegroundService"
+            android:foregroundServiceType="microphone"
             android:exported="false"
             android:stopWithTask="true" />
         <!-- Don't delete the meta-data below.
