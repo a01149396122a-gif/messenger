@@ -18,7 +18,19 @@ import '../data/video_service.dart';
 /// **مش بيتبني في النسخة العادية:** كله متلفلف في `MEDIA_BENCH`، والقيمة
 /// دي بتتحدد وقت البناء (`--dart-define=MEDIA_BENCH=1`) فمفيش أي كود
 /// بينفذ في الـAPK اللي بيتبعت للناس.
-const bool mediaBenchEnabled = bool.fromEnvironment('MEDIA_BENCH');
+/// القيمة الخام من البناء. `bool.fromEnvironment` بيقرا "true"/"false" بس،
+/// و`--dart-define=MEDIA_BENCH=1` كان بيرجع false من غير ما نعرف ليه —
+/// فبنقبل الاتنين.
+const String mediaBenchFlag = String.fromEnvironment('MEDIA_BENCH');
+const bool mediaBenchEnabled =
+    mediaBenchFlag == '1' || mediaBenchFlag == 'true';
+
+/// بيطبع إن القياس متفعّل (أو إن البناء وصله علم مش مفهوم) — أول سطر
+/// في اللوج بيقول على طول إذا كان الـdart-define وصل.
+void reportBenchFlag() {
+  if (mediaBenchFlag.isEmpty) return;
+  debugPrint('MEDIA_BENCH flag=$mediaBenchFlag enabled=$mediaBenchEnabled');
+}
 
 /// مجلد العينات: الملفات بتتحط فيه من بره (adb push) قبل تشغيل التطبيق.
 Future<Directory?> benchDir() async {
@@ -107,6 +119,7 @@ Future<void> benchVideo(File file) async {
 
 /// بيشغّل كل العينات الموجودة في المجلد.
 Future<void> runMediaBench() async {
+  reportBenchFlag();
   if (!mediaBenchEnabled) return;
   final dir = await benchDir();
   if (dir == null) return;
