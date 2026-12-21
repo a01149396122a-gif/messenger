@@ -4875,9 +4875,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
     return Scaffold(
+      // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
+      // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
       floatingActionButton: _atBottom
           ? null
-          : FloatingActionButton.small(
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 72), // design-lint: ok
+              child: FloatingActionButton.small(
               onPressed: () {
                 setState(() => _missedWhileAway = 0);
                 if (_scroll.hasClients) {
@@ -4898,6 +4902,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: const Icon(Icons.arrow_downward_rounded, size: 20),
                     )
                   : const Icon(Icons.arrow_downward_rounded, size: 20),
+            ),
             ),
       appBar: _header(context),
       body: Column(
