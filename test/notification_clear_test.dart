@@ -251,7 +251,7 @@ void main() {
     );
     expect(
       NotificationService.summaryText(chats: 2, messages: 1),
-      'محادثتين · رسالة واحدة جديدة',
+      'محادثتين · رسالة جديدة',
     );
   });
 
