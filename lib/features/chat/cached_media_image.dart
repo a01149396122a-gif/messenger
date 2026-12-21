@@ -9,6 +9,16 @@ import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../theme/design_tokens.dart';
 
+/// بُعد فك الترميز بالبكسل الفعلي = المقاس المنطقي المعروض × كثافة الشاشة.
+///
+/// صورة 200dp على شاشة 2x بتتفك 400px. من غير الحساب ده Flutter بيفك
+/// الصورة بأبعادها الأصلية (4000px مثلًا = 48 ميجا للصورة الواحدة).
+/// null معناها: المقاس مش معروف، فسيب Flutter يفك بأبعاده.
+int? decodeCachePixels(BuildContext context, double? logical) {
+  if (logical == null || !logical.isFinite || logical <= 0) return null;
+  return (logical * MediaQuery.devicePixelRatioOf(context)).round();
+}
+
 /// صورة من كاش القرص.
 ///
 /// أول مرة بتتنزّل، وبعدها بتفتح من الملف على الجهاز فورًا — حتى لو
@@ -194,8 +204,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 height: widget.height,
                 fit: widget.fit,
                 errorBuilder: broken,
-                cacheWidth:
-                    widget.width == null ? null : (widget.width! * 3).round());
+                // نفس حساب فرع الشبكة: المقاس المعروض × كثافة الشاشة.
+                // قبل كده كان ×3 ثابت، فصورة 200dp على شاشة 2x بتتفك
+                // 600px بدل 400px = 2.25 ضعف الذاكرة، والارتفاع كان
+                // من غير سقف خالص.
+                cacheWidth: _decodeWidth(context),
+                cacheHeight: _decodeHeight(context));
         if (widget.onTap == null) return image;
         return GestureDetector(onTap: widget.onTap, child: image);
       },
@@ -203,18 +217,11 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   }
 
   /// بُعد فك الترميز = المقاس المعروض × كثافة الشاشة، وبس.
-  int? _decodeWidth(BuildContext context) {
-    final width = widget.width;
-    if (width == null || !width.isFinite) return null;
-    return (width * MediaQuery.devicePixelRatioOf(context)).round();
-  }
+  int? _decodeWidth(BuildContext context) =>
+      decodeCachePixels(context, widget.width);
 
-  int? _decodeHeight(BuildContext context) {
-    final height = widget.height;
-    if (height == null || !height.isFinite) return null;
-    return (height * MediaQuery.devicePixelRatioOf(context)).round();
-  }
-
+  int? _decodeHeight(BuildContext context) =>
+      decodeCachePixels(context, widget.height);
 }
 
 class _DownloadOnTap implements Exception {

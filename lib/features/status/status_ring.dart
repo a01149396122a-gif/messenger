@@ -132,21 +132,34 @@ class _AvatarContent extends StatelessWidget {
     final url = (avatarUrl ?? '').trim();
     if (url.isEmpty) return fallback;
 
-    final Widget image;
-    if (url.startsWith('http')) {
-      image = Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stack) => fallback,
-      );
-    } else {
-      image = CachedMediaImage(
-        path: url,
-        fit: BoxFit.cover,
-        errorWidget: fallback,
-      );
-    }
-    return SizedBox.expand(child: image);
+    // الصورة بتترسم في دايرة صغيرة: بنبعت مقاسها للفك بدل ما تتفك
+    // بأبعادها الأصلية وتاخد ذاكرة على الفاضي.
+    return SizedBox.expand(
+      child: LayoutBuilder(
+        builder: (context, ring) {
+          final w = ring.maxWidth.isFinite ? ring.maxWidth : null;
+          final h = ring.maxHeight.isFinite ? ring.maxHeight : null;
+          if (url.startsWith('http')) {
+            return Image.network(
+              url,
+              width: w,
+              height: h,
+              cacheWidth: decodeCachePixels(context, w),
+              cacheHeight: decodeCachePixels(context, h),
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => fallback,
+            );
+          }
+          return CachedMediaImage(
+            path: url,
+            width: w,
+            height: h,
+            fit: BoxFit.cover,
+            errorWidget: fallback,
+          );
+        },
+      ),
+    );
   }
 }
 
