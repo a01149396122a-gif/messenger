@@ -19,6 +19,7 @@ import pgserver
 import psycopg2
 
 PATCH = Path(__file__).resolve().parents[1] / 'supabase' / 'patch_109_presence_and_list_flags.sql'
+ROLLBACK = PATCH.with_name('patch_109_presence_and_list_flags_ROLLBACK.sql')
 
 A = '11111111-1111-1111-1111-111111111111'
 B = '22222222-2222-2222-2222-222222222222'
@@ -258,6 +259,25 @@ def run(cursor):
     assert cols[len(expected_prefix):] == ['pinned_at', 'muted_until', 'archived_at',
                                           'my_read_anchor_seq', 'first_unread_seq',
                                           'unread_after_clear'], cols
+
+    # ---- rollback puts everything back ---------------------------------
+    role(None)
+    cursor.execute(ROLLBACK.read_text())
+    cursor.execute("select count(*) from pg_policy"
+                   " where polrelid = 'realtime.messages'::regclass")
+    assert cursor.fetchone()[0] == 0, 'rollback left presence policies behind'
+    cursor.execute("select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
+                   " where n.nspname = 'public' and p.proname = 'realtime_topic_presence'")
+    assert cursor.fetchone()[0] == 0, 'rollback left the topic function behind'
+    cursor.execute("select count(*) from pg_indexes"
+                   " where schemaname = 'public' and indexname = 'chat_members_user_pinned_idx'")
+    assert cursor.fetchone()[0] == 0, 'rollback left the pin index behind'
+    cursor.execute("select column_name from information_schema.columns"
+                   " where table_schema='public' and table_name='chat_list'"
+                   " order by ordinal_position")
+    assert [r[0] for r in cursor.fetchall()] == expected_prefix, 'rollback left extra columns'
+    role(A)
+    assert value('select count(*) from public.chat_list') == 2, 'chat_list broke after rollback'
 
 
 if __name__ == '__main__':
