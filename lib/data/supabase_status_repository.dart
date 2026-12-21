@@ -20,6 +20,16 @@ bool isUndefinedColumnError(Object error) {
   return text.contains('42703') || text.contains('PGRST204');
 }
 
+/// امتداد ملف «حفظ على الجهاز» للحالة: فيديو mp4، صورة jpg، نص txt.
+///
+/// الفيديو كان بيتحفظ .txt (فرع النص) — العيب ده اتصلح في saveStatus،
+/// والدالة دي هي اللي بتحدد الامتداد عشان تتست لوحدها.
+String statusSaveExtension(StatusItem item) {
+  if (item.isVideo) return 'mp4';
+  if (item.isImage) return 'jpg';
+  return 'txt';
+}
+
 /// التنفيذ الحقيقي على Supabase.
 ///
 /// الصلاحيات مش هنا: كل قرار «مين يشوف حالة مين» في RLS جوه
@@ -319,33 +329,62 @@ class SupabaseStatusRepository implements StatusRepository {
 
   @override
   Future<String> saveStatus(StatusItem item) async {
-    // الصور بتتحفظ كملف في مجلد التطبيق (مفيش بلاجن معرض معتمد بعد)،
-    // والنص بيتحفظ كملف نصي. الرسالة بتقول المكان بالظبط.
+    // الصور والفيديوهات بتتحفظ كملف في مجلد التطبيق، والنص كملف نصي.
+    // الرسالة بتقول المكان بالظبط.
+    //
+    // العيب اللي كان هنا: الفيديو ما كانش ليه فرع، فكان بيقع على فرع النص
+    // ويتحفظ ملف .txt فيه التعليق — يعني المستخدم يضغط «حفظ على الجهاز» على
+    // فيديو فيطلع له ملف نصي. دلوقتي أي حالة عليها ميديا بتتنزّل بامتدادها.
     final dir = await getApplicationDocumentsDirectory();
     final folder = Directory('${dir.path}/status_saved');
     if (!await folder.exists()) await folder.create(recursive: true);
     final stamp = DateTime.now().millisecondsSinceEpoch;
 
-    if (item.isImage && (item.mediaPath ?? '').isNotEmpty) {
-      final url = await _statusMedia.readUrl(item.mediaPath!);
-      if (url == null) return 'مش قادر أجيب الصورة، جرّب تاني';
-      final client = _sharedHttp;
-      try {
-        final request = await client.getUrl(Uri.parse(url));
-        final response = await request.close();
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          return 'مش قادر أجيب الصورة، جرّب تاني';
-        }
-        final file = File('${folder.path}/status_$stamp.jpg');
-        await response.pipe(file.openWrite());
-        return 'تم الحفظ في ${file.path}';
-      } finally {
+    final mediaPath = item.mediaPath ?? '';
+    if (!item.isText && mediaPath.isNotEmpty) {
+      final url = await _statusMedia.readUrl(mediaPath);
+      if (url == null) return 'مش قادر أجيب الملف، جرّب تاني';
+      final file =
+          File('${folder.path}/status_$stamp.${statusSaveExtension(item)}');
+      if (!await _downloadToFile(url, file)) {
+        return 'مش قادر أجيب الملف، جرّب تاني';
       }
+      return 'تم الحفظ في ${file.path}';
     }
 
-    final file = File('${folder.path}/status_$stamp.txt');
+    final file = File('${folder.path}/status_$stamp.${statusSaveExtension(item)}');
     await file.writeAsString(item.displayText);
     return 'تم الحفظ في ${file.path}';
+  }
+
+  /// بتنزّل لينك الميديا في ملف، وبترجّع false لو فشلت.
+  ///
+  /// مهلة ٣٠ ثانية: من غيرها لينك بيرجع ببطء أو بيعلّق كان بيسيب الشاشة
+  /// مستنية للأبد. ولو التنزيل اتقطع، الملف الناقص بيتشال عشان ما يفضلش
+  /// ملف نصفه موجود يتفتح غلط.
+  Future<bool> _downloadToFile(String url, File file) async {
+    const timeout = Duration(seconds: 30);
+    try {
+      final request = await _sharedHttp.getUrl(Uri.parse(url)).timeout(timeout);
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await _deleteQuietly(file);
+        return false;
+      }
+      await response.pipe(file.openWrite()).timeout(timeout);
+      return true;
+    } catch (_) {
+      await _deleteQuietly(file);
+      return false;
+    }
+  }
+
+  Future<void> _deleteQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // التنظيف أحسن حاجة نحاولها؛ مفيش داعي نزعج المستخدم بيه.
+    }
   }
 
   @override
