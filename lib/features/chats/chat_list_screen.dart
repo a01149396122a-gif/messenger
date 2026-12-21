@@ -1313,7 +1313,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       },
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
+        // مساحة سفلية بقدر الزر العائم (FAB) عشان ما يغطيش آخر صف —
+        // كان بيغطيه على 320/1.3 و1024 و2.0.
+        padding: const EdgeInsets.only(bottom: 88), // design-lint: ok
         itemCount: count,
         itemBuilder: (_, index) {
           if (trayCount == 1 && index == 0) {
