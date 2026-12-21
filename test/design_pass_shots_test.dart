@@ -4,10 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/permission_service.dart';
+import 'package:messenger/data/status_repository.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
+import 'package:messenger/data/models/status.dart';
+import 'package:messenger/data/status_repository.dart';
+import 'package:messenger/features/auth/profile_setup_screen.dart';
+import 'package:messenger/features/auth/sign_in_screen.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/group_info_screen.dart';
+import 'package:messenger/features/chat/search_messages_sheet.dart';
+import 'package:messenger/features/chats/starred_screen.dart';
+import 'package:messenger/features/permissions/permissions_screen.dart';
+import 'package:messenger/features/status/status_tray.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
 import 'package:messenger/features/profile/profile_screen.dart';
 import 'package:messenger/features/settings/account_settings_screen.dart';
@@ -18,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'avatar_fixtures.dart';
 import 'fake_repository.dart';
+import 'fake_status_repository.dart';
 
 /// لقطات مراجعة التصميم: نفس الشاشات على المقاسات اللي بيشتكي منها
 /// المستخدم — 320 (أصغر موبايل)، 412 (موبايل عادي)، 820 (تابلت/ويب) —
@@ -90,6 +102,18 @@ Future<void> _loadAppFonts() async {
     );
   }
   if (has) await appFont.load();
+
+  // الخط الافتراضي للاختبار: من غيره أي نص من غير عائلة صريحة بيطلع
+  // مربعات، وده كان بيخلّي شاشة الحالات تبان مكسورة وهي مش مكسورة.
+  final testFont = FontLoader('FlutterTest');
+  if (_fallbackArabic.existsSync()) {
+    testFont.addFont(
+      Future<ByteData>.value(
+        ByteData.view(_fallbackArabic.readAsBytesSync().buffer),
+      ),
+    );
+    await testFont.load();
+  }
 
   final noto = FontLoader('Noto Sans Arabic');
   if (_fallbackArabic.existsSync()) {
@@ -314,6 +338,31 @@ void main() {
           initialName: 'عبدالله',
         ),
     'dp_help': () => const HelpScreen(),
+    'dp_group': () => GroupInfoScreen(
+          repository: _chatsRepo(),
+          chat: _groupChat(),
+          me: _me,
+        ),
+    'dp_status_empty': () => StatusTray(
+          repository: FakeStatusRepository(),
+          me: _me,
+        ),
+    'dp_status': () => StatusTray(
+          repository: FakeStatusRepository(feed: _feed()),
+          me: _me,
+        ),
+    'dp_permissions': () => const PermissionsScreen(),
+    'dp_signin': () => SignInScreen(auth: AuthService()),
+    'dp_search': () => SearchMessagesSheet(
+          repository: _chatRepo(),
+          chatId: 'chat-1',
+        ),
+    'dp_starred': () => StarredScreen(repository: _chatsRepo()),
+    'dp_chats_empty': () => ChatListScreen(
+          repository: FakeRepository(me: _me),
+          auth: AuthService(),
+          me: _me,
+        ),
   };
 
   const sizes = <String, Size>{
@@ -346,7 +395,7 @@ void main() {
     await tester.pumpAndSettle();
     // شاشة المساعدة بتعمل مهلة 5 ثواني على قراءة الأذونات، وبتفضل معلّقة
     // في الاختبار (مفيش منصة بترد) — بنستناها تخلص بدل ما الاختبار يقع.
-    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 20));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -398,6 +447,72 @@ void main() {
       );
     });
   }
+}
+
+ChatSummary _groupChat() => ChatSummary(
+      id: 'g1',
+      type: ChatType.group,
+      title: 'الشلة',
+      myRole: ChatRole.owner,
+      seq: 22,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+          userId: 'me',
+          role: ChatRole.owner,
+          username: 'abdullah',
+          displayName: 'عبدالله',
+          avatarUrl: avatarMan1,
+        ),
+        ChatMemberInfo(
+          userId: 'omar',
+          role: ChatRole.member,
+          username: 'omar',
+          displayName: 'عمر',
+          avatarUrl: avatarMan3,
+        ),
+        ChatMemberInfo(
+          userId: 'sara',
+          role: ChatRole.member,
+          username: 'sara',
+          displayName: 'سارة',
+          avatarUrl: avatarWoman1,
+        ),
+      ],
+      photoUrl: 'chat/g1/uid/group.png',
+      lastMessageText: 'عمر: أنا جاي بعد شوية',
+      lastMessageAt: DateTime(2026, 12, 20, 21, 31),
+      lastSenderId: 'omar',
+    );
+
+StatusFeed _feed() {
+  final now = DateTime(2026, 12, 20, 21);
+  StatusAuthor author(String id, String name, String? avatar) =>
+      StatusAuthor(id: id, displayName: name, avatarUrl: avatar);
+  return StatusFeed(
+    items: <StatusItem>[
+      StatusItem(
+        id: 's1',
+        userId: 'sara',
+        kind: 'text',
+        text: 'يوم طويل، بس خلص',
+        createdAt: now.subtract(const Duration(hours: 1)),
+        expiresAt: now.add(const Duration(hours: 23)),
+      ),
+      StatusItem(
+        id: 's2',
+        userId: 'omar',
+        kind: 'text',
+        text: 'ماتش النهاردة كان جامد',
+        createdAt: now.subtract(const Duration(hours: 3)),
+        expiresAt: now.add(const Duration(hours: 21)),
+      ),
+    ],
+    authors: <String, StatusAuthor>{
+      'sara': author('sara', 'سارة', avatarWoman1),
+      'omar': author('omar', 'عمر', avatarMan3),
+    },
+    mySeenIds: const <String>{},
+  );
 }
 
 const String _longBio =
