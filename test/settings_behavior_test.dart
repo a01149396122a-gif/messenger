@@ -88,7 +88,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
-    expect(find.text('التطبيق'), findsOneWidget);
+    // الشاشة اتقسمت ٤ مجموعات في المواصفة، فمفيش قسم اسمه «التطبيق»
+    // لوحده — اللي بنتأكد منه إننا رجعنا للإعدادات نفسها.
+    expect(find.text('الإعدادات'), findsOneWidget);
+    expect(find.text('الخصوصية'), findsOneWidget);
     await tester.tap(find.text('الحساب'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حذف حسابي'));
