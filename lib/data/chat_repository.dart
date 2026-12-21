@@ -110,6 +110,29 @@ class ChatAccessRevoked implements Exception {
   const ChatAccessRevoked();
 }
 
+/// حضور لحظي («متصل الآن») لمحادثة واحدة.
+///
+/// الواجهة دي بتخلي الشاشة تشتغل بالحضور من غير ما تعرف Supabase:
+/// [SupabaseChatRepository] بيرجّع القناة الحقيقية، والريبو الوهمي في
+/// الاختبارات بيرجّع نسخة بتتحكم فيها من الاختبار.
+abstract class ChatPresence {
+  /// الأرقام اللي متصلة دلوقتي في المحادثة دي. كل حدث بيبعت المجموعة
+  /// كاملة، مش فرق.
+  Stream<Set<String>> get online;
+
+  /// نسخة قراءة من الحالة الحالية — للرسم الأول قبل أي حدث.
+  Set<String> get onlineUserIds;
+
+  /// هل المستخدم ده متصل دلوقتي؟
+  bool isOnline(String uid);
+
+  /// بتفتح القناة وتعلن الحضور. آمنة تتنادى أكتر من مرة.
+  Future<void> open();
+
+  /// بتشيل الحضور وتقفل القناة. لازم تتنادى في dispose.
+  Future<void> close();
+}
+
 /// كل الوصول للبيانات بيعدّي من هنا.
 /// الشاشات مبتعرفش Supabase خالص — عشان تقدر تبدّل الطبقة دي لو حبيت.
 abstract class ChatRepository {
@@ -178,6 +201,13 @@ abstract class ChatRepository {
   /// "متصل الآن" أو "آخر ظهور ...". بييجي من chat_presence (دقة دقيقة).
   /// null = مفيش معلومة.
   Future<DateTime?> lastSeenOf(String chatId, String uid);
+
+  /// حضور لحظي لمحادثة واحدة: [open] لما تفتح، اسمع [ChatPresence.online]،
+  /// و[ChatPresence.close] في dispose.
+  ///
+  /// ده الحضور اللحظي (ثواني)؛ [lastSeenOf] فضل بديل لما القناة ماتت أو
+  /// ما اتصلتش.
+  ChatPresence watchPresence(String chatId);
 
   // ---------- الخصوصية والإعدادات ----------
   /// إعدادات الخصوصية بتاعتي (صف `privacy_settings`).

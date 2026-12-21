@@ -679,6 +679,17 @@ class FakeRepository implements ChatRepository {
     return lastSeen[uid];
   }
 
+  /// قنوات الحضور المزيّفة: chatId → القناة.
+  final Map<String, FakePresence> presences = <String, FakePresence>{};
+
+  @override
+  ChatPresence watchPresence(String chatId) => presenceOf(chatId);
+
+  /// قناة الحضور لمحادثة معيّنة (بتتعمل أول مرة). الاختبار بيستخدمها
+  /// عشان يقول مين متصل: `repo.presenceOf('c1').emit(['friend'])`.
+  FakePresence presenceOf(String chatId) =>
+      presences.putIfAbsent(chatId, () => FakePresence(chatId));
+
   /// صور البروفايل في الريبو الوهمي: uid → مسار.
   final Map<String, String?> avatars = <String, String?>{};
 
@@ -849,6 +860,52 @@ class FakeRepository implements ChatRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// قناة حضور مزيّفة للاختبارات: مفيش شبكة ومفيش قنوات حقيقية.
+///
+/// [emit] هي اللي بتحرّك الحالة، فالشاشة تتاختبر على أحداث حقيقية الشكل.
+class FakePresence implements ChatPresence {
+  FakePresence(this.chatId);
+
+  final String chatId;
+
+  final Set<String> _online = <String>{};
+  final StreamController<Set<String>> _controller =
+      StreamController<Set<String>>.broadcast();
+
+  int openCalls = 0;
+  int closeCalls = 0;
+
+  @override
+  Stream<Set<String>> get online => _controller.stream;
+
+  @override
+  Set<String> get onlineUserIds => Set<String>.unmodifiable(_online);
+
+  @override
+  bool isOnline(String uid) => _online.contains(uid);
+
+  @override
+  Future<void> open() async => openCalls++;
+
+  @override
+  Future<void> close() async => closeCalls++;
+
+  /// للاختبار: بتحط المتصلين دلوقتي وتبعت الحدث للمستمعين.
+  void emit(Iterable<String> ids) {
+    _online
+      ..clear()
+      ..addAll(ids);
+    if (!_controller.isClosed) {
+      _controller.add(Set<String>.unmodifiable(_online));
+    }
+  }
+
+  /// للاختبار: قفل الـ stream (بعد dispose الشاشة مثلًا).
+  Future<void> dispose() async {
+    if (!_controller.isClosed) await _controller.close();
+  }
 }
 
 /// محادثة مباشرة جاهزة للاختبار.

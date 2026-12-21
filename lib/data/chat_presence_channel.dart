@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'chat_repository.dart';
+
 /// حضور لحظي («متصل الآن» / «خرج») على قناة `presence:<chat id>`.
 ///
 /// ليه قناة منفصلة عن `chat:<id>`: سياسة الاستقبال على قناة المحادثة
@@ -29,7 +31,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// fallback: لو القناة ما اتصلتش (نت، صلاحية، نسخة سيرفر قديمة)، سيب
 /// `lastSeenOf` و«آخر ظهور» زي ما هما. الشاشة بتفضّل الحضور اللحظي لما
 /// يكون فيه معلومة، وبترجع لـ last_seen لما مفيش.
-class ChatPresenceChannel {
+class ChatPresenceChannel implements ChatPresence {
   ChatPresenceChannel({
     required SupabaseClient db,
     required this.chatId,

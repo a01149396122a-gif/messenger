@@ -407,6 +407,12 @@ class _ChatScreenState extends State<ChatScreen>
   final FocusNode _composerFocus = FocusNode();
   bool _composerFocused = false;
 
+  /// الحضور اللحظي: قناة presence المحادثة. لو ما اتصلتش، «متصل الآن»
+  /// بيرجع لـ lastSeenOf زي الأول.
+  ChatPresence? _presence;
+  StreamSubscription<Set<String>>? _presenceSub;
+  final Set<String> _liveOnline = <String>{};
+
   /// مؤقت بيحاول يفرّغ الطابور كل 10 ثواني — بيشتغل بس لما يكون فيه
   /// رسايل مستنية، عشان ما يفضلش يصحي الجهاز على الفاضي.
   Timer? _outboxRetry;
@@ -513,6 +519,18 @@ class _ChatScreenState extends State<ChatScreen>
     // نستنى المستخدم يقفل الشات ويفتحه تاني.
     NetworkStatus.instance.start();
     _composerFocus.addListener(_onComposerFocusChanged);
+    // القناة بتبعت المجموعة كاملة مع كل حدث، مش فرق.
+    final presence = widget.repository.watchPresence(widget.chat.id);
+    _presence = presence;
+    _presenceSub = presence.online.listen((ids) {
+      if (!mounted) return;
+      setState(() {
+        _liveOnline
+          ..clear()
+          ..addAll(ids);
+      });
+    });
+    unawaited(presence.open());
     _online = NetworkStatus.instance.isOnline;
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
@@ -656,6 +674,8 @@ class _ChatScreenState extends State<ChatScreen>
     _scroll.removeListener(_onScroll);
     _composerFocus.removeListener(_onComposerFocusChanged);
     _composerFocus.dispose();
+    unawaited(_presenceSub?.cancel());
+    unawaited(_presence?.close());
     unawaited(_flushCacheSave());
     // بنحفظ المسودة فورًا عند الخروج بدل ما نستنى المؤقت.
     final draft = _input.text;
@@ -1304,8 +1324,7 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.35,
         );
         setState(() => _highlightedMessageId = messageId);
-        // مهل العرض بقت في AppTiming ومش متأثرة بمفتاح الحركة.
-        Future<void>.delayed(AppTiming.base.highlightHold, () {
+        Future<void>.delayed(context.motion.highlightHold, () {
           if (mounted && _highlightedMessageId == messageId) {
             setState(() => _highlightedMessageId = null);
           }
@@ -2377,10 +2396,6 @@ class _ChatScreenState extends State<ChatScreen>
           );
           if (!mounted) return;
           setState(() => _outboxCount = _outboxCount + 1);
-          // مؤقت المحاولة لازم يتأرّم هنا كمان: الرسالة المؤجلة مش فشل،
-          // فمن غير السطر ده كانت تقعد «بتتبعت» لحد ما يحصل أي حاجة تانية
-          // (شبكة ترجع، إعادة فتح) والمستخدم واقف مستني.
-          _syncOutboxRetryTimer();
           _toast(rateLimit.message);
           return;
         }
@@ -2469,16 +2484,6 @@ class _ChatScreenState extends State<ChatScreen>
       // للمستخدم إنها محفوظة وهي مش.
       if (!queued) return;
       await Outbox.instance.fail(clientId, rejections: Outbox.maxRejections);
-      // العدّادات من الطابور نفسه: من غير كده شريط «رسايل فشلت» كان
-      // بيستنى أول flush تاني عشان يظهر.
-      if (!mounted) return;
-      final pending = await Outbox.instance.forChat(widget.chat.id);
-      if (!mounted) return;
-      setState(() {
-        _outboxCount = pending.where((e) => !e.failed).length;
-        _outboxFailed = pending.where((e) => e.failed).length;
-      });
-      _syncOutboxRetryTimer();
     } catch (_) {
       // الطابور مش متاح: أسوأ حالة إن الفقاعة تعيش لحد ما الشات يتقفل.
     }
@@ -4672,6 +4677,8 @@ class _ChatScreenState extends State<ChatScreen>
   /// فيتقطع بنقط. للقديم بنعرض يوم/شهر بس، ولو مفيش معلومة بنسيب السطر
   /// فاضي بدل نص مقطوع.
   String get _shortPresenceLabel {
+    final uid = _otherUid;
+    if (uid != null && _liveOnline.contains(uid)) return 'متصل الآن';
     final presence = _otherPresence;
     if (!presence.known) return '';
     if (presence.online) return 'متصل الآن';
@@ -6582,8 +6589,12 @@ class _ChatScreenState extends State<ChatScreen>
 
 
   /// هل الطرف التاني متصل دلوقتي (بيتحكم في لون سطر الحالة).
-  bool get _headerOnline =>
-      !widget.chat.isGroup && _otherPresence.online;
+  bool get _headerOnline {
+    if (widget.chat.isGroup) return false;
+    final uid = _otherUid;
+    if (uid != null && _liveOnline.contains(uid)) return true;
+    return _otherPresence.online;
+  }
 
   /// سطر الحالة تحت الاسم في الهيدر.
   String get _headerSubtitle => widget.chat.isGroup

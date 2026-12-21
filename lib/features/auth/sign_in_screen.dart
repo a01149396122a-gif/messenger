@@ -66,6 +66,11 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   void dispose() {
+    // مسح القيم الحساسة قبل ما الـcontrollers تتشال: أي عقدة بتفضل في
+    // شجرة الـsemantics (أو في كاش المتصفح) ما تبقاش شايلة إيميل/باسورد.
+    _email.clear();
+    _password.clear();
+    _confirm.clear();
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
@@ -145,8 +150,6 @@ class _SignInScreenState extends State<SignInScreen> {
             _isSignUp = false;
           });
         }
-        // بعد النجاح الحقول بتفضل في الشجرة (وفي DOM على الويب) بقيمها —
-        // بما فيها الباسورد كنص صريح. بنفضّيها على طول.
         _clearCredentials();
       } else {
         await widget.auth.signIn(_email.text.trim(), _password.text);
@@ -165,6 +168,15 @@ class _SignInScreenState extends State<SignInScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// بيفضّي بيانات الدخول من الحقول بعد النجاح: الشاشة بتفضل في الشجرة
+  /// (وفي DOM على الويب) لحد ما التنقّل يخلص، ومفيش سبب إن الباسورد يفضل
+  /// مخزّن فيها.
+  void _clearCredentials() {
+    _password.clear();
+    _confirm.clear();
+    _email.clear();
   }
 
   /// إعادة إرسال لينك تأكيد الإيميل.
