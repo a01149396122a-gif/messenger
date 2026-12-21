@@ -279,6 +279,7 @@ class _VideoBubbleState extends State<VideoBubble>
       _loading = true;
       _failed = false;
     });
+    _watchLoading();
     try {
       final VideoPlayerController controller;
       if (kIsWeb) {
@@ -402,7 +403,6 @@ class _VideoBubbleState extends State<VideoBubble>
     if (controller != null && controller.value.isInitialized) {
       body = _playing(controller, width);
     } else if (_loading) {
-      _watchLoading();
       // بنجهّز المشغل: الفريم والشارة بيفضلوا زي ما هما، ودايرة تحميل
       // فوقهم — بدل ما المصغرة تختفي ويطلع نص.
       body = Stack(
