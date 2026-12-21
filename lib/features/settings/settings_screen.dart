@@ -20,6 +20,7 @@ import 'data_storage_screen.dart';
 import 'notifications_settings_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'settings_widgets.dart';
+import '../../design/app_icons.dart';
 
 /// شاشة الإعدادات الكاملة — نفس ترتيب واتساب:
 /// الحساب، الخصوصية، الإشعارات، البيانات والتخزين، المظهر، المحادثات.
@@ -149,39 +150,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.person_outline,
+                icon: AppIcons.account,
                 title: 'الحساب',
                 subtitle: 'الاسم والنبذة',
                 onTap: _openAccount),
             SettingsTile(
                 compact: true,
-                icon: Icons.lock_outline,
+                icon: AppIcons.privacy,
                 title: 'الخصوصية',
                 subtitle: 'الظهور وعلامات القراءة والمحظورون',
                 onTap: () => _open(
                     PrivacySettingsScreen(repository: widget.repository))),
             SettingsTile(
                 compact: true,
-                icon: Icons.fingerprint,
+                icon: AppIcons.appLock,
                 title: 'قفل التطبيق',
                 subtitle: 'رقم سري أو بصمة قبل ما يفتح',
                 onTap: () => _open(const AppLockSettingsScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.notifications_none,
+                icon: AppIcons.notifications,
                 title: 'الإشعارات',
                 subtitle: 'النغمة والاهتزاز والمعاينة',
                 onTap: () => _open(const NotificationsSettingsScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.data_usage,
+                icon: AppIcons.storage,
                 title: 'البيانات والتخزين',
                 subtitle: 'التحميل التلقائي واستهلاك الشبكة ومساحة التخزين',
                 onTap: () =>
                     _open(DataStorageScreen(repository: widget.repository))),
             SettingsTile(
                 compact: true,
-                icon: Icons.brightness_6_outlined,
+                icon: AppIcons.appearance,
                 title: 'المظهر',
                 // الوصف بيتقرا من نفس الوضع اللي بيرسم الشاشة فعلًا (الثيم
                 // اللي فوقنا)، مش من الإعداد المحفوظ. قبل كده كان ممكن
@@ -190,7 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _open(const AppearanceScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.chat_bubble_outline,
+                icon: AppIcons.chats,
                 title: 'المحادثات',
                 subtitle: 'الخلفية وحجم الخط',
                 onTap: () =>
@@ -199,7 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // لشاشة تانية، ده إجراء بيلغي الجلسة.
             SettingsTile(
                 compact: true,
-                icon: Icons.logout,
+                icon: AppIcons.logout,
                 title: 'تسجيل الخروج',
                 showChevron: false,
                 titleColor: settingsDanger(context),
@@ -211,19 +212,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsCard(children: [
             SettingsTile(
                 compact: true,
-                icon: Icons.help_outline,
+                icon: AppIcons.help,
                 title: 'المساعدة',
                 subtitle: 'أسئلة شائعة والأذونات',
                 onTap: () => _open(const HelpScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.language,
+                icon: AppIcons.language,
                 title: 'اللغة',
                 value: 'العربية',
                 onTap: () => _open(const _LanguageScreen())),
             SettingsTile(
                 compact: true,
-                icon: Icons.system_update_alt,
+                icon: AppIcons.update,
                 title: 'تحديث التطبيق',
                 // الرقم لاتيني والجملة عربية: من غير LTR هنا خوارزمية
                 // الاتجاه بتقلب الأجزاء فيطلع «152+0.3.132».
@@ -321,7 +322,7 @@ class _LanguageScreen extends StatelessWidget {
           SettingsSectionLabel('لغة التطبيق'),
           SettingsCard(children: [
             SettingsTile(
-                icon: Icons.check,
+                icon: AppIcons.check,
                 title: 'العربية',
                 subtitle: 'اللغة الوحيدة المتاحة حاليًا',
                 showChevron: false)

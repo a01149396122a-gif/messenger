@@ -6,6 +6,7 @@ import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
 import '../../widgets/design/app_chevron.dart';
 import '../../widgets/design/app_header.dart';
+import '../../design/app_icons.dart';
 
 bool settingsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -518,7 +519,7 @@ class SettingsRadioTile<T> extends StatelessWidget {
           ? null
           : Text(subtitle!, style: context.texts.bodySmall),
       trailing: Icon(
-        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        selected ? AppIcons.radioOn : AppIcons.radioOff,
         size: 20,
         color: selected ? context.colors.primary : context.colors.textDisabled,
       ),
@@ -577,7 +578,7 @@ Future<void> showScopeSheet({
                 style: sheetContext.texts.bodySmall,
               ),
               trailing: option == current
-                  ? Icon(Icons.check,
+                  ? Icon(AppIcons.check,
                       size: 20, color: sheetContext.colors.primary)
                   : null,
             ),

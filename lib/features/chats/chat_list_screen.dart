@@ -44,6 +44,7 @@ import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/battery_prompt.dart';
+import '../../design/app_icons.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({
@@ -787,7 +788,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                       leading: CircleAvatar(
                         backgroundColor: context.colors.border,
                         child: Icon(
-                          Icons.person,
+                          AppIcons.profile,
                           color: context.colors.textSecondary,
                         ),
                       ),
@@ -933,7 +934,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(Icons.person_add_alt_1, color: accent),
+              leading: Icon(AppIcons.invite, color: accent),
               title: const Text('محادثة جديدة'),
               subtitle: const Text('باسم المستخدم'),
               onTap: () {
@@ -942,7 +943,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               },
             ),
             ListTile(
-              leading: Icon(Icons.people_outline, color: accent),
+              leading: Icon(AppIcons.group, color: accent),
               title: const Text('من الأصحاب'),
               subtitle: const Text('اللي عندهم حساب في تليفونك'),
               onTap: () {
@@ -951,7 +952,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               },
             ),
             ListTile(
-              leading: Icon(Icons.group_add, color: accent),
+              leading: Icon(AppIcons.newGroup, color: accent),
               title: const Text('مجموعة جديدة'),
               subtitle: const Text('باسم + أعضاء'),
               onTap: () {
@@ -1074,7 +1075,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     for (final hit in _hits) {
       items.add(ListTile(
         onTap: () => _openHit(hit),
-        leading: Icon(Icons.chat_bubble_outline, color: context.colors.textSecondary),
+        leading: Icon(AppIcons.newChat, color: context.colors.textSecondary),
         title: Text(
           hit.chatTitle.isEmpty ? 'محادثة' : hit.chatTitle,
           style: texts.titleMedium,
@@ -1168,7 +1169,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               backgroundColor:
                   context.colors.primary.withValues(alpha: 0.12), // design-lint: ok — شفافية خلفية أيقونة محفوظة، مش حركة
               child: Icon(
-                Icons.bookmark_rounded,
+                AppIcons.savedChat,
                 color: context.colors.primary,
                 size: 26,
               ),
@@ -1199,7 +1200,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             Padding(
               padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
               child: Icon(
-                Icons.notifications_off_outlined,
+                AppIcons.muted,
                 size: Sizes.iconXs,
                 color: context.colors.textDisabled,
               ),
@@ -1278,12 +1279,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         actions: <AppHeaderAction>[
           if (!_searching)
             AppHeaderAction(
-              icon: Icons.search,
+              icon: AppIcons.search,
               tooltip: 'دوّر',
               onPressed: _toggleSearch,
             ),
           AppHeaderAction(
-            icon: Icons.star_border,
+            icon: AppIcons.saved,
             tooltip: 'المحفوظات',
             onPressed: () {
               Navigator.of(context).push(
@@ -1294,7 +1295,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             },
           ),
           AppHeaderAction(
-            icon: Icons.person_outline,
+            icon: AppIcons.profile,
             tooltip: 'بروفايلك',
             onPressed: () {
               Navigator.of(context).push(
@@ -1313,7 +1314,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       floatingActionButton: FloatingActionButton(
         onPressed: _busy ? null : _showNewChatSheet,
         tooltip: 'محادثة جديدة',
-        child: const Icon(Icons.chat_bubble_outline),
+        child: const Icon(AppIcons.newChat),
       ),
       body: Column(
         children: <Widget>[
@@ -1365,7 +1366,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   color: scheme.danger.withValues(alpha: Opacities.a16),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.cloud_off, size: 36, color: scheme.danger),
+                child: Icon(AppIcons.offline, size: 36, color: scheme.danger),
               ),
               SizedBox(height: context.spacing.sm),
               Text(
@@ -1395,7 +1396,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.forum_outlined,
+                  AppIcons.emptyChats,
                   size: 36,
                   color: scheme.primary,
                 ),
@@ -1416,7 +1417,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               // مكان يفعّله من غير ما يلف في الإعدادات.
               TextButton.icon(
                 onPressed: _enterInviteCode,
-                icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                icon: const Icon(AppIcons.ticket, size: 18),
                 label: const Text('عندك كود دعوة؟ فعّله'),
               ),
             ],

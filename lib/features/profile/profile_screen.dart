@@ -31,6 +31,7 @@ import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/design/app_chevron.dart';
+import '../../design/app_icons.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -148,18 +149,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: const Icon(AppIcons.gallery),
               title: Text('من المعرض'),
               onTap: () => Navigator.of(sheetContext).pop('gallery'),
             ),
             ListTile(
-              leading: Icon(Icons.photo_camera_outlined),
+              leading: Icon(AppIcons.camera),
               title: Text('من الكاميرا'),
               onTap: () => Navigator.of(sheetContext).pop('camera'),
             ),
             if ((_avatarPath ?? '').isNotEmpty)
               ListTile(
-                leading: Icon(Icons.delete_outline, color: context.colors.danger),
+                leading: Icon(AppIcons.delete, color: context.colors.danger),
                 title: Text(
                   'حذف الصورة',
                   style: TextStyle(color: context.colors.danger),
@@ -630,7 +631,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: <Widget>[
           IconButton(
             tooltip: 'الإعدادات',
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(AppIcons.profileSettings),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => SettingsScreen(
@@ -697,7 +698,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   )
                                 : Icon(
-                                    Icons.photo_camera,
+                                    AppIcons.camera,
                                     size: 17,
                                     color: context.colors.onPrimary,
                                   ),
@@ -733,7 +734,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.badge_outlined),
                     title: const Text('الاسم الظاهر'),
                     subtitle: Text(_displayName),
-                    trailing: const Icon(Icons.edit_outlined, size: 20),
+                    trailing: const Icon(AppIcons.edit, size: 20),
                     onTap: _busy ? null : _editName,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
@@ -741,7 +742,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.alternate_email),
                     title: const Text('اسم المستخدم'),
                     subtitle: Text(_username, textDirection: TextDirection.ltr),
-                    trailing: const Icon(Icons.edit_outlined, size: 20),
+                    trailing: const Icon(AppIcons.edit, size: 20),
                     onTap: _busy ? null : _editUsername,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
@@ -757,7 +758,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
                     leading: Icon(
-                      _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
+                      _phoneLinked ? AppIcons.device : AppIcons.device,
                       color: _phoneLinked ? context.colors.success : context.colors.primary,
                     ),
                     title: const Text('رقم الموبايل'),
@@ -774,7 +775,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   SwitchListTile(
-                    secondary: Icon(Icons.people_outline, color: context.colors.primary),
+                    secondary: Icon(AppIcons.group, color: context.colors.primary),
                     title: const Text('لقاء الأصحاب من التليفونات'),
                     subtitle: Text(
                       _contactsDiscovery
@@ -809,19 +810,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
-                    leading: const Icon(Icons.sd_storage_outlined),
+                    leading: const Icon(AppIcons.deviceStorage),
                     title: Text(
                       kIsWeb
                           ? 'كاش الصور والفويس وملفات التطبيق'
                           : 'كاش الصور والفويس',
                     ),
                     subtitle: Text(_cacheLabel),
-                    trailing: const Icon(Icons.delete_outline, size: 20),
+                    trailing: const Icon(AppIcons.delete, size: 20),
                     onTap: _busy ? null : _clearCache,
                   ),
                   Divider(height: 1, indent: 56, endIndent: 16, color: context.colors.border),
                   ListTile(
-                    leading: const Icon(Icons.verified_user_outlined),
+                    leading: const Icon(AppIcons.verified),
                     title: const Text('الأذونات'),
                     subtitle: Text(
                       'الإشعارات، الميكروفون، الصور',
@@ -893,7 +894,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: Space.u8),
             OutlinedButton.icon(
               onPressed: _busy ? null : _signOut,
-              icon: const Icon(Icons.logout),
+              icon: const Icon(AppIcons.logout),
               label: const Text('تسجيل خروج'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
