@@ -62,6 +62,10 @@ void main() {
             'title': map['title'],
             'body': map['body'],
             'number': specifics['number'],
+            'channelId': specifics['channelId'],
+            'playSound': specifics['playSound'],
+            'enableVibration': specifics['enableVibration'],
+            'onlyAlertOnce': specifics['onlyAlertOnce'],
           };
           return null;
         case 'cancel':
@@ -287,5 +291,55 @@ void main() {
         reason: 'من غير ده إشعارات بتوصل عن شات مفتوح قدام المستخدم');
     // اختبار widget بيراجع إن متغيرات التصحيح رجعت زي ما كانت
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('الإشعار الصامت بيمشي على شانل صامت (بدون صوت ولا اهتزاز)', () async {
+    await NotificationService.instance.debugShow(
+      chatId: 'c1',
+      silent: true,
+    );
+    final entry = chatEntry('c1')!;
+    expect(entry['channelId'], 'messages_channel_v2_00',
+        reason: 'القناة هي اللي بتحدد الصوت والاهتزاز في أندرويد ٨+');
+    expect(entry['playSound'], isFalse);
+    expect(entry['enableVibration'], isFalse);
+    expect(entry['onlyAlertOnce'], isTrue,
+        reason: 'التحديث الصامت مايعملش رنّة تانية');
+  });
+
+  test('سقف الرنّات في الدقيقة: نفس رقم السيرفر', () {
+    final now = DateTime(2026, 12, 21, 15, 0);
+    expect(NotificationService.alertCapPerChatPerMinute, 3);
+    expect(
+      NotificationService.overAlertCap(
+        <DateTime>[now.subtract(const Duration(seconds: 10))],
+        now,
+      ),
+      isFalse,
+    );
+    expect(
+      NotificationService.overAlertCap(
+        <DateTime>[
+          now.subtract(const Duration(seconds: 5)),
+          now.subtract(const Duration(seconds: 15)),
+          now.subtract(const Duration(seconds: 25)),
+        ],
+        now,
+      ),
+      isTrue,
+      reason: 'تلات رنّات في الدقيقة = الباقي صامت',
+    );
+    expect(
+      NotificationService.overAlertCap(
+        <DateTime>[
+          now.subtract(const Duration(seconds: 61)),
+          now.subtract(const Duration(seconds: 62)),
+          now.subtract(const Duration(seconds: 63)),
+        ],
+        now,
+      ),
+      isFalse,
+      reason: 'الرنّات القديمة خرجت من الدقيقة، فالعدّاد رجع',
+    );
   });
 }

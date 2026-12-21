@@ -230,6 +230,7 @@ class NotificationService with WidgetsBindingObserver {
     // عضو فيها فمفيش حاجة بتفتح.
     await _cancelAll();
     await NotificationCounts.instance.clear();
+    _alertTimes.clear();
     final messageSub = _messageSub;
     _messageSub = null;
     await messageSub?.cancel();
@@ -330,6 +331,8 @@ class NotificationService with WidgetsBindingObserver {
     // المعاينة بقت جاية مع الإشارة نفسها (patch_039): مفيش قراءة خالص في
     // الحالة العادية. لو المفتاح مش موجود (سيرفر لسه قديم) بنقرا الصف زي
     // الأول، ونرجّع الحجز لو القراءة فشلت عشان مسار FCM يقدر يعرض.
+    // السقف بيتحسب قبل العرض، وبنفس رقم السيرفر — سواء التطبيق فاتح أو لأ.
+    final silent = _silenceForCap(chatId);
     final preview = data['preview'];
     if (preview is String && preview.trim().isNotEmpty) {
       await _showSignalNotification(
@@ -338,6 +341,7 @@ class NotificationService with WidgetsBindingObserver {
         senderId: senderId,
         keys: keys,
         text: preview,
+        silent: silent,
       );
       return;
     }
@@ -371,6 +375,7 @@ class NotificationService with WidgetsBindingObserver {
       senderId: message.senderId,
       keys: keys,
       text: messagePreview(content: message.content, type: message.type),
+      silent: silent,
     );
   }
 
@@ -381,6 +386,7 @@ class NotificationService with WidgetsBindingObserver {
     required String? senderId,
     required List<String> keys,
     required String text,
+    bool silent = false,
   }) async {
     final chat = _chats[chatId];
     final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
@@ -394,6 +400,7 @@ class NotificationService with WidgetsBindingObserver {
       chatId: chatId,
       title: title,
       body: _preview(text),
+      silent: silent,
     );
     // لو العرض نفسه فشل، بنرجّع المفاتيح عشان مسار تاني يقدر يعرض.
     if (!shown) await NotifiedLog.instance.releaseAll(keys);
@@ -479,8 +486,9 @@ class NotificationService with WidgetsBindingObserver {
     required String chatId,
     String title = 'مرسل',
     String body = 'نص الرسالة',
+    bool silent = false,
   }) {
-    return _show(chatId: chatId, title: title, body: body);
+    return _show(chatId: chatId, title: title, body: body, silent: silent);
   }
 
   String _preview(String text) {
@@ -577,6 +585,37 @@ class NotificationService with WidgetsBindingObserver {
       await NotificationCounts.instance.undoBump(chatId);
       return false;
     }
+  }
+
+  /// سقف الرنّات في الدقيقة للمحادثة الواحدة — نفس رقم السيرفر بالحرف
+  /// (ALERT_CAP_PER_CHAT_PER_MINUTE). من غيره السقف كان بيشتغل بس لما
+  /// التطبيق مقفول: مسار الريل تايم كان بيرنّ على كل رسالة، فجروب مشغول
+  /// والتطبيق مفتوح كان بيزنّ من غير سقف.
+  static const int alertCapPerChatPerMinute = 3;
+
+  /// أوقات الرنّات لكل محادثة (آخر دقيقة بس).
+  final Map<String, List<DateTime>> _alertTimes = <String, List<DateTime>>{};
+
+  /// هل الرسالة دي تعدّي السقف؟ (يعني تتحدّث صامتة من غير رنّة)
+  @visibleForTesting
+  static bool overAlertCap(List<DateTime> times, DateTime now) {
+    var recent = 0;
+    for (final at in times) {
+      if (now.difference(at).inSeconds < 60) recent++;
+    }
+    return recent >= alertCapPerChatPerMinute;
+  }
+
+  /// بيسجّل الرنّة ويرجّع هل لازم نسكتها.
+  bool _silenceForCap(String chatId) {
+    final now = DateTime.now();
+    final times = _alertTimes.putIfAbsent(chatId, () => <DateTime>[]);
+    final silent = overAlertCap(times, now);
+    times.add(now);
+    if (times.length > 20) {
+      times.removeWhere((at) => now.difference(at).inSeconds >= 60);
+    }
+    return silent;
   }
 
   /// صيغة الجمع بالعربي: واحد، اتنين، ٣–١٠، و١١ وأكتر. «3 محادثة» و«5 رسالة»
