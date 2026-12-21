@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,8 +11,6 @@ import 'keep_alive_service.dart';
 import 'models/chat_summary.dart';
 import 'models/message.dart';
 import 'notified_log.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import 'app_lock_service.dart';
 import 'app_settings.dart';
 

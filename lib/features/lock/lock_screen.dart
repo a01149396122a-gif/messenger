@@ -21,7 +21,6 @@ class AppLockScreen extends StatefulWidget {
 
 class _AppLockScreenState extends State<AppLockScreen> {
   final TextEditingController _pin = TextEditingController();
-  final FocusNode _pinFocus = FocusNode();
 
   String? _error;
   bool _checking = false;
@@ -46,7 +45,6 @@ class _AppLockScreenState extends State<AppLockScreen> {
   void dispose() {
     _cooldownTimer?.cancel();
     _pin.dispose();
-    _pinFocus.dispose();
     super.dispose();
   }
 
@@ -73,12 +71,14 @@ class _AppLockScreenState extends State<AppLockScreen> {
       return;
     }
     if (result.status == UnlockStatus.unavailable) {
-      setState(() => _error = 'البصمة مش متاحة على الجهاز ده دلوقتي. اكتب الرقم السري.');
+      setState(
+          () => _error = 'البصمة مش متاحة على الجهاز ده دلوقتي. اكتب الرقم السري.');
     }
   }
 
   void _onUnlocked() {
     // الشاشة بتتشال من `AppLockGate` أول ما الحالة تتغيّر.
+    if (!mounted) return;
     setState(() {
       _checking = false;
       _error = null;
@@ -143,87 +143,101 @@ class _AppLockScreenState extends State<AppLockScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
-        child: ValueListenableBuilder<bool>(
-          valueListenable: service.biometricEnabled,
-          builder: (context, biometricOn, _) => ValueListenableBuilder<bool>(
-            valueListenable: service.biometricAvailable,
-            builder: (context, biometricReady, __) {
-              final canBiometric = biometricOn && biometricReady;
-              return Column(
-                children: <Widget>[
-                  const Spacer(),
-                  AppLogo(size: 56, color: context.colors.primary),
-                  SizedBox(height: context.spacing.lg),
-                  Text(
-                    _recovering ? 'استرجاع القفل' : 'رسايل مقفول',
-                    style: context.texts.titleLarge,
-                  ),
-                  SizedBox(height: context.spacing.xs),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: context.spacing.xl),
-                    child: Text(
-                      _recovering
-                          ? 'اكتب كلمة سر حسابك عشان تفتح التطبيق من غير الرقم السري. محادثاتك هتفضل زي ما هي.'
-                          : 'اكتب الرقم السري عشان تفتح التطبيق',
-                      textAlign: TextAlign.center,
-                      style: context.texts.bodySmall,
-                    ),
-                  ),
-                  SizedBox(height: context.spacing.lg),
-                  if (_recovering)
-                    _RecoveryForm(
-                      onCancel: () => setState(() => _recovering = false),
-                      onRecovered: _onUnlocked,
-                    )
-                  else ...<Widget>[
-                    _PinDots(length: _pin.text.length),
-                    SizedBox(height: context.spacing.md),
-                    SizedBox(
-                      height: 40,
-                      child: Center(
-                        child: Text(
-                          _cooldown > 0
-                              ? 'استنى $_cooldown ثانية'
-                              : (_error ?? ''),
-                          textAlign: TextAlign.center,
-                          style: context.texts.bodySmall?.copyWith(
-                            color: _cooldown > 0 || _error != null
-                                ? Theme.of(context).colorScheme.error
-                                : context.colors.textDisabled,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: AnimatedBuilder(
+                  animation: Listenable.merge(<Listenable>[
+                    service.biometricEnabled,
+                    service.biometricAvailable,
+                  ]),
+                  builder: (context, _) {
+                    final canBiometric =
+                        service.biometricEnabled.value &&
+                            service.biometricAvailable.value;
+                    return Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        SizedBox(height: context.spacing.xl),
+                        AppLogo(size: 56, color: context.colors.primary),
+                        SizedBox(height: context.spacing.lg),
+                        Text(
+                          _recovering ? 'استرجاع القفل' : 'رسايل مقفول',
+                          style: context.texts.titleLarge,
+                        ),
+                        SizedBox(height: context.spacing.xs),
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: context.spacing.xl),
+                          child: Text(
+                            _recovering
+                                ? 'اكتب كلمة سر حسابك عشان تفتح التطبيق من غير الرقم السري. محادثاتك هتفضل زي ما هي.'
+                                : 'اكتب الرقم السري عشان تفتح التطبيق',
+                            textAlign: TextAlign.center,
+                            style: context.texts.bodySmall,
                           ),
                         ),
-                      ),
-                    ),
-                    if (canBiometric) ...<Widget>[
-                      TextButton.icon(
-                        onPressed: _tryBiometrics,
-                        icon: const Icon(Icons.fingerprint, size: 28),
-                        label: const Text('افتح بالبصمة'),
-                      ),
-                      SizedBox(height: context.spacing.xs),
-                    ],
-                    _Keypad(
-                      enabled: _cooldown == 0 && !_checking,
-                      onDigit: _append,
-                      onBackspace: _backspace,
-                      onDone: () => _submitPin(_pin.text),
-                    ),
-                  ],
-                  const Spacer(),
-                  if (!_recovering)
-                    TextButton(
-                      onPressed: () => setState(() {
-                        _recovering = true;
-                        _error = null;
-                        _pin.clear();
-                      }),
-                      child: const Text('نسيت الرقم السري؟'),
-                    ),
-                  SizedBox(height: context.spacing.sm),
-                ],
-              );
-            },
-          ),
+                        SizedBox(height: context.spacing.lg),
+                        if (_recovering)
+                          _RecoveryForm(
+                            onCancel: () =>
+                                setState(() => _recovering = false),
+                            onRecovered: _onUnlocked,
+                          )
+                        else ...<Widget>[
+                          _PinDots(length: _pin.text.length),
+                          SizedBox(height: context.spacing.md),
+                          SizedBox(
+                            height: 40,
+                            child: Center(
+                              child: Text(
+                                _cooldown > 0
+                                    ? 'استنى $_cooldown ثانية'
+                                    : (_error ?? ''),
+                                textAlign: TextAlign.center,
+                                style: context.texts.bodySmall?.copyWith(
+                                  color: _cooldown > 0 || _error != null
+                                      ? Theme.of(context).colorScheme.error
+                                      : context.colors.textDisabled,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (canBiometric) ...<Widget>[
+                            TextButton.icon(
+                              onPressed: _tryBiometrics,
+                              icon: const Icon(Icons.fingerprint, size: 28),
+                              label: const Text('افتح بالبصمة'),
+                            ),
+                            SizedBox(height: context.spacing.xs),
+                          ],
+                          _Keypad(
+                            enabled: _cooldown == 0 && !_checking,
+                            onDigit: _append,
+                            onBackspace: _backspace,
+                            onDone: () => _submitPin(_pin.text),
+                          ),
+                        ],
+                        SizedBox(height: context.spacing.xl),
+                        if (!_recovering)
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _recovering = true;
+                              _error = null;
+                              _pin.clear();
+                            }),
+                            child: const Text('نسيت الرقم السري؟'),
+                          ),
+                        SizedBox(height: context.spacing.sm),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -261,8 +275,8 @@ class _PinDots extends StatelessWidget {
   }
 }
 
-/// لوحة أرقام عربية كبيرة: الأزرار بتتلمس بسهولة، ومفيش حقل نص بيتفتح
-/// معاه كيبورد النظام (الكيبورد بيغطي الشاشة وبيسمح بلصق أرقام من برّه).
+/// لوحة أرقام كبيرة: الأزرار بتتلمس بسهولة، ومفيش حقل نص بيتفتح معاه
+/// كيبورد النظام (الكيبورد بيغطي الشاشة وبيسمح بلصق أرقام من برّه).
 class _Keypad extends StatelessWidget {
   const _Keypad({
     required this.enabled,
@@ -283,8 +297,8 @@ class _Keypad extends StatelessWidget {
       return Expanded(
         child: Padding(
           padding: EdgeInsets.all(context.spacing.xs),
-          child: AspectRatio(
-            aspectRatio: 1.6,
+          child: SizedBox(
+            height: 58,
             child: Semantics(
               button: true,
               label: semantics ?? label,
@@ -328,7 +342,10 @@ class _Keypad extends StatelessWidget {
             ),
           Row(
             children: <Widget>[
-              key('', icon: Icons.backspace_outlined, semantics: 'مسح', onTap: onBackspace),
+              key('',
+                  icon: Icons.backspace_outlined,
+                  semantics: 'مسح',
+                  onTap: onBackspace),
               key('0', onTap: () => onDigit('0')),
               key('', icon: Icons.check, semantics: 'دخول', onTap: onDone),
             ],
@@ -371,8 +388,9 @@ class _RecoveryFormState extends State<_RecoveryForm> {
     final user = auth.currentUser;
     final email = user?.email;
     final password = _password.text;
-    if (email == null || email.isEmpty) {
-      setState(() => _error = 'مش قادرين نعرف إيميل الحساب. سجّل خروجك وادخل تاني.');
+    if (user == null || email == null || email.isEmpty) {
+      setState(
+          () => _error = 'مش قادرين نعرف إيميل الحساب. سجّل خروجك وادخل تاني.');
       return;
     }
     if (password.isEmpty) {
@@ -386,7 +404,7 @@ class _RecoveryFormState extends State<_RecoveryForm> {
     try {
       await auth.signIn(email, password);
       final after = auth.currentUser;
-      if (after == null || after.id != user!.id) {
+      if (after == null || after.id != user.id) {
         setState(() {
           _busy = false;
           _error = 'الحساب مختلف. جرّب تاني.';

@@ -51,7 +51,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     final service = AppLockService.instance;
     return ValueListenableBuilder<bool>(
       valueListenable: service.locked,
-      builder: (context, locked, child) {
+      builder: (context, locked, _) {
         final showLock = locked && service.enabled.value;
         return Stack(
           children: <Widget>[
@@ -59,7 +59,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
             // بشاشة معتمة، فمفيش أي حاجة منه بتبان ولا بتتقرأ.
             ExcludeSemantics(
               excluding: showLock,
-              child: TickerMode(enabled: !showLock, child: child),
+              child: TickerMode(enabled: !showLock, child: widget.child),
             ),
             if (showLock)
               const Positioned.fill(
@@ -71,7 +71,6 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
           ],
         );
       },
-      child: widget.child,
     );
   }
 }
