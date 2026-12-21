@@ -4669,7 +4669,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     spacing: 4,
                     children: _reactions[message.id]!.counts.entries.map((e) {
                       final selected = _reactions[message.id]?.mine == e.key;
-                      return GestureDetector(
+                      // الشريحة بتنبض لما تظهر أو يتغير عددها (popCurve).
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey<String>(
+                          'reaction-${e.key}-${e.value}-$selected',
+                        ),
+                        tween: Tween<double>(begin: 0.6, end: 1),
+                        duration: context.motion.normal,
+                        curve: context.motion.popCurve,
+                        builder: (context, scale, child) => Transform.scale(
+                          scale: scale,
+                          child: child,
+                        ),
+                        child: GestureDetector(
                         onTap: () => _react(message, e.key),
                         onLongPress: () => _showReactors(message, e.key),
                         child: Container(
@@ -4698,6 +4710,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   : c.reactionText,
                             ),
                           ),
+                        ),
                         ),
                       );
                     }).toList(),
@@ -5765,16 +5778,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return SizedBox(
       width: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
       height: _scaled(context, ChatHeaderMetrics.avatar, maxFactor: 1.2),
-      child: UserAvatar(
-        uid: widget.chat.isGroup ? null : uid,
-        chatId: widget.chat.isGroup ? widget.chat.id : null,
-        isGroup: widget.chat.isGroup,
-        name: widget.chat.titleFor(widget.me.id),
-        path: path,
-        radius: ChatHeaderMetrics.avatar / 2,
-        online: online,
-        onlineColor: c.online,
-        onlineBorderColor: c.topBarBg,
+      // نفس الأفاتار في القايمة: الـHero بينقله من الصف للهيدر (جدول ٣).
+      child: Hero(
+        tag: 'chat_avatar_${widget.chat.id}',
+        child: UserAvatar(
+          uid: widget.chat.isGroup ? null : uid,
+          chatId: widget.chat.isGroup ? widget.chat.id : null,
+          isGroup: widget.chat.isGroup,
+          name: widget.chat.titleFor(widget.me.id),
+          path: path,
+          radius: ChatHeaderMetrics.avatar / 2,
+          online: online,
+          onlineColor: c.online,
+          onlineBorderColor: c.topBarBg,
+        ),
       ),
     );
   }

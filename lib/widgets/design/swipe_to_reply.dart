@@ -23,17 +23,20 @@ class SwipeToReply extends StatefulWidget {
   final VoidCallback onReply;
   final bool enabled;
 
+  /// أقصى مسافة سحب (u64 من المواصفة).
+  static const double maxDrag = Space.u64;
+
+  /// بعد المسافة دي الرد بيتنفّذ لو المستخدم ساب.
+  static const double threshold = Space.u48;
+
   @override
   State<SwipeToReply> createState() => _SwipeToReplyState();
 }
 
 class _SwipeToReplyState extends State<SwipeToReply>
     with SingleTickerProviderStateMixin {
-  /// أقصى مسافة سحب (u64 من المواصفة).
-  static const double maxDrag = Space.u64;
-
-  /// بعد المسافة دي الرد بيتنفّذ لو المستخدم ساب.
-  static const double threshold = Space.u48;
+  static const double maxDrag = SwipeToReply.maxDrag;
+  static const double threshold = SwipeToReply.threshold;
 
   late final AnimationController _return = AnimationController(
     vsync: this,
@@ -89,6 +92,8 @@ class _SwipeToReplyState extends State<SwipeToReply>
     final progress = (_dx.abs() / threshold).clamp(0.0, 1.0);
     final animation = _returnTween;
     return GestureDetector(
+      // الفقاعة نفسها هي مساحة اللمس: السحب بيتقري في كل عرضها.
+      behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: widget.enabled ? _onStart : null,
       onHorizontalDragUpdate: widget.enabled ? _onUpdate : null,
       onHorizontalDragEnd: widget.enabled ? _onEnd : null,

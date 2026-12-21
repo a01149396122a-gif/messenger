@@ -61,6 +61,9 @@ class MessengerApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: mode,
+      // تبديل الوضع/الباليت بيمشي على مدة الحركة (320ms) مش الافتراضي.
+      themeAnimationDuration: activeDesign.value.effectiveMotion.slow,
+      themeAnimationCurve: activeDesign.value.effectiveMotion.standardCurve,
       // RTL من أول يوم
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,

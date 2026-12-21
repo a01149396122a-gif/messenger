@@ -1168,13 +1168,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 size: 26,
               ),
             )
-          : UserAvatar(
-              uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
-              chatId: chat.isGroup ? chat.id : null,
-              isGroup: chat.isGroup,
-              name: title,
-              path: chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
-              radius: 26,
+          : Hero(
+              tag: 'chat_avatar_${chat.id}',
+              child: UserAvatar(
+                uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
+                chatId: chat.isGroup ? chat.id : null,
+                isGroup: chat.isGroup,
+                name: title,
+                path:
+                    chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
+                radius: 26,
+              ),
             ),
       title: Row(
         children: [

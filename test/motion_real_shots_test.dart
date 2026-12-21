@@ -1,0 +1,194 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/auth_service.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:messenger/theme/design_tokens.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+import 'record_channel_mock.dart';
+
+/// لقطات حركة على الشاشات الحقيقية: قايمة المحادثات → المحادثة، والشيت
+/// والحوار على محتوى حقيقي (نفس بيانات الموك-أب).
+///
+/// بيتشغل بـ: flutter test test/motion_real_shots_test.dart --update-goldens
+/// واللقطات بتتجمع GIF بـffmpeg.
+
+String get _sdkFonts {
+  final fromEnv = Platform.environment['FLUTTER_ROOT'];
+  final root = fromEnv != null && fromEnv.isNotEmpty
+      ? fromEnv
+      : File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
+  return '$root/bin/cache/artifacts/material_fonts';
+}
+
+Future<void> _loadFonts() async {
+  final iconFile = File('$_sdkFonts/MaterialIcons-Regular.otf');
+  if (iconFile.existsSync()) {
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(Future<ByteData>.value(
+        ByteData.view(iconFile.readAsBytesSync().buffer),
+      ));
+    await icons.load();
+  }
+
+  final naskhFile = File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
+  final naskhBytes = naskhFile.existsSync()
+      ? ByteData.view(naskhFile.readAsBytesSync().buffer)
+      : null;
+
+  final roboto = FontLoader('Roboto');
+  for (final name in <String>['Regular', 'Medium', 'Bold']) {
+    final file = File('$_sdkFonts/Roboto-$name.ttf');
+    if (!file.existsSync()) continue;
+    roboto.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
+  }
+  if (naskhBytes != null) {
+    roboto.addFont(Future<ByteData>.value(naskhBytes));
+  }
+  await roboto.load();
+
+  final cairo = FontLoader('Cairo');
+  for (final name in <String>['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    final file = File('assets/fonts/cairo/Cairo-$name.ttf');
+    if (!file.existsSync()) continue;
+    cairo.addFont(
+      Future<ByteData>.value(ByteData.view(file.readAsBytesSync().buffer)),
+    );
+  }
+  await cairo.load();
+
+  if (naskhBytes != null) {
+    final naskh = FontLoader('NotoNaskhArabic')
+      ..addFont(Future<ByteData>.value(naskhBytes));
+    await naskh.load();
+  }
+
+  // الخط الافتراضي للاختبار: عربي، عشان أي نص من غير عائلة يترسم.
+  final fallback = FontLoader('FlutterTest');
+  if (naskhBytes != null) {
+    fallback.addFont(Future<ByteData>.value(naskhBytes));
+  }
+  await fallback.load();
+}
+
+Widget _app(FakeRepository repo) => MaterialApp(
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      debugShowCheckedModeBanner: false,
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: ChatListScreen(
+        repository: repo,
+        auth: AuthService(),
+        me: repo.me,
+      ),
+    );
+
+Future<void> _capture(WidgetTester tester, String name, int index) async {
+  await expectLater(
+    find.byType(MaterialApp),
+    matchesGoldenFile('shots/real_${name}_${index.toString().padLeft(2, '0')}.png'),
+  );
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockRecordChannel();
+    await _loadFonts();
+  });
+
+  testWidgets('حركة: حوار على شاشة حقيقية', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final repo = FakeRepository(chats: <ChatSummary>[directChat()]);
+    await tester.pumpWidget(_app(repo));
+    // أول تشغيل بيفتح حوار إذن الإشعارات فوق القايمة الحقيقية.
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
+      await _capture(tester, 'dialog', i);
+    }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('حركة: قايمة المحادثات ← المحادثة', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[
+          message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'إزيك يا عبدالله، أخبارك إيه؟'),
+          message(id: 'm2', chatId: 'chat-1', seq: 2, senderId: 'me', content: 'تمام الحمد لله، إنت عامل إيه؟'),
+          message(id: 'm3', chatId: 'chat-1', seq: 3, content: 'كله تمام. هتيجي بكرة؟'),
+          message(id: 'm4', chatId: 'chat-1', seq: 4, senderId: 'me', content: 'أيوه، هكون هناك الساعة سبعة'),
+          message(id: 'm5', chatId: 'chat-1', seq: 5, content: 'ماشي، مستنيك'),
+        ],
+      },
+    );
+    await tester.pumpWidget(_app(repo));
+    await tester.pumpAndSettle();
+
+    // أول تشغيل بيسأل عن إذن الإشعارات: بنقفله عشان الصف يبقى قابل للضغط.
+    if (find.text('مش دلوقتي').evaluate().isNotEmpty) {
+      await tester.tap(find.text('مش دلوقتي'));
+      await tester.pumpAndSettle();
+    }
+
+    await _capture(tester, 'list', 0);
+
+    // فتح المحادثة من الصف زي المستخدم.
+    await tester.tap(find.text('سارة').first);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
+      await _capture(tester, 'chat', i);
+    }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('حركة: الشيت على شاشة حقيقية', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: <String, List<ChatMessage>>{
+        'chat-1': <ChatMessage>[
+          message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'إزيك يا عبدالله، أخبارك إيه؟'),
+          message(id: 'm2', chatId: 'chat-1', seq: 2, senderId: 'me', content: 'تمام الحمد لله، إنت عامل إيه؟'),
+          message(id: 'm3', chatId: 'chat-1', seq: 3, content: 'كله تمام. هتيجي بكرة؟'),
+          message(id: 'm4', chatId: 'chat-1', seq: 4, senderId: 'me', content: 'أيوه، هكون هناك الساعة سبعة'),
+          message(id: 'm5', chatId: 'chat-1', seq: 5, content: 'ماشي، مستنيك'),
+        ],
+      },
+    );
+    await tester.pumpWidget(_app(repo));
+    await tester.pumpAndSettle();
+
+    if (find.text('مش دلوقتي').evaluate().isNotEmpty) {
+      await tester.tap(find.text('مش دلوقتي'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byIcon(Icons.chat_bubble_outline));
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(Duration(milliseconds: i == 0 ? 1 : 33));
+      await _capture(tester, 'sheet', i);
+    }
+    await tester.pumpAndSettle();
+  });
+}
