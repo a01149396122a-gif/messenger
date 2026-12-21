@@ -4,6 +4,9 @@ name: Media compression bench (real emulator)
 # بيطبع في logcat سطور MEDIA_BENCH فيها الحجم قبل/بعد والوقت بالملي ثانية.
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'bench-trigger.txt'
 
 jobs:
   build:
