@@ -32,6 +32,57 @@ tap_text_if() {
   adb shell input tap $xy || true
 }
 
+# ===== دخول =====
+# الحقول بتتحدد من شجرة الواجهة مش بإحداثيات ثابتة (الإحداثيات كانت بتضرب
+# في الفراغ لما التصميم يتحرك)، و«دخول» ظاهر مرتين في الشاشة (تاب فوق وزر
+# تحت) — بنضغط آخر واحد.
+login_once() {
+  local tag=$1 xy
+  # ١) الإيميل: الحقل الأول. بنفضّي الحقل الأول (محاولة تانية ممكن تلاقي
+  #    نص قديم) وبعدها بنكتب.
+  dump_ui "ui-login-$tag.xml"
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-$tag.xml" 0); echo "EMAIL_FIELD $xy"
+  adb shell input tap $xy; sleep 2
+  adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
+  adb shell input text "$E2E_EMAIL"; sleep 2
+  adb shell input keyevent 111; sleep 2
+  # ٢) كلمة السر: **بعد** ما نقرا الشجرة تاني. لما الكيبورد يفتح/يقفل
+  #    الحقول بتتحرك لفوق ~٩٠ بكسل، فالإحداثي القديم كان بيرجع على حقل
+  #    الإيميل والنص بيتكتب فوقه (ده اللي كان بيخلي الدخول يفشل).
+  dump_ui "ui-login-b-$tag.xml"
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-b-$tag.xml" 1); echo "PASS_FIELD $xy"
+  adb shell input tap $xy; sleep 2
+  adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
+  adb shell input text "$E2E_PASSWORD"; sleep 2
+  adb shell input keyevent 111; sleep 2
+  # ٣) الزر: «دخول» في الشجرة مرتين — تاب فوق (غير قابل للدوس) وزر تحت.
+  #    الزر ساعات تحت الشاشة (الشاشة ٣٢٠×٦٤٠ والكيبورد بياكل نصها)، فبنقفل
+  #    الكيبورد ونسحب لتحت الأول وبعدين نقرا شجرة جديدة.
+  adb shell input keyevent 4; sleep 2
+  adb shell input swipe 160 400 160 220 300; sleep 2
+  dump_ui "ui-login2-$tag.xml"
+  xy=$(python3 ci/parse_tap_last.py "$OUT/ui-login2-$tag.xml" "دخول" "تسجيل الدخول"); echo "LOGIN_BUTTON $xy"
+  adb shell input tap $xy
+  sleep 20
+  dump_ui "ui-after-login.xml"
+  tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح" "تمام"
+  sleep 3
+  dump_ui "ui-after-login.xml"
+  tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
+  sleep 4
+  dump_ui "ui-after-login.xml"
+  # الدخول نجح لما شاشة الدخول تختفي (زر «الدخول بجوجل» مش موجود) والقايمة
+  # تبان. التحقق القديم كان بيدوّر على نص حقل البحث، وهو مش دايمًا في شجرة
+  # الواجهة — فكان بيعتبر الدخول فاشل بعد ما ينجح، والمحاولة التانية كانت
+  # بتقلب الشاشة على حوارات جوجل.
+  if ! grep -q "الدخول بجوجل" "$OUT/ui-after-login.xml" 2>/dev/null; then
+    say "LOGIN_OK"
+    return 0
+  fi
+  say "LOGIN_UNCERTAIN"
+  return 1
+}
+
 measure() { # measure <case> <marker> <expect> <secs>
   local case=$1 marker=$2 expect=$3 secs=$4 found=0 when lat detected start
   start=$(date +%s%3N)
@@ -77,15 +128,7 @@ adb logcat -v epoch > "$OUT/logcat.log" 2>&1 &
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
 sleep 15
-adb shell input tap 160 353; sleep 3
-adb shell input text "$E2E_EMAIL"; sleep 2
-adb shell input keyevent 111; sleep 2
-adb shell input tap 160 414; sleep 3
-adb shell input text "$E2E_PASSWORD"; sleep 2
-adb shell input keyevent 4; sleep 3
-adb shell input tap 160 484; sleep 20
-dump_ui ui-after-login.xml
-if grep -q "calltest2" "$OUT/ui-after-login.xml" 2>/dev/null; then say "LOGIN_OK"; else say "LOGIN_UNCERTAIN"; fi
+login_once a || say "LOGIN_FAILED"
 
 # ===== case A: foreground, the chat itself open =====
 tap_text_if "$OUT/ui-after-login.xml" "calltest2"
@@ -119,12 +162,22 @@ adb shell cmd statusbar expand-notifications || true
 sleep 3
 snap b-shade.png
 dump_ui ui-b-shade.xml
-tap_text_if "$OUT/ui-b-shade.xml" "M-killed2-$RUN_ID" "calltest2"
+# المعاينة مقفولة (وده الصح للخصوصية)، فجسم الإشعار «رسالة جديدة» ومش
+# فيه الماركر. بندوس على كارت الإشعار نفسه من العنوان/الجسم الظاهر.
+tap_text_if "$OUT/ui-b-shade.xml" "رسالة جديدة" "Statustest" "M-killed2-$RUN_ID" "calltest2"
 sleep 12
 snap b-opened.png
 dump_ui ui-b-opened.xml
 adb shell dumpsys activity activities | grep -i mResumedActivity > "$OUT/b-resumed.txt" 2>&1 || true
-if grep -q "calltest2" "$OUT/ui-b-opened.xml" 2>/dev/null; then say "TAP_OPENED_CHAT"; else say "TAP_DID_NOT_OPEN_CHAT"; fi
+# المحادثة مفتوحة = حقل الكتابة موجود؛ القايمة = حقل البحث. ده الفرق
+# بين «فتح المحادثة الصح» و«فتح القايمة».
+if grep -q "اكتب رسالة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
+  say "TAP_OPENED_CHAT"
+elif grep -q "دوّر على محادثة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
+  say "TAP_OPENED_LIST_NOT_CHAT"
+else
+  say "TAP_OPENED_UNKNOWN"
+fi
 adb shell dumpsys notification --noredact > "$OUT/dumpsys-final.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat-dump.txt" 2>&1 || true
 signal "done-$RUN_ID"

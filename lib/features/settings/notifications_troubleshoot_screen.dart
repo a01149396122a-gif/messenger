@@ -136,7 +136,7 @@ class _NotificationsTroubleshootScreenState
                   if (xiaomi)
                     const SettingsKitTile(
                       icon: Icons.lock_outline,
-                      title: '٣. اقفل التطبيق في شاشة التطبيقات',
+                      title: '٣. اقفل التطبيق',
                       subtitle:
                           'افتح شاشة التطبيقات الأخيرة واسحب رسايل لتحت (أيقونة '
                           'القفل) — كده شاومي مش هتقفله',

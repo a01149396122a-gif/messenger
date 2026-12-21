@@ -45,16 +45,82 @@ skew() {
 }
 
 # measure <case> <marker> <expect yes|no> <seconds>
+# ===== دخول =====
+# الحقول بتتحدد من شجرة الواجهة مش بإحداثيات ثابتة (الإحداثيات كانت بتضرب
+# في الفراغ لما التصميم يتحرك)، و«دخول» ظاهر مرتين في الشاشة (تاب فوق وزر
+# تحت) — بنضغط آخر واحد.
+login_once() {
+  local tag=$1 xy
+  # ١) الإيميل: الحقل الأول. بنفضّي الحقل الأول (محاولة تانية ممكن تلاقي
+  #    نص قديم) وبعدها بنكتب.
+  dump_ui "ui-login-$tag.xml"
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-$tag.xml" 0); echo "EMAIL_FIELD $xy"
+  adb shell input tap $xy; sleep 2
+  adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
+  adb shell input text "$E2E_EMAIL"; sleep 2
+  adb shell input keyevent 111; sleep 2
+  # ٢) كلمة السر: **بعد** ما نقرا الشجرة تاني. لما الكيبورد يفتح/يقفل
+  #    الحقول بتتحرك لفوق ~٩٠ بكسل، فالإحداثي القديم كان بيرجع على حقل
+  #    الإيميل والنص بيتكتب فوقه (ده اللي كان بيخلي الدخول يفشل).
+  dump_ui "ui-login-b-$tag.xml"
+  xy=$(python3 ci/parse_field.py "$OUT/ui-login-b-$tag.xml" 1); echo "PASS_FIELD $xy"
+  adb shell input tap $xy; sleep 2
+  adb shell "input keyevent 123; for i in \$(seq 1 60); do input keyevent 67; done"; sleep 1
+  adb shell input text "$E2E_PASSWORD"; sleep 2
+  adb shell input keyevent 111; sleep 2
+  # ٣) الزر: «دخول» في الشجرة مرتين — تاب فوق (غير قابل للدوس) وزر تحت.
+  #    الزر ساعات تحت الشاشة (الشاشة ٣٢٠×٦٤٠ والكيبورد بياكل نصها)، فبنقفل
+  #    الكيبورد ونسحب لتحت الأول وبعدين نقرا شجرة جديدة.
+  adb shell input keyevent 4; sleep 2
+  adb shell input swipe 160 400 160 220 300; sleep 2
+  dump_ui "ui-login2-$tag.xml"
+  xy=$(python3 ci/parse_tap_last.py "$OUT/ui-login2-$tag.xml" "دخول" "تسجيل الدخول"); echo "LOGIN_BUTTON $xy"
+  adb shell input tap $xy
+  sleep 20
+  dump_ui "ui-after-login.xml"
+  tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح" "تمام"
+  sleep 3
+  dump_ui "ui-after-login.xml"
+  tap_text_if "$OUT/ui-after-login.xml" "مش دلوقتي" "مش دالوقتي" "بعدين" "سماح"
+  sleep 4
+  dump_ui "ui-after-login.xml"
+  # الدخول نجح لما شاشة الدخول تختفي (زر «الدخول بجوجل» مش موجود) والقايمة
+  # تبان. التحقق القديم كان بيدوّر على نص حقل البحث، وهو مش دايمًا في شجرة
+  # الواجهة — فكان بيعتبر الدخول فاشل بعد ما ينجح، والمحاولة التانية كانت
+  # بتقلب الشاشة على حوارات جوجل.
+  if ! grep -q "الدخول بجوجل" "$OUT/ui-after-login.xml" 2>/dev/null; then
+    say "LOGIN_OK"
+    return 0
+  fi
+  say "LOGIN_UNCERTAIN"
+  return 1
+}
+
 measure() {
   local case=$1 marker=$2 expect=$3 secs=$4
   local start detected when lat found=0
   start=$(date +%s%3N)
   local end=$(( $(date +%s) + secs ))
   rm -f "$OUT/notif-$case.json"
+  dump_notif "notif-$case-base.txt"
+  local base
+  base=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-$case-base.txt" 2>/dev/null || true)
+  base=${base:-0}
+  echo "BASE $case = $base" >> "$OUT/results.txt"
   while [ "$(date +%s)" -lt "$end" ]; do
     dump_notif "notif-$case-last.txt"
     if python3 ci/parse_notif.py "$OUT/notif-$case-last.txt" "$marker" > "$OUT/notif-$case.json" 2>/dev/null; then
       found=1
+      snap "case-$case-arrival.png"
+      break
+    fi
+    # المعاينة مقفولة = الجسم «رسالة جديدة» من غير الماركر. الإشعار نفسه
+    # موجود، فبنحسب عدد إشعارات التطبيق في الدرج: زيادة = إشعار وصل.
+    now=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-$case-last.txt" 2>/dev/null || true)
+    now=${now:-0}
+    if [ "$now" -gt "$base" ]; then
+      found=1
+      echo "FOUND_BY_COUNT $case base=$base now=$now" >> "$OUT/results.txt"
       snap "case-$case-arrival.png"
       break
     fi
