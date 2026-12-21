@@ -1203,6 +1203,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     });
   }
 
+  /// هل الحساب مفعّل بكود الدعوة؟ `null` معناها «معرفناش» (شبكة أو فحص
+  /// فشل) — وساعتها بنقول للمستخدم الرسالة العامة مش رسالة مضلّلة.
+  Future<bool?> _inviteActivated() async {
+    try {
+      return await widget.auth.inviteActivated();
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -1262,7 +1272,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     try {
       final user = await widget.repository.findByUsername(username);
       if (user == null) {
-        _toast('مفيش حد بالاسم ده');
+        // سببين مختلفين كانوا بيطلعوا نفس الرسالة: الاسم مش موجود، أو
+        // الحساب نفسه لسه ما فعّلش كود الدعوة (وساعتها البحث بيرجع فاضي
+        // لأي اسم). بنسأل قبل ما نقول للمستخدم إن الاسم غلط.
+        final bool? activated = await _inviteActivated();
+        if (!mounted) return;
+        _toast(activated == false
+            ? 'فعّل كود الدعوة الأول عشان تقدر تلاقي حد.'
+            : 'مفيش حد بالاسم ده');
         return;
       }
       if (user.id == widget.me.id) {
@@ -1496,7 +1513,16 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       final members = <AppUser>[];
       for (final name in usernames) {
         final user = await widget.repository.findByUsername(name);
-        if (user == null) return (null, 'مش لاقي: $name');
+        if (user == null) {
+          // نفس تمييز _startDirect: حساب مش مفعّل = البحث بيرجع فاضي.
+          final bool? activated = await _inviteActivated();
+          return (
+            null,
+            activated == false
+                ? 'فعّل كود الدعوة الأول عشان تقدر تلاقي حد.'
+                : 'مش لاقي: $name',
+          );
+        }
         if (user.id != widget.me.id) members.add(user);
       }
       if (members.isEmpty) return (null, 'محتاج عضو واحد على الأقل');
