@@ -2362,33 +2362,47 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Icons.image_not_supported_outlined,
       );
     }
+    // مقاس الصندوق من الميتاداتا: الفقاعة بتحجز ارتفاعها الحقيقي من أول
+    // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل (كانت 35px فاضية
+    // وبعدين قفزة ~1100px على شات طويل).
+    final box = _imageBoxSize(message);
     final path = message.attachmentPath;
     if (path == null) {
-      return const SizedBox(
-        height: 80,
-        width: 220,
-        child: Center(child: Icon(Icons.broken_image_outlined)),
+      return SizedBox.fromSize(
+        size: box,
+        child: const Center(child: Icon(Icons.broken_image_outlined)),
       );
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: CachedMediaImage(
         path: path,
-        width: 220,
+        width: box.width,
+        height: box.height,
         fit: BoxFit.cover,
         onTap: () => unawaited(_showImage(path)),
-        placeholder: const SizedBox(
-          height: 150,
-          width: 220,
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        placeholder: SizedBox.fromSize(
+          size: box,
+          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
         ),
-        errorWidget: const SizedBox(
-          height: 80,
-          width: 220,
-          child: Center(child: Icon(Icons.broken_image_outlined)),
+        errorWidget: SizedBox.fromSize(
+          size: box,
+          child: const Center(child: Icon(Icons.broken_image_outlined)),
         ),
       ),
     );
+  }
+
+  /// مقاس فقاعة الصورة: العرض ثابت 220، والارتفاع من نسبة الصورة اللي
+  /// جاية في الميتاداتا. لو الميتاداتا ناقصة (رسالة قديمة) بنفترض 4:3.
+  /// السقف 320 عشان صورة طويلة ما تاخدش الشاشة كلها.
+  Size _imageBoxSize(ChatMessage message) {
+    const width = 220.0;
+    final w = (message.metadata?['width'] as num?)?.toDouble();
+    final h = (message.metadata?['height'] as num?)?.toDouble();
+    final ratio = (w != null && h != null && w > 0 && h > 0) ? h / w : 0.75;
+    final height = (width * ratio).clamp(60.0, 320.0);
+    return Size(width, height);
   }
 
   /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.
@@ -3575,6 +3589,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   padding: const EdgeInsets.only(top: 2),
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
+                    // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
+                    // ففقاعة صورة 220 كانت بتتفرّد 320 وفاضل 100px فاضي.
+                    widthFactor: 1,
                     child: _meta(message, mine: mine),
                   ),
                 ),
