@@ -60,6 +60,21 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  /// رابط نصي جوه السطر من غير الحشو اللي بيباعد الكلمات.
+  Widget _legalLink(
+          BuildContext context, String label, LegalDocument document) =>
+      InkWell(
+        onTap: () =>
+            showLegalDocumentSheet(context, document: document),
+        child: Text(
+          label,
+          style: context.texts.bodySmall?.copyWith(
+            color: context.colors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+
   Future<void> _submit() async {
     // الموافقة الأول: من غيرها مفيش معنى لبقية التحقق.
     if (_isSignUp && !_acceptedTerms) {
@@ -265,7 +280,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   if (_isSignUp) ...[
                     const SizedBox(height: 4),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
                         Checkbox(
                           value: _acceptedTerms,
@@ -276,22 +291,12 @@ class _SignInScreenState extends State<SignInScreen> {
                           child: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: <Widget>[
-                              Text('أوافق على',
+                              Text('أوافق على ',
                                   style: context.texts.bodySmall),
-                              TextButton(
-                                onPressed: () => showLegalDocumentSheet(
-                                    context,
-                                    document: draftTerms),
-                                child: const Text('الشروط'),
-                              ),
-                              Text('و',
-                                  style: context.texts.bodySmall),
-                              TextButton(
-                                onPressed: () => showLegalDocumentSheet(
-                                    context,
-                                    document: draftPrivacy),
-                                child: const Text('سياسة الخصوصية'),
-                              ),
+                              _legalLink(context, 'الشروط', draftTerms),
+                              Text(' و', style: context.texts.bodySmall),
+                              _legalLink(
+                                  context, 'وسياسة الخصوصية', draftPrivacy),
                             ],
                           ),
                         ),
@@ -376,7 +381,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'الدخول بالإيميل بس. مفيش رسايل SMS ومش مطلوب رقم موبايل.',
+                    'الدخول بالإيميل بس، مفيش رسائل نصية، ومش مطلوب رقم موبايل.',
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall,
                   ),

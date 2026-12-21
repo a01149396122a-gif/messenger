@@ -122,7 +122,7 @@ Future<void> showLegalDocumentSheet(
     showDragHandle: true,
     builder: (sheetContext) => DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.8,
+      initialChildSize: 0.86,
       minChildSize: 0.4,
       maxChildSize: 0.95,
       builder: (context, controller) => Align(

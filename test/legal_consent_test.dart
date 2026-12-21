@@ -71,6 +71,8 @@ void main() {
     expect(find.text('شروط الاستخدام'), findsOneWidget);
     expect(find.text(legalDraftNotice), findsOneWidget);
     expect(find.text('إيه اللي بيتخزن'), findsOneWidget);
+    // مفيش نص غريب بيسرّب من الشاشة اللي ورا الشيت.
+    expect(find.text('1.1'), findsNothing);
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('audit/terms_sheet.png'));
   });
