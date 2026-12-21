@@ -15,6 +15,7 @@ import '../../theme/status_tokens.dart';
 import 'status_reaction_bar.dart';
 import 'status_viewers_sheet.dart';
 import '../../theme/design_tokens.dart';
+import '../common/user_avatar.dart';
 
 /// عارض الحالات.
 ///
@@ -1000,6 +1001,20 @@ class _Header extends StatelessWidget {
                       : group.author.displayName,
                   avatarUrl: group.author.avatarUrl,
                   avatarImage: avatarImage,
+                  // نفس مصدر الصورة بتاع باقي التطبيق: حل المسار والافتراضي
+                  // الرمادي، بدل دايرة فاضية لو الصورة لسه ما اتحملتش.
+                  // (لو فيه صورة جاهزة للقطات، الحلقة بتستخدمها زي الأول.)
+                  avatar: avatarImage != null
+                      ? null
+                      : UserAvatar(
+                          name: group.author.displayName.isEmpty
+                              ? group.author.id
+                              : group.author.displayName,
+                          uid: group.author.id,
+                          path: group.author.avatarUrl,
+                          radius:
+                              StatusRing.avatarDiameter(Sizes.avatarSm - 2) / 2,
+                        ),
                   style: StatusRingStyle.seen,
                   size: Sizes.avatarSm - 2,
                 ),

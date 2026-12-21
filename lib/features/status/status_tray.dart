@@ -14,6 +14,7 @@ import 'status_image.dart';
 import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
+import '../common/user_avatar.dart';
 import '../../theme/design_tokens.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
@@ -400,11 +401,11 @@ class StatusTrayState extends State<StatusTray> {
       height: Space.u108 + extra,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.only(
+        padding: EdgeInsetsDirectional.only(
           top: spacing.md,
           bottom: spacing.sm,
-          left: spacing.lg,
-          right: spacing.lg,
+          start: spacing.lg,
+          end: spacing.lg,
         ),
         itemCount: children.length,
         separatorBuilder: (_, __) => SizedBox(width: spacing.md),
@@ -414,9 +415,26 @@ class StatusTrayState extends State<StatusTray> {
   }
 }
 
+/// عرض خانة واحدة في الشريط: حلقة ٦٤ + فراغ للاسم.
+const double _tileWidth = 68;
+
+/// أفاتار العنصر جوّه حلقة الحالة.
+///
+/// `UserAvatar` هو مصدر صورة البروفايل الوحيد في التطبيق: بيحل مسار
+/// التخزين من `AvatarStore`/`MediaCache` وبيرسم الافتراضي الرمادي لو مفيش
+/// صورة أو لسه بتتحمل. الحلقة لو رسمت المسار بنفسها بتسيب دايرة فاضية
+/// جوّاها — وده اللي كان بيخلي صور الشريط تختفي.
+Widget _avatar({required String name, required String uid, String? path}) {
+  return UserAvatar(
+    name: name,
+    uid: uid,
+    path: path,
+    radius: StatusRing.avatarDiameter(Sizes.avatarLg) / 2,
+  );
+}
+
 /// «إضافة حالة» أو «حالتي» — مثبّت في أول الشريط.
-class _MineTile extends StatelessWidget {
-  const _MineTile({
+class _MineTile extends StatelessWidget {  const _MineTile({
     required this.me,
     required this.mine,
     this.avatarImage,
@@ -438,7 +456,7 @@ class _MineTile extends StatelessWidget {
     final active = latest != null;
 
     return SizedBox(
-      width: 68,
+      width: _tileWidth,
       // من غير حالة نشطة: أي لمسة على العنصر تفتح شاشة النشر.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -446,8 +464,10 @@ class _MineTile extends StatelessWidget {
         child: Column(
           children: <Widget>[
             SizedBox(
-              width: Sizes.avatarMd,
-              height: Sizes.avatarMd,
+              // نفس قطر حلقة بقية الشريط: الأفاتار ٥٤ جوّه ٦٤. كان
+              // avatarMd (٥٢) فحلقة «حالتي» كانت أصغر من الباقي.
+              width: Sizes.avatarLg,
+              height: Sizes.avatarLg,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
@@ -459,6 +479,15 @@ class _MineTile extends StatelessWidget {
                       child: _MineRing(
                         me: me,
                         avatarImage: avatarImage,
+                        avatar: avatarImage == null
+                            ? _avatar(
+                                name: me.displayName.isEmpty
+                                    ? me.username
+                                    : me.displayName,
+                                uid: me.id,
+                                path: me.avatarUrl,
+                              )
+                            : null,
                         latest: latest,
                         style: active
                             ? StatusRingStyle.unseen
@@ -500,16 +529,22 @@ class _MineTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.u6),
-            Text(
-              active ? 'حالتي' : 'إضافة حالة',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              // خط التطبيق نفسه (Cairo) بدل TextStyle عريان.
-              style: context.typography.meta.copyWith(
-                fontSize: statusFont12,
-                height: 1.33,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                color: active ? t.textPrimary : t.textSecondary,
+            // النص بيتصغّر لو أطول من خانة الشريط بدل ما يتقص من حافة
+            // اليمين (كان بيتقطع مع الخط الاحتياطي أو التكبير).
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                active ? 'حالتي' : 'إضافة حالة',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.center,
+                // خط التطبيق نفسه (Cairo) بدل TextStyle عريان.
+                style: context.typography.meta.copyWith(
+                  fontSize: statusFont12,
+                  height: 1.33,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? t.textPrimary : t.textSecondary,
+                ),
               ),
             ),
           ],
@@ -526,10 +561,12 @@ class _MineRing extends StatelessWidget {
     required this.latest,
     required this.style,
     this.avatarImage,
+    this.avatar,
   });
 
   final AppUser me;
   final ImageProvider? avatarImage;
+  final Widget? avatar;
   final StatusItem? latest;
   final StatusRingStyle style;
 
@@ -543,6 +580,7 @@ class _MineRing extends StatelessWidget {
         seed: me.displayName.isEmpty ? me.username : me.displayName,
         avatarUrl: me.avatarUrl,
         avatarImage: avatarImage,
+        avatar: avatar,
         style: style,
       );
     }
@@ -729,12 +767,12 @@ class _PersonTile extends StatelessWidget {
         group.author.displayName.isEmpty ? 'مستخدم' : group.author.displayName;
 
     return SizedBox(
-      width: 68,
+      width: _tileWidth,
       child: Column(
         children: <Widget>[
           SizedBox(
-            width: 64,
-            height: 64,
+            width: Sizes.avatarLg,
+            height: Sizes.avatarLg,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
@@ -749,6 +787,13 @@ class _PersonTile extends StatelessWidget {
                       seed: name,
                       avatarUrl: group.author.avatarUrl,
                       avatarImage: avatarImage,
+                      avatar: avatarImage == null
+                          ? _avatar(
+                              name: name,
+                              uid: group.author.id,
+                              path: group.author.avatarUrl,
+                            )
+                          : null,
                       style: style,
                       segmentCount: group.items.length,
                     ),

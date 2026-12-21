@@ -31,6 +31,7 @@ class StatusRing extends StatelessWidget {
     required this.style,
     this.avatarUrl,
     this.avatarImage,
+    this.avatar,
     this.size = 64,
     this.segmentCount = 1,
   });
@@ -48,13 +49,23 @@ class StatusRing extends StatelessWidget {
   /// صورة جاهزة (للاختبارات واللقطات) — بتغلب [avatarUrl].
   final ImageProvider? avatarImage;
 
+  /// محتوى الأفاتار من بره (مثلاً `UserAvatar` بتاع التطبيق).
+  ///
+  /// ليه؟ لأن مسار صورة البروفايل بيتحل عن طريق `AvatarStore`/`MediaCache`
+  /// مع الافتراضي الرمادي — لو الحلقة رسمت المسار بنفسها، أي مسار لسه
+  /// ما اتحلّش بيسيب دايرة فاضية جوّه الحلقة.
+  final Widget? avatar;
+
+  /// قطر الأفاتار جوّه حلقة بقطر [ringSize] (٥٤ من ٦٤ في التصميم).
+  static double avatarDiameter(double ringSize) => ringSize * (54 / 64);
+
   /// القطر الخارجي للحلقة.
   final double size;
 
   /// عدد الحالات (بيتحول لأقواس في وضع «مش متشاف»).
   final int segmentCount;
 
-  double get _avatarSize => size * (54 / 64);
+  double get _avatarSize => avatarDiameter(size);
 
   @override
   Widget build(BuildContext context) {
@@ -86,12 +97,13 @@ class StatusRing extends StatelessWidget {
                   color: t.surfaceSubtle,
                   shape: BoxShape.circle,
                 ),
-                child: _AvatarContent(
-                  initial: initial,
-                  avatarUrl: avatarUrl,
-                  avatarImage: avatarImage,
-                  letterSize: size * (20 / 64),
-                ),
+                child: avatar ??
+                    _AvatarContent(
+                      initial: initial,
+                      avatarUrl: avatarUrl,
+                      avatarImage: avatarImage,
+                      letterSize: size * (20 / 64),
+                    ),
               ),
             ),
           ),
@@ -127,7 +139,13 @@ class _AvatarContent extends StatelessWidget {
 
     final ready = avatarImage;
     if (ready != null) {
-      return SizedBox.expand(child: Image(image: ready, fit: BoxFit.cover));
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          fallback,
+          Image(image: ready, fit: BoxFit.cover),
+        ],
+      );
     }
 
     final url = (avatarUrl ?? '').trim();
@@ -135,28 +153,38 @@ class _AvatarContent extends StatelessWidget {
 
     // الصورة بتترسم في دايرة صغيرة: بنبعت مقاسها للفك بدل ما تتفك
     // بأبعادها الأصلية وتاخد ذاكرة على الفاضي.
+    //
+    // الافتراضي تحت الصورة في كل الحالات: الصورة اللي لسه بتتحمل أو
+    // مسار مش متحلّل كان بيسيب دايرة فاضية جوّه الحلقة (الشريط كان بيبان
+    // من غير صور خالص)، والافتراضي بيضمن إن فيه حاجة ظاهرة من أول إطار.
     return SizedBox.expand(
       child: LayoutBuilder(
         builder: (context, ring) {
           final w = ring.maxWidth.isFinite ? ring.maxWidth : null;
           final h = ring.maxHeight.isFinite ? ring.maxHeight : null;
+          final Widget picture;
           if (url.startsWith('http')) {
-            return Image.network(
+            picture = Image.network(
               url,
               width: w,
               height: h,
               cacheWidth: decodeCachePixels(context, w),
               cacheHeight: decodeCachePixels(context, h),
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stack) => fallback,
+              errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+            );
+          } else {
+            picture = CachedMediaImage(
+              path: url,
+              width: w,
+              height: h,
+              fit: BoxFit.cover,
+              errorWidget: const SizedBox.shrink(),
             );
           }
-          return CachedMediaImage(
-            path: url,
-            width: w,
-            height: h,
-            fit: BoxFit.cover,
-            errorWidget: fallback,
+          return Stack(
+            fit: StackFit.expand,
+            children: <Widget>[fallback, picture],
           );
         },
       ),
