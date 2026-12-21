@@ -20,7 +20,13 @@ void main() {
   late int verifyStatus;
   late Map<String, Object> verifyBody;
 
+  // فلتر flutter_test بيرد 400 على أي طلب، والاختبار ده بيفتح سيرفر
+  // محلي ويرفع عليه فعلاً — لازم الفلتر يتشال.
+  HttpOverrides? savedOverrides;
+
   setUp(() async {
+    savedOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
     calls = [];
     uploadedPath = null;
     presignStatus = 200;
@@ -66,6 +72,7 @@ void main() {
   });
 
   tearDown(() async {
+    HttpOverrides.global = savedOverrides;
     await client.dispose();
     await server.close(force: true);
     await scratch.delete(recursive: true);

@@ -23,6 +23,16 @@ class UpdateDownloadException implements Exception {
   String toString() => message;
 }
 
+/// فشل نهائي مش هيتحل بإعادة المحاولة: السيرفر رفض الطلب (4xx).
+///
+/// ليه نوع لوحده: إعادة المحاولة ٣ مرات على 400/403/404 بتضيّع وقت
+/// المستخدم وبتسيبه على شاشة «بيتنزّل» من غير أي فايدة، والملف الجزئي
+/// البايت كان بيفضل على الجهاز للأبد.
+class UpdateDownloadPermanent extends UpdateDownloadException {
+  const UpdateDownloadPermanent(super.message, {required this.status});
+  final int status;
+}
+
 /// الملف نزل بالكامل بس مش مطابق للحجم/البصمة المنشورة.
 class UpdateVerificationException implements Exception {
   const UpdateVerificationException(this.message);
@@ -99,6 +109,12 @@ class UpdateDownloader {
         await _deleteQuietly(part);
         await _deleteQuietly(meta);
         rethrow;
+      } on UpdateDownloadPermanent {
+        // السيرفر رفض الطلب نفسه: مش مشكلة شبكة، فإعادة المحاولة بتضيّع
+        // وقت وبتخلي الملف الجزئي البايت على الجهاز.
+        await _deleteQuietly(part);
+        await _deleteQuietly(meta);
+        rethrow;
       } catch (error) {
         lastError = error;
         if (attempt >= maxAttempts) break;
@@ -165,10 +181,29 @@ class UpdateDownloader {
 
     if (response.statusCode == 416) {
       // السيرفر شايف إن الملف خلص خلاص.
-      onProgress(start, expected ?? start);
-      return;
+      if (expected != null && start == expected && start > 0) {
+        onProgress(start, expected);
+        return;
+      }
+      // غير كده: الجزئي اللي عندنا مش من نفس الملف (أو مفيش حجم منشور
+      // نتأكد بيه). قبل كده كنا بنعتبره «خلص» ونرجّعه كإنه الـAPK —
+      // يعني تثبيت ملف ناقص. بنمسحه ونبدأ من الأول.
+      await part.delete();
+      onProgress(0, expected);
+      throw const UpdateDownloadException('الملف الجزئي مش مطابق — بدأنا من الأول');
     }
     if (response.statusCode != 200 && response.statusCode != 206) {
+      await response.stream.drain<void>();
+      final permanent = response.statusCode >= 400 &&
+          response.statusCode < 500 &&
+          response.statusCode != 408 &&
+          response.statusCode != 429;
+      if (permanent) {
+        throw UpdateDownloadPermanent(
+          'السيرفر رفض تنزيل التحديث (${response.statusCode}). جرّب تاني بعد شوية أو نزّل النسخة من الموقع.',
+          status: response.statusCode,
+        );
+      }
       throw UpdateDownloadException('السيرفر رجّع ${response.statusCode}');
     }
 

@@ -24,12 +24,21 @@ class _FakeServer {
   int? chunkSize;
   Duration chunkDelay = const Duration(milliseconds: 30);
 
+  /// لو مش null: السيرفر بيرد بالحالة دي على طول (اختبار الرفض).
+  int? forcedStatus;
+
   String get sha => sha256.convert(bytes).toString();
 
   Future<Uri> start() async {
     final server = await _server;
     server.listen((request) async {
       requests++;
+      final forced = forcedStatus;
+      if (forced != null) {
+        request.response.statusCode = forced;
+        await request.response.close();
+        return;
+      }
       final range = request.headers.value(HttpHeaders.rangeHeader);
       var start = 0;
       if (range != null && range.startsWith('bytes=')) {
@@ -94,11 +103,19 @@ AppUpdate _update(Uri url, {int? size, String? sha}) => AppUpdate(
 void main() {
   late Directory dir;
 
+  // فلتر flutter_test بيحوّل أي طلب HTTP لرد 400 وهمي. الاختبارات دي
+  // بتفتح سيرفر محلي حقيقي وبتنزّل منه، فلازم الفلتر يتشال وإلا كل
+  // الاختبارات بتفشل بـ«السيرفر رجّع 400» من غير ما تختبر أي حاجة.
+  HttpOverrides? savedOverrides;
+
   setUp(() async {
+    savedOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
     dir = await Directory.systemTemp.createTemp('update-test');
   });
 
   tearDown(() async {
+    HttpOverrides.global = savedOverrides;
     if (await dir.exists()) await dir.delete(recursive: true);
   });
 
@@ -198,6 +215,31 @@ void main() {
     await expectLater(future, throwsA(isA<UpdateCancelled>()));
     final part = await downloader.partFile(_update(url));
     expect(await part.exists(), isTrue);
+    await server.stop();
+  });
+
+  test('السيرفر بيرفض الطلب: فشل نهائي من أول مرة ومن غير جزئي على الجهاز',
+      () async {
+    final bytes = List<int>.generate(64 * 1024, (i) => i % 199);
+    final server = _FakeServer(bytes);
+    final url = await server.start();
+    server.forcedStatus = 400;
+    final downloader = UpdateDownloader(directory: () async => dir);
+
+    await expectLater(
+      downloader.download(
+        _update(url, size: bytes.length, sha: server.sha),
+        onProgress: (_, __) {},
+      ),
+      throwsA(isA<UpdateDownloadPermanent>()),
+    );
+
+    // محاولة واحدة بس: إعادة المحاولة على 400 مش هتنجح، وبتضيّع وقت
+    // المستخدم وتسيبه على شاشة «بيتنزّل».
+    expect(server.requests, 1);
+    final part = await downloader.partFile(_update(url));
+    expect(await part.exists(), isFalse,
+        reason: 'ملف جزئي من طلب مرفوض ما يفضلش على الجهاز');
     await server.stop();
   });
 }
