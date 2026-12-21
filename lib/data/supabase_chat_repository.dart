@@ -249,6 +249,24 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<DateTime?> usernameChangedAt() async {
+    final result = await _db.rpc('username_change_status');
+    if (result is! Map) return null;
+    final raw = result['changed_at'];
+    if (raw is! String) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  @override
+  Future<void> changeUsername(String username) async {
+    // الدالة بترجع void، وبترمي رسالة عربية لو الصيغة غلط أو الاسم محجوز
+    // أو الأسبوعين ما كملوش.
+    await _db.rpc('change_username', params: {
+      'p_username': username.trim().toLowerCase(),
+    });
+  }
+
+  @override
   Future<void> touchLastSeen() async {
     try {
       await _db.rpc('touch_last_seen');

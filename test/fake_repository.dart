@@ -619,6 +619,20 @@ class FakeRepository implements ChatRepository {
   @override
   Future<bool> isUsernameFree(String username) async => true;
 
+  /// آخر تغيير لاسم المستخدم في الاختبار. `null` = يقدر يغيّره دلوقتي.
+  DateTime? usernameChangedAtValue;
+
+  @override
+  Future<DateTime?> usernameChangedAt() async {
+    calls.add('usernameChangedAt');
+    return usernameChangedAtValue;
+  }
+
+  @override
+  Future<void> changeUsername(String username) async {
+    calls.add('changeUsername:$username');
+  }
+
   @override
   Future<void> claimUsername({required String username, required String displayName}) async {
     calls.add('claimUsername:$username');
