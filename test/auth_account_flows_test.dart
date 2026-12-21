@@ -296,6 +296,22 @@ void main() {
   });
 
   group('تسجيل حساب جديد', () {
+    /// بيملا نموذج التسجيل كله — بالاسم مش بالترتيب، عشان لو حقل اتضاف
+    /// أو اتحرك النموذج ما يبقاش الاختبار بيفشل من غير سبب حقيقي.
+    Future<void> fillSignUp(WidgetTester tester) async {
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'اسمك'), 'عبدالله');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'اسم المستخدم'), 'abdullah');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'الباسورد'), 'secret1');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'أكد الباسورد'), 'secret1');
+      await tester.pump();
+    }
+
     Future<void> openSignUp(WidgetTester tester, FakeAuth auth) async {
       await tester.pumpWidget(signInApp(auth));
       await tester.pumpAndSettle();
@@ -311,11 +327,13 @@ void main() {
         ..signUpResult = AuthResponse(user: testUser());
       await openSignUp(tester, auth);
 
-      await tester.enterText(find.byType(TextFormField).at(0), 'عبدالله');
-      await tester.enterText(find.byType(TextFormField).at(1), 'abdullah');
-      await tester.enterText(find.byType(TextFormField).at(2), 'a@b.com');
-      await tester.enterText(find.byType(TextFormField).at(3), 'secret1');
-      await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
+      await fillSignUp(tester);
+      // النموذج طويل: زرار «إنشاء حساب» بيطلع تحت الشاشة، فلازم نسكرول
+      // له قبل اللمس (زي ما المستخدم بيعمل).
+      final submit = find.widgetWithText(FilledButton, 'إنشاء حساب');
+      await tester.ensureVisible(submit);
+      await tester.pump();
+      await tester.tap(submit);
       await tester.pumpAndSettle();
 
       expect(
@@ -333,11 +351,13 @@ void main() {
       final auth = FakeAuth()..usernameFree = false;
       await openSignUp(tester, auth);
 
-      await tester.enterText(find.byType(TextFormField).at(0), 'عبدالله');
-      await tester.enterText(find.byType(TextFormField).at(1), 'abdullah');
-      await tester.enterText(find.byType(TextFormField).at(2), 'a@b.com');
-      await tester.enterText(find.byType(TextFormField).at(3), 'secret1');
-      await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
+      await fillSignUp(tester);
+      // النموذج طويل: زرار «إنشاء حساب» بيطلع تحت الشاشة، فلازم نسكرول
+      // له قبل اللمس (زي ما المستخدم بيعمل).
+      final submit = find.widgetWithText(FilledButton, 'إنشاء حساب');
+      await tester.ensureVisible(submit);
+      await tester.pump();
+      await tester.tap(submit);
       await tester.pumpAndSettle();
 
       expect(find.text('الاسم ده محجوز، اختار غيره.'), findsOneWidget);
@@ -352,8 +372,10 @@ void main() {
       await tester.pumpWidget(signInApp(auth));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextFormField).at(0), 'a@b.com');
-      await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'الباسورد'), 'secret1');
       await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
@@ -381,8 +403,10 @@ void main() {
       await tester.pumpWidget(signInApp(auth));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextFormField).at(0), 'a@b.com');
-      await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'الإيميل'), 'a@b.com');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'الباسورد'), 'secret1');
       await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
       await tester.pumpAndSettle();
 
