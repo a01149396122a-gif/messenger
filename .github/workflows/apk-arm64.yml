@@ -24,7 +24,8 @@ jobs:
 
       - name: Version
         id: v
-        run: echo "version=$(sed -n 's/^version: //p' pubspec.yaml)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n 's/^version: //p' pubspec.yaml)" >> "$GITHUB_OUTPUT"
 
       - name: Signing (لو الـsecrets موجودة)
         env:
