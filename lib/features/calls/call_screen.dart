@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/network_status.dart';
 import '../../data/permission_service.dart';
 import '../../theme/design_tokens.dart';
+import '../../theme/call_tokens.dart';
 import '../../widgets/design/pressable.dart';
 import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
@@ -284,10 +285,21 @@ class CallView extends StatelessWidget {
     final canToggleSpeaker = CallService.instance.supportsSpeakerToggle;
 
     return Scaffold(
-      // المواصفة: خلفية موحدة غامقة (mediaCanvas) في الوضعين، عشان الأزرار
-      // تبان والنص يبقى مقروء ليلاً.
-      backgroundColor: c.callCanvas,
-      body: SafeArea(
+      // المشهد الغامق في الوضعين: تدرّج إشعاعي ساكن من زمردي في النص
+      // لأسود مزرق عند الحواف.
+      backgroundColor: CallTokens.callBackdropBase,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment.center,
+            radius: CallTokens.callBackdropRadius,
+            colors: <Color>[
+              CallTokens.callBackdropGlow,
+              CallTokens.callBackdropBase,
+            ],
+          ),
+        ),
+        child: SafeArea(
         child: ValueListenableBuilder<bool>(
           valueListenable: NetworkStatus.instance.online,
           builder: (context, online, _) {
@@ -303,23 +315,25 @@ class CallView extends StatelessWidget {
                 // على الويب عمود متمركز بأقصى عرض maxWidthForm.
                 constraints: const BoxConstraints(maxWidth: Layout.maxWidthForm),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.u24),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: CallTokens.callButtonsPadH),
                   child: Column(
                     children: <Widget>[
-                      const SizedBox(height: Space.u28),
+                      const SizedBox(height: CallTokens.callPillTopGap),
                       if (showQuality)
-                        _QualityPill(quality: quality)
+                        _QualityPill(quality: quality, offline: offline)
                       else
-                        const SizedBox(height: Space.u28),
-                      const SizedBox(height: Space.u12),
+                        const SizedBox(height: CallTokens.callPillHeight),
+                      const SizedBox(height: CallTokens.callInfoTopGap),
                       Text(
                         name,
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: typo.displayTitle.copyWith(color: c.onMedia),
+                        style: typo.displayTitle
+                            .copyWith(color: CallTokens.callGold),
                       ),
-                      const SizedBox(height: Space.u8),
+                      const SizedBox(height: CallTokens.callStatusGap),
                       // نص الحالة بيدخل بـfade وحركة صغيرة لما المرحلة تتغير (صف ٣٣).
                       TweenAnimationBuilder<double>(
                         key: ValueKey<CallPhase>(state.phase),
@@ -336,17 +350,19 @@ class CallView extends StatelessWidget {
                         child: Text(
                           statusLine,
                           textAlign: TextAlign.center,
-                          style: typo.subtitle.copyWith(color: c.onMediaDim),
+                          style: typo.subtitle
+                              .copyWith(color: CallTokens.callTextSecondary),
                         ),
                       ),
                       if (isActive || (ended && state.duration > Duration.zero)) ...<Widget>[
-                        const SizedBox(height: Space.u8),
+                        const SizedBox(height: CallTokens.callTimerGap),
                         Text(
                           formatCallDuration(state.duration),
                           // التايمر دايمًا ltr وأرقام ثابتة العرض عشان ما يهزش.
                           textDirection: TextDirection.ltr,
-                          style: typo.chatTitle.copyWith(
-                            color: c.onMedia,
+                          style: typo.pageTitle.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: CallTokens.callTextPrimary,
                             fontFeatures: const <FontFeature>[
                               FontFeature.tabularFigures(),
                             ],
@@ -425,13 +441,21 @@ class CallView extends StatelessWidget {
                           onMute: onMute,
                           onSpeaker: onSpeaker,
                         ),
-                      const SizedBox(height: Space.u28),
+                      const SizedBox(height: CallTokens.callFooterGap),
+                      Text(
+                        'المكالمة مشفرة ومؤمنة بالكامل • رسايل',
+                        textAlign: TextAlign.center,
+                        style: typo.caption
+                            .copyWith(color: CallTokens.callTextDisabled),
+                      ),
+                      const SizedBox(height: CallTokens.callButtonsBottomGap),
                     ],
                   ),
                 ),
               ),
             );
           },
+        ),
         ),
       ),
     );
@@ -526,31 +550,32 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    final outer = Sizes.callAvatarSize + Space.u24;
+    final outer = CallTokens.callRingOuter;
+    final inner = CallTokens.callRingInner;
     return AnimatedBuilder(
       animation: _pulse,
       builder: (context, child) {
         final t = _pulse.value;
         return SizedBox(
-          width: outer + Space.u24,
-          height: outer + Space.u24,
+          width: outer,
+          height: outer,
           child: Stack(
             alignment: Alignment.center,
             children: <Widget>[
-              // الحلقة اللي بتتمدّد أثناء الرنين: بتكبر وتخفت.
+              // حلقة النبض بتكبر وتخفت أثناء الرنين بس، وبتتقفل فور
+              // «جارية» أو «انتهت».
               if (widget.ringing)
                 Transform.scale(
                   scale: 1 + t * 0.12,
                   child: _Ring(
                     size: outer,
                     // شفافية متحركة (1−t) من الحركة نفسها، مش قيمة تصميم.
-                    color: callRingColor.withValues(alpha: 1 - t), // design-lint: ok (شفافية متحركة من قيمة الحركة)
+                    color: CallTokens.callGoldBorder
+                        .withValues(alpha: 1 - t), // design-lint: ok (شفافية متحركة من قيمة الحركة)
                   ),
                 ),
-              _Ring(size: outer, color: c.onMediaBorder),
-              // نفس التوكن في الرنين والجارية: عنصر واحد بلون واحد.
-              _Ring(size: outer - Space.u8, color: callRingColor),
+              _Ring(size: outer, color: CallTokens.callGoldBorder),
+              _Ring(size: inner, color: CallTokens.callGoldBorder),
               child!,
             ],
           ),
@@ -561,7 +586,7 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
         name: widget.name,
         path: widget.state.peerAvatar,
         radius: Sizes.callAvatarSize / 2,
-        borderColor: c.onMediaBorder,
+        borderColor: CallTokens.callGoldBorder,
       ),
     );
   }
@@ -841,18 +866,24 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final Color fill;
     final Color fg;
+    final Color border;
     if (active) {
-      fill = c.onMedia;
-      fg = c.callCanvas;
+      // مفعّل (كتم/مكبر): دايرة ذهبية كاملة وأيقونة غامقة.
+      fill = CallTokens.callGold;
+      fg = CallTokens.callOnGold;
+      border = CallTokens.callGold;
     } else if (solid) {
-      fill = color ?? c.danger;
-      fg = foreground ?? c.onDanger;
+      // قبول/رفض/إنهاء: دايرة ملونة بحد نفس اللون.
+      fill = color ?? CallTokens.callEndFill;
+      fg = foreground ?? CallTokens.callOnEnd;
+      border = fill;
     } else {
-      fill = Colors.transparent;
-      fg = c.onMedia;
+      // عادي: دايرة غامقة بحد ذهبي رفيع وأيقونة ذهبية.
+      fill = CallTokens.callButtonFill;
+      fg = CallTokens.callGold;
+      border = CallTokens.callGoldBorder;
     }
 
     return Column(
@@ -873,7 +904,8 @@ class _CircleButton extends StatelessWidget {
               color: fill,
               shape: CircleBorder(
                 side: BorderSide(
-                  color: solid || active ? Colors.transparent : c.onMediaBorder,
+                  color: border,
+                  width: Sizes.borderWidth,
                 ),
               ),
               child: InkWell(
@@ -883,7 +915,7 @@ class _CircleButton extends StatelessWidget {
                   // مقاس زرار المكالمة من التوكنز (٦٤) مش رقم فراغ.
                   width: Sizes.callButtonSize,
                   height: Sizes.callButtonSize,
-                  child: Icon(icon, color: fg, size: Sizes.iconXl),
+                  child: Icon(icon, color: fg, size: CallTokens.callIconSize),
                 ),
               ),
             ),
@@ -898,7 +930,8 @@ class _CircleButton extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: context.typography.meta.copyWith(color: c.onMediaDim),
+            style: context.typography.meta
+                .copyWith(color: CallTokens.callTextDisabled),
           ),
         ),
       ],
@@ -908,46 +941,47 @@ class _CircleButton extends StatelessWidget {
 
 /// مؤشر جودة المكالمة: نقطة لونها بيقول الحال، والنص جنبها.
 class _QualityPill extends StatelessWidget {
-  const _QualityPill({required this.quality});
+  const _QualityPill({required this.quality, this.offline = false});
 
   final CallQuality quality;
+
+  /// الشبكة قطعت: الشارة بتبقى «انقطع الاتصال» بلون الخطر.
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final (color, label) = switch (quality) {
-      CallQuality.good => (c.success, 'جودة كويسة'),
-      CallQuality.fair => (c.warning, 'جودة متوسطة'),
-      CallQuality.poor => (c.danger, 'جودة ضعيفة'),
-      CallQuality.unknown => (c.textSecondary, ''),
-    };
+    final (color, label) = offline
+        ? (c.danger, 'انقطع الاتصال')
+        : switch (quality) {
+            CallQuality.good => (c.success, 'جودة الاتصال: ممتازة'),
+            CallQuality.fair => (c.warning, 'جودة الاتصال: متوسطة'),
+            CallQuality.poor => (c.danger, 'جودة الاتصال: ضعيفة'),
+            CallQuality.unknown => (c.textSecondary, ''),
+          };
     return Container(
+      height: CallTokens.callPillHeight,
       padding: const EdgeInsets.symmetric(
-        horizontal: Space.u12,
-        vertical: Space.u6,
+        horizontal: CallTokens.callPillPadH,
+        vertical: CallTokens.callPillPadV,
       ),
       decoration: BoxDecoration(
-        color: c.mediaScrimSoft,
-        borderRadius: BorderRadius.circular(Radii.r24),
+        color: c.card,
+        border: Border.all(color: c.border, width: Sizes.borderWidth),
+        borderRadius: BorderRadius.circular(Radii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(
-            Icons.signal_cellular_alt_rounded,
-            size: Sizes.iconSm,
-            color: c.onMediaDim,
-          ),
-          const SizedBox(width: Space.u6),
           Container(
-            width: Space.u8,
-            height: Space.u8,
+            width: CallTokens.callPillDot,
+            height: CallTokens.callPillDot,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: Space.u6),
           Text(
             label,
-            style: context.typography.meta.copyWith(color: c.onMedia),
+            style: context.typography.meta.copyWith(color: c.textPrimary),
           ),
         ],
       ),

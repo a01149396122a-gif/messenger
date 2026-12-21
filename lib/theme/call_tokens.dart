@@ -1,0 +1,81 @@
+import 'package:flutter/material.dart';
+
+/// توكنز «المشهد الغامق»: شاشة المكالمة وسجلها، وحدود كارت الحالة.
+///
+/// ليه ملف مستقل ومش في الباليت؟ لأن الخلفية دي غامقة في الوضعين (زي
+/// `callCanvas`)، فالقيم مش بتتبع الباليت: الذهبي على خلفية غامقة لازم يفضل
+/// الذهبي نفسه في الفاتح والداكن. وكلها في `lib/theme` عشان تفضل توكنز
+/// حقيقية، ومفيش رقم أو لون سايب في أي شاشة.
+abstract final class CallTokens {
+  const CallTokens._();
+
+  /// خلفية المكالمة: تدرّج إشعاعي ساكن من [callBackdropGlow] في النص
+  /// لـ[callBackdropBase] عند الحواف.
+  static const Color callBackdropGlow = Color(0xFF12332C);
+  static const Color callBackdropBase = Color(0xFF071210);
+  static const double callBackdropRadius = 0.9;
+
+  /// الذهبي: اسم المتصل، أيقونات الأزرار العادية، وحدود الحلقتين.
+  static const Color callGold = Color(0xFFD4AF37);
+  static const Color callGoldBorder = Color(0xFF9E8230);
+
+  /// أيقونة الزرار المفعّل (كتم/سماعة) فوق الذهبي.
+  static const Color callOnGold = Color(0xFF0B141A);
+
+  static const Color callTextPrimary = Color(0xFFEDF3F1);
+  static const Color callTextSecondary = Color(0xFFB2C2BE);
+  static const Color callTextDisabled = Color(0xFF849994);
+
+  /// خلفية الزرار العادي، وخلفية زرار الإنهاء.
+  static const Color callButtonFill = Color(0xFF10201D);
+  static const Color callEndFill = Color(0xFFB42318);
+  static const Color callOnEnd = Color(0xFFFFFFFF);
+
+  /// حلقتا الأفاتار: الخارجية والداخلية بسمك [callRingStroke].
+  static const double callRingOuter = 192;
+  static const double callRingInner = 156;
+  static const double callRingStroke = 1;
+
+  /// شارة جودة الاتصال.
+  static const double callPillHeight = 30;
+  static const double callPillPadH = 14;
+  static const double callPillPadV = 6;
+  static const double callPillDot = 8;
+  static const double callPillTopGap = 24;
+
+  /// المسافات العمودية في كتلة بيانات المتصل.
+  static const double callInfoTopGap = 24;
+  static const double callStatusGap = 6;
+  static const double callTimerGap = 4;
+
+  /// صف الأزرار والتذييل.
+  static const double callButtonsBottomGap = 28;
+  static const double callButtonsPadH = 16;
+  static const double callFooterGap = 20;
+  static const double callIconSize = 28;
+
+  /// صف سجل المكالمات.
+  static const double historyRowMinHeight = 76;
+  static const double historyAvatar = 52;
+  static const double historyIconSize = 16;
+  static const double historyDividerThickness = 0.8;
+  static const double historyDividerIndent = 80;
+}
+
+/// حدود كارت نص الحالة: زوايا L رقيقة فوق حد ذهبي.
+abstract final class StatusSceneTokens {
+  const StatusSceneTokens._();
+
+  static const double textCardMaxWidth = 560;
+  static const double textCardMarginH = 20;
+  static const double textCardPadding = 24;
+  static const double cornerSize = 14;
+  static const double cornerStroke = 1.2;
+  static const double progressTopGap = 10;
+  static const double headerAvatar = 40;
+  static const double headerRingWidth = 2;
+  static const double headerHeight = 56;
+  static const double replyBarMinHeight = 64;
+  static const double replyFieldMinHeight = 48;
+  static const double replySendSize = 48;
+}

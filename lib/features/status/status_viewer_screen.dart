@@ -15,6 +15,7 @@ import '../../theme/status_tokens.dart';
 import 'status_reaction_bar.dart';
 import 'status_viewers_sheet.dart';
 import '../../theme/design_tokens.dart';
+import '../../theme/call_tokens.dart';
 import '../common/user_avatar.dart';
 
 /// عارض الحالات.
@@ -648,7 +649,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                         duration: statusDur150ms,
                         child: Column(
                           children: <Widget>[
-                            const SizedBox(height: Space.u8),
+                            const SizedBox(
+                                height: StatusSceneTokens.progressTopGap),
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: Space.u12),
@@ -781,43 +783,66 @@ class _StatusCanvas extends StatelessWidget {
     // المعتمدة، و`storyTextOnBright` على أي خلفية فاتحة. الحالات القديمة
     // اتحفظت بخلفيات فاتحة (#FFD166 وغيرها) والأبيض عليها بين 1.4 و2.5:1
     // — يعني نص مش مقروء. الاختيار بالتباين الفعلي مش باللون بس.
-    final ink = _readableInk(color, statusMatWhite, t.storyTextOnBright);
-    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
+    final ink = _readableInk(color, statusMatWhite, t.storyTextOnBright);    // نمط المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45. النص الطويل
     // بينزل بمقاسه من statusTextStyleFor عشان ما يتقطعش، والارتفاع ثابت.
     // المواصفة: displayTitle (26/w700) بارتفاع سطر 1.45، بمقاس واحد لكل
     // الحالات. النص الطويل بيتقصّر بـellipsis على سطور محدودة، مش يصغّر:
     // مقاسين خط في نفس القايمة بيخلّوا الشاشة تبان مختلفة من حالة لحالة.
     final style = context.typography.displayTitle.copyWith(height: 1.45);
+    final cardBorder = context.colors.accentGoldBorder;
+    final cardCorner = context.colors.accentGold;
+    final wrapCap = statusWrapCap(context);
     return DecoratedBox(
       decoration: BoxDecoration(gradient: statusBackgroundGradient(color)),
       child: Center(
-        child: ConstrainedBox(
-          // سقف عرض صريح للنص: لو أي أب إدّى عرض غير محدود (Row أو سكرول
-          // أفقي)، النص كان بيتقاس بطوله الكامل فيوسّع مساحة سكرول الصفحة
-          // على الويب ويزح الـglass pane.
-          constraints: BoxConstraints(maxWidth: statusWrapCap(context)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-                horizontal: Space.u28, vertical: Space.u24),
-            child: Text(
-              item.displayText,
-              textAlign: TextAlign.center,
-              softWrap: true,
-              maxLines: 10,
-              overflow: TextOverflow.ellipsis,
-              textDirection: TextDirection.rtl,
-              // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع إعداد
-              // حجم الخط زي المحادثات بالظبط.
-              textScaler: MediaQuery.textScalerOf(context),
-              style: style.copyWith(
-                color: ink,
-                shadows: const <Shadow>[
-                  Shadow(
-                    color: statusInk33000000,
-                    blurRadius: Sizes.textShadowBlur,
-                    offset: Sizes.textShadowOffset,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+              horizontal: StatusSceneTokens.textCardMarginH),
+          child: ConstrainedBox(
+            // سقف عرض صريح للنص: لو أي أب إدّى عرض غير محدود (Row أو سكرول
+            // أفقي)، النص كان بيتقاس بطوله الكامل فيوسّع مساحة سكرول الصفحة
+            // على الويب ويزح الـglass pane. والسقف الثاني حد الكارت في
+            // المواصفة (560).
+            constraints: BoxConstraints(
+              maxWidth: wrapCap < StatusSceneTokens.textCardMaxWidth
+                  ? wrapCap
+                  : StatusSceneTokens.textCardMaxWidth,
+            ),
+            child: CustomPaint(
+              // زوايا L ذهبية رقيقة فوق حد الكارت.
+              foregroundPainter: _StatusCardCornersPainter(color: cardCorner),
+              child: Container(
+                padding: const EdgeInsets.all(
+                  StatusSceneTokens.textCardPadding,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: cardBorder,
+                    width: Sizes.borderWidth,
                   ),
-                ],
+                  borderRadius: BorderRadius.circular(Radii.r16),
+                ),
+                child: Text(
+                  item.displayText,
+                  textAlign: TextAlign.center,
+                  softWrap: true,
+                  maxLines: 10,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.rtl,
+                  // مقياس التطبيق (AppTextScale) هو المرجع: النص بيتكبر مع
+                  // إعداد حجم الخط زي المحادثات بالظبط.
+                  textScaler: MediaQuery.textScalerOf(context),
+                  style: style.copyWith(
+                    color: ink,
+                    shadows: const <Shadow>[
+                      Shadow(
+                        color: statusInk33000000,
+                        blurRadius: Sizes.textShadowBlur,
+                        offset: Sizes.textShadowOffset,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -825,6 +850,39 @@ class _StatusCanvas extends StatelessWidget {
       ),
     );
   }
+}
+
+/// زوايا L رقيقة على كارت نص الحالة: علامة «مشهد» مش إطار كامل.
+class _StatusCardCornersPainter extends CustomPainter {
+  const _StatusCardCornersPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = StatusSceneTokens.cornerStroke
+      ..strokeCap = StrokeCap.round;
+    final s = StatusSceneTokens.cornerSize;
+    // الشكل متماثل، فالزوايا الأربع بترسم من نفس نقطة الركن للداخل.
+    for (final corner in <Offset>[
+      Offset.zero,
+      Offset(size.width, 0),
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+    ]) {
+      final dx = corner.dx == 0 ? 1.0 : -1.0;
+      final dy = corner.dy == 0 ? 1.0 : -1.0;
+      canvas.drawLine(corner, Offset(corner.dx + dx * s, corner.dy), paint);
+      canvas.drawLine(corner, Offset(corner.dx, corner.dy + dy * s), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StatusCardCornersPainter old) =>
+      old.color != color;
 }
 
 /// لون نص الحالة فوق خلفيتها: الأعلى تباينًا بين الأبيض والنص الغامق.
@@ -910,8 +968,7 @@ class _ProgressBars extends StatelessWidget {
                 end: i == count - 1 ? 0 : Space.u4,
               ),
               child: ClipRRect(
-                borderRadius:
-                    BorderRadius.circular(Sizes.progressBarHeight / 2),
+                borderRadius: BorderRadius.circular(Radii.pill),
                 child: SizedBox(
                   height: Sizes.progressBarHeight,
                   child: Stack(
@@ -974,8 +1031,8 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final typo = context.typography;
-    final name = typo.bodyStrong.copyWith(color: c.onMedia);
-    final time = typo.meta.copyWith(color: c.onMediaDim);
+    final name = typo.chatTitle.copyWith(color: c.onMedia);
+    final time = typo.caption.copyWith(color: c.onMediaDim);
 
     return SizedBox(
       // ارتفاع الهيدر بيكبر مع تكبير الخط، وإلا الاسم والوقت بيتقطعوا.
@@ -991,7 +1048,10 @@ class _Header extends StatelessWidget {
               height: Sizes.avatarSm,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: c.onMediaBorder),
+                border: Border.all(
+                  color: c.storyRingUnseen,
+                  width: StatusSceneTokens.headerRingWidth,
+                ),
               ),
               child: ClipOval(
                 child: StatusRing(
@@ -1351,10 +1411,13 @@ class _ReplyBar extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: Space.u16, vertical: Space.u10),
                   decoration: BoxDecoration(
-                    // المواصفة: كبسولة r24 على mediaScrimSoft بحد onMediaBorder.
-                    color: c.mediaScrimSoft,
+                    // المواصفة: كبسولة r24 على mediaScrimStrong بحد ذهبي.
+                    color: c.mediaScrimStrong,
                     borderRadius: BorderRadius.circular(Radii.r24),
-                    border: Border.all(color: c.onMediaBorder),
+                    border: Border.all(
+                      color: c.accentGoldBorder,
+                      width: Sizes.borderWidth,
+                    ),
                   ),
                   child: TextField(
                     controller: controller,
@@ -1394,22 +1457,21 @@ class _ReplyBar extends StatelessWidget {
                     width: Sizes.touchTargetMin,
                     height: Sizes.touchTargetMin,
                     decoration: BoxDecoration(
-                      color: offline ? c.onMediaSoft : tokens.brandPrimary,
+                      color: offline ? c.onMediaSoft : c.accentGold,
                       shape: BoxShape.circle,
                     ),
                     child: sending
                         ? Padding(
                             padding: const EdgeInsets.all(Space.u14),
                             child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: tokens.onBrandPrimary,
+                              strokeWidth: Sizes.borderWidth,
+                              color: c.onAccentGold,
                             ),
                           )
                         : Icon(
                             Icons.send_rounded,
                             size: Sizes.iconMd,
-                            color:
-                                offline ? c.onMediaDim : tokens.onBrandPrimary,
+                            color: offline ? c.onMediaDim : c.onAccentGold,
                             textDirection: TextDirection.rtl,
                           ),
                   ),

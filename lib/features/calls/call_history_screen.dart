@@ -12,6 +12,8 @@ import 'call_models.dart';
 import 'call_repository.dart';
 import 'call_screen.dart' show formatCallDuration;
 import '../../design/numerals.dart';
+import '../../theme/call_tokens.dart';
+import '../common/user_avatar.dart';
 
 /// سجل المكالمات: كل المكالمات الصادرة والواردة، والفائتة بلون مميز.
 ///
@@ -171,7 +173,12 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
                 )
               : ListView.separated(
                   itemCount: calls.length + (_hasMore ? 1 : 0),
-                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  separatorBuilder: (_, __) => const Divider(
+                    height: CallTokens.historyDividerThickness,
+                    thickness: CallTokens.historyDividerThickness,
+                    indent: CallTokens.historyDividerIndent,
+                    endIndent: Space.u16,
+                  ),
                   itemBuilder: (context, index) {
                     if (index >= calls.length) {
                       return ListTile(
@@ -232,7 +239,6 @@ class _CallRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final outgoing = call.callerId == mine;
     final missed = call.status == CallStatus.missed ||
         call.status == CallStatus.declined ||
@@ -240,43 +246,82 @@ class _CallRow extends StatelessWidget {
     final name = peerName.isNotEmpty ? peerName : 'مستخدم';
     final when = _formatWhen(call.startedAt);
 
-    return ListTile(
+    return InkWell(
       onTap: onTap,
-      leading: Icon(
-        outgoing ? Icons.call_made : Icons.call_received,
-        color: missed ? context.colors.danger : context.colors.primary,
-      ),
-      title: Text(
-        name,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: missed ? context.colors.danger : null,
-          fontWeight: FontWeight.w600,
+      child: Container(
+        constraints: const BoxConstraints(
+          minHeight: CallTokens.historyRowMinHeight,
         ),
-      ),
-      subtitle: Text(
-        '${_statusLabel(outgoing)} · $when',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: context.colors.textSecondary,
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16,
+          Space.u10,
+          Space.u16,
+          Space.u10,
         ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (call.durationSeconds != null && call.durationSeconds! > 0)
-            Text(
-              formatCallDuration(Duration(seconds: call.durationSeconds!)),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: context.colors.textSecondary,
+        child: Row(
+          children: <Widget>[
+            UserAvatar(
+              name: name,
+              uid: call.peerOf(mine),
+              radius: CallTokens.historyAvatar / 2,
+            ),
+            const SizedBox(width: Space.u12),
+            Icon(
+              outgoing ? Icons.call_made : Icons.call_received,
+              size: CallTokens.historyIconSize,
+              color: missed
+                  ? context.colors.danger
+                  : (outgoing
+                      ? context.colors.primary
+                      : context.colors.success),
+            ),
+            const SizedBox(width: Space.u8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.typography.chatTitle.copyWith(
+                      color: missed
+                          ? context.colors.danger
+                          : context.colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: Space.u2),
+                  Text(
+                    '${_statusLabel(outgoing)} · $when',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.typography.meta.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          if (onCallBack != null)
-            IconButton(
-              tooltip: 'اتصل تاني',
-              icon: const Icon(Icons.call),
-              color: context.colors.primary,
-              onPressed: onCallBack,
-            ),
-        ],
+            if (call.durationSeconds != null && call.durationSeconds! > 0)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: Space.u8),
+                child: Text(
+                  formatCallDuration(Duration(seconds: call.durationSeconds!)),
+                  style: context.typography.meta.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ),
+            if (onCallBack != null)
+              IconButton(
+                tooltip: 'اتصل تاني',
+                icon: const Icon(Icons.call_outlined),
+                color: context.colors.accentGold,
+                onPressed: onCallBack,
+              ),
+          ],
+        ),
       ),
     );
   }
