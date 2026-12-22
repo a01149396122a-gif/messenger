@@ -397,7 +397,7 @@ class ChatComposerBar extends StatelessWidget {
                     PulseDot(
                       child: Icon(
                         Icons.fiber_manual_record,
-                        size: 12,
+                        size: 12, // design-lint: ok (نقل حرفي لنقطة التسجيل من الشات)
                         color: context.colors.danger,
                       ),
                     ),
@@ -434,13 +434,13 @@ class ChatComposerBar extends StatelessWidget {
                         height: 18,
                         width: 18,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2,
+                          strokeWidth: 2, // design-lint: ok (نقل حرفي لمؤشر الإرسال من الشات)
                           color: context.colors.surface,
                         ),
                       )
                     : const Icon(
                         Icons.send_rounded,
-                        size: 22,
+                        size: 22, // design-lint: ok (نقل حرفي لأيقونة الإرسال من الشات)
                         textDirection: TextDirection.rtl,
                       ),
               ),

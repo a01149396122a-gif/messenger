@@ -107,7 +107,7 @@ class ChatVoiceBubble extends StatelessWidget {
                     ),
                     child: Icon(
                       playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                      size: 22,
+                      size: 22, // design-lint: ok (نقل حرفي لمقاس 22 من الشات، مفيش توكن ليه)
                       color: context.colors.onAccentGold,
                     ),
                   ),

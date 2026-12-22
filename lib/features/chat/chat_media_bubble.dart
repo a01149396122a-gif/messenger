@@ -133,7 +133,7 @@ class ChatFileBubble extends StatelessWidget {
         children: <Widget>[
           Icon(
             Icons.insert_drive_file_outlined,
-            size: 26,
+            size: 26, // design-lint: ok (نقل حرفي لمقاس أيقونة الملف من الشات)
             color: mine ? c.quoteOutBar : c.quoteInBar,
           ),
           const SizedBox(width: Space.u8),
@@ -196,7 +196,7 @@ class _MediaSkeleton extends StatelessWidget {
         width: Space.u24,
         height: Space.u24,
         child: CircularProgressIndicator(
-          strokeWidth: 2,
+          strokeWidth: 2, // design-lint: ok (نقل حرفي لسُمك مؤشر الهيكل من الشات)
           color: context.colors.textSecondary,
         ),
       ),
