@@ -89,8 +89,19 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8: بيشيل الكود والريسورس اللي مش مستخدمين (مكتبات Firebase
+            // وwebrtc والإشعارات بتيجي كاملة) وبيقص أسماء الكلاسات.
+            // Flutter والبلجنز بيوفروا keep rules في الـAAR بتاعتهم؛ القواعد
+            // الإضافية بتاعتنا في proguard-rules.pro.
+            // -PnoR8 (أو ORG_GRADLE_PROJECT_noR8=true) بيبني نسخة من غير
+            // تصغير، عشان نقارن البدء البارد والبطارية بين النسختين.
+            val noR8 = (project.findProperty("noR8") as String?)?.toBoolean() ?: false
+            isMinifyEnabled = !noR8
+            isShrinkResources = !noR8
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }
