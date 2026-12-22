@@ -1476,6 +1476,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.exitCurve,
     required this.pressedScale,
     this.enterCurve = Curves.easeOutCubic,
+    this.pressIn = const Duration(milliseconds: 100),
     this.locked = false,
   });
 
@@ -1508,6 +1509,11 @@ class AppMotion extends ThemeExtension<AppMotion> {
   /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
   final Curve enterCurve;
 
+  /// مدة استجابة الضغط: الزرار بيصغر لـ[pressedScale] في 100ms من لحظة
+  /// ما الصباع تنزل، مش بعد ما الحركة تخلص. أقصر من [fast] عشان الإحساس
+  /// يبقى «الزرار رد عليّ» مش «الزرار بيعمل أنيميشن».
+  final Duration pressIn;
+
   /// مفتاح قفل الحركة: true يعني كل المدد صفر وكل المنحنيات linear.
   final bool locked;
 
@@ -1525,6 +1531,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     popCurve: Cubic(0.34, 1.56, 0.64, 1.0),
     exitCurve: Cubic(0.4, 0, 1, 1),
     pressedScale: 0.97,
+    pressIn: Duration(milliseconds: 100),
   );
 
   /// كل الحركات مقفولة (اختبارات أو وضع تقليل الحركة).
@@ -1543,12 +1550,14 @@ class AppMotion extends ThemeExtension<AppMotion> {
     exitCurve: Curves.linear,
     pressedScale: 1,
     enterCurve: Curves.linear,
+    pressIn: Duration.zero,
     locked: true,
   );
 
   /// كل المدد اللي الشاشات بتستخدمها، في مكان واحد للاختبار والتدقيق.
   List<Duration> get durations => <Duration>[
         fast,
+        pressIn,
         normal,
         slow,
         skeleton,
@@ -1580,6 +1589,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'exitCurve': exitCurve,
         'pressedScale': pressedScale,
         'enterCurve': enterCurve,
+        'pressIn': pressIn,
         'locked': locked,
       };
 
@@ -1605,6 +1615,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? exitCurve,
     double? pressedScale,
     Curve? enterCurve,
+    Duration? pressIn,
     bool? locked,
   }) {
     return AppMotion(
@@ -1622,6 +1633,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
       exitCurve: exitCurve ?? this.exitCurve,
       pressedScale: pressedScale ?? this.pressedScale,
       enterCurve: enterCurve ?? this.enterCurve,
+      pressIn: pressIn ?? this.pressIn,
       locked: locked ?? this.locked,
     );
   }
@@ -1646,6 +1658,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
       exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
       pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
       enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
+      pressIn: _lerpDuration(pressIn, other.pressIn, t),
       locked: t < 0.5 ? locked : other.locked,
     );
   }

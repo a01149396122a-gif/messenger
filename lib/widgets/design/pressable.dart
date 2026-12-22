@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/design_tokens.dart';
 
@@ -12,8 +13,12 @@ import '../../theme/design_tokens.dart';
 /// العنصر (دايرة، كبسولة، مستطيل بحدود مدوّرة) بيفضل زي ما هو من غير ما
 /// المكوّن يعرف نصف القطر. المدة من [AppMotion.fast].
 ///
-/// لما الحركة تتقفل، pressedScale بتبقى 1 ومدد الطبقة صفر، فالزرار بيفضل
-/// ثابت ومفيش أي حركة.
+/// الاستجابة بتبدأ لحظة ما الصباع تنزل (onPointerDown) مش بعد ما الحركة
+/// تخلص: التصغير في [AppMotion.pressIn] (100ms)، والرجوع في
+/// [AppMotion.fast] لما الصباع تترفع أو اللمسة تتلغي.
+///
+/// لما الحركة تتقفل، pressedScale بتبقى 1 ومدد الطبقة والضغط صفر، فالزرار
+/// بيفضل ثابت ومفيش أي حركة.
 class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
@@ -21,6 +26,7 @@ class Pressable extends StatefulWidget {
     this.enabled = true,
     this.scale,
     this.overlay = true,
+    this.haptic = PressHaptic.none,
   });
 
   final Widget child;
@@ -33,8 +39,24 @@ class Pressable extends StatefulWidget {
   /// (`scale: 1`).
   final bool overlay;
 
+  /// رد لمسي أول ما الصباع تنزل. الافتراضي مفيش: الاهتزاز للتبديلات
+  /// (selection) والأحداث الكبيرة (impact) بس، مش لكل زرار.
+  final PressHaptic haptic;
+
   @override
   State<Pressable> createState() => _PressableState();
+}
+
+/// نوع الرد اللمسي عند الضغط.
+enum PressHaptic {
+  /// مفيش اهتزاز (الافتراضي).
+  none,
+
+  /// نقرة خفيفة: التبديلات والفلاتر.
+  selection,
+
+  /// نبضة أقوى: الأحداث الكبيرة بس (إنهاء مكالمة، حذف، إرسال).
+  impact,
 }
 
 class _PressableState extends State<Pressable> {
@@ -42,7 +64,19 @@ class _PressableState extends State<Pressable> {
 
   void _set(bool down) {
     if (!widget.enabled || _down == down) return;
+    if (down) _buzz();
     setState(() => _down = down);
+  }
+
+  void _buzz() {
+    switch (widget.haptic) {
+      case PressHaptic.none:
+        break;
+      case PressHaptic.selection:
+        HapticFeedback.selectionClick();
+      case PressHaptic.impact:
+        HapticFeedback.mediumImpact();
+    }
   }
 
   @override
@@ -76,7 +110,8 @@ class _PressableState extends State<Pressable> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down ? (widget.scale ?? motion.pressedScale) : 1,
-        duration: motion.fast,
+        // النزول في pressIn (100ms) من لحظة اللمس، والرجوع في fast.
+        duration: _down ? motion.pressIn : motion.fast,
         curve: motion.standardCurve,
         child: content,
       ),

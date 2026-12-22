@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_lock_service.dart';
@@ -47,6 +48,7 @@ import '../../data/chat_list_cache.dart';
 import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
+import 'add_person_sheet.dart';
 import 'starred_screen.dart';
 import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
@@ -1264,28 +1266,30 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     setState(() => _drafts = drafts);
   }
 
+  /// «إضافة شخص»: شيت سفلي بحقل @اسم المستخدم، والبحث بيفضل هنا زي ما
+  /// كان — الشيت بيرجّع الحساب بس.
   Future<void> _startDirect() async {
-    final username = await _askUsername();
-    if (username == null || username.isEmpty) return;
+    final user = await showAddPersonSheet(
+      context: context,
+      lookup: (username) async {
+        final found = await widget.repository.findByUsername(username);
+        if (found == null) {
+          // سببين مختلفين كانوا بيطلعوا نفس الرسالة: الاسم مش موجود، أو
+          // الحساب نفسه لسه ما فعّلش كود الدعوة (وساعتها البحث بيرجع فاضي
+          // لأي اسم). بنسأل قبل ما نقول للمستخدم إن الاسم غلط.
+          final bool? activated = await _inviteActivated();
+          return activated == false
+              ? const AddPersonInvitePending()
+              : const AddPersonNotFound();
+        }
+        if (found.id == widget.me.id) return const AddPersonSelf();
+        return AddPersonFound(found);
+      },
+    );
+    if (user == null || !mounted) return;
 
     setState(() => _busy = true);
     try {
-      final user = await widget.repository.findByUsername(username);
-      if (user == null) {
-        // سببين مختلفين كانوا بيطلعوا نفس الرسالة: الاسم مش موجود، أو
-        // الحساب نفسه لسه ما فعّلش كود الدعوة (وساعتها البحث بيرجع فاضي
-        // لأي اسم). بنسأل قبل ما نقول للمستخدم إن الاسم غلط.
-        final bool? activated = await _inviteActivated();
-        if (!mounted) return;
-        _toast(activated == false
-            ? 'فعّل كود الدعوة الأول عشان تقدر تلاقي حد.'
-            : 'مفيش حد بالاسم ده');
-        return;
-      }
-      if (user.id == widget.me.id) {
-        _toast('ده اسمك انت');
-        return;
-      }
       final chatId = await widget.repository.createDirectChat(user.id);
       if (!mounted) return;
       await _open(
@@ -1564,13 +1568,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
-  Future<String?> _askUsername() {
-    return showAppDialog<String>(
-      context: context,
-      builder: (_) => const _UsernameDialog(),
-    );
-  }
-
   void _showNewChatSheet() {
     final accent = context.colors.accentGold;
     showAppSheet<void>(
@@ -1839,7 +1836,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
       labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
       selected: selected,
-      onSelected: (_) => onTap(),
+      // التبديل بين الفلاتر: نقرة خفيفة (selectionClick)، مش نبضة.
+      onSelected: (_) {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
     );
   }
 
@@ -2479,47 +2480,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         },
         ),
       ),
-    );
-  }
-}
-
-/// حوارات بتملك الـ controllers بتاعتها وبتتخلص منها مع نفسها.
-class _UsernameDialog extends StatefulWidget {
-  const _UsernameDialog();
-
-  @override
-  State<_UsernameDialog> createState() => _UsernameDialogState();
-}
-
-class _UsernameDialogState extends State<_UsernameDialog> {
-  final TextEditingController _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('محادثة جديدة'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('إلغاء'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('افتح'),
-        ),
-      ],
     );
   }
 }

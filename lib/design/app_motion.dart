@@ -279,6 +279,10 @@ Future<T?> showAppSheet<T>({
   Color? barrierColor,
   BoxConstraints? constraints,
   double? scaleFrom,
+  /// منحنى الطلوع. الافتراضي [AppMotion.decelerateCurve] (جدول ٢ صف ١)؛
+  /// الشيتات اللي بتظهر نتيجة إجراء مباشر (زي «إضافة شخص») بتاخد
+  /// [AppMotion.enterCurve].
+  Curve? enterCurve,
   /// محتوى الشيت بيتلف في تمرير لو أطول من الشاشة. بيتقفل عند الشيتات
   /// اللي جوّاها قايمة بتسكرول لوحدها (ListView) عشان ما يحصلش تمرير جوه تمرير.
   bool scrollBody = false,
@@ -303,8 +307,9 @@ Future<T?> showAppSheet<T>({
     sheetAnimationStyle: AnimationStyle(
       duration: motion.normal,
       reverseDuration: motion.fast,
-      // جدول ٢ صف ١: fastOutSlowIn للطلوع، وexitCurve للنزول.
-      curve: motion.decelerateCurve,
+      // جدول ٢ صف ١: fastOutSlowIn للطلوع (أو المنحنى المطلوب)،
+      // وexitCurve للنزول.
+      curve: enterCurve ?? motion.decelerateCurve,
       reverseCurve: motion.exitCurve,
     ),
     builder: (sheetContext) {
