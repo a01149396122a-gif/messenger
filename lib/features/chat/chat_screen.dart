@@ -5655,25 +5655,6 @@ class _ChatScreenState extends State<ChatScreen>
 
   String _durationLabel(int seconds) => formatVoiceDuration(seconds);
 
-  /// امتدادات الصوت المعروفة. رسالة نوعها voice ومسارها مش صوت = صف
-  /// خربان، ومكانه مش زرار تشغيل بيرجع 400.
-  static const Set<String> _audioExtensions = <String>{
-    'mp3',
-    'm4a',
-    'aac',
-    'ogg',
-    'opus',
-    'wav',
-    'webm',
-  };
-
-  static bool _looksLikeAudio(String path) {
-    final clean = path.split('?').first;
-    final dot = clean.lastIndexOf('.');
-    if (dot < 0 || dot == clean.length - 1) return false;
-    return _audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
-  }
-
   /// فقاعة الرسالة الصوتية.
   ///
   /// الشكل والرسم كله في [ChatVoiceBubble]؛ هنا بس الحالات والحركات:
@@ -5689,7 +5670,7 @@ class _ChatScreenState extends State<ChatScreen>
     // نوع الرسالة في الداتابيز 'voice' بس الملف مش صوت (ملصق أو صورة
     // اتحفظوا بالنوع الغلط). زرار التشغيل هنا كنترول مالوش وجود — بياخد
     // 400 NoSuchKey ويفضل صامت.
-    if (path == null || !_looksLikeAudio(path)) {
+    if (path == null || !message.isVoicePlayable) {
       return _expiredMedia(
         'المرفق ده مش صوت — مفيش حاجة تتشغّل',
         Icons.volume_off_outlined,

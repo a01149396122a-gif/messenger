@@ -17,9 +17,8 @@ import 'voice_waveform.dart';
 /// موضع التشغيل بيوصل كـ[ValueListenable]: النبضة الواحدة بتعيد بناء
 /// الفقاعة الشغالة بس (جوه [RepaintBoundary])، مش الشات كله.
 ///
-/// المقاس ثابت: العرض من [Sizes.voiceBubbleWidth] والارتفاع مجموع الموجة
-/// وصف الميتا، فكل الرسايل الصوتية بنفس الشكل مهما كان طول التسجيل أو شكل
-/// الموجة (زي واتساب).
+/// العرض من مدة التسجيل: القصيرة أضيق والطويلة بتوصل للسقف (زي واتساب)،
+/// والارتفاع مجموع الموجة وصف الميتا فمابيتغيّرش مع المدة.
 class ChatVoiceBubble extends StatelessWidget {
   const ChatVoiceBubble({
     super.key,
@@ -86,10 +85,11 @@ class ChatVoiceBubble extends StatelessWidget {
           builder: (BuildContext context, BoxConstraints constraints) {
             // على شاشة أضيق من العرض الثابت بناخد المتاح بدل ما نفيض بره
             // الفقاعة؛ العرض بيفضل ثابت على نفس الشاشة.
+            final double wanted = widthForSeconds(seconds);
             final double width = constraints.maxWidth.isFinite &&
-                    constraints.maxWidth < Sizes.voiceBubbleWidth
+                    constraints.maxWidth < wanted
                 ? constraints.maxWidth
-                : Sizes.voiceBubbleWidth;
+                : wanted;
             // الموجة بتاخد اللي فاضل بعد زرار التشغيل والفراغ اللي جنبه.
             final double waveWidth = width - Sizes.avatarChatHeader - Space.u10;
 
@@ -218,7 +218,9 @@ class ChatVoiceBubble extends StatelessWidget {
     return FutureBuilder<File?>(
       // الـfuture محفوظ لكل مسار: بناء واحد جديد مع كل إعادة رسم كان
       // بيرجّع الموجة لأيقونة وتاني، نفس علة الرفّة.
-      future: _files.putIfAbsent(path, () => MediaCache.instance.lookup(path)),
+      // get مش lookup: الملف الصغير بيتنزّل مرة ويتحفظ، فالموجة بتبان من
+      // غير ما المستخدم يدوس تشغيل الأول (lookup كان بيرجّع أيقونة بس).
+      future: _files.putIfAbsent(path, () => MediaCache.instance.get(path)),
       builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
         final file = snapshot.data;
         if (file == null) {
@@ -244,6 +246,16 @@ class ChatVoiceBubble extends StatelessWidget {
       },
     );
   }
+}
+
+/// عرض فقاعة الصوت من المدة: القصيرة أضيق، والطويلة بتقف عند السقف.
+///
+/// قبل كده كان العرض ثابت لكل الرسايل، فثانية واحدة و١٠٠ ثانية ليهم نفس
+/// الحجم — ومش ممكن تعرف مدة الرسالة من شكلها.
+double widthForSeconds(int seconds) {
+  final clamped = seconds.clamp(0, Sizes.voiceBubbleFullAtSeconds);
+  return Sizes.voiceBubbleMinWidth +
+      (Sizes.voiceBubbleWidthPerSecond * clamped);
 }
 
 /// مدة الرسالة الصوتية بصيغة m:ss بأرقام عربية-هندية.

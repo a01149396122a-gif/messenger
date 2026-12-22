@@ -134,6 +134,40 @@ class ChatMessage {
   /// فالملف ما بيتكررش في التخزين لما نفس الصورة تتحوّل عشر مرات.
   bool get isForwarded => metadata?['forwarded'] == true;
 
+  /// امتدادات الصوت المعروفة.
+  static const Set<String> audioExtensions = <String>{
+    'mp3',
+    'm4a',
+    'm4b',
+    'aac',
+    'ogg',
+    'opus',
+    'wav',
+    'webm',
+    'mp4',
+    '3gp',
+    'amr',
+    'caf',
+  };
+
+  /// الرسالة الصوتية دي فيها حاجة تتشغّل فعلًا؟
+  ///
+  /// قبل كده كان الفحص على الامتداد بس، والتسجيلات القديمة اللي اتحفظت
+  /// بـ`.mp4` أو من غير امتداد كانت بتقع في خانة «المرفق ده مش صوت» —
+  /// يعني مفيش زرار تشغيل خالص والدوس على الفقاعة مش بيعمل حاجة. الـmime
+  /// `audio/*` دليل أقوى من الامتداد.
+  bool get isVoicePlayable {
+    if (!isVoice) return false;
+    final stored = attachmentPath;
+    if (stored == null) return false;
+    final mime = attachmentMime?.toLowerCase();
+    if (mime != null && mime.startsWith('audio/')) return true;
+    final clean = stored.split('?').first;
+    final dot = clean.lastIndexOf('.');
+    if (dot < 0 || dot == clean.length - 1) return false;
+    return audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
+  }
+
   /// طول الرسالة الصوتية بالثواني (من الـ metadata).
   int get voiceSeconds =>
       ((metadata?['duration'] as num?)?.toDouble() ?? 0).round();

@@ -860,11 +860,23 @@ abstract final class Sizes {
   /// قطر زر التشغيل الدائري جوه الرسالة الصوتية (جوّه هدف ٤٨).
   static const double voicePlayButton = 36;
 
-  /// عرض فقاعة الرسالة الصوتية.
+  /// أقصى عرض لفقاعة الرسالة الصوتية.
   ///
-  /// ثابت لكل الرسايل الصوتية مهما كان طول التسجيل أو شكل الموجة (زي
-  /// واتساب)؛ على شاشة أضيق منه بناخد المتاح بدل ما نفيض.
+  /// العرض بيطول مع المدة زي واتساب: القصيرة بتاخد [voiceBubbleMinWidth]
+  /// والطويلة بتوصل للسقف ده عند [voiceBubbleFullAtSeconds] ثانية وبعدها
+  /// بتقف؛ على شاشة أضيق بناخد المتاح بدل ما نفيض.
   static const double voiceBubbleWidth = 232;
+
+  /// عرض فقاعة الصوت لأقصر تسجيل (ثانية واحدة أو أقل).
+  static const double voiceBubbleMinWidth = 168;
+
+  /// كل ثانية تسجيل بتزوّد عرض الفقاعة بالقد ده.
+  ///
+  /// (232 - 168) / 40 = 1.6: عند ٤٠ ثانية الفقاعة بتوصل للسقف.
+  static const double voiceBubbleWidthPerSecond = 1.6;
+
+  /// بعد الثواني دي الفقاعة بتقف عند [voiceBubbleWidth].
+  static const int voiceBubbleFullAtSeconds = 40;
 
   /// ارتفاع الموجة جوه الفقاعة الصوتية.
   static const double voiceWaveHeight = 26;
