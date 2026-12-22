@@ -23,6 +23,7 @@ import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
+import '../../data/crash_reporting.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
