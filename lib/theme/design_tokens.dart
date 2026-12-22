@@ -981,6 +981,10 @@ abstract final class Layout {
     webBreakpointWide,
   ];
 
+  /// مسافة السكرول اللي بعدها بيّلة التاريخ في هيدر المحادثة تبقى ظاهرة
+  /// بالكامل (opacity من 0 لـ1 على المسافة دي).
+  static const double headerDatePillScroll = 120;
+
   /// حد السحب اللي بيفعّل الرد على الرسالة.
   static const double swipeReplyThreshold = 64;
 
