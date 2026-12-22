@@ -5619,7 +5619,9 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       file = await MediaCache.instance.get(path);
     } catch (error, stack) {
-      // التنزيل رمى استثناء (شبكة أو تخزين): قبل كده الخطأ كان بيتاكل في
+      // شبكة أمان: MediaCache.get بتبلع أخطاء التنزيل وترجّع null، فالمسار
+      // ده نادر — الفشل الحقيقي بيتغطى في الفرع اللي تحت.
+      // قبل كده الخطأ كان بيتاكل في
       // unawaited، فالمستخدم بيدوس على التشغيل ومفيش أي رد خالص — لا صوت
       // ولا رسالة. دلوقتي بيقول له إيه اللي حصل، والسبب بيتسجل.
       CrashReporting.recordUnexpected(
@@ -5644,8 +5646,15 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (url == null) {
       // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
-      // موجود على التخزين مش إن الزرار بايظ.
-      if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
+      // موجود على التخزين مش إن الزرار بايظ — والسبب المسجّل بيفرّق بين
+      // «مش موجود» و«فشل تنزيل».
+      final reason = MediaCache.instance.lastFailureFor(path);
+      debugPrint('voice download failed: $path -> ${reason ?? 'unknown'}');
+      if (mounted) {
+        _toast(reason == null || reason == 'not_found'
+            ? 'الملف الصوتي مش موجود على السيرفر'
+            : 'الملف الصوتي مش راضي ينزل — جرّب تاني');
+      }
       return;
     }
     if (!mounted) return;

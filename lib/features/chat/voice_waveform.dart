@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/material.dart';
+
+import '../../data/media_cache.dart';
 import '../../theme/app_theme.dart';
 
 
@@ -35,6 +37,15 @@ class VoiceWaveform extends StatefulWidget {
   static final Map<String, List<double>> _cache = <String, List<double>>{};
   static const int _cacheLimit = 150;
 
+  static bool _clearRegistered = false;
+
+  /// الموجات ملك الحساب: بتتمسح مع كاش الميديا ومع الخروج.
+  static void _registerClearOnce() {
+    if (_clearRegistered) return;
+    _clearRegistered = true;
+    MediaCache.registerMemoryCache(_cache.clear);
+  }
+
   static void _remember(String path, List<double> samples) {
     if (_cache.length >= _cacheLimit && !_cache.containsKey(path)) {
       _cache.remove(_cache.keys.first); // الأقدم
@@ -62,7 +73,11 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
   }
 
   Future<void> _load() async {
-    final cached = VoiceWaveform._cache[widget.path];
+    VoiceWaveform._registerClearOnce();
+    // المسار وقت البدء: لو الودجت اتغيّر وهو بينتظر، البيانات دي بتاعة
+    // المسار القديم ومش لازم تتحفظ باسم الجديد.
+    final path = widget.path;
+    final cached = VoiceWaveform._cache[path];
     if (cached != null) {
       setState(() => _samples = cached);
       return;
@@ -70,14 +85,16 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
     try {
       final controller = WaveformExtractionController();
       final data = await controller.extractWaveformData(
-        path: widget.path,
+        path: path,
         noOfSamples: 48,
       );
-      VoiceWaveform._remember(widget.path, data);
-      if (mounted) setState(() => _samples = data);
+      VoiceWaveform._remember(path, data);
+      if (mounted && path == widget.path) setState(() => _samples = data);
     } catch (_) {
       // الملف تلف أو المنصة رفضت: منرسمش موجة كدابة، بنسيب الشريط بس.
-      if (mounted) setState(() => _samples = const <double>[]);
+      if (mounted && path == widget.path) {
+        setState(() => _samples = const <double>[]);
+      }
     }
   }
 

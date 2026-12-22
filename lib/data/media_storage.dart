@@ -513,6 +513,10 @@ class FallbackMediaStorage implements MediaStorage {
   Future<T?> _safe<T>(Future<T?> Function() call) async {
     try {
       return await call();
+    } on MediaReadFailure {
+      // سبب القراءة مش تفصيلة: الكاش بيسجّله ويوريه للمستخدم في الفقاعة.
+      // بلعه هنا كان بيحوّل كل فشل لـnull صامت.
+      rethrow;
     } catch (_) {
       return null;
     }

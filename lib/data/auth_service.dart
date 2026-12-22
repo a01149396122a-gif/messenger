@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -206,7 +206,18 @@ class AuthService {
     }
     // كاش الميديا وكاشات الرام (لينكات موقّعة، بلاطات الخلفية) ملك الحساب
     // اللي خرج: جهاز مشترك مايفضلش فيه صور حد تاني بعد الخروج.
-    await MediaCache.instance.clear();
+    await _clearMediaCacheAfterSignOut();
+  }
+
+  /// المسح بعد الخروج مش جزء من نجاح الخروج: لو فشل (قرص مشغول/صلاحية)
+  /// المستخدم لازم يبقى خارج الحساب برضه، والسبب يتسجّل.
+  Future<void> _clearMediaCacheAfterSignOut() async {
+    try {
+      await MediaCache.instance.clear();
+    } catch (error) {
+      // المسح مش حرج: المستخدم خارج الحساب على أي حال.
+      debugPrint('media cache clear after sign out failed: $error');
+    }
   }
 
   /// خروج من كل الأجهزة: بيقفل الجلسة على الجهاز ده وعلى كل جهاز تاني
@@ -222,7 +233,7 @@ class AuthService {
     } finally {
       signingOutManually = false;
     }
-    await MediaCache.instance.clear();
+    await _clearMediaCacheAfterSignOut();
   }
 
   /// عدد الجلسات المفتوحة على الحساب (بما فيها الجهاز ده).

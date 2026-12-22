@@ -169,6 +169,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   void didUpdateWidget(CachedMediaImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path || oldWidget.bucket != widget.bucket) {
+      // صورة المسار القديم ما تفضلش معروضة، وعلم الفشل القديم ما يلزقش
+      // على الصورة الجديدة (كان بيوقف إعادة المحاولة عند رجوع النت).
+      _shown = null;
+      _loadFailed = false;
       _future = _load();
     }
   }
