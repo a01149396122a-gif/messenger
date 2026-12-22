@@ -5762,7 +5762,10 @@ class _ChatScreenState extends State<ChatScreen>
       if (!played) {
         if (mounted) {
           setState(() => _playingVoiceUrl = null);
-          _toast('الرسالة الصوتية مش بتشتغل على الجهاز ده');
+          final why = VoiceService.instance.lastPlaybackError;
+          _toast(why == null || why.isEmpty
+              ? 'الرسالة الصوتية مش بتشتغل على الجهاز ده'
+              : 'مش بتشتغل: ${why.length > 90 ? why.substring(0, 90) : why}');
         }
         return;
       }
