@@ -5465,7 +5465,7 @@ class _ChatScreenState extends State<ChatScreen>
                   ),
                 ),
               if (message.isFile && !message.isVideo) _fileBubble(message),
-              if (message.isVoice) _voiceBubble(message),
+              if (message.isVoice) _voiceBubble(message, mine: mine),
               // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
               // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
               if (!isMedia && !_isVideoNameOnly(message)) ...<Widget>[
@@ -5477,7 +5477,9 @@ class _ChatScreenState extends State<ChatScreen>
               // سطر «وفّرت ٦٤٪» اتشال من الفقاعة: ده كلام للمطورين مش
               // للمستخدم، وكان بيبان تحت كل صورة مرسلة. الحجمين لسه
               // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
-              if (isMedia)
+              // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
+              // يتكرروا هنا بره الفقاعة.
+              if (isMedia && !message.isVoice)
                 Padding(
                   // 12: الوقت كان ملزوق في حرف الصورة من تحت.
                   padding: const EdgeInsets.only(top: Space.u12),
@@ -5840,7 +5842,13 @@ class _ChatScreenState extends State<ChatScreen>
   final Map<String, Future<File?>> _voiceFileFutures =
       <String, Future<File?>>{};
 
-  Widget _voiceBubble(ChatMessage message) {
+  /// فقاعة الرسالة الصوتية.
+  ///
+  /// الشكل زي واتساب: سطر فيه زرار التشغيل والموجة، وتحته صف رفيع واحد فيه
+  /// المدة ووقت الرسالة وعلامة القراءة. المقاس ثابت: العرض من توكن
+  /// [Sizes.voiceBubbleWidth] والارتفاع مجموع الموجة وصف الميتا، فكل
+  /// الرسايل الصوتية بنفس الشكل مهما كان طول التسجيل أو شكل الموجة.
+  Widget _voiceBubble(ChatMessage message, {required bool mine}) {
     if (message.mediaExpired) {
       return _expiredMedia(
         'الرسالة الصوتية دي اتشالت لتوفير المساحة',
@@ -5857,114 +5865,191 @@ class _ChatScreenState extends State<ChatScreen>
         Icons.volume_off_outlined,
       );
     }
+    final c = AppChatColors.of(context);
     final playing = _playingVoiceUrl != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
     final total = message.voiceSeconds > 0
         ? Duration(seconds: message.voiceSeconds) // design-lint: ok
         : (VoiceService.instance.duration ?? Duration.zero);
+    // المدة ووقت الرسالة بنفس ستايل الميتا بالظبط، وعلى خلفية الفقاعة نفسها.
+    final Color onColor = mine ? c.outgoingBubble : c.incomingBubble;
+    final TextStyle metaStyle = _metaStyle(c, mine: mine, onColor: onColor);
 
     return InkWell(
       onTap: () => _toggleVoice(message),
       borderRadius: BorderRadius.circular(context.radii.pill),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.u2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              // المواصفة: زر التشغيل 36 (توكن 36 الوحيد حاليًا).
-              height: Sizes.avatarChatHeader,
-              width: Sizes.avatarChatHeader,
-              decoration: BoxDecoration(
-                // المواصفة: زر التشغيل ذهبي بأيقونة onAccentGold.
-                color: context.colors.accentGold,
-                shape: BoxShape.circle,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // على شاشة أضيق من العرض الثابت بناخد المتاح بدل ما نفيض بره
+          // الفقاعة؛ العرض بيفضل ثابت على نفس الشاشة.
+          final double width = constraints.maxWidth.isFinite &&
+                  constraints.maxWidth < Sizes.voiceBubbleWidth
+              ? constraints.maxWidth
+              : Sizes.voiceBubbleWidth;
+          // الموجة بتاخد اللي فاضل بعد زرار التشغيل والفراغ اللي جنبه.
+          final double waveWidth =
+              width - Sizes.avatarChatHeader - Space.u10;
+
+          Widget wave(Duration position) {
+            if (playing && _playingVoiceUrl != null) {
+              return VoiceWaveform(
+                path: _playingVoiceUrl!,
+                position: position,
+                total: total,
+                onSeek: (target) => VoiceService.instance.seekTo(target),
+                width: waveWidth,
+                height: Sizes.voiceWaveHeight,
+              );
+            }
+            // الموجة الحقيقية بتترسم حتى وهي واقفة، لو الملف موجود على
+            // الجهاز. لو الملف مش متحمّل بنسيب الأيقونة بدل ما نرسم موجة
+            // مزيفة.
+            return FutureBuilder<File?>(
+              // الـfuture محفوظ لكل مسار: بناء واحد جديد مع كل إعادة رسم
+              // كان بيرجّع الموجة لأيقونة وتاني، نفس علة الرفّة.
+              future: _voiceFileFutures.putIfAbsent(
+                path,
+                () => MediaCache.instance.lookup(path),
               ),
-              child: Icon(
-                playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                size: 22,
-                color: context.colors.onAccentGold,
-              ),
-            ),
-            const SizedBox(width: Space.u10),
-            if (playing && _playingVoiceUrl != null)
-              StreamBuilder<Duration>(
-                stream: VoiceService.instance.positionStream,
-                builder: (context, snapshot) {
-                  final position = snapshot.data ?? Duration.zero;
-                  return VoiceWaveform(
-                    path: _playingVoiceUrl!,
-                    position: position,
-                    total: total,
-                    onSeek: (target) => VoiceService.instance.seekTo(target),
-                  );
-                },
-              )
-            else
-              // الموجة الحقيقية بتترسم حتى وهي واقفة، لو الملف موجود على
-              // الجهاز. قبل كده كانت أيقونة ثابتة، والشكل عند الراحة مش زي
-              // أي ماسنجر. لو الملف مش متحمّل بنسيب الأيقونة بدل ما نرسم
-              // موجة مزيفة.
-              FutureBuilder<File?>(
-                // الـfuture محفوظ لكل مسار: بناء واحد جديد مع كل إعادة رسم
-                // كان بيرجّع الموجة لأيقونة وتاني، نفس علة الرفّة.
-                future: _voiceFileFutures.putIfAbsent(
-                  path,
-                  () => MediaCache.instance.lookup(path),
-                ),
-                builder: (context, snapshot) {
-                  final file = snapshot.data;
-                  if (file == null) {
-                    return Icon(
+              builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
+                final file = snapshot.data;
+                if (file == null) {
+                  return SizedBox(
+                    width: waveWidth,
+                    height: Sizes.voiceWaveHeight,
+                    child: Icon(
                       Icons.graphic_eq_rounded,
-                      size: 18,
+                      size: Sizes.iconSm,
                       color: context.colors.textSecondary,
-                    );
-                  }
-                  return VoiceWaveform(
-                    path: file.path,
-                    position: Duration.zero,
-                    total: total,
-                    onSeek: (target) => unawaited(_toggleVoice(message)),
+                    ),
                   );
-                },
-              ),
-            const SizedBox(width: Space.u6),
-            Text(
-              playing
-                  ? _durationLabel(VoiceService.instance.position.inSeconds)
-                  : _durationLabel(message.voiceSeconds),
-              style: context.typography.meta.copyWith(color: context.colors.textPrimary),
-            ),
-            if (playing) ...<Widget>[
-              SizedBox(width: context.spacing.sm),
-              GestureDetector(
-                onTap: () async {
-                  final current = VoiceService.instance.speed;
-                  final index = VoiceService.speeds.indexOf(current);
-                  final next = VoiceService
-                      .speeds[(index + 1) % VoiceService.speeds.length];
-                  await VoiceService.instance.setSpeed(next);
-                  if (mounted) setState(() {});
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Space.u6,
-                    vertical: Space.u1,
-                  ),
+                }
+                return VoiceWaveform(
+                  path: file.path,
+                  position: Duration.zero,
+                  total: total,
+                  onSeek: (target) => unawaited(_toggleVoice(message)),
+                  width: waveWidth,
+                  height: Sizes.voiceWaveHeight,
+                );
+              },
+            );
+          }
+
+          Widget content(Duration position) {
+            return Row(
+              children: <Widget>[
+                Container(
+                  // المواصفة: زر التشغيل 36 (توكن 36 الوحيد حاليًا).
+                  height: Sizes.avatarChatHeader,
+                  width: Sizes.avatarChatHeader,
                   decoration: BoxDecoration(
-                    color: context.colors.card,
-                    borderRadius: BorderRadius.circular(context.radii.pill),
+                    // المواصفة: زر التشغيل ذهبي بأيقونة onAccentGold.
+                    color: context.colors.accentGold,
+                    shape: BoxShape.circle,
                   ),
-                  child: Text(
-                    _speedLabel(VoiceService.instance.speed),
-                    style: context.typography.meta.copyWith(color: context.colors.primary),
+                  child: Icon(
+                    playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                    size: 22,
+                    color: context.colors.onAccentGold,
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
+                const SizedBox(width: Space.u10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SizedBox(
+                        height: Sizes.voiceWaveHeight,
+                        child: wave(position),
+                      ),
+                      const SizedBox(height: Space.u2),
+                      // الصف الرفيع: المدة، وقت الرسالة، وعلامة القراءة —
+                      // على طرف الفقاعة زي واتساب. الارتفاع ثابت عشان
+                      // الفقاعة ما تتغيّرش لما زرار السرعة يظهر.
+                      SizedBox(
+                        height: Sizes.voiceMetaRowHeight,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  _durationLabel(
+                                    playing
+                                        ? position.inSeconds
+                                        : message.voiceSeconds,
+                                  ),
+                                  style: metaStyle,
+                                ),
+                                const SizedBox(width: Space.u6),
+                                _meta(message, mine: mine),
+                                if (playing) ...<Widget>[
+                                  const SizedBox(width: Space.u6),
+                                  GestureDetector(
+                                    onTap: () async {
+                                      final current = VoiceService.instance.speed;
+                                      final index =
+                                          VoiceService.speeds.indexOf(current);
+                                      final next = VoiceService.speeds[
+                                          (index + 1) %
+                                              VoiceService.speeds.length];
+                                      await VoiceService.instance
+                                          .setSpeed(next);
+                                      if (mounted) setState(() {});
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: Space.u6,
+                                        vertical: Space.u1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: context.colors.card,
+                                        borderRadius: BorderRadius.circular(
+                                          context.radii.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        _speedLabel(
+                                          VoiceService.instance.speed,
+                                        ),
+                                        style: context.typography.meta.copyWith(
+                                          color: context.colors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+
+          if (!playing) {
+            return SizedBox(width: width, child: content(Duration.zero));
+          }
+          // المدة وهي شغالة لازم تتحرك مع الصوت، فالفقاعة كلها بتتسمع على
+          // نفس الستريم (الموجة والمدة).
+          return SizedBox(
+            width: width,
+            child: StreamBuilder<Duration>(
+              stream: VoiceService.instance.positionStream,
+              builder: (BuildContext context, AsyncSnapshot<Duration> snapshot) {
+                return content(snapshot.data ?? Duration.zero);
+              },
+            ),
+          );
+        },
       ),
     );
   }
