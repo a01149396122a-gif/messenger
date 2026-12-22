@@ -275,10 +275,15 @@ class AppLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final asset = branding.logoAsset;
     if (asset != null && asset.isNotEmpty) {
+      // الأصل 1024×1024 وبيتعرض 26–64 بكسل: بنفكّه بحجم العرض الفعلي
+      // (منطقي × كثافة الشاشة) بدل ما نفك الأصل كامل في الذاكرة لكل نسخة.
+      final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+      final pixels = (size * ratio).round();
       return Image.asset(
         asset,
         width: size,
         height: size,
+        cacheWidth: pixels > 0 ? pixels : null,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stack) =>
             Icon(branding.logoIcon, size: size, color: color),
