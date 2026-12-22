@@ -69,6 +69,26 @@ def mah_for(uid):
     return None
 
 
+def cpu_ms(pid):
+    """وقت المعالج التراكمي للعملية بالمللي ثانية (utime+stime من /proc)."""
+    if not pid:
+        return None
+    out = E.shell("cat /proc/%s/stat" % pid).stdout or ""
+    parts = out.split()
+    if len(parts) < 15:
+        return None
+    try:
+        return (int(parts[13]) + int(parts[14])) * 10  # CLK_TCK=100
+    except ValueError:
+        return None
+
+
+def pss_kb():
+    out = E.shell("dumpsys meminfo %s | grep TOTAL" % E.PKG).stdout or ""
+    m = re.search(r"TOTAL\s+(\d+)", out)
+    return int(m.group(1)) if m else None
+
+
 def cold_start():
     """بدء بارد: am start -W -S، ولو مفيش TotalTime نقرأ «Displayed» من اللوج."""
     times = []
@@ -83,6 +103,9 @@ def cold_start():
             print("COLD_FULL %s" % text.replace("\n", " ~ "), flush=True)
         t = None
         m = re.search(r"TotalTime:\s*(\d+)", text)
+        if not m:
+            # API 34: مع LaunchState UNKNOWN مفيش TotalTime، لكن WaitTime موجود.
+            m = re.search(r"WaitTime:\s*(\d+)", text)
         if m:
             t = int(m.group(1))
         else:
@@ -116,14 +139,35 @@ def measure(apk, label):
     uid = uid_of()
     times, med = cold_start()
     print("COLD %s times=%s median=%s" % (label, times, med), flush=True)
+    # المحاكي بيقول "Computed drain: 0" في batterystats، فمفيش mAh يتقاس.
+    # بدالها: وقت المعالج الفعلي للعملية + الذاكرة، وده اللي بيفرق في البطارية.
+    mah = mah_for(uid) if uid else None
     E.shell("dumpsys batterystats --reset")
     time.sleep(2)
     E.launch()
+    time.sleep(3)
+    pid = (E.shell("pidof %s" % E.PKG).stdout or "").strip().split()[0:1]
+    pid = pid[0] if pid else None
+    cpu0 = cpu_ms(pid)
     time.sleep(BATTERY_SECONDS)
-    E.screencap("battery-%s" % label)
-    mah = mah_for(uid) if uid else None
-    print("BATTERY %s uid=%s mAh=%s over %ds" % (label, uid, mah, BATTERY_SECONDS), flush=True)
-    return {"label": label, "install": True, "cold": times, "median": med, "mah": mah}
+    cpu1 = cpu_ms(pid)
+    pss = pss_kb()
+    E.screencap("idle-%s" % label)
+    cpu = (cpu1 - cpu0) if (cpu0 is not None and cpu1 is not None) else None
+    print(
+        "IDLE %s uid=%s pid=%s cpu_ms=%s pss_kb=%s mah=%s over %ds"
+        % (label, uid, pid, cpu, pss, mah, BATTERY_SECONDS),
+        flush=True,
+    )
+    return {
+        "label": label,
+        "install": True,
+        "cold": times,
+        "median": med,
+        "cpu": cpu,
+        "pss": pss,
+        "mah": mah,
+    }
 
 
 def main():
@@ -142,15 +186,19 @@ def main():
     rows = []
     for apk, label in ((apks[0], "r8"), (apks[1], "nor8")):
         rows.append(measure(apk, label))
-    lines = ["label install cold_times median_ms battery_mAh_%ds" % BATTERY_SECONDS]
+    lines = [
+        "label install cold_times median_ms cpu_ms_%ds pss_kb battery_mAh" % BATTERY_SECONDS
+    ]
     for r in rows:
         lines.append(
-            "%s %s %s %s %s"
+            "%s %s %s %s %s %s %s"
             % (
                 r["label"],
                 r.get("install"),
                 ",".join(str(t) for t in r.get("cold") or []),
                 r.get("median"),
+                r.get("cpu"),
+                r.get("pss"),
                 r.get("mah"),
             )
         )
