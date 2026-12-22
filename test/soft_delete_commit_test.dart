@@ -1,0 +1,76 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+
+import 'fake_repository.dart';
+
+/// الحذف الناعم بيدي 6 ثواني تراجع، والنداء للسيرفر بيتبعت بعدهم.
+///
+/// الباج اللي الاختبار ده بيحرسه: لو المستخدم قفل المحادثة في الست ثواني،
+/// المؤقت كان بيتلغي والحذف ما بيتنفذش أبدًا — الرسالة تختفي من الشاشة
+/// وترجع تاني أول ما المحادثة تتفتح، يعني المستخدم شافها اتشذفت وهي موجودة.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  testWidgets('الخروج قبل مهلة التراجع بينفذ الحذف على السيرفر',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 800);
+    addTearDown(tester.view.reset);
+
+    final repo = FakeRepository(
+      chats: <ChatSummary>[directChat()],
+      messages: {
+        'chat-1': <ChatMessage>[
+          message(
+            id: 'm1',
+            chatId: 'chat-1',
+            seq: 1,
+            senderId: 'me',
+            content: 'رسالة رقم 1',
+          ),
+        ],
+      },
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatScreen(repository: repo, me: repo.me, chat: directChat()),
+    ));
+    await tester.pumpAndSettle();
+
+    // قائمة الرسالة: دوسة مطولة وبعدها «حذف».
+    await tester.longPress(find.text('رسالة رقم 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف'));
+    // مش pumpAndSettle: بيقدّم الوقت وممكن يعدّي الست ثواني.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      repo.calls.where((c) => c.startsWith('deleteMessage')),
+      isEmpty,
+      reason: 'الحذف اتبعت للسيرفر قبل ما مهلة التراجع تخلص',
+    );
+    expect(find.text('تراجع'), findsOneWidget, reason: 'مفيش زرار تراجع');
+
+    // الخروج من المحادثة قبل ما الست ثواني تخلص.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+
+    expect(
+      repo.calls,
+      contains('deleteMessage:m1'),
+      reason: 'الحذف ضاع لما المحادثة اتقفلت — الرسالة هترجع تاني',
+    );
+    // الشاشة اتقفلت: مفيش setState ولا استخدام لـcontext بعد كده، ومفيش
+    // استثناء طلع من الحذف الصامت.
+    expect(tester.takeException(), isNull);
+  });
+}
