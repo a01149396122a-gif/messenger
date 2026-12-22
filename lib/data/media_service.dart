@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../design/numerals.dart';
 import 'file_signature.dart';
 import 'image_compressor.dart';
+import 'media_cache.dart';
 import 'media_storage.dart';
 import 'permission_service.dart';
 import 'video_media.dart';
@@ -611,12 +613,18 @@ class MediaService {
     onProgress?.call(0);
     // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
     // MediaService، فالتحويل ما بيلمسش ولا شاشة.
-    return activeMediaStorage.upload(
+    final path = await activeMediaStorage.upload(
       chatId: chatId,
       uid: uid,
       media: media,
       onProgress: onProgress,
     );
+    // الملف موجود على الجهاز أصلًا: بنحفظه في الكاش تحت المسار على طول،
+    // فالفقاعة بتعرض صورتك من جهازك بدل ما تنزّلها من السيرفر تاني —
+    // ولو القراءة من السيرفر فشلت، صورتك بتبان برضه.
+    final local = media.localFile;
+    if (local != null) unawaited(MediaCache.instance.put(path, local));
+    return path;
   }
 
   /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.

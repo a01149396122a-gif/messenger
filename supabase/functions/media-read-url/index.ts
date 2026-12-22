@@ -114,11 +114,13 @@ Deno.serve(async (req) => {
   // الحساب اللي عليه الملف: مسار قديم مالوش صف = الحساب الأول.
   let slot = DEFAULT_SLOT;
   const { data: slotRow, error: slotErr } = await admin.rpc("media_slot_for", { p_path: path });
-  if (!slotErr && typeof slotRow === "number") {
-    slot = slotRow;
-  } else if (slotErr) {
+  if (slotErr) {
+    // مش بنخمّن الحساب الأول: أوبجكت على حساب ٢/٣ كان بيرجع 404 من B2،
+    // والعميل كان بيعرض صورة مكسورة للأبد من غير أي سبب. الفشل يبان.
     console.log(JSON.stringify({ event: "media_slot_lookup_failed", path, error: slotErr.message }));
+    return json({ error: "slot_lookup_failed" }, 500);
   }
+  if (typeof slotRow === "number") slot = slotRow;
   const creds = credsFor(slot);
   if (!creds) return json({ error: "storage_not_configured", slot }, 503);
   const aws = awsFor(creds);
