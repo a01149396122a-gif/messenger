@@ -73,9 +73,17 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.search,
     this.showDivider = false,
     this.animateTitle = false,
+    this.titleWidget,
   });
 
   final String title;
+
+  /// بديل الودجت للعنوان: لو متبعت، بيرسم بدل النص العادي (نفس المكان
+  /// ونفس المساحة). الشات بيستخدمه يعمل cross-fade بين اسم المحادثة
+  /// وبيّلة التاريخ وهي بتسكرول لفوق.
+  ///
+  /// لو null، السلوك زي ما هو بالظبط: النص [title].
+  final Widget? titleWidget;
 
   /// ستايل العنوان لو الشاشة عايزة مقاس/وزن مختلف (زي «رسايل» 21 w700 في
   /// قائمة المحادثات). null = ستايل المحادثة الافتراضي.
@@ -261,7 +269,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                       SizedBox(width: Space.u4),
                                     ],
                                     Flexible(
-                                      child: _TitleIn(
+                                      child: titleWidget ??
+                                      _TitleIn(
                                         animate: animateTitle,
                                         child: Text(
                                         title,

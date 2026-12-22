@@ -46,7 +46,13 @@ void main() {
     await tester.pumpAndSettle();
 
     // قائمة الرسالة: دوسة مطولة وبعدها «حذف».
+    //
+    // القائمة بقت كارت بيتحرك مع نقطة الضغط (مش شيت من تحت)، فبند «حذف»
+    // آخر القايمة ممكن يبقى محتاج سحب على شاشة قصيرة — بنظبّط مكانه الأول
+    // زي ما المستخدم بيعمل.
     await tester.longPress(find.text('رسالة رقم 1'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('حذف'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حذف'));
     // مش pumpAndSettle: بيقدّم الوقت وممكن يعدّي الست ثواني.

@@ -962,6 +962,10 @@ abstract final class Layout {
   /// أقصى عرض لشيت سفلي أو حوار.
   static const double maxWidthSheet = 560;
 
+  /// أقصى عرض لقائمة سياق (قائمة الرسالة المطوّلة): بتطلع عند نقطة
+  /// الضغط، فمحتاجة تبقى أضيق من الشيت.
+  static const double maxWidthMenu = 320;
+
   /// سقف عرض فقاعة على الشاشات العريضة (الفقاعة نفسها نسبة من العرض).
   static const double bubbleMaxWidthWide = 520;
 
@@ -976,6 +980,10 @@ abstract final class Layout {
     webBreakpointMedium,
     webBreakpointWide,
   ];
+
+  /// مسافة السكرول اللي بعدها بيّلة التاريخ في هيدر المحادثة تبقى ظاهرة
+  /// بالكامل (opacity من 0 لـ1 على المسافة دي).
+  static const double headerDatePillScroll = 120;
 
   /// حد السحب اللي بيفعّل الرد على الرسالة.
   static const double swipeReplyThreshold = 64;

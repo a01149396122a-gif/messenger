@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -98,6 +99,10 @@ import 'link_preview_card.dart';
 /// العرض هنا مكتوب عندنا (مش مكتبة جاهزة) عشان الشكل يبقى بتاعنا بالكامل،
 /// ويبقى RTL مظبوط من غير مفاجآت. البيانات كلها من الريبو.
 class ChatScreen extends StatefulWidget {
+  /// عدّاد بناء الشاشة — للاختبارات بس (حارس أداء السكرول).
+  @visibleForTesting
+  static int debugBuildCount = 0;
+
   const ChatScreen({
     super.key,
     required this.repository,
@@ -373,7 +378,21 @@ class _ChatScreenState extends State<ChatScreen>
   /// مكان في القايمة مش عند آخرها بس. الرقم ده بيخلي القايمة تخلص فوق
   /// الزر بالظبط (٤٨ طوله + ٨ مسافة + هامش).
   static const double _fabBand = 64;
-  bool _farFromBottom = false;
+  /// شفافية بيّلة التاريخ في الهيدر: 0 = اسم المحادثة، 1 = البيّلة.
+  /// بتتحرك مع السكرول من غير setState.
+  final ValueNotifier<double> _scrollUpFade = ValueNotifier<double>(0);
+
+  /// اليوم اللي في أعلى الشاشة — نص البيّلة.
+  final ValueNotifier<String> _topDay = ValueNotifier<String>('');
+
+  /// فاصل كل يوم: مفتاحه (بمعرّف الرسالة اللي بيبدأ اليوم — فريد دايمًا)
+  /// ونص اليوم اللي بيظهر في البيّلة.
+  final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
+  final Map<String, String> _dayLabels = <String, String>{};
+
+  /// ظاهر/مخفي زر «انزل تحت». Notifier مش bool عشان تغيّره أثناء السكرول
+  /// ما يعيدش بناء الشاشة كلها — الأجزاء اللي بتعتمد عليه بس.
+  final ValueNotifier<bool> _farFromBottom = ValueNotifier<bool>(false);
 
   /// المساحة اللي بياخدها زر «النزول لآخر المحادثة» من تحت القايمة:
   /// 72 (بُعده عن القاع) + 40 (FloatingActionButton.small) + 8 فاصل.
@@ -788,6 +807,9 @@ class _ChatScreenState extends State<ChatScreen>
     _scroll.dispose();
     _input.dispose();
     _online.dispose();
+    _farFromBottom.dispose();
+    _scrollUpFade.dispose();
+    _topDay.dispose();
     _composerFocused.dispose();
     _highlightedMessageId.dispose();
     _typers.dispose();
@@ -848,25 +870,30 @@ class _ChatScreenState extends State<ChatScreen>
     if (!_scroll.hasClients) return;
     final atBottom = _scroll.position.pixels <= 40;
     final far = _scroll.position.pixels > _fabHideWithin;
-    if ((atBottom != _atBottom || far != _farFromBottom) && mounted) {
-      setState(() {
-        _atBottom = atBottom;
-        _farFromBottom = far;
-        if (atBottom) {
-          _missedWhileAway = 0;
-          // رجع لتحت = مفيش رسالة قديمة معروضة، فالتقليم يقدر يشتغل
-          // تاني (وهو كان مستني ده وهو طالع فوق).
-          _trimHeld();
-        }
-      });
-      // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
-      if (atBottom) _scheduleRead();
+    // مفيش setState في مسار السكرول: الحالة اللي بتغيّر الشكل بتتحط في
+    // ValueNotifier، والودجت اللي بتعتمد عليها بتبني نفسها لوحدها.
+    if (atBottom != _atBottom || far != _farFromBottom.value) {
+      _atBottom = atBottom;
+      _farFromBottom.value = far;
+      if (atBottom) {
+        _missedWhileAway = 0;
+        // رجع لتحت = مفيش رسالة قديمة معروضة، فالتقليم يقدر يشتغل
+        // تاني (وهو كان مستني ده وهو طالع فوق).
+        _trimHeld();
+        // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
+        _scheduleRead();
+      }
     }
     // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
     final position = _scroll.position;
     if (position.pixels >= position.maxScrollExtent - 200) {
       _loadOlder();
     }
+    // بيّلة التاريخ: شفافيتها متدرّجة مع مسافة السكرول (ValueNotifier،
+    // مش setState)، واليوم بيتحدّث لما يتغيّر بس.
+    _scrollUpFade.value =
+        (position.pixels / Layout.headerDatePillScroll).clamp(0.0, 1.0);
+    if (position.pixels > 0) _updateTopDay();
   }
 
   Future<void> _boot() async {
@@ -3079,143 +3106,249 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  void _openMessageMenu(ChatMessage message) {
+  /// موضع آخر ضغطة على الشات (global). قائمة الرسالة بتطلع من النقطة دي
+  /// مش من نص الشاشة ولا من تحت.
+  Offset? _pressAt;
+
+  /// نقطة ضغط القائمة المفتوحة — الكارت بيحسب منها أقصى ارتفاع ليه.
+  Offset _menuAnchor = Offset.zero;
+
+  /// قائمة الرسالة: بتظهر من نقطة الضغط نفسها، بتكبر مع fade من نفس
+  /// النقطة، وبتقفل بالضغط بره أو بسحب يبدأ بره الكارت.
+  ///
+  /// القائمة modal: الستارة بتمنع أي لمس للشات تحتها، فالسكرول بيتقفل وهي
+  /// مفتوحة.
+  Future<void> _openMessageMenu(ChatMessage message) async {
     // رسايل النظام (إضافة عضو، خروج، تغيير دور، مكالمة) مالهاش قائمة رسالة:
     // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
     // بتظهر عليها زي أي رسالة عادية.
     if (message.type == 'system') return;
     if (_actionsTooSoon()) return;
 
-    final mine = message.senderId == widget.me.id;
+    final Offset? at = _pressAt;
+    _pressAt = null;
 
-    unawaited(showAppSheet<void>(
+    // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
+    HapticFeedback.mediumImpact();
+
+    final AppMotion motion = context.motion;
+    final Size size = MediaQuery.sizeOf(context);
+    final double width = math.min(size.width - Space.u32, Layout.maxWidthMenu);
+    final Offset anchor = at ?? size.center(Offset.zero);
+    final double left = (anchor.dx - width / 2)
+        .clamp(Space.u8, math.max(Space.u8, size.width - width - Space.u8));
+    // فوق نقطة الضغط أو تحتها: الناحية اللي فيها مساحة.
+    _menuAnchor = anchor;
+    final bool above = anchor.dy > size.height * 0.5;
+    // أصل التكبير = الحرف الأقرب للصباع، فالكارت بيبان طالع من اللمسة.
+    final double ax = (((anchor.dx - left) / width) * 2 - 1).clamp(-1.0, 1.0);
+
+    await showGeneralDialog<void>(
       context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        // القائمة بقت أطول بعد ردود الفعل — لازم تتسحب، وإلا بتفيض
-        // على الشاشات الصغيرة أو لما حجم الخط يكبر.
-        child: SingleChildScrollView(
-          // منطقة الأمان جاية من SafeArea فوق، والمسافة دي بتخلي آخر
-          // عنصر («حذف») بعيد عن حرف الشيت مش ملزوق فيه.
-          padding: EdgeInsetsDirectional.only(bottom: context.spacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!message.isDeleted) _quickReactionBar(message, sheetContext),
-              ListTile(
-                leading: const Icon(Icons.checklist_rounded),
-                title: const Text('تحديد رسايل'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  setState(() {
-                    _selection.clear();
-                    _selection.add(message.id);
-                  });
-                },
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: context.colors.scrim,
+      transitionDuration: motion.normal,
+      pageBuilder: (BuildContext dialogContext, _, __) {
+        return Stack(
+          children: <Widget>[
+            // الخروج بالسحب: أي سحب يبدأ بره الكارت بيقفل القائمة.
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(dialogContext).pop(),
+                onVerticalDragStart: (_) => Navigator.of(dialogContext).pop(),
+                onHorizontalDragStart: (_) =>
+                    Navigator.of(dialogContext).pop(),
               ),
-              ListTile(
-                leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
-                title: const Text('رد على الرسالة'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  setState(() => _replyingTo = message);
+            ),
+            Positioned(
+              left: left,
+              width: width,
+              top: above ? null : anchor.dy + Space.u8,
+              bottom: above ? size.height - anchor.dy + Space.u8 : null,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: motion.normal,
+                curve: motion.popCurve,
+                builder: (BuildContext context, double t, Widget? child) {
+                  // popCurve بيرجع شوية فوق 1 (overshoot): الشفافية لازم
+                  // تتقص عند 1، والتكبير هو اللي بياخد الزيادة.
+                  return Opacity(
+                    opacity: t.clamp(0.0, 1.0),
+                    child: Transform.scale(
+                      scale: 0.86 + 0.14 * t,
+                      alignment: Alignment(ax, above ? 1 : -1),
+                      child: child,
+                    ),
+                  );
                 },
+                child: _messageMenuCard(dialogContext, message),
               ),
-              if (!message.isDeleted && _canPin)
-                ListTile(
-                  leading: Icon(
-                    _pinned.any((m) => m.id == message.id)
-                        ? Icons.push_pin
-                        : Icons.push_pin_outlined,
-                  ),
-                  title: Text(
-                    _pinned.any((m) => m.id == message.id)
-                        ? 'شيل التثبيت'
-                        : 'ثبّت الرسالة',
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_togglePin(message));
-                  },
-                ),
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
-                ListTile(
-                  leading: const Icon(Icons.copy_all_outlined),
-                  title: const Text('انسخ النص'),
-                  onTap: () async {
-                    Navigator.of(sheetContext).pop();
-                    await Clipboard.setData(
-                        ClipboardData(text: message.content));
-                    _toast('اتنسخ');
-                  },
-                ),
-              // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
-              // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
-                ListTile(
-                  leading: const Icon(Icons.ios_share_rounded),
-                  title: const Text('مشاركة'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_shareMessage(message));
-                  },
-                ),
-              if (!message.isDeleted)
-                ListTile(
-                  leading: Icon(
-                    _starred.contains(message.id)
-                        ? Icons.star
-                        : Icons.star_border,
-                  ),
-                  title: Text(
-                    _starred.contains(message.id)
-                        ? 'شيلها من المحفوظات'
-                        : 'احفظ الرسالة',
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _toggleStar(message);
-                  },
-                ),
-              if (!message.isDeleted)
-                ListTile(
-                  leading: const Icon(Icons.forward_outlined),
-                  title: const Text('تحويل'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _forwardMessage(message);
-                  },
-                ),
-              if (mine)
-                ListTile(
-                  leading: const Icon(Icons.edit_outlined),
-                  title: const Text('تعديل'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _editMessage(message);
-                  },
-                ),
-              if (mine || widget.chat.isAdmin)
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline,
-                    color: context.colors.danger,
-                  ),
-                  title: const Text('حذف'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _deleteMessage(message);
-                  },
-                ),
-            ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// كارت القائمة: نفس بنود القائمة القديمة، بس كارت صغير بيتحرك مع نقطة
+  /// الضغط بدل شيت من تحت.
+  Widget _messageMenuCard(
+    BuildContext menuContext,
+    ChatMessage message,
+  ) {
+    final Size size = MediaQuery.sizeOf(context);
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    final double above = _menuAnchor.dy - safe.top - Space.u16;
+    final double below = size.height - _menuAnchor.dy - safe.bottom - Space.u16;
+    final double menuMaxHeight = math.max(above, below);
+    final BorderRadiusDirectional radius =
+        BorderRadiusDirectional.circular(Radii.r16);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: context.shadows.floating,
+      ),
+      child: Material(
+        color: context.colors.card,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          // قائمة طويلة على شاشة قصيرة: بتتسحب جوه الكارت، وارتفاعها
+          // أقصى مساحة متاحة في الناحية اللي فوق أو تحت نقطة الضغط.
+          constraints: BoxConstraints(
+            maxHeight: math.max(
+              MediaQuery.sizeOf(context).height * 0.45,
+              menuMaxHeight,
+            ),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.only(bottom: Space.u6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (!message.isDeleted) _quickReactionBar(message, menuContext),
+                ..._messageMenuItems(menuContext, message),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 
-
-
+  /// بنود القائمة بالترتيب. كل بند بيقفل القائمة الأول وبعدين ينفّذ.
+  List<Widget> _messageMenuItems(
+    BuildContext menuContext,
+    ChatMessage message,
+  ) {
+    final bool mine = message.senderId == widget.me.id;
+    return <Widget>[
+      ListTile(
+        leading: const Icon(Icons.checklist_rounded),
+        title: const Text('تحديد رسايل'),
+        onTap: () {
+          Navigator.of(menuContext).pop();
+          setState(() {
+            _selection.clear();
+            _selection.add(message.id);
+          });
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
+        title: const Text('رد على الرسالة'),
+        onTap: () {
+          Navigator.of(menuContext).pop();
+          setState(() => _replyingTo = message);
+        },
+      ),
+      if (!message.isDeleted && _canPin)
+        ListTile(
+          leading: Icon(
+            _pinned.any((m) => m.id == message.id)
+                ? Icons.push_pin
+                : Icons.push_pin_outlined,
+          ),
+          title: Text(
+            _pinned.any((m) => m.id == message.id)
+                ? 'شيل التثبيت'
+                : 'ثبّت الرسالة',
+          ),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            unawaited(_togglePin(message));
+          },
+        ),
+      if (!message.isDeleted && message.content.trim().isNotEmpty)
+        ListTile(
+          leading: const Icon(Icons.copy_all_outlined),
+          title: const Text('انسخ النص'),
+          onTap: () async {
+            Navigator.of(menuContext).pop();
+            await Clipboard.setData(ClipboardData(text: message.content));
+            _toast('اتنسخ');
+          },
+        ),
+      // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
+      // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
+      if (!message.isDeleted && message.content.trim().isNotEmpty)
+        ListTile(
+          leading: const Icon(Icons.ios_share_rounded),
+          title: const Text('مشاركة'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            unawaited(_shareMessage(message));
+          },
+        ),
+      if (!message.isDeleted)
+        ListTile(
+          leading: Icon(
+            _starred.contains(message.id) ? Icons.star : Icons.star_border,
+          ),
+          title: Text(
+            _starred.contains(message.id)
+                ? 'شيلها من المحفوظات'
+                : 'احفظ الرسالة',
+          ),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _toggleStar(message);
+          },
+        ),
+      if (!message.isDeleted)
+        ListTile(
+          leading: const Icon(Icons.forward_outlined),
+          title: const Text('تحويل'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _forwardMessage(message);
+          },
+        ),
+      if (mine)
+        ListTile(
+          leading: const Icon(Icons.edit_outlined),
+          title: const Text('تعديل'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _editMessage(message);
+          },
+        ),
+      if (mine || widget.chat.isAdmin)
+        ListTile(
+          leading: Icon(
+            Icons.delete_outline,
+            color: context.colors.danger,
+          ),
+          title: const Text('حذف'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _deleteMessage(message);
+          },
+        ),
+    ];
+  }
 
   /// الساعة من `Ar` — مصدر واحد للأرقام العربية-الهندية في التطبيق كله.
   String _clock(DateTime at) => Ar.clock(at);
@@ -4624,7 +4757,7 @@ class _ChatScreenState extends State<ChatScreen>
     return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
-  Widget _daySeparator(DateTime at) {
+  Widget _daySeparator(DateTime at, String rowId) {
     final local = at.toLocal();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -4639,7 +4772,14 @@ class _ChatScreenState extends State<ChatScreen>
       label = Ar.date(local);
     }
     // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
-    return Container(
+    // المفتاح بيسجّل مكان الفاصل عشان بيّلة الهيدر تعرف اليوم اللي فوق.
+    // المفتاح بالرسالة اللي بتبدأ اليوم مش بنص اليوم: نص اليوم بيتكرر
+    // (رسالتين في نفس اليوم أو نفس التاريخ)، والـGlobalKey لازم يكون
+    // واحد لكل ودجت.
+    _dayLabels[rowId] = label;
+    return KeyedSubtree(
+      key: _dayKeys.putIfAbsent(rowId, () => GlobalKey()),
+      child: Container(
       margin: const EdgeInsets.symmetric(vertical: Space.u8),
       padding: const EdgeInsets.symmetric(
         horizontal: Space.u12,
@@ -4659,7 +4799,27 @@ class _ChatScreenState extends State<ChatScreen>
           color: context.colors.textSecondary,
         ),
       ),
+      ),
     );
+  }
+
+  /// أحدث فاصل يوم عدّى فوق الهيدر = اليوم اللي في أعلى الشاشة.
+  ///
+  /// فواصل الأيام بس اللي ليها مفاتيح (مش كل رسالة)، فالتكلفة صغيرة
+  /// جدًا: بنقرا مكان كل فاصل مبني دلوقتي ونختار الأخير اللي فوق الخط.
+  void _updateTopDay() {
+    final double line = MediaQuery.paddingOf(context).top +
+        ChatHeaderMetrics.barHeight +
+        Space.u8;
+    String? top;
+    for (final MapEntry<String, GlobalKey> entry in _dayKeys.entries) {
+      final RenderObject? box = entry.value.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached) continue;
+      if (box.localToGlobal(Offset.zero).dy <= line) {
+        top = _dayLabels[entry.key];
+      }
+    }
+    if (top != null && top != _topDay.value) _topDay.value = top;
   }
 
   /// علامة الحالة لرسايلي — نفس منطق واتساب بالترتيب:
@@ -5022,6 +5182,8 @@ class _ChatScreenState extends State<ChatScreen>
           // كسب الـarena الأول. ده المسار المضمون على الويب.
           behavior: HitTestBehavior.translucent,
           onPointerDown: (PointerDownEvent event) {
+            // موضع اللمسة لكل ضغطة: قائمة الرسالة بتطلع من هنا.
+            _pressAt = event.position;
             if ((event.buttons & kSecondaryMouseButton) == 0) return;
             debugPrint('chat bubble right-click: ${message.id}');
             openActions();
@@ -6263,11 +6425,24 @@ class _ChatScreenState extends State<ChatScreen>
       preferredSize: Size.fromHeight(
         _headerScale * ChatHeaderMetrics.barHeight + top,
       ),
-      child: AppHeader(
+      // العنوان والبيّلة بس هما اللي بيتبنوا مع السكرول (قيمتين
+      // ValueNotifier)، مش الشاشة.
+      child: ValueListenableBuilder<double>(
+        valueListenable: _scrollUpFade,
+        builder: (BuildContext context, double fade, Widget? _) {
+          return ValueListenableBuilder<String>(
+            valueListenable: _topDay,
+            builder: (BuildContext context, String day, Widget? __) {
+              final bool showDay = fade > 0 && day.isNotEmpty;
+              return AppHeader(
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
         title: selecting ? '${Ar.number(_selection.length)} محدد' : title,
-        subtitle: selecting ? null : _headerSubtitle,
+        // بيّلة التاريخ بتحل مكان العنوان بالتدريج وهو بيسكرول لفوق.
+        titleWidget: selecting || !showDay
+            ? null
+            : _headerTitleFade(title, fade, day),
+        subtitle: selecting || (showDay && fade > 0.5) ? null : _headerSubtitle,
         isOnline: selecting ? false : _headerOnline,
         onBack: () => Navigator.of(context).maybePop(),
         avatarWidget: selecting ? null : _headerAvatar(c, online: _headerOnline),
@@ -6281,12 +6456,66 @@ class _ChatScreenState extends State<ChatScreen>
         // المواصفة: هيدر المحادثة 56.
         barHeight: ChatHeaderMetrics.barHeight,
         actions: selecting ? _selectionActions(c) : _conversationActions(c),
+              );
+            },
+          );
+        },
       ),
+    );
+  }
+
+  /// العنوان اللي بيتحوّل لبيّلة تاريخ: اسم المحادثة بيفقد شفافيته
+  /// والبيّلة بتاخدها، على نفس السطر.
+  Widget _headerTitleFade(String title, double fade, String day) {
+    final TextStyle style = context.chatMessageText.copyWith(
+      color: context.colors.textPrimary,
+      fontWeight: FontWeight.w600,
+    );
+    return Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: <Widget>[
+        if (fade < 1)
+          Opacity(
+            opacity: 1 - fade,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        Opacity(
+          opacity: fade.clamp(0.0, 1.0),
+          child: Container(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: Space.u8,
+              vertical: Space.u2,
+            ),
+            decoration: BoxDecoration(
+              color: context.colors.card,
+              borderRadius: BorderRadiusDirectional.circular(Radii.pill),
+              border: Border.all(
+                color: context.colors.border,
+                width: Sizes.dividerThickness,
+              ),
+            ),
+            child: Text(
+              day,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.badge.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    ChatScreen.debugBuildCount++;
     // بنفتكر آخر رسالة اترد عليها عشان شريط الرد ينطوي بمحتواه.
     if (_replyingTo != null) _lastReplyTarget = _replyingTo;
     final messages = _visible();
@@ -6308,9 +6537,11 @@ class _ChatScreenState extends State<ChatScreen>
       child: Scaffold(
       // الـFAB كان بيركب فوق زر الإرسال (89% منه) فالضغطة كانت بتنزل
       // القايمة بدل ما تبعت. بنرفعه فوق الكومبوزر بمسافة.
-      floatingActionButton: !_farFromBottom
-          ? null
-          : Padding(
+      floatingActionButton: ValueListenableBuilder<bool>(
+        valueListenable: _farFromBottom,
+        builder: (BuildContext context, bool far, Widget? _) {
+          if (!far) return const SizedBox.shrink();
+          return Padding(
               padding: const EdgeInsets.only(bottom: Space.u72), // design-lint: ok
               // المواصفة: زر دائري 48 بخلفية card وحد border وظل floating.
               // ظهور الزر بحركة (صف ٢٨): من 0.8 لـ1 مع fade في 120ms.
@@ -6370,7 +6601,9 @@ class _ChatScreenState extends State<ChatScreen>
                   ),
                 ),
             ),
-            ),
+          );
+        },
+      ),
       appBar: _header(context),
       body: Column(
         children: [
@@ -6389,7 +6622,13 @@ class _ChatScreenState extends State<ChatScreen>
           _pinnedBar(),
           _disappearingBar(),
           Expanded(
-            child: reversed.isEmpty
+            // الشات كله بيتأثر بحالتين بس من السكرول (زر «انزل تحت»
+            // وحشوته). البناء ده بيعيد بناء الجسم لما الحالة تتغيّر، مش
+            // الشاشة كلها مع كل إشارة سكرول.
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _farFromBottom,
+              builder: (BuildContext context, bool farFromBottom, Widget? _) =>
+                  reversed.isEmpty
                 ? Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
@@ -6441,7 +6680,7 @@ class _ChatScreenState extends State<ChatScreen>
                         duration: context.motion.fast,
                         curve: context.motion.emphasizedCurve,
                         padding: EdgeInsets.only(
-                          bottom: _farFromBottom ? _fabBand : 0,
+                          bottom: farFromBottom ? _fabBand : 0,
                         ),
                         child: ListView.builder(
                         controller: _scroll,
@@ -6467,7 +6706,7 @@ class _ChatScreenState extends State<ChatScreen>
                         // المواصفة: حشوة أفقية sm–md (12) ورأسية u12.
                         padding: EdgeInsets.only(
                           top: Space.u12,
-                          bottom: Space.u12 + (_farFromBottom ? _fabSpace : 0),
+                          bottom: Space.u12 + (farFromBottom ? _fabSpace : 0),
                           left: Space.u12 + _sideInset(context),
                           right: Space.u12 + _sideInset(context),
                         ),
@@ -6505,7 +6744,8 @@ class _ChatScreenState extends State<ChatScreen>
                             key: ValueKey<String>('row-${message.id}'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (showDay) _daySeparator(message.createdAt),
+                              if (showDay)
+                                _daySeparator(message.createdAt, message.id),
                               _bubble(
                                 message,
                                 firstInGroup: showDay || !sameSender,
@@ -6527,6 +6767,7 @@ class _ChatScreenState extends State<ChatScreen>
                       ),
                     ],
                   ),
+            ),
           ),
           CollapsibleBar(
             visible: _replyingTo != null,

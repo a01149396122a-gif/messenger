@@ -49,6 +49,7 @@ import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
 import 'add_person_sheet.dart';
+import '../../widgets/design/stagger_in.dart';
 import 'starred_screen.dart';
 import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
@@ -2486,7 +2487,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                _buildTile(visible[listIndex]),
+                // أول فتح: أول ١٢ صف بيدخلوا بتدرّج ٤٠ms. بيتقفل لو الحركة
+                // مقفولة أو النظام طالب تقليل الحركة.
+                StaggerIn(
+                  index: listIndex,
+                  child: _buildTile(visible[listIndex]),
+                ),
                 // فاصل شعري بيبدأ من بداية النص (80 = 16 + 52 + 12).
                 if (listIndex != visible.length - 1)
                   const Divider(indent: 80, endIndent: 16),
