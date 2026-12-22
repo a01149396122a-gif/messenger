@@ -154,7 +154,7 @@ class AppDesign {
 const AppBranding appBranding = AppBranding(
   appName: 'رسايل',
   tagline: 'محادثة بينك وبين أصحابك',
-  logoAsset: null,
+  logoAsset: 'assets/brand/logo.png',
   logoIcon: Icons.chat_bubble_rounded,
 );
 

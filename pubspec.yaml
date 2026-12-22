@@ -54,6 +54,7 @@ flutter:
   assets:
     - assets/stickers/fluent/
     - assets/sounds/
+    - assets/brand/
   # خط التطبيق: Cairo (SIL Open Font License 1.1 — assets/fonts/cairo/OFL.txt).
   # الملفات مشحونة جوه التطبيق، فمفيش أي تحميل خط من النت وقت التشغيل.
   fonts:

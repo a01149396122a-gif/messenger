@@ -56,11 +56,21 @@ void main() {
 
   testWidgets('AppLogo بترسم الأيقونة البديلة لما مفيش صورة', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: AppLogo(size: 40)),
+      MaterialApp(
+        home: Scaffold(
+          body: AppLogo(
+            size: 40,
+            branding: const AppBranding(
+              appName: 'تجربة',
+              tagline: 'سطر',
+              logoAsset: null,
+              logoIcon: Icons.star,
+            ),
+          ),
+        ),
       ),
     );
     expect(find.byType(Icon), findsOneWidget);
-    expect(find.byIcon(appBranding.logoIcon), findsOneWidget);
+    expect(find.byIcon(Icons.star), findsOneWidget);
   });
 }
