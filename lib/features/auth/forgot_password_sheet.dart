@@ -3,15 +3,18 @@ import 'package:flutter/services.dart';
 
 import 'dart:async';
 
+import '../../config/features.dart';
 import '../../data/auth_service.dart';
+import '../../data/crash_reporting.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/design/pressable.dart';
 import '../settings/settings_widgets.dart';
 
 /// استرجاع كلمة السر بكود على الإيميل — خطوتين في نفس الشيت.
 ///
-/// من غيرها: أي حد نسي الباسورد كان مقفول بره التطبيق للأبد.
+/// من غيرها: أي حد نسي الباسورد كان مقفول برّه التطبيق للأبد.
 class ForgotPasswordSheet extends StatefulWidget {
   const ForgotPasswordSheet({super.key, required this.auth, this.initialEmail});
 
@@ -33,6 +36,15 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   String? _error;
   String? _info;
 
+  /// عدد مرات فشل إرسال الكود في الشيت ده — بعد فشلين بنعرض مسار اللينك.
+  int _sendFailures = 0;
+
+  /// اتحقق من الكود جوّه الشيت ده؟ بيتحط true بعد أول تحقق ناجح بس.
+  ///
+  /// مش `_hasSession`: الجلسة ممكن تكون موجودة من قبل ما الشيت يتفتح،
+  /// وساعتها التحقق كان بيتبعت من غير ما يحصل.
+  bool _verified = false;
+
   /// ثواني قبل ما يبقى مسموح يطلب كود جديد.
   ///
   /// من غيرها: الزرار كان بيبعت كود كل مرة يتضغط، والسيرفر بيرد بحد
@@ -41,6 +53,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   Timer? _resendTimer;
 
   static const int resendCooldownSeconds = 60;
+
+  /// تباعد أرقام الكود: ٦ أرقام ملزوقة في بعضها بتتقرأ غلط.
+  static const double codeLetterSpacing = 4;
 
   @override
   void initState() {
@@ -74,6 +89,11 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     });
   }
 
+  /// فشلين ورا بعض مش نت لحظي: معناهم إن سيرفر الإيميل نفسه مش بيبعت.
+  /// اللينك بيتبعت بنفس السيرفر بس بقالب مختلف وبيفتح من المتصفح، فبيبقاله
+  /// فرصة لما قالب الكود أو التحويل لشاشته يبقوا هما المشكلة.
+  bool get _showLinkFallback => passwordResetWithLink && _sendFailures >= 2;
+
   Future<void> _sendCode({bool resend = false}) async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
@@ -90,15 +110,80 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       if (!mounted) return;
       setState(() {
         _codeSent = true;
+        _sendFailures = 0;
         _info = resend ? 'بعتنا كود جديد على $email.' : null;
         if (resend) _code.text = '';
       });
       _startCooldown();
-    } catch (e) {
-      if (mounted) setState(() => _error = AuthService.arabicError(e));
+    } catch (e, stack) {
+      // الخطأ بيتسجل للتشخيص قبل ما يتحوّل لرسالة عربية: الرسالة اللي
+      // المستخدم بيشوفها مش بتقول للسيرفر إيه اللي رفض.
+      _recordFailure('reset_send_code', e, stack);
+      if (mounted) {
+        setState(() {
+          _sendFailures++;
+          _error = AuthService.recoveryError(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// المسار البديل: لينك استرجاع على نفس الإيميل (بيتفتح من المتصفح).
+  Future<void> _sendLink() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'اكتب الإيميل اللي سجلت بيه');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      await widget.auth.sendPasswordResetLink(email);
+      if (!mounted) return;
+      setState(() {
+        _info = 'بعتنا لينك على $email. افتحه من المتصفح وغيّر كلمة السر من هناك.';
+      });
+    } catch (e, stack) {
+      _recordFailure('reset_send_link', e, stack);
+      if (mounted) setState(() => _error = AuthService.recoveryError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// تسجيل فشل الاسترجاع في Crashlytics كـnon-fatal.
+  ///
+  /// بيتسجل نوع العملية ونص الخطأ بس — مفيش إيميل ولا كود ولا باسورد.
+  /// نص الخطأ بيتنقّح من أي عنوان إيميل قبل ما يتسجل، لأن رسايل SMTP
+  /// ساعات بترجّع عنوان المستلم جوّاها.
+  void _recordFailure(String operation, Object error, StackTrace stack) {
+    CrashReporting.recordUnexpected(
+      _DiagnosticError(operation, _withoutEmail(error)),
+      stack,
+      reason: 'password_reset',
+      stage: operation,
+    );
+  }
+
+  static final RegExp _emailPattern = RegExp(r'[^\s@<>]+@[^\s@<>]+');
+
+  static String _withoutEmail(Object error) =>
+      error.toString().replaceAll(_emailPattern, '<email>');
+
+  /// لصق الكود من الحافظة: الأرقام بس، وأول ٦.
+  Future<void> _pasteCode() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final digits = (data?.text ?? '').replaceAll(RegExp(r'\D'), '');
+    if (!mounted || digits.isEmpty) return;
+    setState(() {
+      _code.text = digits.length > 6 ? digits.substring(0, 6) : digits;
+      _error = null;
+    });
   }
 
   /// هل فيه جلسة دلوقتي؟ (التحقق من الكود بينشئ واحدة.)
@@ -126,14 +211,23 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       _error = null;
     });
     try {
-      await widget.auth.verifyPasswordResetCode(
-        email: _email.text.trim(),
-        code: code,
-      );
+      // التحقق مرة واحدة بس. الكود بيتحرق لحظة ما يتحقق، فلو
+      // updatePassword فشلت بعدها (باسورد ضعيف، أو نفس الباسورد القديم)
+      // إعادة المحاولة كانت بتتحقق تاني وترجع «الكود غلط» وهو صح.
+      // [_verified] بيتحط بعد نجاح التحقق بس، فإعادة المحاولة بتكمّل
+      // على الجلسة اللي التحقق عملها.
+      if (!_verified) {
+        await widget.auth.verifyPasswordResetCode(
+          email: _email.text.trim(),
+          code: code,
+        );
+        _verified = true;
+      }
       await widget.auth.updatePassword(password);
       if (!mounted) return;
       setState(() => _done = true);
-    } catch (e) {
+    } catch (e, stack) {
+      _recordFailure('reset_confirm', e, stack);
       if (mounted) setState(() => _error = AuthService.arabicError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -241,31 +335,79 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 SizedBox(height: context.spacing.sm),
                 settingsErrorBar(context, _error!),
               ],
+              if (_info != null) ...<Widget>[
+                SizedBox(height: context.spacing.sm),
+                Text(
+                  _info!,
+                  style: context.texts.bodySmall
+                      ?.copyWith(color: context.colors.primary),
+                ),
+              ],
               SizedBox(height: context.spacing.lg),
-              settingsPrimaryButton(
-                context,
+              _PrimaryButton(
                 label: 'ابعت الكود',
+                busyLabel: 'بيبعت الكود...',
                 loading: _busy,
                 onPressed: () => _sendCode(),
               ),
+              if (_showLinkFallback) ...<Widget>[
+                SizedBox(height: context.spacing.xs),
+                TextButton(
+                  onPressed: _busy ? null : _sendLink,
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.colors.textSecondary,
+                  ),
+                  child: Text(
+                    'ابعتلي لينك بدل الكود',
+                    style: context.texts.bodySmall,
+                  ),
+                ),
+              ],
             ] else ...<Widget>[
               Text(
                 'الكود اتبعت على ${_email.text.trim()}. لو مش لاقيه، بص في مجلد الرسايل غير المرغوبة.',
                 style: context.texts.bodySmall,
               ),
               SizedBox(height: context.spacing.md),
-              TextField(
-                controller: _code,
-                keyboardType: TextInputType.number,
-                inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
+              // الحقل RTL زي حقل الباسورد اللي تحته عشان اللابلين يقعوا
+              // على نفس الجهة؛ الكود أرقام لوحده والأرقام ترتيبها سليم في
+              // النص العربي، فمفيش داعي لعزل الاتجاه كله.
+              //
+              // زر اللصق برّه الحقل (مش suffixIcon): الأيقونة جوّه الحقل
+              // بتطوّل حدوده، واللابل العائم بيقع ساعتها فوق الأرقام نفسها.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      controller: _code,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const <String>[AutofillHints.oneTimeCode],
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      style: context.typography.body.copyWith(
+                        letterSpacing: codeLetterSpacing,
+                      ),
+                      decoration: settingsFieldDecoration(
+                        context,
+                        labelText: 'الكود',
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.sm),
+                  // الكود بيوصل في رسالة/واتساب كتير، والكتابة اليدوية
+                  // لستة أرقام من غير لصق بتغلط.
+                  TextButton(
+                    onPressed: _busy ? null : _pasteCode,
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.colors.textSecondary,
+                      minimumSize: const Size(56, Sizes.touchTargetMin),
+                    ),
+                    child: Text('لصق', style: context.texts.labelMedium),
+                  ),
                 ],
-                textDirection: TextDirection.ltr,
-                decoration: settingsFieldDecoration(
-                  context,
-                  labelText: 'الكود',
-                ),
               ),
               SizedBox(height: context.spacing.md),
               TextField(
@@ -282,9 +424,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 settingsErrorBar(context, _error!),
               ],
               SizedBox(height: context.spacing.lg),
-              settingsPrimaryButton(
-                context,
+              _PrimaryButton(
                 label: 'غيّر كلمة السر',
+                busyLabel: 'بيغيّر...',
                 loading: _busy,
                 onPressed: _confirm,
               ),
@@ -313,4 +455,74 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       ),
     );
   }
+}
+
+/// الزرار الأساسي في الشيت بلون الثيم الأساسي بدل الذهبي الفاقع.
+///
+/// نفس مقاس [settingsPrimaryButton] (48، r12) عشان الشيت يفضل متسق، بس
+/// الخلفية `primary` في الخطوتين مع بعض: الذهبي هنا كان بيشد العين
+/// لعملية جانبية، والسبينر بيقول إن الطلب في السكة بدل ما الزرار يبهت
+/// لرمادي.
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
+    required this.label,
+    required this.busyLabel,
+    required this.loading,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String busyLabel;
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null && !loading;
+    return Pressable(
+      enabled: enabled,
+      child: FilledButton(
+        onPressed: enabled ? onPressed : null,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+          backgroundColor: context.colors.primary,
+          foregroundColor: context.colors.onPrimary,
+          disabledBackgroundColor: context.colors.primary,
+          disabledForegroundColor: context.colors.onPrimary,
+          textStyle: context.texts.labelLarge?.merge(context.typography.button),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.r12),
+          ),
+        ),
+        child: loading
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  SizedBox(
+                    width: Sizes.iconMd,
+                    height: Sizes.iconMd,
+                    child: CircularProgressIndicator(
+                      strokeWidth: Sizes.focusBorderWidth,
+                      color: context.colors.onPrimary,
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.sm),
+                  Text(busyLabel),
+                ],
+              )
+            : Text(label),
+      ),
+    );
+  }
+}
+
+/// خطأ منقّح للتشخيص: اسم العملية ونص الخطأ بس.
+class _DiagnosticError implements Exception {
+  const _DiagnosticError(this.operation, this.text);
+
+  final String operation;
+  final String text;
+
+  @override
+  String toString() => '$operation: $text';
 }
