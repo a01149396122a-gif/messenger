@@ -45,13 +45,40 @@ class MediaCache {
   /// عن ملف محلي. الإنتاج مبيلمسهوش أبدًا (بيفضل null).
   static Future<File?> Function(String path, String? bucketId)? debugResolver;
 
+  /// خطّاف للاختبارات بس: مجلد الكاش بدل مجلد التطبيق.
+  static Directory? debugDir;
+
+  /// خطّاف للاختبارات بس: مصدر البايتات بدل التخزين الشغال.
+  static MediaStorage? debugStorage;
+
   static const int maxBytes = 250 * 1024 * 1024;
   static const int trimToBytes = 200 * 1024 * 1024;
 
   Directory? _dir;
   final Map<String, Future<File?>> _inFlight = <String, Future<File?>>{};
 
+  /// آخر سبب فشل لكل مسار — الواجهة بتعرضه بدل ما تسكت.
+  ///
+  /// الفشل نفسه لسه بيرجّع null (كل الشاشات متعوّدة على كده)، بس السبب
+  /// بيتسجّل هنا عشان الفقاعة تقول «تعذّر التحميل — جرّب تاني» وتقدر
+  /// تسجّله في اللوج بدل ما تفضل مربع فاضي بلا أثر.
+  final Map<String, String> _failures = <String, String>{};
+
+  /// سبب آخر فشل لمسار، أو null لو آخر محاولة نجحت.
+  String? lastFailureFor(String path) => _failures[path];
+
+  static String _reasonOf(Object error) {
+    if (error is MediaReadFailure) return error.reason;
+    final text = error.toString();
+    return text.length > 160 ? text.substring(0, 160) : text;
+  }
+
   Future<Directory> _ensureDir() async {
+    final override = debugDir;
+    if (override != null) {
+      if (!await override.exists()) await override.create(recursive: true);
+      return override;
+    }
     final existing = _dir;
     if (existing != null && await existing.exists()) return existing;
     final base = await getApplicationSupportDirectory();
@@ -236,9 +263,11 @@ class MediaCache {
         } catch (_) {
           // العدّاد مش حرج
         }
+        _failures.remove(path);
         unawaited(_evictIfNeeded());
         return file;
-      } catch (_) {
+      } catch (error) {
+        _failures[path] = _reasonOf(error);
         // فشل شبكة (أو وقفة): بنمسح الناقص ونحاول تاني مرة واحدة.
         try {
           if (tmp != null && await tmp.exists()) await tmp.delete();
@@ -268,11 +297,32 @@ class MediaCache {
         // جابه منه: قبل كده النداء من غير باكت كان بيتنزّل بمفتاح
         // «chat-media|path» والبحث بعد كده بيدوّر بمفتاح «path»، فالصورة
         // كانت بتتنزّل من الأول كل مرة التطبيق يتفتح.
-        final file = await _downloadOnce(path, name, storeAs: bucketId);
+        final file = await _downloadOnce(path, name, storeAsBucket: bucketId);
         if (file != null) return file;
       }
     }
     return null;
+  }
+
+  /// بيحفظ ملف موجود على الجهاز في الكاش تحت مسار التخزين.
+  ///
+  /// صورتك اللي بعتها موجودة عندك أصلًا؛ من غير النسخة دي الفقاعة
+  /// بتنزّلها من السيرفر من الأول، ولو التنزيل فشل تفضل مربع فاضي.
+  /// الملف بيتنسخ (مش بيتنقل): المصدر ملك الطابور/المستخدم.
+  Future<File?> put(String path, File source, {String? bucketId}) async {
+    if (path.isEmpty) return null;
+    try {
+      if (!await source.exists()) return null;
+      final file = await _fileFor(path, bucketId);
+      final tmp = File('${file.path}.tmp');
+      await source.copy(tmp.path);
+      await tmp.rename(file.path);
+      _failures.remove(path);
+      unawaited(_evictIfNeeded());
+      return file;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// أول ٣٠ بايت بس من الملف على القرص: هيدر WebP كفاية للحكم.
@@ -300,12 +350,14 @@ class MediaCache {
   /// باكت الملصقات مش جزء من واجهة التخزين دي: ليه باكت سوبابيز ثابت بيمرّره
   /// شيت الملصقات، فبيفضل على SDK سوبابيز زي ما كان.
   Future<List<int>?> _fetchBytes(String path, String bucketId) async {
+    final override = debugStorage;
+    if (override != null) return override.download(path);
     if (bucketId == stickerBucket) {
       return await Supabase.instance.client.storage
           .from(bucketId)
           .download(path);
     }
-    return await activeMediaStorage.download(path);
+    return await (debugStorage ?? activeMediaStorage).download(path);
   }
 
   /// لينك قراءة مؤقت (15 دقيقة) من نفس المصدر.
@@ -315,12 +367,15 @@ class MediaCache {
           .from(bucketId)
           .createSignedUrl(path, 900);
     }
-    final media = await activeMediaStorage.readUrl(path);
+    final media = await (debugStorage ?? activeMediaStorage).readUrl(path);
     return media?.url;
   }
 
+  /// [storeAsBucket] هو الباكت اللي اللي سأل حدّده (مش باكت اللوب): الملف
+  /// لازم يتكتب بنفس المفتاح اللي lookup بيدوّر بيه، وإلا الكاش ما بيصيبش
+  /// أبدًا وكل صورة بتتنزّل من الأول كل مرة.
   Future<File?> _downloadOnce(String path, String bucketId,
-      {String? storeAs}) async {
+      {required String? storeAsBucket}) async {
     try {
       final bytes = await _fetchBytes(path, bucketId);
       // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
@@ -332,14 +387,16 @@ class MediaCache {
           parseWebpHeader(data) == null) {
         return null;
       }
-      final file = await _fileFor(path, storeAs ?? bucketId);
+      final file = await _fileFor(path, storeAsBucket);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(data, flush: true);
       await tmp.rename(file.path);
+      _failures.remove(path);
       unawaited(AppSettings.instance.addNetworkBytes(data.length));
       unawaited(_evictIfNeeded());
       return file;
-    } catch (_) {
+    } catch (error) {
+      _failures[path] = _reasonOf(error);
       // شبكة أو صلاحيات: مش بنكسر الواجهة، بترجع null والمحاولة الجاية
       return null;
     }

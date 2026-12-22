@@ -176,12 +176,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                   ),
                 );
           }
-          return widget.errorWidget ??
-              SizedBox(
-                width: widget.width,
-                height: widget.height,
-                child: const Center(child: Icon(Icons.broken_image_outlined)),
-              );
+          return _failed(context);
         }
         Widget broken(BuildContext context, Object error, StackTrace? stack) =>
             widget.errorWidget ??
@@ -228,6 +223,45 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
         if (widget.onTap == null) return image;
         return GestureDetector(onTap: widget.onTap, child: image);
       },
+    );
+  }
+
+  /// حالة الفشل: مش مربع فاضي للأبد.
+  ///
+  /// بيعرض الشكل اللي الفقاعة حددته (أو أيقونة مكسورة)، وفوقه سطر
+  /// «تعذّر التحميل — جرّب تاني»، والدوس بيعيد المحاولة. السبب اللي جاي
+  /// من التخزين بيتسجّل في اللوج بدل ما الفشل يعدّي صامت.
+  Widget _failed(BuildContext context) {
+    final reason = MediaCache.instance.lastFailureFor(widget.path);
+    debugPrint('media image failed: ${widget.path} -> ${reason ?? 'unknown'}');
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _future = _load(manual: true)),
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          widget.errorWidget ??
+              SizedBox(
+                width: widget.width,
+                height: widget.height,
+                child: const Center(child: Icon(Icons.broken_image_outlined)),
+              ),
+          Positioned(
+            left: Space.u8,
+            right: Space.u8,
+            bottom: Space.u8,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'تعذّر التحميل — جرّب تاني',
+                textAlign: TextAlign.center,
+                style: context.typography.caption
+                    .copyWith(color: context.colors.textSecondary),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

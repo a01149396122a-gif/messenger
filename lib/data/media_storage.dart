@@ -29,6 +29,20 @@ class MediaUrl {
   bool get expired => DateTime.now().isAfter(expiresAt);
 }
 
+/// فشل قراءة مرفق مع سبب مفهوم.
+///
+/// قبل كده كل فشل كان بيرجع null، فالشاشة ماكانتش تقدر تفرّق بين «مفيش
+/// نت» و«المسار مش موجود على الحساب الصح» و«الحساب مش مضبوط». السبب
+/// بيتسجّل مع الصورة في الكاش وبيوصل للمستخدم كـ«تعذّر التحميل».
+class MediaReadFailure implements Exception {
+  const MediaReadFailure(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'MediaReadFailure: $reason';
+}
+
 /// مساحة التخزين خلصت (B2 بيرجّع 403 ومعه `storage_cap_exceeded`).
 ///
 /// فشل دائم: إعادة المحاولة بنفس الملف هتفشل بنفس الشكل، والفرق عن خطأ
@@ -375,13 +389,21 @@ class B2MediaStorage implements MediaStorage {
 
   @override
   Future<MediaUrl?> readUrl(String path) async {
-    final response = await _client.functions.invoke(
-      'media-read-url',
-      body: <String, dynamic>{'path': path},
-    );
+    final FunctionResponse response;
+    try {
+      response = await _client.functions.invoke(
+        'media-read-url',
+        body: <String, dynamic>{'path': path},
+      );
+    } catch (error) {
+      throw const MediaReadFailure('read_url_network');
+    }
     final data = response.data;
     if (response.status != 200 || data is! Map || data['url'] is! String) {
-      return null;
+      final code = data is Map ? data['error'] : null;
+      throw MediaReadFailure(
+        'read_url_${response.status}${code == null ? '' : '_$code'}',
+      );
     }
     return MediaUrl(
       url: data['url'] as String,
@@ -393,6 +415,7 @@ class B2MediaStorage implements MediaStorage {
   /// قراءة الملف من B2 كبايتات (الكاش هو اللي بيتصرف في التخزين على الجهاز).
   @override
   Future<List<int>?> download(String path) async {
+    // الفشل بيطلع كـ[MediaReadFailure] عشان الكاش يسجّل السبب.
     final media = await readUrl(path);
     if (media == null) return null;
     try {
@@ -459,11 +482,23 @@ class FallbackMediaStorage implements MediaStorage {
     // لأن الرد معروف — `400 bad_path`.
     if (!VideoMedia.looksLikeStoragePath(path)) return null;
     if (_isLegacyChatPath(path)) return _safe(() => _legacy.readUrl(path));
-    final primary = await _safe(() => _primary.readUrl(path));
-    if (primary != null) return primary;
+    MediaReadFailure? primaryError;
+    try {
+      final primary = await _primary.readUrl(path);
+      if (primary != null) return primary;
+    } on MediaReadFailure catch (error) {
+      // مش بنبلعه: لو المسار القديم كمان مالوش نتيجة، السبب ده هو اللي
+      // بيتسجّل مع الصورة.
+      primaryError = error;
+    } catch (_) {
+      primaryError = const MediaReadFailure('read_url_unknown');
+    }
     // الدالة ممكن ترمي (شبكة، 4xx، CORS) — قبل كده الاستثناء كان بيوقف
     // السطر اللي بعده، فالمسار القديم ماكانش بيتجرّب خالص.
-    return _safe(() => _legacy.readUrl(path));
+    final legacy = await _safe(() => _legacy.readUrl(path));
+    if (legacy != null) return legacy;
+    if (primaryError != null) throw primaryError;
+    return null;
   }
 
   Future<T?> _safe<T>(Future<T?> Function() call) async {
