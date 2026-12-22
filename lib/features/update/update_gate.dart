@@ -101,7 +101,6 @@ class UpdateGateState extends State<UpdateGate> {
   /// بيفحص ويحدّث الشريط. بترجّع نتيجة الفحص عشان الإعدادات تعرضها.
   Future<UpdateCheck?> check({bool force = false}) async {
     if (_checked && !force) return null;
-    _checked = true;
     try {
       if (!force && widget.checkLoader == null && !await _prefs.shouldCheck()) {
         // لسه فحصنا قريب — مش بنسأل السيرفر كل مرة التطبيق يفتح.
@@ -109,6 +108,9 @@ class UpdateGateState extends State<UpdateGate> {
       }
       final result = await _load();
       if (result == null) return null;
+      // الفحص اللي رجع بنتيجة بس هو اللي بيتعلّم «اتفحص». قبل كده العلم
+      // كانت بتتحط قبل الطلب، فأول محاولة تفشل تقفل الفحص لباقي الجلسة.
+      _checked = true;
       await _prefs.markChecked();
       if (!mounted) return result;
 
@@ -127,8 +129,10 @@ class UpdateGateState extends State<UpdateGate> {
       final show = await _prefs.shouldShow(update.build);
       UpdateNotice.set(show ? update : null);
       return result;
-    } catch (_) {
-      // مفيش معلومات النسخة (بلجن مش متاح أو نت واقف) — منمنعش التطبيق
+    } catch (error) {
+      // مفيش معلومات النسخة (بلجن مش متاح أو نت واقف) — منمنعش التطبيق،
+      // وبنرجّع null من غير ما نعلّم إننا فحصنا عشان المحاولة الجاية تشتغل.
+      debugPrint('update check failed: $error');
       return null;
     }
   }

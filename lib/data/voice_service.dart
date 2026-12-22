@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -60,7 +60,7 @@ class VoiceService {
 
   static final VoiceService instance = VoiceService._();
 
-  final AudioRecorder _recorder = AudioRecorder();
+  AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _player = AudioPlayer();
 
   /// مسجّل الويب (MediaRecorder) — شغال بس على المتصفح.
@@ -335,8 +335,20 @@ class VoiceService {
       return;
     }
     try {
-      await _recorder.stop();
-    } catch (_) {}
+      // cancel() مش stop(): stop بيحفظ الملف ويسيب المسجل في وضع مش مضمون،
+      // ولو رمى استثناء المايك بيفضل محجوز ومحدش عارف.
+      await _recorder.cancel();
+    } catch (error) {
+      debugPrint('voice cancel failed: $error');
+      // المسجل في حالة مش معروفة: نرميه ونعمل واحد جديد عشان المايك
+      // يتحرر أكيد.
+      try {
+        await _recorder.dispose();
+      } catch (error) {
+        debugPrint('voice recorder dispose failed: $error');
+      }
+      _recorder = AudioRecorder();
+    }
     if (path != null) {
       try {
         final f = File(path);
@@ -357,7 +369,9 @@ class VoiceService {
         await _player.setFilePath(path);
       }
       _playingUrl = path;
-      unawaited(_player.play());
+      // مش unawaited: أي خطأ جوه play() (ملف تالف، فك ترميز، AudioFocus
+      // مرفوض) كان بيطلع بره الـtry والزرار يقول «بيشغّل» ومفيش صوت خالص.
+      await _player.play();
       return true;
     } catch (e) {
       // قبل كده كان الخطأ بيتاكل هنا: الزرار بيتدوس ومفيش صوت ومفيش
@@ -382,7 +396,7 @@ class VoiceService {
         await _player.setUrl(url);
         _playingUrl = url;
       }
-      unawaited(_player.play());
+      await _player.play();
       return true;
     } catch (e) {
       _lastPlaybackError = e.toString();
