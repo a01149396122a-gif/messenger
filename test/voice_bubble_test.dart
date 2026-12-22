@@ -115,8 +115,10 @@ void main() {
           reason: 'مفيش ملف لسه، المفروض أعمدة باهتة');
 
       // إعادة بناء: الـnull المفروض مايكونش اتحبس في الكاش.
+      // pumpAndSettle هنا بيعلّق: استخراج الموجة من الملف بيسيب فريمات.
       await tester.pumpWidget(bubble());
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(calls, greaterThan(1),
           reason: 'الـnull اتحبس، فمفيش محاولة تنزيل تانية');
       expect(find.byType(VoiceWaveform), findsOneWidget,
