@@ -221,6 +221,7 @@ class PermissionService {
     final notifications = await status(AppPermission.notifications);
     if (notifications != null) return true;
     if (!readFailed(AppPermission.notifications)) return false;
+    // باقي الأذونات: لو واحد ردّ، المنصة موجودة.
     return await status(AppPermission.photos) != null ||
         await status(AppPermission.camera) != null;
   }

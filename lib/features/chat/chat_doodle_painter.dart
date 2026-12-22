@@ -56,6 +56,9 @@ class DoodleTile {
 
   /// الراسم ساب الصورة: لو مفيش حد شايلها ومستنية تتحرّر، بتتحرّر دلوقتي.
   static void release(ui.Image image) {
+    // صورة مش متسجّلة عندنا: مفيش حجز يتحرّر، ومينفعش نحرّرها من هنا —
+    // الحجز غير المتوازن كان بيوصل لـdispose على صورة لسه بتترسم.
+    if (!_refs.containsKey(image)) return;
     final int left = (_refs[image] ?? 1) - 1;
     if (left > 0) {
       _refs[image] = left;

@@ -43,7 +43,10 @@ class VideoMedia {
   static bool looksLikeStoragePath(String value) {
     final v = value.trim();
     if (v.isEmpty || v.length > 512) return false;
-    if (v.contains(' ') || v.contains(r'\') || v.contains(':')) return false;
+    // أي نوع مسافة (بما فيها غير الفاصلة NBSP والتاب) مش مسار تخزين.
+    if (RegExp(r'\s').hasMatch(v) || v.contains(r'\') || v.contains(':')) {
+      return false;
+    }
     // محارف بتخرج عن مسار التخزين: استعلام/جزء/ترميز/رجوع للمجلد الأعلى.
     if (v.contains('?') || v.contains('#') || v.contains('%')) return false;
     final parts = v.split('/');

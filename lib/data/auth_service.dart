@@ -213,7 +213,10 @@ class AuthService {
   /// المستخدم لازم يبقى خارج الحساب برضه، والسبب يتسجّل.
   Future<void> _clearMediaCacheAfterSignOut() async {
     try {
-      await MediaCache.instance.clear();
+      // مسح الكاش بيلف على القرص: من غير مهلة، قرص مشغول بيعلّق الخروج.
+      await MediaCache.instance
+          .clear()
+          .timeout(const Duration(seconds: 10)); // design-lint: ok (مهلة، مش حركة)
     } catch (error) {
       // المسح مش حرج: المستخدم خارج الحساب على أي حال.
       debugPrint('media cache clear after sign out failed: $error');

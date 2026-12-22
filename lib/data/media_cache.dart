@@ -346,7 +346,10 @@ class MediaCache {
         // الحجم اللي السيرفر قاله هو الحكم: ملف ناقص (الاتصال قطع في النص
         // والسيرفر قفل الستريم بهدوء) كان بيتحفظ في الكاش ويتعرض تالف
         // للأبد. بنمسحه ونحاول تاني بدل ما نسلم ملف ناقص.
-        final expected = response.contentLength;
+        // مع gzip الطول اللي في الهيدر هو المضغوط، والملف اللي بنكتبه هو
+        // المفكوك — المقارنة بيه كانت بتطلع short_read على ملف سليم.
+        final bool encoded = response.headers.value('content-encoding') != null;
+        final expected = encoded ? -1 : response.contentLength;
         if (length == 0 || (expected >= 0 && length != expected)) {
           _recordFailure(path, 'short_read');
           try {

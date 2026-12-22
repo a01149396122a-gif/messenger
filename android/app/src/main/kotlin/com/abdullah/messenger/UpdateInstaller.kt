@@ -54,7 +54,10 @@ object UpdateInstaller {
     fun prepare(context: Context, path: String?): Prepared {
         if (path.isNullOrEmpty()) return Prepared("failed", "no path", null)
         val file = File(path)
-        if (!file.exists()) return Prepared("failed", "file missing", null)
+        // exists() لوحدها بتقبل مجلد بنفس الاسم وملف صفر بايت.
+        if (!file.isFile || file.length() <= 0L) {
+            return Prepared("failed", "file missing", null)
+        }
         if (!canInstall(context)) {
             return Prepared("permission", "unknown sources not allowed", null)
         }

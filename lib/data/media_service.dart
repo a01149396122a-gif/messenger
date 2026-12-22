@@ -260,6 +260,7 @@ class MediaService {
       // وبعدين upload() يرفضه.
       final originalSize = await file.length();
       if (originalSize > maxUploadBytes) throw MediaTooLarge(originalSize);
+      // (الصورة قبل التحويل حدها الأقصى العام: التحويل بيصغّرها.)
       final converted = await ImageCompressor.toJpeg(
         file: file,
         name: picked.name,
@@ -267,7 +268,16 @@ class MediaService {
       if (converted == null || converted.file == null) {
         throw ImageFormatUnsupported(picked.name);
       }
-      if (converted.size > maxUploadBytes) throw MediaTooLarge(converted.size);
+      if (converted.size > maxUploadBytes) {
+        // الملف المحوّل في مجلد مؤقت: من غير الحذف بيفضل ميناورة على القرص.
+        try {
+          final out = converted.file;
+          if (out != null && await out.exists()) await out.delete();
+        } catch (_) {
+          // اتمسح خلاص
+        }
+        throw MediaTooLarge(converted.size);
+      }
       final stamp = DateTime.now().millisecondsSinceEpoch;
       return PickedMedia(
         file: converted.file!,
@@ -283,7 +293,8 @@ class MediaService {
     // فالصورة بتتعرض صح. لو اتضاف image/gif للسيرفر، هنا مكانه.
     final mime = _mimeOf(picked.name) ?? 'image/jpeg';
     final size = await file.length();
-    if (size > maxUploadBytes) throw MediaTooLarge(size);
+    // الحد بيتحسب من النوع مش رقم واحد للكل (صورة 15، صوت 25، مستند 50).
+    if (size > limitFor(mime: mime, isVideo: false)) throw MediaTooLarge(size);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final ext = mime == 'image/png'
         ? 'png'

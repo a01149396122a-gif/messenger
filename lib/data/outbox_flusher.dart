@@ -25,6 +25,9 @@ class OutboxFlusher {
 
   static bool _running = false;
 
+  /// رقم آخر محاولة تفريغ بدأت.
+  static int _runId = 0;
+
   /// عدّاد زمني (monotonic) لمحاولة التفريغ الشغالة.
   ///
   /// ليه: لو طلب علّق (سوكت نص مفتوح)، `_running` كان بيفضل true للأبد
@@ -113,6 +116,8 @@ class OutboxFlusher {
         reason: 'outbox:stuck',
       );
     }
+    // رقم المحاولة: محاولة قديمة لسه بتخلص ما تفكّش قفل محاولة أحدث.
+    final int run = ++_runId;
     _running = true;
     _runningFor
       ..reset()
@@ -307,10 +312,12 @@ class OutboxFlusher {
       // وهو شايف عنصر لسه في _inFlight (تفريغ A بيرفع فيديو كبير)، ولما
       // يخلص بيفضّي المجموعة كلها — فتفريغ C يبعته تاني. الشيل بيحصل
       // لكل عنصر في الـfinally الداخلي.
-      _running = false;
-      _runningFor
-        ..stop()
-        ..reset();
+      if (run == _runId) {
+        _running = false;
+        _runningFor
+          ..stop()
+          ..reset();
+      }
     }
   }
 }
