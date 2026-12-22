@@ -394,8 +394,17 @@ class B2MediaStorage implements MediaStorage {
       response = await _client.functions.invoke(
         'media-read-url',
         body: <String, dynamic>{'path': path},
+      ).timeout(functionTimeout);
+    } on FunctionException catch (error) {
+      // الحالة والكود من الرد نفسه: قبل كده أي استثناء كان بيتحوّل لـ
+      // «read_url_network»، فخطأ 500 بـslot_lookup_failed كان مستحيل
+      // يتشخّص من السبب المسجّل في الكاش.
+      final details = error.details;
+      final code = details is Map ? details['error'] : null;
+      throw MediaReadFailure(
+        'read_url_${error.status}${code == null ? '' : '_$code'}',
       );
-    } catch (error) {
+    } catch (_) {
       throw const MediaReadFailure('read_url_network');
     }
     final data = response.data;
@@ -418,16 +427,22 @@ class B2MediaStorage implements MediaStorage {
     // الفشل بيطلع كـ[MediaReadFailure] عشان الكاش يسجّل السبب.
     final media = await readUrl(path);
     if (media == null) return null;
+    final http.Response response;
     try {
       // `http` مش `HttpClient`: التنزيل ده بيتنفّذ على الويب كمان،
       // و`HttpClient` من `dart:io` بيرمي في المتصفح — فكاش الميديا كان
       // بيعدّي على الويب من غير ما يخزّن أي حاجة أصلًا.
-      final response = await http.get(Uri.parse(media.url));
-      if (response.statusCode != 200) return null;
-      return response.bodyBytes;
+      response = await http
+          .get(Uri.parse(media.url))
+          .timeout(functionTimeout);
     } catch (_) {
-      return null;
+      // فشل شبكة أو مهلة: السبب لازم يوصل للكاش مش null صامت.
+      throw const MediaReadFailure('download_network');
     }
+    if (response.statusCode != 200) {
+      throw MediaReadFailure('download_${response.statusCode}');
+    }
+    return response.bodyBytes;
   }
 
   @override
@@ -513,9 +528,21 @@ class FallbackMediaStorage implements MediaStorage {
   Future<List<int>?> download(String path) async {
     if (!VideoMedia.looksLikeStoragePath(path)) return null;
     if (_isLegacyChatPath(path)) return _safe(() => _legacy.download(path));
-    final primary = await _safe(() => _primary.download(path));
-    if (primary != null) return primary;
-    return _safe(() => _legacy.download(path));
+    MediaReadFailure? primaryError;
+    try {
+      final primary = await _primary.download(path);
+      if (primary != null) return primary;
+    } on MediaReadFailure catch (error) {
+      // السبب بيتحفظ، والبحث بيكمّل في الباكت القديم — الفشل بيطلع
+      // للمستخدم بس لو كل المحاولات فشلت.
+      primaryError = error;
+    } catch (_) {
+      // أي فشل تاني من المصدر الأساسي: بنكمّل للاحتياطي برضه.
+    }
+    final legacy = await _safe(() => _legacy.download(path));
+    if (legacy != null) return legacy;
+    if (primaryError != null) throw primaryError;
+    return null;
   }
 
   @override

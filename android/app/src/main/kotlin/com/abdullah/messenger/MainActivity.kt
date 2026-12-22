@@ -10,16 +10,25 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.content.Context
 import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 // FlutterFragmentActivity مش FlutterActivity: بلجن البصمة (local_auth) بيبني
 // BiometricPrompt جوه Fragment، والـ Prompt ده مش بيشتغل على Activity عادية.
 class MainActivity : FlutterFragmentActivity() {
+
+    /// عمليات الملفات (نسخ/مشاركة/تثبيت) بتعمل IO على القرص: على المين
+    /// ثريد كانت بتجمّد الواجهة مع الملفات الكبيرة. تنفيذ واحد بالترتيب
+    /// كفاية، والرد بيرجع على المين ثريد زي ما Flutter متوقع.
+    private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermission: String? = null
 
@@ -54,7 +63,12 @@ class MainActivity : FlutterFragmentActivity() {
         val payload = IncomingIntent.read(this, intent) ?: return
         pendingIncoming = payload
         // التطبيق شغال بالفعل: بنبلّغ الواجهة على طول بدل ما نستنى إعادة فتح.
-        incomingChannel?.invokeMethod("incoming", payload)
+        incomingChannel?.let { channel ->
+            channel.invokeMethod("incoming", payload)
+            // اتسلّم للواجهة خلاص: من غير المسح هنا كان بيفضل محفوظ، وأي
+            // قراءة بعد كده بترجّع مكالمة قديمة.
+            pendingIncoming = null
+        }
     }
 
     override fun onPause() {
@@ -83,6 +97,16 @@ class MainActivity : FlutterFragmentActivity() {
         )
         pendingResult = null
         pendingPermission = null
+        // نفس السبب لنتيجة قناة الأذونات: من غيرها Dart بيفضل مستني
+        // نتيجة حوار الإذن اللي الـ Activity اتدمرت وهو مفتوح.
+        pendingPermissionResult?.error(
+            "activity_destroyed",
+            "the activity was recreated while a permission dialog was open",
+            null,
+        )
+        pendingPermissionResult = null
+        // مفيش عمليات ملفات جديدة بعد التدمير.
+        ioExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -126,26 +150,29 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_IO_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "saveMedia" -> result.success(
-                        MediaIo.save(
-                            this,
-                            call.argument<String>("path"),
-                            call.argument<String>("name"),
-                            call.argument<String>("mime"),
-                        )
-                    )
-                    "shareMedia" -> result.success(
-                        MediaIo.share(
-                            this,
-                            call.argument<String>("path"),
-                            call.argument<String>("name"),
-                            call.argument<String>("mime"),
-                            call.argument<String>("text"),
-                        )
-                    )
-                    "shareText" -> result.success(
-                        MediaIo.shareText(this, call.argument<String>("text"))
-                    )
+                    "saveMedia" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name")
+                        val mime = call.argument<String>("mime")
+                        // applicationContext مش الـActivity: نسخ كبير
+                        // بيخلص بعد onDestroy كان بيمسك الـActivity.
+                        runIo(result) {
+                            MediaIo.save(applicationContext, path, name, mime)
+                        }
+                    }
+                    "shareMedia" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name")
+                        val mime = call.argument<String>("mime")
+                        val text = call.argument<String>("text")
+                        runShare(result) { context ->
+                            MediaIo.shareIntent(context, path, name, mime, text)
+                        }
+                    }
+                    "shareText" -> {
+                        val text = call.argument<String>("text")
+                        runShare(result) { _ -> MediaIo.shareTextIntent(text) }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -160,13 +187,122 @@ class MainActivity : FlutterFragmentActivity() {
                     "openInstallSettings" ->
                         result.success(UpdateInstaller.openInstallSettings(this))
                     "install" -> {
-                        val (outcome, detail) =
-                            UpdateInstaller.install(this, call.argument<String>("path"))
-                        result.success(mapOf("outcome" to outcome, "detail" to detail))
+                        val path = call.argument<String>("path")
+                        runInstall(result, path)
                     }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// بينفّذ عمل ملفات على الـexecutor ويرد على المين ثريد.
+    ///
+    /// الاستثناء جوه execute كان بيقتل خيط الـexecutor (والعملية) — قبل
+    /// كده MethodChannel كان بيلقطه على المين ثريد ويرجّع PlatformException.
+    /// ولو الـActivity اتدمّرت، الـexecutor بقى مقفول وexecute بترمي
+    /// RejectedExecutionException على المين ثريد.
+    private fun runIo(reply: MethodChannel.Result, work: () -> Any?) {
+        try {
+            ioExecutor.execute {
+                val value: Any?
+                try {
+                    value = work()
+                } catch (error: Exception) {
+                    replyOnMain(reply, null, error)
+                    return@execute
+                }
+                replyOnMain(reply, value, null)
+            }
+        } catch (_: RejectedExecutionException) {
+            reply.error("activity_destroyed", "the activity is gone", null)
+        }
+    }
+
+    /// بينفّذ بناء الـIntent على الـexecutor ويفتحه على المين ثريد.
+    ///
+    /// شيت المشاركة مايفتحش بعد ما المستخدم يسيب الشاشة، وبناء
+    /// FileProvider/قراءة الملف مش على المين ثريد.
+    private fun runShare(reply: MethodChannel.Result, build: (Context) -> Intent?) {
+        val context = applicationContext
+        try {
+            ioExecutor.execute {
+                val intent = try {
+                    build(context)
+                } catch (_: Exception) {
+                    null
+                }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) {
+                        reply.success(false)
+                        return@runOnUiThread
+                    }
+                    val started = if (intent == null) {
+                        false
+                    } else {
+                        try {
+                            startActivity(Intent.createChooser(intent, null))
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    reply.success(started)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            reply.error("activity_destroyed", "the activity is gone", null)
+        }
+    }
+
+    /// تجهيز التثبيت على الـexecutor، وفتح المثبّت على المين ثريد.
+    private fun runInstall(reply: MethodChannel.Result, path: String?) {
+        val context = applicationContext
+        try {
+            ioExecutor.execute {
+                val ready = UpdateInstaller.prepare(context, path)
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) {
+                        reply.success(
+                            mapOf("outcome" to "failed", "detail" to "activity_destroyed"),
+                        )
+                        return@runOnUiThread
+                    }
+                    val intent = ready.intent
+                    if (intent == null) {
+                        reply.success(
+                            mapOf("outcome" to ready.outcome, "detail" to ready.detail),
+                        )
+                        return@runOnUiThread
+                    }
+                    val outcome = try {
+                        startActivity(intent)
+                        "started"
+                    } catch (error: Exception) {
+                        if (error is SecurityException) "permission" else "failed"
+                    }
+                    reply.success(mapOf("outcome" to outcome, "detail" to ready.detail))
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            reply.error("activity_destroyed", "the activity is gone", null)
+        }
+    }
+
+    private fun replyOnMain(
+        reply: MethodChannel.Result,
+        value: Any?,
+        error: Exception?,
+    ) {
+        runOnUiThread {
+            // الـActivity ممكن تكون اتقفلت والـengine اتفك: الرد وقتها
+            // بيرمي أو بيروح لـDart اللي مش موجود.
+            if (isDestroyed || isFinishing) return@runOnUiThread
+            if (error != null) {
+                reply.error("media_io_failed", error.message ?: error.toString(), null)
+            } else {
+                reply.success(value)
+            }
+        }
     }
 
     private fun mediaNetwork(): String? {

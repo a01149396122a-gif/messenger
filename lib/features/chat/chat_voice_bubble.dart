@@ -128,28 +128,35 @@ class ChatVoiceBubble extends StatelessWidget {
       if (file == null) return cached;
       if (await file.exists()) {
         // آخر استخدام: بننقله لآخر الخريطة عشان الإخلاء يبقى LRU مش FIFO.
-        _files
-          ..remove(path)
-          ..[path] = cached;
+        // identical: نداءين على نفس المسار ممكن يصحوا من await الـexists
+        // في نفس اللحظة، وواحد منهم ممكن يكون حطّ Future جديد.
+        if (identical(_files[path], cached)) {
+          _files
+            ..remove(path)
+            ..[path] = cached;
+        }
         return cached;
       }
-      _files.remove(path);
+      // الملف راح من الكاش: بنشيل المدخل بس لو لسه هو نفسه.
+      if (identical(_files[path], cached)) _files.remove(path);
     }
     final Future<File?> future = MediaCache.instance.get(path);
-    if (_files.length >= maxCachedFiles) _files.remove(_files.keys.first);
-    if (_failedAt.length >= maxCachedFiles) {
-      _failedAt.remove(_failedAt.keys.first);
+    if (!_files.containsKey(path)) {
+      if (_files.length >= maxCachedFiles) _files.remove(_files.keys.first);
+      if (_failedAt.length >= maxCachedFiles) {
+        _failedAt.remove(_failedAt.keys.first);
+      }
     }
     _files[path] = future;
     future.then<void>((File? file) {
       if (file == null) {
-        _files.remove(path);
+        if (identical(_files[path], future)) _files.remove(path);
         _failedAt[path] = DateTime.now();
       } else {
         _failedAt.remove(path);
       }
     }, onError: (Object _) {
-      _files.remove(path);
+      if (identical(_files[path], future)) _files.remove(path);
       _failedAt[path] = DateTime.now();
     });
     return future;
@@ -159,7 +166,9 @@ class ChatVoiceBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: InkWell(
-        onTap: onToggle,
+        // وقت التحميل مفيش دوس: كان كل دوسة بتكرر onToggle وتبدأ محاولة
+        // تنزيل/تشغيل جديدة فوق اللي شغالة.
+        onTap: loading ? null : onToggle,
         borderRadius: BorderRadius.circular(context.radii.pill),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
@@ -300,7 +309,7 @@ class ChatVoiceBubble extends StatelessWidget {
   ///
   /// أيقونة واحدة كانت بتبان كأنها زرار أو رسالة خطأ؛ الأعمدة دي بتقول
   /// «صوت» من غير ما تدّعي إنها موجة مقاسة.
-  Widget _placeholderWave(BuildContext context) {
+  Widget _placeholderWave(BuildContext context, double waveWidth) {
     const List<double> heights = <double>[
       Space.u6,
       Space.u12,
@@ -312,9 +321,13 @@ class ChatVoiceBubble extends StatelessWidget {
       Space.u4,
     ];
     final Color color = context.colors.textSecondary;
+    // عدد الأعمدة على قد المساحة: ٨ أعمدة = ٥٦px ثابتة، وكانت بتفيض
+    // (شريط أصفر) على فقاعة أضيق من كده.
+    final double barStride = Space.u3 + Space.u4;
+    final int count = (waveWidth / barStride).floor().clamp(1, heights.length);
     return Row(
       children: <Widget>[
-        for (final double h in heights)
+        for (final double h in heights.take(count))
           Container(
             width: Space.u3,
             height: h,
@@ -351,7 +364,7 @@ class ChatVoiceBubble extends StatelessWidget {
           return SizedBox(
             width: waveWidth,
             height: Sizes.voiceWaveHeight,
-            child: _placeholderWave(context),
+            child: _placeholderWave(context, waveWidth),
           );
         }
         return VoiceWaveform(

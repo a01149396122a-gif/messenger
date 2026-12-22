@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.util.Log
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -22,13 +23,20 @@ import android.os.IBinder
 class CallForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /// هل الخدمة بقت أمامية فعلًا؟ بيمنع إسقاط مكالمة شغالة لما تحديث
+    /// الاسم لوحده يفشل.
+    private var isForeground = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        createChannel()
-        // اسم الطرف التاني بييجي مع كل تشغيل، وكل تشغيل بيحدّث نفس الإشعار
-        // (نفس الرقم)، فالاسم بيظهر أول ما يوصل من الشاشة.
-        val peerName = intent?.getStringExtra(EXTRA_PEER_NAME)?.trim().orEmpty()
-        val notification = buildNotification(peerName)
+        // الجسم كله جوه try: استثناء في createChannel أو buildNotification
+        // كان بيفلت من الـtry (كان حوالين startForeground بس) وبيقتل
+        // العملية — يعني المكالمة بتقطع من غير أي رسالة.
         try {
+            createChannel()
+            // اسم الطرف التاني بييجي مع كل تشغيل، وكل تشغيل بيحدّث نفس
+            // الإشعار (نفس الرقم)، فالاسم بيظهر أول ما يوصل من الشاشة.
+            val peerName = intent?.getStringExtra(EXTRA_PEER_NAME)?.trim().orEmpty()
+            val notification = buildNotification(peerName)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -38,10 +46,15 @@ class CallForegroundService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (_: Exception) {
-            // لو النظام رفض النوع (مثلاً إذن المايك مش ممنوح) بنفضل شغّالين
-            // من غير الخدمة الأمامية بدل ما الكلاس يرمي استثناء.
-            stopSelf()
+            isForeground = true
+        } catch (error: Exception) {
+            // SecurityException / ForegroundServiceStartNotAllowedException
+            // وأي فشل تاني: بنقف الخدمة بهدوء ونسجّل، بدل ما العملية تقع.
+            Log.e(TAG, "call foreground service failed to start", error)
+            // stopSelf(startId) مش stopSelf(): لو وصل startCommand أحدث
+            // (تحديث اسم الطرف التاني) لازم ما يوقّفش الخدمة الشغالة.
+            // ولو كانت بقت أمامية خلاص، الفشل هنا تحديث اسم بس.
+            if (!isForeground) stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -100,6 +113,10 @@ class CallForegroundService : Service() {
     }
 
     companion object {
+        /// وسم اللوج: فشل تشغيل الخدمة الأمامية كان بيسيب المكالمة تقطع
+        // من غير أي أثر.
+        private const val TAG = "CallForegroundService"
+
         /// اسم الطرف التاني في المكالمة (بييجي من MainActivity).
         const val EXTRA_PEER_NAME = "peer_name"
         private const val CHANNEL_ID = "calls_foreground_channel"

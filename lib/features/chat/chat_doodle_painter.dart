@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 
 import '../../data/media_cache.dart';
 import '../../theme/design_tokens.dart';
@@ -36,13 +37,68 @@ class DoodleTile {
     MediaCache.registerMemoryCache(clear);
   }
 
-  /// بيمسح البلاطات ويحرّر صورها من ذاكرة الـGPU.
+  /// عدد الراسمين اللي شايلين كل صورة.
+  ///
+  /// الخريطة مش المالك الوحيد: `ChatDoodlePainter` بيحتفظ بالصورة ويستخدمها
+  /// في كل إطار. `dispose()` لمجرد إن البلاطة خرجت من الخريطة (مسح كاش،
+  /// تبديل حساب، أو تجاوز [maxCachedTiles]) كان بيسيب الراسم شايل صورة
+  /// متحرّرة، وأول رسم بعدها بيرمي.
+  static final Map<ui.Image, int> _refs = <ui.Image, int>{};
+
+  /// صور خرجت من الخريطة وفيها راسم لسه شايلها: بتتحرّر لما آخر واحد
+  /// يسيبها.
+  static final Set<ui.Image> _pendingDispose = <ui.Image>{};
+
+  /// الراسم بيقول إنه شايل الصورة.
+  static void retain(ui.Image image) {
+    _refs[image] = (_refs[image] ?? 0) + 1;
+  }
+
+  /// الراسم ساب الصورة: لو مفيش حد شايلها ومستنية تتحرّر، بتتحرّر دلوقتي.
+  static void release(ui.Image image) {
+    // صورة مش متسجّلة عندنا: مفيش حجز يتحرّر، ومينفعش نحرّرها من هنا —
+    // الحجز غير المتوازن كان بيوصل لـdispose على صورة لسه بتترسم.
+    if (!_refs.containsKey(image)) return;
+    final int left = (_refs[image] ?? 1) - 1;
+    if (left > 0) {
+      _refs[image] = left;
+      return;
+    }
+    _refs.remove(image);
+    if (_pendingDispose.remove(image)) _disposeAfterFrame(image);
+  }
+
+  /// تحرير بعد نهاية الإطار: ممكن الصورة تكون في نص الرسم دلوقتي.
+  static void _disposeAfterFrame(ui.Image image) {
+    // في اختبار/سياق من غير ربط: مفيش إطار، فبنحرّر على طول.
+    final WidgetsBinding binding;
+    try {
+      binding = WidgetsBinding.instance;
+    } catch (_) {
+      image.dispose();
+      return;
+    }
+    if (binding.schedulerPhase == SchedulerPhase.idle) {
+      image.dispose();
+      return;
+    }
+    binding.addPostFrameCallback((_) => image.dispose());
+    binding.scheduleFrame();
+  }
+
+  /// بيمسح البلاطات، وبيسيب تحرير الصور لحد ما آخر راسم يسيبها.
   static void clear() {
     final entries = _cache.values.toList(growable: false);
     _cache.clear();
     for (final future in entries) {
       future.then<void>(
-        (image) => image.dispose(),
+        (image) {
+          if ((_refs[image] ?? 0) > 0) {
+            _pendingDispose.add(image);
+          } else {
+            _disposeAfterFrame(image);
+          }
+        },
         onError: (Object _) {},
       );
     }
@@ -59,8 +115,15 @@ class DoodleTile {
     if (existing != null) return existing;
     while (_cache.length >= maxCachedTiles) {
       final oldest = _cache.remove(_cache.keys.first);
-      // الصورة القديمة بتتحرّر من الـGPU بعد ما تكون جاهزة.
-      oldest?.then<void>((image) => image.dispose(), onError: (Object _) {});
+      // الصورة القديمة بتتحرّر بعد ما تكون جاهزة — وبعد ما آخر راسم
+      // شايلها يسيبها.
+      oldest?.then<void>((image) {
+        if ((_refs[image] ?? 0) > 0) {
+          _pendingDispose.add(image);
+        } else {
+          _disposeAfterFrame(image);
+        }
+      }, onError: (Object _) {});
     }
     final future = _render(color: color, dpr: devicePixelRatio);
     _cache[key] = future;

@@ -389,6 +389,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// فاصل كل يوم: مفتاحه (بمعرّف الرسالة اللي بيبدأ اليوم — فريد دايمًا)
   /// ونص اليوم اللي بيظهر في البيّلة.
   final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
+
+  /// سقف مفاتيح فواصل الأيام المحفوظة (تكفي شاشة كاملة وزيادة).
+  static const int maxDayKeys = 60;
   final Map<String, String> _dayLabels = <String, String>{};
 
   /// ظاهر/مخفي زر «انزل تحت». Notifier مش bool عشان تغيّره أثناء السكرول
@@ -3127,11 +3130,12 @@ class _ChatScreenState extends State<ChatScreen>
     // رسايل النظام (إضافة عضو، خروج، تغيير دور، مكالمة) مالهاش قائمة رسالة:
     // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
     // بتظهر عليها زي أي رسالة عادية.
-    if (message.type == 'system') return;
-    if (_actionsTooSoon()) return;
-
+    // النقطة بتتقرا وتتصفّر قبل أي رجوع: كانت بتفضل محفوظة لو الرسالة
+    // نظام أو الضغط جه بسرعة، والقائمة الجاية كانت بتفتح عند نقطة قديمة.
     final Offset? at = _pressAt;
     _pressAt = null;
+    if (message.type == 'system') return;
+    if (_actionsTooSoon()) return;
 
     // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
     HapticFeedback.mediumImpact();
@@ -3205,8 +3209,16 @@ class _ChatScreenState extends State<ChatScreen>
   ) {
     final Size size = MediaQuery.sizeOf(context);
     final EdgeInsets safe = MediaQuery.paddingOf(context);
+    // الموضع في _openMessageMenu بيختار الناحية اللي فيها مساحة أكبر،
+    // فـmax(above, below) بيوافق الناحية المستخدمة. الناقص كان الكيبورد:
+    // المساحة تحت لازم تخصم viewInsets، وإلا القائمة بتتقطع وراه.
+    final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
     final double above = _menuAnchor.dy - safe.top - Space.u16;
-    final double below = size.height - _menuAnchor.dy - safe.bottom - Space.u16;
+    final double below = size.height -
+        _menuAnchor.dy -
+        safe.bottom -
+        viewInsets.bottom -
+        Space.u16;
     final double menuMaxHeight = math.max(above, below);
     final BorderRadiusDirectional radius =
         BorderRadiusDirectional.circular(Radii.r16);
@@ -4796,6 +4808,12 @@ class _ChatScreenState extends State<ChatScreen>
     // المفتاح بالرسالة اللي بتبدأ اليوم مش بنص اليوم: نص اليوم بيتكرر
     // (رسالتين في نفس اليوم أو نفس التاريخ)، والـGlobalKey لازم يكون
     // واحد لكل ودجت.
+    // سقف للخرايطتين: كانت بتكبر مع كل يوم بيتحمّل في الجلسة.
+    if (_dayLabels.length >= maxDayKeys && !_dayLabels.containsKey(rowId)) {
+      final String oldest = _dayLabels.keys.first;
+      _dayLabels.remove(oldest);
+      _dayKeys.remove(oldest);
+    }
     _dayLabels[rowId] = label;
     return KeyedSubtree(
       key: _dayKeys.putIfAbsent(rowId, () => GlobalKey()),
@@ -4832,10 +4850,15 @@ class _ChatScreenState extends State<ChatScreen>
         ChatHeaderMetrics.barHeight +
         Space.u8;
     String? top;
+    double best = double.negativeInfinity;
     for (final MapEntry<String, GlobalKey> entry in _dayKeys.entries) {
       final RenderObject? box = entry.value.currentContext?.findRenderObject();
       if (box is! RenderBox || !box.attached) continue;
-      if (box.localToGlobal(Offset.zero).dy <= line) {
+      final double dy = box.localToGlobal(Offset.zero).dy;
+      // أكبر dy اللي فوق الخط، مش آخر واحد في ترتيب الخريطة: الصفوف
+      // بتتضاف بترتيب التحميل مش بترتيب الشاشة (رسايل قديمة بتتحمّل فوق).
+      if (dy <= line && dy > best) {
+        best = dy;
         top = _dayLabels[entry.key];
       }
     }
@@ -5619,7 +5642,9 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       file = await MediaCache.instance.get(path);
     } catch (error, stack) {
-      // التنزيل رمى استثناء (شبكة أو تخزين): قبل كده الخطأ كان بيتاكل في
+      // شبكة أمان: MediaCache.get بتبلع أخطاء التنزيل وترجّع null، فالمسار
+      // ده نادر — الفشل الحقيقي بيتغطى في الفرع اللي تحت.
+      // قبل كده الخطأ كان بيتاكل في
       // unawaited، فالمستخدم بيدوس على التشغيل ومفيش أي رد خالص — لا صوت
       // ولا رسالة. دلوقتي بيقول له إيه اللي حصل، والسبب بيتسجل.
       CrashReporting.recordUnexpected(
@@ -5644,8 +5669,19 @@ class _ChatScreenState extends State<ChatScreen>
     }
     if (url == null) {
       // فشل صامت = المستخدم بيدوس ومفيش أي رد. لازم يعرف إن الملف مش
-      // موجود على التخزين مش إن الزرار بايظ.
-      if (mounted) _toast('الملف الصوتي مش موجود على السيرفر');
+      // موجود على التخزين مش إن الزرار بايظ — والسبب المسجّل بيفرّق بين
+      // «مش موجود» و«فشل تنزيل».
+      final reason = MediaCache.instance.lastFailureFor(path);
+      debugPrint('voice download failed: $path -> ${reason ?? 'unknown'}');
+      if (mounted) {
+        // 404 من مسار التنزيل معناه «مش موجود» زي not_found بالظبط.
+        final bool missing = reason == null ||
+            reason == 'not_found' ||
+            reason == 'http_404';
+        _toast(missing
+            ? 'الملف الصوتي مش موجود على السيرفر'
+            : 'الملف الصوتي مش راضي ينزل — جرّب تاني');
+      }
       return;
     }
     if (!mounted) return;

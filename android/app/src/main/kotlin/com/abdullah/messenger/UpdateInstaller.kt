@@ -25,8 +25,10 @@ object UpdateInstaller {
 
     /** هل النظام بيسمح للتطبيق يفتح مثبّت الحزم؟ */
     fun canInstall(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        return context.packageManager.canRequestPackageInstalls()
+        // نفس فحص hasInstallPermission بالظبط: الاتنين كانوا بيفرقوا
+        // (واحد بيقرا REQUEST_INSTALL_PACKAGES والتاني لأ)، فزرار التثبيت
+        // كان بيبان وبعدين install ترفض.
+        return hasInstallPermission(context)
     }
 
     /** شاشة «تثبيت تطبيقات مجهولة» لهذا التطبيق بس. */
@@ -44,12 +46,21 @@ object UpdateInstaller {
         }
     }
 
-    /** بيرجّع (outcome, detail) للـDart. */
-    fun install(context: Context, path: String?): Pair<String, String?> {
-        if (path.isNullOrEmpty()) return "failed" to "no path"
+    /** نتيجة التحضير: (outcome, detail) + الـIntent اللي لازم يتفتح على المين ثريد. */
+    class Prepared(val outcome: String, val detail: String?, val intent: Intent?)
+
+    /// بيجهّز الـIntent من غير startActivity: بناء الـFileProvider وقراءة
+    /// الملف بيتعملوا على الـexecutor، والفتح على المين ثريد.
+    fun prepare(context: Context, path: String?): Prepared {
+        if (path.isNullOrEmpty()) return Prepared("failed", "no path", null)
         val file = File(path)
-        if (!file.exists()) return "failed" to "file missing"
-        if (!canInstall(context)) return "permission" to "unknown sources not allowed"
+        // exists() لوحدها بتقبل مجلد بنفس الاسم وملف صفر بايت.
+        if (!file.isFile || file.length() <= 0L) {
+            return Prepared("failed", "file missing", null)
+        }
+        if (!canInstall(context)) {
+            return Prepared("permission", "unknown sources not allowed", null)
+        }
         return try {
             val uri = FileProvider.getUriForFile(
                 context,
@@ -61,13 +72,23 @@ object UpdateInstaller {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            Prepared("started", null, intent)
+        } catch (error: SecurityException) {
+            // النظام رفض رغم إن الفحص قال مسموح: الإذن اتلغى والتطبيق لسه
+            // شايل القيمة القديمة.
+            Prepared("permission", error.message ?: "security exception", null)
+        } catch (error: Exception) {
+            Prepared("failed", error.message ?: error.javaClass.simpleName, null)
+        }
+    }
+
+    /** بيرجّع (outcome, detail) للـDart — للتوافق مع أي مستدعي قديم. */
+    fun install(context: Context, path: String?): Pair<String, String?> {
+        val prepared = prepare(context, path)
+        val intent = prepared.intent ?: return prepared.outcome to prepared.detail
+        return try {
             context.startActivity(intent)
             "started" to null
-        } catch (error: SecurityException) {
-            // النظام رفض الفتح رغم إن الفحص قال مسموح. ده بيحصل لما الإذن
-            // يتلغى والتطبيق لسه شايل القيمة القديمة، فبنعتبره "محتاج إذن"
-            // والواجهة تعرض نفس التعليمات بدل خطأ غامض.
-            "permission" to (error.message ?: "security exception")
         } catch (error: Exception) {
             "failed" to (error.message ?: error.javaClass.simpleName)
         }

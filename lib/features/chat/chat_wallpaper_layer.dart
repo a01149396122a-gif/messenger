@@ -256,14 +256,33 @@ class _DoodleWallpaperState extends State<DoodleWallpaper> {
     if (oldWidget.color != widget.color) _ensureImage();
   }
 
+  @override
+  void dispose() {
+    // آخر راسم بيسيب الصورة: لو كانت مستنية تتحرّر بتتحرّر هنا.
+    final ui.Image? image = _image;
+    _image = null;
+    if (image != null) DoodleTile.release(image);
+    super.dispose();
+  }
+
   void _ensureImage() {
     final double dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
     if (_image != null && dpr == _dpr) return;
     _dpr = dpr;
     final Color color = widget.color;
+    final double requestedDpr = dpr;
     DoodleTile.image(color: color, devicePixelRatio: dpr).then((ui.Image img) {
-      if (!mounted || widget.color != color) return;
+      // بنقول للبلاطة إن الراسم ده شايل الصورة، والقديمة بتتساب — عشان
+      // ما تتحرّرش وهي لسه بتترسم.
+      DoodleTile.retain(img);
+      final ui.Image? previous = _image;
+      // dpr كمان: نتيجة طلبت لكثافة قديمة ما تتحطش بعد تغيير الكثافة.
+      if (!mounted || widget.color != color || requestedDpr != _dpr) {
+        DoodleTile.release(img);
+        return;
+      }
       setState(() => _image = img);
+      if (previous != null) DoodleTile.release(previous);
     });
   }
 

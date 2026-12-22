@@ -191,6 +191,20 @@ class MediaCache {
   ///
   /// التنزيلات المتزامنة لنفس المسار بتتجمّع في نفس الـ future: قايمة
   /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
+  /// بيمسح ملف واحد من الكاش (صورة تالفة اتقرأت وفشل فكّها).
+  ///
+  /// من غير كده الملف التالف بيفضل يترجّع من `lookup` في كل مرة، والفشل
+  /// بيتكرر للأبد رغم إن التنزيل الجديد كان هينجح.
+  Future<void> evict(String path, {String? bucketId}) async {
+    try {
+      final file = await _fileFor(path, bucketId);
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // مفيش ملف أصلًا
+    }
+    _failures.remove(path);
+  }
+
   /// بيسجّل سبب أول فشل في الدورة الحالية.
   ///
   /// بعد ما باكت المحادثات يفشل بـ500، محاولة باكت الملصقات بترجّع 404 —
@@ -203,11 +217,13 @@ class MediaCache {
     if (path.isEmpty) return null;
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
-    _failures.remove(path);
 
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
+    // دورة تنزيل جديدة فعلًا: السبب القديم بيتشال هنا بس. لو فيه تنزيل
+    // شغّال بالفعل، اللي جاي بيستناه ومش من حقه يمسح سببه.
+    _failures.remove(path);
 
     final future = _download(path, bucketId);
     _inFlight[key] = future;
@@ -231,13 +247,13 @@ class MediaCache {
     final effective = bucketId ?? bucket;
     final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
-    _failures.remove(path);
 
     // نفس مفتاح [get] بالظبط: الباكت جزء من المفتاح (وإلا تنزيلين لنفس
     // المسار من باكتين يتجمّعوا في future واحد)، والحساب من مكان واحد.
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
+    _failures.remove(path);
 
     final future = _downloadStreamed(path, effective);
     _inFlight[key] = future;
@@ -258,6 +274,23 @@ class MediaCache {
     // نهاية: مهلة السكون تحت بتحمي القراءة بس، مش لحظة الاتصال نفسها.
     ..connectionTimeout = const Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
 
+  /// رقم الدورة الحالية للكاش: بيتزوّد مع كل مسح أو تبديل حساب.
+  ///
+  /// التنزيل الشغّال مش بيتلغى لما الكاش يتمسح، و`_ensureDir()` بعد المسح
+  /// بيعمل مجلد الحساب الجديد — فملف الحساب القديم كان بيتكتب جوه مجلد
+  /// الحساب الجديد. الكتابة بتتحقق من الرقم قبل الـrename.
+  int _epoch = 0;
+
+  /// مسار مؤقت فريد لكل عملية.
+  ///
+  /// `${file.path}.tmp` الثابت كان معناه إن `put` و`_downloadOnce` و
+  /// `_downloadStreamed` بيكتبوا على نفس الملف في نفس اللحظة لو اشتغلوا
+  /// على نفس المسار.
+  static int _tmpSeq = 0;
+
+  String _tmpPath(File target) =>
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}_${_tmpSeq++}.tmp';
+
   /// أقصى سكوت بين جزء وجزء في التنزيل.
   ///
   /// التنزيل الكبير على شبكة بتتنقل بيسكت من غير ما يقفل ولا يكمل: من غير
@@ -268,6 +301,7 @@ class MediaCache {
   Future<File?> _downloadStreamed(String path, String bucketId) async {
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     // وفشل الشبكة في النص بياخد المحاولة التانية كمان (مش صفر).
+    final int epoch = _epoch;
     for (var attempt = 0; attempt < 2; attempt++) {
       final client = _sharedHttp;
       File? tmp;
@@ -283,7 +317,7 @@ class MediaCache {
           continue;
         }
         final file = await _fileFor(path, bucketId);
-        tmp = File('${file.path}.tmp');
+        tmp = File(_tmpPath(file));
 
         final request = await client
             .getUrl(Uri.parse(url))
@@ -312,7 +346,10 @@ class MediaCache {
         // الحجم اللي السيرفر قاله هو الحكم: ملف ناقص (الاتصال قطع في النص
         // والسيرفر قفل الستريم بهدوء) كان بيتحفظ في الكاش ويتعرض تالف
         // للأبد. بنمسحه ونحاول تاني بدل ما نسلم ملف ناقص.
-        final expected = response.contentLength;
+        // مع gzip الطول اللي في الهيدر هو المضغوط، والملف اللي بنكتبه هو
+        // المفكوك — المقارنة بيه كانت بتطلع short_read على ملف سليم.
+        final bool encoded = response.headers.value('content-encoding') != null;
+        final expected = encoded ? -1 : response.contentLength;
         if (length == 0 || (expected >= 0 && length != expected)) {
           _recordFailure(path, 'short_read');
           try {
@@ -321,6 +358,14 @@ class MediaCache {
             // اتمسح خلاص
           }
           continue;
+        }
+        if (epoch != _epoch) {
+          try {
+            if (await tmp.exists()) await tmp.delete();
+          } catch (_) {
+            // اتمسح خلاص
+          }
+          return null;
         }
         await tmp.rename(file.path);
         // عدّاد استهلاك الشبكة اللي بيتعرض في الإعدادات
@@ -381,11 +426,20 @@ class MediaCache {
   /// الملف بيتنسخ (مش بيتنقل): المصدر ملك الطابور/المستخدم.
   Future<File?> put(String path, File source, {String? bucketId}) async {
     if (path.isEmpty) return null;
+    final int epoch = _epoch;
     try {
       if (!await source.exists()) return null;
       final file = await _fileFor(path, bucketId);
-      final tmp = File('${file.path}.tmp');
+      final tmp = File(_tmpPath(file));
       await source.copy(tmp.path);
+      if (epoch != _epoch) {
+        try {
+          if (await tmp.exists()) await tmp.delete();
+        } catch (_) {
+          // اتمسح خلاص
+        }
+        return null;
+      }
       await tmp.rename(file.path);
       _failures.remove(path);
       unawaited(_evictIfNeeded());
@@ -446,6 +500,9 @@ class MediaCache {
   /// أبدًا وكل صورة بتتنزّل من الأول كل مرة.
   Future<File?> _downloadOnce(String path, String bucketId,
       {required String? storeAsBucket}) async {
+    // العصر بيتقرا قبل أي await: قراءته بعد التنزيل بتقارن القيمة الجديدة
+    // بنفسها لو الكاش اتمسح في النص، فالملف القديم بيتكتب في الجلسة الجديدة.
+    final int epoch = _epoch;
     try {
       final bytes = await _fetchBytes(path, bucketId);
       // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
@@ -464,8 +521,17 @@ class MediaCache {
         return null;
       }
       final file = await _fileFor(path, storeAsBucket);
-      final tmp = File('${file.path}.tmp');
+      final tmp = File(_tmpPath(file));
       await tmp.writeAsBytes(data, flush: true);
+      if (epoch != _epoch) {
+        // الكاش اتمسح أو الحساب اتغيّر والملف ده مش بتاع الجلسة دي.
+        try {
+          if (await tmp.exists()) await tmp.delete();
+        } catch (_) {
+          // اتمسح خلاص
+        }
+        return null;
+      }
       await tmp.rename(file.path);
       _failures.remove(path);
       unawaited(AppSettings.instance.addNetworkBytes(data.length));
@@ -573,6 +639,7 @@ class MediaCache {
       // مفيش حاجة تتشال
     }
     _dir = null;
+    _epoch++;
     _inFlight.clear();
     _failures.clear();
     clearMemoryCaches();
@@ -595,6 +662,7 @@ class MediaCache {
   /// بيتنادى عند تغيير المستخدم: المجلد بيتغيّر مع الـ uid الجديد.
   void resetScope() {
     _dir = null;
+    _epoch++;
     _inFlight.clear();
     _failures.clear();
     clearMemoryCaches();

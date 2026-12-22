@@ -25,6 +25,9 @@ class OutboxFlusher {
 
   static bool _running = false;
 
+  /// رقم آخر محاولة تفريغ بدأت.
+  static int _runId = 0;
+
   /// عدّاد زمني (monotonic) لمحاولة التفريغ الشغالة.
   ///
   /// ليه: لو طلب علّق (سوكت نص مفتوح)، `_running` كان بيفضل true للأبد
@@ -32,7 +35,14 @@ class OutboxFlusher {
   /// التطبيق يتقفل ويتفتح. العدّاد بيخلّينا نفكّ القفل بعد مهلة معقولة.
   static final Stopwatch _runningFor = Stopwatch();
 
-  /// أقصى مدة نقبلها لمحاولة تفريغ واحدة قبل ما نعتبرها عالقة.
+  /// العناصر اللي بيتشغل عليها دلوقتي.
+  ///
+  /// قفل `_running` لوحده مش كفاية: بيتفكّ بعد [maxFlushAge] لمحاولة
+  /// عالقة، ومحاولة تانية بتقرا نفس عناصر الطابور وتبعت نفس الرسالة تاني.
+  /// القفل هنا لكل عنصر عشان التشغيل المتوازي ما يبعتش حاجة مرتين.
+  static final Set<String> _inFlight = <String>{};
+
+  /// أقصى مدة نقبلها من غير تقدم قبل ما نعتبر المحاولة عالقة.
   /// ٣ دقايق مش ربع ساعة: رفع واحد عالق على شبكة متقطعة كان بيجمّد
   /// الطابور كله ١٥ دقيقة، وكل رسالة بعده بتستنى على الفاضي.
   static const Duration maxFlushAge = Duration(minutes: 3); // design-lint: ok (مهلة، مش حركة)
@@ -106,6 +116,8 @@ class OutboxFlusher {
         reason: 'outbox:stuck',
       );
     }
+    // رقم المحاولة: محاولة قديمة لسه بتخلص ما تفكّش قفل محاولة أحدث.
+    final int run = ++_runId;
     _running = true;
     _runningFor
       ..reset()
@@ -124,8 +136,16 @@ class OutboxFlusher {
         // وعلّمه، والشات هو اللي بيشيله.
         if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
+        if (_inFlight.contains(item.clientMsgId)) continue;
+        _inFlight.add(item.clientMsgId);
+        // نبضة تقدم: القفل بيتفكّ على «مفيش تقدم»، مش على مدة المحاولة —
+        // رفع ١٥٠ ميجا شغال مش محاولة عالقة.
+        _runningFor
+          ..reset()
+          ..start();
         try {
-          if (item.kind == 'edit') {
+          try {
+            if (item.kind == 'edit') {
             final id = item.messageId;
             if (id == null) {
               await Outbox.instance.remove(item.clientMsgId);
@@ -155,7 +175,7 @@ class OutboxFlusher {
             final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
             // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
             // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
-            // الحد بيتحسب من نوع الملف: الفيديو ٥٠ ميجا والباقي ١٠.
+                        // الحد بيتحسب من نوع الملف: فيديو ١٥٠ ميجا، صورة ١٥، وباقي الملفات ٥٠ (أو ٥ للنص).
             final size =
                 (metadata?['size'] as num?)?.toInt() ?? await file.length();
             if (size > MediaService.limitFor(mime: mime)) {
@@ -283,12 +303,21 @@ class OutboxFlusher {
           // وقفة عند أول فشل شبكة: لو النت قاطع، الباقي هيفشل برضه.
           break;
         }
+        } finally {
+          _inFlight.remove(item.clientMsgId);
+        }
       }
     } finally {
-      _running = false;
-      _runningFor
-        ..stop()
-        ..reset();
+      // مفيش clear هنا: ده كان بيلغي حماية التكرار. تفريغ B بياخد القفل
+      // وهو شايف عنصر لسه في _inFlight (تفريغ A بيرفع فيديو كبير)، ولما
+      // يخلص بيفضّي المجموعة كلها — فتفريغ C يبعته تاني. الشيل بيحصل
+      // لكل عنصر في الـfinally الداخلي.
+      if (run == _runId) {
+        _running = false;
+        _runningFor
+          ..stop()
+          ..reset();
+      }
     }
   }
 }
