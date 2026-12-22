@@ -74,6 +74,14 @@ class AppConfig {
   /// الترجمة، فمفيش حاجة تقدر تغيّرها من بره.
   static const String feedOverride = String.fromEnvironment('UPDATE_FEED_URL');
 
+  /// خلاصة آخر نسخة كملف ثابت على الموقع.
+  ///
+  /// الصف في الداتابيز كان لازم حد يعدّله يدوي مع كل نسخة، ونسي مرة فبقيت
+  /// الناس على نسخة قديمة من غير ما تعرف. الملف ده بيتكتب مع النشر نفسه،
+  /// فمفيش خطوة يدوية تفوت.
+  static const String releaseFeedUrl =
+      'https://a01149396122a-gif.github.io/messenger-web/update.json';
+
   static Map<String, dynamic>? decodeFeed(String body) {
     try {
       final decoded = jsonDecode(body);
@@ -109,13 +117,39 @@ class AppConfigService {
 
   Future<AppConfig?> load() async {
     if (AppConfig.feedOverride.isNotEmpty) return _loadOverride();
+    AppConfig? fromDb;
     try {
       final row =
           await client.from('app_config').select().eq('id', 1).maybeSingle();
-      if (row == null) return null;
-      return AppConfig.fromJson(row);
+      if (row != null) fromDb = AppConfig.fromJson(row);
     } catch (_) {
       // لو الجدول مش موجود أو النت واقف، منمنعش التطبيق من الشغل
+    }
+    final fromFeed = await _loadReleaseFeed();
+    if (fromDb == null) return fromFeed;
+    if (fromFeed == null) return fromDb;
+    // الأحدث هو اللي بيحكم: الصف اليدوي ممكن يكون قديم، والملف بيتكتب
+    // تلقائي مع كل نشر.
+    if (fromFeed.latestBuild > fromDb.latestBuild) {
+      return fromFeed.copyWith(
+        sizeBytes: fromDb.sizeBytes,
+        sha256: fromDb.sha256,
+      );
+    }
+    return fromDb;
+  }
+
+  /// ملف آخر نسخة على الموقع — بيفشل بهدوء لو النت واقف أو الملف مش موجود.
+  Future<AppConfig?> _loadReleaseFeed() async {
+    try {
+      final body = await _fetchText(Uri.parse(AppConfig.releaseFeedUrl));
+      if (body.isEmpty) return null;
+      final json = AppConfig.decodeFeed(body);
+      if (json == null) return null;
+      final config = AppConfig.fromJson(json);
+      if (config == null || config.downloadUrl.isEmpty) return null;
+      return config;
+    } catch (_) {
       return null;
     }
   }
