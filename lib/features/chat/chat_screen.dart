@@ -5788,10 +5788,16 @@ class _ChatScreenState extends State<ChatScreen>
         return;
       }
     }
-    // لما الأغنية تخلص، الزر يرجع لحالته
-    await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+    // لما الأغنية تخلص، الزر يرجع لحالته.
+    //
+    // ٨٠٠ مللي مش ٢٠٠: على ٤G الصوت من لينك موقّع بياخد نص ثانية قبل ما
+    // يبدأ، و٢٠٠ كانت بترجّع الزرار لوضع «شغّل» قبل ما الصوت يطلع أصلًا.
+    // ومش بنرجّعه لو فيه خطأ حقيقي — ساعتها رسالة الخطأ هي اللي بتظهر.
+    await Future<void>.delayed(const Duration(milliseconds: 800)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     if (!mounted) return;
-    if (!VoiceService.instance.isPlaying && _playingVoiceUrl == url) {
+    if (!VoiceService.instance.isPlaying &&
+        VoiceService.instance.lastPlaybackError == null &&
+        _playingVoiceUrl == url) {
       setState(() => _playingVoiceUrl = null);
     }
   }

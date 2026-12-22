@@ -101,8 +101,10 @@ class CallKitService {
           includesCallsInRecents: true,
         ),
       ));
-    } catch (_) {
-      // الإشعار مش حرج: لو فشل، البث بيوصل والتطبيق بيعرض الشاشة بنفسه
+    } catch (error, stack) {
+      // لو CallKit فشل في صمت، التليفون التاني مبينورش خالص والمتصل قاعد
+      // مستني. لازم يبان في اللوج عشان نعرف السبب.
+      debugPrint('[CALLKIT_ERR] $error\n$stack');
     }
   }
 

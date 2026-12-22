@@ -172,7 +172,7 @@ async function sendFcm(
           notification: {
             // لازم التطبيق يكون منشئ الشانل ده، وإلا أندرويد بيرميه في
             // شانل عام من غير صوت. الاسم متطابق مع MainActivity.
-            channel_id: "messages_channel",
+            channel_id: "messages_channel_v2",
             // إشعار جديد لنفس المحادثة بيستبدل القديم بدل ما يتكدس
             tag: "chat_" + (data.chat_id ?? ""),
           },

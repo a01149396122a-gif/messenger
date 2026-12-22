@@ -541,7 +541,9 @@ class CallService {
       peerId: calleeId,
       peerName: peerName,
       peerAvatar: peerAvatar,
-      note: 'بيرن…',
+      // «جاري الاتصال» مش «بيرن»: إحنا لسه ما أخدناش إذن المايك ولا كتبنا
+      // صف المكالمة، فمفيش حاجة بترن على الجهاز التاني لحد دلوقتي.
+      note: 'جاري الاتصال…',
     ));
 
     try {
@@ -2235,6 +2237,11 @@ class CallService {
       canRetry: retryable,
     ));
 
+    // المايك يتقفل الأول. تحت في الدالة لحد ٤ نداءات شبكة، كل واحد بمهلة
+    // ٤ ثواني = ١٦ ثانية والمايك لسه محجوز بعد ما المستخدم قفل المكالمة،
+    // والجهاز يقول لأي تطبيق تاني «الميكروفون مستخدم».
+    await _releasePeer();
+
     try {
       if (call != null && !call.isClosed) {
         try {
@@ -2284,7 +2291,6 @@ class CallService {
             .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
       } catch (_) {}
     } finally {
-      await _releasePeer();
       await _closeChatChannel();
       _ending = false;
     _accepting = false;

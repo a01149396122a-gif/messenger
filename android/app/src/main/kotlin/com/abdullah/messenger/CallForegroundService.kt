@@ -43,6 +43,13 @@ class CallForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    // لو المستخدم شال التطبيق من الـ Recent Apps، الخدمة بتتقفل معاه —
+    // وإلا الخدمة الأمامية بتاعة المايك تفضل عالقة.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
