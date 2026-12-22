@@ -1676,6 +1676,7 @@ class AppTiming {
     this.storyImage = const Duration(seconds: 7),
     this.highlightHold = const Duration(milliseconds: 600),
     this.toastHold = const Duration(milliseconds: 2500),
+    this.resultHold = const Duration(seconds: 3),
     this.stripHold = const Duration(milliseconds: 2500),
     this.settleHold = const Duration(milliseconds: 900),
   });
@@ -1691,6 +1692,10 @@ class AppTiming {
 
   /// قد إيه شريط صغير (توست/سنيك بار) بيفضل قبل ما يختفي.
   final Duration toastHold;
+
+  /// مهلة نتيجة إجراء (سنيك بار «تم/تعذّر» بعد فحص أو تحديث): أطول من
+  /// [toastHold] لأن السطر جملة كاملة محتاجة تتقرا، مش كلمة تأكيد.
+  final Duration resultHold;
 
   /// ثبات الشريط الداخلي قبل ما يخرج لوحده.
   final Duration stripHold;
@@ -1709,6 +1714,7 @@ class AppTiming {
         storyImage,
         highlightHold,
         toastHold,
+        resultHold,
         stripHold,
         settleHold,
       ];
