@@ -84,7 +84,11 @@ void main() {
         calls++;
         return calls == 1 ? null : File('${Directory.systemTemp.path}/v.m4a');
       };
-      addTearDown(() => MediaCache.debugResolver = null);
+      ChatVoiceBubble.retryAfter = Duration.zero;
+      addTearDown(() {
+        MediaCache.debugResolver = null;
+        ChatVoiceBubble.retryAfter = const Duration(seconds: 20);
+      });
 
       Widget bubble() => MaterialApp(
             home: Scaffold(
@@ -115,6 +119,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, greaterThan(1),
           reason: 'الـnull اتحبس، فمفيش محاولة تنزيل تانية');
+      expect(find.byType(VoiceWaveform), findsOneWidget,
+          reason: 'الملف وصل والموجة ما ظهرتش');
     });
   });
 

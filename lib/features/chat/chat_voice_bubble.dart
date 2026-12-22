@@ -83,7 +83,8 @@ class ChatVoiceBubble extends StatelessWidget {
   static final Map<String, DateTime> _failedAt = <String, DateTime>{};
 
   /// مهلة إعادة المحاولة بعد فشل التنزيل.
-  static const Duration _retryAfter = Duration(seconds: 20); // design-lint: ok (مهلة، مش حركة)
+  @visibleForTesting
+  static Duration retryAfter = const Duration(seconds: 20); // design-lint: ok (مهلة، مش حركة)
 
   /// الملف المحلي للفقاعة، مع تنزيل أول مرة.
   ///
@@ -94,7 +95,7 @@ class ChatVoiceBubble extends StatelessWidget {
   /// بيتسجّل بمهلة صغيرة عشان ما نضربش الشبكة مع كل إعادة بناء.
   static Future<File?> _fileFor(String path) {
     final DateTime? failed = _failedAt[path];
-    if (failed != null && DateTime.now().difference(failed) < _retryAfter) {
+    if (failed != null && DateTime.now().difference(failed) < retryAfter) {
       return Future<File?>.value();
     }
     final Future<File?>? cached = _files[path];
