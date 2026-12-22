@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.content.Context
 import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -153,18 +154,24 @@ class MainActivity : FlutterFragmentActivity() {
                         val path = call.argument<String>("path")
                         val name = call.argument<String>("name")
                         val mime = call.argument<String>("mime")
-                        runIo(result) { MediaIo.save(this, path, name, mime) }
+                        // applicationContext مش الـActivity: نسخ كبير
+                        // بيخلص بعد onDestroy كان بيمسك الـActivity.
+                        runIo(result) {
+                            MediaIo.save(applicationContext, path, name, mime)
+                        }
                     }
                     "shareMedia" -> {
                         val path = call.argument<String>("path")
                         val name = call.argument<String>("name")
                         val mime = call.argument<String>("mime")
                         val text = call.argument<String>("text")
-                        runIo(result) { MediaIo.share(this, path, name, mime, text) }
+                        runShare(result) { context ->
+                            MediaIo.shareIntent(context, path, name, mime, text)
+                        }
                     }
                     "shareText" -> {
                         val text = call.argument<String>("text")
-                        runIo(result) { MediaIo.shareText(this, text) }
+                        runShare(result) { _ -> MediaIo.shareTextIntent(text) }
                     }
                     else -> result.notImplemented()
                 }
@@ -181,10 +188,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(UpdateInstaller.openInstallSettings(this))
                     "install" -> {
                         val path = call.argument<String>("path")
-                        runIo(result) {
-                            val (outcome, detail) = UpdateInstaller.install(this, path)
-                            mapOf("outcome" to outcome, "detail" to detail)
-                        }
+                        runInstall(result, path)
                     }
                     else -> result.notImplemented()
                 }
@@ -208,6 +212,76 @@ class MainActivity : FlutterFragmentActivity() {
                     return@execute
                 }
                 replyOnMain(reply, value, null)
+            }
+        } catch (_: RejectedExecutionException) {
+            reply.error("activity_destroyed", "the activity is gone", null)
+        }
+    }
+
+    /// بينفّذ بناء الـIntent على الـexecutor ويفتحه على المين ثريد.
+    ///
+    /// شيت المشاركة مايفتحش بعد ما المستخدم يسيب الشاشة، وبناء
+    /// FileProvider/قراءة الملف مش على المين ثريد.
+    private fun runShare(reply: MethodChannel.Result, build: (Context) -> Intent?) {
+        val context = applicationContext
+        try {
+            ioExecutor.execute {
+                val intent = try {
+                    build(context)
+                } catch (_: Exception) {
+                    null
+                }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) {
+                        reply.success(false)
+                        return@runOnUiThread
+                    }
+                    val started = if (intent == null) {
+                        false
+                    } else {
+                        try {
+                            startActivity(Intent.createChooser(intent, null))
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    reply.success(started)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            reply.error("activity_destroyed", "the activity is gone", null)
+        }
+    }
+
+    /// تجهيز التثبيت على الـexecutor، وفتح المثبّت على المين ثريد.
+    private fun runInstall(reply: MethodChannel.Result, path: String?) {
+        val context = applicationContext
+        try {
+            ioExecutor.execute {
+                val ready = UpdateInstaller.prepare(context, path)
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) {
+                        reply.success(
+                            mapOf("outcome" to "failed", "detail" to "activity_destroyed"),
+                        )
+                        return@runOnUiThread
+                    }
+                    val intent = ready.intent
+                    if (intent == null) {
+                        reply.success(
+                            mapOf("outcome" to ready.outcome, "detail" to ready.detail),
+                        )
+                        return@runOnUiThread
+                    }
+                    val outcome = try {
+                        startActivity(intent)
+                        "started"
+                    } catch (error: Exception) {
+                        if (error is SecurityException) "permission" else "failed"
+                    }
+                    reply.success(mapOf("outcome" to outcome, "detail" to ready.detail))
+                }
             }
         } catch (_: RejectedExecutionException) {
             reply.error("activity_destroyed", "the activity is gone", null)

@@ -39,27 +39,43 @@ object MediaIo {
     }
 
     fun share(context: Context, path: String?, name: String?, mime: String?, text: String?): Boolean {
+        val intent = shareIntent(context, path, name, mime, text) ?: return false
+        return start(context, intent)
+    }
+
+    /// الـIntent بس، من غير startActivity: بناء FileProvider وقراءة النوع
+    /// بيتعملوا بره المين ثريد، والفتح بيحصل عليه في MainActivity.
+    fun shareIntent(
+        context: Context,
+        path: String?,
+        name: String?,
+        mime: String?,
+        text: String?,
+    ): Intent? {
         val file = path?.takeIf { it.isNotBlank() }?.let { File(it) }
         val uri = file?.let { contentUri(context, it) }
-        if (uri == null || file == null) return shareText(context, text)
+        if (uri == null || file == null) return shareTextIntent(text)
         val type = mime?.takeIf { it.isNotBlank() } ?: guessMime(file.name)
-        val intent = Intent(Intent.ACTION_SEND).apply {
+        return Intent(Intent.ACTION_SEND).apply {
             this.type = type
             putExtra(Intent.EXTRA_STREAM, uri)
             if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return start(context, intent)
     }
 
     fun shareText(context: Context, text: String?): Boolean {
+        val intent = shareTextIntent(text) ?: return false
+        return start(context, intent)
+    }
+
+    fun shareTextIntent(text: String?): Intent? {
         val body = text?.trim().orEmpty()
-        if (body.isEmpty()) return false
-        val intent = Intent(Intent.ACTION_SEND).apply {
+        if (body.isEmpty()) return null
+        return Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, body)
         }
-        return start(context, intent)
     }
 
     private fun start(context: Context, intent: Intent): Boolean = try {
@@ -98,7 +114,12 @@ object MediaIo {
         val resolver = context.contentResolver
         val uri = resolver.insert(collection, values) ?: return false
         return try {
-            val out = resolver.openOutputStream(uri) ?: return false
+            // من غير المسح هنا الصف بيفضل IS_PENDING = 1 للأبد ومش بيبان
+            // في المعرض ولا بيتنضف.
+            val out = resolver.openOutputStream(uri) ?: run {
+                resolver.delete(uri, null, null)
+                return false
+            }
             out.use { stream -> source.inputStream().use { input -> input.copyTo(stream) } }
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
@@ -126,8 +147,19 @@ object MediaIo {
         val dir = File(base, ALBUM)
         if (!dir.exists() && !dir.mkdirs()) return false
         val target = uniqueFile(dir, display)
-        FileOutputStream(target).use { stream ->
-            source.inputStream().use { input -> input.copyTo(stream) }
+        try {
+            FileOutputStream(target).use { stream ->
+                source.inputStream().use { input -> input.copyTo(stream) }
+            }
+        } catch (error: Exception) {
+            // نسخة ناقصة في المعرض أسوأ من رسالة خطأ: بنشيلها زي مسار
+            // MediaStore بالظبط.
+            try {
+                if (target.exists()) target.delete()
+            } catch (_: Exception) {
+                // مفيش حاجة تانية نعملها
+            }
+            return false
         }
         MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(type), null)
         return true
@@ -151,7 +183,10 @@ object MediaIo {
         val raw = name?.trim()?.takeIf { it.isNotEmpty() } ?: source.name
         val clean = raw.replace('/', '_').replace('\\', '_').trim().trimStart('.')
         val safe = if (clean.isEmpty()) "media" else clean
-        if (safe.contains('.')) return safe
+        // نقطة في النص مش امتداد: «v1.0 photo» كان بياخد امتداد وهمي
+        // فيضيع النوع. الامتداد = نقطة + ١–٥ حروف/أرقام في الآخر.
+        val hasExtension = Regex("\\.[A-Za-z0-9]{1,5}$").containsMatchIn(safe)
+        if (hasExtension) return safe
         return safe + extensionFor(type)
     }
 
@@ -161,7 +196,9 @@ object MediaIo {
         type == "image/webp" -> ".webp"
         type == "image/gif" -> ".gif"
         type == "image/heic" -> ".heic"
+        type == "image/avif" -> ".avif"
         type == "video/mp4" -> ".mp4"
+        type == "video/webm" -> ".webm"
         type == "video/quicktime" -> ".mov"
         type == "audio/mp4" -> ".m4a"
         type == "audio/mpeg" -> ".mp3"
@@ -180,7 +217,9 @@ object MediaIo {
             "webp" -> "image/webp"
             "gif" -> "image/gif"
             "heic" -> "image/heic"
+            "avif" -> "image/avif"
             "mp4" -> "video/mp4"
+            "webm" -> "video/webm"
             "mov" -> "video/quicktime"
             "m4a" -> "audio/mp4"
             "mp3" -> "audio/mpeg"
