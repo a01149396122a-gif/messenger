@@ -56,9 +56,10 @@ class CameraPermissionDenied implements Exception {
 
 /// الملف أكبر من حد الباكت.
 ///
-/// الباكت `chat-media` مسجّل عليه `file_size_limit = 10485760` في
-/// patch_022، وأي حاجة أكبر بترجع 413 بعد ما البايتات تتحوّل على الشبكة
-/// كلها. الفحص هنا بيحصل قبل أول بايت، والرسالة بتوصل للمستخدم مفهومة.
+/// الحدود اللايف في `media-upload-url` لكل نوع: صورة 15 ميجا، صوت 25،
+/// مستند 50، نص 5، فيديو 150. أي حاجة أكبر بترجع 413 بعد ما البايتات
+/// تتحوّل على الشبكة كلها، فالفحص هنا بيحصل قبل أول بايت والرسالة بتوصل
+/// للمستخدم مفهومة.
 class MediaTooLarge implements Exception {
   const MediaTooLarge(this.size);
 
@@ -102,7 +103,7 @@ class PickedMedia {
   final int size;
   final bool isImage;
 
-  /// فيديو: الحد بتاعه أكبر (٥٠ ميجا) وليه صورة مصغرة ومشغل.
+  /// فيديو: الحد بتاعه أكبر (١٥٠ ميجا لايف) وليه صورة مصغرة ومشغل.
   final bool isVideo;
   final int? width;
   final int? height;

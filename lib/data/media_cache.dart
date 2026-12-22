@@ -57,6 +57,18 @@ class MediaCache {
   Directory? _dir;
   final Map<String, Future<File?>> _inFlight = <String, Future<File?>>{};
 
+  /// كاشات في الرام بتتمسح مع كاش القرص ومع تسجيل الخروج.
+  ///
+  /// كاش لينك موقّع أو صورة على الـGPU مش ملك لملف واحد، فمفيش مكان طبيعي
+  /// يمسحه. اللي بيملك الكاش بيسجّل دالة المسح بتاعته هنا، والمسح المركزي
+  /// بينده عليهم كلهم — ده كمان خصوصية: جهاز مشترك مايفضلش فيه صور حد
+  /// تاني بعد الخروج.
+  static final List<void Function()> _memoryCaches = <void Function()>[];
+
+  static void registerMemoryCache(void Function() clear) {
+    _memoryCaches.add(clear);
+  }
+
   /// آخر سبب فشل لكل مسار — الواجهة بتعرضه بدل ما تسكت.
   ///
   /// الفشل نفسه لسه بيرجّع null (كل الشاشات متعوّدة على كده)، بس السبب
@@ -117,12 +129,18 @@ class MediaCache {
   static String storageKeyFor(String path, String? bucketId) =>
       keyFor(path, bucketId: bucketId ?? bucket);
 
-  String _nameFor(String path, String? bucketId) =>
-      '${keyFor(path, bucketId: bucketId)}.bin';
+  /// المفتاح الوحيد لأي ملف على القرص.
+  ///
+  /// كل lookup/get/getStreamed/put و_inFlight بيمرّوا من هنا، والمفتاح
+  /// دايمًا storageKeyFor(path, bucketId ?? bucket) — يعني نفس المسار بيدي
+  /// نفس الملف مهما نادى اللي بيسأل من غير باكت. أي حساب مفتاح تاني في
+  /// الملف ده (أو خارجه) معناه ملف بيتكتب بمفتاح وبيتدوّر بمفتاح تاني.
+  String _keyFor(String path, String? bucketId) =>
+      storageKeyFor(path, bucketId);
 
   Future<File> _fileFor(String path, String? bucketId) async {
     final dir = await _ensureDir();
-    return File('${dir.path}/${_nameFor(path, bucketId)}');
+    return File('${dir.path}/${_keyFor(path, bucketId)}.bin');
   }
 
   /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
@@ -166,7 +184,7 @@ class MediaCache {
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
 
-    final key = bucketId == null ? path : '$bucketId|$path';
+    final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
 
@@ -193,9 +211,9 @@ class MediaCache {
     final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
 
-    // نفس مفتاح [get]: الباكت جزء من المفتاح، وإلا تنزيلين لنفس المسار من
-    // باكتين مختلفين يتجمّعوا في future واحد وواحد منهم ياخد ملف التاني.
-    final key = '$effective|$path';
+    // نفس مفتاح [get] بالظبط: الباكت جزء من المفتاح (وإلا تنزيلين لنفس
+    // المسار من باكتين يتجمّعوا في future واحد)، والحساب من مكان واحد.
+    final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
 
@@ -495,14 +513,29 @@ class MediaCache {
     }
     _dir = null;
     _inFlight.clear();
+    _failures.clear();
+    clearMemoryCaches();
     // نفس الزرار بيمسح كاش الـservice worker كمان: الملفات القديمة
     // بتفضل على جهاز المستخدم لو مسحنا الكاش المحلي بس.
     await browser_cache.clear();
+  }
+
+  /// بيمسح كل الكاشات اللي في الرام (لينكات موقّعة، صور على الـGPU...).
+  static void clearMemoryCaches() {
+    for (final clear in List<void Function()>.of(_memoryCaches)) {
+      try {
+        clear();
+      } catch (_) {
+        // كاش واحد وقع مايوقفش الباقي
+      }
+    }
   }
 
   /// بيتنادى عند تغيير المستخدم: المجلد بيتغيّر مع الـ uid الجديد.
   void resetScope() {
     _dir = null;
     _inFlight.clear();
+    _failures.clear();
+    clearMemoryCaches();
   }
 }
