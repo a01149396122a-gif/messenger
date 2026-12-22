@@ -280,7 +280,8 @@ double? _metadataNumber(Object? value) {
   // بدون حد أدنى كبير: صورة 64×64 بتترسم 64 والفقاعة بتحضنها.
   final boxWidth = w.clamp(64.0, maxWidth);
   // القرار على النسبة قبل أي clamp: صورة نسبتها بتوصل للسقف بالظبط
-  // (320) المفروض تتقص زي اللي عدّته، مش تتقارن بعد التحديد.
+  // (320) بتفضل contain (الكود بيقارن بـ`>`)، واللي تعدّيه بس هو اللي
+  // بيتقص بـcover.
   final ratioHeight = boxWidth * (h / w);
   if (ratioHeight > maxHeight) {
     return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);

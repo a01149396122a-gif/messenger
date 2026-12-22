@@ -105,6 +105,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// (جهاز مشترك مايفضلش فيه لينكات صور حد تاني).
   static void clearWebUrls() => _webUrls.clear();
 
+  /// بيمسح لينك واحد بعينه: لينك رجّع صورة مكسورة لازم ما يفضلش محفوظ
+  /// ١٠ دقايق — المحاولة الجاية لازم تجيب لينك جديد.
+  void _forgetWebUrl(String path, String? bucket) {
+    _webUrls.remove(_webKey(path, bucket));
+  }
+
   static String _webKey(String path, String? bucket) =>
       bucket == null ? path : '$bucket|$path';
 
@@ -252,6 +258,9 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                   debugPrint(
                     'media image failed: ${source.split('?').first} → $error',
                   );
+                  // لينك مكسور ما يفضلش في الكاش: الدوس على «جرّب تاني»
+                  // كان بيرجّع نفس اللينك الميت.
+                  _forgetWebUrl(widget.path, widget.bucket);
                   return broken(context, error, stack);
                 })
             : Image(
@@ -309,7 +318,6 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     );
   }
 
-  /// بُعد فك الترميز = المقاس المعروض × كثافة الشاشة، وبس.
   /// الملف بحد فك بعدّته البكسل، مع الحفاظ على نسبة الصورة.
   ///
   /// تمرير `cacheWidth` و`cacheHeight` مع بعض على `Image.file` بيستخدم

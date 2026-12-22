@@ -29,7 +29,8 @@ class NotificationsTroubleshootScreen extends StatefulWidget {
 }
 
 class _NotificationsTroubleshootScreenState
-    extends State<NotificationsTroubleshootScreen> {
+    extends State<NotificationsTroubleshootScreen>
+    with WidgetsBindingObserver {
   PermissionService get _service => widget.service ?? PermissionService.instance;
 
   /// نوع الجهاز: منه بنعرف نعرض خطوات شاومي ولا لأ.
@@ -41,7 +42,21 @@ class _NotificationsTroubleshootScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // رجوع من إعدادات النظام: الحالة اللي معروضة بقت قديمة (المستخدم
+    // ممكن يكون فعّل استثناء البطارية أو الإشعارات من هناك).
+    if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
   Future<void> _load() async {

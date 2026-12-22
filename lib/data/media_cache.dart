@@ -203,11 +203,13 @@ class MediaCache {
     if (path.isEmpty) return null;
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
-    _failures.remove(path);
 
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
+    // دورة تنزيل جديدة فعلًا: السبب القديم بيتشال هنا بس. لو فيه تنزيل
+    // شغّال بالفعل، اللي جاي بيستناه ومش من حقه يمسح سببه.
+    _failures.remove(path);
 
     final future = _download(path, bucketId);
     _inFlight[key] = future;
@@ -231,13 +233,13 @@ class MediaCache {
     final effective = bucketId ?? bucket;
     final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
-    _failures.remove(path);
 
     // نفس مفتاح [get] بالظبط: الباكت جزء من المفتاح (وإلا تنزيلين لنفس
     // المسار من باكتين يتجمّعوا في future واحد)، والحساب من مكان واحد.
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
+    _failures.remove(path);
 
     final future = _downloadStreamed(path, effective);
     _inFlight[key] = future;
