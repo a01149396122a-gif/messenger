@@ -73,23 +73,27 @@ def label_of(path):
     return "nor8" if "nor8" in os.path.basename(path) else "r8"
 
 
-def cpu_ms(_pid=None):
-    """وقت المعالج التراكمي للتطبيق بالمللي ثانية من dumpsys cpuinfo.
-
-    الشكل: «0.3% 1234/com.abdullah.messenger: 1.2s user + 0.8s kernel».
-    """
-    out = E.shell("dumpsys cpuinfo").stdout or ""
-    for line in out.splitlines():
-        if E.PKG in line:
-            m = re.search(r"([\d.]+)s user \+ ([\d.]+)s kernel", line)
-            if m:
-                return int((float(m.group(1)) + float(m.group(2))) * 1000)
+def cpu_ms(uid):
+    """وقت معالج الـuid بالمللي ثانية من /proc/uid_cputime (ميكروثانية)."""
+    if uid is None:
+        return None
+    out = E.shell("cat /proc/uid_cputime/show_uid_stat | grep '^%d:'" % uid).stdout or ""
+    m = re.search(r"^%d:\s*(\d+)\s+(\d+)" % uid, out.strip())
+    if m:
+        return int((int(m.group(1)) + int(m.group(2))) / 1000)
+    bs = E.shell("dumpsys batterystats").stdout or ""
+    m2 = re.search(r"CPU: user ([\d.]+)s? system ([\d.]+)", bs)
+    if m2:
+        return int((float(m2.group(1)) + float(m2.group(2))) * 1000)
+    print("CPU_RAW %s" % out.strip()[:120], flush=True)
     return None
 
 
 def pss_kb():
-    out = E.shell("dumpsys meminfo %s | grep TOTAL" % E.PKG).stdout or ""
+    out = E.shell("dumpsys meminfo %s" % E.PKG).stdout or ""
     m = re.search(r"TOTAL\s+(\d+)", out)
+    if not m:
+        print("PSS_RAW %s" % out.strip().replace("\n", " | ")[:200], flush=True)
     return int(m.group(1)) if m else None
 
 
@@ -154,16 +158,15 @@ def measure(apk, label, rounds=2):
     time.sleep(2)
     E.launch()
     time.sleep(3)
-    pid = None
-    cpu0 = cpu_ms(pid)
+    cpu0 = cpu_ms(uid)
     time.sleep(BATTERY_SECONDS)
-    cpu1 = cpu_ms(pid)
+    cpu1 = cpu_ms(uid)
     pss = pss_kb()
     E.screencap("idle-%s" % label)
     cpu = (cpu1 - cpu0) if (cpu0 is not None and cpu1 is not None) else None
     print(
-        "IDLE %s uid=%s pid=%s cpu_ms=%s pss_kb=%s mah=%s over %ds"
-        % (label, uid, pid, cpu, pss, mah, BATTERY_SECONDS),
+        "IDLE %s uid=%s cpu_ms=%s pss_kb=%s mah=%s over %ds"
+        % (label, uid, cpu, pss, mah, BATTERY_SECONDS),
         flush=True,
     )
     return {
