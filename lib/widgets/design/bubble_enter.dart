@@ -45,11 +45,18 @@ class _BubbleEnterState extends State<BubbleEnter>
     duration: activeMotion.normal,
   );
 
+  /// الفقاعة دي كانت «جديدة» أول ما اتبنت؟
+  ///
+  /// بيتقرأ مرة واحدة ومابيتغيّرش: لما الشات يشيل الرسالة من قايمة
+  /// «الجديدة» بعد الحركة، الودجت مابتنزلش طبقات الرسم فجأة — نفس
+  /// الـTransform والـOpacity بيفضلوا بقيمهم المحايدة، فالرسم ما بيتغيّرش.
+  late final bool _animated = widget.fresh;
+
   @override
   void initState() {
     super.initState();
     // الرسالة القديمة مالهاش حركة، فمفيش داعي لأي مستمع.
-    if (!widget.fresh) {
+    if (!_animated) {
       _controller.value = 1;
       return;
     }
@@ -78,7 +85,7 @@ class _BubbleEnterState extends State<BubbleEnter>
   @override
   Widget build(BuildContext context) {
     // رسالة قديمة: من غير أي طبقة زيادة.
-    if (!widget.fresh) return widget.child;
+    if (!_animated) return widget.child;
     final motion = activeMotion;
     final curved = CurvedAnimation(
       parent: _controller,

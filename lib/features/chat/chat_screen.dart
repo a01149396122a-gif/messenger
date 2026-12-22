@@ -4966,7 +4966,8 @@ class _ChatScreenState extends State<ChatScreen>
         key: ValueKey<String>('enter-${message.id}'),
         fresh: _fresh.containsKey(message.id),
         // الحركة خلصت: الرسالة مش «جديدة» بعد كده، فمن غير ما نفضل
-        // شايلينها في القايمة للأبد.
+        // شايلينها في القائمة للأبد. الودجت بيفضل بنفس طبقات الرسم
+        // (BubbleEnter بيفتكر إنها كانت جديدة) فالرسم ما بيتغيّرش.
         onEntered: () => _fresh.remove(message.id),
         outgoing: mine,
         delay: _fresh[message.id] ?? Duration.zero,
@@ -6402,7 +6403,7 @@ class _ChatScreenState extends State<ChatScreen>
                         reverse: true,
                         // 600px هامش بناء حوالين الشاشة: التمرير السريع
                         // بيلاقي الصفوف جاهزة بدل ما يبنيها في اللحظة.
-                        cacheExtent: 600,
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                         // مفيش keepAlive: الصفوف اللي بره الشاشة بتتفك،
                         // فالذاكرة مابتكبرش مع طول المحادثة.
                         addAutomaticKeepAlives: false,
