@@ -622,11 +622,14 @@ class _ChatScreenState extends State<ChatScreen>
         read: read > 0 ? read : null,
       );
     });
-    // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال كل 30 ثانية طول ما الشات
-    // مفتوح. سؤال عمود واحد من صف واحد — أرخص من قناة حضور.
+    // آخر ظهور مش بيوصل كحدث، فبنعيد السؤال طول ما الشات مفتوح.
+    //
+    // كل دقيقتين مش كل ٣٠ ثانية: النبضة اللي بتكتب last_seen_at بقت كل
+    // ٥ دقايق، فالسؤال أسرع من المصدر نفسه معناه طلبات من غير أي معلومة
+    // جديدة.
     if (!widget.chat.isGroup) {
       unawaited(_refreshPresence());
-      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _presenceTimer = Timer.periodic(const Duration(minutes: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
         unawaited(_refreshPresence());
       });
     }
