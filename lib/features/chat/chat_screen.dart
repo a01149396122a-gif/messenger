@@ -385,8 +385,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// اليوم اللي في أعلى الشاشة — نص البيّلة.
   final ValueNotifier<String> _topDay = ValueNotifier<String>('');
 
-  /// مفاتيح فواصل الأيام: منها بنعرف أنهي يوم عدّى فوق الهيدر.
+  /// فاصل كل يوم: مفتاحه (بمعرّف الرسالة اللي بيبدأ اليوم — فريد دايمًا)
+  /// ونص اليوم اللي بيظهر في البيّلة.
   final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
+  final Map<String, String> _dayLabels = <String, String>{};
 
   /// ظاهر/مخفي زر «انزل تحت». Notifier مش bool عشان تغيّره أثناء السكرول
   /// ما يعيدش بناء الشاشة كلها — الأجزاء اللي بتعتمد عليه بس.
@@ -4755,7 +4757,7 @@ class _ChatScreenState extends State<ChatScreen>
     return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
-  Widget _daySeparator(DateTime at) {
+  Widget _daySeparator(DateTime at, String rowId) {
     final local = at.toLocal();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -4771,8 +4773,12 @@ class _ChatScreenState extends State<ChatScreen>
     }
     // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
     // المفتاح بيسجّل مكان الفاصل عشان بيّلة الهيدر تعرف اليوم اللي فوق.
+    // المفتاح بالرسالة اللي بتبدأ اليوم مش بنص اليوم: نص اليوم بيتكرر
+    // (رسالتين في نفس اليوم أو نفس التاريخ)، والـGlobalKey لازم يكون
+    // واحد لكل ودجت.
+    _dayLabels[rowId] = label;
     return KeyedSubtree(
-      key: _dayKeys.putIfAbsent(label, () => GlobalKey()),
+      key: _dayKeys.putIfAbsent(rowId, () => GlobalKey()),
       child: Container(
       margin: const EdgeInsets.symmetric(vertical: Space.u8),
       padding: const EdgeInsets.symmetric(
@@ -4809,7 +4815,9 @@ class _ChatScreenState extends State<ChatScreen>
     for (final MapEntry<String, GlobalKey> entry in _dayKeys.entries) {
       final RenderObject? box = entry.value.currentContext?.findRenderObject();
       if (box is! RenderBox || !box.attached) continue;
-      if (box.localToGlobal(Offset.zero).dy <= line) top = entry.key;
+      if (box.localToGlobal(Offset.zero).dy <= line) {
+        top = _dayLabels[entry.key];
+      }
     }
     if (top != null && top != _topDay.value) _topDay.value = top;
   }
@@ -6736,7 +6744,8 @@ class _ChatScreenState extends State<ChatScreen>
                             key: ValueKey<String>('row-${message.id}'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (showDay) _daySeparator(message.createdAt),
+                              if (showDay)
+                                _daySeparator(message.createdAt, message.id),
                               _bubble(
                                 message,
                                 firstInGroup: showDay || !sameSender,
