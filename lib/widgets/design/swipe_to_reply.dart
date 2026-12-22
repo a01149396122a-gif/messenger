@@ -35,8 +35,10 @@ class SwipeToReply extends StatefulWidget {
   /// محتاجة حد مختلف تعدّي قيمتها هنا.
   final double threshold;
 
-  /// أقصى مسافة سحب (u64 من المواصفة).
-  static const double maxDrag = Space.u64;
+  /// أقصى مسافة سحب. أعلى من العتبة عشان الـrubber-band يبان:
+  /// من [Layout.swipeReplyThreshold] لـ[Layout.swipeReplyMaxDrag]
+  /// الفقاعة بتتحرك بـ35% من مسافة الصباع.
+  static const double maxDrag = Layout.swipeReplyMaxDrag;
 
   /// نسبة الحركة اللي بتفضل بعد العتبة: 0.35 = الصباع بيمشي متر والفقاعة
   /// بتمشي 35 سنتي.
