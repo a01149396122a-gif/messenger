@@ -860,6 +860,20 @@ abstract final class Sizes {
   /// قطر زر التشغيل الدائري جوه الرسالة الصوتية (جوّه هدف ٤٨).
   static const double voicePlayButton = 36;
 
+  /// عرض فقاعة الرسالة الصوتية.
+  ///
+  /// ثابت لكل الرسايل الصوتية مهما كان طول التسجيل أو شكل الموجة (زي
+  /// واتساب)؛ على شاشة أضيق منه بناخد المتاح بدل ما نفيض.
+  static const double voiceBubbleWidth = 232;
+
+  /// ارتفاع الموجة جوه الفقاعة الصوتية.
+  static const double voiceWaveHeight = 26;
+
+  /// ارتفاع الصف الرفيع اللي تحت الموجة (المدة + وقت الرسالة + علامة القراءة).
+  ///
+  /// ثابت عشان ارتفاع الفقاعة ما يتغيّرش لما زرار السرعة يظهر وقت التشغيل.
+  static const double voiceMetaRowHeight = 22;
+
   /// المسافة بين رسالتين من نفس المرسل.
   static const double messageGapSameSender = 2;
 
