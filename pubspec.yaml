@@ -21,20 +21,20 @@ dependencies:
   cupertino_icons: ^1.0.8
   package_info_plus: ^8.1.1
   url_launcher: ^6.3.1
-  image_picker: any
-  file_picker: any
-  flutter_image_compress: any
-  record: any
-  just_audio: any
+  image_picker: ^1.2.4
+  file_picker: ^10.2.4
+  flutter_image_compress: ^2.5.1
+  record: ^7.2.0
+  just_audio: ^0.10.6
   audio_waveforms: ^3.0.1
-  path_provider: any
+  path_provider: ^2.1.7
   google_sign_in: ^6.2.2
   # قفل التطبيق: بصمة الإصبع (BiometricPrompt على أندرويد)
   local_auth: ^2.3.0
   # النسخة العامة من الإشعار: شاشة قفل الموبايل تشوف اسم المرسل بس
   notification_privacy:
     path: packages/notification_privacy
-  crypto: any
+  crypto: ^3.0.8
   flutter_contacts: ^1.1.9
   firebase_crashlytics: ^4.3.10
   video_player: ^2.14.1
@@ -47,7 +47,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
-  fake_async: any
+  fake_async: ^1.3.3
 
 flutter:
   uses-material-design: true
