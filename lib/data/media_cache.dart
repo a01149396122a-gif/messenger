@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -77,7 +78,9 @@ class MediaCache {
   /// بالمسار بس، عشان الكاش الموجود على الأجهزة ما يتلغي دفعة واحدة.
   static String keyFor(String path, {String? bucketId}) {
     final seed = bucketId == null ? path : '$bucketId|$path';
-    return sha256.convert(seed.codeUnits).toString();
+    // utf8 مش codeUnits: codeUnits ترميز UTF-16، فأي مسار فيه حرف عربي
+    // أو إيموجي كان بيدي بصمة مختلفة عن المسار اللي اترفع بيه.
+    return sha256.convert(utf8.encode(seed)).toString();
   }
 
   /// مفتاح الملف على القرص للباكت الشغال.
