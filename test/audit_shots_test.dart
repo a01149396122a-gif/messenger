@@ -15,6 +15,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'shot_precache.dart';
 
 /// لقطات «قبل/بعد» لبنود التدقيق: نفس الملف بيتشغّل على الفرع القديم
 /// وعلى الفرع المعدّل، فالمقارنة بينهم عادلة.
@@ -101,6 +102,9 @@ Future<void> _shoot(
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(_wrap(build(repo)));
   await tester.pumpAndSettle();
+  // اللوجو صورة أصول: من غير التحميل المسبق ده اللقطة بتطلع من غيره
+  // على حسب توقيت التشغيل (كان بيعدّي محليًا ويفشل على CI).
+  await precacheShotImages(tester);
   if (afterPump != null) await afterPump(tester);
   await expectLater(
     find.byType(MaterialApp),
