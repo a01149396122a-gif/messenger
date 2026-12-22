@@ -183,7 +183,7 @@ class ChatVoiceBubble extends StatelessWidget {
             // clamp: على شاشة ضيقة أو سبليت العرض المتبقي ممكن يبقى سالب،
             // وSizedBox بعرض سالب بيرمي في الـlayout.
             final double waveWidth =
-                (width - Sizes.avatarChatHeader - Space.u10)
+                (width - Sizes.voicePlayButton - Space.u10)
                     .clamp(0.0, double.infinity);
 
             Widget content(Duration at) {
@@ -191,8 +191,8 @@ class ChatVoiceBubble extends StatelessWidget {
                 children: <Widget>[
                   Container(
                     // المواصفة: زر التشغيل 36 (توكن 36 الوحيد حاليًا).
-                    height: Sizes.avatarChatHeader,
-                    width: Sizes.avatarChatHeader,
+                    height: Sizes.voicePlayButton,
+                    width: Sizes.voicePlayButton,
                     decoration: BoxDecoration(
                       // المواصفة: زر التشغيل ذهبي بأيقونة onAccentGold.
                       color: context.colors.accentGold,

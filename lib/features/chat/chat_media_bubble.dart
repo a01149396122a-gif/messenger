@@ -52,7 +52,9 @@ class ChatImageBubble extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(Radii.r10),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 262), // design-lint: ok (نقل حرفي لعرض الميديا 262 من الشات، مفيش توكن ليه)
+          constraints: const BoxConstraints(
+            maxWidth: ChatMediaMetrics.maxWidth,
+          ),
           child: Stack(
             children: <Widget>[
               // الهيكل ورا الصورة: الـplaceholder بيختفي أول ما اللينك
@@ -258,8 +260,8 @@ double? _metadataNumber(Object? value) {
 }
 
 ({double width, double? height, BoxFit fit}) chatImageBox(ChatMessage message) {
-  const maxWidth = 262.0;
-  const maxHeight = 320.0;
+  const maxWidth = ChatMediaMetrics.maxWidth;
+  const maxHeight = ChatMediaMetrics.maxHeight;
   // قراءة آمنة: رسالة قديمة ممكن يكون العرض/الارتفاع فيها String مش رقم،
   // و`as num?` عليها بيرمي TypeError ويقفل الشات.
   final w = _metadataNumber(message.metadata?['width']);
@@ -278,7 +280,7 @@ double? _metadataNumber(Object? value) {
     return (width: maxWidth, height: null, fit: BoxFit.contain);
   }
   // بدون حد أدنى كبير: صورة 64×64 بتترسم 64 والفقاعة بتحضنها.
-  final boxWidth = w.clamp(64.0, maxWidth);
+  final boxWidth = w.clamp(ChatMediaMetrics.minSide, maxWidth);
   // القرار على النسبة قبل أي clamp: صورة نسبتها بتوصل للسقف بالظبط
   // (320) بتفضل contain (الكود بيقارن بـ`>`)، واللي تعدّيه بس هو اللي
   // بيتقص بـcover.
@@ -290,7 +292,7 @@ double? _metadataNumber(Object? value) {
   // مستحيل تتلمس. مع contain بتبان كاملة جوه الصندوق ده.
   return (
     width: boxWidth,
-    height: ratioHeight.clamp(64.0, maxHeight),
+    height: ratioHeight.clamp(ChatMediaMetrics.minSide, maxHeight),
     fit: BoxFit.contain,
   );
 }
