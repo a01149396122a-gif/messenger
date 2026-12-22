@@ -69,5 +69,8 @@ void main() {
       contains('deleteMessage:m1'),
       reason: 'الحذف ضاع لما المحادثة اتقفلت — الرسالة هترجع تاني',
     );
+    // الشاشة اتقفلت: مفيش setState ولا استخدام لـcontext بعد كده، ومفيش
+    // استثناء طلع من الحذف الصامت.
+    expect(tester.takeException(), isNull);
   });
 }

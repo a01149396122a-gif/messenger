@@ -766,11 +766,7 @@ class _ChatScreenState extends State<ChatScreen>
     // يضيع. من غير setState ولا رسالة (الشاشة بتتقفل)، والخطأ بيتاكل
     // بصمت عشان مفيش مستقبل من غير مستمع.
     for (final pending in _pendingDeletes.values) {
-      unawaited(
-        widget.repository
-            .deleteMessage(chatId: widget.chat.id, messageId: pending.id)
-            .catchError((Object _) {}),
-      );
+      unawaited(_commitDeleteSilently(pending));
     }
     _pendingDeletes.clear();
     _recTimer?.cancel();
@@ -2954,6 +2950,19 @@ class _ChatScreenState extends State<ChatScreen>
       _pendingDeletes.remove(message.id);
       unawaited(_commitDelete(message));
     });
+  }
+
+  /// حذف صامت وقت الخروج: الشاشة بتتقفل، فمفيش رسالة ولا setState ولا
+  /// خطأ بيطلع لمستمع مفيش موجود.
+  Future<void> _commitDeleteSilently(ChatMessage message) async {
+    try {
+      await widget.repository.deleteMessage(
+        chatId: widget.chat.id,
+        messageId: message.id,
+      );
+    } catch (_) {
+      // الشاشة اتقفلت: مفيش حد يسمع. الحذف هيتكرر مع أي محاولة تانية.
+    }
   }
 
   /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
