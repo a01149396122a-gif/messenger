@@ -3,8 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/presence_service.dart';
 
 void main() {
-  test('الفترة أقل من نافذة السيرفر (30 ثانية) — وإلا الإشعار بيتكرر', () {
-    expect(PresenceService().interval.inSeconds, lessThan(30));
+  // النبضة مش محتاجة تبقى أسرع من دقيقة.
+  //
+  // الاختبار ده كان بيحرس نافذة الـ٣٠ ثانية القديمة: دالة الإشعارات كانت
+  // بتستبعد أي مستلم `last_seen_at` بتاعه أحدث من ٣٠ ثانية، فنبضة كل ٢٠
+  // ثانية كانت شرط عشان مايتكررش الإشعار. الاستبعاد ده اتشال من الدالة
+  // نفسها (`supabase/functions/push/index.ts`: «مفيش أي استبعاد بحسب
+  // last_seen_at») ومن التريجر (`patch_084_always_push_trigger.sql`)،
+  // والسكوت وقت فتح المحادثة بقى على الجهاز. النبضة كل ٢٠ ثانية بقت ١٨٠
+  // طلب في الساعة على الفاضي (PR #36)، فالفترة دلوقتي ٥ دقايق.
+  test('الفترة مش أسرع من دقيقة — مفيش نافذة ٣٠ ثانية محتاجة حراسة', () {
+    expect(
+      PresenceService().interval,
+      greaterThanOrEqualTo(const Duration(minutes: 1)),
+    );
   });
 
   test('بتبعت نبضة فورًا وبعدين كل فترة، وبتقف لما stop', () {

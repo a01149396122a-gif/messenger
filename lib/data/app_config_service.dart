@@ -171,7 +171,7 @@ class AppConfigService {
 
   /// أقصى استنى لملف النسخة: من غير حد، طلب معلّق بيسيب زر «التحقق من
   /// التحديثات» بيلف للأبد.
-  static const Duration feedTimeout = Duration(seconds: 10);
+  static const Duration feedTimeout = Duration(seconds: 10); // design-lint: ok (مهلة شبكة، مش حركة)
 
   Future<String> _fetchText(Uri uri) async {
     final response = await _http

@@ -149,7 +149,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           content: Text(message),
           behavior: SnackBarBehavior.floating,
           margin: const EdgeInsets.all(Space.u16),
-          duration: const Duration(seconds: 3),
+          duration: AppTiming.base.resultHold,
         ),
       );
   }
