@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../data/media_cache.dart';
 import '../../theme/design_tokens.dart';
 
 /// نقش خلفية المحادثة على طريقة واتساب.
@@ -21,13 +22,56 @@ class DoodleTile {
   static final Map<String, Future<ui.Image>> _cache =
       <String, Future<ui.Image>>{};
 
+  /// سقف البلاطات المحفوظة.
+  ///
+  /// كل بلاطة صورة على الـGPU (340×dpr مربع ≈ 1.8 ميجا على 2x)، والخريطة
+  /// كانت بتكبر مع كل باليت وكل كثافة شاشة من غير أي سقف.
+  static const int maxCachedTiles = 8;
+
+  static bool _clearRegistered = false;
+
+  static void _registerClearOnce() {
+    if (_clearRegistered) return;
+    _clearRegistered = true;
+    MediaCache.registerMemoryCache(clear);
+  }
+
+  /// بيمسح البلاطات ويحرّر صورها من ذاكرة الـGPU.
+  static void clear() {
+    final entries = _cache.values.toList(growable: false);
+    _cache.clear();
+    for (final future in entries) {
+      future.then<void>(
+        (image) => image.dispose(),
+        onError: (Object _) {},
+      );
+    }
+  }
+
   static Future<ui.Image> image({
     required Color color,
     required double devicePixelRatio,
   }) {
+    _registerClearOnce();
     final String key =
         '${color.toARGB32()}|${devicePixelRatio.toStringAsFixed(2)}';
-    return _cache[key] ??= _render(color: color, dpr: devicePixelRatio);
+    final existing = _cache[key];
+    if (existing != null) return existing;
+    while (_cache.length >= maxCachedTiles) {
+      final oldest = _cache.remove(_cache.keys.first);
+      // الصورة القديمة بتتحرّر من الـGPU بعد ما تكون جاهزة.
+      oldest?.then<void>((image) => image.dispose(), onError: (Object _) {});
+    }
+    final future = _render(color: color, dpr: devicePixelRatio);
+    _cache[key] = future;
+    // رسم فشل مايفضلش محبوس في الخريطة: مدخل فاشل = بلاطة ميتة للأبد.
+    future.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_cache[key], future)) _cache.remove(key);
+      },
+    );
+    return future;
   }
 
   static Future<ui.Image> _render({
