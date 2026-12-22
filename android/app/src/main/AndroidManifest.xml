@@ -53,6 +53,16 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="messages_channel_v2" />
+        <!-- إشعارات FCM اللي بتوصل والتطبيق مقفول بتترسم بأيقونة التطبيق
+             الملونة، وأندرويد بيرسمها مربع أبيض/رمادي في شريط الحالة.
+             السطرين دول بيخلّوها الطيارة البيضا (ic_stat_notify) مع لون
+             الياقوت، نفس اللي بيبعته flutter_local_notifications. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/rasayel_notif_accent" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
