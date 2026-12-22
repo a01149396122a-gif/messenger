@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
@@ -103,26 +105,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final gate = UpdateGateScope.maybeOf(context);
       final result = await gate?.check(force: true);
       if (!mounted) return;
-      final update = result?.update;
-      if (update == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('أنت على آخر نسخة')),
-        );
+      // gate == null معناها إننا مش جوّه بوابة التحديث، ودي حاجة تانية خالص
+      // مش «أنت على آخر نسخة».
+      if (gate == null) {
+        _updateResult('مش قادر أفحص التحديث من الشاشة دي.');
         return;
       }
-      if (gate != null) {
-        await gate.openSheet(update, blocking: result!.blocking);
+      if (result == null) {
+        _updateResult('الفحص ما رجعش نتيجة — جرّب تاني.');
+        return;
       }
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text(
-                'مش قادر أفحص التحديث دلوقتي — اتأكد من النت وجرّب تاني.')),
-      );
+      final update = result.update;
+      if (update == null) {
+        _updateResult('أنت على آخر نسخة.');
+        return;
+      }
+      await gate.openSheet(update, blocking: result.blocking);
+    } on SocketException catch (error) {
+      debugPrint('update check: no network → $error');
+      if (mounted) _updateResult('مفيش نت — التحديث محتاج اتصال.');
+    } on TimeoutException catch (error) {
+      debugPrint('update check: timeout → $error');
+      if (mounted) _updateResult('خدمة التحديثات بطيئة — جرّب تاني.');
+    } catch (error, stack) {
+      // مش كل فشل سببه الشبكة: خطأ في شكل الرد أو كود HTTP مش 200 كان
+      // بيطلع نفس رسالة «اتأكد من النت» والنت شغال تمام.
+      debugPrint('update check failed: $error\n$stack');
+      if (mounted) {
+        _updateResult('تعذّر فحص التحديث (خطأ في الخدمة).');
+      }
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
     }
+  }
+
+  /// نتيجة الفحص بتظهر كسطر عائم مش لازق فوق صف «النسخة الحالية».
+  void _updateResult(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(Space.u16),
+          duration: const Duration(seconds: 3),
+        ),
+      );
   }
 
   Future<void> _loadVersion() async {
