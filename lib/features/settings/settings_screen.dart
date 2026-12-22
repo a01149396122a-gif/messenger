@@ -166,10 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await signOut();
     } catch (_) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('الخروج مكملش. جرّب تاني.')),
-        );
+      _toast('الخروج مكملش. جرّب تاني.');
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
@@ -213,14 +210,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await widget.auth.signOutEverywhere();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthService.arabicError(e))),
-        );
-      }
+      _toast(AuthService.arabicError(e));
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
+  }
+
+  /// سنيك بار موحّد: عائم بنفس الهامش في كل الشاشة.
+  ///
+  /// رسايل الفشل (خروج مكملش / خطأ في الخروج من الكل) كانت بتطلع ملزوقة
+  /// تحت الشاشة وبتغطي زر «تسجيل خروج» نفسه — نفس الحاجة اللي اتصلحت في
+  /// سنيك بار فحص التحديث.
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(Space.u16),
+      ),
+    );
   }
 
   Future<void> _open(Widget screen) async {

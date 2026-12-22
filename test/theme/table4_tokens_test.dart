@@ -126,7 +126,8 @@ void main() {
       expect(Sizes.pinnedBarMinHeight, 48);
       expect(Sizes.progressBarHeight, 3);
       expect(Sizes.recordingDotSize, 10);
-      expect(Sizes.sheetHandleWidth, 40);
+      // مقبض الشيت 36×4 (كان 40×4): صف الشيت «محادثة جديدة» في جدول ٩.
+      expect(Sizes.sheetHandleWidth, 36);
       expect(Sizes.sheetHandleHeight, 4);
       expect(Sizes.stickerTileMin, 88);
       expect(Sizes.wallpaperPreviewHeight, 108);
