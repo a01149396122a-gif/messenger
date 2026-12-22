@@ -862,21 +862,19 @@ abstract final class Sizes {
 
   /// أقصى عرض لفقاعة الرسالة الصوتية.
   ///
-  /// العرض بيطول مع المدة زي واتساب: القصيرة بتاخد [voiceBubbleMinWidth]
-  /// والطويلة بتوصل للسقف ده عند [voiceBubbleFullAtSeconds] ثانية وبعدها
-  /// بتقف؛ على شاشة أضيق بناخد المتاح بدل ما نفيض.
+  /// العرض بيتدرّج مع المدة زي واتساب: من [voiceBubbleMinWidth] عند
+  /// [voiceBubbleMinAtSeconds] للسقف ده عند [voiceBubbleFullAtSeconds]
+  /// وبعدها بيقف؛ وعلى شاشة أضيق بناخد المتاح بدل ما نفيض.
   static const double voiceBubbleWidth = 232;
 
-  /// عرض فقاعة الصوت لأقصر تسجيل (ثانية واحدة أو أقل).
-  static const double voiceBubbleMinWidth = 168;
+  /// عرض فقاعة الصوت لأقصر تسجيل.
+  static const double voiceBubbleMinWidth = 170;
 
-  /// كل ثانية تسجيل بتزوّد عرض الفقاعة بالقد ده.
-  ///
-  /// (232 - 168) / 40 = 1.6: عند ٤٠ ثانية الفقاعة بتوصل للسقف.
-  static const double voiceBubbleWidthPerSecond = 1.6;
+  /// أقصر مدة بتاخد [voiceBubbleMinWidth].
+  static const int voiceBubbleMinAtSeconds = 1;
 
-  /// بعد الثواني دي الفقاعة بتقف عند [voiceBubbleWidth].
-  static const int voiceBubbleFullAtSeconds = 40;
+  /// عند المدة دي (أو أكتر) الفقاعة بتقف عند [voiceBubbleWidth].
+  static const int voiceBubbleFullAtSeconds = 60;
 
   /// ارتفاع الموجة جوه الفقاعة الصوتية.
   static const double voiceWaveHeight = 26;

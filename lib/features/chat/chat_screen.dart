@@ -484,6 +484,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// ValueNotifier واحدة بتتحدّث من ستريم واحد في الشات، وفقاعة الصوت
   /// الشغالة هي اللي بتسمعها. قبل كده كل نبضة كانت بتمشي في setState على
   /// الشاشة كلها.
+  /// المسار اللي بيتنزّل دلوقتي: مؤشر صغير جوه زر التشغيل بدل ما الدوس
+  /// يبان كأنه ما عملش حاجة.
+  String? _voiceLoadingPath;
+
   final ValueNotifier<Duration> _voicePosition =
       ValueNotifier<Duration>(Duration.zero);
   StreamSubscription<Duration>? _voicePositionSub;
@@ -5594,7 +5598,9 @@ class _ChatScreenState extends State<ChatScreen>
     final path = message.attachmentPath;
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
+    if (mounted) setState(() => _voiceLoadingPath = path);
     final file = await MediaCache.instance.get(path);
+    if (mounted) setState(() => _voiceLoadingPath = null);
     String? url = file?.path;
     if (url == null && kIsWeb) {
       // على الويب مفيش ملفات على القرص (dart:io مش موجود)، فبنشغّل اللينك
@@ -5694,6 +5700,7 @@ class _ChatScreenState extends State<ChatScreen>
       total: total,
       meta: _meta(message, mine: mine),
       style: _metaStyle(c, mine: mine, onColor: onColor),
+      loading: _voiceLoadingPath == path,
       speed: VoiceService.instance.speed,
       onToggle: () => unawaited(_toggleVoice(message)),
       onSeek: (target) => unawaited(VoiceService.instance.seekTo(target)),

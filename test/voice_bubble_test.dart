@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/media_cache.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_voice_bubble.dart';
+import 'package:messenger/features/chat/voice_waveform.dart';
 import 'package:messenger/theme/design_tokens.dart';
 
 /// فقاعة الصوت: العرض من المدة، والدوس بيشغّل، والتسجيلات القديمة اللي
@@ -13,7 +16,7 @@ void main() {
   group('عرض الفقاعة من المدة', () {
     test('القصيرة أضيق من الطويلة', () {
       expect(widthForSeconds(1), lessThan(widthForSeconds(20)));
-      expect(widthForSeconds(20), lessThan(widthForSeconds(40)));
+      expect(widthForSeconds(20), lessThan(widthForSeconds(60)));
     });
 
     test('ثانية = ١٠٠ ثانية مش نفس العرض', () {
@@ -22,8 +25,9 @@ void main() {
 
     test('السقف والأرضية من التوكنز', () {
       expect(widthForSeconds(0), Sizes.voiceBubbleMinWidth);
+      expect(widthForSeconds(1), Sizes.voiceBubbleMinWidth);
+      expect(widthForSeconds(60), Sizes.voiceBubbleWidth);
       expect(widthForSeconds(1000), Sizes.voiceBubbleWidth);
-      expect(widthForSeconds(40), Sizes.voiceBubbleWidth);
     });
   });
 
@@ -70,6 +74,47 @@ void main() {
 
     test('من غير مسار', () {
       expect(voice().isVoicePlayable, isFalse);
+    });
+  });
+
+  group('الملف بيتنزّل ومابيتحبسش null', () {
+    testWidgets('الفقاعة بتعيد المحاولة لما الملف يوصل', (tester) async {
+      var calls = 0;
+      MediaCache.debugResolver = (String path, String? bucketId) async {
+        calls++;
+        return calls == 1 ? null : File('${Directory.systemTemp.path}/v.m4a');
+      };
+      addTearDown(() => MediaCache.debugResolver = null);
+
+      Widget bubble() => MaterialApp(
+            home: Scaffold(
+              body: ChatVoiceBubble(
+                path: 'chat/1/me/never_seen_before.m4a',
+                playing: false,
+                playingPath: null,
+                position: ValueNotifier<Duration>(Duration.zero),
+                seconds: 20,
+                total: const Duration(seconds: 20),
+                meta: const SizedBox.shrink(),
+                style: const TextStyle(),
+                speed: 1,
+                onToggle: () {},
+                onSeek: (_) {},
+                onCycleSpeed: () {},
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(bubble());
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceWaveform), findsNothing,
+          reason: 'مفيش ملف لسه، المفروض أعمدة باهتة');
+
+      // إعادة بناء: الـnull المفروض مايكونش اتحبس في الكاش.
+      await tester.pumpWidget(bubble());
+      await tester.pumpAndSettle();
+      expect(calls, greaterThan(1),
+          reason: 'الـnull اتحبس، فمفيش محاولة تنزيل تانية');
     });
   });
 
