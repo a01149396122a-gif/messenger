@@ -93,6 +93,29 @@ void main() {
     expect(storage.downloads, 0);
   });
 
+  test('put ثم lookup ثم get ثم getStreamed — نفس الملف من غير شبكة', () async {
+    const path = 'chat/c1/u1/one.jpg';
+    final source = File('${dir.path}/one.jpg')
+      ..writeAsBytesSync(<int>[4, 3, 2, 1]);
+
+    expect(await MediaCache.instance.put(path, source), isNotNull);
+
+    // أي نداء شبكة بعد كده بيفشل: الملف لازم يتلاقى من القرص بس.
+    storage.failure = const MediaReadFailure('must_not_download');
+
+    expect(await MediaCache.instance.lookup(path), isNotNull);
+    expect(await MediaCache.instance.get(path), isNotNull);
+    expect(await MediaCache.instance.getStreamed(path), isNotNull);
+    expect(storage.downloads, 0, reason: 'ممنوع أي تنزيل بعد put');
+  });
+
+  test('كاشات الرام بتتمسح مع كاش القرص', () async {
+    var cleared = 0;
+    MediaCache.registerMemoryCache(() => cleared++);
+    await MediaCache.instance.clear();
+    expect(cleared, 1, reason: 'كل كاش في الرام بيتمسح مع الكاش');
+  });
+
   test('فشل القراءة بيسجّل السبب بدل ما يسكت', () async {
     const path = 'chat/c1/u1/broken.jpg';
     storage.failure = const MediaReadFailure('read_url_500_slot_lookup_failed');
