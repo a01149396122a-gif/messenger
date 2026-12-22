@@ -494,7 +494,13 @@ class _VideoBubbleState extends State<VideoBubble>
           else if (seconds > 0)
             Text(
               _clock(Duration(seconds: seconds)),
-              style: context.typography.meta.copyWith(color: colors.onMedia),
+              // مدة الفيديو: أرقام بعرض ثابت عشان الشارة ما تتغيّرش عرضها.
+              style: context.typography.meta.copyWith(
+                color: colors.onMedia,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
             ),
         ],
       ),
@@ -585,7 +591,12 @@ class _VideoBubbleState extends State<VideoBubble>
                   ),
                   child: Text(
                     _clock(Duration(seconds: seconds)),
-                    style: context.typography.meta.copyWith(color: colors.onMedia),
+                    style: context.typography.meta.copyWith(
+                      color: colors.onMedia,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -668,7 +679,14 @@ class _VideoBubbleState extends State<VideoBubble>
                 Expanded(
                   child: Text(
                     '${_clock(value.position)} من ${_clock(value.duration)}',
-                    style: context.typography.meta.copyWith(color: colors.onMediaDim),
+                    // العدّاد بيتحرك كل ثانية أثناء التشغيل: أرقام بعرض
+                    // ثابت عشان الشريط ما يرجّعش ويتقدّم.
+                    style: context.typography.meta.copyWith(
+                      color: colors.onMediaDim,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
                   ),
                 ),
                 IconButton(

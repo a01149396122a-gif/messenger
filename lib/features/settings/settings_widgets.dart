@@ -84,6 +84,7 @@ Widget settingsPrimaryButton(
   final enabled = onPressed != null && !loading;
   return Pressable(
     enabled: enabled,
+    borderRadius: BorderRadius.circular(Radii.r12),
     child: FilledButton(
       onPressed: enabled ? onPressed : null,
       style: FilledButton.styleFrom(

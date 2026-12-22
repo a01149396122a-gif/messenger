@@ -172,6 +172,7 @@ class AppNoticeCard extends StatelessWidget {
         : Pressable(
             // كارت: طبقة الضغط بس من غير تصغير (زي صفوف القوايم).
             scale: 1,
+            borderRadius: radius,
             child: Material(
               color: tokens.card,
               borderRadius: radius,

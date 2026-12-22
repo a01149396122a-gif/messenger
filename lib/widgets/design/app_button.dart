@@ -142,8 +142,14 @@ class AppButton extends StatelessWidget {
     );
 
     // استجابة الضغط: scale 0.97 في 120ms (صف ٤٧). الـoverlay من الـInkWell.
-    final pressable =
-        Pressable(enabled: _enabled, haptic: haptic, child: button);
+    final pressable = Pressable(
+      enabled: _enabled,
+      haptic: haptic,
+      // الشكل معروف هنا (كبسولة): طبقة الضغط بترسم DecoratedBox بنفس
+      // الاستدارة بدل color filter.
+      borderRadius: BorderRadius.circular(Radii.pill),
+      child: button,
+    );
     return expanded
         ? SizedBox(width: double.infinity, child: pressable)
         : pressable;

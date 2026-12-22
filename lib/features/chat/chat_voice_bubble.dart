@@ -138,7 +138,13 @@ class ChatVoiceBubble extends StatelessWidget {
                                     formatVoiceDuration(
                                       playing ? at.inSeconds : seconds,
                                     ),
-                                    style: style,
+                                    // المدة بتتحرك كل ثانية أثناء التشغيل:
+                                    // أرقام بعرض ثابت عشان العرض ما يهزش.
+                                    style: style.copyWith(
+                                      fontFeatures: const <FontFeature>[
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                                   ),
                                   const SizedBox(width: Space.u6),
                                   meta,
