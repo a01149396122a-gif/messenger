@@ -758,6 +758,10 @@ class _ChatScreenState extends State<ChatScreen>
     _healthTimer?.cancel();
     _presenceTimer?.cancel();
     _receiptRefresh?.cancel();
+    for (final timer in _deleteTimers.values) {
+      timer.cancel();
+    }
+    _deleteTimers.clear();
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_voicePositionSub?.cancel());
@@ -2884,6 +2888,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// الرسايل اللي بتتشال دلوقتي: بتفضل في القايمة لحد ما طيّها يخلص.
   final Set<String> _collapsing = <String>{};
 
+  /// حذف ناعم: الرسالة بتتشال من الشاشة على طول، والنداء للسيرفر بيستنى
+  /// مهلة التراجع. لو المستخدم رجعها، مفيش أي حاجة بتوصل للسيرفر.
+  final Map<String, Timer> _deleteTimers = <String, Timer>{};
+
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
   /// القيمة = تأخير الحركة (لتدرّج أول دفعة رسايل لما الشات يفتح).
   final Map<String, Duration> _fresh = <String, Duration>{};
@@ -2894,43 +2902,50 @@ class _ChatScreenState extends State<ChatScreen>
   /// عدد الفقاعات اللي بتدخل بتدرّج أول ما الشات يفتح.
   static const int _staggerCount = 6;
 
+  /// حذف ناعم: مفيش حوار تأكيد، والتراجع متاح.
+  ///
+  /// الرسالة بتطوي ([MaybeCollapseAway] هي اللي بترسم الطي) وبتتشال من
+  /// القايمة على طول، ورسالة الحالة بتدّي «تراجع» 6 ثواني. النداء للسيرفر
+  /// بيتبعت بعد المهلة دي، فلو المستخدم رجعها مفيش حاجة بتوصل للسيرفر
+  /// أصلًا. لو السيرفر رفض، بترجع في مكانها بالخطأ المكتوب.
   Future<void> _deleteMessage(ChatMessage message) async {
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('حذف الرسالة؟'),
-        content: const Text('هتتشال من عند الكل.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('احذف'),
-          ),
-        ],
-      ),
+    // بنطويها الأول (200ms) وبعدين بنشيلها، بدل ما تختفي في فريم واحد
+    // والصفوف اللي تحتها تنط لفوق.
+    setState(() => _collapsing.add(message.id));
+    final settle = context.motion.normal;
+    await Future<void>.delayed(settle);
+    if (!mounted) return;
+    setState(() {
+      _collapsing.remove(message.id);
+      _bySeq.remove(message.seq);
+    });
+    _toast(
+      'الرسالة اتحذفت',
+      actionLabel: 'تراجع',
+      onAction: () {
+        if (!mounted) return;
+        _deleteTimers.remove(message.id)?.cancel();
+        setState(() => _bySeq[message.seq] = message);
+      },
     );
-    if (ok != true) return;
+    _deleteTimers.remove(message.id)?.cancel();
+    _deleteTimers[message.id] = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _deleteTimers.remove(message.id);
+      unawaited(_commitDelete(message));
+    });
+  }
+
+  /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
+  Future<void> _commitDelete(ChatMessage message) async {
     try {
       await widget.repository.deleteMessage(
         chatId: widget.chat.id,
         messageId: message.id,
       );
-      if (!mounted) return;
-      // بنطويها الأول (200ms) وبعدين بنشيلها، بدل ما تختفي في فريم واحد
-      // والصفوف اللي تحتها تنط لفوق.
-      setState(() => _collapsing.add(message.id));
-      final settle = context.motion.normal;
-      await Future<void>.delayed(settle);
-      if (!mounted) return;
-      setState(() {
-        _collapsing.remove(message.id);
-        _bySeq.remove(message.seq);
-      });
     } catch (e) {
+      if (!mounted) return;
       _toast(AuthService.arabicError(e));
+      setState(() => _bySeq[message.seq] = message);
     }
   }
 
