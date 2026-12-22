@@ -56,7 +56,6 @@ import '../chat/chat_screen.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 import '../../theme/design_tokens.dart';
-import '../permissions/battery_prompt.dart';
 import '../../design/numerals.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -194,9 +193,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_loadBlocked());
     unawaited(_loadManualUnread());
     _startOutboxTimer();
-    // إعفاء البطارية: شريط فوق القايمة، مرة واحدة في عمر التسطيب.
-    // مش حوار مودال: القايمة شغالة من أول ثانية والمستخدم يقرر لوحده.
-    unawaited(_maybeShowBatteryCard());
     NetworkStatus.instance.start();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online) return;
@@ -1089,30 +1085,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// الفتحة اللي بعدها. المحاولة مرة واحدة في كل فتحة — لو النت وقع
   /// مش هنكرر الطلب مع كل تحديث للقايمة.
   bool _savedChatEnsured = false;
-
-  /// شريط إعفاء البطارية ظاهر ولا لأ (بيتعرض مرة واحدة).
-  bool _batteryCard = false;
-
-  Future<void> _maybeShowBatteryCard() async {
-    final show = await BatteryExemptionPrompt.shouldOffer();
-    if (!mounted || !show) return;
-    // العلامة بتتسجل أول ما يتعرض، عشان ما يرجعش تاني لو الشاشة اتبنت.
-    await BatteryExemptionPrompt.markOffered();
-    if (!mounted) return;
-    setState(() => _batteryCard = true);
-  }
-
-  Future<void> _allowBattery() async {
-    if (!mounted) return;
-    setState(() => _batteryCard = false);
-    await BatteryExemptionPrompt.allow();
-  }
-
-  Future<void> _dismissBattery() async {
-    if (!mounted) return;
-    setState(() => _batteryCard = false);
-    await BatteryExemptionPrompt.markOffered();
-  }
 
   Future<void> _ensureSavedChat(List<ChatSummary> chats) async {
     if (_savedChatEnsured) return;
@@ -2432,16 +2404,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // تبدأ من أول الشاشة.
     // شريط الحالات مش جزء من الأرشيف: شاشة المؤرشفة بتعرض المحادثات بس.
     final trayCount = (_searching || _showArchived) ? 0 : 1;
-    // شريط إعفاء البطارية فوق كل حاجة، وبيختفي وقت البحث/الأرشيف زي
-    // شريط الحالات عشان النتائج تبدأ من أول الشاشة.
-    final cardCount =
-        (_batteryCard && !_searching && !_showArchived) ? 1 : 0;
     // صف «المؤرشفة» تحت شريط الحالات: بيظهر بس لو فيه محادثات مؤرشفة
     // وانت مش في وضع الأرشيف ولا بتدوّر.
     final archiveCount =
         (!_searching && !_showArchived && _archivedCount > 0) ? 1 : 0;
-    final count = cardCount +
-        trayCount +
+    final count = trayCount +
         archiveCount +
         visible.length +
         hits.length +
@@ -2462,14 +2429,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         padding: EdgeInsets.zero,
         itemCount: count,
         itemBuilder: (_, index) {
-          if (cardCount == 1 && index == 0) {
-            return BatteryExemptionCard(
-              onAllow: () => unawaited(_allowBattery()),
-              onDismiss: () => unawaited(_dismissBattery()),
-            );
-          }
-          final afterCard = index - cardCount;
-          if (trayCount == 1 && afterCard == 0) {
+          if (trayCount == 1 && index == 0) {
             return StatusTray(
               repository: _statuses,
               me: widget.me,
@@ -2478,7 +2438,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               showTitle: true,
             );
           }
-          final afterTray = afterCard - trayCount;
+          final afterTray = index - trayCount;
           if (archiveCount == 1 && afterTray == 0) {
             return _archiveRow();
           }
