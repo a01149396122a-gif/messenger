@@ -232,11 +232,6 @@ class MediaService {
   /// ([prepareImageForSend])، والشاشات التانية اللي محتاجة مقاس معين
   /// (صورة البروفايل، صورة الجروب) بتقص وتضغط بنفسها.
   Future<PickedMedia?> pickImage({bool camera = false}) async {
-    // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات) زي الفيديو،
-    // فلازم نفس فحص الإذن — من غيره الطلب بيرجع مرفوض من غير أي شرح.
-    if (camera && !await PermissionService.instance.ensureCamera()) {
-      throw const CameraPermissionDenied();
-    }
     final picked = await _picker.pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
@@ -262,6 +257,10 @@ class MediaService {
       // صيغة مش من قايمة الإرسال (HEIC/HEIF/AVIF/BMP/TIFF أو اسم من غير
       // امتداد). موبايلات كتير بتصور HEIC، وفلاتر مش بيفك ترميزه — فلو
       // بعتناها بنوع JPEG الطرف التاني بيشوف صورة مكسورة. بنحوّلها هنا.
+      // الحجم الأول قبل التحويل: HEIC كبير كان بيتحوّل JPEG على الفاضي
+      // وبعدين upload() يرفضه.
+      final originalSize = await file.length();
+      if (originalSize > maxUploadBytes) throw MediaTooLarge(originalSize);
       final converted = await ImageCompressor.toJpeg(
         file: file,
         name: picked.name,
@@ -573,11 +572,6 @@ class MediaService {
   /// التصوير بيمشي على كاميرا النظام، فمفيش إذن كاميرا في التطبيق نفسه
   /// (ومفيش `CAMERA` في المانيفست) — نفس أسلوب الصور.
   Future<PickedMedia?> pickVideo({bool camera = false}) async {
-    // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات)، فلازم الإذن
-    // قبل فتح كاميرا النظام، وإلا الطلب بيرجع مرفوض من غير أي شرح.
-    if (camera && !await PermissionService.instance.ensureCamera()) {
-      throw const CameraPermissionDenied();
-    }
     final picked = await _picker.pickVideo(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );

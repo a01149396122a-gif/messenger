@@ -295,7 +295,10 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     final copy = permissionCopy[permission]!;
     // الذهبي لحالة واحدة بس: الإشعارات وهي مقفولة — هي الوحيدة اللي
     // بتوقف وصول الرسايل فعلًا. باقي الصفوف محايدة.
-    final highlighted = permission == AppPermission.notifications && !granted;
+    // فشل القراءة مش «مقفول»: من غير استثنائه كان بيتلوّن ذهبي وبعدين
+    // النص بيتحطّ عليه بلون التحذير — تباين مش مقروء.
+    final highlighted =
+        permission == AppPermission.notifications && !granted && !readFailed;
     // فشل قراءة الحالة تحذير مش خطأ: «danger» محجوز للأفعال اللي بتضر
     // (زي تأكيد الحذف الجماعي)، والشريط فوق كمان بيستخدم warning.
     final statusColor = readFailed
@@ -365,7 +368,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
               Icon(
                 Icons.chevron_right,
                 size: Sizes.iconMd,
-                color: highlighted ? colors.accentGold : colors.textDisabled,
+                color: highlighted ? colors.accentGold : colors.textSecondary,
                 textDirection: TextDirection.rtl,
               ),
           ],

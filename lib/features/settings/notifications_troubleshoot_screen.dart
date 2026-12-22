@@ -120,8 +120,11 @@ class _NotificationsTroubleshootScreenState
                     subtitle: xiaomi
                         ? 'البطارية ← بدون قيود، أو دوس هنا ووافق على الحوار'
                         : 'دوس هنا ووافق على حوار النظام',
-                    // null = مش عارفين، فمفيش علامة «مفعّل» ولا لون نجاح.
-                    value: _ignoringBattery == true ? 'مفعّل' : null,
+                    // null = مش عارفين: بنقولها بالنص بدل ما تبان زي
+                    // «مش مستثنى».
+                    value: _ignoringBattery == null
+                        ? 'مش معروف'
+                        : (_ignoringBattery! ? 'مفعّل' : 'مش مفعّل'),
                     iconColor: _ignoringBattery == true ? c.success : null,
                     onTap: _requestBatteryExemption,
                     showChevron: false,

@@ -191,10 +191,19 @@ class MediaCache {
   ///
   /// التنزيلات المتزامنة لنفس المسار بتتجمّع في نفس الـ future: قايمة
   /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
+  /// بيسجّل سبب أول فشل في الدورة الحالية.
+  ///
+  /// بعد ما باكت المحادثات يفشل بـ500، محاولة باكت الملصقات بترجّع 404 —
+  /// لو كتبت فوقه السبب الحقيقي بيضيع. أول سبب هو اللي بيتقال للمستخدم.
+  void _recordFailure(String path, String reason) {
+    _failures.putIfAbsent(path, () => reason);
+  }
+
   Future<File?> get(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
+    _failures.remove(path);
 
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
@@ -222,6 +231,7 @@ class MediaCache {
     final effective = bucketId ?? bucket;
     final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
+    _failures.remove(path);
 
     // نفس مفتاح [get] بالظبط: الباكت جزء من المفتاح (وإلا تنزيلين لنفس
     // المسار من باكتين يتجمّعوا في future واحد)، والحساب من مكان واحد.
@@ -262,21 +272,27 @@ class MediaCache {
       final client = _sharedHttp;
       File? tmp;
       try {
-        final url = await _signedUrl(path, bucketId);
+        // مفيش سقف على الـhandshake لوحده: طلب اللينك الموقّع ممكن يقعد
+        // معلّق، والـconnectionTimeout مش بيغطيه.
+        final url = await _signedUrl(path, bucketId)
+            .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
         if (url == null || url.isEmpty) {
           // من غير اللينك مفيش تنزيل، والمحاولة التانية ممكن تنجح لو
           // المشكلة كانت في الطلب نفسه. السبب بيتسجّل عشان الفقاعة تقوله.
-          _failures[path] = 'signed_url_unavailable';
+          _recordFailure(path, 'signed_url_unavailable');
           continue;
         }
         final file = await _fileFor(path, bucketId);
         tmp = File('${file.path}.tmp');
 
-        final request = await client.getUrl(Uri.parse(url));
-        final response = await request.close();
+        final request = await client
+            .getUrl(Uri.parse(url))
+            .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
+        final response = await request.close()
+            .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
         if (response.statusCode < 200 || response.statusCode >= 300) {
           await response.drain<void>();
-          _failures[path] = 'http_${response.statusCode}';
+          _recordFailure(path, 'http_${response.statusCode}');
           continue;
         }
         final sink = tmp.openWrite();
@@ -298,6 +314,7 @@ class MediaCache {
         // للأبد. بنمسحه ونحاول تاني بدل ما نسلم ملف ناقص.
         final expected = response.contentLength;
         if (length == 0 || (expected >= 0 && length != expected)) {
+          _recordFailure(path, 'short_read');
           try {
             if (await tmp.exists()) await tmp.delete();
           } catch (_) {
@@ -316,7 +333,7 @@ class MediaCache {
         unawaited(_evictIfNeeded());
         return file;
       } catch (error) {
-        _failures[path] = _reasonOf(error);
+        _recordFailure(path, _reasonOf(error));
         // فشل شبكة (أو وقفة): بنمسح الناقص ونحاول تاني مرة واحدة.
         try {
           if (tmp != null && await tmp.exists()) await tmp.delete();
@@ -436,14 +453,14 @@ class MediaCache {
       if (bytes == null) {
         // فشل من غير استثناء: من غير السطر ده _failures بيفضل شايل سبب
         // قديم للمسار، والفقاعة بتقول سبب مش هو اللي حصل دلوقتي.
-        _failures[path] = 'not_found';
+        _recordFailure(path, 'not_found');
         return null;
       }
       final data = Uint8List.fromList(bytes);
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
           parseWebpHeader(data) == null) {
-        _failures[path] = 'corrupt_webp';
+        _recordFailure(path, 'corrupt_webp');
         return null;
       }
       final file = await _fileFor(path, storeAsBucket);
@@ -455,7 +472,7 @@ class MediaCache {
       unawaited(_evictIfNeeded());
       return file;
     } catch (error) {
-      _failures[path] = _reasonOf(error);
+      _recordFailure(path, _reasonOf(error));
       // شبكة أو صلاحيات: مش بنكسر الواجهة، بترجع null والمحاولة الجاية
       return null;
     }

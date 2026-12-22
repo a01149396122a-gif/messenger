@@ -312,7 +312,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// `ResizeImagePolicy.exact` — والـexact بيمط الصورة لمقاس الصندوق بالظبط
   /// زي `BoxFit.fill` لو نسبة الصورة مختلفة. ملصق 200×100 في مربع 64×64
   /// كان بيتفك 64×64 مضغوط. `fit` بتحافظ على النسبة وبرضه بتحصر الفك في
-  /// المقاس ده (نفس حساب المقاس: المقاس المعروض × كثافة الشاشة).
+  /// المقاس اللي جاي من [_decodeWidth] و[_decodeHeight].
   ImageProvider _decodedFile(BuildContext context, File file) {
     final int? width = _decodeWidth(context);
     final int? height = _decodeHeight(context);
@@ -325,6 +325,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     );
   }
 
+  /// عرض/ارتفاع الفك: المقاس المعروض × كثافة الشاشة.
+  ///
+  /// قبل كده كان ×3 ثابت، فصورة 200dp على شاشة 2x بتتفك 600px بدل 400px
+  /// = 2.25 ضعف الذاكرة، والارتفاع كان من غير سقف خالص.
   int? _decodeWidth(BuildContext context) =>
       decodeCachePixels(context, widget.width);
 

@@ -269,10 +269,21 @@ class PermissionService {
   Future<PermissionState?> refresh(AppPermission permission) async {
     final state = await status(permission);
     if (state == PermissionState.granted) {
+      await markGranted(permission);
+    } else if (state == PermissionState.denied) {
+      // `denied` من القناة معناه إن `shouldShowRequestPermissionRationale`
+      // رجع true — يعني النظام لسه هيعرض الحوار (MainActivity.statusOf).
+      // علامة «مقفول نهائيًا» القديمة بقت غلط، والمستخدم غيّر الإذن من
+      // إعدادات النظام لـ«اسأل كل مرة».
       await _setBlocked(permission, false);
-      await _clearAsked(permission);
     }
     return state;
+  }
+
+  /// الإذن بقى مفعّل: مفيش قفل، والعداد بيبدأ من الصفر.
+  Future<void> markGranted(AppPermission permission) async {
+    await _setBlocked(permission, false);
+    await _clearAsked(permission);
   }
 
   /// قلب الخدمة: بتتأكد من الإذن، وبتطلبه لو ينفع، وبترجّع النتيجة.
@@ -285,8 +296,7 @@ class PermissionService {
     final current = await status(permission);
     if (current == null) return PermissionOutcome.unsupported;
     if (current == PermissionState.granted) {
-      await _setBlocked(permission, false);
-      await _clearAsked(permission);
+      await markGranted(permission);
       return PermissionOutcome.granted;
     }
     if (await isBlocked(permission)) return PermissionOutcome.blocked;
@@ -307,8 +317,7 @@ class PermissionService {
     await _markAsked(permission);
 
     if (after == PermissionState.granted) {
-      await _setBlocked(permission, false);
-      await _clearAsked(permission);
+      await markGranted(permission);
       return PermissionOutcome.granted;
     }
     // أندرويد بيسكت بعد رفضين: تاني مرة بقى مفيش حوار، فبنعتبرها نهائية.

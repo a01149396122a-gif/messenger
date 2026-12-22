@@ -114,17 +114,32 @@ class ChatVoiceBubble extends StatelessWidget {
   /// في [_files] لطول عمر التطبيق، فأي محاولة بعد كده كانت بتشوف نفس
   /// الـ`null` للأبد. دلوقتي المفتاح بيتشال لما النتيجة تفشل، والفشل نفسه
   /// بيتسجّل بمهلة صغيرة عشان ما نضربش الشبكة مع كل إعادة بناء.
-  static Future<File?> _fileFor(String path) {
+  static Future<File?> _fileFor(String path) async {
     _registerClearOnce();
     final DateTime? failed = _failedAt[path];
     if (failed != null && DateTime.now().difference(failed) < retryAfter) {
       return Future<File?>.value();
     }
     final Future<File?>? cached = _files[path];
-    if (cached != null) return cached;
+    if (cached != null) {
+      // الملف ممكن يكون اتمسح من الكاش (تنظيف الحجم) وهو لسه ضمن آخر ٦٤
+      // مسار — بنتحقق قبل ما نسلم Future بيشاور على ملف مش موجود.
+      final file = await cached;
+      if (file == null) return cached;
+      if (await file.exists()) {
+        // آخر استخدام: بننقله لآخر الخريطة عشان الإخلاء يبقى LRU مش FIFO.
+        _files
+          ..remove(path)
+          ..[path] = cached;
+        return cached;
+      }
+      _files.remove(path);
+    }
     final Future<File?> future = MediaCache.instance.get(path);
     if (_files.length >= maxCachedFiles) _files.remove(_files.keys.first);
-    if (_failedAt.length >= maxCachedFiles) _failedAt.remove(_failedAt.keys.first);
+    if (_failedAt.length >= maxCachedFiles) {
+      _failedAt.remove(_failedAt.keys.first);
+    }
     _files[path] = future;
     future.then<void>((File? file) {
       if (file == null) {

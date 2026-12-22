@@ -279,11 +279,17 @@ double? _metadataNumber(Object? value) {
   }
   // بدون حد أدنى كبير: صورة 64×64 بتترسم 64 والفقاعة بتحضنها.
   final boxWidth = w.clamp(64.0, maxWidth);
-  // حد أدنى للارتفاع: صورة عريضة جدًا (10000×50) كانت بتطلع ~1.3px —
-  // مستحيل تتلمس. مع contain بتبان كاملة جوه الصندوق ده.
-  final raw = (boxWidth * (h / w)).clamp(64.0, maxHeight);
-  if (raw >= maxHeight) {
+  // القرار على النسبة قبل أي clamp: صورة نسبتها بتوصل للسقف بالظبط
+  // (320) المفروض تتقص زي اللي عدّته، مش تتقارن بعد التحديد.
+  final ratioHeight = boxWidth * (h / w);
+  if (ratioHeight > maxHeight) {
     return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);
   }
-  return (width: boxWidth, height: raw, fit: BoxFit.contain);
+  // حد أدنى للارتفاع: صورة عريضة جدًا (10000×50) كانت بتطلع ~1.3px —
+  // مستحيل تتلمس. مع contain بتبان كاملة جوه الصندوق ده.
+  return (
+    width: boxWidth,
+    height: ratioHeight.clamp(64.0, maxHeight),
+    fit: BoxFit.contain,
+  );
 }
