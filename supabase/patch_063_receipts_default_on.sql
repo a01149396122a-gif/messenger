@@ -1,3 +1,12 @@
+-- ⛔ SUPERSEDED — متشغّلش الملف ده.
+--
+-- اتكتب على أساس `private.settings_read_progress` و`private.settings_receipts_on`،
+-- والجدولين دول **مش موجودين في الداتابيز اللايف**. تشغيله كان هيخلّي كل نداء
+-- `mark_read` يرمي `relation does not exist` ويوقف إيصالات القراءة تمامًا،
+-- وكمان بيشيل تحديث `last_delivered_seq` اللي جاي من patch_085.
+--
+-- البديل: `supabase/patch_063b_receipts_gate.sql`.
+
 -- إيصالات القراءة مفعّلة افتراضيًا، زي أي ماسنجر.
 --
 -- قبل كده: أي مستخدم ملهوش صف في privacy_settings كان بيتعامل كأنه قافل
