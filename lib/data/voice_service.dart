@@ -119,7 +119,8 @@ class VoiceService {
       if (stored != null && speeds.contains(stored)) {
         await setSpeed(stored, persist: false);
       }
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[voice] $error');
       // مفيش تفضيل محفوظ — 1x
     }
   }
@@ -127,14 +128,16 @@ class VoiceService {
   Future<void> setSpeed(double value, {bool persist = true}) async {
     try {
       await _player.setSpeed(value);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[voice] $error');
       // مش حرج
     }
     if (!persist) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble('$_speedPrefsPrefix$_speedScope', value);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[voice] $error');
       // السرعة شغالة في الجلسة دي بس
     }
   }
@@ -142,7 +145,8 @@ class VoiceService {
   Future<void> seekTo(Duration position) async {
     try {
       await _player.seek(position);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[voice] $error');
       // مش حرج
     }
   }
@@ -279,7 +283,9 @@ class VoiceService {
       if (size < 1024 || duration.inMilliseconds < 700) {
         try {
           await file.delete();
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[voice] $error');
+    }
         return null;
       }
       return RecordedVoice(
@@ -288,7 +294,8 @@ class VoiceService {
         size: size,
         mime: _currentMime,
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[voice] $error');
       _currentPath = null;
       return null;
     }
@@ -304,7 +311,8 @@ class VoiceService {
     Uint8List? bytes;
     try {
       bytes = await _web.stop();
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[voice] $error');
       bytes = null;
     }
     if (bytes == null || bytes.lengthInBytes < 1024) return null;
@@ -331,7 +339,9 @@ class VoiceService {
     if (kIsWeb) {
       try {
         await _web.cancel();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[voice] $error');
+    }
       return;
     }
     try {
@@ -353,7 +363,9 @@ class VoiceService {
       try {
         final f = File(path);
         if (await f.exists()) await f.delete();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[voice] $error');
+    }
     }
   }
 
@@ -408,7 +420,9 @@ class VoiceService {
   Future<void> stopPlayback() async {
     try {
       await _player.stop();
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[voice] $error');
+    }
     _playingUrl = null;
   }
 
@@ -420,9 +434,13 @@ class VoiceService {
   Future<void> dispose() async {
     try {
       await _recorder.dispose();
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[voice] $error');
+    }
     try {
       await _player.dispose();
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[voice] $error');
+    }
   }
 }

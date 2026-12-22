@@ -490,7 +490,8 @@ class CallService {
       }
       _lastRungId = call.id;
       await handleIncoming(call);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // الشبكة وقعت لحظة: المحاولة الجاية بعد ٤ ثواني
     } finally {
       _pollingIncoming = false;
@@ -509,7 +510,9 @@ class CallService {
     if (channel != null) {
       try {
         await _db.removeChannel(channel);
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     }
   }
 
@@ -565,11 +568,15 @@ class CallService {
         for (final track in mic?.getTracks() ?? const <MediaStreamTrack>[]) {
           try {
             track.stop();
-          } catch (_) {}
+          } catch (error) {
+      debugPrint('[call] $error');
+    }
         }
         try {
           await mic?.dispose();
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
         return;
       }
       _localStream = mic;
@@ -793,7 +800,8 @@ class CallService {
       if (call.isExpired) return;
       if (DateTime.now().difference(call.startedAt).inSeconds > 60) return;
       await handleIncoming(call);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // أي فشل هنا معناه إننا منعرضش مكالمة — مش بنكسر حاجة
     }
   }
@@ -812,7 +820,9 @@ class CallService {
         status: 'declined',
         reason: 'busy',
       );
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[call] $error');
+    }
   }
 
   /// بتستدعى من شاشة المكالمة أو من CallKit لما إشعار المكالمة الواردة يفتح.
@@ -865,7 +875,8 @@ class CallService {
     try {
       final names = await _repo.namesFor(<String>[uid]);
       name = names[uid]?.trim() ?? '';
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       return;
     }
     if (name.isEmpty) return;
@@ -911,7 +922,8 @@ class CallService {
       if (fresh.status == call.status) return;
       _call = fresh;
       await _onRemoteStatus(fresh.status);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // الشبكة وقعت لحظة: المحاولة الجاية بعد ١٫٥ ثانية
     }
   }
@@ -1008,7 +1020,8 @@ class CallService {
       if (call == null || call.isClosed || call.isExpired) return;
       if (call.calleeId != me) return;
       await handleIncoming(call);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // لو فشلنا نجيبه، الإشعار نفسه مش هيظهر ومش بنكسر حاجة
     }
   }
@@ -1027,7 +1040,8 @@ class CallService {
         final call = await _repo.loadCall(callId);
         if (call == null || call.isClosed) return;
         await handleIncoming(call);
-      } catch (_) {
+      } catch (error) {
+      debugPrint('[call] $error');
         return;
       }
     }
@@ -1068,7 +1082,9 @@ class CallService {
         reason: 'declined',
       );
       await _repo.sendSignal(callId: call.id, kind: 'bye');
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[call] $error');
+    }
   }
 
   /// مهلة الرنين من شاشة النظام (CallKit): مكالمة فائتة.
@@ -1102,7 +1118,8 @@ class CallService {
         reason: 'no_answer',
       );
       await _repo.sendSignal(callId: callId, kind: 'bye');
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // الصف هيتقفل لوحده مع انتهاء مدة الرنين
     }
   }
@@ -1165,7 +1182,8 @@ class CallService {
     try {
       await Helper.setSpeakerphoneOn(on);
       return true;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       return false;
     }
   }
@@ -1202,10 +1220,14 @@ class CallService {
         var message = '';
         try {
           status = ((error as dynamic).status as int?) ?? 0;
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
         try {
           message = ((error as dynamic).message as String?) ?? '';
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
         _diag = _diag.copyWith(
           iceHttpStatus: status,
           iceError: message.length > 80 ? message.substring(0, 80) : message,
@@ -1281,7 +1303,8 @@ class CallService {
         await prefs.setInt(_turnBytesKey, _turnBytesUsed);
         await prefs.setString(_turnMonthKey, _currentTurnMonth());
       }
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       _turnBytesUsed = 0;
     }
   }
@@ -1291,7 +1314,9 @@ class CallService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_turnBytesKey, _turnBytesUsed);
       await prefs.setString(_turnMonthKey, _currentTurnMonth());
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[call] $error');
+    }
   }
 
   /// مفتاح الشهر الحالي زي `2026-12`.
@@ -1406,11 +1431,14 @@ class CallService {
       if (s.getAudioTracks().isEmpty) {
         try {
           await s.dispose();
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
         return null;
       }
       return s;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       return null;
     }
   }
@@ -1458,7 +1486,9 @@ class CallService {
     if (micStream != null && micStream.getAudioTracks().isEmpty) {
       try {
         await micStream.dispose();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
       micStream = null;
       if (!allowNoMic) throw StateError('no_audio_track');
     }
@@ -1472,11 +1502,15 @@ class CallService {
           in micStream?.getTracks() ?? const <MediaStreamTrack>[]) {
         try {
           track.stop();
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
       }
       try {
         await micStream?.dispose();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
       throw StateError('call_aborted');
     }
     _localStream = micStream;
@@ -1562,7 +1596,9 @@ class CallService {
         unawaited(() async {
           try {
             await _pc?.restartIce();
-          } catch (_) {}
+          } catch (error) {
+      debugPrint('[call] $error');
+    }
         }());
         _dropTimer = Timer(const Duration(seconds: 20), () { // design-lint: ok (مهلة شبكة، مش حركة)
           if (_state.phase == CallPhase.active ||
@@ -1820,7 +1856,8 @@ class CallService {
         kind: 'ice',
         payload: <String, dynamic>{'candidates': batch},
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // الشبكة وقعت: المرشحين بيرجعوا للدور ويتكتبوا في المحاولة الجاية.
       // قبل كده كانوا بيتحطوا في صف فاضي ويضيعوا، والاتصال ممكن ما يتمش.
       _localCandidates
@@ -2024,7 +2061,8 @@ class CallService {
     try {
       final fresh = await _repo.loadCall(call.id);
       return fresh?.endReason;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       return null;
     }
   }
@@ -2048,7 +2086,8 @@ class CallService {
       }));
       _appliedSignalIds.add(signalId);
       _lastSignalId = signalId;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[call] $error');
       // التطبيق فشل: القراءة من الجدول هي اللي هتحاول تاني
       unawaited(_drainSignals());
     }
@@ -2117,7 +2156,9 @@ class CallService {
           if (_remoteDescriptionSet) {
             try {
               await pc.addCandidate(ice);
-            } catch (_) {}
+            } catch (error) {
+      debugPrint('[call] $error');
+    }
           } else {
             _pendingCandidates.add(ice);
           }
@@ -2145,7 +2186,9 @@ class CallService {
     for (final candidate in _pendingCandidates) {
       try {
         await pc.addCandidate(candidate);
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     }
     _pendingCandidates.clear();
   }
@@ -2185,7 +2228,8 @@ class CallService {
           note = 'انتهت المكالمة';
           reason = 'hangup';
         }
-      } catch (_) {
+      } catch (error) {
+      debugPrint('[call] $error');
         // مقدرناش نتأكد: بنكمل بالحالة المحلية
       }
     }
@@ -2255,7 +2299,8 @@ class CallService {
           await _repo
               .updateStatus(callId: call.id, status: status, reason: reason)
               .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
-        } catch (_) {
+        } catch (error) {
+      debugPrint('[call] $error');
           // لو النت وقع: الحالة هتتقفل في المحاولة الجاية من الطرف التاني
         }
       }
@@ -2271,7 +2316,9 @@ class CallService {
                 transport: _relayInPlay ? 'relay' : 'direct',
               )
               .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
       }
 
       try {
@@ -2281,7 +2328,8 @@ class CallService {
             endReason: (reason == null || reason.isEmpty) ? status : reason,
           ),
         );
-      } catch (_) {
+      } catch (error) {
+      debugPrint('[call] $error');
         // التشخيص مش حرج للمكالمة
       }
 
@@ -2289,7 +2337,9 @@ class CallService {
         await CallKitService.instance
             .endCall(call?.id ?? '')
             .timeout(const Duration(seconds: 4)); // design-lint: ok (مهلة شبكة، مش حركة)
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     } finally {
       await _closeChatChannel();
       _ending = false;
@@ -2306,7 +2356,9 @@ class CallService {
     if (pc != null) {
       try {
         await pc.close();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     }
     final local = _localStream;
     _localStream = null;
@@ -2314,18 +2366,24 @@ class CallService {
       for (final track in local.getTracks()) {
         try {
           await track.stop();
-        } catch (_) {}
+        } catch (error) {
+      debugPrint('[call] $error');
+    }
       }
       try {
         await local.dispose();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     }
     final remote = _remoteStream;
     _remoteStream = null;
     if (remote != null) {
       try {
         await remote.dispose();
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     }
   }
 
@@ -2335,7 +2393,9 @@ class CallService {
     if (channel != null) {
       try {
         await _db.removeChannel(channel);
-      } catch (_) {}
+      } catch (error) {
+      debugPrint('[call] $error');
+    }
     }
   }
 
