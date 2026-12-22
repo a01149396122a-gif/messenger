@@ -54,7 +54,12 @@ class MainActivity : FlutterFragmentActivity() {
         val payload = IncomingIntent.read(this, intent) ?: return
         pendingIncoming = payload
         // التطبيق شغال بالفعل: بنبلّغ الواجهة على طول بدل ما نستنى إعادة فتح.
-        incomingChannel?.invokeMethod("incoming", payload)
+        incomingChannel?.let { channel ->
+            channel.invokeMethod("incoming", payload)
+            // اتسلّم للواجهة خلاص: من غير المسح هنا كان بيفضل محفوظ، وأي
+            // قراءة بعد كده بترجّع مكالمة قديمة.
+            pendingIncoming = null
+        }
     }
 
     override fun onPause() {
@@ -83,6 +88,14 @@ class MainActivity : FlutterFragmentActivity() {
         )
         pendingResult = null
         pendingPermission = null
+        // نفس السبب لنتيجة قناة الأذونات: من غيرها Dart بيفضل مستني
+        // نتيجة حوار الإذن اللي الـ Activity اتدمرت وهو مفتوح.
+        pendingPermissionResult?.error(
+            "activity_destroyed",
+            "the activity was recreated while a permission dialog was open",
+            null,
+        )
+        pendingPermissionResult = null
         super.onDestroy()
     }
 

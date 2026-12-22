@@ -153,8 +153,10 @@ class ImageCompressor {
     if (dims == null) return null;
     final target = targetSize(dims.width, dims.height, maxEdge: maxEdge);
 
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final outPath = '${file.parent.path}/cmp_$stamp.webp';
+    // اسم فريد: الطابع الزمني بالمللي ثانية كان بيتكرر لصورتين في نفس
+    // اللحظة، والتانية كانت بتكتب فوق الأولى. والمكان مجلد النظام المؤقت
+    // مش جنب الملف الأصلي.
+    final outPath = _tempPath('cmp', 'webp');
     final compressed = await FlutterImageCompress.compressAndGetFile(
       file.path,
       outPath,
@@ -226,8 +228,7 @@ class ImageCompressor {
     required int quality,
   }) async {
     final originalSize = await file.length();
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final outPath = '${file.parent.path}/conv_$stamp.jpg';
+    final outPath = _tempPath('conv', 'jpg');
     final converted = await FlutterImageCompress.compressAndGetFile(
       file.path,
       outPath,
@@ -286,6 +287,13 @@ class ImageCompressor {
       width: encoded.width,
       height: encoded.height,
     );
+  }
+
+  /// مسار فريد في مجلد النظام المؤقت.
+  static String _tempPath(String prefix, String ext) {
+    final int stamp = DateTime.now().microsecondsSinceEpoch;
+    final int salt = DateTime.now().hashCode & 0xFFFF;
+    return '${Directory.systemTemp.path}/${prefix}_${stamp}_$salt.$ext';
   }
 
   /// مقاس الصورة من غير فكّها كاملة في الذاكرة.

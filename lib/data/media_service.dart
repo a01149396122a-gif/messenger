@@ -457,6 +457,12 @@ class MediaService {
       // مدير الملفات بيرجّع أسماء من غير امتداد (`report`) أو بامتداد
       // غلط. قبل كده كان بيترفض، والملف سليم. النوع من البايتات، والاسم
       // بياخد الامتداد الصح عشان يتفتح عند المستلم.
+      // Excel/PowerPoint القديم OLE بيتقرا application/msword (نفس التوقيع)،
+      // فكان بيتبعت ملف xls باسم doc. بنرفضه برسالة مفهومة بدل ما نغلط.
+      const Set<String> legacyOffice = <String>{'xls', 'ppt', 'xlsm', 'pptm'};
+      if (legacyOffice.contains(extensionOf(picked.name))) {
+        throw UnsupportedMediaType(picked.name);
+      }
       mime = await _sniffFile(file);
       if (mime == null || !extensionForMime.containsKey(mime)) {
         throw UnsupportedMediaType(picked.name);

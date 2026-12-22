@@ -199,7 +199,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               // على الفقاعة الخضراء الفاتحة لون الزر الافتراضي (أخضر على
               // أخضر) تباينه ضعيف — بنستخدم لون النص الأساسي للفقاعة.
               style: TextButton.styleFrom(
-                foregroundColor: context.colors.bubbleIncomingText,
+                // زرار «نزّل» بيتلوّن بلون نص الفقاعة اللي هو جواها.
+                foregroundColor: widget.alwaysLoad
+                    ? context.colors.bubbleOutgoingText
+                    : context.colors.bubbleIncomingText,
               ),
               onPressed: () => setState(() => _future = _load(manual: true)),
             )),
@@ -270,7 +273,15 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
-                errorBuilder: broken,
+                // ملف اتقرأ وفشل فكّه (تالف): بيتشال من الكاش عشان
+                // «جرّب تاني» ينزّله من جديد بدل ما يقرا نفس التالف.
+                errorBuilder: (context, error, stack) {
+                  debugPrint('media image decode failed: ${widget.path} → $error');
+                  unawaited(
+                    MediaCache.instance.evict(widget.path, bucketId: widget.bucket),
+                  );
+                  return broken(context, error, stack);
+                },
               );
         if (widget.onTap == null) return image;
         return GestureDetector(onTap: widget.onTap, child: image);

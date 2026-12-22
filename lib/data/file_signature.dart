@@ -69,8 +69,17 @@ String? mimeFromSignature(Uint8List head, {Uint8List? tail}) {
   }
   // Ogg: "OggS"
   if (startsWith(const <int>[0x4F, 0x67, 0x67, 0x53])) return 'audio/ogg';
+  // WebM/Matroska: EBML "1A 45 DF A3"
+  if (startsWith(const <int>[0x1A, 0x45, 0xDF, 0xA3])) return 'video/webm';
   // MP3: "ID3" أو إطار MPEG (FF Ex/Fx)
   if (startsWith(const <int>[0x49, 0x44, 0x33])) return 'audio/mpeg';
+  // BOM نص UTF-16: FF FE (LE) أو FE FF (BE) — قبل فحص إطار MPEG، وإلا
+  // ملف نصي كان بيتقرا audio/mpeg لأن FF FE بيعدّي قناع الإطار.
+  if (head.length >= 2 &&
+      ((head[0] == 0xFF && head[1] == 0xFE) ||
+          (head[0] == 0xFE && head[1] == 0xFF))) {
+    return 'text/plain';
+  }
   if (head.length >= 2 && head[0] == 0xFF && (head[1] & 0xE0) == 0xE0) {
     // ADTS (AAC) بيبدأ بـFFF1/FFF9، وMP3 بـFFFB/FFFA/FFF3/FFF2.
     final b = head[1];
@@ -82,6 +91,13 @@ String? mimeFromSignature(Uint8List head, {Uint8List? tail}) {
     final brand = String.fromCharCodes(head.sublist(8, 12));
     if (brand == 'qt  ') return 'video/quicktime';
     if (brand.startsWith('M4A') || brand.startsWith('M4B')) return 'audio/mp4';
+    // HEIC/HEIF/AVIF نفس عيلة ftyp: من غير التفرقة دي كانوا بيتقال
+    // عليهم video/mp4 وبيتبعتوا كفيديو.
+    const Set<String> heifBrands = <String>{
+      'heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1',
+    };
+    if (heifBrands.contains(brand)) return 'image/heic';
+    if (brand == 'avif' || brand == 'avis') return 'image/avif';
     return 'video/mp4';
   }
   // ZIP: docx/xlsx (الاتنين zip، والفرق في محتواهم)
