@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'package:http/http.dart' as http;
 
 import 'package:package_info_plus/package_info_plus.dart';
@@ -167,11 +169,19 @@ class AppConfigService {
     }
   }
 
+  /// أقصى استنى لملف النسخة: من غير حد، طلب معلّق بيسيب زر «التحقق من
+  /// التحديثات» بيلف للأبد.
+  static const Duration feedTimeout = Duration(seconds: 10);
+
   Future<String> _fetchText(Uri uri) async {
-    final response = await _http.get(uri, headers: const <String, String>{
-      'Accept': 'application/json',
-    });
-    if (response.statusCode != 200) return '';
+    final response = await _http
+        .get(uri, headers: const <String, String>{'Accept': 'application/json'})
+        .timeout(feedTimeout);
+    if (response.statusCode != 200) {
+      // الكود الحقيقي في اللوج: «اتأكد من النت» كانت بتطلع على 403/404 كمان.
+      debugPrint('update feed ${uri.path}: HTTP ${response.statusCode}');
+      return '';
+    }
     return response.body;
   }
 }
