@@ -33,7 +33,9 @@ class OutboxFlusher {
   static final Stopwatch _runningFor = Stopwatch();
 
   /// أقصى مدة نقبلها لمحاولة تفريغ واحدة قبل ما نعتبرها عالقة.
-  static const Duration maxFlushAge = Duration(minutes: 15); // design-lint: ok (مهلة، مش حركة)
+  /// ٣ دقايق مش ربع ساعة: رفع واحد عالق على شبكة متقطعة كان بيجمّد
+  /// الطابور كله ١٥ دقيقة، وكل رسالة بعده بتستنى على الفاضي.
+  static const Duration maxFlushAge = Duration(minutes: 3); // design-lint: ok (مهلة، مش حركة)
 
   /// مهلة الطلب الواحد (إرسال/تعديل).
   ///
