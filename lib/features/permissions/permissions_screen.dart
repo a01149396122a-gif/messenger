@@ -105,7 +105,10 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 
   Future<void> _open(AppPermission permission) async {
     if (_states[permission] == PermissionState.granted) {
-      await explainGrantedPermission(context, permission);
+      // مفعّل: الضغط بيفتح إعدادات النظام على طول، من غير حوار شرح.
+      await _service.openSettings(
+        notifications: permission == AppPermission.notifications,
+      );
       return;
     }
     // نفس مسار الشرح والطلب بتاع باقي الشاشات: حوار قصير، طلب النظام،
@@ -151,23 +154,20 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                     if (_error != null)
                       _errorStrip(_error!),
                     Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        context.spacing.lg,
-                        context.spacing.lg,
-                        context.spacing.lg,
-                        context.spacing.sm,
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        Space.u16,
+                        Space.u16,
+                        Space.u16,
+                        Space.u12,
                       ),
                       child: Text(
-                        'كل إذن بنطلبه في لحظته: الإشعارات بعد أول دخول، '
-                        'الميكروفون وقت التسجيل، والصور وقت الإرسال. '
-                        'تقدر تقفل أي إذن من إعدادات النظام في أي وقت.',
+                        'كل إذن بنطلبه في لحظته، وتقدر تقفله من إعدادات النظام.',
                         style: context.typography.subtitle
                             .copyWith(color: context.colors.textSecondary),
                       ),
                     ),
                     if (_failedReads.isNotEmpty) _readFailedLine(),
-                    for (final permission in _order)
-                      _permissionCard(permission),
+                    _permissionsCard(),
                     SizedBox(height: context.spacing.md),
                   ],
                 ),
@@ -240,127 +240,130 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     );
   }
 
-  Widget _permissionCard(AppPermission permission) {
+  /// كارت واحد هادي مجمّع لكل الأذونات: صف لكل إذن وفاصل رفيع بينهم.
+  ///
+  /// بدل أربع كروت بحدود صفراء/خضراء صارخة: الحالة بتتقري من سطر صغير
+  /// جانب العنوان، والإطار لون واحد محايد.
+  Widget _permissionsCard() {
     final colors = context.colors;
-    final state = _states[permission];
-    final granted = state == PermissionState.granted;
-    final readFailed = _failedReads.contains(permission);
-    final known = state != null;
-    final accent = readFailed
-        ? colors.danger
-        : (granted
-            ? colors.success
-            : (known ? colors.warning : colors.textSecondary));
-    final copy = permissionCopy[permission]!;
+    final rows = <Widget>[];
+    for (var i = 0; i < _order.length; i++) {
+      if (i > 0) {
+        rows.add(
+          Divider(
+            height: Sizes.dividerThickness,
+            thickness: Sizes.dividerThickness,
+            indent: Space.u16 + Space.u40 + Space.u12,
+            endIndent: Space.u16,
+            color: colors.border,
+          ),
+        );
+      }
+      rows.add(_permissionRow(_order[i]));
+    }
     return Container(
       margin: const EdgeInsetsDirectional.only(
         start: Space.u16,
         end: Space.u16,
-        bottom: Space.u12,
+        bottom: Space.u4,
       ),
-      padding: const EdgeInsets.all(Space.u16),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(Radii.r16),
-        border: Border.all(color: accent, width: Sizes.borderWidth),
+        border: Border.all(color: colors.border, width: Sizes.borderWidth),
         boxShadow: context.shadows.card,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                width: Space.u40,
-                height: Space.u40,
-                decoration: BoxDecoration(
-                  color: colors.selectedRowBg,
-                  borderRadius: BorderRadius.circular(Radii.r12),
-                ),
-                child: Icon(
-                  _icon(permission),
-                  size: context.sizes.iconLg,
-                  color: colors.primary,
-                ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+    );
+  }
+
+  Widget _permissionRow(AppPermission permission) {
+    final colors = context.colors;
+    final state = _states[permission];
+    final granted = state == PermissionState.granted;
+    final readFailed = _failedReads.contains(permission);
+    final copy = permissionCopy[permission]!;
+    final statusColor = readFailed
+        ? colors.danger
+        : (granted ? colors.success : colors.textSecondary);
+    final statusLabel = readFailed
+        ? 'مش قادرين نقرأ الحالة'
+        : (granted ? '✓ مفعّل' : permissionStateLabel(state));
+
+    return InkWell(
+      onTap: () => unawaited(_open(permission)),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16,
+          Space.u12,
+          Space.u12,
+          Space.u12,
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: Space.u40,
+              height: Space.u40,
+              decoration: BoxDecoration(
+                color: colors.selectedRowBg,
+                borderRadius: BorderRadius.circular(Radii.r12),
               ),
-              const SizedBox(width: Space.u12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      copy.title,
-                      style: context.typography.chatTitle.copyWith(
-                        color: colors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: Space.u4),
-                    _stateBadge(
-                      accent,
-                      readFailed
-                          ? 'فشل قراءة الحالة'
-                          : permissionStateLabel(state),
-                    ),
-                  ],
-                ),
+              child: Icon(
+                _icon(permission),
+                size: Sizes.iconMd,
+                color: granted ? colors.textSecondary : colors.primary,
               ),
-            ],
-          ),
-          const SizedBox(height: Space.u12),
-          Text(
-            copy.reason,
-            style: context.typography.subtitle
-                .copyWith(color: colors.textSecondary),
-          ),
-          const SizedBox(height: Space.u12),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton(
-              onPressed: () => _open(permission),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
-                backgroundColor:
-                    granted ? colors.accentGoldSubtle : colors.accentGold,
-                foregroundColor:
-                    granted ? colors.accentGold : colors.onAccentGold,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(Radii.r12),
-                  side: BorderSide(
-                    color: granted ? colors.accentGoldBorder : colors.accentGold,
-                    width: Sizes.borderWidth,
-                  ),
-                ),
-              ),
-              child: Text(granted ? 'مفتوح — إزاي أقفله' : 'فعّل الإذن'),
             ),
-          ),
-        ],
+            const SizedBox(width: Space.u12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    copy.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.typography.chatTitle.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: Space.u2),
+                  Text(
+                    statusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        context.typography.badge.copyWith(color: statusColor),
+                  ),
+                ],
+              ),
+            ),
+            if (!granted) ...<Widget>[
+              const SizedBox(width: Space.u8),
+              _enableCapsule(permission),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _stateBadge(Color accent, String label) {
-    return Container(
-      padding: const EdgeInsetsDirectional.only(
-        start: Space.u8,
-        end: Space.u8,
-        top: Space.u2,
-        bottom: Space.u2,
+  /// كبسولة «تفعيل»: صغيرة بصريًا، وهدف لمسها 48 كامل.
+  Widget _enableCapsule(AppPermission permission) {
+    final colors = context.colors;
+    return FilledButton(
+      onPressed: () => unawaited(_open(permission)),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(Sizes.touchTargetMin, Space.u40),
+        padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+        backgroundColor: colors.accentGold,
+        foregroundColor: colors.onAccentGold,
+        shape: const StadiumBorder(),
       ),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: Opacities.a12),
-        borderRadius: BorderRadius.circular(Radii.pill),
-        border: Border.all(color: accent, width: Sizes.borderWidth),
-      ),
-      child: Text(
-        label,
-        style: context.typography.badge.copyWith(
-          color: accent,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+      child: const Text('تفعيل', maxLines: 1),
     );
   }
 }

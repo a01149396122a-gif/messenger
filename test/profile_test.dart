@@ -42,8 +42,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // القايمة بقت أطول (زوّدنا كاش الميديا)، فالزرار محتاج سكرول.
-    await tester.ensureVisible(find.text('اعمل كود دعوة'));
+    // القايمة بقت أطول (أربع مجموعات بعناوين)، فالصف مش مبني غير لما
+    // نوصل له بالسكرول — ListView بتتبني بالجزء الظاهر بس.
+    await tester.scrollUntilVisible(
+      find.text('اعمل كود دعوة'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('اعمل كود دعوة'));
     await tester.pumpAndSettle();
@@ -87,7 +92,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('سجل المكالمات'));
+    await tester.scrollUntilVisible(
+      find.text('سجل المكالمات'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('سجل المكالمات'));
     await tester.pumpAndSettle();

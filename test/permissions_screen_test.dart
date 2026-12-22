@@ -100,7 +100,7 @@ void main() {
     // الميكروفون والكاميرا: الستاب بيرجّع «مرفوض» لأي إذن مش في الخريطة.
     const closed = 'مقفول — ينفع تطلبه تاني';
     final expected = <String, String>{
-      'الإشعارات': 'مفتوح',
+      'الإشعارات': '✓ مفعّل',
       'الميكروفون': closed,
       'الصور': 'مقفول نهائيًا — من إعدادات النظام',
       'الكاميرا': closed,
@@ -135,25 +135,16 @@ void main() {
     expect(find.text('مش متاح على الجهاز ده'), findsNothing);
     expect(find.text('بيتطلب وقت الاستخدام'), findsWidgets);
 
-    // القسم ٨ حوّل الصف لكارت بزرار صريح: «مفتوح — إزاي أقفله» أو
-    // «فعّل الإذن». الإشعارات أول كارت في الترتيب، فبندوس زراره.
-    final notifCard = find
-        .ancestor(
-          of: find.text('الإشعارات'),
-          matching: find.byType(Container),
-        )
-        .first;
-    await tester.tap(
-      find.descendant(of: notifCard, matching: find.byType(FilledButton)),
-    );
+    // الصفوف بقت في كارت واحد: الإذن اللي حالته مش معروفة جنبه كبسولة
+    // «تفعيل» صغيرة. الإشعارات أول صف في الترتيب، فبندوس كبسولته.
+    await tester.tap(find.widgetWithText(FilledButton, 'تفعيل').first);
     await tester.pumpAndSettle();
 
     expect(find.byType(PermissionDialog), findsOneWidget);
     expect(find.text('تمام'), findsOneWidget);
   });
 
-  testWidgets('إذن مفتوح: الضغط بيشرح إزاي يتقفل من إعدادات النظام',
-      (tester) async {
+  testWidgets('إذن مفتوح: الضغط بيفتح إعدادات النظام على طول', (tester) async {
     final gateway = _StubGateway(<AppPermission, PermissionState>{
       AppPermission.notifications: PermissionState.granted,
       AppPermission.microphone: PermissionState.granted,
@@ -166,20 +157,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // القسم ٨ حوّل الصف لكارت بزرار صريح: «مفتوح — إزاي أقفله» أو
-    // «فعّل الإذن». الإشعارات أول كارت في الترتيب، فبندوس زراره.
-    final notifCard = find
-        .ancestor(
-          of: find.text('الإشعارات'),
-          matching: find.byType(Container),
-        )
-        .first;
-    await tester.tap(
-      find.descendant(of: notifCard, matching: find.byType(FilledButton)),
-    );
+    // الإذن المفعّل صف واحد هادي: الضغط عليه بيفتح إعدادات النظام على
+    // طول، من غير حوار شرح.
+    await tester.tap(find.text('الإشعارات'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(PermissionDialog), findsOneWidget);
-    expect(find.text('افتح الإعدادات'), findsOneWidget);
+    expect(find.byType(PermissionDialog), findsNothing);
+    expect(gateway.settingsCalls, 1);
   });
 }

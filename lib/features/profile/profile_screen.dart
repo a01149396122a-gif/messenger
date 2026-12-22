@@ -685,10 +685,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Container(
               padding: const EdgeInsets.all(Space.u16),
               decoration: BoxDecoration(
-                color: context.colors.accentGoldSubtle,
+                color: context.colors.card,
                 borderRadius: BorderRadius.circular(Radii.r16),
                 border: Border.all(
-                  color: context.colors.accentGoldBorder,
+                  color: context.colors.border,
                   width: Sizes.borderWidth,
                 ),
                 boxShadow: context.shadows.card,
@@ -703,7 +703,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: context.colors.accentGoldBorder,
-                            width: Sizes.focusBorderWidth,
+                            width: Sizes.borderWidth,
                           ),
                         ),
                         // الحالة الافتراضية (مفيش صورة) لازم تفضل قابلة
@@ -747,10 +747,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             height: Sizes.touchTargetMin,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: context.colors.accentGold,
+                              color: context.colors.surface,
                               border: Border.all(
-                                color: context.colors.accentGoldSubtle,
-                                width: Sizes.focusBorderWidth,
+                                color: context.colors.border,
+                                width: Sizes.borderWidth,
                               ),
                             ),
                             child: _avatarBusy
@@ -764,8 +764,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 : Icon(
                                     Icons.camera_alt_outlined,
                                     semanticLabel: 'تغيير الصورة',
-                                    size: Sizes.iconMd,
-                                    color: context.colors.onAccentGold,
+                                    size: Sizes.iconSm,
+                                    color: context.colors.accentGold,
                                   ),
                           ),
                         ),
@@ -800,163 +800,167 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
 
 
-            const SizedBox(height: Space.u28),
-            // كارت بيانات الحساب: SettingsCard بيحط الحد والظل والفاصل
-            // 0.8 بـindent 66 بين الصفوف.
-            SettingsCard(children: <Widget>[
-                  ListTile(
-                    leading: _rowIcon(context, Icons.badge_outlined),
-                    title: const Text('الاسم الظاهر'),
-                    subtitle: Text(_displayName),
-                    trailing: const Icon(Icons.edit_outlined, size: 20),
-                    onTap: _busy ? null : _editName,
+            const SizedBox(height: Space.u24),
+            _group(context, 'حسابك', <Widget>[
+              ListTile(
+                leading: _rowIcon(context, Icons.badge_outlined),
+                title: const Text('الاسم الظاهر'),
+                subtitle: Text(_displayName),
+                trailing: const Icon(Icons.edit_outlined, size: 20),
+                onTap: _busy ? null : _editName,
+              ),
+              ListTile(
+                leading: _rowIcon(context, Icons.alternate_email),
+                title: const Text('اسم المستخدم'),
+                // القيمة لاتينية (LTR) لكن مكانها عند start زي باقي
+                // الصفوف: textDirection للاتيني، والمحاذاة لليمين.
+                subtitle: Text(
+                  _username,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                ),
+                trailing: const Icon(Icons.edit_outlined, size: 20),
+                onTap: _busy ? null : _editUsername,
+              ),
+              ListTile(
+                leading: _rowIcon(context,
+                  _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
+                  color: _phoneLinked ? context.colors.success : context.colors.primary,
+                ),
+                title: const Text('رقم الموبايل'),
+                subtitle: Text(
+                  _phoneLinked
+                      ? 'مربوط — بصمة بس، الرقم مش متخزن'
+                      : 'اربطه عشان تلاقي أصحابك',
+                ),
+                trailing: Icon(
+                  _phoneLinked ? Icons.link_off : Icons.add_link,
+                  size: 20,
+                ),
+                onTap: _busy ? null : _linkPhone,
+              ),
+            ]),
+            const SizedBox(height: Space.u24),
+            _group(context, 'الأصدقاء والدعوات', <Widget>[
+              // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
+              // في التسجيل يلاقيه من غير ما يتوه.
+              ListTile(
+                leading: _rowIcon(context, Icons.confirmation_number_outlined),
+                title: const Text('كود الدعوة'),
+                subtitle: const Text('عندك كود؟ فعّله من هنا'),
+                trailing: const Icon(Icons.chevron_right, size: 20,
+                    textDirection: TextDirection.rtl),
+                onTap: _busy ? null : _enterInviteCode,
+              ),
+              SwitchListTile(
+                secondary: Icon(Icons.people_outline, color: context.colors.primary),
+                title: const Text('إيجاد الأصحاب من التليفونات'),
+                subtitle: Text(
+                  _contactsDiscovery
+                      ? 'مفتوحة — بصمات أرقام بس، والغرض إيجاد الأصحاب'
+                      : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
+                  style: context.texts.bodySmall,
+                ),
+                value: _contactsDiscovery,
+                activeColor: context.colors.primary,
+                onChanged: (value) async {
+                  if (value) {
+                    final ok = await _confirmContactsDiscovery();
+                    if (!ok) return;
+                    await ContactsConsent.enable();
+                  } else {
+                    await ContactsConsent.disable();
+                  }
+                  if (!mounted) return;
+                  setState(() => _contactsDiscovery = value);
+                },
+              ),
+              ListTile(
+                leading: _rowIcon(context, Icons.card_giftcard_outlined, color: context.colors.primary),
+                title: const Text('اعمل كود دعوة'),
+                subtitle: const Text('كود يدخل بيه صاحبك'),
+                trailing: const Icon(Icons.chevron_right, size: 20,
+                    textDirection: TextDirection.rtl),
+                onTap: _busy ? null : _createInvite,
+              ),
+            ]),
+            const SizedBox(height: Space.u24),
+            _group(context, 'التطبيق والخصوصية', <Widget>[
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: ThemeModeService.instance.mode,
+                builder: (context, mode, _) => ListTile(
+                  leading: _rowIcon(context, Icons.brightness_6_outlined),
+                  title: const Text('المظهر'),
+                  subtitle: Text(ThemeModeService.label(mode)),
+                  trailing: const Icon(Icons.chevron_right, size: 20,
+                      textDirection: TextDirection.rtl),
+                  onTap: () => _pickThemeMode(context),
+                ),
+              ),
+              ListTile(
+                leading: _rowIcon(context, Icons.sd_storage_outlined),
+                title: Text(
+                  kIsWeb
+                      ? 'كاش الصور والرسايل الصوتية وملفات التطبيق'
+                      : 'كاش الصور والرسايل الصوتية',
+                ),
+                subtitle: Text(_cacheLabel),
+                trailing: const Icon(Icons.delete_outline, size: 20),
+                onTap: _busy ? null : _clearCache,
+              ),
+              ListTile(
+                leading: _rowIcon(context, Icons.verified_user_outlined),
+                title: const Text('الأذونات'),
+                subtitle: Text(
+                  'الإشعارات، الميكروفون، الصور',
+                  style: context.texts.bodySmall,
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 20,
+                    textDirection: TextDirection.rtl),
+                onTap: () => Navigator.of(context).push(
+                  AppPageRoute<void>(
+                    builder: (_) => const PermissionsScreen(),
                   ),
-                  ListTile(
-                    leading: _rowIcon(context, Icons.alternate_email),
-                    title: const Text('اسم المستخدم'),
-                    // القيمة لاتينية (LTR) لكن مكانها عند start زي باقي
-                    // الصفوف: textDirection للاتيني، والمحاذاة لليمين.
-                    subtitle: Text(
-                      _username,
-                      textDirection: TextDirection.ltr,
-                      textAlign: TextAlign.right,
-                    ),
-                    trailing: const Icon(Icons.edit_outlined, size: 20),
-                    onTap: _busy ? null : _editUsername,
+                ),
+              ),
+              // مدخل سجل المكالمات: الصادرة والواردة والفائتة.
+              ListTile(
+                leading: _rowIcon(context, Icons.call_outlined),
+                title: const Text('سجل المكالمات'),
+                subtitle: Text(
+                  'الصادرة والواردة والفائتة',
+                  style: context.texts.bodySmall,
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 20,
+                    textDirection: TextDirection.rtl),
+                onTap: () => Navigator.of(context).push(
+                  AppPageRoute<void>(
+                    builder: (_) => const CallHistoryScreen(),
                   ),
-                  // التطبيق invite-only: المدخل ده بيخلّي اللي فاته الكود
-                  // في التسجيل يلاقيه من غير ما يتوه.
-                  ListTile(
-                    leading: _rowIcon(context, Icons.confirmation_number_outlined),
-                    title: const Text('كود الدعوة'),
-                    subtitle: const Text('عندك كود؟ فعّله من هنا'),
-                    trailing: const Icon(Icons.chevron_right, size: 20,
-                        textDirection: TextDirection.rtl),
-                    onTap: _busy ? null : _enterInviteCode,
-                  ),
-                  ListTile(
-                    leading: _rowIcon(context,
-                      _phoneLinked ? Icons.phone_android : Icons.phone_iphone_outlined,
-                      color: _phoneLinked ? context.colors.success : context.colors.primary,
-                    ),
-                    title: const Text('رقم الموبايل'),
-                    subtitle: Text(
-                      _phoneLinked
-                          ? 'مربوط — بصمة بس، الرقم مش متخزن'
-                          : 'اربطه عشان تلاقي أصحابك',
-                    ),
-                    trailing: Icon(
-                      _phoneLinked ? Icons.link_off : Icons.add_link,
-                      size: 20,
-                    ),
-                    onTap: _busy ? null : _linkPhone,
-                  ),
-                  SwitchListTile(
-                    secondary: Icon(Icons.people_outline, color: context.colors.primary),
-                    title: const Text('لقاء الأصحاب من التليفونات'),
-                    subtitle: Text(
-                      _contactsDiscovery
-                          ? 'مفتوحة — بصمات أرقام بس، والغرض لقاء الأصحاب'
-                          : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
-                      style: context.texts.bodySmall,
-                    ),
-                    value: _contactsDiscovery,
-                    activeColor: context.colors.primary,
-                    onChanged: (value) async {
-                      if (value) {
-                        final ok = await _confirmContactsDiscovery();
-                        if (!ok) return;
-                        await ContactsConsent.enable();
-                      } else {
-                        await ContactsConsent.disable();
-                      }
-                      if (!mounted) return;
-                      setState(() => _contactsDiscovery = value);
-                    },
-                  ),
-                  ValueListenableBuilder<ThemeMode>(
-                    valueListenable: ThemeModeService.instance.mode,
-                    builder: (context, mode, _) => ListTile(
-                      leading: _rowIcon(context, Icons.brightness_6_outlined),
-                      title: const Text('المظهر'),
-                      subtitle: Text(ThemeModeService.label(mode)),
-                      trailing: const Icon(Icons.chevron_right, size: 20,
-                          textDirection: TextDirection.rtl),
-                      onTap: () => _pickThemeMode(context),
+                ),
+              ),
+              ListTile(
+                leading: _rowIcon(context, Icons.block_outlined),
+                title: const Text('المحظورون'),
+                subtitle: Text(
+                  'تشوفهم وتفك الحظر',
+                  style: context.texts.bodySmall,
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 20,
+                    textDirection: TextDirection.rtl),
+                onTap: () => Navigator.of(context).push(
+                  AppPageRoute<void>(
+                    builder: (_) => BlockedUsersScreen(
+                      repository: widget.repository,
                     ),
                   ),
-                  ListTile(
-                    leading: _rowIcon(context, Icons.sd_storage_outlined),
-                    title: Text(
-                      kIsWeb
-                          ? 'كاش الصور والرسايل الصوتية وملفات التطبيق'
-                          : 'كاش الصور والرسايل الصوتية',
-                    ),
-                    subtitle: Text(_cacheLabel),
-                    trailing: const Icon(Icons.delete_outline, size: 20),
-                    onTap: _busy ? null : _clearCache,
-                  ),
-                  ListTile(
-                    leading: _rowIcon(context, Icons.verified_user_outlined),
-                    title: const Text('الأذونات'),
-                    subtitle: Text(
-                      'الإشعارات، الميكروفون، الصور',
-                      style: context.texts.bodySmall,
-                    ),
-                    trailing: const Icon(Icons.chevron_right, size: 20,
-                        textDirection: TextDirection.rtl),
-                    onTap: () => Navigator.of(context).push(
-                      AppPageRoute<void>(
-                        builder: (_) => const PermissionsScreen(),
-                      ),
-                    ),
-                  ),
-                  // مدخل سجل المكالمات: الصادرة والواردة والفائتة.
-                  ListTile(
-                    leading: _rowIcon(context, Icons.call_outlined),
-                    title: const Text('سجل المكالمات'),
-                    subtitle: Text(
-                      'الصادرة والواردة والفائتة',
-                      style: context.texts.bodySmall,
-                    ),
-                    trailing: const Icon(Icons.chevron_right, size: 20,
-                        textDirection: TextDirection.rtl),
-                    onTap: () => Navigator.of(context).push(
-                      AppPageRoute<void>(
-                        builder: (_) => const CallHistoryScreen(),
-                      ),
-                    ),
-                  ),
-                  ListTile(
-                    leading: _rowIcon(context, Icons.block_outlined),
-                    title: const Text('المحظورون'),
-                    subtitle: Text(
-                      'تشوفهم وتفك الحظر',
-                      style: context.texts.bodySmall,
-                    ),
-                    trailing: const Icon(Icons.chevron_right, size: 20,
-                        textDirection: TextDirection.rtl),
-                    onTap: () => Navigator.of(context).push(
-                      AppPageRoute<void>(
-                        builder: (_) => BlockedUsersScreen(
-                          repository: widget.repository,
-                        ),
-                      ),
-                    ),
-                  ),
-                  ListTile(
-                    leading: _rowIcon(context, Icons.card_giftcard_outlined, color: context.colors.primary),
-                    title: const Text('اعمل كود دعوة'),
-                    subtitle: const Text('كود يدخل بيه صاحبك'),
-                    trailing: const Icon(Icons.chevron_right, size: 20,
-                        textDirection: TextDirection.rtl),
-                    onTap: _busy ? null : _createInvite,
-                  ),
-                ]),
+                ),
+              ),
+            ]),
             const SizedBox(height: Space.u24),
             // صف «حذف الحساب» بنفس شكل باقي الصفوف (أيقونة + عنوان + سهم)
             // بلون الخطر — قبل كده كان نص أحمر عريان مختلف عن الكارت كله.
-            SettingsCard(children: <Widget>[
+            _group(context, 'الحساب', <Widget>[
               ListTile(
                 leading: _rowIcon(context, Icons.delete_outline,
                     color: context.colors.danger),
@@ -977,7 +981,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ]),
-            const SizedBox(height: Space.u8),
+
             OutlinedButton.icon(
               onPressed: _busy ? null : _signOut,
               icon: const Icon(Icons.logout),
@@ -1000,6 +1004,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
       ),
+    );
+  }
+
+  /// مجموعة صفوف بعنوان صغير فوقها.
+  ///
+  /// التقسيم بأربع مجموعات (حسابك / الأصدقاء والدعوات / التطبيق
+  /// والخصوصية / الحساب) بيمنع الكارت الطويل الواحد اللي كان بيخلّي
+  /// المستخدم يدوّر على الصف اللي عايزه في قايمة من ١١ صف.
+  Widget _group(BuildContext context, String title, List<Widget> rows) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u32,
+            Space.u4,
+            Space.u32,
+            Space.u6,
+          ),
+          child: Text(
+            title,
+            style: context.typography.sectionHeader
+                .copyWith(color: context.colors.textSecondary),
+          ),
+        ),
+        SettingsCard(children: rows),
+      ],
     );
   }
 

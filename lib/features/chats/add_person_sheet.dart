@@ -162,11 +162,11 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
             children: <Widget>[
               Center(
                 child: Container(
-                  width: Space.u48,
-                  height: Space.u4,
+                  width: Sizes.sheetHandleWidth,
+                  height: Sizes.sheetHandleHeight,
                   decoration: BoxDecoration(
                     color: colors.border,
-                    borderRadius: BorderRadiusDirectional.circular(Radii.r2),
+                    borderRadius: BorderRadiusDirectional.circular(Radii.pill),
                   ),
                 ),
               ),
@@ -279,11 +279,13 @@ class _SearchingRow extends StatelessWidget {
       height: Sizes.touchTargetMin,
       child: Row(
         children: <Widget>[
-          SizedBox.square(
-            dimension: Sizes.iconMd,
-            child: CircularProgressIndicator(
-              strokeWidth: Sizes.borderWidth,
-              color: context.colors.primary,
+          _SoftIconCircle(
+            child: SizedBox.square(
+              dimension: Sizes.iconMd,
+              child: CircularProgressIndicator(
+                strokeWidth: Sizes.borderWidth,
+                color: context.colors.primary,
+              ),
             ),
           ),
           const SizedBox(width: Space.u12),
@@ -316,8 +318,8 @@ class _NoticeRow extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: Sizes.touchTargetMin),
       padding: const EdgeInsets.symmetric(
-        horizontal: Space.u12,
-        vertical: Space.u12,
+        horizontal: Space.u10,
+        vertical: Space.u8,
       ),
       decoration: BoxDecoration(
         color: colors.card,
@@ -326,7 +328,9 @@ class _NoticeRow extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Icon(icon, size: Sizes.iconMd, color: colors.textSecondary),
+          _SoftIconCircle(
+            child: Icon(icon, size: Sizes.iconMd, color: colors.textSecondary),
+          ),
           const SizedBox(width: Space.u12),
           Expanded(
             child: Text(
@@ -360,7 +364,7 @@ class _FoundCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Container(
-          padding: const EdgeInsets.all(Space.u12),
+          padding: const EdgeInsets.all(Space.u10),
           decoration: BoxDecoration(
             color: colors.card,
             borderRadius: BorderRadiusDirectional.circular(Radii.r16),
@@ -422,6 +426,28 @@ class _FoundCard extends StatelessWidget {
           onPressed: onStart,
         ),
       ],
+    );
+  }
+}
+
+/// دايرة ناعمة 40×40 خلف أيقونة صف: شكل موحّد لأيقونات الشيت بدل أيقونة
+/// عريانة وسط النص.
+class _SoftIconCircle extends StatelessWidget {
+  const _SoftIconCircle({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: Space.u40,
+      height: Space.u40,
+      decoration: BoxDecoration(
+        color: context.colors.selectedRowBg,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: child,
     );
   }
 }
