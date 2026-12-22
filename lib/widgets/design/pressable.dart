@@ -9,9 +9,17 @@ import '../../theme/design_tokens.dart';
 /// `pressedOverlay` اللي المكوّن بيرسمها بنفسه. للصفوف: مفيش scale خالص —
 /// الطبقة لوحدها، عشان القوايم الطويلة ما تهتزش وهي بتتسكرول.
 ///
-/// الطبقة بتترسم بـ`BlendMode.srcATop` فوق بكسلات الابن المعتمة بس، فشكل
-/// العنصر (دايرة، كبسولة، مستطيل بحدود مدوّرة) بيفضل زي ما هو من غير ما
-/// المكوّن يعرف نصف القطر. المدة من [AppMotion.fast].
+/// الطبقة ليها مسارين:
+///
+/// - [borderRadius] متحدد: `DecoratedBox(position: foreground)` بنفس الشكل،
+///   بلون شفافيته بتتحرك. مفيش color-filter layer خالص — ده المسار اللي
+///   العناصر المتكررة (صفوف الإعدادات، الكروت، الأزرار) بتستخدمه، لأنه
+///   بيفضل رخيص حتى لو الشاشة فيها عشرات العناصر دي.
+/// - [borderRadius] مش متحدد: `ColorFiltered(BlendMode.srcATop)` فوق بكسلات
+///   الابن المعتمة بس (fallback للعناصر اللي شكلها مش مستطيل مدوّر).
+///
+/// الاتنين بيرسموا نفس البكسلات على خلفية معتمة، فمفيش فرق بصري.
+/// المدة من [AppMotion.fast].
 ///
 /// الاستجابة بتبدأ لحظة ما الصباع تنزل (onPointerDown) مش بعد ما الحركة
 /// تخلص: التصغير في [AppMotion.pressIn] (100ms)، والرجوع في
@@ -27,6 +35,7 @@ class Pressable extends StatefulWidget {
     this.scale,
     this.overlay = true,
     this.haptic = PressHaptic.none,
+    this.borderRadius,
   });
 
   final Widget child;
@@ -42,6 +51,14 @@ class Pressable extends StatefulWidget {
   /// رد لمسي أول ما الصباع تنزل. الافتراضي مفيش: الاهتزاز للتبديلات
   /// (selection) والأحداث الكبيرة (impact) بس، مش لكل زرار.
   final PressHaptic haptic;
+
+  /// نصف قطر شكل العنصر. لما يتحدد، طبقة الضغط بترسم `DecoratedBox`
+  /// بنفس الشكل بدل `ColorFiltered` — نفس البكسلات من غير color-filter
+  /// layer. سيبها null لو الشكل مش مستطيل مدوّر.
+  ///
+  /// [BorderRadiusGeometry] عشان تقبل الاتجاهية كمان (الصفوف بتستخدم
+  /// `BorderRadiusDirectional`).
+  final BorderRadiusGeometry? borderRadius;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -92,11 +109,18 @@ class _PressableState extends State<Pressable> {
         curve: motion.standardCurve,
         builder: (BuildContext context, double t, Widget? child) {
           if (t == 0) return child!;
-          return ColorFiltered(
-            colorFilter: ColorFilter.mode(
-              overlayColor.withValues(alpha: overlayColor.a * t),
-              BlendMode.srcATop,
-            ),
+          final Color tint = overlayColor.withValues(alpha: overlayColor.a * t);
+          final BorderRadiusGeometry? radius = widget.borderRadius;
+          if (radius == null) {
+            // Fallback: بيصبغ بكسلات الابن المعتمة بس.
+            return ColorFiltered(
+              colorFilter: ColorFilter.mode(tint, BlendMode.srcATop),
+              child: child!,
+            );
+          }
+          return DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(color: tint, borderRadius: radius),
             child: child!,
           );
         },

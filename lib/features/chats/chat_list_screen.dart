@@ -2109,6 +2109,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           child: Pressable(
             enabled: !_busy,
             scale: 1,
+            borderRadius: BorderRadius.circular(Radii.r16),
             child: Material(
               color: context.colors.card,
               borderRadius: BorderRadius.circular(Radii.r16),

@@ -404,8 +404,14 @@ class ChatComposerBar extends StatelessWidget {
                     SizedBox(width: context.spacing.sm),
                     Text(
                       recordingLabel,
-                      style: context.typography.button
-                          .copyWith(color: context.colors.textPrimary),
+                      // أرقام بعرض ثابت: العداد بيتغيّر كل ثانية، ومن غير
+                      // tabularFigures السطر كله بيرجّع ويتقدّم مع كل رقم.
+                      style: context.typography.button.copyWith(
+                        color: context.colors.textPrimary,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
                     ),
                     const Spacer(),
                     // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم

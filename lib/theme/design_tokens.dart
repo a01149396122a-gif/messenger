@@ -979,6 +979,12 @@ abstract final class Layout {
   /// حد السحب اللي بيفعّل الرد على الرسالة.
   static const double swipeReplyThreshold = 64;
 
+  /// سقف حركة الفقاعة وهي بتتسحب للرد.
+  ///
+  /// أعلى من [swipeReplyThreshold] بـ16 عشان بعد التسليح يفضل فيه مسافة
+  /// صغيرة الفقاعة بتتحركها بمقاومة (rubber-band) بدل ما تخبط في حيطة.
+  static const double swipeReplyMaxDrag = 80;
+
   /// فوق نسبة التكبير دي التخطيط بيتحول للمقاس المضغوط.
   static const double textScaleCompactThreshold = 1.6;
 }

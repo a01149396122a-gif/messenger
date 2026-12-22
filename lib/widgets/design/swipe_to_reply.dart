@@ -7,10 +7,14 @@ import '../../theme/design_tokens.dart';
 /// السحب على الرسالة للرد (جدول ٢ صف ٣٨).
 ///
 /// الفقاعة بتتحرك مع الصباع لحد أقصى [maxDrag]، وأيقونة الرد بتكبر من 0.5
-/// لـ1 مع السحب. لو المستخدم ساب بعد ما عدّى [threshold] بيتنفّذ الرد مع
-/// رد فعل لمسي خفيف، ولو ساب قبلها الفقاعة بترتد مكانها في 200ms.
+/// لـ1 مع السحب. بعد [threshold] الحركة بتقاوم: المسافة الزيادة بتتحسب
+/// بـ35% بس (rubber-band) بدل ما الفقاعة تقف فجأة على حد ناشف. لو المستخدم
+/// ساب بعد العتبة بيتنفّذ الرد مع رد فعل لمسي خفيف، ولو ساب قبلها الفقاعة
+/// بترتد مكانها في 200ms.
 ///
 /// الحركة بتشتغل على الفقاعة اللي تحت الصباع بس — مش على القايمة كلها.
+/// عشان كده الإزاحة في [ValueNotifier] مش في `setState`: كل حركة صباع
+/// بتعيد رسم الطبقة اللي بتتحرك بس، مش الشات كله.
 class SwipeToReply extends StatefulWidget {
   const SwipeToReply({
     super.key,
@@ -24,14 +28,24 @@ class SwipeToReply extends StatefulWidget {
   final VoidCallback onReply;
   final bool enabled;
 
-  /// بعد المسافة دي الرد بيتنفّذ لو المستخدم ساب.
+  /// بعد المسافة دي الرد بيتنفّذ لو المستخدم ساب، ومنها بتبدأ مقاومة
+  /// الـrubber-band.
   ///
   /// الافتراضي من التوكنز ([Layout.swipeReplyThreshold] = 64)؛ أي شاشة
   /// محتاجة حد مختلف تعدّي قيمتها هنا.
   final double threshold;
 
-  /// أقصى مسافة سحب (u64 من المواصفة).
-  static const double maxDrag = Space.u64;
+  /// أقصى مسافة سحب. أعلى من العتبة عشان الـrubber-band يبان:
+  /// من [Layout.swipeReplyThreshold] لـ[Layout.swipeReplyMaxDrag]
+  /// الفقاعة بتتحرك بـ35% من مسافة الصباع.
+  static const double maxDrag = Layout.swipeReplyMaxDrag;
+
+  /// نسبة الحركة اللي بتفضل بعد العتبة: 0.35 = الصباع بيمشي متر والفقاعة
+  /// بتمشي 35 سنتي.
+  static const double resistance = 0.35;
+
+  /// تكبير أيقونة الرد لما الرد يبقى مسلّح (عدّى العتبة).
+  static const double armedScale = 1.12;
 
   @override
   State<SwipeToReply> createState() => _SwipeToReplyState();
@@ -48,46 +62,57 @@ class _SwipeToReplyState extends State<SwipeToReply>
   );
   Animation<double>? _returnTween;
 
-  double _dx = 0;
+  /// إزاحة السحب الحالية. البناء بيسمع عليها لوحدها.
+  final ValueNotifier<double> _dragDx = ValueNotifier<double>(0);
+
+  /// الرد مسلّح: عدّى العتبة. بيتغيّر مع [_dragDx] فمش محتاج notifier تاني.
   bool _armed = false;
 
   @override
   void dispose() {
+    _dragDx.dispose();
     _return.dispose();
     super.dispose();
   }
 
+  /// مقاومة بعد العتبة، وسقفها [maxDrag] زي الأول.
+  ///
+  /// لو العتبة = السقف (الافتراضي) الناتج نفسه بالظبط زي الـclamp القديم؛
+  /// الفرق بيبان لما شاشة تعدّي عتبة أصغر من السقف.
+  double _rubber(double raw) {
+    final double abs = raw.abs();
+    final double stretched = abs <= threshold
+        ? abs
+        : threshold + (abs - threshold) * SwipeToReply.resistance;
+    final double capped = stretched > maxDrag ? maxDrag : stretched;
+    return raw.isNegative ? -capped : capped;
+  }
+
   void _onStart(DragStartDetails details) {
     _return.stop();
-    setState(() {
-      _dx = 0;
-      _armed = false;
-    });
+    _dragDx.value = 0;
+    _armed = false;
   }
 
   void _onUpdate(DragUpdateDetails details) {
-    final next = (_dx + details.delta.dx).clamp(-maxDrag, maxDrag);
-    final armed = next.abs() >= threshold;
+    final double next = _rubber(_dragDx.value + details.delta.dx);
+    final bool armed = next.abs() >= threshold;
     // نقرة لمسية خفيفة أول ما يعدّي الحد، مش مع كل حركة.
     if (armed && !_armed) HapticFeedback.selectionClick();
-    setState(() {
-      _dx = next;
-      _armed = armed;
-    });
+    _armed = armed;
+    _dragDx.value = next;
   }
 
   void _onEnd(DragEndDetails details) {
-    final fire = _armed;
+    final bool fire = _armed;
     if (fire) widget.onReply();
-    _returnTween = Tween<double>(begin: _dx, end: 0).animate(
+    _returnTween = Tween<double>(begin: _dragDx.value, end: 0).animate(
       CurvedAnimation(parent: _return, curve: activeMotion.exitCurve),
     );
     _return.forward(from: 0).whenComplete(() {
       if (!mounted) return;
-      setState(() {
-        _dx = 0;
-        _armed = false;
-      });
+      _armed = false;
+      _dragDx.value = 0;
     });
   }
 
@@ -101,12 +126,14 @@ class _SwipeToReplyState extends State<SwipeToReply>
       onHorizontalDragUpdate: widget.enabled ? _onUpdate : null,
       onHorizontalDragEnd: widget.enabled ? _onEnd : null,
       child: AnimatedBuilder(
-        animation: _return,
+        animation: Listenable.merge(<Listenable?>[_return, _dragDx]),
         builder: (context, child) {
-          final dx = animation != null && _return.isAnimating
+          final double dx = animation != null && _return.isAnimating
               ? animation.value
-              : _dx;
-          final p = (dx.abs() / threshold).clamp(0.0, 1.0);
+              : _dragDx.value;
+          final double p = (dx.abs() / threshold).clamp(0.0, 1.0);
+          // مسلّح = عدّى العتبة، وأثناء الرجوع الأيقونة بتنزل مع الحركة.
+          final bool armed = _armed && dx.abs() >= threshold;
           return Stack(
             alignment: Alignment.center,
             children: <Widget>[
@@ -124,11 +151,28 @@ class _SwipeToReplyState extends State<SwipeToReply>
                     child: Opacity(
                       opacity: p,
                       child: Transform.scale(
-                        scale: 0.5 + 0.5 * p,
-                        child: Icon(
-                          Icons.reply_rounded,
-                          size: Sizes.iconLg,
-                          color: context.colors.textSecondary,
+                        scale: armed ? SwipeToReply.armedScale : 0.5 + 0.5 * p,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: <Widget>[
+                            // دايرة خفيفة ورا الأيقونة لما الرد يبقى مسلّح:
+                            // إشارة إن الليلة دي هتنفّذ لو ساب.
+                            if (armed)
+                              SizedBox.square(
+                                dimension: Sizes.touchTargetMin,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: context.colors.pressedOverlay,
+                                  ),
+                                ),
+                              ),
+                            Icon(
+                              Icons.reply_rounded,
+                              size: Sizes.iconLg,
+                              color: context.colors.textSecondary,
+                            ),
+                          ],
                         ),
                       ),
                     ),
