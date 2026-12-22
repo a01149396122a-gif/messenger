@@ -135,9 +135,10 @@ void main() {
     expect(find.text('مش متاح على الجهاز ده'), findsNothing);
     expect(find.text('بيتطلب وقت الاستخدام'), findsWidgets);
 
-    // الصفوف بقت في كارت واحد: الإذن اللي حالته مش معروفة جنبه كبسولة
-    // «تفعيل» صغيرة. الإشعارات أول صف في الترتيب، فبندوس كبسولته.
-    await tester.tap(find.widgetWithText(FilledButton, 'تفعيل').first);
+    // الصفوف بقت في كارت واحد: الإذن اللي حالته مش معروفة جنبه سهم بس،
+    // والضغط على الصف هو اللي بيطلب الإذن. الإشعارات أول صف في الترتيب.
+    expect(find.text('تفعيل'), findsNothing);
+    await tester.tap(find.text('الإشعارات'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PermissionDialog), findsOneWidget);

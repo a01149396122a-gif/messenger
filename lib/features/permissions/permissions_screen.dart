@@ -284,16 +284,22 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     final granted = state == PermissionState.granted;
     final readFailed = _failedReads.contains(permission);
     final copy = permissionCopy[permission]!;
+    // الذهبي لحالة واحدة بس: الإشعارات وهي مقفولة — هي الوحيدة اللي
+    // بتوقف وصول الرسايل فعلًا. باقي الصفوف محايدة.
+    final highlighted = permission == AppPermission.notifications && !granted;
     final statusColor = readFailed
         ? colors.danger
-        : (granted ? colors.success : colors.textSecondary);
+        : (granted
+            ? colors.success
+            : (highlighted ? colors.accentGold : colors.textSecondary));
     final statusLabel = readFailed
         ? 'مش قادرين نقرأ الحالة'
         : (granted ? '✓ مفعّل' : permissionStateLabel(state));
 
     return InkWell(
       onTap: () => unawaited(_open(permission)),
-      child: Padding(
+      child: Container(
+        color: highlighted ? colors.accentGoldSubtle : null,
         padding: const EdgeInsetsDirectional.fromSTEB(
           Space.u16,
           Space.u12,
@@ -312,7 +318,9 @@ class _PermissionsScreenState extends State<PermissionsScreen>
               child: Icon(
                 _icon(permission),
                 size: Sizes.iconMd,
-                color: granted ? colors.textSecondary : colors.primary,
+                color: granted
+                    ? colors.textSecondary
+                    : (highlighted ? colors.accentGold : colors.textPrimary),
               ),
             ),
             const SizedBox(width: Space.u12),
@@ -341,29 +349,17 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                 ],
               ),
             ),
-            if (!granted) ...<Widget>[
-              const SizedBox(width: Space.u8),
-              _enableCapsule(permission),
-            ],
+            // المقفول: نص + سهم بس — من غير زرار ذهبي في كل صف.
+            if (!granted)
+              Icon(
+                Icons.chevron_right,
+                size: Sizes.iconMd,
+                color: highlighted ? colors.accentGold : colors.textDisabled,
+                textDirection: TextDirection.rtl,
+              ),
           ],
         ),
       ),
-    );
-  }
-
-  /// كبسولة «تفعيل»: صغيرة بصريًا، وهدف لمسها 48 كامل.
-  Widget _enableCapsule(AppPermission permission) {
-    final colors = context.colors;
-    return FilledButton(
-      onPressed: () => unawaited(_open(permission)),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(Sizes.touchTargetMin, Space.u40),
-        padding: const EdgeInsets.symmetric(horizontal: Space.u16),
-        backgroundColor: colors.accentGold,
-        foregroundColor: colors.onAccentGold,
-        shape: const StadiumBorder(),
-      ),
-      child: const Text('تفعيل', maxLines: 1),
     );
   }
 }
