@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'crash_reporting.dart';
 import 'voice_recorder_web_stub.dart'
     if (dart.library.html) 'voice_recorder_web.dart';
 
@@ -198,11 +199,40 @@ class VoiceService {
       _startedAt = DateTime.now();
       _recording = true;
       return VoiceStartResult.ok;
-    } catch (e) {
+    } catch (e, stack) {
       _recording = false;
       _currentPath = null;
-      return _classify(e);
+      final result = _classify(e);
+      _reportRecordFailure(
+        e,
+        stack,
+        result,
+        stage: 'record_start',
+        mime: 'audio/mp4',
+      );
+      return result;
     }
+  }
+
+  /// فشل التسجيل بسبب معروف (إذن مرفوض، مفيش جهاز، الميك مشغول) بيتقال
+  /// للمستخدم ومش عطل في التطبيق. اللي مفيش له تصنيف
+  /// ([VoiceStartResult.failed]) هو اللي بيتبعت لـ Crashlytics — ده اللي
+  /// بيفاجئنا ومحتاج سبب.
+  static void _reportRecordFailure(
+    Object error,
+    StackTrace stack,
+    VoiceStartResult result, {
+    required String stage,
+    required String mime,
+  }) {
+    if (result != VoiceStartResult.failed) return;
+    CrashReporting.recordUnexpected(
+      error,
+      stack,
+      reason: 'voice_$stage',
+      stage: stage,
+      mime: mime,
+    );
   }
 
   /// للاختبارات: نفس التصنيف المستخدم في [startDetailed].
@@ -220,10 +250,18 @@ class VoiceService {
       _startedAt = DateTime.now();
       _recording = true;
       return VoiceStartResult.ok;
-    } catch (e) {
+    } catch (e, stack) {
       _recording = false;
       _currentPath = null;
-      return _classify(e);
+      final result = _classify(e);
+      _reportRecordFailure(
+        e,
+        stack,
+        result,
+        stage: 'record_start_web',
+        mime: _web.mime,
+      );
+      return result;
     }
   }
 
@@ -294,9 +332,17 @@ class VoiceService {
         size: size,
         mime: _currentMime,
       );
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('[voice] $error');
       _currentPath = null;
+      // التسجيل وقف والملف مش موجود: الرسالة الصوتية بتضيع من غير أثر.
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'voice_record_stop',
+        stage: 'record_stop',
+        mime: _currentMime,
+      );
       return null;
     }
   }
@@ -311,9 +357,16 @@ class VoiceService {
     Uint8List? bytes;
     try {
       bytes = await _web.stop();
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('[voice] $error');
       bytes = null;
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'voice_record_stop_web',
+        stage: 'record_stop_web',
+        mime: mime,
+      );
     }
     if (bytes == null || bytes.lengthInBytes < 1024) return null;
     final duration =
@@ -348,10 +401,17 @@ class VoiceService {
       // cancel() مش stop(): stop بيحفظ الملف ويسيب المسجل في وضع مش مضمون،
       // ولو رمى استثناء المايك بيفضل محجوز ومحدش عارف.
       await _recorder.cancel();
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('voice cancel failed: $error');
       // المسجل في حالة مش معروفة: نرميه ونعمل واحد جديد عشان المايك
       // يتحرر أكيد.
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'voice_record_cancel',
+        stage: 'record_cancel',
+        mime: _currentMime,
+      );
       try {
         await _recorder.dispose();
       } catch (error) {
@@ -385,11 +445,18 @@ class VoiceService {
       // مرفوض) كان بيطلع بره الـtry والزرار يقول «بيشغّل» ومفيش صوت خالص.
       await _player.play();
       return true;
-    } catch (e) {
+    } catch (e, stack) {
       // قبل كده كان الخطأ بيتاكل هنا: الزرار بيتدوس ومفيش صوت ومفيش
       // رسالة، فالمستخدم مش عارف إذا الملف تالف ولا التطبيق بايظ.
       _lastPlaybackError = e.toString();
       _playingUrl = null;
+      // ملف محلي مش بيتشغّل: الملف تالف أو فك الترميز فشل — عطل حقيقي.
+      CrashReporting.recordUnexpected(
+        e,
+        stack,
+        reason: 'voice_play_file',
+        stage: 'play_file',
+      );
       return false;
     }
   }
