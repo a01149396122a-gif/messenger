@@ -234,6 +234,24 @@ class MediaCache {
     }
   }
 
+  /// زي [get] بالظبط، بس بتقول كمان إذا كان الملف جه من الشبكة في النداء
+  /// ده (`fromNetwork: true`) ولا كان موجود على الجهاز (`false`).
+  ///
+  /// الصور بتستخدمها عشان تعمل fade للصور الجاية من الشبكة بس: صورة
+  /// موجودة على الديسك لازم تظهر فورًا، حتى لو الـRAM ImageCache كان
+  /// طردها أثناء سكرول سريع (`wasSynchronouslyLoaded` بترجع false في
+  /// الحالة دي وبتعمل وميض).
+  Future<({File? file, bool fromNetwork})> getWithSource(
+    String path, {
+    String? bucketId,
+  }) async {
+    if (path.isEmpty) return (file: null, fromNetwork: false);
+    final cached = await lookup(path, bucketId: bucketId);
+    if (cached != null) return (file: cached, fromNetwork: false);
+    final file = await get(path, bucketId: bucketId);
+    return (file: file, fromNetwork: file != null);
+  }
+
   /// الملف من الكاش، أو تنزيل بتيار للفيديوهات الكبيرة.
   ///
   /// [get] بيقرا الملف كله في الذاكرة (بايتس) — ده تمام لصورة، ومش تمام

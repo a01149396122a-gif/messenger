@@ -176,12 +176,15 @@ IconData permissionIcon(AppPermission permission) {
 }
 
 /// قراءة الحالة فشلت: كلام مختلف عن «المنصة مش بتقول الحالة».
-Future<void> _showReadFailedDialog(
+///
+/// بترجّع true لو المستخدم دوس «حاول تاني» — الشاشة اللي فوق بتعيد
+/// الاستعلام فورًا بدل ما تقفله وتضطره يضغط الصف من الأول.
+Future<bool> _showReadFailedDialog(
   BuildContext context,
   AppPermission permission,
   PermissionCopy copy,
-) {
-  return showAppDialog<void>(
+) async {
+  final retry = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => PermissionDialog(
       icon: permissionIcon(permission),
@@ -189,9 +192,12 @@ Future<void> _showReadFailedDialog(
       body: 'النظام مردّش على السؤال دلوقتي — ده مش معناه إن الإذن مقفول. '
           'جرّب تاني بعد لحظة.',
       secondaryLabel: 'تمام',
-      onSecondary: () => Navigator.of(dialogContext).pop(),
+      onSecondary: () => Navigator.of(dialogContext).pop(false),
+      primaryLabel: 'حاول تاني',
+      onPrimary: () => Navigator.of(dialogContext).pop(true),
     ),
   );
+  return retry ?? false;
 }
 
 /// بتشرح سبب الإذن الأول (مرة واحدة)، وبتطلبه في اللحظة اللي بقى محتاج
@@ -209,7 +215,12 @@ Future<PermissionOutcome> askForPermission(
     // قراءة فشلت بخطأ عابر: ده مش «منصة مش مدعومة»، فمش بنزوّد العداد —
     // عداد زيادة هنا بيقفل الإذن نهائيًا بعد أول رفض حقيقي.
     if (!context.mounted) return PermissionOutcome.unsupported;
-    await _showReadFailedDialog(context, permission, copy);
+    final retry = await _showReadFailedDialog(context, permission, copy);
+    // «حاول تاني»: إعادة المحاولة هنا بدل ما نرجّع unsupported ونسيب
+    // المستخدم يقفل الحوار ويبدأ من الأول.
+    if (retry && context.mounted) {
+      return askForPermission(context, permission, service: service);
+    }
     return PermissionOutcome.unsupported;
   }
   if (current == null) {

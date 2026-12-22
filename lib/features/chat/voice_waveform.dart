@@ -37,6 +37,37 @@ class VoiceWaveform extends StatefulWidget {
   static final Map<String, List<double>> _cache = <String, List<double>>{};
   static const int _cacheLimit = 150;
 
+  /// عرض العمود + الفراغ اللي جنبه: منه بنحسب كام عمود يدخل في عرض الفقاعة
+  /// الفعلي بدل ما نرسم ٤٨ عمود ثابت مهما كان العرض.
+  static const double _barStride = Sizes.waveformBarWidth + Space.u4;
+
+  /// أقل وأكتر عدد أعمدة: تحت الأدنى الموجة بتبقى خطوط قليلة، وفوق
+  /// الأقصى بتتلزق في عرض ضيق.
+  static const int _minBars = 8;
+  static const int _maxBars = 48;
+
+  /// عدد الأعمدة اللي بياخدها عرض معيّن.
+  static int barsForWidth(double width) =>
+      (width / _barStride).floor().clamp(_minBars, _maxBars);
+
+  /// إعادة عيّنة: بنقسّم الـ٤٨ عيّنة الأصلية على عدد الأعمدة المطلوب
+  /// وناخد متوسط كل جزء — فالموجة بتفضل بنفس الشكل وبتتقاس على العرض.
+  static List<double> resample(List<double> source, int count) {
+    if (source.isEmpty || count <= 0 || source.length == count) return source;
+    final out = <double>[];
+    for (var i = 0; i < count; i++) {
+      final start = (i * source.length / count).floor();
+      final end =
+          (((i + 1) * source.length) / count).ceil().clamp(start + 1, source.length);
+      var sum = 0.0;
+      for (var j = start; j < end; j++) {
+        sum += source[j];
+      }
+      out.add(sum / (end - start));
+    }
+    return out;
+  }
+
   static bool _clearRegistered = false;
 
   /// الموجات ملك الحساب: بتتمسح مع كاش الميديا ومع الخروج.
@@ -110,7 +141,10 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
 
   @override
   Widget build(BuildContext context) {
-    final samples = _samples;
+    final raw = _samples;
+    final samples = raw == null
+        ? null
+        : VoiceWaveform.resample(raw, VoiceWaveform.barsForWidth(widget.width));
     final progress = widget.total.inMilliseconds <= 0
         ? 0.0
         : (widget.position.inMilliseconds / widget.total.inMilliseconds)
@@ -168,8 +202,10 @@ class _WavePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (samples.isEmpty) return;
-    final barWidth = size.width / (samples.length * 1.8);
-    final gap = (size.width - barWidth * samples.length) / samples.length;
+    const barWidth = Sizes.waveformBarWidth;
+    final gap = samples.length > 1
+        ? (size.width - barWidth * samples.length) / (samples.length - 1)
+        : 0.0;
     final paint = Paint()..strokeCap = StrokeCap.round;
     final cutoff = progress * samples.length;
     for (var i = 0; i < samples.length; i++) {
