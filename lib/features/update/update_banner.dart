@@ -71,7 +71,10 @@ class UpdateBanner extends StatelessWidget {
                     Text(
                       update.version.isEmpty
                           ? 'اضغط للتحديث'
-                          : 'نسخة ${update.version} جاهزة',
+                          // الأرقام والـ+ جوّا جملة عربية بيتقلبوا (176+0.3.139
+                          // بدل 0.3.139+176) لأن + حرف محايد في الـBiDi.
+                          // العزل ده بيخلي الجزء ده يتقري LTR زي ما هو.
+                          : 'نسخة \u2066${update.version}\u2069 جاهزة',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.typography.meta
