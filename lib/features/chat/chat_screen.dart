@@ -71,6 +71,7 @@ import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
 import 'chat_media_bubble.dart';
+import 'chat_text_bubble.dart';
 import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
@@ -3220,8 +3221,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// كارت الاقتباس: عمود أخضر مستقيم بعرض 3.5 بكامل الارتفاع على اليمين،
   /// مقصوص بـ ClipRRect عشان مايلفّش حول الزوايا، والاسم فوق والنص سطر
   /// واحد بيتقصّر بـ «…».
+  /// كارت الاقتباس: الرسم في [ChatReplyQuote]، وهنا بس بنحدد اسم صاحب
+  /// الرسالة الأصلية ونصها، والقفز للأصل.
   Widget _replyQuote(ChatMessage message) {
-    final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
     final original = _byId(message.replyTo ?? '');
     // الأصل مش محمّل (رد على رسالة قديمة) — بنستخدم اللمحة اللي اتحفظت
@@ -3242,7 +3244,10 @@ class _ChatScreenState extends State<ChatScreen>
       text = 'رسالة مش موجودة';
     }
 
-    return GestureDetector(
+    return ChatReplyQuote(
+      name: name,
+      text: text,
+      mine: mine,
       onTap: () {
         final ctx = _bubbleKeys[message.replyTo]?.currentContext;
         if (ctx == null) {
@@ -3255,88 +3260,9 @@ class _ChatScreenState extends State<ChatScreen>
           alignment: 0.3,
         );
       },
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: Space.u6),
-        child: ClipRRect(
-          // استدارة 4 زي واتساب، والبلوك نفسه على 4dp من حرف الفقاعة
-          // (شوف حشوة الفقاعة في _bubble).
-          borderRadius: BorderRadius.circular(Radii.r10),
-          child: ColoredBox(
-            color: mine ? c.quoteOutBg : c.quoteInBg,
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // الشريط جوه الصبغة نفسها وبحشوة حواليه، فمش بيلمس
-                  // الحواف المستديرة ولا بيبان كبسولة بره البلوك.
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: Space.u6,
-                      top: Space.u3,
-                      bottom: Space.u3,
-                    ),
-                    child: Container(
-                      width: Space.u3,
-                      decoration: BoxDecoration(
-                        color: context.colors.accentGold,
-                        borderRadius: BorderRadius.circular(Radii.r2),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      // نفس حشوة البداية للاسم والنص: النص مش لازق في
-                      // الشريط.
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        Space.u8,
-                        Space.u6,
-                        Space.u10,
-                        Space.u8,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: ChatTypography.quoteSenderSize, // design-lint: ok
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                              color: mine
-                                  ? context.colors.accentGoldOnBubbleOut
-                                  : c.quoteInSender,
-                            ),
-                          ),
-                          const SizedBox(height: Space.u2),
-                          Text(
-                            text,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: ChatTypography.quoteBodySize, // design-lint: ok
-                              height: 1.3,
-                              color: mine ? c.quoteOutBody : c.quoteInBody,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
-  /// مرفق اتشال من التخزين  /// مرفق اتشال من التخزين: بديل هادي بدل صورة مكسورة أو حلقة تحميل
-  /// بتلف للأبد.
   Widget _expiredMedia(String label, IconData icon) {
     return Container(
       width: 220,
@@ -4972,131 +4898,21 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// فقاعة النص: الرسم والتخطيط في [ChatTextBubble]، وهنا بس اللي بياخده
+  /// من حالة الشات (الميتا وعرضها وحالة «اقرأ المزيد»).
   Widget _messageText(ChatMessage message, {required bool mine}) {
     final c = AppChatColors.of(context);
-    // الرسالة المحذوفة بتتعرض بنص ثابت بدل المحتوى، وبنفس مكانها في القايمة.
-    final text = message.isDeleted ? 'رسالة محذوفة' : message.content;
-    // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
-    // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
-    final style = TextStyle(
-      fontSize: 16, // design-lint: ok (نص الرسالة 16sp محلي لحد ما التوكنز تتحدّث)
-      fontWeight: ChatTypography.messageWeight,
-      height: 1.5, // design-lint: ok (ارتفاع السطر 1.5 للنص العربي)
-      letterSpacing: 0,
-      leadingDistribution: TextLeadingDistribution.even,
-      // المواصفة: الرسالة المحذوفة نص مائل بلون معطّل.
-      fontStyle: message.isDeleted ? FontStyle.italic : null,
-      color: message.isDeleted
-          ? context.colors.textDisabled
-          : (mine ? c.outgoingText : c.incomingText),
-    );
-    final long = text.length > 700 || '\n'.allMatches(text).length > 10;
-    final expanded = _expandedMessages.contains(message.id);
-    // الوقت مش جوه النص: النص بيتقاس بعرضه الكامل، والوقت بيتحط على حرف
-    // النهاية في آخر سطر (شوف التخطيط تحت). مفيش WidgetSpan خالص.
-    final int? maxLines = long && !expanded ? 10 : null;
-    final TextOverflow? overflow = long && !expanded ? TextOverflow.ellipsis : null;
-    // فاصل بين آخر سطر والميتا (الميتا بقت صف منفصل).
-    const double metaStackGap = Space.u4;
-    final Widget body = LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double avail = constraints.maxWidth;
-        final TextStyle metaStyle = _metaStyle(c, mine: mine);
-        // القياس بنفس الستايل الفعّال اللي النص بيترسم بيه، ومن نفس المكان
-        // في الشجرة (جوه الـScaffold): من غير كده الخط بيطلع فاضي في القياس
-        // والعرض المقاس بيطلع غلط والفقاعة بتاخد أقصى عرض على الفاضي.
-        final TextStyle measureStyle =
-            DefaultTextStyle.of(context).style.merge(style);
-        final TextScaler scaler = MediaQuery.textScalerOf(context);
-        final double metaW = _metaWidth(message, mine: mine, ctx: context);
-        final double metaH =
-            (metaStyle.fontSize ?? 11) * (metaStyle.height ?? 1.2);
-        double lastLine = 0; // ignore: unused_local_variable
-        double widest = 0;
-        double textH = 0;
-        // عرض الفقاعة النهائي (أوسع سطر أو عرض الميتا، ومحدود بالمتاح).
-        double full = 0;
-        if (avail.isFinite && avail > 0) {
-          final TextPainter tp = TextPainter(
-            text: TextSpan(text: text, style: measureStyle),
-            // RTL صريح: في RTL عرض آخر سطر هو اللي نحسب بيه، مش left.
-            textDirection: TextDirection.rtl,
-            maxLines: maxLines,
-            textAlign: TextAlign.start,
-            textScaler: scaler,
-          )..layout(maxWidth: avail);
-          final List<LineMetrics> metrics = tp.computeLineMetrics();
-          for (final LineMetrics m in metrics) {
-            lastLine = m.width;
-            if (m.width > widest) widest = m.width;
-          }
-          textH = tp.height;
-        }
-        // عرض الفقاعة على قد النص نفسه (أوسع سطر) والميتا صف منفصل تحته.
-        // «تقف جنب آخر كلمة» كانت بتلزق الوقت والعلامات في الكلام.
-        if (avail.isFinite && avail > 0) {
-          // أوسع سطر، أو عرض الميتا لو أوسع منه: صف الميتا ما يتقصّش.
-          full = widest < metaW ? metaW : widest;
-          if (full > avail) full = avail;
-          if (full < 1) full = avail;
-        }
-        final double height = full.isFinite && full > 0
-            ? textH + metaStackGap + metaH
-            : textH;
-        return SizedBox(
-          width: full.isFinite ? full : null,
-          height: full.isFinite && height > 0 ? height : null,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              PositionedDirectional(
-                start: 0,
-                end: 0,
-                top: 0,
-                child: Text(
-                  text,
-                  style: style,
-                  maxLines: maxLines,
-                  overflow: overflow,
-                  textAlign: TextAlign.start,
-                ),
-              ),
-              PositionedDirectional(
-                end: 0,
-                bottom: 0,
-                child: _meta(message, mine: mine),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (!long) return body;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        body,
-        GestureDetector(
-          onTap: () => setState(() {
-            if (expanded) {
-              _expandedMessages.remove(message.id);
-            } else {
-              _expandedMessages.add(message.id);
-            }
-          }),
-          child: Padding(
-            padding: const EdgeInsets.only(top: Space.u2),
-            child: Text(
-              expanded ? 'اقرأ أقل' : 'اقرأ المزيد',
-              style: TextStyle(
-                fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                fontWeight: FontWeight.w600,
-                color: mine ? c.quoteOutBar : c.quoteInBar,
-              ),
-            ),
-          ),
-        ),
-      ],
+    return ChatTextBubble(
+      message: message,
+      mine: mine,
+      meta: _meta(message, mine: mine),
+      metaStyle: _metaStyle(c, mine: mine),
+      metaWidth: (BuildContext ctx) => _metaWidth(message, mine: mine, ctx: ctx),
+      expanded: _expandedMessages.contains(message.id),
+      onToggleExpanded: () => setState(() {
+        if (_expandedMessages.remove(message.id)) return;
+        _expandedMessages.add(message.id);
+      }),
     );
   }
 
@@ -6987,7 +6803,12 @@ class _ChatScreenState extends State<ChatScreen>
                               newer != null &&
                               newer.seq >= firstUnread &&
                               newer.senderId != widget.me.id;
+                          // مفتاح الصف على الودجت الخارجي: Flutter بيشوف
+                          // مفتاح العنصر اللي بيرجّعه itemBuilder، ومفتاح
+                          // BubbleEnter جوه، فمن غير المفتاح ده أي
+                          // findChildIndexCallback مستقبلي مش هيلاقي الصف.
                           return Column(
+                            key: ValueKey<String>('row-${message.id}'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (showDay) _daySeparator(message.createdAt),
