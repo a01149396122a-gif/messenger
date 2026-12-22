@@ -28,6 +28,7 @@ class AppButton extends StatelessWidget {
     this.expanded = false,
     this.autofocus = false,
     this.focusNode,
+    this.haptic = PressHaptic.none,
   });
 
   final String label;
@@ -43,6 +44,10 @@ class AppButton extends StatelessWidget {
 
   final bool autofocus;
   final FocusNode? focusNode;
+
+  /// رد لمسي عند الضغط. الافتراضي مفيش؛ الأحداث الكبيرة بس هي اللي
+  /// بتاخد [PressHaptic.impact].
+  final PressHaptic haptic;
 
   bool get _enabled => onPressed != null && !loading;
 
@@ -137,7 +142,8 @@ class AppButton extends StatelessWidget {
     );
 
     // استجابة الضغط: scale 0.97 في 120ms (صف ٤٧). الـoverlay من الـInkWell.
-    final pressable = Pressable(enabled: _enabled, child: button);
+    final pressable =
+        Pressable(enabled: _enabled, haptic: haptic, child: button);
     return expanded
         ? SizedBox(width: double.infinity, child: pressable)
         : pressable;
