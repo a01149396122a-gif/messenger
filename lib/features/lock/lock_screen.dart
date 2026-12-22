@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
+import '../../design/app_design.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
@@ -169,6 +170,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         SizedBox(height: context.spacing.xl),
+                        const AppLogo(size: 44),
+                        SizedBox(height: context.spacing.sm),
                         Text(
                           'رسايل',
                           style: context.typography.meta.copyWith(

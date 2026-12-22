@@ -56,6 +56,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.titleIcon,
+    this.titleLogo,
     this.onBack,
     this.subtitle,
     this.isOnline = false,
@@ -82,6 +83,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
 
   /// أيقونة صغيرة قبل العنوان.
   final IconData? titleIcon;
+
+  /// لوجو التطبيق قبل العنوان؛ بيغلب [titleIcon] لما يكون موجود.
+  final Widget? titleLogo;
 
   /// سهم الرجوع؛ null يعني شاشة جذر من غير رجوع.
   final VoidCallback? onBack;
@@ -245,7 +249,10 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                               children: <Widget>[
                                 Row(
                                   children: <Widget>[
-                                    if (titleIcon != null) ...<Widget>[
+                                    if (titleLogo != null) ...<Widget>[
+                                      titleLogo!,
+                                      SizedBox(width: Space.u6),
+                                    ] else if (titleIcon != null) ...<Widget>[
                                       Icon(
                                         titleIcon,
                                         size: Sizes.iconSm,

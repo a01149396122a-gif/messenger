@@ -2021,6 +2021,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
       appBar: AppHeader(
         title: _showArchived ? 'المؤرشفة' : appBranding.appName,
+        titleLogo: _showArchived ? null : const AppLogo(size: 26),
         search: _searching
             ? AppHeaderSearch(
                 controller: _searchQuery,

@@ -803,6 +803,9 @@ class NotificationService with WidgetsBindingObserver {
             setAsGroupSummary: true,
             groupAlertBehavior: GroupAlertBehavior.children,
             number: total,
+            // الملخّص مالوش صاحب، فبدل صورة المرسل بياخد الشعار الملوّن
+            // كامل الألوان. الإشعار الواحد بيفضل بصورته/حروفه الأولى.
+            largeIcon: const DrawableResourceAndroidBitmap('ic_notif_large'),
             playSound: false,
             enableVibration: false,
             onlyAlertOnce: true,
