@@ -1,4 +1,3 @@
-import 'dart:ui';
 
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
@@ -25,45 +24,59 @@ class CrashReporting {
 
   static Future<void> init() async {
     if (!FirebaseConfig.isConfigured) return;
+    FirebaseCrashlytics crashlytics;
     try {
-      final crashlytics = FirebaseCrashlytics.instance;
+      crashlytics = FirebaseCrashlytics.instance;
+    } catch (_) {
+      // من غير Crashlytics التطبيق شغال عادي
+      return;
+    }
+
+    // المعالجات بتتركب الأول، قبل أي نداء ممكن يرمي.
+    //
+    // setCrashlyticsCollectionEnabled وsetCustomKey نداءات على القناة
+    // الأصلية، ولو واحد فيهم فشل كان الـcatch اللي تحت بيبلع الخطأ كله
+    // والتطبيق بيفضل من غير أي التقاط للأخطاء — وده بالظبط الوقت اللي
+    // محتاجينه فيه.
+    //
+    // أخطاء الواجهة: التطبيق بيرسم إطار ومش قادر يكمل — دي fatal.
+    final previous = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (previous != null) {
+        previous(details);
+      } else {
+        FlutterError.presentError(details);
+      }
+      try {
+        crashlytics.recordFlutterFatalError(details);
+      } catch (_) {
+        // مفيش حاجة تتعمل
+      }
+    };
+
+    // أخطاء غير ملتقطة في الـ zone الرئيسي (await من غير catch).
+    // بنرجّع true عشان النظام ميعتبرهاش crash ويقفل التطبيق.
+    PlatformDispatcher.instance.onError = (error, stack) {
+      try {
+        crashlytics.recordError(error, stack, fatal: true);
+      } catch (_) {
+        // مفيش حاجة تتعمل
+      }
+      return true;
+    };
+
+    try {
       // في وضع التطوير بنقفل الجمع: أخطاء الشغل مش أخطاء المستخدمين،
       // وبتوصل التقارير مليانة ضوضاء.
       await crashlytics.setCrashlyticsCollectionEnabled(!kDebugMode);
       _ready = true;
 
-      // نسخة البناء اللي المستخدم شغال عليها ("0.3.130+150"): رقم إصدار،
+      // نسخة البناء اللي المستخدم شغال عليها ("0.3.139+185"): رقم إصدار،
       // مش بيانات شخصية، وبيخلي التقرير يقول العطل ده في أنهي بناء.
       final build = await AppVersion.label();
       if (build != null && build.isNotEmpty) {
         await crashlytics.setCustomKey('build', build);
       }
-
-      // أخطاء الواجهة: التطبيق بيرسم إطار ومش قادر يكمل — دي fatal.
-      final previous = FlutterError.onError;
-      FlutterError.onError = (details) {
-        if (previous != null) {
-          previous(details);
-        } else {
-          FlutterError.presentError(details);
-        }
-        try {
-          crashlytics.recordFlutterFatalError(details);
-        } catch (_) {
-          // مفيش حاجة تتعمل
-        }
-      };
-
-      // أخطاء غير ملتقطة في الـ zone الرئيسي (await من غير catch).
-      // بنرجّع true عشان النظام ميعتبرهاش crash ويقفل التطبيق.
-      PlatformDispatcher.instance.onError = (error, stack) {
-        try {
-          crashlytics.recordError(error, stack, fatal: true);
-        } catch (_) {
-          // مفيش حاجة تتعمل
-        }
-        return true;
-      };
     } catch (_) {
       // من غير Crashlytics التطبيق شغال عادي
     }

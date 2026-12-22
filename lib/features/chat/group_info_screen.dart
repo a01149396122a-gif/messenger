@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
