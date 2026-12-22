@@ -762,6 +762,17 @@ class _ChatScreenState extends State<ChatScreen>
       timer.cancel();
     }
     _deleteTimers.clear();
+    // الشاشة بتتقفل ومهلة التراجع لسه شغالة: الحذف بيتنفذ على طول بدل ما
+    // يضيع. من غير setState ولا رسالة (الشاشة بتتقفل)، والخطأ بيتاكل
+    // بصمت عشان مفيش مستقبل من غير مستمع.
+    for (final pending in _pendingDeletes.values) {
+      unawaited(
+        widget.repository
+            .deleteMessage(chatId: widget.chat.id, messageId: pending.id)
+            .catchError((Object _) {}),
+      );
+    }
+    _pendingDeletes.clear();
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_voicePositionSub?.cancel());
@@ -2892,6 +2903,13 @@ class _ChatScreenState extends State<ChatScreen>
   /// مهلة التراجع. لو المستخدم رجعها، مفيش أي حاجة بتوصل للسيرفر.
   final Map<String, Timer> _deleteTimers = <String, Timer>{};
 
+  /// الرسايل اللي مستنية مهلة التراجع، بالرسالة نفسها مش بالمعرّف بس.
+  ///
+  /// الشاشة لو اتقفلت قبل المهلة، الحذف لازم يتنفذ برضه: من غير الخريطة دي
+  /// كان المؤقت بيتلغي والرسالة تفضل على السيرفر وتظهر تاني لما المحادثة
+  /// تتفتح — يعني المستخدم شافها اتشذفت وهي راجعة.
+  final Map<String, ChatMessage> _pendingDeletes = <String, ChatMessage>{};
+
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
   /// القيمة = تأخير الحركة (لتدرّج أول دفعة رسايل لما الشات يفتح).
   final Map<String, Duration> _fresh = <String, Duration>{};
@@ -2919,18 +2937,21 @@ class _ChatScreenState extends State<ChatScreen>
       _collapsing.remove(message.id);
       _bySeq.remove(message.seq);
     });
+    _pendingDeletes[message.id] = message;
     _toast(
       'الرسالة اتحذفت',
       actionLabel: 'تراجع',
       onAction: () {
         if (!mounted) return;
         _deleteTimers.remove(message.id)?.cancel();
+        _pendingDeletes.remove(message.id);
         setState(() => _bySeq[message.seq] = message);
       },
     );
     _deleteTimers.remove(message.id)?.cancel();
     _deleteTimers[message.id] = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
       _deleteTimers.remove(message.id);
+      _pendingDeletes.remove(message.id);
       unawaited(_commitDelete(message));
     });
   }
