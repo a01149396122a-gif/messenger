@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
+    <!-- الميدالية مرسومة على 77% من الـcanvas، والمنطقة الآمنة في Adaptive
+         Icon هي 66dp من 108dp (~61%) — أي حاجة برّاها بتتقصّ مع أقنعة
+         الشركات (شاومي/سامسونج). الـinset 16% بيجيب المحتوى جوه الآمن. -->
+    <foreground>
+        <inset
+            android:drawable="@mipmap/ic_launcher_foreground"
+            android:inset="16%" />
+    </foreground>
+    <monochrome>
+        <inset
+            android:drawable="@mipmap/ic_launcher_monochrome"
+            android:inset="16%" />
+    </monochrome>
 </adaptive-icon>
