@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -3079,143 +3080,249 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  void _openMessageMenu(ChatMessage message) {
+  /// موضع آخر ضغطة على الشات (global). قائمة الرسالة بتطلع من النقطة دي
+  /// مش من نص الشاشة ولا من تحت.
+  Offset? _pressAt;
+
+  /// نقطة ضغط القائمة المفتوحة — الكارت بيحسب منها أقصى ارتفاع ليه.
+  Offset _menuAnchor = Offset.zero;
+
+  /// قائمة الرسالة: بتظهر من نقطة الضغط نفسها، بتكبر مع fade من نفس
+  /// النقطة، وبتقفل بالضغط بره أو بسحب يبدأ بره الكارت.
+  ///
+  /// القائمة modal: الستارة بتمنع أي لمس للشات تحتها، فالسكرول بيتقفل وهي
+  /// مفتوحة.
+  Future<void> _openMessageMenu(ChatMessage message) async {
     // رسايل النظام (إضافة عضو، خروج، تغيير دور، مكالمة) مالهاش قائمة رسالة:
     // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
     // بتظهر عليها زي أي رسالة عادية.
     if (message.type == 'system') return;
     if (_actionsTooSoon()) return;
 
-    final mine = message.senderId == widget.me.id;
+    final Offset? at = _pressAt;
+    _pressAt = null;
 
-    unawaited(showAppSheet<void>(
+    // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
+    HapticFeedback.mediumImpact();
+
+    final AppMotion motion = context.motion;
+    final Size size = MediaQuery.sizeOf(context);
+    final double width = math.min(size.width - Space.u32, Layout.maxWidthMenu);
+    final Offset anchor = at ?? size.center(Offset.zero);
+    final double left = (anchor.dx - width / 2)
+        .clamp(Space.u8, math.max(Space.u8, size.width - width - Space.u8));
+    // فوق نقطة الضغط أو تحتها: الناحية اللي فيها مساحة.
+    _menuAnchor = anchor;
+    final bool above = anchor.dy > size.height * 0.5;
+    // أصل التكبير = الحرف الأقرب للصباع، فالكارت بيبان طالع من اللمسة.
+    final double ax = (((anchor.dx - left) / width) * 2 - 1).clamp(-1.0, 1.0);
+
+    await showGeneralDialog<void>(
       context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        // القائمة بقت أطول بعد ردود الفعل — لازم تتسحب، وإلا بتفيض
-        // على الشاشات الصغيرة أو لما حجم الخط يكبر.
-        child: SingleChildScrollView(
-          // منطقة الأمان جاية من SafeArea فوق، والمسافة دي بتخلي آخر
-          // عنصر («حذف») بعيد عن حرف الشيت مش ملزوق فيه.
-          padding: EdgeInsetsDirectional.only(bottom: context.spacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!message.isDeleted) _quickReactionBar(message, sheetContext),
-              ListTile(
-                leading: const Icon(Icons.checklist_rounded),
-                title: const Text('تحديد رسايل'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  setState(() {
-                    _selection.clear();
-                    _selection.add(message.id);
-                  });
-                },
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: context.colors.scrim,
+      transitionDuration: motion.normal,
+      pageBuilder: (BuildContext dialogContext, _, __) {
+        return Stack(
+          children: <Widget>[
+            // الخروج بالسحب: أي سحب يبدأ بره الكارت بيقفل القائمة.
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(dialogContext).pop(),
+                onVerticalDragStart: (_) => Navigator.of(dialogContext).pop(),
+                onHorizontalDragStart: (_) =>
+                    Navigator.of(dialogContext).pop(),
               ),
-              ListTile(
-                leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
-                title: const Text('رد على الرسالة'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  setState(() => _replyingTo = message);
+            ),
+            Positioned(
+              left: left,
+              width: width,
+              top: above ? null : anchor.dy + Space.u8,
+              bottom: above ? size.height - anchor.dy + Space.u8 : null,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: motion.normal,
+                curve: motion.popCurve,
+                builder: (BuildContext context, double t, Widget? child) {
+                  // popCurve بيرجع شوية فوق 1 (overshoot): الشفافية لازم
+                  // تتقص عند 1، والتكبير هو اللي بياخد الزيادة.
+                  return Opacity(
+                    opacity: t.clamp(0.0, 1.0),
+                    child: Transform.scale(
+                      scale: 0.86 + 0.14 * t,
+                      alignment: Alignment(ax, above ? 1 : -1),
+                      child: child,
+                    ),
+                  );
                 },
+                child: _messageMenuCard(dialogContext, message),
               ),
-              if (!message.isDeleted && _canPin)
-                ListTile(
-                  leading: Icon(
-                    _pinned.any((m) => m.id == message.id)
-                        ? Icons.push_pin
-                        : Icons.push_pin_outlined,
-                  ),
-                  title: Text(
-                    _pinned.any((m) => m.id == message.id)
-                        ? 'شيل التثبيت'
-                        : 'ثبّت الرسالة',
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_togglePin(message));
-                  },
-                ),
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
-                ListTile(
-                  leading: const Icon(Icons.copy_all_outlined),
-                  title: const Text('انسخ النص'),
-                  onTap: () async {
-                    Navigator.of(sheetContext).pop();
-                    await Clipboard.setData(
-                        ClipboardData(text: message.content));
-                    _toast('اتنسخ');
-                  },
-                ),
-              // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
-              // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
-              if (!message.isDeleted && message.content.trim().isNotEmpty)
-                ListTile(
-                  leading: const Icon(Icons.ios_share_rounded),
-                  title: const Text('مشاركة'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_shareMessage(message));
-                  },
-                ),
-              if (!message.isDeleted)
-                ListTile(
-                  leading: Icon(
-                    _starred.contains(message.id)
-                        ? Icons.star
-                        : Icons.star_border,
-                  ),
-                  title: Text(
-                    _starred.contains(message.id)
-                        ? 'شيلها من المحفوظات'
-                        : 'احفظ الرسالة',
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _toggleStar(message);
-                  },
-                ),
-              if (!message.isDeleted)
-                ListTile(
-                  leading: const Icon(Icons.forward_outlined),
-                  title: const Text('تحويل'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _forwardMessage(message);
-                  },
-                ),
-              if (mine)
-                ListTile(
-                  leading: const Icon(Icons.edit_outlined),
-                  title: const Text('تعديل'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _editMessage(message);
-                  },
-                ),
-              if (mine || widget.chat.isAdmin)
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline,
-                    color: context.colors.danger,
-                  ),
-                  title: const Text('حذف'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _deleteMessage(message);
-                  },
-                ),
-            ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// كارت القائمة: نفس بنود القائمة القديمة، بس كارت صغير بيتحرك مع نقطة
+  /// الضغط بدل شيت من تحت.
+  Widget _messageMenuCard(
+    BuildContext menuContext,
+    ChatMessage message,
+  ) {
+    final Size size = MediaQuery.sizeOf(context);
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    final double above = _menuAnchor.dy - safe.top - Space.u16;
+    final double below = size.height - _menuAnchor.dy - safe.bottom - Space.u16;
+    final double menuMaxHeight = math.max(above, below);
+    final BorderRadiusDirectional radius =
+        BorderRadiusDirectional.circular(Radii.r16);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: context.shadows.floating,
+      ),
+      child: Material(
+        color: context.colors.card,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          // قائمة طويلة على شاشة قصيرة: بتتسحب جوه الكارت، وارتفاعها
+          // أقصى مساحة متاحة في الناحية اللي فوق أو تحت نقطة الضغط.
+          constraints: BoxConstraints(
+            maxHeight: math.max(
+              MediaQuery.sizeOf(context).height * 0.45,
+              menuMaxHeight,
+            ),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.only(bottom: Space.u6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (!message.isDeleted) _quickReactionBar(message, menuContext),
+                ..._messageMenuItems(menuContext, message),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 
-
-
+  /// بنود القائمة بالترتيب. كل بند بيقفل القائمة الأول وبعدين ينفّذ.
+  List<Widget> _messageMenuItems(
+    BuildContext menuContext,
+    ChatMessage message,
+  ) {
+    final bool mine = message.senderId == widget.me.id;
+    return <Widget>[
+      ListTile(
+        leading: const Icon(Icons.checklist_rounded),
+        title: const Text('تحديد رسايل'),
+        onTap: () {
+          Navigator.of(menuContext).pop();
+          setState(() {
+            _selection.clear();
+            _selection.add(message.id);
+          });
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
+        title: const Text('رد على الرسالة'),
+        onTap: () {
+          Navigator.of(menuContext).pop();
+          setState(() => _replyingTo = message);
+        },
+      ),
+      if (!message.isDeleted && _canPin)
+        ListTile(
+          leading: Icon(
+            _pinned.any((m) => m.id == message.id)
+                ? Icons.push_pin
+                : Icons.push_pin_outlined,
+          ),
+          title: Text(
+            _pinned.any((m) => m.id == message.id)
+                ? 'شيل التثبيت'
+                : 'ثبّت الرسالة',
+          ),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            unawaited(_togglePin(message));
+          },
+        ),
+      if (!message.isDeleted && message.content.trim().isNotEmpty)
+        ListTile(
+          leading: const Icon(Icons.copy_all_outlined),
+          title: const Text('انسخ النص'),
+          onTap: () async {
+            Navigator.of(menuContext).pop();
+            await Clipboard.setData(ClipboardData(text: message.content));
+            _toast('اتنسخ');
+          },
+        ),
+      // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
+      // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
+      if (!message.isDeleted && message.content.trim().isNotEmpty)
+        ListTile(
+          leading: const Icon(Icons.ios_share_rounded),
+          title: const Text('مشاركة'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            unawaited(_shareMessage(message));
+          },
+        ),
+      if (!message.isDeleted)
+        ListTile(
+          leading: Icon(
+            _starred.contains(message.id) ? Icons.star : Icons.star_border,
+          ),
+          title: Text(
+            _starred.contains(message.id)
+                ? 'شيلها من المحفوظات'
+                : 'احفظ الرسالة',
+          ),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _toggleStar(message);
+          },
+        ),
+      if (!message.isDeleted)
+        ListTile(
+          leading: const Icon(Icons.forward_outlined),
+          title: const Text('تحويل'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _forwardMessage(message);
+          },
+        ),
+      if (mine)
+        ListTile(
+          leading: const Icon(Icons.edit_outlined),
+          title: const Text('تعديل'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _editMessage(message);
+          },
+        ),
+      if (mine || widget.chat.isAdmin)
+        ListTile(
+          leading: Icon(
+            Icons.delete_outline,
+            color: context.colors.danger,
+          ),
+          title: const Text('حذف'),
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            _deleteMessage(message);
+          },
+        ),
+    ];
+  }
 
   /// الساعة من `Ar` — مصدر واحد للأرقام العربية-الهندية في التطبيق كله.
   String _clock(DateTime at) => Ar.clock(at);
@@ -5022,6 +5129,8 @@ class _ChatScreenState extends State<ChatScreen>
           // كسب الـarena الأول. ده المسار المضمون على الويب.
           behavior: HitTestBehavior.translucent,
           onPointerDown: (PointerDownEvent event) {
+            // موضع اللمسة لكل ضغطة: قائمة الرسالة بتطلع من هنا.
+            _pressAt = event.position;
             if ((event.buttons & kSecondaryMouseButton) == 0) return;
             debugPrint('chat bubble right-click: ${message.id}');
             openActions();

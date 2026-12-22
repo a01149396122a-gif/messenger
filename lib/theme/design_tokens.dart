@@ -962,6 +962,10 @@ abstract final class Layout {
   /// أقصى عرض لشيت سفلي أو حوار.
   static const double maxWidthSheet = 560;
 
+  /// أقصى عرض لقائمة سياق (قائمة الرسالة المطوّلة): بتطلع عند نقطة
+  /// الضغط، فمحتاجة تبقى أضيق من الشيت.
+  static const double maxWidthMenu = 320;
+
   /// سقف عرض فقاعة على الشاشات العريضة (الفقاعة نفسها نسبة من العرض).
   static const double bubbleMaxWidthWide = 520;
 

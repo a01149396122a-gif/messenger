@@ -15,6 +15,19 @@ Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
       home: ChatScreen(repository: repo, me: repo.me, chat: chat),
     );
 
+/// بند في قائمة الرسالة.
+///
+/// القائمة بقت كارت بيتحرك مع نقطة الضغط (مش شيت من تحت)، وعلى شاشة
+/// الاختبار القصيرة البنود اللي تحت بتتسحب جوه الكارت — فبنظبّط المكان
+/// الأول زي ما المستخدم بيعمل.
+Future<void> tapMessageMenuItem(WidgetTester tester, String label) async {
+  final Finder item = find.text(label);
+  await tester.ensureVisible(item);
+  await tester.pumpAndSettle();
+  await tester.tap(item);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -88,8 +101,7 @@ void main() {
 
     await tester.longPress(find.textContaining('احفظني'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('احفظ الرسالة'));
-    await tester.pumpAndSettle();
+    await tapMessageMenuItem(tester, 'احفظ الرسالة');
 
     expect(repo.starred.contains('m1'), isTrue);
   });
@@ -191,8 +203,7 @@ void main() {
 
     await tester.longPress(find.textContaining('حوّلني'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تحويل'));
-    await tester.pumpAndSettle();
+    await tapMessageMenuItem(tester, 'تحويل');
 
     // شيت الاختيار: المحادثة الأصلية مستبعدة، والتانية موجودة
     expect(find.text('تحويل لـ'), findsOneWidget);
@@ -236,8 +247,7 @@ void main() {
 
     await tester.longPress(find.text('photo-1.png'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تحويل'));
-    await tester.pumpAndSettle();
+    await tapMessageMenuItem(tester, 'تحويل');
     await tester.tap(find.widgetWithText(CheckboxListTile, 'سارة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حوّل (١)'));
