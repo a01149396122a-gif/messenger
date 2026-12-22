@@ -258,7 +258,11 @@ class MediaCache {
     for (final name in candidates) {
       final attempts = bucketId == null ? 1 : 2;
       for (var attempt = 0; attempt < attempts; attempt++) {
-        final file = await _downloadOnce(path, name);
+        // الملف بيتكتب بمفتاح اللي سأل، مش بمفتاح الباكت اللي التنزيل
+        // جابه منه: قبل كده النداء من غير باكت كان بيتنزّل بمفتاح
+        // «chat-media|path» والبحث بعد كده بيدوّر بمفتاح «path»، فالصورة
+        // كانت بتتنزّل من الأول كل مرة التطبيق يتفتح.
+        final file = await _downloadOnce(path, name, storeAs: bucketId);
         if (file != null) return file;
       }
     }
@@ -309,7 +313,8 @@ class MediaCache {
     return media?.url;
   }
 
-  Future<File?> _downloadOnce(String path, String bucketId) async {
+  Future<File?> _downloadOnce(String path, String bucketId,
+      {String? storeAs}) async {
     try {
       final bytes = await _fetchBytes(path, bucketId);
       // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
@@ -321,7 +326,7 @@ class MediaCache {
           parseWebpHeader(data) == null) {
         return null;
       }
-      final file = await _fileFor(path, bucketId);
+      final file = await _fileFor(path, storeAs ?? bucketId);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(data, flush: true);
       await tmp.rename(file.path);

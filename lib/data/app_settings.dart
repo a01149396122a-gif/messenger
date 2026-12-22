@@ -33,7 +33,10 @@ class AppSettings {
   ///
   /// الافتراضي **مقفول**: الإشعار بيقول اسم المرسل بس، والنص بيبان لما
   /// التطبيق يبقى مفتوح ومفيش قفل. ده اللي أي حد بيستنى من ماسنجر محترم.
-  final ValueNotifier<bool> notificationPreview = ValueNotifier<bool>(false);
+  // المعاينة مفعّلة افتراضيًا: الإشعار اللي بيقول «رسالة جديدة» بس من غير
+  // اسم ولا نص مش إشعار، ده تنبيه أعمى. اللي عايز يخفي المحتوى بيقفلها
+  // من الإعدادات.
+  final ValueNotifier<bool> notificationPreview = ValueNotifier<bool>(true);
 
   /// مقياس حجم الخط (1.0 = عادي).
   final ValueNotifier<double> textScale = ValueNotifier<double>(1.0);
@@ -74,7 +77,7 @@ class AppSettings {
       final prefs = await SharedPreferences.getInstance();
       notificationSound.value = prefs.getBool(_soundKey) ?? true;
       notificationVibrate.value = prefs.getBool(_vibrateKey) ?? true;
-      notificationPreview.value = prefs.getBool(_previewKey) ?? false;
+      notificationPreview.value = prefs.getBool(_previewKey) ?? true;
       textScale.value = _clampScale(prefs.getDouble(_textScaleKey) ?? 1.0);
       networkBytes.value = prefs.getInt(_networkKey) ?? 0;
       videoOriginalQuality.value = prefs.getBool(_videoOriginalKey) ?? false;
