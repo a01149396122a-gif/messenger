@@ -147,6 +147,17 @@ def main():
         ok = launch_app()
     print("LAUNCH ok=%s" % ok, flush=True)
     if dry:
+        # تشخيص أوسع: أوامر الفتح بمخرجاتها الكاملة + حالة النافذة واللوج.
+        o1 = E.shell("am start -W -n %s/.MainActivity" % E.PKG, timeout=120)
+        print("DRY_AMSTART %s" % (((o1.stdout or "") + (o1.stderr or "")).replace("\n", " | ")[:400]), flush=True)
+        time.sleep(4)
+        o2 = E.shell("monkey -p %s -c android.intent.category.LAUNCHER 1" % E.PKG, timeout=120)
+        print("DRY_MONKEY %s" % (((o2.stdout or "") + (o2.stderr or "")).replace("\n", " | ")[:300]), flush=True)
+        time.sleep(4)
+        w = E.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -4").stdout or ""
+        print("DRY_FOCUS %s" % w.strip().replace("\n", " | ")[:300], flush=True)
+        lg = E.shell("logcat -d -b all -t 3000 | grep -iE 'messenger|ActivityTaskManager|AndroidRuntime' | tail -25").stdout or ""
+        print("DRY_LOGCAT %s" % lg.strip().replace("\n", " | ")[:1200], flush=True)
         pk = E.shell("pm list packages -U %s" % E.PKG).stdout or ""
         res = E.shell("cmd package resolve-activity --brief %s" % E.PKG).stdout or ""
         act = E.shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -2").stdout or ""
