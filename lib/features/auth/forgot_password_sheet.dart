@@ -39,6 +39,12 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   /// عدد مرات فشل إرسال الكود في الشيت ده — بعد فشلين بنعرض مسار اللينك.
   int _sendFailures = 0;
 
+  /// اتحقق من الكود جوّه الشيت ده؟ بيتحط true بعد أول تحقق ناجح بس.
+  ///
+  /// مش `_hasSession`: الجلسة ممكن تكون موجودة من قبل ما الشيت يتفتح،
+  /// وساعتها التحقق كان بيتبعت من غير ما يحصل.
+  bool _verified = false;
+
   /// ثواني قبل ما يبقى مسموح يطلب كود جديد.
   ///
   /// من غيرها: الزرار كان بيبعت كود كل مرة يتضغط، والسيرفر بيرد بحد
@@ -116,7 +122,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       if (mounted) {
         setState(() {
           _sendFailures++;
-          _error = AuthService.arabicError(e);
+          _error = AuthService.recoveryError(e);
         });
       }
     } finally {
@@ -144,7 +150,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       });
     } catch (e, stack) {
       _recordFailure('reset_send_link', e, stack);
-      if (mounted) setState(() => _error = AuthService.arabicError(e));
+      if (mounted) setState(() => _error = AuthService.recoveryError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -208,13 +214,14 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       // التحقق مرة واحدة بس. الكود بيتحرق لحظة ما يتحقق، فلو
       // updatePassword فشلت بعدها (باسورد ضعيف، أو نفس الباسورد القديم)
       // إعادة المحاولة كانت بتتحقق تاني وترجع «الكود غلط» وهو صح.
-      // الجلسة اللي التحقق بيعملها هي اللي بتسمح بتغيير الباسورد، فلو
-      // موجودة بنكمّل عليها.
-      if (!_hasSession) {
+      // [_verified] بيتحط بعد نجاح التحقق بس، فإعادة المحاولة بتكمّل
+      // على الجلسة اللي التحقق عملها.
+      if (!_verified) {
         await widget.auth.verifyPasswordResetCode(
           email: _email.text.trim(),
           code: code,
         );
+        _verified = true;
       }
       await widget.auth.updatePassword(password);
       if (!mounted) return;
@@ -337,7 +344,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 ),
               ],
               SizedBox(height: context.spacing.lg),
-              _SendButton(
+              _PrimaryButton(
                 label: 'ابعت الكود',
                 busyLabel: 'بيبعت الكود...',
                 loading: _busy,
@@ -362,36 +369,45 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 style: context.texts.bodySmall,
               ),
               SizedBox(height: context.spacing.md),
-              // الحقل معزول LTR: الكود أرقام، ولو خد اتجاه الواجهة (RTL)
-              // بيتقلب أول ما يبدأ برقم أو ينتهي بيه.
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: TextField(
-                  controller: _code,
-                  keyboardType: TextInputType.number,
-                  autofillHints: const <String>[AutofillHints.oneTimeCode],
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  textDirection: TextDirection.ltr,
-                  style: context.typography.body.copyWith(
-                    letterSpacing: codeLetterSpacing,
-                  ),
-                  decoration: settingsFieldDecoration(
-                    context,
-                    labelText: 'الكود',
-                    // الكود بيوصل في رسالة/واتساب كتير، والكتابة اليدوية
-                    // لستة أرقام من غير لصق بتغلط.
-                    suffixIcon: TextButton(
-                      onPressed: _busy ? null : _pasteCode,
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.colors.textSecondary,
+              // الحقل RTL زي حقل الباسورد اللي تحته عشان اللابلين يقعوا
+              // على نفس الجهة؛ الكود أرقام لوحده والأرقام ترتيبها سليم في
+              // النص العربي، فمفيش داعي لعزل الاتجاه كله.
+              //
+              // زر اللصق برّه الحقل (مش suffixIcon): الأيقونة جوّه الحقل
+              // بتطوّل حدوده، واللابل العائم بيقع ساعتها فوق الأرقام نفسها.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      controller: _code,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const <String>[AutofillHints.oneTimeCode],
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      style: context.typography.body.copyWith(
+                        letterSpacing: codeLetterSpacing,
                       ),
-                      child: Text('لصق', style: context.texts.labelMedium),
+                      decoration: settingsFieldDecoration(
+                        context,
+                        labelText: 'الكود',
+                      ),
                     ),
                   ),
-                ),
+                  SizedBox(width: context.spacing.sm),
+                  // الكود بيوصل في رسالة/واتساب كتير، والكتابة اليدوية
+                  // لستة أرقام من غير لصق بتغلط.
+                  TextButton(
+                    onPressed: _busy ? null : _pasteCode,
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.colors.textSecondary,
+                      minimumSize: const Size(56, Sizes.touchTargetMin),
+                    ),
+                    child: Text('لصق', style: context.texts.labelMedium),
+                  ),
+                ],
               ),
               SizedBox(height: context.spacing.md),
               TextField(
@@ -408,9 +424,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                 settingsErrorBar(context, _error!),
               ],
               SizedBox(height: context.spacing.lg),
-              settingsPrimaryButton(
-                context,
+              _PrimaryButton(
                 label: 'غيّر كلمة السر',
+                busyLabel: 'بيغيّر...',
                 loading: _busy,
                 onPressed: _confirm,
               ),
@@ -441,13 +457,14 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   }
 }
 
-/// زرار الإرسال بلون الثيم الأساسي بدل الذهبي الفاقع.
+/// الزرار الأساسي في الشيت بلون الثيم الأساسي بدل الذهبي الفاقع.
 ///
 /// نفس مقاس [settingsPrimaryButton] (48، r12) عشان الشيت يفضل متسق، بس
-/// الخلفية `primary`: الذهبي هنا كان بيشد العين لعملية جانبية، والسبينر
-/// بيقول إن الطلب في السكة بدل ما الزرار يبهت لرمادي.
-class _SendButton extends StatelessWidget {
-  const _SendButton({
+/// الخلفية `primary` في الخطوتين مع بعض: الذهبي هنا كان بيشد العين
+/// لعملية جانبية، والسبينر بيقول إن الطلب في السكة بدل ما الزرار يبهت
+/// لرمادي.
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
     required this.label,
     required this.busyLabel,
     required this.loading,

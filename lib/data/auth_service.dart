@@ -289,6 +289,37 @@ class AuthService {
     return msg;
   }
 
+  /// رسالة سيرفر الإيميل رفض يبعت كود الاسترجاع.
+  ///
+  /// مش في [arabicError] عمدًا: `unexpected_failure` و`smtp` أكواد عامة
+  /// بتطلع في التسجيل وتأكيد الإيميل كمان، ومش عايزين نقول لحد بيسجل
+  /// «سيرفر الإيميل رفض يبعت الكود».
+  static const String recoveryEmailError =
+      'سيرفر الإيميل رفض يبعت الكود دلوقتي. جرّب كمان شوية أو اطلب الدعم.';
+
+  /// أخطاء إرسال إيميل الاسترجاع: Supabase بترجّع رسالة عامة
+  /// («Error sending recovery email» أو «unexpected_failure»)، وSMTP
+  /// بيرجّع نص خام زي «534 5.7.9 WebLoginRequired» لما المزوّد يرفض دخول
+  /// السيرفر. الرسالة الأصلية بتفضل في الاستثناء نفسه وبتتسجل في
+  /// Crashlytics (من غير الإيميل)، فالتشخيص مش بيضيع.
+  static bool isRecoveryEmailFailure(Object error) {
+    if (error is! AuthException) return false;
+    final msg = error.message.toLowerCase();
+    return msg.contains('error sending recovery email') ||
+        msg.contains('smtp') ||
+        msg.contains('unexpected_failure') ||
+        msg.contains('unexpected failure') ||
+        msg.contains('534') ||
+        msg.contains('5.7.9');
+  }
+
+  /// زي [arabicError] بس لمسار استرجاع كلمة السر: بيعرف فشل إرسال كود
+  /// الاسترجاع ويقول للمستخدم السبب بدل «حصل خطأ غير متوقع».
+  static String recoveryError(Object error) {
+    if (isRecoveryEmailFailure(error)) return recoveryEmailError;
+    return arabicError(error);
+  }
+
   static String arabicError(Object error) {
     // أي خطأ شبكة بيتقال بالاسم الصح. «حصل خطأ غير متوقع» بسبب النت كانت
     // بتخلي المستخدم فاكر إن فيه عطل في التطبيق ومش عارف إن الحل يستنى.
@@ -331,21 +362,6 @@ class AuthService {
           msg.contains('over_email_send_rate_limit') ||
           msg.contains('over email send rate limit')) {
         return 'بعتنا رسايل كتير على الإيميل ده. استنى شوية وجرّب تاني.';
-      }
-      // فشل إرسال إيميل الاسترجاع نفسه: Supabase بترجّع رسالة عامة
-      // («Error sending recovery email» أو «unexpected_failure»)، وSMTP
-      // بيرجّع نص خام زي «534 5.7.9 WebLoginRequired» لما المزوّد يرفض
-      // دخول السيرفر. كله كان بيرجع «حصل خطأ غير متوقع» من غير أي سبب
-      // يقول للمستخدم يستنى ولا يكلم الدعم. الرسالة الأصلية بتفضل في
-      // الاستثناء نفسه وبتتسجل في Crashlytics (من غير الإيميل)، فالتشخيص
-      // مش بيضيع.
-      if (msg.contains('error sending recovery email') ||
-          msg.contains('smtp') ||
-          msg.contains('unexpected_failure') ||
-          msg.contains('unexpected failure') ||
-          msg.contains('534') ||
-          msg.contains('5.7.9')) {
-        return 'سيرفر الإيميل رفض يبعت الكود دلوقتي. جرّب كمان شوية أو اطلب الدعم.';
       }
       if (msg.contains('user not found')) return 'مفيش حساب بالإيميل ده.';
       // حساب موقوف/مقفول من السيرفر: الرسالة الإنجليزية الخام مكانتش
