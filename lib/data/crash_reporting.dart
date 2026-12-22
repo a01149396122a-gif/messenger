@@ -4,6 +4,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
 import '../firebase_options.dart';
+import 'app_version.dart';
 
 /// تسجيل الأخطاء في Firebase Crashlytics.
 ///
@@ -30,6 +31,13 @@ class CrashReporting {
       // وبتوصل التقارير مليانة ضوضاء.
       await crashlytics.setCrashlyticsCollectionEnabled(!kDebugMode);
       _ready = true;
+
+      // نسخة البناء اللي المستخدم شغال عليها ("0.3.130+150"): رقم إصدار،
+      // مش بيانات شخصية، وبيخلي التقرير يقول العطل ده في أنهي بناء.
+      final build = await AppVersion.label();
+      if (build != null && build.isNotEmpty) {
+        await crashlytics.setCustomKey('build', build);
+      }
 
       // أخطاء الواجهة: التطبيق بيرسم إطار ومش قادر يكمل — دي fatal.
       final previous = FlutterError.onError;
@@ -62,19 +70,47 @@ class CrashReporting {
   }
 
   /// خطأ مش قاتل: العملية فشلت بس التطبيق مكمّل (رفع ملف، إرسال رسالة،
-  /// دالة سيرفر رجّعت خطأ). [reason] بتظهر في لوحة Crashlytics كتصنيف.
-  static void record(Object error, StackTrace? stack, {String? reason}) {
+  /// دالة سيرفر رجّعت خطأ). [reason] بتظهر في لوحة Crashlytics كتصنيف،
+  /// و[information] سطور سياق خفيفة بتتحط مع التقرير نفسه.
+  static void record(
+    Object error,
+    StackTrace? stack, {
+    String? reason,
+    List<String> information = const <String>[],
+  }) {
     if (!_ready) return;
     try {
       FirebaseCrashlytics.instance.recordError(
         error,
         stack,
         reason: reason,
+        information: information,
         fatal: false,
       );
     } catch (_) {
       // مفيش حاجة تتعمل
     }
+  }
+
+  /// خطأ مش متوقع في مسار حسّاس (مكالمة، تسجيل صوت): بيتسجل non-fatal
+  /// مع تصنيف ومرحلة وسياق خفيف.
+  ///
+  /// [stage] اسم المرحلة، و[callId] رقم المكالمة اللي السيرفر ولّده،
+  /// و[mime] نوع الملف — كلهم قيم تقنية مش بيانات شخصية.
+  /// ممنوع يتبعت هنا أي محتوى رسالة أو اسم أو رقم تليفون.
+  static void recordUnexpected(
+    Object error,
+    StackTrace? stack, {
+    required String reason,
+    String? stage,
+    String? callId,
+    String? mime,
+  }) {
+    final information = <String>[];
+    if (stage != null && stage.isNotEmpty) information.add('stage=$stage');
+    if (callId != null && callId.isNotEmpty) information.add('call_id=$callId');
+    if (mime != null && mime.isNotEmpty) information.add('mime=$mime');
+    record(error, stack, reason: reason, information: information);
   }
 
   /// سطر في سجل الجلسة — بيتشاف مع أي تقرير خطأ جاي بعديه.

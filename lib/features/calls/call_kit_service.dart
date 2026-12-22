@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
+import '../../data/crash_reporting.dart';
 import 'call_service.dart';
 
 /// شاشة/إشعار المكالمة الواردة من النظام (شاشة القفل + الإشعار).
@@ -43,8 +44,15 @@ class CallKitService {
         onError: (Object _) {},
       );
       _ready = true;
-    } catch (_) {
-      // من غير البلجن (اختبارات/منصة مش مدعومة) التطبيق بيكمل عادي
+    } catch (error, stack) {
+      // من غير البلجن (اختبارات/منصة مش مدعومة) التطبيق بيكمل عادي، بس
+      // لو ده حصل على جهاز مستخدم يبقى شاشة المكالمة الواردة مش هتظهر خالص.
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'callkit_init',
+        stage: 'callkit_init',
+      );
     }
   }
 
@@ -103,8 +111,15 @@ class CallKitService {
       ));
     } catch (error, stack) {
       // لو CallKit فشل في صمت، التليفون التاني مبينورش خالص والمتصل قاعد
-      // مستني. لازم يبان في اللوج عشان نعرف السبب.
+      // مستني. لازم يبان في اللوج عشان نعرف السبب — ويروح لتقرير خطأ.
       debugPrint('[CALLKIT_ERR] $error\n$stack');
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'callkit_show',
+        stage: 'show_incoming',
+        callId: callId,
+      );
     }
   }
 
@@ -118,6 +133,7 @@ class CallKitService {
       if (await FlutterCallkitIncoming.canUseFullScreenIntent()) return true;
       return await FlutterCallkitIncoming.requestFullIntentPermission();
     } catch (_) {
+      // الإذن ده المستخدم بيرفضه أو النظام بيمنعه — مش عطل في التطبيق.
       return false;
     }
   }
@@ -127,7 +143,17 @@ class CallKitService {
     if (kIsWeb || callId.isEmpty) return;
     try {
       await FlutterCallkitIncoming.endCall(callId);
-    } catch (_) {}
+    } catch (error, stack) {
+      // شاشة/إشعار مكالمة فاضل معلّق بعد ما المكالمة خلصت: ده عطل بيشوّش
+      // المستخدم (زرار رد لشاشة مش موجودة).
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'callkit_end',
+        stage: 'end_call',
+        callId: callId,
+      );
+    }
   }
 
   void _onEvent(CallEvent? event) {

@@ -11,6 +11,7 @@ import 'call_models.dart';
 import 'call_network.dart';
 import 'call_ringer.dart';
 import 'call_repository.dart';
+import '../../data/crash_reporting.dart';
 import '../../data/user_realtime.dart';
 
 /// مراحل شاشة المكالمة.
@@ -653,13 +654,14 @@ class CallService {
         payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
       );
       _diag = _diag.copyWith(offerSentAt: DateTime.now());
-    } catch (error) {
+    } catch (error, stack) {
       // المستخدم لغى المكالمة قبل ما الميديا تجهز: مفيش حاجة نعملها،
       // وممنوع نطلّع رسالة مايك على مكالمة اتلغت.
       if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
         return;
       }
       debugPrint('call start failed: $error');
+      _reportCallError(error, stack, 'start');
       // الجلسة اتسجلت خلاص والمستقبل بيرن: ممنوع نقفلها عشان مايك
       // المتصل. بنسيب الرنين شغال، وبنقول للمتصل السبب ويقدر يجرّب تاني
       // أو يلغي (الإلغاء بيسجلها فائتة عند الطرف التاني).
@@ -712,7 +714,8 @@ class CallService {
       );
       _diag = _diag.copyWith(offerSentAt: DateTime.now());
       if (answered) _startConnectTimer();
-    } catch (error) {
+    } catch (error, stack) {
+      _reportCallError(error, stack, 'retry_media');
       _mediaFailed = true;
       _setState(_state.copyWith(
         note: _state.phase == CallPhase.connecting ? 'بيتوصل…' : _ringNote,
@@ -771,7 +774,8 @@ class CallService {
       if (keepWarning != null && keepWarning.isNotEmpty) {
         _setState(_state.copyWith(micError: keepWarning, canRetry: true));
       }
-    } catch (error) {
+    } catch (error, stack) {
+      _reportCallError(error, stack, 'continue_without_mic');
       _mediaFailed = true;
       _setState(_state.copyWith(
         note: answered ? 'بيتوصل…' : _ringNote,
@@ -807,6 +811,48 @@ class CallService {
       return 'محرك المكالمات مش متاح على المنصة دي';
     }
     return 'مش قادر أبدأ المكالمة — جرّب تاني';
+  }
+
+  /// الأسباب المعروفة اللي مش عطل في التطبيق: إذن مايك مرفوض، مفيش جهاز،
+  /// شبكة وقعت، أو المستخدم لغى. دي بتظهر للمستخدم كرسالة واضحة، ومش
+  /// بتتبعت لـ Crashlytics عشان التقارير تفضل كلها أعطال حقيقية.
+  static bool _expectedCallError(Object error) {
+    final text = error.toString().toLowerCase();
+    const known = <String>[
+      'mic_timeout',
+      'permission',
+      'notallowed',
+      'notfound',
+      'devices not found',
+      'no_audio_track',
+      'call_aborted',
+      'secure',
+      'https',
+      'missingplugin',
+      'socketexception',
+      'timeout',
+      'failed host lookup',
+      'clientexception',
+      'connection closed',
+      'connection refused',
+      'connection reset',
+      'connection failed',
+    ];
+    return known.any(text.contains);
+  }
+
+  /// خطأ مش متوقع في مسار المكالمة: بيتسجل non-fatal مع المرحلة ورقم
+  /// المكالمة (رقم بيولّده السيرفر). مفيش أي محتوى رسايل ولا أسماء ولا
+  /// أرقام تليفونات هنا.
+  void _reportCallError(Object error, StackTrace stack, String stage) {
+    if (_expectedCallError(error)) return;
+    CrashReporting.recordUnexpected(
+      error,
+      stack,
+      reason: 'call_$stage',
+      stage: stage,
+      callId: _call?.id ?? _state.callId,
+    );
   }
 
   // ---------------------------------------------------------------
@@ -1005,10 +1051,11 @@ class CallService {
       }
       try {
         await _preparePeer();
-      } catch (error) {
+      } catch (error, stack) {
         // المايك فشل بعد القبول: المكالمة مقبولة فعلًا ومسجلة accepted،
         // فممنوع نقفلها. بنكمّل سماع بس (ترانسيفر استقبال) ونسيب للمستخدم
         // خيار «جرّب المايك تاني».
+        _reportCallError(error, stack, 'accept_media');
         _mediaFailed = true;
         final message = startErrorMessage(error);
         _setState(_state.copyWith(
@@ -1037,9 +1084,10 @@ class CallService {
         return;
       }
       _startConnectTimer();
-    } catch (error) {
+    } catch (error, stack) {
       // سبب حقيقي للمستخدم (ميكروفون مرفوض/مش موجود/مش بيرد) بدل «الاتصال
       // فشل» المبهمة، ومعاه أزرار الإعدادات والرسالة الصوتية.
+      _reportCallError(error, stack, 'accept');
       await _finish(
         status: 'failed',
         note: startErrorMessage(error),
@@ -1503,8 +1551,9 @@ class CallService {
         return null;
       }
       return s;
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('[call] $error');
+      _reportCallError(error, stack, 'acquire_mic');
       return null;
     }
   }
@@ -2064,7 +2113,13 @@ class CallService {
   }
 
   void _enqueue(Future<void> Function() task) {
-    _chain = _chain.then((_) => task()).catchError((Object _) {});
+    _chain = _chain.then((_) => task()).catchError(
+      (Object error, StackTrace stack) {
+        // مهمة إشارات وقعت: الشاشة بتكمل، ولو الخطأ مش شبكة ولا إلغاء
+        // يبقى ده عطل في معالجة الإشارات ولازم يبان.
+        _reportCallError(error, stack, 'signal_task');
+      },
+    );
   }
 
   Future<void> _onRemoteStatus(CallStatus status) async {
