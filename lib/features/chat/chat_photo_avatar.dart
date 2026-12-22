@@ -76,6 +76,8 @@ class _ChatPhotoAvatarState extends State<ChatPhotoAvatar> {
     // من الكاش على القرص: الصورة بتتنزّل مرة واحدة في عمر الجهاز.
     final file = await MediaCache.instance.get(path);
     if (!mounted) return;
+    // فشل التنزيل مش سبب كافٍ إن الصورة اللي معروضة تختفي.
+    if (file == null && _file != null && _forPath == path) return;
     setState(() {
       _file = file;
       _forPath = path;

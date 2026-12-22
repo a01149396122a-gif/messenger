@@ -40,6 +40,9 @@ class _StatusImageState extends State<StatusImage> {
   late Future<String?> _future;
   late final StatusMedia _media = widget.media ?? StatusMedia();
 
+  /// آخر لينك اترسم: بيفضل معروض لحد ما اللينك الجديد يوصل.
+  String? _shownUrl;
+
   /// التنزيل التلقائي للحالات بيتحكم فيه إعداد «الحالات» في البيانات
   /// والتخزين. مقفول افتراضيًا: بنعرض زر «نزّل» بدل ما نستهلك نت من
   /// غير إذن. (اختبارات بتمرّر [StatusImage.media] فمش محتاجة الشبكة.)
@@ -115,44 +118,55 @@ class _StatusImageState extends State<StatusImage> {
     return FutureBuilder<String?>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          );
-        }
-        final url = snapshot.data;
+        final loaded = snapshot.data;
+        if (loaded != null) _shownUrl = loaded;
+        // اللينك الموقّع بيتغير كل ١٥ دقيقة: بنسيب الصورة اللي على الشاشة
+        // لحد ما اللينك الجديد يوصل، بدل ما تختفي وتنزل من الأول.
+        final url = loaded ??
+            (snapshot.connectionState == ConnectionState.waiting
+                ? _shownUrl
+                : null);
         if (url == null) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            );
+          }
           return widget.errorWidget ??
               StatusMediaError(onRetry: () => setState(_load));
         }
-        // مش بنفك ترميز أكبر من الشاشة: صورة ضخمة كانت بتقفل الصفحة من غير
-        // أي رسالة.
-        final cacheWidth = (MediaQuery.sizeOf(context).width *
-                MediaQuery.devicePixelRatioOf(context))
-            .round()
-            .clamp(320, 2160);
-        return Image.network(
-          url,
-          fit: widget.fit,
-          cacheWidth: cacheWidth,
-          loadingBuilder: (context, child, progress) => progress == null
-              ? child
-              : const Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-          errorBuilder: (context, error, stack) =>
-              widget.errorWidget ??
-              StatusMediaError(onRetry: () => setState(_load)),
-        );
+        return _network(context, url);
       },
+    );
+  }
+
+  Widget _network(BuildContext context, String url) {
+    // مش بنفك ترميز أكبر من الشاشة: صورة ضخمة كانت بتقفل الصفحة من غير
+    // أي رسالة.
+    final cacheWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(320, 2160);
+    return Image.network(
+      url,
+      fit: widget.fit,
+      cacheWidth: cacheWidth,
+      gaplessPlayback: true,
+      loadingBuilder: (context, child, progress) => progress == null
+          ? child
+          : const Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+      errorBuilder: (context, error, stack) =>
+          widget.errorWidget ?? StatusMediaError(onRetry: () => setState(_load)),
     );
   }
 

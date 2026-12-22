@@ -98,6 +98,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   }
 
   // Stickers are part of the existing sticker picker, not message attachments.
+  /// آخر صورة اترسمت: بتفضل على الشاشة لحد ما البديل يجهز، بدل ما
+  /// تتشال وتتحمّل من الأول مع كل إعادة تحميل.
+  Object? _shown;
+
   Future<Object?> _load({bool manual = false}) async {
     final path = widget.path;
     final bucket = widget.bucket;
@@ -151,7 +155,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             )),
           );
         }
-        final source = snapshot.data;
+        final loaded = snapshot.data;
+        if (loaded != null) _shown = loaded;
+        final source = loaded ??
+            (snapshot.connectionState == ConnectionState.waiting
+                ? _shown
+                : null);
         if (source == null) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return widget.placeholder ??
@@ -184,6 +193,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
         final Widget image = source is String
             ? Image.network(source,
                 semanticLabel: widget.semanticLabel,
+                gaplessPlayback: true,
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
@@ -204,6 +214,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 })
             : Image.file(source as File,
                 semanticLabel: widget.semanticLabel,
+                gaplessPlayback: true,
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
