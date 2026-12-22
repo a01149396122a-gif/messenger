@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
 
 
 /// موجة صوتية حقيقية لرسالة صوتية.
@@ -30,7 +29,18 @@ class VoiceWaveform extends StatefulWidget {
   final double height;
 
   /// ذاكرة صغيرة للموجات: نفس الملف ما يتستخرجش كل مرة.
+  ///
+  /// محدودة بـ[_cacheLimit] عشان ما تكبرش طول عمر الجلسة: كل محادثة بتفتح
+  /// ملفات صوت جديدة، ومن غير حد أقصى الماب بيفضل شايل كل حاجة اتشغلت.
   static final Map<String, List<double>> _cache = <String, List<double>>{};
+  static const int _cacheLimit = 150;
+
+  static void _remember(String path, List<double> samples) {
+    if (_cache.length >= _cacheLimit && !_cache.containsKey(path)) {
+      _cache.remove(_cache.keys.first); // الأقدم
+    }
+    _cache[path] = samples;
+  }
 
   @override
   State<VoiceWaveform> createState() => _VoiceWaveformState();
@@ -63,7 +73,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
         path: widget.path,
         noOfSamples: 48,
       );
-      VoiceWaveform._cache[widget.path] = data;
+      VoiceWaveform._remember(widget.path, data);
       if (mounted) setState(() => _samples = data);
     } catch (_) {
       // الملف تلف أو المنصة رفضت: منرسمش موجة كدابة، بنسيب الشريط بس.
@@ -100,7 +110,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
                 ? Container(
                     height: 2,
                     color: context.colors.border,
-                    margin: EdgeInsets.symmetric(vertical: widget.height / Space.u2),
+                    margin: EdgeInsets.symmetric(vertical: (widget.height - 2) / 2),
                   )
                 : CustomPaint(
                     painter: _WavePainter(
@@ -152,5 +162,6 @@ class _WavePainter extends CustomPainter {
   bool shouldRepaint(_WavePainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.samples != samples ||
-      oldDelegate.played != played;
+      oldDelegate.played != played ||
+      oldDelegate.pending != pending;
 }
