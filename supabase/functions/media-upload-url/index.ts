@@ -71,23 +71,32 @@ const MB = 1024 * 1024;
 const AVATAR_MIME = new Set<string>(["image/jpeg", "image/png"]);
 const STATUS_MIME = new Set<string>(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/x-m4v", "video/webm"]);
 
+// حد لكل نوع بدل ١٥٠ ميجا للكل: صورة أو ملف نصي بحجم ١٥٠ ميجا كان
+// بياكل من مساحة B2 (١٠ جيجا) في ٦٥ ملف. الفيديو هو الوحيد اللي محتاج
+// السقف الكبير فعلًا.
+const IMAGE_MAX = 15 * MB;
+const AUDIO_MAX = 25 * MB;
+const DOC_MAX = 50 * MB;
+const TEXT_MAX = 5 * MB;
+const VIDEO_MAX = 150 * MB;
+
 const ALLOWED = new Map<string, number>([
-  ["image/jpeg", 150 * MB],
-  ["image/png", 150 * MB],
-  ["image/webp", 150 * MB],
-  ["audio/mp4", 150 * MB],
-  ["audio/aac", 150 * MB],
-  ["audio/ogg", 150 * MB],
-  ["audio/mpeg", 150 * MB],
-  ["application/pdf", 150 * MB],
-  ["application/msword", 150 * MB],
-  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", 150 * MB],
-  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 150 * MB],
-  ["text/plain", 150 * MB],
-  ["video/mp4", 150 * MB],
-  ["video/quicktime", 150 * MB],
-  ["video/x-m4v", 150 * MB],
-  ["video/webm", 150 * MB],
+  ["image/jpeg", IMAGE_MAX],
+  ["image/png", IMAGE_MAX],
+  ["image/webp", IMAGE_MAX],
+  ["audio/mp4", AUDIO_MAX],
+  ["audio/aac", AUDIO_MAX],
+  ["audio/ogg", AUDIO_MAX],
+  ["audio/mpeg", AUDIO_MAX],
+  ["application/pdf", DOC_MAX],
+  ["application/msword", DOC_MAX],
+  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", DOC_MAX],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", DOC_MAX],
+  ["text/plain", TEXT_MAX],
+  ["video/mp4", VIDEO_MAX],
+  ["video/quicktime", VIDEO_MAX],
+  ["video/x-m4v", VIDEO_MAX],
+  ["video/webm", VIDEO_MAX],
 ]);
 
 const BY_EXT = new Map<string, string>([
