@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/design/pressable.dart';
 import '../../widgets/design/pulse_dot.dart';
 
 /// شريط الكتابة: حقل كبسولة فيه الإيموجي يمين والمرفقات شمال، وزر دائري
@@ -295,64 +295,67 @@ class ChatComposerBar extends StatelessWidget {
                   ? context.shadows.none
                   : context.shadows.goldGlow,
             ),
-            child: Material(
-              color: voiceDisabled
-                  ? context.colors.card
-                  : (sending
-                      ? context.colors.accentGold
-                          .withValues(alpha: Opacities.a60)
-                      : context.colors.accentGold),
-              shape: CircleBorder(
-                side: voiceDisabled
-                    ? BorderSide(
-                        color: context.colors.border,
-                        width: Sizes.borderWidth,
-                      )
-                    : BorderSide.none,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: hasText
-                    ? () {
-                        HapticFeedback.selectionClick();
-                        onSend();
-                      }
-                    : (sending || sendingVoice ? null : onStartRecording),
-                child: Center(
-                  child: AnimatedSwitcher(
-                    duration: context.motion.fast,
-                    switchInCurve: context.motion.emphasizedCurve,
-                    switchOutCurve: context.motion.exitCurve,
-                    // المواصفة: الأيقونة بتكبر من 0.70 لـ1 وهي بتبدّل (صف ٢٠).
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.70, end: 1).animate(anim),
-                        child: child,
+            // رد اللمس الموحّد: نفس نبضة الإرسال والمايك (impact) زي
+            // باقي الأزرار الكبيرة في التطبيق.
+            child: Pressable(
+              haptic: PressHaptic.impact,
+              enabled: hasText || (!sending && !sendingVoice),
+              child: Material(
+                color: voiceDisabled
+                    ? context.colors.card
+                    : (sending
+                        ? context.colors.accentGold
+                            .withValues(alpha: Opacities.a60)
+                        : context.colors.accentGold),
+                shape: CircleBorder(
+                  side: voiceDisabled
+                      ? BorderSide(
+                          color: context.colors.border,
+                          width: Sizes.borderWidth,
+                        )
+                      : BorderSide.none,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: hasText
+                      ? onSend
+                      : (sending || sendingVoice ? null : onStartRecording),
+                  child: Center(
+                    child: AnimatedSwitcher(
+                      duration: context.motion.fast,
+                      switchInCurve: context.motion.popCurve,
+                      switchOutCurve: context.motion.exitCurve,
+                      // المواصفة: الأيقونة بتكبر من 0.70 لـ1 وهي بتبدّل (صف ٢٠).
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.70, end: 1).animate(anim),
+                          child: child,
+                        ),
                       ),
+                      child: hasText || sending
+                          ? Icon(
+                              Icons.send_rounded,
+                              textDirection: TextDirection.rtl,
+                              semanticLabel: 'إرسال',
+                              key: const ValueKey<String>('send'),
+                              size: _scaled(context, 22, maxFactor: 1.2),
+                              color: context.colors.onAccentGold,
+                            )
+                          : Icon(
+                              Icons.mic_rounded,
+                              semanticLabel: 'تسجيل صوتي',
+                              key: const ValueKey<String>('mic'),
+                              size: _scaled(context, 24, maxFactor: 1.2),
+                              // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
+                              // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
+                              // المايك المعطّل: textDisabled المعتم (قرار
+                              // التصميم) بدل تخفيف الذهبي بشفافية 0.45.
+                              color: voiceUnsupported
+                                  ? context.colors.textDisabled
+                                  : context.colors.onAccentGold,
+                            ),
                     ),
-                    child: hasText || sending
-                        ? Icon(
-                            Icons.send_rounded,
-                            textDirection: TextDirection.rtl,
-                            semanticLabel: 'إرسال',
-                            key: const ValueKey<String>('send'),
-                            size: _scaled(context, 22, maxFactor: 1.2),
-                            color: context.colors.onAccentGold,
-                          )
-                        : Icon(
-                            Icons.mic_rounded,
-                            semanticLabel: 'تسجيل صوتي',
-                            key: const ValueKey<String>('mic'),
-                            size: _scaled(context, 24, maxFactor: 1.2),
-                            // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
-                            // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
-                            // المايك المعطّل: textDisabled المعتم (قرار
-                            // التصميم) بدل تخفيف الذهبي بشفافية 0.45.
-                            color: voiceUnsupported
-                                ? context.colors.textDisabled
-                                : context.colors.onAccentGold,
-                          ),
                   ),
                 ),
               ),
