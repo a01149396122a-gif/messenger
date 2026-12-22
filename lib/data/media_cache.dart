@@ -258,6 +258,21 @@ class MediaCache {
     // نهاية: مهلة السكون تحت بتحمي القراءة بس، مش لحظة الاتصال نفسها.
     ..connectionTimeout = const Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
 
+  /// رقم الدورة الحالية للكاش: بيتزوّد مع كل مسح أو تبديل حساب.
+  ///
+  /// التنزيل الشغّال مش بيتلغى لما الكاش يتمسح، و`_ensureDir()` بعد المسح
+  /// بيعمل مجلد الحساب الجديد — فملف الحساب القديم كان بيتكتب جوه مجلد
+  /// الحساب الجديد. الكتابة بتتحقق من الرقم قبل الـrename.
+  int _epoch = 0;
+
+  /// مسار مؤقت فريد لكل عملية.
+  ///
+  /// `${file.path}.tmp` الثابت كان معناه إن `put` و`_downloadOnce` و
+  /// `_downloadStreamed` بيكتبوا على نفس الملف في نفس اللحظة لو اشتغلوا
+  /// على نفس المسار.
+  String _tmpPath(File target) =>
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp';
+
   /// أقصى سكوت بين جزء وجزء في التنزيل.
   ///
   /// التنزيل الكبير على شبكة بتتنقل بيسكت من غير ما يقفل ولا يكمل: من غير
@@ -268,6 +283,7 @@ class MediaCache {
   Future<File?> _downloadStreamed(String path, String bucketId) async {
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     // وفشل الشبكة في النص بياخد المحاولة التانية كمان (مش صفر).
+    final int epoch = _epoch;
     for (var attempt = 0; attempt < 2; attempt++) {
       final client = _sharedHttp;
       File? tmp;
@@ -283,7 +299,7 @@ class MediaCache {
           continue;
         }
         final file = await _fileFor(path, bucketId);
-        tmp = File('${file.path}.tmp');
+        tmp = File(_tmpPath(file));
 
         final request = await client
             .getUrl(Uri.parse(url))
@@ -321,6 +337,14 @@ class MediaCache {
             // اتمسح خلاص
           }
           continue;
+        }
+        if (epoch != _epoch) {
+          try {
+            if (await tmp.exists()) await tmp.delete();
+          } catch (_) {
+            // اتمسح خلاص
+          }
+          return null;
         }
         await tmp.rename(file.path);
         // عدّاد استهلاك الشبكة اللي بيتعرض في الإعدادات
@@ -384,7 +408,7 @@ class MediaCache {
     try {
       if (!await source.exists()) return null;
       final file = await _fileFor(path, bucketId);
-      final tmp = File('${file.path}.tmp');
+      final tmp = File(_tmpPath(file));
       await source.copy(tmp.path);
       await tmp.rename(file.path);
       _failures.remove(path);
@@ -463,9 +487,19 @@ class MediaCache {
         _recordFailure(path, 'corrupt_webp');
         return null;
       }
+      final int epoch = _epoch;
       final file = await _fileFor(path, storeAsBucket);
-      final tmp = File('${file.path}.tmp');
+      final tmp = File(_tmpPath(file));
       await tmp.writeAsBytes(data, flush: true);
+      if (epoch != _epoch) {
+        // الكاش اتمسح أو الحساب اتغيّر والملف ده مش بتاع الجلسة دي.
+        try {
+          if (await tmp.exists()) await tmp.delete();
+        } catch (_) {
+          // اتمسح خلاص
+        }
+        return null;
+      }
       await tmp.rename(file.path);
       _failures.remove(path);
       unawaited(AppSettings.instance.addNetworkBytes(data.length));
@@ -573,6 +607,7 @@ class MediaCache {
       // مفيش حاجة تتشال
     }
     _dir = null;
+    _epoch++;
     _inFlight.clear();
     _failures.clear();
     clearMemoryCaches();
@@ -595,6 +630,7 @@ class MediaCache {
   /// بيتنادى عند تغيير المستخدم: المجلد بيتغيّر مع الـ uid الجديد.
   void resetScope() {
     _dir = null;
+    _epoch++;
     _inFlight.clear();
     _failures.clear();
     clearMemoryCaches();

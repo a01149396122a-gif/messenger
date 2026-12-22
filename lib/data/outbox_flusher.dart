@@ -32,7 +32,14 @@ class OutboxFlusher {
   /// التطبيق يتقفل ويتفتح. العدّاد بيخلّينا نفكّ القفل بعد مهلة معقولة.
   static final Stopwatch _runningFor = Stopwatch();
 
-  /// أقصى مدة نقبلها لمحاولة تفريغ واحدة قبل ما نعتبرها عالقة.
+  /// العناصر اللي بيتشغل عليها دلوقتي.
+  ///
+  /// قفل `_running` لوحده مش كفاية: بيتفكّ بعد [maxFlushAge] لمحاولة
+  /// عالقة، ومحاولة تانية بتقرا نفس عناصر الطابور وتبعت نفس الرسالة تاني.
+  /// القفل هنا لكل عنصر عشان التشغيل المتوازي ما يبعتش حاجة مرتين.
+  static final Set<String> _inFlight = <String>{};
+
+  /// أقصى مدة نقبلها من غير تقدم قبل ما نعتبر المحاولة عالقة.
   /// ٣ دقايق مش ربع ساعة: رفع واحد عالق على شبكة متقطعة كان بيجمّد
   /// الطابور كله ١٥ دقيقة، وكل رسالة بعده بتستنى على الفاضي.
   static const Duration maxFlushAge = Duration(minutes: 3); // design-lint: ok (مهلة، مش حركة)
@@ -124,6 +131,14 @@ class OutboxFlusher {
         // وعلّمه، والشات هو اللي بيشيله.
         if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
+        if (_inFlight.contains(item.clientMsgId)) continue;
+        _inFlight.add(item.clientMsgId);
+        // نبضة تقدم: القفل بيتفكّ على «مفيش تقدم»، مش على مدة المحاولة —
+        // رفع ١٥٠ ميجا شغال مش محاولة عالقة.
+        _runningFor
+          ..reset()
+          ..start();
+        try {
         try {
           if (item.kind == 'edit') {
             final id = item.messageId;
@@ -155,7 +170,7 @@ class OutboxFlusher {
             final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
             // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
             // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
-            // الحد بيتحسب من نوع الملف: الفيديو ٥٠ ميجا والباقي ١٠.
+                        // الحد بيتحسب من نوع الملف: فيديو ١٥٠ ميجا، صورة ١٥، وباقي الملفات ٥٠ (أو ٥ للنص).
             final size =
                 (metadata?['size'] as num?)?.toInt() ?? await file.length();
             if (size > MediaService.limitFor(mime: mime)) {
@@ -283,8 +298,12 @@ class OutboxFlusher {
           // وقفة عند أول فشل شبكة: لو النت قاطع، الباقي هيفشل برضه.
           break;
         }
+        } finally {
+          _inFlight.remove(item.clientMsgId);
+        }
       }
     } finally {
+      _inFlight.clear();
       _running = false;
       _runningFor
         ..stop()

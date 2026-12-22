@@ -395,7 +395,16 @@ class B2MediaStorage implements MediaStorage {
         'media-read-url',
         body: <String, dynamic>{'path': path},
       );
-    } catch (error) {
+    } on FunctionException catch (error) {
+      // الحالة والكود من الرد نفسه: قبل كده أي استثناء كان بيتحوّل لـ
+      // «read_url_network»، فخطأ 500 بـslot_lookup_failed كان مستحيل
+      // يتشخّص من السبب المسجّل في الكاش.
+      final details = error.details;
+      final code = details is Map ? details['error'] : null;
+      throw MediaReadFailure(
+        'read_url_${error.status}${code == null ? '' : '_$code'}',
+      );
+    } catch (_) {
       throw const MediaReadFailure('read_url_network');
     }
     final data = response.data;
