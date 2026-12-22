@@ -148,8 +148,11 @@ class _UserAvatarState extends State<UserAvatar> {
     // فالافتراضي بيفضل الدايرة الرمادية + أيقونة الشخص.
     final next = isStorageAvatarPath(path) ? path : null;
     if (next == _path && (_imageSource != null || next == null)) return;
+    // بنسيب الصورة القديمة معروضة لحد ما الجديدة تجهز. قبل كده كنا
+    // بنفضّي المصدر مع كل تغيير مسار أو إعادة تحميل، فالصورة الشخصية
+    // كانت تختفي وتظهر كل شوية كأنها بتنزل من النت من الأول.
     setState(() {
-      if (_path != next) _imageSource = null;
+      if (next == null) _imageSource = null;
       _path = next;
     });
     if (next == null) return;
@@ -163,6 +166,8 @@ class _UserAvatarState extends State<UserAvatar> {
         ? await MediaService.instance.signedUrl(next)
         : await MediaCache.instance.get(next);
     if (!mounted || token != _loadToken) return;
+    // فشل التنزيل مش سبب كافٍ إن الصورة اللي معروضة تختفي.
+    if (source == null && _imageSource != null) return;
     setState(() => _imageSource = source);
   }
 
@@ -208,6 +213,9 @@ class _UserAvatarState extends State<UserAvatar> {
                       width: widget.radius * 2,
                       height: widget.radius * 2,
                       fit: BoxFit.cover,
+                      // لينك موقّع جديد = مفتاح جديد في الكاش؛ من غير ده
+                      // الصورة بتفضى لحظة التبديل.
+                      gaplessPlayback: true,
                       // الأفاتار بيتعرض في 40-80dp: فك الترميز بمقاسه
                       // المعروض بدل مقاس الصورة الأصلي.
                       cacheWidth: (widget.radius *
