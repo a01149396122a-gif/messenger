@@ -24,7 +24,10 @@ class CallForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
-        val notification = buildNotification()
+        // اسم الطرف التاني بييجي مع كل تشغيل، وكل تشغيل بيحدّث نفس الإشعار
+        // (نفس الرقم)، فالاسم بيظهر أول ما يوصل من الشاشة.
+        val peerName = intent?.getStringExtra(EXTRA_PEER_NAME)?.trim().orEmpty()
+        val notification = buildNotification(peerName)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -77,22 +80,28 @@ class CallForegroundService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(peerName: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        // الإشعار كان بيقول «مكالمة جارية / التطبيق شغّال عشان المكالمة
+        // متقطعش»، والمستخدم كان يقرا «التطبيق» كأنها اسم المتصل. دلوقتي
+        // اسم الشخص هو العنوان، ومفيش أي نص فيه «التطبيق».
+        val title = if (peerName.isEmpty()) "مكالمة جارية" else "مكالمة مع $peerName"
         return builder
-            .setContentTitle("مكالمة جارية")
-            .setContentText("التطبيق شغّال عشان المكالمة متقطعش")
+            .setContentTitle(title)
+            .setContentText("المكالمة شغّالة في الخلفية عشان متقطعش")
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setOngoing(true)
             .build()
     }
 
     companion object {
+        /// اسم الطرف التاني في المكالمة (بييجي من MainActivity).
+        const val EXTRA_PEER_NAME = "peer_name"
         private const val CHANNEL_ID = "calls_foreground_channel"
         private const val NOTIFICATION_ID = 4301
     }

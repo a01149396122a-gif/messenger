@@ -213,7 +213,9 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(true)
             }
             "canUseFullScreenIntent" -> result.success(canUseFullScreenIntent())
-            "startCallForegroundService" -> result.success(startCallForegroundService())
+            "startCallForegroundService" -> result.success(
+                startCallForegroundService(call.argument<String>("peerName") ?: "")
+            )
             "stopCallForegroundService" -> result.success(stopCallForegroundService())
             "deviceInfo" -> result.success(deviceInfo())
             else -> result.notImplemented()
@@ -336,9 +338,13 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun startCallForegroundService(): Boolean {
+    /// [peerName] اسم الطرف التاني، بيتحط في إشعار المكالمة الجارية بدل
+    /// النص العام: الإشعار كان بيقول «التطبيق شغّال…» والمستخدم يقراها
+    /// كأنها اسم المتصل.
+    private fun startCallForegroundService(peerName: String): Boolean {
         return try {
             val intent = Intent(this, CallForegroundService::class.java)
+            intent.putExtra(CallForegroundService.EXTRA_PEER_NAME, peerName)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(intent)
             } else {

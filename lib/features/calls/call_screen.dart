@@ -154,6 +154,12 @@ class _CallScreenState extends State<CallScreen> {
       _closeTimer = null;
       return;
     }
+    // المستخدم لغى/أنهى بنفسه: الشاشة تقفل في نفس اللحظة، مفيش مهلة
+    // ثانيتين.
+    if (state.closeNow) {
+      _close();
+      return;
+    }
     _closeTimer?.cancel();
     // فيه قرار للمستخدم (جرّب تاني/إعدادات/رسالة صوتية)؟ ما ينفعش نقفلها
     // لوحدنا. شاشة الانتهاء العادية بس هي اللي بتقفل بعد ثانيتين.
@@ -451,7 +457,8 @@ class CallView extends StatelessWidget {
   static String _defaultNote(CallPhase phase) {
     switch (phase) {
       case CallPhase.outgoing:
-        return 'بيرن…';
+        // «جاري الاتصال» لحد ما جهاز المستلم يبعت ACK إنه بدأ يرن.
+        return 'جاري الاتصال…';
       case CallPhase.incoming:
         return 'مكالمة صوتية واردة';
       case CallPhase.connecting:
@@ -552,20 +559,30 @@ class _AvatarState extends State<_Avatar> with SingleTickerProviderStateMixin {
           child: Stack(
             alignment: Alignment.center,
             children: <Widget>[
-              // حلقة النبض بتكبر وتخفت أثناء الرنين بس، وبتتقفل فور
-              // «جارية» أو «انتهت».
-              if (widget.ringing)
-                Transform.scale(
-                  scale: 1 + t * 0.12,
-                  child: _Ring(
-                    size: outer,
-                    // شفافية متحركة (1−t) من الحركة نفسها، مش قيمة تصميم.
-                    color: CallTokens.callGoldBorder
-                        .withValues(alpha: 1 - t), // design-lint: ok (شفافية متحركة من قيمة الحركة)
-                  ),
+              // الحلقات للعين بس: ممنوع تبلع أي ضغطة. الحلقة الخارجية بتكبر
+              // لـ1.12 وقت الرنين وبتعدي على أزرار المكالمة تحت، فلما كانت
+              // بتستقبل اللمس كانت أول ضغطة على «إلغاء» تضيع فيها.
+              IgnorePointer(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    // حلقة النبض بتكبر وتخفت أثناء الرنين بس، وبتتقفل فور
+                    // «جارية» أو «انتهت».
+                    if (widget.ringing)
+                      Transform.scale(
+                        scale: 1 + t * 0.12,
+                        child: _Ring(
+                          size: outer,
+                          // شفافية متحركة (1−t) من الحركة نفسها، مش قيمة تصميم.
+                          color: CallTokens.callGoldBorder
+                              .withValues(alpha: 1 - t), // design-lint: ok (شفافية متحركة من قيمة الحركة)
+                        ),
+                      ),
+                    _Ring(size: outer, color: CallTokens.callGoldBorder),
+                    _Ring(size: inner, color: CallTokens.callGoldBorder),
+                  ],
                 ),
-              _Ring(size: outer, color: CallTokens.callGoldBorder),
-              _Ring(size: inner, color: CallTokens.callGoldBorder),
+              ),
               child!,
             ],
           ),
@@ -802,6 +819,17 @@ class _Buttons extends StatelessWidget {
                 onTap: onMute,
               ),
             ),
+            // السماعة متاحة من أول لحظة المكالمة، مش بعد ما تتوصل بس:
+            // المستخدم بيحتاج يختار المسار وهو بيرن كمان.
+            if (showSpeaker)
+              Expanded(
+                child: _CircleButton(
+                  icon: Icons.volume_up_rounded,
+                  label: 'مكبر الصوت',
+                  active: state.speakerOn,
+                  onTap: onSpeaker,
+                ),
+              ),
             Expanded(
               child: _CircleButton(
                 icon: Icons.call_end_rounded,
