@@ -114,6 +114,7 @@ case_send() {
   fi
 }
 
+
 adb wait-for-device
 adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
@@ -123,61 +124,120 @@ sleep 2
 adb install -r app.apk || adb install app.apk || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell appops set $PKG POST_NOTIFICATION allow || true
-adb logcat -b events -v epoch > "$OUT/events.log" 2>&1 &
 adb logcat -v epoch > "$OUT/logcat.log" 2>&1 &
+LOG_PID=$!
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
 sleep 15
 login_once a || say "LOGIN_FAILED"
 
-# ===== case A: foreground, the chat itself open =====
-tap_text_if "$OUT/ui-after-login.xml" "calltest2"
+# ===== ١) المحادثة الفردية موجودة؟ =====
+dump_ui ui-list.xml
+tap_text_if "$OUT/ui-list.xml" "calltest2"
 sleep 6
-snap a-chat-open.png
-dump_ui ui-a.xml
-if grep -q "calltest2" "$OUT/ui-a.xml" 2>/dev/null; then say "CHAT_OPEN_CONFIRMED"; else say "CHAT_OPEN_UNCERTAIN"; fi
-case_send fg_chat2 no 90
-snap a-after.png
-adb shell input keyevent 4 || true
-sleep 2
-adb shell input keyevent 3 || true
-sleep 4
-
-# ===== case B: app killed for real, process verified gone =====
-adb shell am kill $PKG || true
-sleep 2
-for i in 1 2 3; do
-  P=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')
-  if [ -z "$P" ]; then break; fi
-  echo "still alive pid=$P, killing again"
-  adb shell am kill $PKG || true
-  sleep 3
-done
-adb shell pidof $PKG > "$OUT/pid-before-killed.txt" 2>&1 || true
-echo "PID_FILE=[$(cat "$OUT/pid-before-killed.txt")]"
-dump_ui ui-before-killed.xml
-case_send killed2 yes 180
-dump_notif notif-killed2-after.txt
-adb shell cmd statusbar expand-notifications || true
-sleep 3
-snap b-shade.png
-dump_ui ui-b-shade.xml
-# المعاينة مقفولة (وده الصح للخصوصية)، فجسم الإشعار «رسالة جديدة» ومش
-# فيه الماركر. بندوس على كارت الإشعار نفسه من العنوان/الجسم الظاهر.
-tap_text_if "$OUT/ui-b-shade.xml" "رسالة جديدة" "Statustest" "M-killed2-$RUN_ID" "calltest2"
-sleep 12
-snap b-opened.png
-dump_ui ui-b-opened.xml
-adb shell dumpsys activity activities | grep -i mResumedActivity > "$OUT/b-resumed.txt" 2>&1 || true
-# المحادثة مفتوحة = حقل الكتابة موجود؛ القايمة = حقل البحث. ده الفرق
-# بين «فتح المحادثة الصح» و«فتح القايمة».
-if grep -q "اكتب رسالة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
-  say "TAP_OPENED_CHAT"
-elif grep -q "دوّر على محادثة" "$OUT/ui-b-opened.xml" 2>/dev/null; then
-  say "TAP_OPENED_LIST_NOT_CHAT"
+dump_ui ui-chat.xml
+if grep -q "اكتب رسالة" "$OUT/ui-chat.xml" 2>/dev/null; then
+  say "ONETO_OPEN_OK"
 else
-  say "TAP_OPENED_UNKNOWN"
+  say "ONETO_OPEN_FAILED"
 fi
+snap 1-chat.png
+adb shell input keyevent 4 || true
+sleep 3
+dump_ui ui-back-list.xml
+if grep -q "محادثة جديدة" "$OUT/ui-back-list.xml" 2>/dev/null || grep -q "دوّر على محادثة" "$OUT/ui-back-list.xml" 2>/dev/null; then
+  say "LIST_AFTER_BACK_OK"
+fi
+
+# ===== ٢) التطبيق مقتول (العملية راحت، مش force-stop) =====
+adb shell am kill $PKG || true
+sleep 3
+adb shell pidof $PKG > "$OUT/pid-after-kill.txt" 2>&1 || true
+echo "PID_AFTER_KILL=[$(cat "$OUT/pid-after-kill.txt")]"
+
+say "WANT killed_1to1"
+signal "want-killed_1to1-$RUN_ID"
+if wait_ref "go-killed_1to1-$RUN_ID" 300; then
+  # استنى الإشعار: عدد إشعارات التطبيق في الدرج يزيد
+  dump_notif notif-base.txt
+  base=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-base.txt" 2>/dev/null || true); base=${base:-0}
+  found=0
+  for i in $(seq 1 60); do
+    dump_notif notif-now.txt
+    n=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-now.txt" 2>/dev/null || true); n=${n:-0}
+    if [ "$n" -gt "$base" ]; then found=1; break; fi
+    sleep 2
+  done
+  echo "CASE=killed_1to1 BASE=$base FOUND=$found" >> "$OUT/results.txt"
+  cp "$OUT/notif-now.txt" "$OUT/notif-killed_1to1.txt" 2>/dev/null || true
+  # اسم المرسل في العنوان، ومن غير نص الرسالة
+  title=$(grep -A 12 'pkg=com.abdullah.messenger' "$OUT/notif-now.txt" | grep -m1 -o 'android.title=[^ ]*.*' | head -1)
+  if grep -q "calltest2" "$OUT/notif-now.txt"; then
+    echo "TITLE_HAS_SENDER=1" >> "$OUT/results.txt"
+  else
+    echo "TITLE_HAS_SENDER=0" >> "$OUT/results.txt"
+  fi
+  if grep -q "M-killed_1to1-$RUN_ID" "$OUT/notif-now.txt"; then
+    echo "BODY_LEAKS_TEXT=1" >> "$OUT/results.txt"
+  else
+    echo "BODY_LEAKS_TEXT=0" >> "$OUT/results.txt"
+  fi
+  adb shell cmd statusbar expand-notifications || true
+  sleep 3
+  snap 2-shade.png
+  dump_ui ui-shade.xml
+  tap_text_if "$OUT/ui-shade.xml" "رسالة جديدة" "calltest2"
+  sleep 9
+  snap 3-opened.png
+  dump_ui ui-opened.xml
+  if grep -q "اكتب رسالة" "$OUT/ui-opened.xml" 2>/dev/null; then
+    echo "TAP_OPENED_CHAT=1" >> "$OUT/results.txt"
+  else
+    echo "TAP_OPENED_CHAT=0" >> "$OUT/results.txt"
+  fi
+  if grep -q "calltest2" "$OUT/ui-opened.xml" 2>/dev/null; then
+    echo "OPENED_SAME_CHAT=1" >> "$OUT/results.txt"
+  else
+    echo "OPENED_SAME_CHAT=0" >> "$OUT/results.txt"
+  fi
+  # سهم الرجوع: لازم يرجّع للقايمة مش لبروفايل
+  adb shell input keyevent 4 || true
+  sleep 4
+  snap 4-after-back.png
+  dump_ui ui-after-back.xml
+  if grep -q "محادثة جديدة" "$OUT/ui-after-back.xml" 2>/dev/null || grep -q "دوّر على محادثة" "$OUT/ui-after-back.xml" 2>/dev/null; then
+    echo "BACK_TO_LIST=1" >> "$OUT/results.txt"
+  else
+    echo "BACK_TO_LIST=0" >> "$OUT/results.txt"
+  fi
+else
+  echo "CASE=killed_1to1 SKIPPED_NO_GO" >> "$OUT/results.txt"
+fi
+
+# ===== ٣) force-stop (زي زر «إيقاف إجباري» في الإعدادات) =====
+# أندرويد بيمنع أي إشعارات لتطبيق متوقف إجباريًا لحد ما المستخدم يفتحه —
+# القاعدة دي على كل التطبيقات مش علينا. بنقيسها ونسجّلها عشان النتيجة تبقى
+# واضحة، مش نفترضها.
+adb shell am force-stop $PKG || true
+sleep 3
+say "WANT forcestop_1to1"
+signal "want-forcestop_1to1-$RUN_ID"
+if wait_ref "go-forcestop_1to1-$RUN_ID" 300; then
+  dump_notif notif-fs-base.txt
+  b2=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-fs-base.txt" 2>/dev/null || true); b2=${b2:-0}
+  got=0
+  for i in $(seq 1 20); do
+    dump_notif notif-fs-now.txt
+    n2=$(grep -c 'pkg=com.abdullah.messenger' "$OUT/notif-fs-now.txt" 2>/dev/null || true); n2=${n2:-0}
+    if [ "$n2" -gt "$b2" ]; then got=1; break; fi
+    sleep 3
+  done
+  echo "CASE=forcestop_1to1 BASE=$b2 FOUND=$got (متوقع 0: أندرويد بيوقف كل إشعارات التطبيق المتوقف إجباريًا)" >> "$OUT/results.txt"
+else
+  echo "CASE=forcestop_1to1 SKIPPED_NO_GO" >> "$OUT/results.txt"
+fi
+
+kill $LOG_PID 2>/dev/null || true
 adb shell dumpsys notification --noredact > "$OUT/dumpsys-final.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat-dump.txt" 2>&1 || true
 signal "done-$RUN_ID"
