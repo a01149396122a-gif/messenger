@@ -513,10 +513,6 @@ class FallbackMediaStorage implements MediaStorage {
   Future<T?> _safe<T>(Future<T?> Function() call) async {
     try {
       return await call();
-    } on MediaReadFailure {
-      // سبب القراءة مش تفصيلة: الكاش بيسجّله ويوريه للمستخدم في الفقاعة.
-      // بلعه هنا كان بيحوّل كل فشل لـnull صامت.
-      rethrow;
     } catch (_) {
       return null;
     }
@@ -526,9 +522,19 @@ class FallbackMediaStorage implements MediaStorage {
   Future<List<int>?> download(String path) async {
     if (!VideoMedia.looksLikeStoragePath(path)) return null;
     if (_isLegacyChatPath(path)) return _safe(() => _legacy.download(path));
-    final primary = await _safe(() => _primary.download(path));
-    if (primary != null) return primary;
-    return _safe(() => _legacy.download(path));
+    MediaReadFailure? primaryError;
+    try {
+      final primary = await _primary.download(path);
+      if (primary != null) return primary;
+    } on MediaReadFailure catch (error) {
+      // السبب بيتحفظ، والبحث بيكمّل في الباكت القديم — الفشل بيطلع
+      // للمستخدم بس لو كل المحاولات فشلت.
+      primaryError = error;
+    }
+    final legacy = await _safe(() => _legacy.download(path));
+    if (legacy != null) return legacy;
+    if (primaryError != null) throw primaryError;
+    return null;
   }
 
   @override

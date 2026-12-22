@@ -4809,7 +4809,7 @@ class _ChatScreenState extends State<ChatScreen>
     // (رسالتين في نفس اليوم أو نفس التاريخ)، والـGlobalKey لازم يكون
     // واحد لكل ودجت.
     // سقف للخرايطتين: كانت بتكبر مع كل يوم بيتحمّل في الجلسة.
-    if (_dayLabels.length >= maxDayKeys) {
+    if (_dayLabels.length >= maxDayKeys && !_dayLabels.containsKey(rowId)) {
       final String oldest = _dayLabels.keys.first;
       _dayLabels.remove(oldest);
       _dayKeys.remove(oldest);
@@ -5674,7 +5674,11 @@ class _ChatScreenState extends State<ChatScreen>
       final reason = MediaCache.instance.lastFailureFor(path);
       debugPrint('voice download failed: $path -> ${reason ?? 'unknown'}');
       if (mounted) {
-        _toast(reason == null || reason == 'not_found'
+        // 404 من مسار التنزيل معناه «مش موجود» زي not_found بالظبط.
+        final bool missing = reason == null ||
+            reason == 'not_found' ||
+            reason == 'http_404';
+        _toast(missing
             ? 'الملف الصوتي مش موجود على السيرفر'
             : 'الملف الصوتي مش راضي ينزل — جرّب تاني');
       }

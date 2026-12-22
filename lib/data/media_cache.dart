@@ -286,8 +286,10 @@ class MediaCache {
   /// `${file.path}.tmp` الثابت كان معناه إن `put` و`_downloadOnce` و
   /// `_downloadStreamed` بيكتبوا على نفس الملف في نفس اللحظة لو اشتغلوا
   /// على نفس المسار.
+  static int _tmpSeq = 0;
+
   String _tmpPath(File target) =>
-      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp';
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}_${_tmpSeq++}.tmp';
 
   /// أقصى سكوت بين جزء وجزء في التنزيل.
   ///
@@ -421,11 +423,20 @@ class MediaCache {
   /// الملف بيتنسخ (مش بيتنقل): المصدر ملك الطابور/المستخدم.
   Future<File?> put(String path, File source, {String? bucketId}) async {
     if (path.isEmpty) return null;
+    final int epoch = _epoch;
     try {
       if (!await source.exists()) return null;
       final file = await _fileFor(path, bucketId);
       final tmp = File(_tmpPath(file));
       await source.copy(tmp.path);
+      if (epoch != _epoch) {
+        try {
+          if (await tmp.exists()) await tmp.delete();
+        } catch (_) {
+          // اتمسح خلاص
+        }
+        return null;
+      }
       await tmp.rename(file.path);
       _failures.remove(path);
       unawaited(_evictIfNeeded());
@@ -486,6 +497,9 @@ class MediaCache {
   /// أبدًا وكل صورة بتتنزّل من الأول كل مرة.
   Future<File?> _downloadOnce(String path, String bucketId,
       {required String? storeAsBucket}) async {
+    // العصر بيتقرا قبل أي await: قراءته بعد التنزيل بتقارن القيمة الجديدة
+    // بنفسها لو الكاش اتمسح في النص، فالملف القديم بيتكتب في الجلسة الجديدة.
+    final int epoch = _epoch;
     try {
       final bytes = await _fetchBytes(path, bucketId);
       // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
@@ -503,7 +517,6 @@ class MediaCache {
         _recordFailure(path, 'corrupt_webp');
         return null;
       }
-      final int epoch = _epoch;
       final file = await _fileFor(path, storeAsBucket);
       final tmp = File(_tmpPath(file));
       await tmp.writeAsBytes(data, flush: true);

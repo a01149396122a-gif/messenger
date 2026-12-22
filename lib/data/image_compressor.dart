@@ -290,10 +290,13 @@ class ImageCompressor {
   }
 
   /// مسار فريد في مجلد النظام المؤقت.
+  static int _tempSeq = 0;
+
   static String _tempPath(String prefix, String ext) {
+    // العدّاد مش الطابع الزمني: نداءين في نفس الميكروثانية كانوا بياخدوا
+    // نفس المسار.
     final int stamp = DateTime.now().microsecondsSinceEpoch;
-    final int salt = DateTime.now().hashCode & 0xFFFF;
-    return '${Directory.systemTemp.path}/${prefix}_${stamp}_$salt.$ext';
+    return '${Directory.systemTemp.path}/${prefix}_${stamp}_${_tempSeq++}.$ext';
   }
 
   /// مقاس الصورة من غير فكّها كاملة في الذاكرة.

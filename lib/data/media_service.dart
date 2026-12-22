@@ -12,7 +12,6 @@ import 'file_signature.dart';
 import 'image_compressor.dart';
 import 'media_cache.dart';
 import 'media_storage.dart';
-import 'permission_service.dart';
 import 'video_media.dart';
 
 /// نوع ملف مش مسموح في باكت chat-media.
@@ -457,9 +456,10 @@ class MediaService {
       // مدير الملفات بيرجّع أسماء من غير امتداد (`report`) أو بامتداد
       // غلط. قبل كده كان بيترفض، والملف سليم. النوع من البايتات، والاسم
       // بياخد الامتداد الصح عشان يتفتح عند المستلم.
-      // Excel/PowerPoint القديم OLE بيتقرا application/msword (نفس التوقيع)،
-      // فكان بيتبعت ملف xls باسم doc. بنرفضه برسالة مفهومة بدل ما نغلط.
-      const Set<String> legacyOffice = <String>{'xls', 'ppt', 'xlsm', 'pptm'};
+      // Excel/PowerPoint القديم (OLE) بيتقرا application/msword (نفس
+      // التوقيع)، فكان بيتبعت ملف xls باسم doc. xlsm/pptm مش هنا: دول
+      // OOXML (zip) وبيمشوا في فرع zip مع docx/xlsx.
+      const Set<String> legacyOffice = <String>{'xls', 'ppt'};
       if (legacyOffice.contains(extensionOf(picked.name))) {
         throw UnsupportedMediaType(picked.name);
       }

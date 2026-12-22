@@ -199,10 +199,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               // على الفقاعة الخضراء الفاتحة لون الزر الافتراضي (أخضر على
               // أخضر) تباينه ضعيف — بنستخدم لون النص الأساسي للفقاعة.
               style: TextButton.styleFrom(
-                // زرار «نزّل» بيتلوّن بلون نص الفقاعة اللي هو جواها.
-                foregroundColor: widget.alwaysLoad
-                    ? context.colors.bubbleOutgoingText
-                    : context.colors.bubbleIncomingText,
+                foregroundColor: context.colors.bubbleIncomingText,
               ),
               onPressed: () => setState(() => _future = _load(manual: true)),
             )),

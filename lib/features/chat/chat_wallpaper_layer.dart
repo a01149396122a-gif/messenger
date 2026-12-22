@@ -270,12 +270,14 @@ class _DoodleWallpaperState extends State<DoodleWallpaper> {
     if (_image != null && dpr == _dpr) return;
     _dpr = dpr;
     final Color color = widget.color;
+    final double requestedDpr = dpr;
     DoodleTile.image(color: color, devicePixelRatio: dpr).then((ui.Image img) {
       // بنقول للبلاطة إن الراسم ده شايل الصورة، والقديمة بتتساب — عشان
       // ما تتحرّرش وهي لسه بتترسم.
       DoodleTile.retain(img);
       final ui.Image? previous = _image;
-      if (!mounted || widget.color != color) {
+      // dpr كمان: نتيجة طلبت لكثافة قديمة ما تتحطش بعد تغيير الكثافة.
+      if (!mounted || widget.color != color || requestedDpr != _dpr) {
         DoodleTile.release(img);
         return;
       }

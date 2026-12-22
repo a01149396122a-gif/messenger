@@ -45,13 +45,10 @@ class VideoMedia {
     if (v.isEmpty || v.length > 512) return false;
     if (v.contains(' ') || v.contains(r'\') || v.contains(':')) return false;
     // محارف بتخرج عن مسار التخزين: استعلام/جزء/ترميز/رجوع للمجلد الأعلى.
-    if (v.contains('?') ||
-        v.contains('#') ||
-        v.contains('%') ||
-        v.contains('..')) {
-      return false;
-    }
+    if (v.contains('?') || v.contains('#') || v.contains('%')) return false;
     final parts = v.split('/');
+    // «..» كمقطع بس: اسم زي «a..b.png» مسار عادي.
+    if (parts.contains('..') || parts.contains('.')) return false;
     return parts.length >= 2 && parts.every((part) => part.isNotEmpty);
   }
 

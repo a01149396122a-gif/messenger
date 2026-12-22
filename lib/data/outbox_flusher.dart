@@ -139,8 +139,8 @@ class OutboxFlusher {
           ..reset()
           ..start();
         try {
-        try {
-          if (item.kind == 'edit') {
+          try {
+            if (item.kind == 'edit') {
             final id = item.messageId;
             if (id == null) {
               await Outbox.instance.remove(item.clientMsgId);
@@ -303,7 +303,10 @@ class OutboxFlusher {
         }
       }
     } finally {
-      _inFlight.clear();
+      // مفيش clear هنا: ده كان بيلغي حماية التكرار. تفريغ B بياخد القفل
+      // وهو شايف عنصر لسه في _inFlight (تفريغ A بيرفع فيديو كبير)، ولما
+      // يخلص بيفضّي المجموعة كلها — فتفريغ C يبعته تاني. الشيل بيحصل
+      // لكل عنصر في الـfinally الداخلي.
       _running = false;
       _runningFor
         ..stop()

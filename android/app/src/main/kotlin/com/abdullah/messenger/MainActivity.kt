@@ -18,6 +18,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 // FlutterFragmentActivity مش FlutterActivity: بلجن البصمة (local_auth) بيبني
 // BiometricPrompt جوه Fragment، والـ Prompt ده مش بيشتغل على Activity عادية.
@@ -152,27 +153,18 @@ class MainActivity : FlutterFragmentActivity() {
                         val path = call.argument<String>("path")
                         val name = call.argument<String>("name")
                         val mime = call.argument<String>("mime")
-                        ioExecutor.execute {
-                            val saved = MediaIo.save(this, path, name, mime)
-                            runOnUiThread { result.success(saved) }
-                        }
+                        runIo(result) { MediaIo.save(this, path, name, mime) }
                     }
                     "shareMedia" -> {
                         val path = call.argument<String>("path")
                         val name = call.argument<String>("name")
                         val mime = call.argument<String>("mime")
                         val text = call.argument<String>("text")
-                        ioExecutor.execute {
-                            val shared = MediaIo.share(this, path, name, mime, text)
-                            runOnUiThread { result.success(shared) }
-                        }
+                        runIo(result) { MediaIo.share(this, path, name, mime, text) }
                     }
                     "shareText" -> {
                         val text = call.argument<String>("text")
-                        ioExecutor.execute {
-                            val shared = MediaIo.shareText(this, text)
-                            runOnUiThread { result.success(shared) }
-                        }
+                        runIo(result) { MediaIo.shareText(this, text) }
                     }
                     else -> result.notImplemented()
                 }
@@ -189,16 +181,54 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(UpdateInstaller.openInstallSettings(this))
                     "install" -> {
                         val path = call.argument<String>("path")
-                        ioExecutor.execute {
+                        runIo(result) {
                             val (outcome, detail) = UpdateInstaller.install(this, path)
-                            runOnUiThread {
-                                result.success(mapOf("outcome" to outcome, "detail" to detail))
-                            }
+                            mapOf("outcome" to outcome, "detail" to detail)
                         }
                     }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// بينفّذ عمل ملفات على الـexecutor ويرد على المين ثريد.
+    ///
+    /// الاستثناء جوه execute كان بيقتل خيط الـexecutor (والعملية) — قبل
+    /// كده MethodChannel كان بيلقطه على المين ثريد ويرجّع PlatformException.
+    /// ولو الـActivity اتدمّرت، الـexecutor بقى مقفول وexecute بترمي
+    /// RejectedExecutionException على المين ثريد.
+    private fun runIo(reply: MethodChannel.Result, work: () -> Any?) {
+        try {
+            ioExecutor.execute {
+                val value: Any?
+                try {
+                    value = work()
+                } catch (error: Exception) {
+                    replyOnMain(reply, null, error)
+                    return@execute
+                }
+                replyOnMain(reply, value, null)
+            }
+        } catch (_: RejectedExecutionException) {
+            reply.error("activity_destroyed", "the activity is gone", null)
+        }
+    }
+
+    private fun replyOnMain(
+        reply: MethodChannel.Result,
+        value: Any?,
+        error: Exception?,
+    ) {
+        runOnUiThread {
+            // الـActivity ممكن تكون اتقفلت والـengine اتفك: الرد وقتها
+            // بيرمي أو بيروح لـDart اللي مش موجود.
+            if (isDestroyed || isFinishing) return@runOnUiThread
+            if (error != null) {
+                reply.error("media_io_failed", error.message ?: error.toString(), null)
+            } else {
+                reply.success(value)
+            }
+        }
     }
 
     private fun mediaNetwork(): String? {

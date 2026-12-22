@@ -98,6 +98,13 @@ String? mimeFromSignature(Uint8List head, {Uint8List? tail}) {
     };
     if (heifBrands.contains(brand)) return 'image/heic';
     if (brand == 'avif' || brand == 'avis') return 'image/avif';
+    // الـAVIF ممكن يكون البراند الأساسي mif1 والـavif في الـcompatible
+    // brands (بتبدأ من offset 16، كل براند ٤ بايت).
+    for (var offset = 16; offset + 4 <= head.length; offset += 4) {
+      final String compatible =
+          String.fromCharCodes(head.sublist(offset, offset + 4));
+      if (compatible == 'avif' || compatible == 'avis') return 'image/avif';
+    }
     return 'video/mp4';
   }
   // ZIP: docx/xlsx (الاتنين zip، والفرق في محتواهم)

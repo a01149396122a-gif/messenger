@@ -323,7 +323,7 @@ class ChatVoiceBubble extends StatelessWidget {
     final Color color = context.colors.textSecondary;
     // عدد الأعمدة على قد المساحة: ٨ أعمدة = ٥٦px ثابتة، وكانت بتفيض
     // (شريط أصفر) على فقاعة أضيق من كده.
-    const double barStride = 7; // Space.u3 + Space.u4
+    final double barStride = Space.u3 + Space.u4;
     final int count = (waveWidth / barStride).floor().clamp(1, heights.length);
     return Row(
       children: <Widget>[

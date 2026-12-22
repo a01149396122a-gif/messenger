@@ -59,12 +59,17 @@ class _NotificationsTroubleshootScreenState
     if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
+  /// رقم التحميل الحالي: تحميل جديد بيلغي اللي قبله، فالرجوع من الإعدادات
+  /// بسرعة مرتين ما يكتبش حالة قديمة فوق الجديدة.
+  int _loadGeneration = 0;
+
   Future<void> _load() async {
+    final int generation = ++_loadGeneration;
     final vendor = await _service.deviceVendor();
     final ignoring = await _service.isIgnoringBatteryOptimizations();
     final permission =
         await _service.status(AppPermission.notifications);
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _vendor = vendor;
       _ignoringBattery = ignoring;
