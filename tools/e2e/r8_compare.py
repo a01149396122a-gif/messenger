@@ -69,18 +69,22 @@ def mah_for(uid):
     return None
 
 
-def cpu_ms(pid):
-    """وقت المعالج التراكمي للعملية بالمللي ثانية (utime+stime من /proc)."""
-    if not pid:
-        return None
-    out = E.shell("cat /proc/%s/stat" % pid).stdout or ""
-    parts = out.split()
-    if len(parts) < 15:
-        return None
-    try:
-        return (int(parts[13]) + int(parts[14])) * 10  # CLK_TCK=100
-    except ValueError:
-        return None
+def label_of(path):
+    return "nor8" if "nor8" in os.path.basename(path) else "r8"
+
+
+def cpu_ms(_pid=None):
+    """وقت المعالج التراكمي للتطبيق بالمللي ثانية من dumpsys cpuinfo.
+
+    الشكل: «0.3% 1234/com.abdullah.messenger: 1.2s user + 0.8s kernel».
+    """
+    out = E.shell("dumpsys cpuinfo").stdout or ""
+    for line in out.splitlines():
+        if E.PKG in line:
+            m = re.search(r"([\d.]+)s user \+ ([\d.]+)s kernel", line)
+            if m:
+                return int((float(m.group(1)) + float(m.group(2))) * 1000)
+    return None
 
 
 def pss_kb():
@@ -151,10 +155,6 @@ def measure(apk, label, rounds=2):
     E.launch()
     time.sleep(3)
     pid = None
-    ps = E.shell("ps -A -o PID,NAME | grep %s" % E.PKG).stdout or ""
-    m = re.search(r"^\s*(\d+)\s+%s" % re.escape(E.PKG), ps, re.M)
-    if m:
-        pid = m.group(1)
     cpu0 = cpu_ms(pid)
     time.sleep(BATTERY_SECONDS)
     cpu1 = cpu_ms(pid)
@@ -189,9 +189,15 @@ def main():
     E.shell("wm dismiss-keyguard")
     E.shell("input keyevent 82")
     quiet_emulator()
+    pairs = [(apks[0], label_of(apks[0])), (apks[1], label_of(apks[1]))]
+    # COMPARE_ORDER=nor8-first بيعكس الترتيب عشان نتأكد إن الفرق مش من سخونة المحاكي.
+    if os.environ.get("COMPARE_ORDER") == "nor8-first":
+        pairs.reverse()
+    print("ORDER %s" % [p[1] for p in pairs], flush=True)
     rows = []
-    for apk, label in ((apks[0], "r8"), (apks[1], "nor8")):
+    for apk, label in pairs:
         rows.append(measure(apk, label))
+    rows.sort(key=lambda r: 0 if r["label"] == "r8" else 1)
     lines = [
         "label install round1_times round1_median round2_times round2_median cpu_ms_%ds pss_kb"
         % BATTERY_SECONDS
