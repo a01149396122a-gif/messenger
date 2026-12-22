@@ -275,3 +275,86 @@ class ChatReplyQuote extends StatelessWidget {
     );
   }
 }
+
+/// شرائح التفاعلات تحت الفقاعة.
+///
+/// ودجت عرض بس: الأعداد والتفاعل بتاعي بيوصلوا جاهزين من الشات، والضغط
+/// بيرجع للشات يعمل اللي هو عارفه.
+class ChatReactionChips extends StatelessWidget {
+  const ChatReactionChips({
+    super.key,
+    required this.counts,
+    required this.mine,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  /// الإيموجي وعدد اللي عملوه.
+  final Map<String, int> counts;
+
+  /// التفاعل بتاعي أنا، لو فيه.
+  final String? mine;
+
+  /// دوسة عادية: احط/شيل تفاعلي.
+  final ValueChanged<String> onTap;
+
+  /// دوسة مطولة: مين عمل التفاعل ده.
+  final ValueChanged<String> onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppChatColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.u4),
+      child: Wrap(
+        spacing: 4,
+        children: counts.entries.map((e) {
+          final selected = mine == e.key;
+          // الشريحة بتنبض لما تظهر أو يتغير عددها (popCurve).
+          return TweenAnimationBuilder<double>(
+            key: ValueKey<String>('reaction-${e.key}-${e.value}-$selected'),
+            tween: Tween<double>(begin: 0.6, end: 1),
+            duration: context.motion.normal,
+            curve: context.motion.popCurve,
+            builder: (context, scale, child) => Transform.scale(
+              scale: scale,
+              child: child,
+            ),
+            child: GestureDetector(
+              onTap: () => onTap(e.key),
+              onLongPress: () => onLongPress(e.key),
+              child: Container(
+                // المواصفة: شارة التفاعلات 24 على الأقل.
+                constraints: const BoxConstraints(
+                  minHeight: Space.u24,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.u8,
+                  vertical: Space.u1,
+                ),
+                decoration: BoxDecoration(
+                  color: selected ? c.reactionSelectedBg : c.reactionBg,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(
+                    color: selected
+                        ? context.colors.accentGold
+                        : context.colors.accentGoldBorder,
+                  ),
+                ),
+                child: Text(
+                  '${e.key} ${e.value}',
+                  style: TextStyle(
+                    fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                    color: selected ? c.reactionSelectedText : c.reactionText,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
