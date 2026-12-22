@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_repository.dart';
 import 'fake_status_repository.dart';
 import 'record_channel_mock.dart';
+import 'shot_precache.dart';
 
 /// لقطات حركة على الشاشات الحقيقية: قايمة المحادثات → المحادثة، والشيت
 /// والحوار على محتوى حقيقي (نفس بيانات الموك-أب).
@@ -127,6 +128,9 @@ void main() {
     );
     await tester.pumpWidget(_app(repo));
     // أول تشغيل بيفتح حوار إذن الإشعارات فوق القايمة الحقيقية.
+    // اللوجو بيتحمّل هنا زي باقي اللقطات (الجولدن القديم كان مصوّر قبل ما
+    // الصورة توصل). من غير settle: الاختبار ده بيقيس الحركة بين فريمات.
+    await precacheShotImages(tester, settle: false);
     // الحركة بتتأكد بحقائق (الحوار بيكبر بين أول فريم وآخر فريم)،
     // واللقطة المرجعية للفريم المستقر بس — الفريمات الوسيطة بتختلف من
     // جهاز لجهاز (anti-aliasing + طور الحركة) فكانت بتفشل عشوائي.
@@ -162,7 +166,9 @@ void main() {
       },
     );
     await tester.pumpWidget(_app(repo));
+    // اللوجو في شريط القائمة: بيتحمّل قبل ما نبدأ نصوّر.
     await tester.pumpAndSettle();
+    await precacheShotImages(tester);
 
     // أول تشغيل بيسأل عن إذن الإشعارات: بنقفله عشان الصف يبقى قابل للضغط.
     if (find.text('مش دلوقتي').evaluate().isNotEmpty) {
@@ -209,6 +215,7 @@ void main() {
     );
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
+    await precacheShotImages(tester);
 
     if (find.text('مش دلوقتي').evaluate().isNotEmpty) {
       await tester.tap(find.text('مش دلوقتي'));

@@ -24,6 +24,7 @@ import 'package:messenger/features/profile/delete_account_screen.dart';
 import 'package:messenger/features/settings/privacy_contacts_screen.dart';
 
 import 'fake_repository.dart';
+import 'shot_precache.dart';
 
 /// لقطات شاشة حقيقية لكل شاشات الإعدادات والخصوصية: الشاشة بتترسم في
 /// اختبار ويجت على مقاس 390×844 (نفس مقاس تليفون المستخدم)، والصور
@@ -138,6 +139,9 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(_wrap(dark: dark, child: build(repo)));
       await tester.pumpAndSettle();
+      // اللوجو في تذييل شاشات الإعدادات: من غير تحميله قبل اللقطة بيطلع
+      // الجولدن من غيره ويفشل على CI.
+      await precacheShotImages(tester);
       if (afterPump != null) {
         await afterPump(tester);
         await tester.pumpAndSettle();
