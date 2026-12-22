@@ -23,6 +23,7 @@ import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
+import '../../data/crash_reporting.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
@@ -5599,7 +5600,24 @@ class _ChatScreenState extends State<ChatScreen>
     if (path == null) return;
     // الفويس بيتشغّل من الملف المحلي: أول مرة بيتنزّل، وبعدها فوري بدون نت.
     if (mounted) setState(() => _voiceLoadingPath = path);
-    final file = await MediaCache.instance.get(path);
+    File? file;
+    try {
+      file = await MediaCache.instance.get(path);
+    } catch (error, stack) {
+      // التنزيل رمى استثناء (شبكة أو تخزين): قبل كده الخطأ كان بيتاكل في
+      // unawaited، فالمستخدم بيدوس على التشغيل ومفيش أي رد خالص — لا صوت
+      // ولا رسالة. دلوقتي بيقول له إيه اللي حصل، والسبب بيتسجل.
+      CrashReporting.recordUnexpected(
+        error,
+        stack,
+        reason: 'voice_download',
+        stage: 'voice_download',
+      );
+      if (!mounted) return;
+      setState(() => _voiceLoadingPath = null);
+      _toast('الملف الصوتي مش راضي ينزل — جرّب تاني');
+      return;
+    }
     if (mounted) setState(() => _voiceLoadingPath = null);
     String? url = file?.path;
     if (url == null && kIsWeb) {
