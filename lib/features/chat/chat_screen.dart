@@ -791,6 +791,11 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(_refreshCeilings());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      // تسجيل شغّال وانت بره التطبيق = المايك محجوز ومحدش هيقفله. الجهاز
+      // بيفضل يقول لأي تطبيق تاني «الميكروفون مستخدم بواسطة تطبيق آخر»،
+      // والتسجيل ده ملهوش لازمة أصلًا وانت مش شايف الشاشة. واتساب بيقطع
+      // التسجيل في اللحظة دي بالظبط.
+      if (_recording) unawaited(_cancelRecording());
       unawaited(_flushRead());
       unawaited(_flushCacheSave());
       _stopListening();
