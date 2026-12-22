@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_version.dart';
@@ -304,15 +305,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             bottom: Space.u12,
                           ),
                           child: Center(
-                            // LRI/PDI حوالين الرقم بدل Directionality على السطر كله: كده
-                            // الكلمة عربي والرقم بترتيبه اللاتيني من غير قلب.
-                            child: Text(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                const AppLogo(size: 56),
+                                SizedBox(height: Space.u8),
+                                // LRI/PDI حوالين الرقم بدل Directionality على السطر كله: كده
+                                // الكلمة عربي والرقم بترتيبه اللاتيني من غير قلب.
+                                Text(
                               _version == null
                                   ? ''
                                   : 'رسايل \u2066$_version\u2069',
-                              textAlign: TextAlign.center,
-                              style: context.typography.caption
-                                  .copyWith(color: context.colors.textDisabled),
+                                  textAlign: TextAlign.center,
+                                  style: context.typography.caption
+                                      .copyWith(color: context.colors.textDisabled),
+                                ),
+                              ],
                             ),
                           ),
                         ),
