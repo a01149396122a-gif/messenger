@@ -1,7 +1,6 @@
 package com.abdullah.messenger
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
@@ -33,7 +32,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        createNotificationChannel()
         // التطبيق اتفتح من «شارك مع رسايل» أو من لينك: بنحتفظ بالطلب لحد
         // ما الواجهة تجهز وتطلبه. على إعادة البناء (دوران الشاشة) مبنقراهوش
         // تاني، وإلا نفس المشاركة تتفتح مرتين.
@@ -473,25 +471,6 @@ class MainActivity : FlutterFragmentActivity() {
             STORAGE_REQUEST_CODE
         )
     }
-
-
-    // قناة الإشعارات لازم تكون موجودة قبل أي إشعار ييجي، وإلا أندرويد
-    // بيرمي الإشعار في قناة عامة من غير صوت ولا بانر.
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "messages_channel",
-                "الرسائل",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "إشعارات الرسايل الجديدة"
-            }
-            getSystemService(NotificationManager::class.java)
-                ?.createNotificationChannel(channel)
-        }
-    }
-
     companion object {
         private const val UPDATE_CHANNEL = "messenger/update"
         private const val MEDIA_IO_CHANNEL = "messenger/media_io"
