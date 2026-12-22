@@ -296,8 +296,10 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     // الذهبي لحالة واحدة بس: الإشعارات وهي مقفولة — هي الوحيدة اللي
     // بتوقف وصول الرسايل فعلًا. باقي الصفوف محايدة.
     final highlighted = permission == AppPermission.notifications && !granted;
+    // فشل قراءة الحالة تحذير مش خطأ: «danger» محجوز للأفعال اللي بتضر
+    // (زي تأكيد الحذف الجماعي)، والشريط فوق كمان بيستخدم warning.
     final statusColor = readFailed
-        ? colors.danger
+        ? colors.warning
         : (granted
             ? colors.success
             : (highlighted ? colors.accentGold : colors.textSecondary));
