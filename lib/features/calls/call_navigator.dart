@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import '../../design/app_motion.dart';
 import 'call_screen.dart';
@@ -24,19 +24,31 @@ class CallScreenHost extends StatefulWidget {
 
 class _CallScreenHostState extends State<CallScreenHost> {
   StreamSubscription<CallUiState>? _sub;
+  StreamSubscription<String>? _notices;
   Route<void>? _route;
 
   @override
   void initState() {
     super.initState();
     _sub = CallService.instance.states.listen(_onState);
+    // رسايل المكالمة اللي بتوصل بعد ما الشاشة تقفل (إلغاء ما اتأكدش
+    // على السيرفر، أو تحويل السماعة فشل). الحاضنة هي المكان الوحيد اللي
+    // بيفضل موجود بعد قفل الشاشة.
+    _notices = CallService.instance.notices.listen(_showNotice);
     // ممكن تكون مكالمة بدأت قبل ما الواجهة تتركب
     _onState(CallService.instance.state);
+  }
+
+  void _showNotice(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _notices?.cancel();
     super.dispose();
   }
 

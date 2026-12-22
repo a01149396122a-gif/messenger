@@ -68,10 +68,16 @@ class SelfSetupChannel {
   }
 
   /// تشغيل الخدمة الأمامية اللي بتحافظ على المكالمة في الخلفية.
-  static Future<bool> startCallForegroundService() async {
+  ///
+  /// [peerName] اسم الطرف التاني، بيظهر في إشعار المكالمة الجارية. من غيره
+  /// الإشعار كان بيقول نص عام فيه كلمة «التطبيق»، والمستخدم كان يقراها
+  /// كأنها اسم المتصل.
+  static Future<bool> startCallForegroundService({String peerName = ''}) async {
     try {
-      final bool? ok = await _channel
-          .invokeMethod<bool>('startCallForegroundService');
+      final bool? ok = await _channel.invokeMethod<bool>(
+        'startCallForegroundService',
+        <String, dynamic>{'peerName': peerName},
+      );
       return ok ?? false;
     } on PlatformException {
       return false;
