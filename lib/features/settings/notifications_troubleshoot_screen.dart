@@ -34,7 +34,8 @@ class _NotificationsTroubleshootScreenState
 
   /// نوع الجهاز: منه بنعرف نعرض خطوات شاومي ولا لأ.
   DeviceVendor _vendor = DeviceVendor.unknown;
-  bool _ignoringBattery = false;
+  /// null = مش عارفين (قراءة فشلت أو المنصة مش بتدعم السؤال).
+  bool? _ignoringBattery;
   PermissionState? _permission;
 
   @override
@@ -119,8 +120,9 @@ class _NotificationsTroubleshootScreenState
                     subtitle: xiaomi
                         ? 'البطارية ← بدون قيود، أو دوس هنا ووافق على الحوار'
                         : 'دوس هنا ووافق على حوار النظام',
-                    value: _ignoringBattery ? 'مفعّل' : null,
-                    iconColor: _ignoringBattery ? c.success : null,
+                    // null = مش عارفين، فمفيش علامة «مفعّل» ولا لون نجاح.
+                    value: _ignoringBattery == true ? 'مفعّل' : null,
+                    iconColor: _ignoringBattery == true ? c.success : null,
                     onTap: _requestBatteryExemption,
                     showChevron: false,
                   ),

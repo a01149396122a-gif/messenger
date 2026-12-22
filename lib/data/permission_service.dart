@@ -58,7 +58,8 @@ abstract class PermissionGateway {
   Future<void> openNotificationSettings();
   Future<bool> openAutostartSettings();
   Future<DeviceVendor> deviceVendor();
-  Future<bool> isIgnoringBatteryOptimizations();
+  /// null = مش عارفين: فشل القراءة أو منصة مش بتدعم السؤال.
+  Future<bool?> isIgnoringBatteryOptimizations();
   Future<void> requestIgnoreBatteryOptimizations();
 }
 
@@ -141,11 +142,13 @@ class PlatformPermissionGateway implements PermissionGateway {
   }
 
   @override
-  Future<bool> isIgnoringBatteryOptimizations() async {
+  Future<bool?> isIgnoringBatteryOptimizations() async {
     try {
       return await FlutterForegroundTask.isIgnoringBatteryOptimizations;
     } catch (_) {
-      return false;
+      // مش عارفين: «false» هنا كانت بتقول للمستخدم إن التحسين مفعّل وهو مش
+      // بالضرورة — الفرق بين «مش مستثنى» و«مش قادرين نقرا» مهم.
+      return null;
     }
   }
 
@@ -361,11 +364,12 @@ class PermissionService {
   }
 
 
-  Future<bool> isIgnoringBatteryOptimizations() async {
+  /// null = مش عارفين (فشل قراءة أو منصة مش بتدعم السؤال).
+  Future<bool?> isIgnoringBatteryOptimizations() async {
     try {
       return await _gateway.isIgnoringBatteryOptimizations();
     } catch (_) {
-      return false;
+      return null;
     }
   }
 

@@ -325,6 +325,16 @@ class MediaService {
     return name.substring(dot + 1).toLowerCase();
   }
 
+  /// اسم الملف بعد ما نضمن إنه بينتهي بالامتداد الصح.
+  ///
+  /// اسم بينتهي بنقطة (`report.`) كان بيطلع `report..pdf` بنقطتين.
+  static String _withExtension(String name, String ext) {
+    final trimmed = name.endsWith('.')
+        ? name.substring(0, name.length - 1)
+        : name;
+    return '$trimmed.$ext';
+  }
+
   /// نسخة مضغوطة من الصورة + الأصل، عشان المستخدم يختار.
   ///
   /// بيرجع الأصل بس لو الضغط مش متاح أو مش مستاهل (صورة صغيرة أصلاً) أو
@@ -514,7 +524,7 @@ class MediaService {
     final base = current.isEmpty
         ? name
         : name.substring(0, name.length - current.length - 1);
-    return '$base.$ext';
+    return _withExtension(base, ext);
   }
 
   /// نوع الملف من امتداده — ولازم يبقى نوع من القائمة المسموحة،

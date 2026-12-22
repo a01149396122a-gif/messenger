@@ -4024,6 +4024,10 @@ class _ChatScreenState extends State<ChatScreen>
           ? await captureFromCamera(context, video: true)
           : await MediaService.instance.pickVideo(camera: camera);
     } on CameraPermissionDenied {
+      // الشرح والطلب من نفس مسار باقي الشاشات: الحوار بيقول للمستخدم
+      // السبب وبيطلب الإذن، ولو بقى مقفول نهائيًا بيطلع زرار الإعدادات.
+      if (mounted) await askForPermission(context, AppPermission.camera);
+      if (!mounted) return;
       // قبل كده كان بيرجع null والزرار بيبان ميّت من غير أي رسالة.
       final blocked =
           await PermissionService.instance.status(AppPermission.camera) ==
