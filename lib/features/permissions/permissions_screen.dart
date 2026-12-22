@@ -66,7 +66,13 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
+  /// رقم التحميل الحالي: أي تحميل جديد بيلغي اللي قبله، فاستدعاءان
+  /// متداخلان (initState + رجوع من الخلفية) ما يكتبوش حالة قديمة فوق
+  /// الجديدة لو خلص الأقدم بعد الأحدث.
+  int _loadGeneration = 0;
+
   Future<void> _load() async {
+    final int generation = ++_loadGeneration;
     final states = <AppPermission, PermissionState?>{};
     try {
       for (final permission in _order) {
@@ -75,7 +81,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     } catch (error) {
       // الحالة مش معروفة: بنقول للمستخدم بدل ما نسيب الشاشة على «بتحمّل»
       // للأبد، وبنحفظ الحالات اللي قُرأت فعلًا.
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _states.addAll(states);
         _error = error;
@@ -84,7 +90,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       return;
     }
     final supported = await _service.supported;
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _states
         ..clear()
@@ -115,7 +121,10 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     // ولو بقى مقفول نهائيًا بيطلع زرار «افتح الإعدادات».
     final outcome = await askForPermission(context, permission, service: _service);
     if (!mounted) return;
-    if (outcome == PermissionOutcome.granted) await _load();
+    // بنعيد التحميل دايمًا: الإذن ممكن يتحوّل من denied لـblocked (أو
+    // العكس) من غير ما النتيجة تبقى granted، والسطر لازم يعكس الحالة
+    // الجديدة بدل ما يفضل على كلام قديم.
+    if (outcome != PermissionOutcome.unsupported) await _load();
   }
 
   IconData _icon(AppPermission permission) {
@@ -286,9 +295,14 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     final copy = permissionCopy[permission]!;
     // الذهبي لحالة واحدة بس: الإشعارات وهي مقفولة — هي الوحيدة اللي
     // بتوقف وصول الرسايل فعلًا. باقي الصفوف محايدة.
-    final highlighted = permission == AppPermission.notifications && !granted;
+    // فشل القراءة مش «مقفول»: من غير استثنائه كان بيتلوّن ذهبي وبعدين
+    // النص بيتحطّ عليه بلون التحذير — تباين مش مقروء.
+    final highlighted =
+        permission == AppPermission.notifications && !granted && !readFailed;
+    // فشل قراءة الحالة تحذير مش خطأ: «danger» محجوز للأفعال اللي بتضر
+    // (زي تأكيد الحذف الجماعي)، والشريط فوق كمان بيستخدم warning.
     final statusColor = readFailed
-        ? colors.danger
+        ? colors.warning
         : (granted
             ? colors.success
             : (highlighted ? colors.accentGold : colors.textSecondary));
@@ -354,7 +368,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
               Icon(
                 Icons.chevron_right,
                 size: Sizes.iconMd,
-                color: highlighted ? colors.accentGold : colors.textDisabled,
+                color: highlighted ? colors.accentGold : colors.textSecondary,
                 textDirection: TextDirection.rtl,
               ),
           ],

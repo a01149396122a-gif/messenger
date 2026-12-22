@@ -30,6 +30,18 @@ import 'app_settings.dart';
 ///   هو حجمه. الفهرس بيفضل صح مهما حصل، ومفيش ملف ممكن يبوظ.
 /// - **الكتابة ذرّية**: ملف مؤقت + rename، عشان صورة نصها نازل ما تتحفظش.
 /// - **سقف حجم + LRU**: 250 ميجا، وبننزل لـ 200 لما نعدّي.
+/// مدخل كاش واحد: الملف ومعلوماته وقت الجمع.
+///
+/// الحجم ووقت التعديل بيتقراوا مرة واحدة مع بعض، عشان التنظيف يشتغل على
+/// أرقام متسقة حتى لو ملف اتغير أو اتشال بعد الجمع.
+class _CacheEntry {
+  const _CacheEntry(this.file, this.modified, this.size);
+
+  final File file;
+  final DateTime modified;
+  final int size;
+}
+
 class MediaCache {
   MediaCache._();
 
@@ -179,10 +191,19 @@ class MediaCache {
   ///
   /// التنزيلات المتزامنة لنفس المسار بتتجمّع في نفس الـ future: قايمة
   /// فيها 20 صورة لنفس المجموعة ما بتعملش 20 طلب لنفس الصورة.
+  /// بيسجّل سبب أول فشل في الدورة الحالية.
+  ///
+  /// بعد ما باكت المحادثات يفشل بـ500، محاولة باكت الملصقات بترجّع 404 —
+  /// لو كتبت فوقه السبب الحقيقي بيضيع. أول سبب هو اللي بيتقال للمستخدم.
+  void _recordFailure(String path, String reason) {
+    _failures.putIfAbsent(path, () => reason);
+  }
+
   Future<File?> get(String path, {String? bucketId}) async {
     if (path.isEmpty) return null;
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
+    _failures.remove(path);
 
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
@@ -210,6 +231,7 @@ class MediaCache {
     final effective = bucketId ?? bucket;
     final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
+    _failures.remove(path);
 
     // نفس مفتاح [get] بالظبط: الباكت جزء من المفتاح (وإلا تنزيلين لنفس
     // المسار من باكتين يتجمّعوا في future واحد)، والحساب من مكان واحد.
@@ -231,7 +253,10 @@ class MediaCache {
   /// قبل كده كان كل صورة بتفتح HttpClient جديد = مصافحة TLS جديدة
   /// (مئات المللي ثانية على الموبايل) لكل صورة في الشات. العميل الواحد
   /// بيعيد استخدام الاتصال والـTLS session.
-  static final HttpClient _sharedHttp = HttpClient();
+  static final HttpClient _sharedHttp = HttpClient()
+    // من غير مهلة اتصال، فتح الاتصال على شبكة ميتة يقعد مفتوح من غير
+    // نهاية: مهلة السكون تحت بتحمي القراءة بس، مش لحظة الاتصال نفسها.
+    ..connectionTimeout = const Duration(seconds: 20); // design-lint: ok (مهلة شبكة، مش حركة)
 
   /// أقصى سكوت بين جزء وجزء في التنزيل.
   ///
@@ -247,19 +272,41 @@ class MediaCache {
       final client = _sharedHttp;
       File? tmp;
       try {
-        final url = await _signedUrl(path, bucketId);
-        if (url == null || url.isEmpty) return null;
+        // مفيش سقف على الـhandshake لوحده: طلب اللينك الموقّع ممكن يقعد
+        // معلّق، والـconnectionTimeout مش بيغطيه.
+        final url = await _signedUrl(path, bucketId)
+            .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
+        if (url == null || url.isEmpty) {
+          // من غير اللينك مفيش تنزيل، والمحاولة التانية ممكن تنجح لو
+          // المشكلة كانت في الطلب نفسه. السبب بيتسجّل عشان الفقاعة تقوله.
+          _recordFailure(path, 'signed_url_unavailable');
+          continue;
+        }
         final file = await _fileFor(path, bucketId);
         tmp = File('${file.path}.tmp');
 
-        final request = await client.getUrl(Uri.parse(url));
-        final response = await request.close();
+        final request = await client
+            .getUrl(Uri.parse(url))
+            .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
+        final response = await request.close()
+            .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
         if (response.statusCode < 200 || response.statusCode >= 300) {
           await response.drain<void>();
+          _recordFailure(path, 'http_${response.statusCode}');
           continue;
         }
         final sink = tmp.openWrite();
-        await response.timeout(downloadStallTimeout).pipe(sink);
+        try {
+          await response.timeout(downloadStallTimeout).pipe(sink);
+        } finally {
+          // pipe بيقفل الـsink لما الستريم يخلص، لكن لو الاتصال قطع في
+          // النص أو المهلة ضربت الملف ممكن يفضل مفتوح والمسح بعد كده يفشل.
+          try {
+            await sink.close();
+          } catch (_) {
+            // اتقفل خلاص
+          }
+        }
 
         final length = await tmp.exists() ? await tmp.length() : 0;
         // الحجم اللي السيرفر قاله هو الحكم: ملف ناقص (الاتصال قطع في النص
@@ -267,6 +314,7 @@ class MediaCache {
         // للأبد. بنمسحه ونحاول تاني بدل ما نسلم ملف ناقص.
         final expected = response.contentLength;
         if (length == 0 || (expected >= 0 && length != expected)) {
+          _recordFailure(path, 'short_read');
           try {
             if (await tmp.exists()) await tmp.delete();
           } catch (_) {
@@ -285,7 +333,7 @@ class MediaCache {
         unawaited(_evictIfNeeded());
         return file;
       } catch (error) {
-        _failures[path] = _reasonOf(error);
+        _recordFailure(path, _reasonOf(error));
         // فشل شبكة (أو وقفة): بنمسح الناقص ونحاول تاني مرة واحدة.
         try {
           if (tmp != null && await tmp.exists()) await tmp.delete();
@@ -308,8 +356,12 @@ class MediaCache {
     final candidates = bucketId == null
         ? const <String>[bucket, stickerBucket]
         : <String>[bucketId];
-    for (final name in candidates) {
-      final attempts = bucketId == null ? 1 : 2;
+    for (var index = 0; index < candidates.length; index++) {
+      final name = candidates[index];
+      // مسار المحادثات (أول مرشّح) بياخد محاولتين زي ما فوق؛ البحث في
+      // باكت الملصقات محاولة واحدة، عشان ملصق مش موجود ما يضربش الشبكة
+      // مرتين على الفاضي.
+      final attempts = bucketId != null || index == 0 ? 2 : 1;
       for (var attempt = 0; attempt < attempts; attempt++) {
         // الملف بيتكتب بمفتاح اللي سأل، مش بمفتاح الباكت اللي التنزيل
         // جابه منه: قبل كده النداء من غير باكت كان بيتنزّل بمفتاح
@@ -398,11 +450,17 @@ class MediaCache {
       final bytes = await _fetchBytes(path, bucketId);
       // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
       // والكتابة من غير الفحص ده بترمي على قيمة null.
-      if (bytes == null) return null;
+      if (bytes == null) {
+        // فشل من غير استثناء: من غير السطر ده _failures بيفضل شايل سبب
+        // قديم للمسار، والفقاعة بتقول سبب مش هو اللي حصل دلوقتي.
+        _recordFailure(path, 'not_found');
+        return null;
+      }
       final data = Uint8List.fromList(bytes);
       // نفس الفحص على اللي جاي من الشبكة: الملف التالف مبيتحفظش أصلاً.
       if (path.toLowerCase().endsWith('.webp') &&
           parseWebpHeader(data) == null) {
+        _recordFailure(path, 'corrupt_webp');
         return null;
       }
       final file = await _fileFor(path, storeAsBucket);
@@ -414,7 +472,7 @@ class MediaCache {
       unawaited(_evictIfNeeded());
       return file;
     } catch (error) {
-      _failures[path] = _reasonOf(error);
+      _recordFailure(path, _reasonOf(error));
       // شبكة أو صلاحيات: مش بنكسر الواجهة، بترجع null والمحاولة الجاية
       return null;
     }
@@ -425,10 +483,11 @@ class MediaCache {
   /// الحساب والتنظيف لازم يمشوا على نفس المجموعة، وإلا الرقم اللي المستخدم
   /// شايفه في الإعدادات مش هو اللي بيتظبط، وملفات .tmp بتفضل تتزايد من
   /// غير ما حد يشوفها.
-  Future<({List<File> bins, List<File> tmps, int total})> _collect() async {
+  Future<({List<_CacheEntry> bins, List<_CacheEntry> tmps, int total})>
+      _collect() async {
     final dir = await _ensureDir();
-    final bins = <File>[];
-    final tmps = <File>[];
+    final bins = <_CacheEntry>[];
+    final tmps = <_CacheEntry>[];
     var total = 0;
     await for (final entity in dir.list()) {
       if (entity is! File) continue;
@@ -436,11 +495,17 @@ class MediaCache {
       final isTmp = path.endsWith('.tmp');
       if (!isTmp && !path.endsWith('.bin')) continue;
       try {
-        total += (await entity.stat()).size;
+        final stat = await entity.stat();
+        total += stat.size;
+        // وقت التعديل بيتقرا هنا مرة واحدة. قبل كده كان بيتقرا بـstatSync
+        // جوه comparator الـsort، وأي ملف يتشال في نفس اللحظة كان بيرمي
+        // هناك ويقطع التنظيف كله.
+        (isTmp ? tmps : bins).add(
+          _CacheEntry(entity, stat.modified, stat.size),
+        );
       } catch (_) {
         continue;
       }
-      (isTmp ? tmps : bins).add(entity);
     }
     return (bins: bins, tmps: tmps, total: total);
   }
@@ -455,28 +520,24 @@ class MediaCache {
       var total = snapshot.total;
       final cutoff = DateTime.now().subtract(const Duration(minutes: 10)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
       for (final tmp in snapshot.tmps) {
+        if (tmp.modified.isAfter(cutoff)) continue;
         try {
-          final stat = await tmp.stat();
-          if (stat.modified.isAfter(cutoff)) continue;
-          await tmp.delete();
-          total -= stat.size;
+          await tmp.file.delete();
+          total -= tmp.size;
         } catch (_) {
           // اتمسح في نفس اللحظة
         }
       }
       if (total <= maxBytes) return;
       final files = snapshot.bins;
-      files.sort((a, b) {
-        final am = a.statSync().modified;
-        final bm = b.statSync().modified;
-        return am.compareTo(bm);
-      });
-      for (final file in files) {
+      // الترتيب على وقت التعديل المحفوظ من _collect، مش stat جديد لكل
+      // ملف جوه الـcomparator.
+      files.sort((a, b) => a.modified.compareTo(b.modified));
+      for (final entry in files) {
         if (total <= trimToBytes) break;
         try {
-          final size = await file.length();
-          await file.delete();
-          total -= size;
+          await entry.file.delete();
+          total -= entry.size;
         } catch (_) {
           // ملف اتشال في نفس اللحظة
         }

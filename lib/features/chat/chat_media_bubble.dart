@@ -58,9 +58,7 @@ class ChatImageBubble extends StatelessWidget {
               // الهيكل ورا الصورة: الـplaceholder بيختفي أول ما اللينك
               // يوصل، وImage.network بيرسم فاضي لحد أول فريم — فالمربع
               // كان بيفضل لون واحد ٢ ثانية.
-              Positioned.fill(
-                child: const _MediaSkeleton(width: 200, height: 150),
-              ),
+              const Positioned.fill(child: _MediaBackdrop()),
               CachedMediaImage(
                 path: path,
                 alwaysLoad: alwaysLoad,
@@ -80,12 +78,7 @@ class ChatImageBubble extends StatelessWidget {
         children: <Widget>[
           // نفس السبب: الهيكل بيفضل تحت الصورة لحد ما أول فريم يترسم،
           // فمفيش لحظة «مربع فاضي» بين اللينك والرسم.
-          Positioned.fill(
-            child: _MediaSkeleton(
-              width: skeletonWidth,
-              height: skeletonHeight,
-            ),
-          ),
+          const Positioned.fill(child: _MediaBackdrop()),
           CachedMediaImage(
             path: path,
             alwaysLoad: alwaysLoad,
@@ -172,6 +165,27 @@ class ChatFileBubble extends StatelessWidget {
 ///
 /// السبينر الافتراضي بياخد لون العلامة (أخضر غامق) على فقاعة خضرا، فكان
 /// الصندوق بيبان **فاضي تمامًا** وهو فعليًا بيحمّل.
+/// لون الهيكل: لون الهيكل العام قريب جدًا من لون الفقاعة، فالمربع كان
+/// بيبان «لون واحد فاضي» ثانية ونص قبل ما الصورة تظهر. بنخلط لون النص
+/// الشفاف على سطح الفقاعة عشان الفرق يبان في أي باليت وأي وضع.
+Color _skeletonColor(BuildContext context) => Color.alphaBlend(
+      context.colors.textSecondary.withValues(alpha: Opacities.a16),
+      context.colors.skeletonBase,
+    );
+
+/// خلفية ساكنة ورا الصورة: بتملا المربع بلون الهيكل من غير أي أنيميشن.
+///
+/// قبل كده كان الهيكل المتحرك (اللي فيه CircularProgressIndicator) هو اللي
+/// قاعد تحت الصورة طول الوقت، فالسبينر بيفضل في الشجرة وبيعيد الرسم بلا
+/// نهاية لكل فقاعة صورة ظاهرة — وكمان بيبان من ورا أي PNG/WebP شفافة.
+class _MediaBackdrop extends StatelessWidget {
+  const _MediaBackdrop();
+
+  @override
+  Widget build(BuildContext context) =>
+      ColoredBox(color: _skeletonColor(context));
+}
+
 class _MediaSkeleton extends StatelessWidget {
   const _MediaSkeleton({required this.width, required this.height});
 
@@ -180,13 +194,7 @@ class _MediaSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // لون الهيكل العام كان قريب جدًا من لون الفقاعة، فالمربع كان بيبان
-    // «لون واحد فاضي» ثانية ونص قبل ما الصورة تظهر. بنخلط لون النص
-    // الشفاف على سطح الفقاعة عشان الفرق يبان في أي باليت وأي وضع.
-    final Color base = Color.alphaBlend(
-      context.colors.textSecondary.withValues(alpha: Opacities.a16),
-      context.colors.skeletonBase,
-    );
+    final Color base = _skeletonColor(context);
     return Container(
       width: width,
       height: height,
@@ -240,14 +248,28 @@ class ChatMediaBroken extends StatelessWidget {
 ///   تطلع 94px، مش 165 مقصوصة.
 /// - القص مسموح في حالة واحدة: صورة طويلة تعدّي سقف 320 — دي بتتقص
 ///   عند 320 بـcover.
-/// - ميتاداتا ناقصة (رسالة قديمة): 4:3 وcontain — بنعرض الصورة كاملة
-///   بدل ما نقصّها وإحنا مش عارفين نسبتها.
+/// - ميتاداتا ناقصة (رسالة قديمة): من غير ارتفاع محجوز وcontain — بنعرض
+///   الصورة كاملة بنسبتها بدل ما نقصّها وإحنا مش عارفينها.
+/// رقم من الميتاداتا مهما كان نوعه (رقم أو نص رقمي)، أو null لو مش رقم.
+double? _metadataNumber(Object? value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
+}
+
 ({double width, double? height, BoxFit fit}) chatImageBox(ChatMessage message) {
   const maxWidth = 262.0;
   const maxHeight = 320.0;
-  final w = (message.metadata?['width'] as num?)?.toDouble();
-  final h = (message.metadata?['height'] as num?)?.toDouble();
-  final known = w != null && h != null && w > 0 && h > 0;
+  // قراءة آمنة: رسالة قديمة ممكن يكون العرض/الارتفاع فيها String مش رقم،
+  // و`as num?` عليها بيرمي TypeError ويقفل الشات.
+  final w = _metadataNumber(message.metadata?['width']);
+  final h = _metadataNumber(message.metadata?['height']);
+  final known = w != null &&
+      h != null &&
+      w.isFinite &&
+      h.isFinite &&
+      w > 0 &&
+      h > 0;
 
   if (!known) {
     // ميتاداتا ناقصة (رسالة قديمة): من غير ارتفاع محجوز. الصندوق بيسيب
@@ -257,9 +279,17 @@ class ChatMediaBroken extends StatelessWidget {
   }
   // بدون حد أدنى كبير: صورة 64×64 بتترسم 64 والفقاعة بتحضنها.
   final boxWidth = w.clamp(64.0, maxWidth);
-  final raw = boxWidth * (h / w);
-  if (raw > maxHeight) {
+  // القرار على النسبة قبل أي clamp: صورة نسبتها بتوصل للسقف بالظبط
+  // (320) المفروض تتقص زي اللي عدّته، مش تتقارن بعد التحديد.
+  final ratioHeight = boxWidth * (h / w);
+  if (ratioHeight > maxHeight) {
     return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);
   }
-  return (width: boxWidth, height: raw, fit: BoxFit.contain);
+  // حد أدنى للارتفاع: صورة عريضة جدًا (10000×50) كانت بتطلع ~1.3px —
+  // مستحيل تتلمس. مع contain بتبان كاملة جوه الصندوق ده.
+  return (
+    width: boxWidth,
+    height: ratioHeight.clamp(64.0, maxHeight),
+    fit: BoxFit.contain,
+  );
 }

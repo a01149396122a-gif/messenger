@@ -3986,6 +3986,12 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     if (_sendingMedia) return;
+    if (!kIsWeb) {
+      // نفس مسار الفيديو: شرح وطلب الإذن قبل فتح الكاميرا، مرة واحدة.
+      final outcome = await askForPermission(context, AppPermission.camera);
+      if (!mounted) return;
+      if (outcome != PermissionOutcome.granted) return;
+    }
     PickedMedia? media;
     try {
       media = await captureFromCamera(context, video: false);
@@ -4014,6 +4020,13 @@ class _ChatScreenState extends State<ChatScreen>
     if (!camera) {
       await askForPermission(context, AppPermission.photos);
       if (!mounted) return;
+    } else if (!kIsWeb) {
+      // إذن الكاميرا بيتطلب هنا مرة واحدة بحوار شرح، قبل ما المنتقي
+      // يتفتح. المنتقي نفسه مبقى ما بيطلبش إذن ولا بيرمي استثناء، عشان
+      // مايبقاش فيه حوارين ورا بعض.
+      final outcome = await askForPermission(context, AppPermission.camera);
+      if (!mounted) return;
+      if (outcome != PermissionOutcome.granted) return;
     }
 
     PickedMedia? media;
@@ -4024,6 +4037,8 @@ class _ChatScreenState extends State<ChatScreen>
           ? await captureFromCamera(context, video: true)
           : await MediaService.instance.pickVideo(camera: camera);
     } on CameraPermissionDenied {
+      // شبكة أمان بس: الإذن بقى بيتطلب قبل المنتقي، فالمسار ده نادر.
+      // مفيش حوار تاني هنا — كان بيخلي المستخدم يشوف طلبين ورا بعض.
       // قبل كده كان بيرجع null والزرار بيبان ميّت من غير أي رسالة.
       final blocked =
           await PermissionService.instance.status(AppPermission.camera) ==

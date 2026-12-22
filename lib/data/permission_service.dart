@@ -58,7 +58,8 @@ abstract class PermissionGateway {
   Future<void> openNotificationSettings();
   Future<bool> openAutostartSettings();
   Future<DeviceVendor> deviceVendor();
-  Future<bool> isIgnoringBatteryOptimizations();
+  /// null = مش عارفين: فشل القراءة أو منصة مش بتدعم السؤال.
+  Future<bool?> isIgnoringBatteryOptimizations();
   Future<void> requestIgnoreBatteryOptimizations();
 }
 
@@ -141,11 +142,13 @@ class PlatformPermissionGateway implements PermissionGateway {
   }
 
   @override
-  Future<bool> isIgnoringBatteryOptimizations() async {
+  Future<bool?> isIgnoringBatteryOptimizations() async {
     try {
       return await FlutterForegroundTask.isIgnoringBatteryOptimizations;
     } catch (_) {
-      return false;
+      // مش عارفين: «false» هنا كانت بتقول للمستخدم إن التحسين مفعّل وهو مش
+      // بالضرورة — الفرق بين «مش مستثنى» و«مش قادرين نقرا» مهم.
+      return null;
     }
   }
 
@@ -178,18 +181,49 @@ class PermissionService {
   static const String _askedPrefix = 'perm_asked_v1_';
   static const String _blockedPrefix = 'perm_blocked_v1_';
 
+  /// الأذونات اللي قراءة حالتها فشلت (خطأ عابر من القناة).
+  ///
+  /// لازم نفرّق بين «منصة مش بتقول الحالة» (الويب/اختبار) وبين «القراءة
+  /// فشلت دلوقتي»: الاتنين بيرجّعوا null، لكن التاني مش سبب كافٍ نقفل
+  /// الإذن أو نقول إن المنصة مش مدعومة.
+  final Set<AppPermission> _readFailed = <AppPermission>{};
+
+  /// آخر قراءة للإذن ده فشلت بخطأ، مش إن المنصة مش بتقول الحالة.
+  bool readFailed(AppPermission permission) =>
+      _readFailed.contains(permission);
+
   /// الحالة الحالية، أو null لو مفيش منصة ترد (اختبار/جهاز مش أندرويد).
   Future<PermissionState?> status(AppPermission permission) async {
     try {
-      return await _gateway.status(permission);
+      final state = await _gateway.status(permission);
+      _readFailed.remove(permission);
+      return state;
+    } on UnimplementedError {
+      // المنصة نفسها مش بتعرف الحالة (الويب/اختبار): ده مش فشل قراءة.
+      _readFailed.remove(permission);
+      return null;
+    } on MissingPluginException {
+      _readFailed.remove(permission);
+      return null;
     } catch (_) {
+      // خطأ عابر من القناة: المستدعي لازم يفرّقه عن «منصة مش مدعومة».
+      _readFailed.add(permission);
       return null;
     }
   }
 
   /// هل فيه منصة بتفهم الأذونات؟ (في الاختبارات لأ.)
-  Future<bool> get supported async =>
-      await status(AppPermission.notifications) != null;
+  ///
+  /// مش بتحسم من قراءة الإشعارات لوحدها: لو القراءة دي فشلت بخطأ عابر،
+  /// بنجرّب إذن تاني قبل ما نقول إن المنصة مش مدعومة — وإلا شاشة الأذونات
+  /// تفضّى وتحذير «مش قادرين نقرأ» يختفي.
+  Future<bool> get supported async {
+    final notifications = await status(AppPermission.notifications);
+    if (notifications != null) return true;
+    if (!readFailed(AppPermission.notifications)) return false;
+    return await status(AppPermission.photos) != null ||
+        await status(AppPermission.camera) != null;
+  }
 
   Future<int> askedCount(AppPermission permission) async {
     final prefs = await _preferences();
@@ -207,6 +241,11 @@ class PermissionService {
   /// عام: بيتنادى من شرح الإذن على المنصات اللي مش بتقول الحالة.
   Future<void> markAsked(AppPermission permission) => _markAsked(permission);
 
+  /// بيمسح علامة «مقفول نهائيًا» — لما الحالة تبقى granted من برّه
+  /// (شرح الإذن أو إعدادات النظام) الخدمة لازم ترجع طبيعية.
+  Future<void> markUnblocked(AppPermission permission) =>
+      _setBlocked(permission, false);
+
   Future<void> _markAsked(AppPermission permission) async {
     final prefs = await _preferences();
     final key = '$_askedPrefix${permission.name}';
@@ -218,14 +257,33 @@ class PermissionService {
     await prefs.setBool('$_blockedPrefix${permission.name}', blocked);
   }
 
+  /// العداد بيترجع صفر لما الإذن يتفعّل: إذن اتفعّل وبعدين اتقفل من
+  /// إعدادات النظام لازم يبدأ من أول وجديد، مش يتحسب رفضه الجديد رقم ٣.
+  Future<void> _clearAsked(AppPermission permission) async {
+    final prefs = await _preferences();
+    await prefs.remove('$_askedPrefix${permission.name}');
+  }
+
   /// بيتنادى لما المستخدم يرجع من إعدادات النظام: لو الإذن اتفعّل بنمسح
   /// علامة «مرفوض نهائيًا» عشان الخدمة ترجع طبيعية.
   Future<PermissionState?> refresh(AppPermission permission) async {
     final state = await status(permission);
     if (state == PermissionState.granted) {
+      await markGranted(permission);
+    } else if (state == PermissionState.denied) {
+      // `denied` من القناة معناه إن `shouldShowRequestPermissionRationale`
+      // رجع true — يعني النظام لسه هيعرض الحوار (MainActivity.statusOf).
+      // علامة «مقفول نهائيًا» القديمة بقت غلط، والمستخدم غيّر الإذن من
+      // إعدادات النظام لـ«اسأل كل مرة».
       await _setBlocked(permission, false);
     }
     return state;
+  }
+
+  /// الإذن بقى مفعّل: مفيش قفل، والعداد بيبدأ من الصفر.
+  Future<void> markGranted(AppPermission permission) async {
+    await _setBlocked(permission, false);
+    await _clearAsked(permission);
   }
 
   /// قلب الخدمة: بتتأكد من الإذن، وبتطلبه لو ينفع، وبترجّع النتيجة.
@@ -238,7 +296,7 @@ class PermissionService {
     final current = await status(permission);
     if (current == null) return PermissionOutcome.unsupported;
     if (current == PermissionState.granted) {
-      await _setBlocked(permission, false);
+      await markGranted(permission);
       return PermissionOutcome.granted;
     }
     if (await isBlocked(permission)) return PermissionOutcome.blocked;
@@ -259,7 +317,7 @@ class PermissionService {
     await _markAsked(permission);
 
     if (after == PermissionState.granted) {
-      await _setBlocked(permission, false);
+      await markGranted(permission);
       return PermissionOutcome.granted;
     }
     // أندرويد بيسكت بعد رفضين: تاني مرة بقى مفيش حوار، فبنعتبرها نهائية.
@@ -315,17 +373,22 @@ class PermissionService {
   }
 
 
-  Future<bool> isIgnoringBatteryOptimizations() async {
+  /// null = مش عارفين (فشل قراءة أو منصة مش بتدعم السؤال).
+  Future<bool?> isIgnoringBatteryOptimizations() async {
     try {
       return await _gateway.isIgnoringBatteryOptimizations();
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
   Future<void> requestIgnoreBatteryOptimizations() async {
     try {
-      await _gateway.requestIgnoreBatteryOptimizations();
+      // من غير مهلة، نافذة النظام اللي ما بترجعش بتسيب المستقبل معلّق
+      // للأبد والشاشة فاضلة «بيتطلب».
+      await _gateway
+          .requestIgnoreBatteryOptimizations()
+          .timeout(const Duration(seconds: 30)); // design-lint: ok (مهلة، مش حركة)
     } catch (_) {
       // رفض النظام مش مشكلة: التطبيق شغال
     }

@@ -175,6 +175,25 @@ IconData permissionIcon(AppPermission permission) {
   }
 }
 
+/// قراءة الحالة فشلت: كلام مختلف عن «المنصة مش بتقول الحالة».
+Future<void> _showReadFailedDialog(
+  BuildContext context,
+  AppPermission permission,
+  PermissionCopy copy,
+) {
+  return showAppDialog<void>(
+    context: context,
+    builder: (dialogContext) => PermissionDialog(
+      icon: permissionIcon(permission),
+      title: 'مش قادرين نقرأ حالة «${copy.title}»',
+      body: 'النظام مردّش على السؤال دلوقتي — ده مش معناه إن الإذن مقفول. '
+          'جرّب تاني بعد لحظة.',
+      secondaryLabel: 'تمام',
+      onSecondary: () => Navigator.of(dialogContext).pop(),
+    ),
+  );
+}
+
 /// بتشرح سبب الإذن الأول (مرة واحدة)، وبتطلبه في اللحظة اللي بقى محتاج
 /// فيها فعلًا، وبتوجّه للإعدادات لو بقى مقفول نهائيًا.
 Future<PermissionOutcome> askForPermission(
@@ -186,6 +205,13 @@ Future<PermissionOutcome> askForPermission(
   final copy = permissionCopy[permission]!;
 
   final current = await service.status(permission);
+  if (current == null && service.readFailed(permission)) {
+    // قراءة فشلت بخطأ عابر: ده مش «منصة مش مدعومة»، فمش بنزوّد العداد —
+    // عداد زيادة هنا بيقفل الإذن نهائيًا بعد أول رفض حقيقي.
+    if (!context.mounted) return PermissionOutcome.unsupported;
+    await _showReadFailedDialog(context, permission, copy);
+    return PermissionOutcome.unsupported;
+  }
   if (current == null) {
     // المنصة مش بتقولنا الحالة (مثلًا على الويب): بنشرح للمستخدم إزاي
     // الإذن بيتطلب وإزاي يفتحه، بدل ما السطر يبقى ميّت.
@@ -199,7 +225,11 @@ Future<PermissionOutcome> askForPermission(
     }
     return PermissionOutcome.unsupported;
   }
-  if (current == PermissionState.granted) return PermissionOutcome.granted;
+  if (current == PermissionState.granted) {
+    // رجوع للحالة الطبيعية: القفل والعداد يتمسحوا زي refresh() وensure().
+    await service.markGranted(permission);
+    return PermissionOutcome.granted;
+  }
   if (!context.mounted) return PermissionOutcome.denied;
 
   if (await service.isBlocked(permission)) {
