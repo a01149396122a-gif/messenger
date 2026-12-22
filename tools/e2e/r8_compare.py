@@ -43,16 +43,21 @@ def quiet_emulator():
 
 
 def uid_of():
-    # من غير -m1: toybox grep على أندرويد مش بيدعمها فكانت بترجّع فاضي.
-    out = E.shell("dumpsys package %s | grep userId" % E.PKG).stdout or ""
-    m = re.search(r"userId=(\d+)", out)
-    return int(m.group(1)) if m else None
+    # pm list packages -U بيدي الـuid مباشرة وأبسط من dumpsys.
+    out = E.shell("pm list packages -U %s" % E.PKG).stdout or ""
+    m = re.search(r"uid:(\d+)", out)
+    if m:
+        return int(m.group(1))
+    out2 = E.shell("dumpsys package %s | grep userId" % E.PKG).stdout or ""
+    print("UID_RAW %s | %s" % (out.strip(), out2.strip()[:80]), flush=True)
+    m2 = re.search(r"userId=(\d+)", out2)
+    return int(m2.group(1)) if m2 else None
 
 
 def mah_for(uid):
     for cmd in ("dumpsys batterystats", "dumpsys batterystats --charged"):
         out = E.shell(cmd).stdout or ""
-        for m in re.finditer(r"(?:UID|Uid)\s+u0a(\d+):\s*([\d.]+)\s*mAh", out):
+        for m in re.finditer(r"(?:UID|Uid)\s+u0a(\d+):\s*([\d.]+)", out):
             if int(m.group(1)) + 10000 == uid:
                 return float(m.group(2))
         m2 = re.search(r"(?:UID|Uid)\s+%d:\s*([\d.]+)\s*mAh" % uid, out)
@@ -68,19 +73,23 @@ def cold_start():
     """بدء بارد: am start -W -S، ولو مفيش TotalTime نقرأ «Displayed» من اللوج."""
     times = []
     raw = []
-    for _ in range(COLD_RUNS):
+    for i in range(COLD_RUNS):
         E.shell("logcat -c")
-        out = E.shell("am start -W -S -n %s/.MainActivity" % E.PKG, timeout=120)
+        E.shell("am force-stop %s" % E.PKG)
+        time.sleep(2)
+        out = E.shell("am start -W -n %s/.MainActivity" % E.PKG, timeout=120)
         text = (out.stdout or "") + (out.stderr or "")
+        if i == 0:
+            print("COLD_FULL %s" % text.replace("\n", " ~ "), flush=True)
         t = None
         m = re.search(r"TotalTime:\s*(\d+)", text)
         if m:
             t = int(m.group(1))
         else:
             time.sleep(1)
-            lg = E.shell("logcat -d -s ActivityTaskManager:I | grep Displayed | tail -3").stdout or ""
+            lg = E.shell("logcat -d | grep -i Displayed | tail -5").stdout or ""
             m2 = re.search(
-                r"Displayed %s/\.MainActivity: \+(\d+)s(\d+)ms" % re.escape(E.PKG), lg
+                r"Displayed %s/[^:]*: \+(\d+)s(\d+)ms" % re.escape(E.PKG), lg
             )
             if m2:
                 t = int(m2.group(1)) * 1000 + int(m2.group(2))
