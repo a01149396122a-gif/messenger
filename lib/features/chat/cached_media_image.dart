@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/network_status.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../theme/design_tokens.dart';
@@ -74,6 +76,13 @@ class CachedMediaImage extends StatefulWidget {
 class _CachedMediaImageState extends State<CachedMediaImage> {
   Future<Object?>? _future;
 
+  /// آخر محاولة فشلت. لما الشبكة ترجع بنحاول لوحدنا.
+  bool _loadFailed = false;
+
+  /// الشبكة رجعت بعد فشل: من غير ده الصورة تفضل مربع مكسور لحد ما
+  /// المستخدم يقفل الشات ويفتحه تاني، رغم إن كل حاجة بقت شغالة.
+  StreamSubscription<bool>? _networkSub;
+
   /// على الويب الصورة بتترسم من لينك موقّع، واللينك بيتغير كل ما نطلبه.
   /// والمفتاح اللي Flutter بيستخدمه للصورة هو اللينك نفسه — فلينك جديد =
   /// صورة جديدة = spinner وفلicker وتنزيل تاني لنفس الملف. بنحتفظ باللينك
@@ -123,6 +132,16 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   void initState() {
     super.initState();
     _future = _load();
+    _networkSub = NetworkStatus.instance.changes.listen((online) {
+      if (!online || !_loadFailed || !mounted) return;
+      setState(() => _future = _load());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_networkSub?.cancel());
+    super.dispose();
   }
 
   @override
@@ -156,7 +175,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
           );
         }
         final loaded = snapshot.data;
-        if (loaded != null) _shown = loaded;
+        if (loaded != null) {
+          _shown = loaded;
+          _loadFailed = false;
+        }
         final source = loaded ??
             (snapshot.connectionState == ConnectionState.waiting
                 ? _shown
@@ -232,6 +254,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// «تعذّر التحميل — جرّب تاني»، والدوس بيعيد المحاولة. السبب اللي جاي
   /// من التخزين بيتسجّل في اللوج بدل ما الفشل يعدّي صامت.
   Widget _failed(BuildContext context) {
+    _loadFailed = true;
     final reason = MediaCache.instance.lastFailureFor(widget.path);
     debugPrint('media image failed: ${widget.path} -> ${reason ?? 'unknown'}');
     return GestureDetector(
