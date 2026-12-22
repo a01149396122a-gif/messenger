@@ -3412,6 +3412,10 @@ class _ChatScreenState extends State<ChatScreen>
     // وبعدين قفزة ~1100px على شات طويل).
     final box = _imageBox(message);
     final path = message.attachmentPath;
+    // صورتك انت: الملف موجود على جهازك أصلًا، فمفيش أي سبب تسأل «نزّل»
+    // قبل ما تبان. قبل كده صورتك اللي بعتها كانت بتستنى دوسة زي صورة
+    // جاية من حد تاني.
+    final mine = message.senderId == widget.me.id;
     if (path != null && box.height == null) {
       // ميتاداتا ناقصة: بنسيب الصورة تاخد مقاسها الحقيقي (بسقف 262) بدل ما
       // نحشرها في صندوق 4:3 وتسيب فراغ حواليها — مربعة 64×64 كانت بتترسم
@@ -3430,6 +3434,7 @@ class _ChatScreenState extends State<ChatScreen>
               ),
               CachedMediaImage(
                 path: path,
+                alwaysLoad: mine,
                 fit: BoxFit.contain,
                 onTap: () => unawaited(_showImage(path)),
                 placeholder: _mediaSkeleton(width: 200, height: 150),
@@ -3458,6 +3463,7 @@ class _ChatScreenState extends State<ChatScreen>
           ),
           CachedMediaImage(
             path: path,
+            alwaysLoad: mine,
             width: box.width,
             height: box.height,
             fit: box.fit,
