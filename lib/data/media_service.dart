@@ -232,6 +232,11 @@ class MediaService {
   /// ([prepareImageForSend])، والشاشات التانية اللي محتاجة مقاس معين
   /// (صورة البروفايل، صورة الجروب) بتقص وتضغط بنفسها.
   Future<PickedMedia?> pickImage({bool camera = false}) async {
+    // الكاميرا معلنة في المانيفست (بتیجي من بلجن المكالمات) زي الفيديو،
+    // فلازم نفس فحص الإذن — من غيره الطلب بيرجع مرفوض من غير أي شرح.
+    if (camera && !await PermissionService.instance.ensureCamera()) {
+      throw const CameraPermissionDenied();
+    }
     final picked = await _picker.pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,
     );
@@ -264,6 +269,7 @@ class MediaService {
       if (converted == null || converted.file == null) {
         throw ImageFormatUnsupported(picked.name);
       }
+      if (converted.size > maxUploadBytes) throw MediaTooLarge(converted.size);
       final stamp = DateTime.now().millisecondsSinceEpoch;
       return PickedMedia(
         file: converted.file!,
@@ -273,7 +279,13 @@ class MediaService {
         isImage: true,
       );
     }
+    // GIF مرفوض في قايمة `media-upload-url` (مفيش image/gif في الـALLOWED)،
+    // فبيتبعت بالنوع jpeg والاسم .jpg زي ما هو من غير تحويل — التحويل
+    // بيضيّع الأنيميشن. الفك في التطبيق بيمشي على البايتات مش على النوع،
+    // فالصورة بتتعرض صح. لو اتضاف image/gif للسيرفر، هنا مكانه.
     final mime = _mimeOf(picked.name) ?? 'image/jpeg';
+    final size = await file.length();
+    if (size > maxUploadBytes) throw MediaTooLarge(size);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final ext = mime == 'image/png'
         ? 'png'
@@ -282,7 +294,7 @@ class MediaService {
       file: file,
       name: 'صورة_$stamp.$ext',
       mime: mime,
-      size: await file.length(),
+      size: size,
       isImage: true,
     );
   }
@@ -442,11 +454,15 @@ class MediaService {
       }
       name = _nameWithExtension(picked.name, mime);
     }
+    // النوع لازم يتبعت: من غيره prepareImageForSend بتتخطّى الضغط لأن
+    // isImage == false، وأي كود بيعتمد على isVideo بيشوف الفيديو ملف عادي.
     return PickedMedia(
       file: file,
       name: name,
       mime: mime,
       size: size,
+      isImage: mime.startsWith('image/'),
+      isVideo: VideoMedia.isVideoMime(mime),
     );
   }
 

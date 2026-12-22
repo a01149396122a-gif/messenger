@@ -186,6 +186,13 @@ Future<PermissionOutcome> askForPermission(
   final copy = permissionCopy[permission]!;
 
   final current = await service.status(permission);
+  if (current == null && service.readFailed(permission)) {
+    // قراءة فشلت بخطأ عابر: ده مش «منصة مش مدعومة»، فمش بنزوّد العداد —
+    // عداد زيادة هنا بيقفل الإذن نهائيًا بعد أول رفض حقيقي.
+    if (!context.mounted) return PermissionOutcome.unsupported;
+    await _showUnknownDialog(context, permission, copy);
+    return PermissionOutcome.unsupported;
+  }
   if (current == null) {
     // المنصة مش بتقولنا الحالة (مثلًا على الويب): بنشرح للمستخدم إزاي
     // الإذن بيتطلب وإزاي يفتحه، بدل ما السطر يبقى ميّت.
@@ -199,7 +206,11 @@ Future<PermissionOutcome> askForPermission(
     }
     return PermissionOutcome.unsupported;
   }
-  if (current == PermissionState.granted) return PermissionOutcome.granted;
+  if (current == PermissionState.granted) {
+    // رجوع للحالة الطبيعية: علامة «مقفول نهائيًا» تتمسح زي ensure().
+    await service.markUnblocked(permission);
+    return PermissionOutcome.granted;
+  }
   if (!context.mounted) return PermissionOutcome.denied;
 
   if (await service.isBlocked(permission)) {

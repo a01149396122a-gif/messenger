@@ -250,19 +250,15 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                   );
                   return broken(context, error, stack);
                 })
-            : Image.file(source as File,
+            : Image(
+                image: _decodedFile(context, source as File),
                 semanticLabel: widget.semanticLabel,
                 gaplessPlayback: true,
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
                 errorBuilder: broken,
-                // نفس حساب فرع الشبكة: المقاس المعروض × كثافة الشاشة.
-                // قبل كده كان ×3 ثابت، فصورة 200dp على شاشة 2x بتتفك
-                // 600px بدل 400px = 2.25 ضعف الذاكرة، والارتفاع كان
-                // من غير سقف خالص.
-                cacheWidth: _decodeWidth(context),
-                cacheHeight: _decodeHeight(context));
+              );
         if (widget.onTap == null) return image;
         return GestureDetector(onTap: widget.onTap, child: image);
       },
@@ -310,6 +306,25 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   }
 
   /// بُعد فك الترميز = المقاس المعروض × كثافة الشاشة، وبس.
+  /// الملف بحد فك بعدّته البكسل، مع الحفاظ على نسبة الصورة.
+  ///
+  /// تمرير `cacheWidth` و`cacheHeight` مع بعض على `Image.file` بيستخدم
+  /// `ResizeImagePolicy.exact` — والـexact بيمط الصورة لمقاس الصندوق بالظبط
+  /// زي `BoxFit.fill` لو نسبة الصورة مختلفة. ملصق 200×100 في مربع 64×64
+  /// كان بيتفك 64×64 مضغوط. `fit` بتحافظ على النسبة وبرضه بتحصر الفك في
+  /// المقاس ده (نفس حساب المقاس: المقاس المعروض × كثافة الشاشة).
+  ImageProvider _decodedFile(BuildContext context, File file) {
+    final int? width = _decodeWidth(context);
+    final int? height = _decodeHeight(context);
+    if (width == null && height == null) return FileImage(file);
+    return ResizeImage(
+      FileImage(file),
+      width: width,
+      height: height,
+      policy: ResizeImagePolicy.fit,
+    );
+  }
+
   int? _decodeWidth(BuildContext context) =>
       decodeCachePixels(context, widget.width);
 

@@ -82,6 +82,27 @@ class ChatVoiceBubble extends StatelessWidget {
   /// آخر مرة فشل فيها تنزيل مسار، عشان ما نعيدش المحاولة مع كل إعادة بناء.
   static final Map<String, DateTime> _failedAt = <String, DateTime>{};
 
+  /// سقف الخريطتين: من غير سقف بيكبروا مع كل مسار اتفتح في الجلسة.
+  static const int maxCachedFiles = 64;
+
+  static bool _clearRegistered = false;
+
+  static void _registerClearOnce() {
+    if (_clearRegistered) return;
+    _clearRegistered = true;
+    MediaCache.registerMemoryCache(clearMemory);
+  }
+
+  /// بيتنادى مع مسح الكاش ومع تسجيل الخروج.
+  ///
+  /// من غير الربط ده، [_files] بيفضل شايل `Future<File>` لملف الكاش اللي
+  /// اتمسح، فالفقاعة تعرض موجة لملف مش موجود.
+  @visibleForTesting
+  static void clearMemory() {
+    _files.clear();
+    _failedAt.clear();
+  }
+
   /// مهلة إعادة المحاولة بعد فشل التنزيل.
   @visibleForTesting
   static Duration retryAfter = const Duration(seconds: 20); // design-lint: ok (مهلة، مش حركة)
@@ -94,6 +115,7 @@ class ChatVoiceBubble extends StatelessWidget {
   /// الـ`null` للأبد. دلوقتي المفتاح بيتشال لما النتيجة تفشل، والفشل نفسه
   /// بيتسجّل بمهلة صغيرة عشان ما نضربش الشبكة مع كل إعادة بناء.
   static Future<File?> _fileFor(String path) {
+    _registerClearOnce();
     final DateTime? failed = _failedAt[path];
     if (failed != null && DateTime.now().difference(failed) < retryAfter) {
       return Future<File?>.value();
@@ -101,6 +123,8 @@ class ChatVoiceBubble extends StatelessWidget {
     final Future<File?>? cached = _files[path];
     if (cached != null) return cached;
     final Future<File?> future = MediaCache.instance.get(path);
+    if (_files.length >= maxCachedFiles) _files.remove(_files.keys.first);
+    if (_failedAt.length >= maxCachedFiles) _failedAt.remove(_failedAt.keys.first);
     _files[path] = future;
     future.then<void>((File? file) {
       if (file == null) {
@@ -132,7 +156,11 @@ class ChatVoiceBubble extends StatelessWidget {
                 ? constraints.maxWidth
                 : wanted;
             // الموجة بتاخد اللي فاضل بعد زرار التشغيل والفراغ اللي جنبه.
-            final double waveWidth = width - Sizes.avatarChatHeader - Space.u10;
+            // clamp: على شاشة ضيقة أو سبليت العرض المتبقي ممكن يبقى سالب،
+            // وSizedBox بعرض سالب بيرمي في الـlayout.
+            final double waveWidth =
+                (width - Sizes.avatarChatHeader - Space.u10)
+                    .clamp(0.0, double.infinity);
 
             Widget content(Duration at) {
               return Row(
