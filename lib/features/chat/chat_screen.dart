@@ -70,6 +70,7 @@ import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
 import 'media_viewer.dart';
@@ -77,7 +78,6 @@ import 'chat_wallpaper_layer.dart';
 import 'chat_wallpaper_sheet.dart';
 import 'sticker_picker_sheet.dart';
 import 'video_bubble.dart';
-import 'voice_waveform.dart';
 import '../../widgets/design/app_header.dart';
 import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
@@ -454,6 +454,15 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<String>? _reconnectSub;
   String? _playingVoiceUrl;
 
+  /// موضع تشغيل الرسالة الصوتية.
+  ///
+  /// ValueNotifier واحدة بتتحدّث من ستريم واحد في الشات، وفقاعة الصوت
+  /// الشغالة هي اللي بتسمعها. قبل كده كل نبضة كانت بتمشي في setState على
+  /// الشاشة كلها.
+  final ValueNotifier<Duration> _voicePosition =
+      ValueNotifier<Duration>(Duration.zero);
+  StreamSubscription<Duration>? _voicePositionSub;
+
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
   String? _videoJobLabel;
   double? _videoJobProgress;
@@ -469,6 +478,8 @@ class _ChatScreenState extends State<ChatScreen>
     super.initState();
     // سرعة الفويس المحفوظة للمستخدم ده (تتفعّل أول ما يشغّل أي رسالة صوتية).
     unawaited(VoiceService.instance.bindUser(widget.me.id));
+    _voicePositionSub =
+        VoiceService.instance.positionStream.listen(_onVoicePosition);
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
@@ -741,6 +752,8 @@ class _ChatScreenState extends State<ChatScreen>
     _receiptRefresh?.cancel();
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
+    unawaited(_voicePositionSub?.cancel());
+    _voicePosition.dispose();
     // قفل الشات = مشغل الفيديو يقف ويتشال من الذاكرة.
     VideoPlayback.instance.stopAll();
     unawaited(_typingSub?.cancel());
@@ -5807,17 +5820,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  /// «1x» و«1.5x» و«2x» — زي واتساب، من غير «2.0x».
-  String _speedLabel(double speed) {
-    if (speed == speed.roundToDouble()) return '${Ar.number(speed.round())}x';
-    return '${Ar.digits(speed.toStringAsFixed(1))}x';
-  }
-
-  String _durationLabel(int seconds) {
-    final m = seconds ~/ 60;
-    final sec = seconds % 60;
-    return Ar.digits('$m:${sec.toString().padLeft(2, '0')}');
-  }
+  String _durationLabel(int seconds) => formatVoiceDuration(seconds);
 
   /// امتدادات الصوت المعروفة. رسالة نوعها voice ومسارها مش صوت = صف
   /// خربان، ومكانه مش زرار تشغيل بيرجع 400.
@@ -5838,16 +5841,10 @@ class _ChatScreenState extends State<ChatScreen>
     return _audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
   }
 
-  /// كاش مسارات الملفات المحلية للرسايل الصوتية (المفتاح = مسار التخزين).
-  final Map<String, Future<File?>> _voiceFileFutures =
-      <String, Future<File?>>{};
-
   /// فقاعة الرسالة الصوتية.
   ///
-  /// الشكل زي واتساب: سطر فيه زرار التشغيل والموجة، وتحته صف رفيع واحد فيه
-  /// المدة ووقت الرسالة وعلامة القراءة. المقاس ثابت: العرض من توكن
-  /// [Sizes.voiceBubbleWidth] والارتفاع مجموع الموجة وصف الميتا، فكل
-  /// الرسايل الصوتية بنفس الشكل مهما كان طول التسجيل أو شكل الموجة.
+  /// الشكل والرسم كله في [ChatVoiceBubble]؛ هنا بس الحالات والحركات:
+  /// المرفق اتشال ولا مش صوت، والرسالة دي هي اللي بتتشغّل ولا لأ.
   Widget _voiceBubble(ChatMessage message, {required bool mine}) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -5873,185 +5870,36 @@ class _ChatScreenState extends State<ChatScreen>
         : (VoiceService.instance.duration ?? Duration.zero);
     // المدة ووقت الرسالة بنفس ستايل الميتا بالظبط، وعلى خلفية الفقاعة نفسها.
     final Color onColor = mine ? c.outgoingBubble : c.incomingBubble;
-    final TextStyle metaStyle = _metaStyle(c, mine: mine, onColor: onColor);
 
-    return InkWell(
-      onTap: () => _toggleVoice(message),
-      borderRadius: BorderRadius.circular(context.radii.pill),
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          // على شاشة أضيق من العرض الثابت بناخد المتاح بدل ما نفيض بره
-          // الفقاعة؛ العرض بيفضل ثابت على نفس الشاشة.
-          final double width = constraints.maxWidth.isFinite &&
-                  constraints.maxWidth < Sizes.voiceBubbleWidth
-              ? constraints.maxWidth
-              : Sizes.voiceBubbleWidth;
-          // الموجة بتاخد اللي فاضل بعد زرار التشغيل والفراغ اللي جنبه.
-          final double waveWidth =
-              width - Sizes.avatarChatHeader - Space.u10;
-
-          Widget wave(Duration position) {
-            if (playing && _playingVoiceUrl != null) {
-              return VoiceWaveform(
-                path: _playingVoiceUrl!,
-                position: position,
-                total: total,
-                onSeek: (target) => VoiceService.instance.seekTo(target),
-                width: waveWidth,
-                height: Sizes.voiceWaveHeight,
-              );
-            }
-            // الموجة الحقيقية بتترسم حتى وهي واقفة، لو الملف موجود على
-            // الجهاز. لو الملف مش متحمّل بنسيب الأيقونة بدل ما نرسم موجة
-            // مزيفة.
-            return FutureBuilder<File?>(
-              // الـfuture محفوظ لكل مسار: بناء واحد جديد مع كل إعادة رسم
-              // كان بيرجّع الموجة لأيقونة وتاني، نفس علة الرفّة.
-              future: _voiceFileFutures.putIfAbsent(
-                path,
-                () => MediaCache.instance.lookup(path),
-              ),
-              builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
-                final file = snapshot.data;
-                if (file == null) {
-                  return SizedBox(
-                    width: waveWidth,
-                    height: Sizes.voiceWaveHeight,
-                    child: Icon(
-                      Icons.graphic_eq_rounded,
-                      size: Sizes.iconSm,
-                      color: context.colors.textSecondary,
-                    ),
-                  );
-                }
-                return VoiceWaveform(
-                  path: file.path,
-                  position: Duration.zero,
-                  total: total,
-                  onSeek: (target) => unawaited(_toggleVoice(message)),
-                  width: waveWidth,
-                  height: Sizes.voiceWaveHeight,
-                );
-              },
-            );
-          }
-
-          Widget content(Duration position) {
-            return Row(
-              children: <Widget>[
-                Container(
-                  // المواصفة: زر التشغيل 36 (توكن 36 الوحيد حاليًا).
-                  height: Sizes.avatarChatHeader,
-                  width: Sizes.avatarChatHeader,
-                  decoration: BoxDecoration(
-                    // المواصفة: زر التشغيل ذهبي بأيقونة onAccentGold.
-                    color: context.colors.accentGold,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                    size: 22,
-                    color: context.colors.onAccentGold,
-                  ),
-                ),
-                const SizedBox(width: Space.u10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SizedBox(
-                        height: Sizes.voiceWaveHeight,
-                        child: wave(position),
-                      ),
-                      const SizedBox(height: Space.u2),
-                      // الصف الرفيع: المدة، وقت الرسالة، وعلامة القراءة —
-                      // على طرف الفقاعة زي واتساب. الارتفاع ثابت عشان
-                      // الفقاعة ما تتغيّرش لما زرار السرعة يظهر.
-                      SizedBox(
-                        height: Sizes.voiceMetaRowHeight,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Directionality(
-                            textDirection: TextDirection.rtl,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Text(
-                                  _durationLabel(
-                                    playing
-                                        ? position.inSeconds
-                                        : message.voiceSeconds,
-                                  ),
-                                  style: metaStyle,
-                                ),
-                                const SizedBox(width: Space.u6),
-                                _meta(message, mine: mine),
-                                if (playing) ...<Widget>[
-                                  const SizedBox(width: Space.u6),
-                                  GestureDetector(
-                                    onTap: () async {
-                                      final current = VoiceService.instance.speed;
-                                      final index =
-                                          VoiceService.speeds.indexOf(current);
-                                      final next = VoiceService.speeds[
-                                          (index + 1) %
-                                              VoiceService.speeds.length];
-                                      await VoiceService.instance
-                                          .setSpeed(next);
-                                      if (mounted) setState(() {});
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: Space.u6,
-                                        vertical: Space.u1,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: context.colors.card,
-                                        borderRadius: BorderRadius.circular(
-                                          context.radii.pill,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        _speedLabel(
-                                          VoiceService.instance.speed,
-                                        ),
-                                        style: context.typography.meta.copyWith(
-                                          color: context.colors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          }
-
-          if (!playing) {
-            return SizedBox(width: width, child: content(Duration.zero));
-          }
-          // المدة وهي شغالة لازم تتحرك مع الصوت، فالفقاعة كلها بتتسمع على
-          // نفس الستريم (الموجة والمدة).
-          return SizedBox(
-            width: width,
-            child: StreamBuilder<Duration>(
-              stream: VoiceService.instance.positionStream,
-              builder: (BuildContext context, AsyncSnapshot<Duration> snapshot) {
-                return content(snapshot.data ?? Duration.zero);
-              },
-            ),
-          );
-        },
-      ),
+    return ChatVoiceBubble(
+      path: path,
+      playing: playing,
+      playingPath: playing ? _playingVoiceUrl : null,
+      position: _voicePosition,
+      seconds: message.voiceSeconds,
+      total: total,
+      meta: _meta(message, mine: mine),
+      style: _metaStyle(c, mine: mine, onColor: onColor),
+      speed: VoiceService.instance.speed,
+      onToggle: () => unawaited(_toggleVoice(message)),
+      onSeek: (target) => unawaited(VoiceService.instance.seekTo(target)),
+      onCycleSpeed: () => unawaited(_cycleVoiceSpeed()),
     );
+  }
+
+  /// نبضة موضع التشغيل: بتحدّث النوتیفاير بس، مفيش setState.
+  void _onVoicePosition(Duration position) {
+    if (_voicePosition.value != position) _voicePosition.value = position;
+  }
+
+  /// 1x → 1.5x → 2x → 1x. السرعة بتتحفظ للمستخدم في الخدمة.
+  Future<void> _cycleVoiceSpeed() async {
+    final current = VoiceService.instance.speed;
+    final index = VoiceService.speeds.indexOf(current);
+    final next = VoiceService.speeds[(index + 1) % VoiceService.speeds.length];
+    await VoiceService.instance.setSpeed(next);
+    // زرار السرعة نفسه بيتغير، فالشات بيعيد الرسم (زي ما كان قبل التفكيك).
+    if (mounted) setState(() {});
   }
 
   Widget _recordingBar() {
