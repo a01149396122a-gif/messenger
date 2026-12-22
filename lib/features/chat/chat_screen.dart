@@ -72,6 +72,7 @@ import 'cached_media_image.dart';
 import 'chat_snack.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
+import 'chat_composer_bar.dart';
 import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
@@ -84,7 +85,6 @@ import '../../widgets/design/app_header.dart';
 import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
 import '../../widgets/design/collapsible_bar.dart';
-import '../../widgets/design/pulse_dot.dart';
 import '../../widgets/design/offline_strip.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
@@ -5559,86 +5559,6 @@ class _ChatScreenState extends State<ChatScreen>
     if (mounted) setState(() {});
   }
 
-  Widget _recordingBar() {
-    final c = AppChatColors.of(context);
-    return Container(
-      color: c.inputBarBg,
-      padding: const EdgeInsets.fromLTRB(Space.u8, Space.u6, Space.u8, Space.u8),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'إلغاء',
-              onPressed: _cancelRecording,
-              icon: const Icon(Icons.close_rounded),
-              color: context.colors.danger,
-            ),
-            Expanded(
-              child: Container(
-                height: 44,
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
-                decoration: BoxDecoration(
-                  color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(context.radii.lg),
-                  border: Border.all(color: context.colors.danger.withValues(alpha: Opacities.a35)),
-                ),
-                child: Row(
-                  children: [
-                    // النقطة بتنوّر وتطفي طول التسجيل (صف ١٨).
-                    PulseDot(
-                      child: Icon(
-                        Icons.fiber_manual_record,
-                        size: 12,
-                        color: context.colors.danger,
-                      ),
-                    ),
-                    SizedBox(width: context.spacing.sm),
-                    Text(
-                      'بنسجل ${_durationLabel(_recSeconds)}',
-                      style: context.typography.button.copyWith(color: context.colors.textPrimary),
-                    ),
-                    const Spacer(),
-                    // النص من نفس السقف اللي المؤقّت بيستخدمه، مش رقم
-                    // مكتوب بالإيد بيتنسى لما السقف يتغيّر.
-                    Text(
-                      '${Ar.number(VoiceService.maxRecording.inMinutes)} دقايق بالكتير',
-                      style: context.typography.meta,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(width: context.spacing.sm),
-            SizedBox(
-              height: 48,
-              width: 48,
-              child: ElevatedButton(
-                onPressed: _sendingVoice ? null : _finishRecording,
-                style: ElevatedButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  shape: const CircleBorder(),
-                  minimumSize: const Size(48, 48),
-                ),
-                child: _sendingVoice
-                    ? SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: context.colors.surface,
-                        ),
-                      )
-                    : const Icon(Icons.send_rounded, size: 22,
-                        textDirection: TextDirection.rtl),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// شريط تجهيز الفيديو: «بنجهّز الفيديو… ٤٠٪».
   ///
   /// الضغط بياخد وقت على فيديو كبير، والمستخدم لازم يعرف إن فيه شغل جاري
@@ -5927,122 +5847,6 @@ class _ChatScreenState extends State<ChatScreen>
     return KeyEventResult.handled;
   }
 
-  Widget _composerIcon(
-    AppChatColors c,
-    IconData icon,
-    String tooltip,
-    VoidCallback? onTap,
-  ) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tightFor(
-        width: _scaled(context, 34, maxFactor: 1.2).clamp(
-            context.sizes.touchTargetMin, double.infinity),
-        height: _scaled(context, 46, maxFactor: 1.2).clamp(
-            context.sizes.touchTargetMin, double.infinity),
-      ),
-      icon: Icon(icon, size: _scaled(context, 22, maxFactor: 1.2), color: c.inputIcon),
-    );
-  }
-
-  /// الزر الدائري الواحد: مايك والحقل فاضي، ويتحول سهم إرسال في 150ms أول
-  /// ما يكتب حرف.
-  Widget _composerAction(AppChatColors c) {
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: _input,
-      builder: (context, value, _) {
-        final hasText = value.text.trim().isNotEmpty;
-        // أثناء الإرسال الزرار بيفضل «إرسال» معطّل، مش مايك: النص بيتفضى
-        // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
-        // تانية بتسجّل صوت بدل ما تبعت.
-        final sending = _sendingText;
-        // المايك المعطّل (جهاز مش بيدعم التسجيل): الزر بيبان معطّل بخلفية
-        // card وحد border وأيقونة textDisabled — أوضح وأمين على التباين
-        // من تخفيف الذهبي.
-        final voiceDisabled = !hasText && !sending && _voiceUnsupported;
-        // المواصفة: زر دائري واحد touchTargetMin (48).
-        return SizedBox(
-          width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
-          height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
-          // المواصفة: توهج ذهبي على زر الإرسال/المايك بس.
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              // الزر المعطّل من غير توهج: التوهج معناه «فعّال».
-              boxShadow: voiceDisabled
-                  ? context.shadows.none
-                  : context.shadows.goldGlow,
-            ),
-            child: Material(
-            color: voiceDisabled
-                ? context.colors.card
-                : (sending
-                      ? context.colors.accentGold
-                          .withValues(alpha: Opacities.a60)
-                      : context.colors.accentGold),
-            shape: CircleBorder(
-              side: voiceDisabled
-                  ? BorderSide(
-                      color: context.colors.border,
-                      width: Sizes.borderWidth,
-                    )
-                  : BorderSide.none,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: hasText
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      _send();
-                    }
-                  : (sending || _sendingVoice ? null : _startRecording),
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: context.motion.fast,
-                  switchInCurve: context.motion.emphasizedCurve,
-                  switchOutCurve: context.motion.exitCurve,
-                  // المواصفة: الأيقونة بتكبر من 0.70 لـ1 وهي بتبدّل (صف ٢٠).
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.70, end: 1).animate(anim),
-                      child: child,
-                    ),
-                  ),
-                  child: hasText || sending
-                      ? Icon(
-                          Icons.send_rounded,
-                          textDirection: TextDirection.rtl,
-                          semanticLabel: 'إرسال',
-                          key: const ValueKey<String>('send'),
-                          size: _scaled(context, 22, maxFactor: 1.2),
-                          color: context.colors.onAccentGold,
-                        )
-                      : Icon(
-                          Icons.mic_rounded,
-                          semanticLabel: 'تسجيل صوتي',
-                          key: const ValueKey<String>('mic'),
-                          size: _scaled(context, 24, maxFactor: 1.2),
-                          // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
-                          // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
-                          // المايك المعطّل: textDisabled المعتم (قرار
-                          // التصميم) بدل تخفيف الذهبي بشفافية 0.45.
-                          color: _voiceUnsupported
-                              ? context.colors.textDisabled
-                              : context.colors.onAccentGold,
-                        ),
-                ),
-              ),
-            ),
-          ),
-          ),
-        );
-      },
-    );
-  }
-
   /// شريط الكتابة: حقل كبسولة فيه الإيموجي يمين والمرفقات شمال، وزر دائري
   /// واحد برّه على الشمال، والشريط بيحترم مساحة الأمان تحت.
   /// المنشن: لما المستخدم يكتب @ في جروب، بنفتح قايمة أعضاء ونكمّل الاسم.
@@ -6117,189 +5921,48 @@ class _ChatScreenState extends State<ChatScreen>
     _saveDraftSoon();
   }
 
+  /// شريط الكتابة: الرسم كله في [ChatComposerBar]، وهنا بس الحالة والأفعال.
   Widget _composer() {
-    final c = AppChatColors.of(context);
-    if (!widget.chat.canWrite) {
-      return Container(
-        width: double.infinity,
-        color: c.inputBarBg,
-        padding: EdgeInsets.symmetric(
-          horizontal: Space.u16 + _sideInset(context),
-          vertical: Space.u14,
-        ),
-        child: SafeArea(
-          top: false,
-          child: Text(
-            'انت قارئ في المجموعة دي — تقدر تقرأ بس.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: c.secondaryText), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-          ),
-        ),
-      );
-    }
-
-    if (_recording) {
-      // شريط التسجيل بيتمدّد من ناحية end مع fade (صف ١٧).
-      return TweenAnimationBuilder<double>(
-        key: const ValueKey<String>('recording-bar-in'),
-        tween: Tween<double>(begin: 0, end: 1),
-        duration: context.motion.normal,
-        curve: context.motion.emphasizedCurve,
-        builder: (context, t, child) => Opacity(
-          opacity: t,
-          child: Transform.scale(
-            scaleX: 0.9 + 0.1 * t,
-            alignment: AlignmentDirectional.centerEnd,
-            child: child,
-          ),
-        ),
-        child: _recordingBar(),
-      );
-    }
-
-    return Container(
-      color: c.inputBarBg,
-      // نفس حصر عمود المحادثة: الكومبوزر ما يفضلش مفرود على 1280 والرسايل
-      // فوقه متوسّطة في النص.
-      padding: EdgeInsets.symmetric(
-        horizontal: Space.u16 + _sideInset(context),
-        vertical: Space.u8,
-      ),
-      child: SafeArea(
-        top: false,
-        // كبسولة واحدة: المايك/الإرسال في دايرة 44 على اليمين، الحقل في
-        // النص، والمرفقات والإيموجي على الشمال.
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Expanded(
-              child: Container(
-          constraints: BoxConstraints(
-            minHeight: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
-          ),
-          decoration: BoxDecoration(
-            color: c.inputFieldBg,
-            borderRadius: BorderRadius.circular(Radii.r24),
-            border: Border.all(
-              color: _composerFocused
-                  ? context.colors.accentGoldBorder
-                  : c.inputFieldBorder,
-              width: _composerFocused
-                  ? Sizes.focusBorderWidth
-                  : Sizes.borderWidth,
-            ),
-          ),
-          padding: const EdgeInsets.all(Space.u4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              // في RTL أول عنصر = يمين الكبسولة: الإيموجي.
-              _composerIcon(
-                c,
-                Icons.emoji_emotions_outlined,
-                'ملصقات وإيموجي',
-                _openStickerPicker,
-              ),
-                    Expanded(
-                      // على الويب: Enter يبعت وShift+Enter سطر جديد (زي
-                      // واتساب ويب). على الموبايل Enter بيفضل سطر جديد
-                      // لأن الكيبورد هو اللي بيحدد.
-                      //
-                      // CallbackShortcuts مكانش بيلقط الـEnter: حقل متعدد
-                      // السطور بيستهلكه الأول وبيحط سطر جديد، فالرسالة
-                      // مكانتش بتتبعت. Focus على الحقل بياخد المفتاح قبل
-                      // ما يتكتب، والدالة بترجّع handled عشان مفيش سطر
-                      // جديد يتضاف بعد الإرسال.
-                      child: Focus(
-                        onKeyEvent: _onComposerKey,
-                        child: TextField(
-                        controller: _input,
-                        focusNode: _composerFocus,
-                        onChanged: (value) {
-                          // حارس تاني لو المتصفح كتب السطر الجديد قبل ما
-                          // يوصلنا المفتاح: نشيله ونبعت بدل ما الفقاعة تبقى
-                          // فاضية بسطر.
-                          if (_keepNewline) {
-                            _keepNewline = false;
-                          } else if (widget.enterSends &&
-                              value.endsWith('\n')) {
-                            final text = value.substring(0, value.length - 1);
-                            _input.value = TextEditingValue(
-                              text: text,
-                              selection: TextSelection.collapsed(
-                                offset: text.length,
-                              ),
-                            );
-                            _send();
-                            return;
-                          }
-                          _signalTyping();
-                          _saveDraftSoon();
-                          unawaited(_maybeOpenMentionPicker(value));
-                        },
-                        minLines: 1,
-                        // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
-                        // جوّه بدل ما الكومبوزر ياكل الشاشة.
-                        // 6 أسطر ≈ u140 (نص 17 / ارتفاع 1.37): بعدها
-                        // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
-                        maxLines: 6,
-                        textAlign: TextAlign.right,
-                        textInputAction: kIsWeb
-                            ? TextInputAction.done
-                            : TextInputAction.newline,
-                        style: TextStyle(
-                          fontSize: ChatTypography.messageSize, // design-lint: ok
-                          height: ChatTypography.messageHeight,
-                          color: c.incomingText,
-                        ),
-                        decoration: InputDecoration(
-                          // فوق تكبير 1.6 الـhint مش بيدخل في الحقل فبيتقص
-                          // لـ«اكت» — نشيله خالص ونسيب الحقل فاضي، أنضف من
-                          // كلمة مقطوعة.
-                          hintText:
-                              MediaQuery.textScalerOf(context).scale(1) >
-                                  Layout.textScaleCompactThreshold
-                                  ? null
-                                  : 'اكتب رسالة…',
-                          hintMaxLines: 1,
-                          hintStyle: TextStyle(
-                            fontSize: ChatTypography.messageSize + 1, // design-lint: ok
-                            height: ChatTypography.messageHeight,
-                            color: c.secondaryText,
-                          ),
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          isDense: true,
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: Space.u13),
-                        ),
-                        ),
-                      ),
-                    ),
-              _composerIcon(
-                c,
-                Icons.attach_file_rounded,
-                'مرفقات',
-                _sendingMedia ? null : _showAttachSheet,
-              ),
-              _composerIcon(
-                c,
-                Icons.photo_camera_outlined,
-                'كاميرا',
-                _sendingMedia ? null : _showAttachSheet,
-              ),
-            ],
-          ),
-              ),
-            ),
-            const SizedBox(width: Space.u8),
-            // المايك/الإرسال بره الكبسولة على الشمال، زي المرجع.
-            _composerAction(c),
-          ],
-        ),
-      ),
+    return ChatComposerBar(
+      canWrite: widget.chat.canWrite,
+      recording: _recording,
+      controller: _input,
+      focusNode: _composerFocus,
+      focused: _composerFocused,
+      sideInset: _sideInset(context),
+      enterSends: widget.enterSends,
+      sendingMedia: _sendingMedia,
+      sendingText: _sendingText,
+      sendingVoice: _sendingVoice,
+      voiceUnsupported: _voiceUnsupported,
+      recordingLabel: 'بنسجل ${_durationLabel(_recSeconds)}',
+      recordingLimitLabel:
+          '${Ar.number(VoiceService.maxRecording.inMinutes)} دقايق بالكتير',
+      onKeyEvent: _onComposerKey,
+      onChanged: (value) {
+        // حارس تاني لو المتصفح كتب السطر الجديد قبل ما يوصلنا المفتاح:
+        // نشيله ونبعت بدل ما الفقاعة تبقى فاضية بسطر.
+        if (_keepNewline) {
+          _keepNewline = false;
+        } else if (widget.enterSends && value.endsWith('\n')) {
+          final text = value.substring(0, value.length - 1);
+          _input.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          _send();
+          return;
+        }
+        _signalTyping();
+        _saveDraftSoon();
+        unawaited(_maybeOpenMentionPicker(value));
+      },
+      onSend: _send,
+      onStartRecording: () => unawaited(_startRecording()),
+      onCancelRecording: () => unawaited(_cancelRecording()),
+      onFinishRecording: () => unawaited(_finishRecording()),
+      onOpenStickers: _openStickerPicker,
+      onOpenAttachments: _showAttachSheet,
     );
   }
 
