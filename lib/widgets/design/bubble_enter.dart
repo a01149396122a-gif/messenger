@@ -18,6 +18,7 @@ class BubbleEnter extends StatefulWidget {
     required this.outgoing,
     required this.child,
     this.delay = Duration.zero,
+    this.onEntered,
   });
 
   final bool fresh;
@@ -26,6 +27,12 @@ class BubbleEnter extends StatefulWidget {
 
   /// تأخير بسيط لتدرّج أول دفعة رسايل لما المحادثة تفتح (صف ٥).
   final Duration delay;
+
+  /// بيتنادى مرة واحدة لما حركة الدخول تخلص.
+  ///
+  /// الشات بيشيل الرسالة من قايمة «الجديدة» وقتها، بدل ما تفضل شايلها
+  /// للأبد وكل إعادة بناء للفقاعة تفكّر إنها لسه بتدخل.
+  final VoidCallback? onEntered;
 
   @override
   State<BubbleEnter> createState() => _BubbleEnterState();
@@ -38,18 +45,35 @@ class _BubbleEnterState extends State<BubbleEnter>
     duration: activeMotion.normal,
   );
 
+  /// الفقاعة دي كانت «جديدة» أول ما اتبنت؟
+  ///
+  /// بيتقرأ مرة واحدة ومابيتغيّرش: لما الشات يشيل الرسالة من قايمة
+  /// «الجديدة» بعد الحركة، الودجت مابتنزلش طبقات الرسم فجأة — نفس
+  /// الـTransform والـOpacity بيفضلوا بقيمهم المحايدة، فالرسم ما بيتغيّرش.
+  late final bool _animated = widget.fresh;
+
   @override
   void initState() {
     super.initState();
-    if (!widget.fresh) {
+    // الرسالة القديمة مالهاش حركة، فمفيش داعي لأي مستمع.
+    if (!_animated) {
       _controller.value = 1;
-    } else if (widget.delay == Duration.zero) {
+      return;
+    }
+    _controller.addStatusListener(_onStatus);
+    if (widget.delay == Duration.zero) {
       _controller.forward();
     } else {
       Future<void>.delayed(widget.delay, () {
         if (mounted) _controller.forward();
       });
     }
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _controller.removeStatusListener(_onStatus);
+    widget.onEntered?.call();
   }
 
   @override
@@ -61,7 +85,7 @@ class _BubbleEnterState extends State<BubbleEnter>
   @override
   Widget build(BuildContext context) {
     // رسالة قديمة: من غير أي طبقة زيادة.
-    if (!widget.fresh) return widget.child;
+    if (!_animated) return widget.child;
     final motion = activeMotion;
     final curved = CurvedAnimation(
       parent: _controller,

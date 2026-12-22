@@ -239,7 +239,8 @@ class _ChatScreenState extends State<ChatScreen>
   final Map<String, GlobalKey> _bubbleKeys = <String, GlobalKey>{};
 
   /// الرسالة اللي رحنا لها دلوقتي — بتتلوّن لحظة عشان المستخدم يشوفها.
-  String? _highlightedMessageId;
+  final ValueNotifier<String?> _highlightedMessageId =
+      ValueNotifier<String?>(null);
 
   /// أول رسالة ما اتقرتش وأنا بفتح الشات — الفاصل بين المقروء والجديد.
   /// بيتحدد مرة واحدة عند الفتح ويثبت، عشان ما يتحركش تحت إيد المستخدم
@@ -321,7 +322,8 @@ class _ChatScreenState extends State<ChatScreen>
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
   late final TypingService _typing =
       TypingService(repository: widget.repository, myUserId: widget.me.id);
-  final Map<String, DateTime> _typers = <String, DateTime>{};
+  final ValueNotifier<Map<String, DateTime>> _typers =
+      ValueNotifier<Map<String, DateTime>>(<String, DateTime>{});
   StreamSubscription<TypingEvent>? _typingSub;
   StreamSubscription<int>? _receiptSub;
   StreamSubscription<String>? _pinSub;
@@ -428,11 +430,13 @@ class _ChatScreenState extends State<ChatScreen>
   int _outboxFailed = 0;
 
   /// آخر حالة شبكة معروفة من المتصفح (navigator.onLine).
-  bool _online = true;
+  // الشبكة بتتغير من برّه الشاشة، فالإشارة في ValueNotifier عشان
+  // بانر الانقطاع بس هو اللي يتبني، مش الشاشة كلها.
+  final ValueNotifier<bool> _online = ValueNotifier<bool>(true);
 
   /// تركيز حقل الكتابة: الحد بيتحول ذهبي 2 عند التركيز (المواصفة).
   final FocusNode _composerFocus = FocusNode();
-  bool _composerFocused = false;
+  final ValueNotifier<bool> _composerFocused = ValueNotifier<bool>(false);
 
   /// الحضور اللحظي: قناة presence المحادثة. لو ما اتصلتش، «متصل الآن»
   /// بيرجع لـ lastSeenOf زي الأول.
@@ -572,10 +576,10 @@ class _ChatScreenState extends State<ChatScreen>
       });
     });
     unawaited(presence.open());
-    _online = NetworkStatus.instance.isOnline;
+    _online.value = NetworkStatus.instance.isOnline;
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!mounted) return;
-      setState(() => _online = online);
+      _online.value = online;
       if (online) unawaited(_flushAfterReconnect());
     });
     _reconnectSub = UserRealtime.instance.reconnected.listen((uid) {
@@ -598,7 +602,10 @@ class _ChatScreenState extends State<ChatScreen>
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;
-      setState(() => _typers[event.userId] = event.at);
+      _typers.value = <String, DateTime>{
+        ..._typers.value,
+        event.userId: event.at,
+      };
     });
     _receiptSub = _typing.receipts.listen((seq) {
       // في الجروب الإشارة دي بتيجي من عضو واحد، والقاعدة إن العلامة
@@ -647,18 +654,17 @@ class _ChatScreenState extends State<ChatScreen>
       });
     }
     _typingSweep = Timer.periodic(const Duration(seconds: 2), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      if (_typers.isEmpty || !mounted) return;
+      if (_typers.value.isEmpty || !mounted) return;
       final cutoff = DateTime.now().subtract(_typingLifetime);
-      final stale = _typers.entries
+      final stale = _typers.value.entries
           .where((e) => e.value.isBefore(cutoff))
           .map((e) => e.key)
-          .toList();
+          .toSet();
       if (stale.isEmpty) return;
-      setState(() {
-        for (final uid in stale) {
-          _typers.remove(uid);
-        }
-      });
+      _typers.value = <String, DateTime>{
+        for (final e in _typers.value.entries)
+          if (!stale.contains(e.key)) e.key: e.value,
+      };
     });
   }
 
@@ -704,8 +710,8 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// حد حقل الكتابة بيتحوّل ذهبي لما الحقل ياخد التركيز.
   void _onComposerFocusChanged() {
-    if (!mounted || _composerFocused == _composerFocus.hasFocus) return;
-    setState(() => _composerFocused = _composerFocus.hasFocus);
+    if (!mounted || _composerFocused.value == _composerFocus.hasFocus) return;
+    _composerFocused.value = _composerFocus.hasFocus;
   }
 
   @override
@@ -770,6 +776,10 @@ class _ChatScreenState extends State<ChatScreen>
     _sub?.cancel();
     _scroll.dispose();
     _input.dispose();
+    _online.dispose();
+    _composerFocused.dispose();
+    _highlightedMessageId.dispose();
+    _typers.dispose();
     super.dispose();
   }
 
@@ -1138,7 +1148,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// اللي بيكتب دلوقتي — أسماء جاهزة للعرض.
   List<String> get _typingNames {
     final cutoff = DateTime.now().subtract(_typingLifetime);
-    return _typers.entries
+    return _typers.value.entries
         .where((e) => e.value.isAfter(cutoff) && !_blockedIds.contains(e.key))
         .map((e) {
       final name = widget.chat.nameOf(e.key);
@@ -1395,10 +1405,10 @@ class _ChatScreenState extends State<ChatScreen>
           duration: context.motion.normal,
           alignment: 0.35,
         );
-        setState(() => _highlightedMessageId = messageId);
+        _highlightedMessageId.value = messageId;
         Future<void>.delayed(AppTiming.base.highlightHold, () {
-          if (mounted && _highlightedMessageId == messageId) {
-            setState(() => _highlightedMessageId = null);
+          if (mounted && _highlightedMessageId.value == messageId) {
+            _highlightedMessageId.value = null;
           }
         });
         return;
@@ -1531,6 +1541,8 @@ class _ChatScreenState extends State<ChatScreen>
       }
       if (!mounted) return;
       setState(_bySeq.clear);
+      // مفيش رسايل، فمفيش حد «جديد» بعد المسح.
+      _fresh.clear();
       _toast('اتمسحت');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
@@ -4928,7 +4940,6 @@ class _ChatScreenState extends State<ChatScreen>
     final mine = message.senderId == widget.me.id;
     final showName = widget.chat.isGroup && !mine;
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
-    final highlighted = _highlightedMessageId == message.id;
     // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
     // المحذوفة بتتعرض كنص بس: مفيش ميديا ولا ملصق لمحتوى اتشال.
     final isMedia = !message.isDeleted &&
@@ -4954,6 +4965,10 @@ class _ChatScreenState extends State<ChatScreen>
       child: BubbleEnter(
         key: ValueKey<String>('enter-${message.id}'),
         fresh: _fresh.containsKey(message.id),
+        // الحركة خلصت: الرسالة مش «جديدة» بعد كده، فمن غير ما نفضل
+        // شايلينها في القائمة للأبد. الودجت بيفضل بنفس طبقات الرسم
+        // (BubbleEnter بيفتكر إنها كانت جديدة) فالرسم ما بيتغيّرش.
+        onEntered: () => _fresh.remove(message.id),
         outgoing: mine,
         delay: _fresh[message.id] ?? Duration.zero,
         child: Listener(
@@ -4999,180 +5014,185 @@ class _ChatScreenState extends State<ChatScreen>
                         _selection.add(message.id);
                       }
                     }),
-        child: Container(
-          key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
-          margin: EdgeInsetsDirectional.only(
-            start: context.spacing.md,
-            end: context.spacing.md,
-            top: gapBefore,
-          ),
-          // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
-          // والنص كان قريب من حواف الفقاعة.
-          // الحشوة 4 عشان بلوك الرد يبقى على 4dp من حرف الفقاعة زي
-          // واتساب؛ النص نفسه بياخد 5 كمان جوه (شوف الـPadding تحت)،
-          // فالمجموع 9 زي الأول.
-          padding: const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
-            start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
-            end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
-            top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
-            bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
-          ),
-          constraints: BoxConstraints(
-            // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
-            // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
-            // المواصفة: نسبة 0.78 وبسقف bubbleMaxWidthWide 520 على الويب.
-            maxWidth: (MediaQuery.of(context).size.width *
-                    Sizes.messageMaxWidthFraction)
-                .clamp(0.0, Layout.bubbleMaxWidthWide),
-          ),
-          decoration: BoxDecoration(
-            color: mine ? c.outgoingBubble : c.incomingBubble,
-            // المواصفة: إطار ذهبي رفيع حوالين الفقاعة.
-            border: Border.all(
-              color: context.colors.accentGoldBorder,
-              width: Sizes.borderWidth,
+        child: ValueListenableBuilder<String?>(
+          valueListenable: _highlightedMessageId,
+          // التمييز بيتغيّر لحظة الانتقال لنتيجة بحث بس، والفقاعة هي
+          // اللي بتتبني تاني مش الشاشة كلها.
+          builder: (context, highlightedId, _) => Container(
+            key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
+            margin: EdgeInsetsDirectional.only(
+              start: context.spacing.md,
+              end: context.spacing.md,
+              top: gapBefore,
             ),
-            // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
-            // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية
-            // المرسل (bubbleTail 4) — الصادر على ناحية النهاية، والوارد
-            // على ناحية البداية.
-            borderRadius: BorderRadiusDirectional.only(
-              topStart: Radius.circular(Radii.r18),
-              topEnd: Radius.circular(Radii.r18),
-              bottomStart: Radius.circular(
-                (mine == _ChatBubbleSide.outgoingAtStart)
-                    ? context.radii.bubbleTail
-                    : Radii.r18,
-              ),
-              bottomEnd: Radius.circular(
-                (mine == _ChatBubbleSide.outgoingAtStart)
-                    ? Radii.r18
-                    : context.radii.bubbleTail,
-              ),
+            // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
+            // والنص كان قريب من حواف الفقاعة.
+            // الحشوة 4 عشان بلوك الرد يبقى على 4dp من حرف الفقاعة زي
+            // واتساب؛ النص نفسه بياخد 5 كمان جوه (شوف الـPadding تحت)،
+            // فالمجموع 9 زي الأول.
+            padding: const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+              start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+              end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+              top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+              bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
             ),
-            // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
-            // الصادر من غير ظل: لونه بيفصله. الوارد بس هو اللي عليه ظل خفيف.
-            boxShadow: highlighted
-                ? <BoxShadow>[
-                    BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
-                  ]
-                : context.shadows.bubble,
-          ),
-          child: CustomPaint(
-            // الذيل لأول/آخر فقاعة بالمجموعة بس، زي المواصفة.
-            foregroundPainter: (firstInGroup || lastInGroup)
-                ? _BubbleTailPainter(
-                    color: mine ? c.outgoingBubble : c.incomingBubble,
-                    mine: mine,
-                    direction: Directionality.of(context),
-                    insetStart: 4,
-                    insetEnd: 4,
-                    insetBottom: 7,
-                  )
-                : null,
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (showName)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.u3),
-                  child: Text(
-                    widget.chat.nameOf(message.senderId),
-                    style: TextStyle(
-                      fontSize: ChatTypography.senderSize, // design-lint: ok
-                      fontWeight: FontWeight.w600,
-                      color: _senderColor(c, message.senderId),
+            constraints: BoxConstraints(
+              // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
+              // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
+              // المواصفة: نسبة 0.78 وبسقف bubbleMaxWidthWide 520 على الويب.
+              maxWidth: (MediaQuery.of(context).size.width *
+                      Sizes.messageMaxWidthFraction)
+                  .clamp(0.0, Layout.bubbleMaxWidthWide),
+            ),
+            decoration: BoxDecoration(
+              color: mine ? c.outgoingBubble : c.incomingBubble,
+              // المواصفة: إطار ذهبي رفيع حوالين الفقاعة.
+              border: Border.all(
+                color: context.colors.accentGoldBorder,
+                width: Sizes.borderWidth,
+              ),
+              // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
+              // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية
+              // المرسل (bubbleTail 4) — الصادر على ناحية النهاية، والوارد
+              // على ناحية البداية.
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: Radius.circular(Radii.r18),
+                topEnd: Radius.circular(Radii.r18),
+                bottomStart: Radius.circular(
+                  (mine == _ChatBubbleSide.outgoingAtStart)
+                      ? context.radii.bubbleTail
+                      : Radii.r18,
+                ),
+                bottomEnd: Radius.circular(
+                  (mine == _ChatBubbleSide.outgoingAtStart)
+                      ? Radii.r18
+                      : context.radii.bubbleTail,
+                ),
+              ),
+              // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
+              // الصادر من غير ظل: لونه بيفصله. الوارد بس هو اللي عليه ظل خفيف.
+              boxShadow: highlightedId == message.id
+                  ? <BoxShadow>[
+                      BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
+                    ]
+                  : context.shadows.bubble,
+            ),
+            child: CustomPaint(
+              // الذيل لأول/آخر فقاعة بالمجموعة بس، زي المواصفة.
+              foregroundPainter: (firstInGroup || lastInGroup)
+                  ? _BubbleTailPainter(
+                      color: mine ? c.outgoingBubble : c.incomingBubble,
+                      mine: mine,
+                      direction: Directionality.of(context),
+                      insetStart: 4,
+                      insetEnd: 4,
+                      insetBottom: 7,
+                    )
+                  : null,
+              child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (showName)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.u3),
+                    child: Text(
+                      widget.chat.nameOf(message.senderId),
+                      style: TextStyle(
+                        fontSize: ChatTypography.senderSize, // design-lint: ok
+                        fontWeight: FontWeight.w600,
+                        color: _senderColor(c, message.senderId),
+                      ),
                     ),
                   ),
-                ),
-              if (message.replyTo != null) _replyQuote(message),
-              if (message.isForwarded)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.u3),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        Icons.forward_rounded,
-                        textDirection: TextDirection.rtl,
-                        size: 13,
-                        color: context.colors.textSecondary,
-                      ),
-                      const SizedBox(width: Space.u4),
-                      Text(
-                        'تم التحويل',
-                        style: TextStyle(
-                          fontSize: 11, // design-lint: ok — حجم شارة صغيرة مش من مقياس النص
-                          fontStyle: FontStyle.italic,
+                if (message.replyTo != null) _replyQuote(message),
+                if (message.isForwarded)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.u3),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.forward_rounded,
+                          textDirection: TextDirection.rtl,
+                          size: 13,
                           color: context.colors.textSecondary,
                         ),
-                      ),
+                        const SizedBox(width: Space.u4),
+                        Text(
+                          'تم التحويل',
+                          style: TextStyle(
+                            fontSize: 11, // design-lint: ok — حجم شارة صغيرة مش من مقياس النص
+                            fontStyle: FontStyle.italic,
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
+                // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
+                if (message.isSticker || message.stickerPackId != null)
+                  _stickerBubble(message),
+                if (message.isImage) _imageBubble(message),
+                // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
+                // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
+                if (message.isVideo)
+                  VideoBubble(
+                    message: message,
+                    // لو النسخة اللي في الواجهة ناقصة، الفقاعة بتجيب الصف
+                    // الحقيقي من الداتابيز بدل ما تعرض «جرّب تاني».
+                    resolveMessage: () => widget.repository.fetchMessage(
+                      chatId: widget.chat.id,
+                      messageId: message.id,
+                    ),
+                  ),
+                if (message.isFile && !message.isVideo) _fileBubble(message),
+                if (message.isVoice) _voiceBubble(message, mine: mine),
+                // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
+                // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
+                if (!isMedia && !_isVideoNameOnly(message)) ...<Widget>[
+                  _messageText(message, mine: mine),
+                  // كارت معاينة اللينك تحت النص (لينك واحد بس، ومفيش حاجة لو
+                  // مفيش معاينة).
+                  MessageLinkPreview(text: message.content),
+                ],
+                // سطر «وفّرت ٦٤٪» اتشال من الفقاعة: ده كلام للمطورين مش
+                // للمستخدم، وكان بيبان تحت كل صورة مرسلة. الحجمين لسه
+                // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
+                // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
+                // يتكرروا هنا بره الفقاعة.
+                if (isMedia && !message.isVoice)
+                  Padding(
+                    // 12: الوقت كان ملزوق في حرف الصورة من تحت.
+                    padding: const EdgeInsets.only(top: Space.u12),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
+                      // ففقاعة صورة 220 كانت بتتفرّد 320 وفاضل 100px فاضي.
+                      widthFactor: 1,
+                      child: _meta(message, mine: mine),
+                    ),
+                  ),
+                if (hasReactions)
+                  ChatReactionChips(
+                    counts: _reactions[message.id]!.counts,
+                    mine: _reactions[message.id]?.mine,
+                    onTap: (emoji) => _react(message, emoji),
+                    onLongPress: (emoji) => _showReactors(message, emoji),
+                  ),
                     ],
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-              // التصنيف الحقيقي: أي صف معاه pack_id هو ملصق، حتى لو نوعه
-              // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
-              if (message.isSticker || message.stickerPackId != null)
-                _stickerBubble(message),
-              if (message.isImage) _imageBubble(message),
-              // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
-              // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
-              if (message.isVideo)
-                VideoBubble(
-                  message: message,
-                  // لو النسخة اللي في الواجهة ناقصة، الفقاعة بتجيب الصف
-                  // الحقيقي من الداتابيز بدل ما تعرض «جرّب تاني».
-                  resolveMessage: () => widget.repository.fetchMessage(
-                    chatId: widget.chat.id,
-                    messageId: message.id,
-                  ),
-                ),
-              if (message.isFile && !message.isVideo) _fileBubble(message),
-              if (message.isVoice) _voiceBubble(message, mine: mine),
-              // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
-              // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
-              if (!isMedia && !_isVideoNameOnly(message)) ...<Widget>[
-                _messageText(message, mine: mine),
-                // كارت معاينة اللينك تحت النص (لينك واحد بس، ومفيش حاجة لو
-                // مفيش معاينة).
-                MessageLinkPreview(text: message.content),
               ],
-              // سطر «وفّرت ٦٤٪» اتشال من الفقاعة: ده كلام للمطورين مش
-              // للمستخدم، وكان بيبان تحت كل صورة مرسلة. الحجمين لسه
-              // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
-              // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
-              // يتكرروا هنا بره الفقاعة.
-              if (isMedia && !message.isVoice)
-                Padding(
-                  // 12: الوقت كان ملزوق في حرف الصورة من تحت.
-                  padding: const EdgeInsets.only(top: Space.u12),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    // widthFactor: من غيره الـAlign بياخد أقصى عرض متاح،
-                    // ففقاعة صورة 220 كانت بتتفرّد 320 وفاضل 100px فاضي.
-                    widthFactor: 1,
-                    child: _meta(message, mine: mine),
-                  ),
-                ),
-              if (hasReactions)
-                ChatReactionChips(
-                  counts: _reactions[message.id]!.counts,
-                  mine: _reactions[message.id]?.mine,
-                  onTap: (emoji) => _react(message, emoji),
-                  onLongPress: (emoji) => _showReactors(message, emoji),
-                ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+            ),
           ),
         ),
       )),
@@ -5691,8 +5711,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// قبل كده كان توست بيختفي بعد ثانيتين ومفيش أي أثر باقي، والمستخدم
   /// مكنش عارف هو offline ولا الرسالة ضاعت. البانر مربوط بعدد الطابور
   /// الحقيقي وبيختفي أول ما الطابور يفضى.
-  Widget _outboxBar() {
-    final offline = !_online;
+  Widget _outboxBar({required bool offline}) {
     final pending = _outboxCount;
     final failed = _outboxFailed;
     if (!offline && pending <= 0 && failed <= 0) {
@@ -5871,13 +5890,13 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// شريط الكتابة: الرسم كله في [ChatComposerBar]، وهنا بس الحالة والأفعال.
-  Widget _composer() {
+  Widget _composer({required bool focused}) {
     return ChatComposerBar(
       canWrite: widget.chat.canWrite,
       recording: _recording,
       controller: _input,
       focusNode: _composerFocus,
-      focused: _composerFocused,
+      focused: focused,
       sideInset: _sideInset(context),
       enterSends: widget.enterSends,
       sendingMedia: _sendingMedia,
@@ -6232,6 +6251,11 @@ class _ChatScreenState extends State<ChatScreen>
     final pending = List<ChatMessage>.from(_outgoing)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final reversed = <ChatMessage>[...pending, ...messages.reversed];
+    // مفتاح الصف ← ترتيبه في القايمة. findChildIndexCallback بيدور
+    // على الصف بمفتاحه في O(1) بدل ما يلف على القايمة كلها.
+    final indexByKey = <String, int>{
+      for (int i = 0; i < reversed.length; i++) 'row-${reversed[i].id}': i,
+    };
     // خط المحادثة: Noto Naskh Arabic المشحون في التطبيق، مش خط النظام —
     // عشان الشكل يبقى واحد على كل جهاز. التأثير على شجرة الشات بس.
     return Theme(
@@ -6377,6 +6401,15 @@ class _ChatScreenState extends State<ChatScreen>
                         child: ListView.builder(
                         controller: _scroll,
                         reverse: true,
+                        // 600px هامش بناء حوالين الشاشة: التمرير السريع
+                        // بيلاقي الصفوف جاهزة بدل ما يبنيها في اللحظة.
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                        // مفيش keepAlive: الصفوف اللي بره الشاشة بتتفك،
+                        // فالذاكرة مابتكبرش مع طول المحادثة.
+                        addAutomaticKeepAlives: false,
+                        // كل صف في RepaintBoundary: تمرير القايمة مش
+                        // بيعيد رسم غير الصفوف اللي بتتحرك.
+                        addRepaintBoundaries: true,
                         // القايمة معكوسة: أول رسالة بتلزق تحت عند شريط
                         // الكتابة، والمساحة الزايدة بتبقى فوق مش تحت.
                         //
@@ -6394,6 +6427,10 @@ class _ChatScreenState extends State<ChatScreen>
                           right: Space.u12 + _sideInset(context),
                         ),
                         itemCount: reversed.length,
+                        findChildIndexCallback: (key) {
+                          if (key is! ValueKey<String>) return null;
+                          return indexByKey[key.value];
+                        },
                         itemBuilder: (_, index) {
                           final message = reversed[index];
                           final older = index + 1 < reversed.length
@@ -6452,10 +6489,28 @@ class _ChatScreenState extends State<ChatScreen>
           ),
           _videoJobBar(),
           _uploadBar(),
-          _outboxBar(),
-          CollapsibleBar(visible: _typingNames.isNotEmpty, child: _typingBar()),
+          // بانر الانقطاع بس هو اللي بيتبني لما الشبكة تتغير.
+          ValueListenableBuilder<bool>(
+            valueListenable: _online,
+            builder: (context, online, _) => _outboxBar(offline: !online),
+          ),
+          // سطر «بيكتب…» هو اللي بيتبني لما حد يكتب، مش القايمة.
+          ValueListenableBuilder<Map<String, DateTime>>(
+            valueListenable: _typers,
+            builder: (context, _, __) => CollapsibleBar(
+              visible: _typingNames.isNotEmpty,
+              child: _typingBar(),
+            ),
+          ),
           // مفتاح لقياس ارتفاع الشريط (الرسائل بتظهر فوقه).
-          KeyedSubtree(key: _composerKey, child: _composer()),
+          KeyedSubtree(
+            key: _composerKey,
+            // حد حقل الكتابة الذهبي بس هو اللي بيتبني مع التركيز.
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _composerFocused,
+              builder: (context, focused, _) => _composer(focused: focused),
+            ),
+          ),
         ],
       ),
       ),
