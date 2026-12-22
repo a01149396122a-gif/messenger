@@ -172,32 +172,11 @@ class VoiceService {
       final dir = await getTemporaryDirectory();
       final stamp = DateTime.now().millisecondsSinceEpoch;
 
-      if (Platform.isAndroid) {
-        final opusPath = '${dir.path}/voice_$stamp.ogg';
-        try {
-          await _recorder.start(
-            const RecordConfig(
-              encoder: AudioEncoder.opus,
-              bitRate: 32000,
-              numChannels: 1,
-              sampleRate: 48000,
-            ),
-            path: opusPath,
-          );
-          _currentPath = opusPath;
-          _currentMime = 'audio/ogg';
-          _startedAt = DateTime.now();
-          _recording = true;
-          return VoiceStartResult.ok;
-        } catch (_) {
-          // إنكودر Opus مش موجود: نكمل بـAAC تحت.
-          try {
-            final leftover = File(opusPath);
-            if (await leftover.exists()) await leftover.delete();
-          } catch (_) {}
-        }
-      }
-
+      // سابقًا كنا بنسجل Opus 32k على أندرويد لتوفير الحجم، وطلع إن
+      // مش كل الأجهزة بتشغّله عند التشغيل (الملف بيتسجل ويتشاف في
+      // السيرفر، وبعدين الزرار بيدوس ومفيش صوت). الرسالة اللي مش
+      // بتتسمع أغلى بكتير من ٢٠ كيلوبايت زيادة، فبنستخدم AAC-LC دايمًا:
+      // مدعوم في كل نسخ أندرويد ومن غير أي مشغل إضافي.
       // AAC احتياطي: مونو ٤٨ ك.ب/ث. الاستيريو ٦٤ كان بيضاعف الحجم مقابل
       // فرق مش مسموع في فويس واحد.
       final path = '${dir.path}/voice_$stamp.m4a';
@@ -368,35 +347,47 @@ class VoiceService {
 
   /// بيشغّل رابط صوت. لو نفس الرابط شغال دلوقتي بيوقف.
   /// تشغيل ملف من الكاش المحلي (مفيش نت ولا لينك موقّع).
-  Future<void> playFile(String path) async {
+  Future<bool> playFile(String path) async {
     try {
       if (_player.playing && _playingUrl == path) {
         await _player.pause();
-        return;
+        return true;
       }
       if (_playingUrl != path) {
         await _player.setFilePath(path);
       }
       _playingUrl = path;
       unawaited(_player.play());
-    } catch (_) {
-      // الملف مش موجود أو تلف — الشاشة بتعرض الحالة الافتراضية
+      return true;
+    } catch (e) {
+      // قبل كده كان الخطأ بيتاكل هنا: الزرار بيتدوس ومفيش صوت ومفيش
+      // رسالة، فالمستخدم مش عارف إذا الملف تالف ولا التطبيق بايظ.
+      _lastPlaybackError = e.toString();
+      _playingUrl = null;
+      return false;
     }
   }
 
-  Future<void> play(String url) async {
+  /// آخر سبب فشل لتشغيل صوت — الشاشة بتعرضه للمستخدم.
+  String? _lastPlaybackError;
+  String? get lastPlaybackError => _lastPlaybackError;
+
+  Future<bool> play(String url) async {
     try {
       if (_player.playing && _playingUrl == url) {
         await _player.pause();
-        return;
+        return true;
       }
       if (_playingUrl != url) {
         await _player.setUrl(url);
         _playingUrl = url;
       }
       unawaited(_player.play());
-    } catch (_) {
-      // رابط موقّع انتهى أو نت وقع
+      return true;
+    } catch (e) {
+      _lastPlaybackError = e.toString();
+      _playingUrl = null;
+      return false;
     }
   }
 
