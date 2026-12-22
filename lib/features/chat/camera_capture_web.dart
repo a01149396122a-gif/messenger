@@ -32,7 +32,7 @@ Future<PickedMedia?> captureFromCamera(
 }
 
 /// حالات الشاشة — كل واحدة ليها نص مختلف، مفيش رسالة عامة مبهمة.
-enum _Stage { starting, ready, denied, noDevice, unsupported, failed }
+enum _Stage { starting, ready, denied, blocked, noDevice, unsupported, failed }
 
 class _CameraDialog extends StatefulWidget {
   const _CameraDialog({required this.video});
@@ -80,11 +80,36 @@ class _CameraDialogState extends State<_CameraDialog> {
     } catch (_) {}
   }
 
+  /// هل المتصفح فيه `navigator.mediaDevices`؟
+  ///
+  /// في سياق غير آمن (http) الخاصية مش موجودة أصلًا — وساعتها لازم رسالة
+  /// «المتصفح مش بيدعم»، مش «الإذن مرفوض».
   bool get _hasCameraApi {
     try {
-      return web.window.navigator.mediaDevices.isDefinedAndNotNull;
+      final navigator = web.window.navigator as JSObject;
+      final devices = navigator.getProperty<JSObject?>('mediaDevices'.toJS);
+      return devices != null && !devices.isUndefinedOrNull;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// حالة إذن الكاميرا من المتصفح نفسه: granted / prompt / denied.
+  ///
+  /// مهمة عشان نفرّق بين «المتصفح مستعد يسأل» و«الإذن مرفوض فعلًا»: لو
+  /// الحالة prompt بنطلب الإذن (getUserMedia هي اللي بتفتح السؤال)، ولو
+  /// denied بنشرح الخطوات على طول من غير ما نطلب.
+  /// null = المتصفح مش بيدعم السؤال (فايرفوكس مثلًا) → بنطلب ونشوف.
+  Future<String?> _permissionState() async {
+    try {
+      final descriptor =
+          <String, Object?>{'name': 'camera'}.jsify()! as JSObject;
+      final status = await web.window.navigator.permissions
+          .query(descriptor)
+          .toDart;
+      return status.state;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -96,6 +121,14 @@ class _CameraDialogState extends State<_CameraDialog> {
     });
     if (!_hasCameraApi) {
       setState(() => _stage = _Stage.unsupported);
+      return;
+    }
+    // الإذن مرفوض فعلًا؟ ساعتها بس بنقول «مرفوض». أي حالة تانية (prompt
+    // أو granted أو مش معروفة) معناها إن getUserMedia لازم تتندى.
+    final state = await _permissionState();
+    if (!mounted) return;
+    if (state == 'denied') {
+      setState(() => _stage = _Stage.denied);
       return;
     }
     _stopTracks();
@@ -134,10 +167,15 @@ class _CameraDialogState extends State<_CameraDialog> {
       });
     } catch (error) {
       final name = _errorName(error);
+      final text = _errorText(error);
+      // سجل تشخيصي: من غيره «الإذن مرفوض» مش بتقول سببها الحقيقي.
+      debugPrint('camera getUserMedia failed: $name — $text');
       if (!mounted) return;
       setState(() {
         _stage = switch (name) {
-          'NotAllowedError' || 'SecurityError' => _Stage.denied,
+          'NotAllowedError' || 'SecurityError' => _looksBlocked(text)
+              ? _Stage.blocked
+              : _Stage.denied,
           'NotFoundError' || 'OverconstrainedError' || 'NotReadableError' =>
             _Stage.noDevice,
           _ => _Stage.failed,
@@ -298,6 +336,25 @@ class _CameraDialogState extends State<_CameraDialog> {
     ));
   }
 
+  /// المتصفح منع الكاميرا على الصفحة دي نفسها (سياسة الصفحة أو iframe
+  /// من غير allow="camera") — مش المستخدم رافض، فالنص لازم يختلف.
+  static bool _looksBlocked(String text) {
+    final lower = text.toLowerCase();
+    return lower.contains('policy') ||
+        lower.contains('permission denied by system') ||
+        lower.contains('blocked');
+  }
+
+  /// نص خطأ المتصفح: `Permission denied`.
+  static String _errorText(Object error) {
+    try {
+      if (error is JSObject) {
+        return error.getProperty<JSString?>('message'.toJS)?.toDart ?? '';
+      }
+    } catch (_) {}
+    return error.toString();
+  }
+
   /// اسم خطأ المتصفح: `NotAllowedError` / `NotFoundError` / ...
   static String _errorName(Object error) {
     try {
@@ -401,6 +458,13 @@ class _CameraDialogState extends State<_CameraDialog> {
           'المتصفح ممكن يسألك السماح بالكاميرا دلوقتي.',
           false,
           Icons.videocam_outlined,
+        ),
+      _Stage.blocked => (
+          'المتصفح مانع الكاميرا على الصفحة دي',
+          'الصفحة دي مش مسموح لها تستخدم الكاميرا (سياسة المتصفح أو إنها '
+              'مفتوحة جوه صفحة تانية). افتح التطبيق في تاب لوحده وجرّب تاني.',
+          true,
+          Icons.videocam_off_outlined,
         ),
       _Stage.denied => (
           'المتصفح مش سامح بالكاميرا',

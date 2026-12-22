@@ -62,6 +62,11 @@ String groupActionErrorText(Object error) {
   return AuthService.arabicError(error);
 }
 
+/// `@user` لازم يترسم زي ما هو من الشمال لليمين. جوه جملة عربية الـ«@»
+/// محايد فبيتقفّل آخر الاسم («webtestqa2261@»)؛ العزل (LRI/PDI) حوالين
+/// التوكن كله بيخليه «@webtestqa2261» من غير ما نلمس أي عربي حواليه.
+String atHandle(String username) => '\u2066@$username\u2069';
+
 /// معلومات المحادثة/المجموعة: الأعضاء بأدوارهم، إضافة، إزالة، وخروج.
 ///
 /// قبل كده إدارة الأعضاء كانت مدفونة في شيت خلف أيقونة في الهيدر، والضغط
@@ -84,25 +89,46 @@ class GroupInfoScreen extends StatefulWidget {
 }
 
 class _GroupInfoScreenState extends State<GroupInfoScreen> {
+  /// نسخة المحادثة اللي الشاشة بتعرض منها. بتبدأ باللي اتبعت وقت الفتح
+  /// وبعدين بتتحدّث من الريبو، عشان لو الاسم اتغيّر الشاشة ما تفضلش
+  /// عارضة الاسم القديم اللي كان متحفوظ في القايمة.
+  late ChatSummary _chat = widget.chat;
+
   late List<ChatMemberInfo> _members = List<ChatMemberInfo>.from(
-    widget.chat.members,
+    _chat.members,
   );
   bool _busy = false;
 
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
-  bool get _isAdmin => widget.chat.isAdmin;
+  bool get _isAdmin => _chat.isAdmin;
 
   @override
   void initState() {
     super.initState();
-    if (widget.chat.isGroup) unawaited(_loadDescription());
+    unawaited(_refreshChat());
+    if (_chat.isGroup) unawaited(_loadDescription());
+  }
+
+  /// بيقرا المحادثة من نفس المصدر اللي الهيدر بيقرا منه، فالشاشة بتعرض
+  /// الاسم الحالي مش نسخة وقت الفتح.
+  Future<void> _refreshChat() async {
+    try {
+      final fresh = await widget.repository.loadChat(_chat.id);
+      if (!mounted || fresh == null) return;
+      setState(() {
+        _chat = fresh;
+        _members = List<ChatMemberInfo>.from(fresh.members);
+      });
+    } catch (_) {
+      // الشبكة وقعت: بنكمل بالنسخة اللي معانا بدل شاشة فاضية.
+    }
   }
 
   Future<void> _loadDescription() async {
     try {
-      final text = await widget.repository.chatDescription(widget.chat.id);
+      final text = await widget.repository.chatDescription(_chat.id);
       if (mounted) setState(() => _description = text);
     } catch (_) {
       // فشل القراءة مش سبب نمنع الشاشة: الصف بيفضل «مفيش وصف» والأدمن
@@ -146,7 +172,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     setState(() => _busy = true);
     try {
       await widget.repository
-          .setChatDescription(chatId: widget.chat.id, description: result);
+          .setChatDescription(chatId: _chat.id, description: result);
       if (!mounted) return;
       setState(() => _description = result.isEmpty ? null : result);
       _toast('الوصف اتغير');
@@ -220,7 +246,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         _toast('العضو ده موجود بالفعل');
         return;
       }
-      await widget.repository.addMember(chatId: widget.chat.id, uid: user.id);
+      await widget.repository.addMember(chatId: _chat.id, uid: user.id);
       if (!mounted) return;
       setState(() {
         _members = <ChatMemberInfo>[
@@ -277,9 +303,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       if (action == 'remove') {
         // سطر تشخيصي: لو مفيش طلب شبكة، اللوج ده هيقول آخر خطوة وصلها.
         debugPrint(
-            'memberAction: removeMember ${member.userId} في ${widget.chat.id}');
+            'memberAction: removeMember ${member.userId} في ${_chat.id}');
         await widget.repository
-            .removeMember(chatId: widget.chat.id, uid: member.userId);
+            .removeMember(chatId: _chat.id, uid: member.userId);
         if (!mounted) return;
         setState(() {
           _members = _members
@@ -289,7 +315,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       } else {
         final role = roleFromString(action);
         await widget.repository.setMemberRole(
-          chatId: widget.chat.id,
+          chatId: _chat.id,
           uid: member.userId,
           role: role,
         );
@@ -354,7 +380,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
-      await widget.repository.leaveChat(widget.chat.id);
+      await widget.repository.leaveChat(_chat.id);
       if (!mounted) return;
       // true = خرج، فشاشة المحادثة بتقفل نفسها.
       Navigator.of(context).pop(true);
@@ -366,7 +392,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.chat.titleFor(widget.me.id);
+    final title = _chat.titleFor(widget.me.id);
     // المالك الوحيد مش يقدر يخرج — القاعدة في الداتابيز بترفض.
     final owners = _members.where((m) => m.role == ChatRole.owner).length;
     final canLeave = !(owners == 1 &&
@@ -386,10 +412,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               Center(
                 child: UserAvatar(
                   uid: null,
-                  chatId: widget.chat.id,
-                  isGroup: widget.chat.isGroup,
+                  chatId: _chat.id,
+                  isGroup: _chat.isGroup,
                   name: title,
-                  path: widget.chat.photoUrl,
+                  path: _chat.photoUrl,
                   radius: context.sizes.avatarLg / 2,
                 ),
               ),
@@ -409,19 +435,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               SizedBox(height: context.spacing.xs),
               Center(
                 child: Text(
-                  widget.chat.isGroup
+                  _chat.isGroup
                       ? groupMembersLabel(_members.length)
-                      : '@${_members.firstWhere(
+                      : atHandle(_members
+                          .firstWhere(
                             (m) => m.userId != widget.me.id,
                             orElse: () => _members.first,
-                          ).username}',
+                          )
+                          .username),
                   style: context.texts.bodySmall?.copyWith(
                     color: context.colors.textSecondary,
                   ),
                 ),
               ),
               SizedBox(height: context.spacing.lg),
-              if (widget.chat.isGroup) ...<Widget>[
+              if (_chat.isGroup) ...<Widget>[
                 SettingsCard(children: <Widget>[
                   SettingsTile(
                     icon: Icons.notes_rounded,
@@ -435,7 +463,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 ]),
                 SizedBox(height: context.spacing.lg),
               ],
-              if (widget.chat.isGroup) _actions(canLeave: canLeave),
+              if (_chat.isGroup) _actions(canLeave: canLeave),
               SizedBox(height: context.spacing.lg),
               _mediaCard(),
               SizedBox(height: context.spacing.lg),
@@ -461,8 +489,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           onTap: () => Navigator.of(context).push(
             ChatMediaGalleryScreen.route(
               repository: widget.repository,
-              chatId: widget.chat.id,
-              chatTitle: widget.chat.titleFor(widget.me.id),
+              chatId: _chat.id,
+              chatTitle: _chat.titleFor(widget.me.id),
             ),
           ),
         ),
@@ -517,7 +545,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ),
       ),
       subtitle: Text(
-        '@${m.username} · ${roleToArabic(m.role)}${isMe ? ' · انت' : ''}',
+        '${atHandle(m.username)} · ${roleToArabic(m.role)}'
+        '${isMe ? ' · انت' : ''}',
         style: context.typography.meta,
       ),
       trailing: canManage

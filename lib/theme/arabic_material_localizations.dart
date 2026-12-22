@@ -99,6 +99,20 @@ class ArabicMaterialLocalizations extends DefaultMaterialLocalizations {
     }).join();
   }
 
+  /// عدّاد الحروف في أي حقل عليه `maxLength`.
+  ///
+  /// Material بيقولها «43 characters remaining» بالإنجليزي، وكانت بتطلع
+  /// كده جوه واجهة عربية بالكامل (اسم المجموعة، النبذة، اسم المستخدم).
+  /// الصيغة هنا بتحترم الجمع العربي والأرقام العربية-هندية.
+  @override
+  String remainingTextFieldCharacterCount(int remaining) {
+    if (remaining <= 0) return 'خلص الحد الأقصى';
+    if (remaining == 1) return 'فاضل حرف واحد';
+    if (remaining == 2) return 'فاضل حرفين';
+    if (remaining <= 10) return 'فاضل ${_arabicDigits(remaining)} حروف';
+    return 'فاضل ${_arabicDigits(remaining)} حرف';
+  }
+
   static const LocalizationsDelegate<MaterialLocalizations> delegate =
       _ArabicMaterialDelegate();
 }
