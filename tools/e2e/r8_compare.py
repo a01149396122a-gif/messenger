@@ -127,7 +127,7 @@ def cold_start():
     return times, med
 
 
-def measure(apk, label):
+def measure(apk, label, rounds=2):
     print("== %s (%s)" % (label, apk), flush=True)
     r = E.shell("pm uninstall %s" % E.PKG)
     inst = E.adb("install", "-r", apk, timeout=300)
@@ -137,8 +137,12 @@ def measure(apk, label):
         return {"label": label, "install": False}
     E.shell("pm grant %s android.permission.POST_NOTIFICATIONS" % E.PKG)
     uid = uid_of()
-    times, med = cold_start()
-    print("COLD %s times=%s median=%s" % (label, times, med), flush=True)
+    # دورين: الأول بيسخّن dexopt/JIT في المحاكي، والتاني هو اللي بنقارن بيه.
+    cold_rounds = []
+    for rnd in range(rounds):
+        times, med = cold_start()
+        cold_rounds.append((times, med))
+        print("COLD %s round%d times=%s median=%s" % (label, rnd + 1, times, med), flush=True)
     # المحاكي بيقول "Computed drain: 0" في batterystats، فمفيش mAh يتقاس.
     # بدالها: وقت المعالج الفعلي للعملية + الذاكرة، وده اللي بيفرق في البطارية.
     mah = mah_for(uid) if uid else None
@@ -146,8 +150,11 @@ def measure(apk, label):
     time.sleep(2)
     E.launch()
     time.sleep(3)
-    pid = (E.shell("pidof %s" % E.PKG).stdout or "").strip().split()[0:1]
-    pid = pid[0] if pid else None
+    pid = None
+    ps = E.shell("ps -A -o PID,NAME | grep %s" % E.PKG).stdout or ""
+    m = re.search(r"^\s*(\d+)\s+%s" % re.escape(E.PKG), ps, re.M)
+    if m:
+        pid = m.group(1)
     cpu0 = cpu_ms(pid)
     time.sleep(BATTERY_SECONDS)
     cpu1 = cpu_ms(pid)
@@ -162,8 +169,7 @@ def measure(apk, label):
     return {
         "label": label,
         "install": True,
-        "cold": times,
-        "median": med,
+        "cold_rounds": cold_rounds,
         "cpu": cpu,
         "pss": pss,
         "mah": mah,
@@ -187,19 +193,24 @@ def main():
     for apk, label in ((apks[0], "r8"), (apks[1], "nor8")):
         rows.append(measure(apk, label))
     lines = [
-        "label install cold_times median_ms cpu_ms_%ds pss_kb battery_mAh" % BATTERY_SECONDS
+        "label install round1_times round1_median round2_times round2_median cpu_ms_%ds pss_kb"
+        % BATTERY_SECONDS
     ]
     for r in rows:
+        rounds = r.get("cold_rounds") or []
+        r1 = rounds[0] if len(rounds) > 0 else ([], None)
+        r2 = rounds[1] if len(rounds) > 1 else ([], None)
         lines.append(
-            "%s %s %s %s %s %s %s"
+            "%s %s %s %s %s %s %s %s"
             % (
                 r["label"],
                 r.get("install"),
-                ",".join(str(t) for t in r.get("cold") or []),
-                r.get("median"),
+                ",".join(str(t) for t in r1[0]),
+                r1[1],
+                ",".join(str(t) for t in r2[0]),
+                r2[1],
                 r.get("cpu"),
                 r.get("pss"),
-                r.get("mah"),
             )
         )
     text = "\n".join(lines)
