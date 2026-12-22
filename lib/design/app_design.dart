@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/models/chat_wallpaper.dart';
@@ -283,7 +284,9 @@ class AppLogo extends StatelessWidget {
         asset,
         width: size,
         height: size,
-        cacheWidth: pixels > 0 ? pixels : null,
+        // الويب ماينفعش معاه cacheWidth: بيجبر فك الصورة بطريقة
+        // بتضر الأداء والتوافق (نفس التحذير اللي في cached_media_image).
+        cacheWidth: (!kIsWeb && pixels > 0) ? pixels : null,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stack) =>
             Icon(branding.logoIcon, size: size, color: color),

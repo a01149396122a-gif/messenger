@@ -166,15 +166,18 @@ class MediaCache {
     final cached = await lookup(path, bucketId: effective);
     if (cached != null) return cached;
 
-    final existing = _inFlight[path];
+    // نفس مفتاح [get]: الباكت جزء من المفتاح، وإلا تنزيلين لنفس المسار من
+    // باكتين مختلفين يتجمّعوا في future واحد وواحد منهم ياخد ملف التاني.
+    final key = '$effective|$path';
+    final existing = _inFlight[key];
     if (existing != null) return existing;
 
     final future = _downloadStreamed(path, effective);
-    _inFlight[path] = future;
+    _inFlight[key] = future;
     try {
       return await future;
     } finally {
-      _inFlight.remove(path);
+      _inFlight.remove(key);
     }
   }
 
