@@ -5748,10 +5748,24 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
     setState(() => _playingVoiceUrl = url);
-    if (direct) {
-      await VoiceService.instance.play(url);
-    } else {
-      await VoiceService.instance.playFile(url);
+    final started = direct
+        ? await VoiceService.instance.play(url)
+        : await VoiceService.instance.playFile(url);
+    if (!started) {
+      // الملف المحلي ممكن يكون تالف، أو الصيغة مش مدعومة على الجهاز.
+      // بنجرب اللينك الموقّع مباشرة قبل ما نقول للمستخدم إنها مش شغالة،
+      // وقبل كده كان الفشل بيتاكل ومفيش أي رد على الدوس.
+      final signed = await MediaService.instance.signedUrl(path);
+      final played = (signed != null && signed.isNotEmpty)
+          ? await VoiceService.instance.play(signed)
+          : false;
+      if (!played) {
+        if (mounted) {
+          setState(() => _playingVoiceUrl = null);
+          _toast('الرسالة الصوتية مش بتشتغل على الجهاز ده');
+        }
+        return;
+      }
     }
     // لما الأغنية تخلص، الزر يرجع لحالته
     await Future<void>.delayed(const Duration(milliseconds: 200)); // design-lint: ok (مؤقت أو مهلة، مش حركة)
