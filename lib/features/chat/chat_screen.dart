@@ -5471,9 +5471,9 @@ class _ChatScreenState extends State<ChatScreen>
                 // مفيش معاينة).
                 MessageLinkPreview(text: message.content),
               ],
-              // سطر صغير جوه الفقاعة يقول الصورة اتبعتت بحجم كام والتوفير
-              // الحقيقي — بدل شيت تأكيد قبل كل إرسال.
-              if (_imageSizeNote(message, mine: mine) case final note?) note,
+              // سطر «وفّرت ٦٤٪» اتشال من الفقاعة: ده كلام للمطورين مش
+              // للمستخدم، وكان بيبان تحت كل صورة مرسلة. الحجمين لسه
+              // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
               if (isMedia)
                 Padding(
                   // 12: الوقت كان ملزوق في حرف الصورة من تحت.
