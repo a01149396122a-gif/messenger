@@ -19,6 +19,7 @@ import 'notified_log.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
 import 'profile_cache.dart';
+import '../design/app_design.dart';
 import '../design/numerals.dart';
 import '../features/chat/mention_text.dart';
 import 'tab_title.dart';
@@ -163,7 +164,9 @@ class NotificationService with WidgetsBindingObserver {
     }
     try {
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // أيقونة الإشعار لازم أحادية اللون (أبيض على شفاف): أندرويد بيلوّنها
+        // بنفسه. أيقونة اللانشر هنا بتطلع مربع أبيض على أندرويد ٨+.
+        android: AndroidInitializationSettings('@drawable/ic_stat_notify'),
       );
       await _plugin.initialize(
         settings: settings,
@@ -560,7 +563,7 @@ class NotificationService with WidgetsBindingObserver {
   }) {
     final sender = senderName.trim();
     final chat = chatTitle.trim();
-    if (sender.isEmpty) return chat.isEmpty ? 'رسايل' : chat;
+    if (sender.isEmpty) return chat.isEmpty ? appBranding.appName : chat;
     if (isGroup && chat.isNotEmpty) return '$chat · $sender';
     return sender;
   }
@@ -788,7 +791,7 @@ class NotificationService with WidgetsBindingObserver {
     try {
       await _plugin.show(
         id: _summaryNotificationId,
-        title: 'رسايل',
+        title: appBranding.appName,
         body: summaryText(chats: chats, messages: total),
         payload: '',
         notificationDetails: NotificationDetails(

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import '../design/app_design.dart';
+
 /// خدمة أمامية (foreground service) بتخلي التطبيق عايش في الخلفية.
 ///
 /// ليه؟ قناة الـ realtime بتقفل لما أندرويد يقتل العملية. الخدمة دي بتخلي
@@ -73,7 +75,7 @@ class KeepAliveService {
       if (await FlutterForegroundTask.isRunningService) return true;
       final result = await FlutterForegroundTask.startService(
         serviceId: _serviceId,
-        notificationTitle: 'رسايل شغال في الخلفية',
+        notificationTitle: '${appBranding.appName} شغال في الخلفية',
         notificationText: 'بيستقبل الرسايل الجديدة',
         notificationInitialRoute: '/',
         callback: keepAliveStartCallback,

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
+import '../../design/app_design.dart';
 import 'call_service.dart';
 
 /// شاشة/إشعار المكالمة الواردة من النظام (شاشة القفل + الإشعار).
@@ -16,7 +17,7 @@ class CallKitService {
 
   static final CallKitService instance = CallKitService._();
 
-  static const String _appName = 'رسايل';
+  static String get _appName => appBranding.appName;
   static const String _incomingChannel = 'المكالمات';
   static const String _missedChannel = 'مكالمات فائتة';
 
