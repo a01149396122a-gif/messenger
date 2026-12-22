@@ -927,6 +927,22 @@ abstract final class Sizes {
   static const Offset textShadowOffset = Offset(0, 2);
 }
 
+/// مقاسات فقاعة الميديا (صورة/فيديو) في المحادثة.
+///
+/// كانت 262/320/64 مكتوبة جوّه `chat_media_bubble` (وواحدة منهم كانت
+/// معلمة باستثناء design-lint). القيم زي ما هي بالظبط، فاللقطات ما
+/// بتتحركش.
+abstract final class ChatMediaMetrics {
+  /// أقصى عرض لصندوق الميديا جوه الفقاعة.
+  static const double maxWidth = 262;
+
+  /// أقصى ارتفاع: اللي نسبة صورته تعدّيه بيتقص عند السقف ده بـcover.
+  static const double maxHeight = 320;
+
+  /// أصغر ضلع (عرض أو ارتفاع) عشان الصورة تفضل قابلة للمس.
+  static const double minSide = 64;
+}
+
 /// Opacity steps for overlays, tints and shadows.
 ///
 /// الشفافية قيمة تصميم زي أي قيمة تانية: مفيش `0.45` مكتوب في شاشة. الاسم
