@@ -824,9 +824,7 @@ class _Buttons extends StatelessWidget {
             if (showSpeaker)
               Expanded(
                 child: _CircleButton(
-                  icon: state.speakerOn
-                      ? Icons.volume_up_rounded
-                      : Icons.phone_in_talk_rounded,
+                  icon: Icons.volume_up_rounded,
                   label: 'مكبر الصوت',
                   active: state.speakerOn,
                   onTap: onSpeaker,
@@ -858,11 +856,7 @@ class _Buttons extends StatelessWidget {
             if (showSpeaker)
               Expanded(
                 child: _CircleButton(
-                  // الأيقونة بتقول المسار الحالي، والدايرة الذهبية بتقول
-                  // إنه مفعّل.
-                  icon: state.speakerOn
-                      ? Icons.volume_up_rounded
-                      : Icons.phone_in_talk_rounded,
+                  icon: Icons.volume_up_rounded,
                   label: 'مكبر الصوت',
                   active: state.speakerOn,
                   onTap: onSpeaker,
