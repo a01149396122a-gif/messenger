@@ -5833,6 +5833,10 @@ class _ChatScreenState extends State<ChatScreen>
     return _audioExtensions.contains(clean.substring(dot + 1).toLowerCase());
   }
 
+  /// كاش مسارات الملفات المحلية للرسايل الصوتية (المفتاح = مسار التخزين).
+  final Map<String, Future<File?>> _voiceFileFutures =
+      <String, Future<File?>>{};
+
   Widget _voiceBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -5894,10 +5898,33 @@ class _ChatScreenState extends State<ChatScreen>
                 },
               )
             else
-              Icon(
-                Icons.graphic_eq_rounded,
-                size: 18,
-                color: context.colors.textSecondary,
+              // الموجة الحقيقية بتترسم حتى وهي واقفة، لو الملف موجود على
+              // الجهاز. قبل كده كانت أيقونة ثابتة، والشكل عند الراحة مش زي
+              // أي ماسنجر. لو الملف مش متحمّل بنسيب الأيقونة بدل ما نرسم
+              // موجة مزيفة.
+              FutureBuilder<File?>(
+                // الـfuture محفوظ لكل مسار: بناء واحد جديد مع كل إعادة رسم
+                // كان بيرجّع الموجة لأيقونة وتاني، نفس علة الرفّة.
+                future: _voiceFileFutures.putIfAbsent(
+                  path,
+                  () => MediaCache.instance.lookup(path),
+                ),
+                builder: (context, snapshot) {
+                  final file = snapshot.data;
+                  if (file == null) {
+                    return Icon(
+                      Icons.graphic_eq_rounded,
+                      size: 18,
+                      color: context.colors.textSecondary,
+                    );
+                  }
+                  return VoiceWaveform(
+                    path: file.path,
+                    position: Duration.zero,
+                    total: total,
+                    onSeek: (target) => unawaited(_toggleVoice(message)),
+                  );
+                },
               ),
             const SizedBox(width: Space.u6),
             Text(
