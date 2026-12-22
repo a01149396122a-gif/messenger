@@ -26,12 +26,11 @@ object MediaIo {
         if (!source.isFile || source.length() <= 0L) return false
         val type = mime?.takeIf { it.isNotBlank() } ?: guessMime(source.name)
         val display = displayName(name, source, type)
-        val isVideo = type.startsWith("video/")
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                saveToMediaStore(context, source, display, type, isVideo)
+                saveToMediaStore(context, source, display, type)
             } else {
-                saveToPublicDir(context, source, display, type, isVideo)
+                saveToPublicDir(context, source, display, type)
             }
         } catch (error: Exception) {
             false
@@ -92,19 +91,42 @@ object MediaIo {
     }
 
     // أندرويد 10+: MediaStore بيكتب في المعرض من غير أي إذن تخزين.
+    private enum class MediaKind { IMAGE, VIDEO, AUDIO, DOCUMENT }
+
+    private fun kindOf(type: String): MediaKind = when {
+        type.startsWith("video/") -> MediaKind.VIDEO
+        type.startsWith("image/") -> MediaKind.IMAGE
+        type.startsWith("audio/") -> MediaKind.AUDIO
+        else -> MediaKind.DOCUMENT
+    }
+
     private fun saveToMediaStore(
         context: Context,
         source: File,
         display: String,
         type: String,
-        isVideo: Boolean,
     ): Boolean {
-        val collection = if (isVideo) {
-            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        // النوع مش فيديو/صورة (PDF، نص، صوت) مالوش مكان في Images: على
+        // أندرويد 10+ الإدخال هناك بيترفض أو بيعمل صف بايظ. Downloads هو
+        // المجموعة الصح للمستندات، وAudio للصوت.
+        val kind = kindOf(type)
+        val collection = when (kind) {
+            MediaKind.VIDEO ->
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            MediaKind.IMAGE ->
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            MediaKind.AUDIO ->
+                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            MediaKind.DOCUMENT ->
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
-        val folder = (if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/" + ALBUM
+        val baseDir = when (kind) {
+            MediaKind.VIDEO -> Environment.DIRECTORY_MOVIES
+            MediaKind.IMAGE -> Environment.DIRECTORY_PICTURES
+            MediaKind.AUDIO -> Environment.DIRECTORY_MUSIC
+            MediaKind.DOCUMENT -> Environment.DIRECTORY_DOWNLOADS
+        }
+        val folder = "$baseDir/$ALBUM"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, display)
             put(MediaStore.MediaColumns.MIME_TYPE, type)
@@ -139,10 +161,14 @@ object MediaIo {
         source: File,
         display: String,
         type: String,
-        isVideo: Boolean,
     ): Boolean {
         val base = Environment.getExternalStoragePublicDirectory(
-            if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES,
+            when (kindOf(type)) {
+                MediaKind.VIDEO -> Environment.DIRECTORY_MOVIES
+                MediaKind.IMAGE -> Environment.DIRECTORY_PICTURES
+                MediaKind.AUDIO -> Environment.DIRECTORY_MUSIC
+                MediaKind.DOCUMENT -> Environment.DIRECTORY_DOWNLOADS
+            },
         )
         val dir = File(base, ALBUM)
         if (!dir.exists() && !dir.mkdirs()) return false

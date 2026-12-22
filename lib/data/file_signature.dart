@@ -69,8 +69,15 @@ String? mimeFromSignature(Uint8List head, {Uint8List? tail}) {
   }
   // Ogg: "OggS"
   if (startsWith(const <int>[0x4F, 0x67, 0x67, 0x53])) return 'audio/ogg';
-  // WebM/Matroska: EBML "1A 45 DF A3"
-  if (startsWith(const <int>[0x1A, 0x45, 0xDF, 0xA3])) return 'video/webm';
+  // EBML: "1A 45 DF A3" — بيشمل WebM وMatroska (.mkv). الفرق في
+  // الـDocType جوه أول كام بايت، فبنقراه بدل ما نسمّي أي EBML webm.
+  if (startsWith(const <int>[0x1A, 0x45, 0xDF, 0xA3])) {
+    final int limit = head.length < 64 ? head.length : 64;
+    final String header = String.fromCharCodes(head.sublist(0, limit));
+    if (header.contains('webm')) return 'video/webm';
+    // mkv مش في قايمة الباكت: بنرجّع null عشان يترفض برسالة واضحة.
+    return null;
+  }
   // MP3: "ID3" أو إطار MPEG (FF Ex/Fx)
   if (startsWith(const <int>[0x49, 0x44, 0x33])) return 'audio/mpeg';
   // BOM نص UTF-16: FF FE (LE) أو FE FF (BE) — قبل فحص إطار MPEG، وإلا
@@ -96,15 +103,15 @@ String? mimeFromSignature(Uint8List head, {Uint8List? tail}) {
     const Set<String> heifBrands = <String>{
       'heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1',
     };
-    if (heifBrands.contains(brand)) return 'image/heic';
     if (brand == 'avif' || brand == 'avis') return 'image/avif';
-    // الـAVIF ممكن يكون البراند الأساسي mif1 والـavif في الـcompatible
-    // brands (بتبدأ من offset 16، كل براند ٤ بايت).
+    // الـcompatible brands (من offset 16، كل براند ٤ بايت) بتتقرا **قبل**
+    // الحكم بـHEIC: AVIF كتير بيحط mif1 كبراند أساسي وavif في القايمة دي.
     for (var offset = 16; offset + 4 <= head.length; offset += 4) {
       final String compatible =
           String.fromCharCodes(head.sublist(offset, offset + 4));
       if (compatible == 'avif' || compatible == 'avis') return 'image/avif';
     }
+    if (heifBrands.contains(brand)) return 'image/heic';
     return 'video/mp4';
   }
   // ZIP: docx/xlsx (الاتنين zip، والفرق في محتواهم)

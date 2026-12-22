@@ -23,6 +23,10 @@ import android.os.IBinder
 class CallForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /// هل الخدمة بقت أمامية فعلًا؟ بيمنع إسقاط مكالمة شغالة لما تحديث
+    /// الاسم لوحده يفشل.
+    private var isForeground = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // الجسم كله جوه try: استثناء في createChannel أو buildNotification
         // كان بيفلت من الـtry (كان حوالين startForeground بس) وبيقتل
@@ -42,11 +46,15 @@ class CallForegroundService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            isForeground = true
         } catch (error: Exception) {
             // SecurityException / ForegroundServiceStartNotAllowedException
             // وأي فشل تاني: بنقف الخدمة بهدوء ونسجّل، بدل ما العملية تقع.
             Log.e(TAG, "call foreground service failed to start", error)
-            stopSelf()
+            // stopSelf(startId) مش stopSelf(): لو وصل startCommand أحدث
+            // (تحديث اسم الطرف التاني) لازم ما يوقّفش الخدمة الشغالة.
+            // ولو كانت بقت أمامية خلاص، الفشل هنا تحديث اسم بس.
+            if (!isForeground) stopSelf(startId)
         }
         return START_NOT_STICKY
     }

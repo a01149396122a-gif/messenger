@@ -98,12 +98,23 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   static void _registerClearOnce() {
     if (_clearRegistered) return;
     _clearRegistered = true;
-    MediaCache.registerMemoryCache(clearWebUrls);
+    MediaCache.registerMemoryCache(() {
+      clearWebUrls();
+      clearCorrupt();
+    });
   }
 
   /// بيمسح كاش اللينكات الموقّعة — مع كاش الميديا ومع تسجيل الخروج
   /// (جهاز مشترك مايفضلش فيه لينكات صور حد تاني).
   static void clearWebUrls() => _webUrls.clear();
+
+  /// مسارات اتأكدنا إن نسخة السيرفر منها تالفة.
+  ///
+  /// من غيرها الحلقة كانت: فك فشل → مسح من الكاش → «جرّب تاني» بينزّل
+  /// نفس البايتات التالفة → فك فشل… إعادة تنزيل لا نهائية.
+  static final Set<String> _corrupt = <String>{};
+
+  static void clearCorrupt() => _corrupt.clear();
 
   /// بيمسح لينك واحد بعينه: لينك رجّع صورة مكسورة لازم ما يفضلش محفوظ
   /// ١٠ دقايق — المحاولة الجاية لازم تجيب لينك جديد.
@@ -274,9 +285,16 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 // «جرّب تاني» ينزّله من جديد بدل ما يقرا نفس التالف.
                 errorBuilder: (context, error, stack) {
                   debugPrint('media image decode failed: ${widget.path} → $error');
-                  unawaited(
-                    MediaCache.instance.evict(widget.path, bucketId: widget.bucket),
-                  );
+                  // مرة واحدة بس: الملف التالف بيتشال من الكاش عشان
+                  // «جرّب تاني» ينزّله من جديد، لكن لو رجع تالف تاني
+                  // الحلقة بتقف والفقاعة بتفضل مكسورة برسالة.
+                  final String key = _webKey(widget.path, widget.bucket);
+                  if (_corrupt.add(key)) {
+                    unawaited(
+                      MediaCache.instance
+                          .evict(widget.path, bucketId: widget.bucket),
+                    );
+                  }
                   return broken(context, error, stack);
                 },
               );

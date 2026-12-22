@@ -40,10 +40,19 @@ class VoiceWaveform extends StatefulWidget {
   static bool _clearRegistered = false;
 
   /// الموجات ملك الحساب: بتتمسح مع كاش الميديا ومع الخروج.
+  static int _epoch = 0;
+
   static void _registerClearOnce() {
     if (_clearRegistered) return;
     _clearRegistered = true;
-    MediaCache.registerMemoryCache(_cache.clear);
+    MediaCache.registerMemoryCache(_clearAll);
+  }
+
+  /// مسح الكاش مع تسجيل الخروج/مسح الميديا: العصر بيتزوّد عشان أي قراءة
+  /// شغالة ما تعيد تلويث الخريطة ببيانات الحساب القديم.
+  static void _clearAll() {
+    _epoch++;
+    _cache.clear();
   }
 
   static void _remember(String path, List<double> samples) {
@@ -77,6 +86,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
     // المسار وقت البدء: لو الودجت اتغيّر وهو بينتظر، البيانات دي بتاعة
     // المسار القديم ومش لازم تتحفظ باسم الجديد.
     final path = widget.path;
+    final int epoch = VoiceWaveform._epoch;
     final cached = VoiceWaveform._cache[path];
     if (cached != null) {
       setState(() => _samples = cached);
@@ -88,7 +98,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
         path: path,
         noOfSamples: 48,
       );
-      VoiceWaveform._remember(path, data);
+      if (epoch == VoiceWaveform._epoch) VoiceWaveform._remember(path, data);
       if (mounted && path == widget.path) setState(() => _samples = data);
     } catch (_) {
       // الملف تلف أو المنصة رفضت: منرسمش موجة كدابة، بنسيب الشريط بس.
