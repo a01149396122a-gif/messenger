@@ -16,10 +16,17 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 // FlutterFragmentActivity مش FlutterActivity: بلجن البصمة (local_auth) بيبني
 // BiometricPrompt جوه Fragment، والـ Prompt ده مش بيشتغل على Activity عادية.
 class MainActivity : FlutterFragmentActivity() {
+
+    /// عمليات الملفات (نسخ/مشاركة/تثبيت) بتعمل IO على القرص: على المين
+    /// ثريد كانت بتجمّد الواجهة مع الملفات الكبيرة. تنفيذ واحد بالترتيب
+    /// كفاية، والرد بيرجع على المين ثريد زي ما Flutter متوقع.
+    private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermission: String? = null
 
@@ -96,6 +103,8 @@ class MainActivity : FlutterFragmentActivity() {
             null,
         )
         pendingPermissionResult = null
+        // مفيش عمليات ملفات جديدة بعد التدمير.
+        ioExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -139,26 +148,32 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_IO_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "saveMedia" -> result.success(
-                        MediaIo.save(
-                            this,
-                            call.argument<String>("path"),
-                            call.argument<String>("name"),
-                            call.argument<String>("mime"),
-                        )
-                    )
-                    "shareMedia" -> result.success(
-                        MediaIo.share(
-                            this,
-                            call.argument<String>("path"),
-                            call.argument<String>("name"),
-                            call.argument<String>("mime"),
-                            call.argument<String>("text"),
-                        )
-                    )
-                    "shareText" -> result.success(
-                        MediaIo.shareText(this, call.argument<String>("text"))
-                    )
+                    "saveMedia" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name")
+                        val mime = call.argument<String>("mime")
+                        ioExecutor.execute {
+                            val saved = MediaIo.save(this, path, name, mime)
+                            runOnUiThread { result.success(saved) }
+                        }
+                    }
+                    "shareMedia" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name")
+                        val mime = call.argument<String>("mime")
+                        val text = call.argument<String>("text")
+                        ioExecutor.execute {
+                            val shared = MediaIo.share(this, path, name, mime, text)
+                            runOnUiThread { result.success(shared) }
+                        }
+                    }
+                    "shareText" -> {
+                        val text = call.argument<String>("text")
+                        ioExecutor.execute {
+                            val shared = MediaIo.shareText(this, text)
+                            runOnUiThread { result.success(shared) }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -173,9 +188,13 @@ class MainActivity : FlutterFragmentActivity() {
                     "openInstallSettings" ->
                         result.success(UpdateInstaller.openInstallSettings(this))
                     "install" -> {
-                        val (outcome, detail) =
-                            UpdateInstaller.install(this, call.argument<String>("path"))
-                        result.success(mapOf("outcome" to outcome, "detail" to detail))
+                        val path = call.argument<String>("path")
+                        ioExecutor.execute {
+                            val (outcome, detail) = UpdateInstaller.install(this, path)
+                            runOnUiThread {
+                                result.success(mapOf("outcome" to outcome, "detail" to detail))
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }
