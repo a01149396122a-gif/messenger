@@ -65,8 +65,14 @@ void main() {
     // الخروج من شاشة الإعدادات، والديالوج نفسه في البروفايل.
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
-    await tester.pumpAndSettle();
+    // الشاشة بقت أطول (لوجو فوق الإصدار)، فبننزل لحد ما الزرار يبان بدل
+    // مسافة ثابتة بتفشل كل ما الإعدادات تزيد سطر.
+    for (var i = 0;
+        i < 4 && find.text('تسجيل الخروج').evaluate().isEmpty;
+        i++) {
+      await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();
 
