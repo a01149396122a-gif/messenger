@@ -220,6 +220,22 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   }
 }
 
+/// نص «إمتى» في صف سجل المكالمات: الساعة لو النهارده، «أمس» لو امبارح،
+/// وإلا التاريخ + الساعة.
+///
+/// `now` بارامتر اختياري عشان التست يثبّت الساعة: قبل كده كانت الدالة
+/// بتقرا `DateTime.now()` جوّاها، فأي تست بيحط تاريخ مطلق كان بيكسر لما
+/// اليوم يتغيّر (وده اللي حصل مع نص الليل).
+String callWhenLabel(DateTime at, {DateTime? now}) {
+  final DateTime ref = now ?? DateTime.now();
+  final DateTime today = DateTime(ref.year, ref.month, ref.day);
+  final DateTime day = DateTime(at.year, at.month, at.day);
+  final String hm = Ar.clock(at);
+  if (day == today) return hm;
+  if (today.difference(day).inDays == 1) return 'أمس $hm';
+  return '${Ar.dayMonth(at)} $hm';
+}
+
 class _CallRow extends StatelessWidget {
   const _CallRow({
     required this.call,
@@ -244,7 +260,7 @@ class _CallRow extends StatelessWidget {
         call.status == CallStatus.declined ||
         call.status == CallStatus.failed;
     final name = peerName.isNotEmpty ? peerName : 'مستخدم';
-    final when = _formatWhen(call.startedAt);
+    final when = callWhenLabel(call.startedAt);
 
     return InkWell(
       onTap: onTap,
@@ -351,13 +367,5 @@ class _CallRow extends StatelessWidget {
     }
   }
 
-  static String _formatWhen(DateTime at) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(at.year, at.month, at.day);
-    final hm = Ar.clock(at);
-    if (day == today) return hm;
-    if (today.difference(day).inDays == 1) return 'أمس $hm';
-    return '${Ar.dayMonth(at)} $hm';
-  }
+
 }

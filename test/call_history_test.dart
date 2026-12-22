@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';
+import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/calls/call_models.dart';
 import 'package:messenger/features/calls/call_repository.dart';
 import 'package:messenger/theme/app_theme.dart';
@@ -323,13 +324,18 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    // تواريخ نسبية لساعة التشغيل: الأقدم لازم يبقى «أمس». تاريخ مثبّت
+    // كان بيقع بعد نص الليل (٢٠ ديسمبر بيبقى «قبل يومين» يوم ٢٢).
+    final DateTime yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final DateTime anchor =
+        DateTime(yesterday.year, yesterday.month, yesterday.day, 23, 0);
     final calls = <CallSession>[
       for (var i = 0; i < 60; i++)
         _call(
           id: 'p$i',
           status: CallStatus.missed,
           outgoing: false,
-          at: DateTime(2026, 12, 20, 23, 0).subtract(Duration(minutes: i)),
+          at: anchor.subtract(Duration(minutes: i)),
         ),
     ];
     final repo = _PagedCallRepository(
@@ -355,5 +361,29 @@ void main() {
     expect(find.text('عرض المزيد'), findsNothing);
     await tester.scrollUntilVisible(find.textContaining('أمس ٢٢:٠١'), 400);
     expect(find.textContaining('أمس ٢٢:٠١'), findsOneWidget);
+  });
+
+  // نص «إمتى» بيعتمد على اليوم الحالي، فبنثبّت `now` بدل ما نستنى ساعة
+  // التشغيل — ده اللي كان بيخلّي التست يقع بعد نص الليل.
+  test('نص وقت المكالمة: النهارده / أمس / أقدم', () {
+    final now = DateTime(2026, 12, 22, 10, 30);
+
+    expect(callWhenLabel(DateTime(2026, 12, 22, 9, 5), now: now),
+        Ar.clock(DateTime(2026, 12, 22, 9, 5)));
+
+    expect(callWhenLabel(DateTime(2026, 12, 21, 22, 1), now: now),
+        'أمس ${Ar.clock(DateTime(2026, 12, 21, 22, 1))}');
+
+    // أقدم من امبارح: تاريخ + ساعة، مش «أمس».
+    final older = callWhenLabel(DateTime(2026, 12, 20, 22, 1), now: now);
+    expect(older.startsWith('أمس'), isFalse);
+    expect(older.contains(Ar.clock(DateTime(2026, 12, 20, 22, 1))), isTrue);
+  });
+
+  test('نص وقت المكالمة على حدود نص الليل', () {
+    // الساعة ٠٠:٠٥ يوم ٢٢: مكالمة الساعة ٢٣:٣٠ يوم ٢١ لسه «أمس».
+    final now = DateTime(2026, 12, 22, 0, 5);
+    expect(callWhenLabel(DateTime(2026, 12, 21, 23, 30), now: now),
+        'أمس ${Ar.clock(DateTime(2026, 12, 21, 23, 30))}');
   });
 }
