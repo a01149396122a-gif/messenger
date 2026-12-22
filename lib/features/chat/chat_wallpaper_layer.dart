@@ -151,6 +151,9 @@ class _CustomImage extends StatefulWidget {
 class _CustomImageState extends State<_CustomImage> {
   Future<File?>? _future;
 
+  /// آخر خلفية اترسمت: بتفضل ظاهرة لحد ما البديل يجهز.
+  File? _shown;
+
   @override
   void initState() {
     super.initState();
@@ -175,7 +178,12 @@ class _CustomImageState extends State<_CustomImage> {
     return FutureBuilder<File?>(
       future: _future,
       builder: (context, snapshot) {
-        final file = snapshot.data;
+        final loaded = snapshot.data;
+        if (loaded != null) _shown = loaded;
+        final file = loaded ??
+            (snapshot.connectionState == ConnectionState.waiting
+                ? _shown
+                : null);
         if (file == null) {
           return ColoredBox(color: context.colors.chatCanvas);
         }
@@ -186,6 +194,7 @@ class _CustomImageState extends State<_CustomImage> {
           fit: BoxFit.cover,
           width: double.infinity,
           height: double.infinity,
+          gaplessPlayback: true,
           // فك الترميز بعرض الشاشة مش بحجم الصورة الأصلي: صورة 12 ميجا
           // بكسل كانت بتاخد ~48 ميجا في الذاكرة.
           cacheWidth: width,

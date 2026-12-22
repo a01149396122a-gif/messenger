@@ -337,7 +337,7 @@ class _EmptyState extends StatelessWidget {
 ///
 /// بيتحمّل مع الشيت، ولو لسه مفيش تفاعلات بيفضل مخفي — صاحب الحالة مش
 /// محتاج سطر فاضي يقول «مفيش».
-class _ReactionsStrip extends StatelessWidget {
+class _ReactionsStrip extends StatefulWidget {
   const _ReactionsStrip({
     required this.repository,
     required this.statusId,
@@ -349,9 +349,28 @@ class _ReactionsStrip extends StatelessWidget {
   final StatusTokens tokens;
 
   @override
+  State<_ReactionsStrip> createState() => _ReactionsStripState();
+}
+
+class _ReactionsStripState extends State<_ReactionsStrip> {
+  /// طلب واحد للحالة: قبل كده الـFuture كان بيتعمل جوه build، فأي إعادة
+  /// رسم (سحب الشيت، وصول تفاعل جديد) كانت بتضرب طلب شبكة جديد والشريط
+  /// يختفي ويرجع تاني.
+  late Future<StatusReactions> _future = widget.repository.reactions(widget.statusId);
+
+  @override
+  void didUpdateWidget(_ReactionsStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.statusId != widget.statusId) {
+      _future = widget.repository.reactions(widget.statusId);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final tokens = widget.tokens;
     return FutureBuilder<StatusReactions>(
-      future: repository.reactions(statusId),
+      future: _future,
       builder: (context, snapshot) {
         final reactions = snapshot.data ?? StatusReactions.empty;
         if (reactions.isEmpty) return const SizedBox.shrink();

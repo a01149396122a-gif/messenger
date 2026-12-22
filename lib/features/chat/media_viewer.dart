@@ -744,6 +744,7 @@ class _MediaViewerState extends State<MediaViewer>
           file,
           fit: BoxFit.scaleDown,
           cacheWidth: _decodeWidth(context),
+          gaplessPlayback: true,
           errorBuilder: (_, __, ___) => const SizedBox.shrink(),
         );
       },
@@ -794,6 +795,7 @@ class _MediaViewerState extends State<MediaViewer>
         return Image.file(
           file,
           fit: BoxFit.scaleDown,
+          gaplessPlayback: true,
           // نفس سبب المعاينة: فك ترميز كامل لصورة كبيرة بيوقع التطبيق.
           cacheWidth: _decodeWidth(context),
           errorBuilder: (_, __, ___) => _broken(context),

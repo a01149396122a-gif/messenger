@@ -50,10 +50,15 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
 
   /// الطلب بيتعمل مرة واحدة وبيتحفظ في الـ state: إعادة بناء الرسالة
   /// (تمرير، تحديد، تفاعل) مش بتعمل نداء تاني.
+  /// آخر معاينة ظهرت: بتفضل على الشاشة لحد ما الجديدة تجهز، بدل ما
+  /// الكارت يختفي ويرجع تاني مع كل تغيير في نص الرسالة.
+  LinkPreview? _shown;
+
   void _prepare() {
     final url = singleLinkIn(widget.text);
     if (url == _url) return;
     _url = url;
+    if (url == null) _shown = null;
     _future = url == null
         ? null
         : (widget.service ?? LinkPreviewService.instance).previewFor(url);
@@ -68,10 +73,16 @@ class _MessageLinkPreviewState extends State<MessageLinkPreview> {
       future: future,
       builder: (BuildContext context, AsyncSnapshot<LinkPreview?> snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const SizedBox.shrink();
+          final shown = _shown;
+          if (shown == null) return const SizedBox.shrink();
+          return _card(shown, url);
         }
         final preview = snapshot.data;
-        if (preview == null || !preview.isUseful) return const SizedBox.shrink();
+        if (preview == null || !preview.isUseful) {
+          _shown = null;
+          return const SizedBox.shrink();
+        }
+        _shown = preview;
         return _card(preview, url);
       },
     );
@@ -196,33 +207,21 @@ class _PreviewThumb extends StatefulWidget {
 }
 
 class _PreviewThumbState extends State<_PreviewThumb> {
-  bool _allowed = false;
-  bool _checked = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _check();
-  }
-
-  Future<void> _check() async {
-    final ok =
-        await MediaDownloadPreferences.instance.permits(MediaKind.images);
-    if (!mounted) return;
-    setState(() {
-      _allowed = ok;
-      _checked = true;
-    });
-  }
-
+  // القرار بيتاخد من غير await: الفحص غير المتزامن كان بيخلي المصغّرة
+  // تظهر متأخرة بعد ما الكارت اترسم، فالكارت كان بيترف.
   @override
   Widget build(BuildContext context) {
-    if (!_checked || !_allowed) return const SizedBox.shrink();
+    if (!MediaDownloadPreferences.instance.allowsKind(MediaKind.images)) {
+      return const SizedBox.shrink();
+    }
     return Image.network(
       widget.image,
       height: 110,
       width: double.infinity,
       fit: BoxFit.cover,
+      // نفس الصورة بتتبني تاني مع كل إعادة رسم للمعاينة: من غير ده
+      // بتفضى وتنزل من جديد.
+      gaplessPlayback: true,
       errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
           const SizedBox.shrink(),
       loadingBuilder: (

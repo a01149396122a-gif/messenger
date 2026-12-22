@@ -168,6 +168,8 @@ class _AvatarContent extends StatelessWidget {
               url,
               width: w,
               height: h,
+              // لينك جديد كل مرة = إطار فاضي مكان الصورة لحظة التبديل.
+              gaplessPlayback: true,
               cacheWidth: decodeCachePixels(context, w),
               cacheHeight: decodeCachePixels(context, h),
               fit: BoxFit.cover,
