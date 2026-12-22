@@ -80,7 +80,7 @@ class CallForegroundService : Service() {
         return builder
             .setContentTitle("مكالمة جارية")
             .setContentText("التطبيق شغّال عشان المكالمة متقطعش")
-            .setSmallIcon(android.R.drawable.ic_menu_call)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setOngoing(true)
             .build()
     }
