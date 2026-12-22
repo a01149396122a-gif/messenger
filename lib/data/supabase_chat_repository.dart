@@ -712,12 +712,15 @@ class SupabaseChatRepository implements ChatRepository {
         event: statusPrivacyChangedEvent,
         payload: statusPrivacySignalPayload(userId),
       );
-    } catch (_) {
+    } catch (error, stack) {
       // القناة مش حرجة: الشريط هيعيد القراءة أول ما يفتح تاني على أي حال.
+      CrashReporting.record(error, stack, reason: 'realtime:typing_channel');
     } finally {
       try {
         await channel?.unsubscribe();
-      } catch (_) {}
+      } catch (error, stack) {
+        CrashReporting.record(error, stack, reason: 'realtime:unsubscribe');
+      }
     }
   }
 
@@ -1236,7 +1239,9 @@ class SupabaseChatRepository implements ChatRepository {
           if (old != null) {
             try {
               await _db.removeChannel(old);
-            } catch (_) {}
+            } catch (error, stack) {
+              CrashReporting.record(error, stack, reason: 'realtime:remove_channel');
+            }
           }
           await openChannel();
         };
@@ -1988,7 +1993,9 @@ class SupabaseChatRepository implements ChatRepository {
         if (current != null) {
           try {
             await _db.removeChannel(current);
-          } catch (_) {}
+          } catch (error, stack) {
+            CrashReporting.record(error, stack, reason: 'realtime:remove_channel');
+          }
         }
       },
     );

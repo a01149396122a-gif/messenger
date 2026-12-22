@@ -9,6 +9,7 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'crash_reporting.dart';
+import 'permission_service.dart';
 import 'voice_recorder_web_stub.dart'
     if (dart.library.html) 'voice_recorder_web.dart';
 
@@ -173,7 +174,14 @@ class VoiceService {
     if (_recording) return VoiceStartResult.ok;
     if (kIsWeb) return _startWeb();
     try {
-      if (!await _recorder.hasPermission()) return VoiceStartResult.denied;
+      // إذن الميكروفون من مكان واحد زي باقي الأذونات: نفس الرسالة ونفس
+      // معالجة «مرفوض نهائي» على أندرويد، مش سؤال مباشر للبلجن.
+      final permission =
+          await PermissionService.instance.ensure(AppPermission.microphone);
+      if (permission == PermissionOutcome.denied ||
+          permission == PermissionOutcome.blocked) {
+        return VoiceStartResult.denied;
+      }
       final dir = await getTemporaryDirectory();
       final stamp = DateTime.now().millisecondsSinceEpoch;
 
