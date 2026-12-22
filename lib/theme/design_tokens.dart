@@ -894,8 +894,9 @@ abstract final class Sizes {
   /// قطر نقطة التسجيل الحمراء.
   static const double recordingDotSize = 10;
 
-  /// مقبض الشيت السفلي: العرض × الارتفاع.
-  static const double sheetHandleWidth = 40;
+  /// مقبض الشيت السفلي: العرض × الارتفاع (٣٦×٤ في مواصفة شيت «محادثة
+  /// جديدة»: عريض بما يكفي للمس، ورفيع بما يكفي إنه يبان مقبض مش شريط).
+  static const double sheetHandleWidth = 36;
   static const double sheetHandleHeight = 4;
 
   /// أدنى مقاس لخلية ملصق في شبكة الملصقات.

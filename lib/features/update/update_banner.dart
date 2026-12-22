@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
@@ -10,16 +11,65 @@ import '../../theme/design_tokens.dart';
 /// مش نافذة ومش إزعاج: سطر واحد، زرار تحديث، وزرار «بعدين» بيخفيه.
 ///
 /// الشكل من جدول ٨: شريط بخلفية accentGoldSubtle، شريط جانبي ٣px ذهبي، حد
-/// سفلي رفيع ذهبي، نص `meta`، وهدف لمس كامل للزرارين.
-class UpdateBanner extends StatelessWidget {
+/// سفلي رفيع ذهبي، نص `meta`، وزرار [FilledButton] بشكل كبسولة.
+///
+/// الزرار مش بيسيب المستخدم في نص الطريق: بيدخل حالة تحميل فورًا (سبينر
+/// مكان النص، والضغط المكرر مقفول)، ولو فتح شاشة التحديث فشل بيفتح رابط
+/// الـAPK في المتصفح، ولو ده فشل كمان بيقول للمستخدم بصراحة.
+class UpdateBanner extends StatefulWidget {
   const UpdateBanner({
     super.key,
     required this.onOpen,
     required this.onDismiss,
   });
 
-  final void Function(AppUpdate update) onOpen;
+  /// بيفتح شاشة التحديث. بيرجّع Future عشان الشريط يعرف يمسك الفشل.
+  final Future<void> Function(AppUpdate update) onOpen;
   final void Function(AppUpdate update) onDismiss;
+
+  @override
+  State<UpdateBanner> createState() => _UpdateBannerState();
+}
+
+class _UpdateBannerState extends State<UpdateBanner> {
+  /// الطلب شغال: السبينر ظاهر والضغط المكرر مقفول.
+  bool _opening = false;
+
+  Future<void> _open(AppUpdate update) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      await widget.onOpen(update);
+    } catch (_) {
+      // شاشة التحديث فشلت: بنفتح رابط الـAPK بره التطبيق بدل ما الزرار
+      // يبقى ميّت.
+      await _openInBrowser(update);
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  /// الخطة البديلة: رابط الـAPK في المتصفح. لو فشل برضه، رسالة واضحة.
+  Future<void> _openInBrowser(AppUpdate update) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        update.downloadUrl,
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      opened = false;
+    }
+    if (!mounted || opened) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('مش قادر أفتح صفحة التنزيل. جرّب تاني بعد شوية.'),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(Space.u16),
+        duration: AppTiming.base.resultHold,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,27 +136,40 @@ class UpdateBanner extends StatelessWidget {
               // مرن: على شاشة ١٦٦px الأيقونة + الزرار + علامة الإغلاق
               // كانوا بيفيضوا ٤٠px.
               Flexible(
-                child: TextButton(
-                  onPressed: () => onOpen(update),
-                  style: TextButton.styleFrom(
+                child: FilledButton(
+                  onPressed: _opening ? null : () => _open(update),
+                  style: FilledButton.styleFrom(
                     // جوه Row: العرض اللانهائي بيكسر التخطيط.
                     minimumSize: const Size(
                       Sizes.touchTargetMin,
                       Sizes.touchTargetMin,
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: Space.u8),
-                    foregroundColor: colors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    disabledBackgroundColor: colors.primary,
+                    disabledForegroundColor: colors.onPrimary,
+                    shape: const StadiumBorder(),
+                    textStyle: context.typography.button,
                   ),
-                  child: const Text(
-                    'تحديث',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: _opening
+                      ? SizedBox.square(
+                          dimension: Sizes.iconSm,
+                          child: CircularProgressIndicator(
+                            strokeWidth: Sizes.borderWidth,
+                            color: colors.onPrimary,
+                          ),
+                        )
+                      : const Text(
+                          'تحديث',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                 ),
               ),
               IconButton(
                 tooltip: 'بعدين',
-                onPressed: () => onDismiss(update),
+                onPressed: () => widget.onDismiss(update),
                 icon: Icon(
                   Icons.close,
                   size: Sizes.iconSm,

@@ -1568,65 +1568,93 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// شيت «محادثة جديدة»: مقبض سحب مركزي 36×4، كل أيقونة في دايرة ناعمة
+  /// 40×40، صفوف أضيق، وفواصل خفيفة بينهم.
   void _showNewChatSheet() {
-    final accent = context.colors.accentGold;
+    final colors = context.colors;
     showAppSheet<void>(
       context: context,
       // آخر بند «مجموعة جديدة» كان بيتقطع على الشاشات القصيرة.
       scrollBody: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // المواصفة: عنوان الشيت dialogTitle.
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                Space.u16,
-                Space.u12,
-                Space.u16,
-                Space.u4,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  'محادثة جديدة',
-                  style: context.typography.dialogTitle.copyWith(
-                    color: context.colors.textPrimary,
+      builder: (sheetContext) {
+        final rows = <Widget>[
+          ListTile(
+            leading: const _SheetRowIcon(icon: Icons.person_add_alt_1),
+            title: const Text('محادثة جديدة'),
+            subtitle: const Text('باسم المستخدم'),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              _startDirect();
+            },
+          ),
+          ListTile(
+            leading: const _SheetRowIcon(icon: Icons.people_outline),
+            title: const Text('من الأصحاب'),
+            subtitle: const Text('اللي عندهم حساب في تليفونك'),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              _startFromContacts();
+            },
+          ),
+          ListTile(
+            leading: const _SheetRowIcon(icon: Icons.group_add),
+            title: const Text('مجموعة جديدة'),
+            subtitle: const Text('باسم + أعضاء'),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              _startGroup();
+            },
+          ),
+        ];
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const SizedBox(height: Space.u8),
+              Center(
+                child: Container(
+                  width: Sizes.sheetHandleWidth,
+                  height: Sizes.sheetHandleHeight,
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: BorderRadiusDirectional.circular(Radii.pill),
                   ),
                 ),
               ),
-            ),
-            ListTile(
-              leading: Icon(Icons.person_add_alt_1, color: accent),
-              title: const Text('محادثة جديدة'),
-              subtitle: const Text('باسم المستخدم'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _startDirect();
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.people_outline, color: accent),
-              title: const Text('من الأصحاب'),
-              subtitle: const Text('اللي عندهم حساب في تليفونك'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _startFromContacts();
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.group_add, color: accent),
-              title: const Text('مجموعة جديدة'),
-              subtitle: const Text('باسم + أعضاء'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _startGroup();
-              },
-            ),
-            SizedBox(height: context.spacing.lg),
-          ],
-        ),
-      ),
+              // المواصفة: عنوان الشيت dialogTitle.
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16,
+                  Space.u12,
+                  Space.u16,
+                  Space.u8,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    'محادثة جديدة',
+                    style: context.typography.dialogTitle.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              for (var index = 0; index < rows.length; index++) ...<Widget>[
+                if (index > 0)
+                  Divider(
+                    height: Sizes.dividerThickness,
+                    thickness: Sizes.dividerThickness,
+                    indent: Space.u16 + Space.u40 + Space.u12,
+                    endIndent: Space.u16,
+                    color: colors.border,
+                  ),
+                rows[index],
+              ],
+              SizedBox(height: context.spacing.lg),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -2606,6 +2634,27 @@ class _GroupDialogState extends State<_GroupDialog> {
               : const Text('أنشئ'),
         ),
       ],
+    );
+  }
+}
+
+/// أيقونة صف جوه شيت: دايرة ناعمة 40×40 بدل أيقونة عريانة.
+class _SheetRowIcon extends StatelessWidget {
+  const _SheetRowIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: Space.u40,
+      height: Space.u40,
+      decoration: BoxDecoration(
+        color: context.colors.selectedRowBg,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: Sizes.iconMd, color: context.colors.accentGold),
     );
   }
 }
