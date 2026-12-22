@@ -52,8 +52,7 @@ class ChatImageBubble extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(Radii.r10),
         child: ConstrainedBox(
-          // design-lint: ok (نقل حرفي لعرض الميديا 262 من الشات، مفيش توكن ليه)
-          constraints: const BoxConstraints(maxWidth: 262),
+          constraints: const BoxConstraints(maxWidth: 262), // design-lint: ok (نقل حرفي لعرض الميديا 262 من الشات، مفيش توكن ليه)
           child: Stack(
             children: <Widget>[
               // الهيكل ورا الصورة: الـplaceholder بيختفي أول ما اللينك
