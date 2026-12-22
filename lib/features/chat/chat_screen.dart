@@ -695,6 +695,13 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void dispose() {
     PerfLog.channels('chat_closed');
+    // رسالة الحالة (زي «الصوت مش بيشتغل») بتفضل متعلقة فوق الشاشات التانية
+    // لو المستخدم خرج من المحادثة قبل ما الست ثواني تخلص. بنشيلها مع الخروج.
+    try {
+      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    } catch (_) {
+      // الشاشة اتقفلت خلاص
+    }
     // الخروج من المحادثة = قراءة فورية: من غير كده العلامة بتستنى الدورة
     // الجاية والطرف التاني بيشوف ✓ رمادي دقايق بعد ما الرسالة اتقرأت.
     unawaited(_flushRead());
