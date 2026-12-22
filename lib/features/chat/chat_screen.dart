@@ -70,6 +70,7 @@ import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
+import 'chat_media_bubble.dart';
 import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
@@ -3421,6 +3422,8 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// فقاعة الصورة: الرسم في [ChatImageBubble]، وهنا بس حراس المحتوى
+  /// وحالة «مفيش مسار».
   Widget _imageBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -3429,150 +3432,26 @@ class _ChatScreenState extends State<ChatScreen>
       );
     }
     // مقاس الصندوق من الميتاداتا: الفقاعة بتحجز ارتفاعها الحقيقي من أول
-    // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل (كانت 35px فاضية
-    // وبعدين قفزة ~1100px على شات طويل).
-    final box = _imageBox(message);
+    // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل.
+    final box = chatImageBox(message);
     final path = message.attachmentPath;
-    // صورتك انت: الملف موجود على جهازك أصلًا، فمفيش أي سبب تسأل «نزّل»
-    // قبل ما تبان. قبل كده صورتك اللي بعتها كانت بتستنى دوسة زي صورة
-    // جاية من حد تاني.
-    final mine = message.senderId == widget.me.id;
-    if (path != null && box.height == null) {
-      // ميتاداتا ناقصة: بنسيب الصورة تاخد مقاسها الحقيقي (بسقف 262) بدل ما
-      // نحشرها في صندوق 4:3 وتسيب فراغ حواليها — مربعة 64×64 كانت بتترسم
-      // 196 جوه صندوق 262.
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.r10),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 262),
-          child: Stack(
-            children: <Widget>[
-              // الهيكل ورا الصورة: الـplaceholder بيختفي أول ما اللينك
-              // يوصل، وImage.network بيرسم فاضي لحد أول فريم — فالمربع
-              // كان بيفضل لون واحد ٢ ثانية.
-              Positioned.fill(
-                child: _mediaSkeleton(width: 200, height: 150),
-              ),
-              CachedMediaImage(
-                path: path,
-                alwaysLoad: mine,
-                fit: BoxFit.contain,
-                onTap: () => unawaited(_showImage(path)),
-                placeholder: _mediaSkeleton(width: 200, height: 150),
-                errorWidget: _mediaBroken(width: 120, height: 90),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
     if (path == null) {
       // رسالة صورة من غير مسار: كانت بتترسم أيقونة غامقة على خلفية غامقة
       // فبتبان مربع فاضي. بنسجّل الحالة كمان عشان تبان في الكونسول.
       debugPrint('chat image without path: ${message.id}');
-      return _mediaBroken(width: box.width, height: box.height ?? box.width);
+      return ChatMediaBroken(width: box.width, height: box.height ?? box.width);
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.r10),
-      child: Stack(
-        children: <Widget>[
-          // نفس السبب: الهيكل بيفضل تحت الصورة لحد ما أول فريم يترسم،
-          // فمفيش لحظة «مربع فاضي» بين اللينك والرسم.
-          Positioned.fill(
-            child:
-                _mediaSkeleton(width: box.width, height: box.height ?? box.width),
-          ),
-          CachedMediaImage(
-            path: path,
-            alwaysLoad: mine,
-            width: box.width,
-            height: box.height,
-            fit: box.fit,
-            onTap: () => unawaited(_showImage(path)),
-            placeholder:
-                _mediaSkeleton(width: box.width, height: box.height ?? box.width),
-            errorWidget:
-                _mediaBroken(width: box.width, height: box.height ?? box.width),
-          ),
-        ],
-      ),
+    // صورتك انت: الملف موجود على جهازك أصلًا، فمفيش أي سبب تسأل «نزّل»
+    // قبل ما تبان.
+    final mine = message.senderId == widget.me.id;
+    return ChatImageBubble(
+      path: path,
+      width: box.width,
+      height: box.height,
+      fit: box.fit,
+      alwaysLoad: mine,
+      onTap: () => unawaited(_showImage(path)),
     );
-  }
-
-  /// هيكل تحميل الميديا: بلوك بلون الهيكل + مؤشر واضح.
-  ///
-  /// السبينر الافتراضي بياخد لون العلامة (أخضر غامق) على فقاعة خضرا، فكان
-  /// الصندوق بيبان **فاضي تمامًا** وهو فعليًا بيحمّل.
-  Widget _mediaSkeleton({required double width, required double height}) {
-    // لون الهيكل العام كان قريب جدًا من لون الفقاعة، فالمربع كان بيبان
-    // «لون واحد فاضي» ثانية ونص قبل ما الصورة تظهر. بنخلط لون النص
-    // الشفاف على سطح الفقاعة عشان الفرق يبان في أي باليت وأي وضع.
-    final Color base = Color.alphaBlend(
-      context.colors.textSecondary.withValues(alpha: Opacities.a16),
-      context.colors.skeletonBase,
-    );
-    return Container(
-      width: width,
-      height: height,
-      color: base,
-      alignment: Alignment.center,
-      child: SizedBox(
-        width: Space.u24,
-        height: Space.u24,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: context.colors.textSecondary,
-        ),
-      ),
-    );
-  }
-
-  /// ميديا مش موجودة: أيقونة بلون واضح على أي خلفية، مش الأيقونة الغامقة
-  /// الافتراضية اللي كانت بتختفي على الفقاعة.
-  Widget _mediaBroken({required double width, required double height}) {
-    return Container(
-      width: width,
-      height: height,
-      color: context.colors.skeletonBase,
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.broken_image_outlined,
-        size: Sizes.iconXl,
-        color: context.colors.textSecondary,
-      ),
-    );
-  }
-
-  /// مقاس فقاعة الصورة + طريقة الرسم.
-  ///
-  /// - العرض = عرض الصورة الفعلي بسقف 262 (فقاعة 262 لجواها صورة 220 كانت
-  ///   بتسيب شريط فاضي 42px على الجنب).
-  /// - الارتفاع من نسبة الصورة: العرض ÷ النسبة. صورة 1400×500 على 262
-  ///   تطلع 94px، مش 165 مقصوصة.
-  /// - القص مسموح في حالة واحدة: صورة طويلة تعدّي سقف 320 — دي بتتقص
-  ///   عند 320 بـcover.
-  /// - ميتاداتا ناقصة (رسالة قديمة): 4:3 وcontain — بنعرض الصورة كاملة
-  ///   بدل ما نقصّها وإحنا مش عارفين نسبتها.
-  ({double width, double? height, BoxFit fit}) _imageBox(ChatMessage message) {
-    const maxWidth = 262.0;
-    const maxHeight = 320.0;
-    final w = (message.metadata?['width'] as num?)?.toDouble();
-    final h = (message.metadata?['height'] as num?)?.toDouble();
-    final known = w != null && h != null && w > 0 && h > 0;
-
-    if (!known) {
-      // ميتاداتا ناقصة (رسالة قديمة): من غير ارتفاع محجوز. الصندوق بيسيب
-      // الصورة تاخد نسبتها الحقيقية بدل ما نحشرها في 4:3 وتسيب فراغ
-      // حواليها (مربعة 64×64 كانت بتترسم 196 جوه صندوق 262).
-      return (width: maxWidth, height: null, fit: BoxFit.contain);
-    }
-    // بدون حد أدنى كبير: صورة 64×64 بتترسم 64 والفقاعة بتحضنها.
-    final boxWidth = w.clamp(64.0, maxWidth);
-    final raw = boxWidth * (h / w);
-    if (raw > maxHeight) {
-      return (width: boxWidth, height: maxHeight, fit: BoxFit.cover);
-    }
-    return (width: boxWidth, height: raw, fit: BoxFit.contain);
   }
 
   /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.
@@ -3671,6 +3550,7 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// فقاعة الملف: الرسم في [ChatFileBubble]، وهنا فتح اللينك بس.
   Widget _fileBubble(ChatMessage message) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -3678,7 +3558,10 @@ class _ChatScreenState extends State<ChatScreen>
         Icons.insert_drive_file_outlined,
       );
     }
-    return InkWell(
+    return ChatFileBubble(
+      name: message.attachmentName ?? 'ملف',
+      sizeLabel: _humanSize(message.attachmentSize),
+      mine: message.senderId == widget.me.id,
       onTap: () {
         // على الويب لازم نفتح من **جوه** حدث الضغط: أي `await` قبل
         // الفتح بيخلي المتصفح يعتبره مش من تفاعل مستخدم، فيفتح تاب
@@ -3699,48 +3582,6 @@ class _ChatScreenState extends State<ChatScreen>
           await _openUrl(url);
         }());
       },
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.insert_drive_file_outlined,
-            size: 26,
-            color: message.senderId == widget.me.id
-                ? AppChatColors.of(context).quoteOutBar
-                : AppChatColors.of(context).quoteInBar,
-          ),
-          const SizedBox(width: Space.u8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  message.attachmentName ?? 'ملف',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                    fontWeight: FontWeight.w600,
-                    color: message.senderId == widget.me.id
-                        ? AppChatColors.of(context).outgoingText
-                        : AppChatColors.of(context).incomingText,
-                  ),
-                ),
-                Text(
-                  _humanSize(message.attachmentSize),
-                  style: TextStyle(
-                    fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                    color: message.senderId == widget.me.id
-                        ? AppChatColors.of(context).outgoingTime
-                        : AppChatColors.of(context).incomingTime,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
