@@ -40,11 +40,14 @@ def launch_app():
     فالتطبيق مابييجيش للمقدمة والقياس كله يقع (حصل في net-1 وr8-compare).
     """
     E.shell("am force-stop %s" % E.PKG)
+    E.launch()  # monkey — المسار اللي اشتغل في كل تشغيلات r8-emu
+    if fg_pkg():
+        return True
     out = E.shell("am start -n %s/.MainActivity" % E.PKG)
-    txt = ((out.stdout or "") + (out.stderr or ""))
-    if "Error" in txt or "does not exist" in txt:
-        print("LAUNCH_ERR %s" % txt.replace("\n", " | ")[:120], flush=True)
+    txt = ((out.stdout or "") + (out.stderr or "")).replace("\n", " | ")[:220]
+    print("LAUNCH_FALLBACK %s" % txt, flush=True)
     time.sleep(6)
+    return fg_pkg()
 
 
 def uid_of():
@@ -123,6 +126,7 @@ def send_text(text):
 
 def main():
     apk = sys.argv[1] if len(sys.argv) > 1 else "../app-r8.apk"
+    dry = os.path.exists(os.path.join(HERE, "net_dry.flag"))
     E.adb("wait-for-device", timeout=300)
     for _ in range(60):
         if "1" in (E.shell("getprop sys.boot_completed").stdout or ""):
@@ -136,11 +140,22 @@ def main():
     inst = E.adb("install", "-r", apk, timeout=300)
     print("INSTALL %s" % ("OK" if "Success" in ((inst.stdout or "") + (inst.stderr or "")) else "FAIL"), flush=True)
 
-    launch_app()
+    ok = launch_app()
     clear_anr()
     E.dismiss_system_dialogs()
-    if not fg_pkg():
-        launch_app()
+    if not ok:
+        ok = launch_app()
+    print("LAUNCH ok=%s" % ok, flush=True)
+    if dry:
+        pk = E.shell("pm list packages -U %s" % E.PKG).stdout or ""
+        res = E.shell("cmd package resolve-activity --brief %s" % E.PKG).stdout or ""
+        act = E.shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -2").stdout or ""
+        log = E.shell("logcat -d -t 200 | grep -iE 'messenger|AndroidRuntime' | tail -12").stdout or ""
+        print("DRY_PKG %s" % pk.strip(), flush=True)
+        print("DRY_RESOLVE %s" % res.strip().replace("\n", " | ")[:200], flush=True)
+        print("DRY_ACT %s" % act.strip().replace("\n", " | ")[:200], flush=True)
+        print("DRY_LOG %s" % log.strip().replace("\n", " | ")[:900], flush=True)
+        return
     logged = False
     if E.wait_for("الإيميل", timeout=30, tag="net-signin"):
         logged = login_direct()
