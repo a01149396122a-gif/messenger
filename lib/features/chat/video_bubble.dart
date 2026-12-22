@@ -530,8 +530,11 @@ class _VideoBubbleState extends State<VideoBubble>
                 // مصغّرة الفيديو بتتفك بأبعادها الأصلية لو مفيش cacheWidth
                 // (فيديو ١٠٨٠p = ~٦ ميجا ذاكرة لخانة ٢٠٠dp)، فبنفكها بعرض
                 // الخانة بالبكسل الفيزيائي.
-                cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
-                    .round(),
+                // الويب ماينفعش معاه cacheWidth: بيجبر فك الصورة بطريقة
+                // مش مدعومة هناك. على الموبايل بنفكها بعرض الخانة بالبكسل.
+                cacheWidth: kIsWeb
+                    ? null
+                    : (width * MediaQuery.devicePixelRatioOf(context)).round(),
                 errorBuilder: (_, __, ___) => _noThumbFallback(seconds),
               )
             else if (hasThumb)
