@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/oauth.dart';
 import 'avatar_service.dart';
+import 'media_cache.dart';
 import 'offline_error.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
@@ -203,6 +204,9 @@ class AuthService {
     } finally {
       signingOutManually = false;
     }
+    // كاش الميديا وكاشات الرام (لينكات موقّعة، بلاطات الخلفية) ملك الحساب
+    // اللي خرج: جهاز مشترك مايفضلش فيه صور حد تاني بعد الخروج.
+    await MediaCache.instance.clear();
   }
 
   /// خروج من كل الأجهزة: بيقفل الجلسة على الجهاز ده وعلى كل جهاز تاني
@@ -218,6 +222,7 @@ class AuthService {
     } finally {
       signingOutManually = false;
     }
+    await MediaCache.instance.clear();
   }
 
   /// عدد الجلسات المفتوحة على الحساب (بما فيها الجهاز ده).

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'media_cache.dart';
+
 /// بيشيل اللينكات المنتهية، ولو لسه فوق السقف بيشيل الأقدم.
 /// دالة نقية عشان تتست من غير شبكة ولا Supabase.
 void pruneUrlCache(
@@ -287,6 +289,17 @@ class StatusMedia {
   /// للأبد = تسريب ذاكرة بطيء على الجلسات الطويلة (جهاز 2 جيجا).
   static const int maxCachedUrls = 200;
 
+  /// بيمسح كاش اللينكات — مع كاش الميديا ومع تسجيل الخروج.
+  static void clearUrlCache() => _urlCache.clear();
+
+  static bool _clearRegistered = false;
+
+  static void _registerClearOnce() {
+    if (_clearRegistered) return;
+    _clearRegistered = true;
+    MediaCache.registerMemoryCache(clearUrlCache);
+  }
+
   /// بيسخّن لينك حالة قبل ما تتعرض (العارض بينادي عليه للحالة الجاية).
   Future<void> warmUrl(String path) async {
     await readUrl(path);
@@ -294,6 +307,7 @@ class StatusMedia {
 
   /// لينك قراءة مؤقت (15 دقيقة) أو null لو المشاهد مش مسموح / الحالة انتهت.
   Future<String?> readUrl(String path) async {
+    _registerClearOnce();
     final cached = _urlCache[path];
     if (cached != null && DateTime.now().difference(cached.at) < _urlTtl) {
       return cached.url;

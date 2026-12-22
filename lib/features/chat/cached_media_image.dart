@@ -89,10 +89,27 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// لكل مسار لحد ما يقرب يموت، فالمفتاح يفضل ثابت.
   static final Map<String, _WebUrl> _webUrls = <String, _WebUrl>{};
 
+  /// سقف اللينكات المحفوظة: من غير سقف الخريطة بتكبر مع كل صورة اتفتحت
+  /// في الجلسة (كل مسار بيسيب مدخل لحد ما التطبيق يتقفل).
+  static const int maxCachedWebUrls = 200;
+
+  static bool _clearRegistered = false;
+
+  static void _registerClearOnce() {
+    if (_clearRegistered) return;
+    _clearRegistered = true;
+    MediaCache.registerMemoryCache(clearWebUrls);
+  }
+
+  /// بيمسح كاش اللينكات الموقّعة — مع كاش الميديا ومع تسجيل الخروج
+  /// (جهاز مشترك مايفضلش فيه لينكات صور حد تاني).
+  static void clearWebUrls() => _webUrls.clear();
+
   static String _webKey(String path, String? bucket) =>
       bucket == null ? path : '$bucket|$path';
 
   Future<String?> _webUrl(String path, String? bucket) async {
+    _registerClearOnce();
     final key = _webKey(path, bucket);
     final cached = _webUrls[key];
     if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
@@ -100,6 +117,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
     }
     final url = await MediaService.instance.signedUrl(path, bucketId: bucket);
     if (url != null) {
+      // سقف قبل الإضافة: أقدم مدخل بيمشي الأول.
+      while (_webUrls.length >= maxCachedWebUrls) {
+        _webUrls.remove(_webUrls.keys.first);
+      }
       // 15 دقيقة صلاحية اللينك؛ بنستخدم 10 عشان ما نوصلش للحظة الموت.
       _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10))); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     }
