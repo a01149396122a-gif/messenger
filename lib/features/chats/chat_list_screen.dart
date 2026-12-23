@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ import '../../data/status_repository.dart';
 import '../../data/supabase_status_repository.dart';
 import '../permissions/permission_prompt.dart';
 import '../chat/chat_snack.dart';
+import '../chat/sticker_import_sheet.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import '../../data/app_update.dart';
@@ -857,6 +859,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
     if (intent.error == 'copy_failed') {
       _toast('مش قادر أقرا الملف اللي جاي من التطبيق التاني');
+      return;
+    }
+    // حزمة ملصقات: من تطبيق تاني بيبعت عرض «أضف الحزمة»، أو ملف
+    // `.wastickers` اتشارك مع رسايل. الاتنين بيوصلوا لنفس شاشة الاستيراد،
+    // ومش بيعدّوا على اختيار محادثة — الحزمة مش رسالة.
+    if (intent.kind == IncomingIntent.stickerPackKind || intent.isWastickers) {
+      final path = intent.path;
+      if (path == null || path.isEmpty) {
+        _toast('الحزمة مش مرفقة — اختار ملف .wastickers بنفسك من شيت الملصقات');
+        return;
+      }
+      final added = await importWastickersFile(context, File(path));
+      if (added && mounted) await _load(silent: true);
       return;
     }
     if (intent.kind == IncomingIntent.linkKind) {

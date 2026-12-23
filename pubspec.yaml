@@ -42,6 +42,7 @@ dependencies:
   # مكالمات صوتية 1:1
   flutter_webrtc: ^1.8.0
   flutter_callkit_incoming: ^3.1.6
+  archive: ^4.8.0
 
 dev_dependencies:
   flutter_test:

@@ -209,8 +209,15 @@ String stickerFileBase(String originalName) {
 }
 
 /// أسماء نهائية للملفات، من غير تعارض (patch_023 فيه `unique (path)`).
-List<String> stickerFileNames(Iterable<String> originalNames) {
-  final used = <String>{};
+///
+/// [reserved] أسماء محجوزة قبل الملصقات — استيراد حزمة واتساب بيحجز
+/// `tray` عشان أيقونة الحزمة، وإلا ملصق اسمه `tray` كان هيدوس على مسار
+/// الأيقونة (وفيه `unique (path)` في patch_023 كان هيرفض الرفع).
+List<String> stickerFileNames(
+  Iterable<String> originalNames, {
+  Iterable<String> reserved = const <String>[],
+}) {
+  final used = <String>{for (final name in reserved) name.toLowerCase()};
   final out = <String>[];
   for (final original in originalNames) {
     final base = stickerFileBase(original);

@@ -99,6 +99,21 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="*/*"/>
             </intent-filter>
+            <!-- حزمة ملصقات واتساب (.wastickers): واتساب وتطبيقات الملصقات
+                 بيشاركوا الملف بنوع application/octet-stream أو zip.
+                 الفلترين دول **جوّه** الفلتر العام `*/*` اللي فوق —
+                 أندرويد بيجمع الفلاتر فمفيش تعارض، والفرق إن التطبيق بقى
+                 ظاهر صراحةً في شيت المشاركة لحزم الملصقات. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/zip"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -129,6 +144,17 @@
                     android:pathPrefix="/messenger-web" />
             </intent-filter>
         </activity>
+        <!-- عرض «أضف الحزمة» من تطبيق ملصقات تاني. البث بييجي من بره
+             التطبيق، فلازم exported=true (من غير صلاحية مخصصة: العرض
+             نفسه مش بيقرا بيانات المستخدم، والملف بييجي معاه).
+             الرد بيرجع على نفس البث بـvalidation_result. -->
+        <receiver
+            android:name=".StickerPackReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.whatsapp.intent.action.ENABLE_STICKER_PACK" />
+            </intent-filter>
+        </receiver>
         <!-- خدمة الخلفية: اسم الكلاس ثابت في الإضافة، مينفعش يتغير -->
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
@@ -167,6 +193,17 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- أندرويد ١١+ (package visibility): من غير السطرين دول التطبيق
+             مش شايف مين بيبعت حزم الملصقات. الأكشن هنا هو
+             `android.intent.action.SEND` — `android.content.action.SEND`
+             مش موجود في أندرويد أصلاً، والاستعلام بيه عمره ما بيتطابق. -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="application/octet-stream" />
+        </intent>
+        <intent>
+            <action android:name="com.whatsapp.intent.action.ENABLE_STICKER_PACK" />
         </intent>
     </queries>
 </manifest>

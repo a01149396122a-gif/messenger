@@ -126,7 +126,7 @@ object IncomingIntent {
         null
     }
 
-    private fun copyToCache(context: Context, uri: Uri, type: String): Pair<File, String>? {
+    internal fun copyToCache(context: Context, uri: Uri, type: String): Pair<File, String>? {
         val name = displayName(context, uri, type)
         val dir = File(context.cacheDir, "shared_in")
         if (!dir.exists() && !dir.mkdirs()) return null

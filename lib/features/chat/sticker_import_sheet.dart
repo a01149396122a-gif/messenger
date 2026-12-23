@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
@@ -9,6 +11,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/sticker_import.dart';
 import '../../data/sticker_import_service.dart';
+import '../../data/wastickers.dart';
+import '../../data/wastickers_import_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/design_tokens.dart';
 
@@ -380,3 +384,349 @@ class _ImportResultDialog extends StatelessWidget {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// استيراد حزمة واتساب (.wastickers)
+// ---------------------------------------------------------------------------
+
+/// ملف `.wastickers` اتختار من الجهاز (أو وصل من مشاركة تطبيق تاني).
+class PickedWastickers {
+  const PickedWastickers({required this.bytes, required this.name});
+
+  final Uint8List bytes;
+  final String name;
+}
+
+/// بيختار ملف حزمة واحد من الجهاز. null معناها المستخدم قفل من غير اختيار
+/// (أو الملف أكبر من الحد — الرسالة بتظهر في الشاشة اللي نادت).
+Future<PickedWastickers?> pickWastickersFile(BuildContext context) async {
+  FilePickerResult? result;
+  try {
+    // withData: true مقصود: على أندرويد ١١+ الملف بييجي من منتقي النظام
+    // بمسار مش مقروء كملف عادي، فالبايتات بتيجي مع النتيجة على طول.
+    result = await FilePicker.platform.pickFiles(
+      allowMultiple: false,
+      withData: true,
+      type: FileType.any,
+    );
+  } catch (_) {
+    if (context.mounted) _toast(context, 'مش قادرين نفتح ملفات الجهاز');
+    return null;
+  }
+  final picked = result?.files.single;
+  if (picked == null) return null;
+  final bytes = await _readPickedBytes(picked);
+  if (!context.mounted) return null;
+  if (bytes == null) {
+    _toast(context, 'مش قادرين نقرا الملف ده');
+    return null;
+  }
+  if (bytes.length > wastickersMaxArchiveBytes) {
+    _toast(context, 'الملف أكبر من المسموح');
+    return null;
+  }
+  return PickedWastickers(bytes: bytes, name: picked.name);
+}
+
+Future<Uint8List?> _readPickedBytes(PlatformFile picked) async {
+  final inMemory = picked.bytes;
+  if (inMemory != null && inMemory.isNotEmpty) return inMemory;
+  final path = picked.path;
+  if (path == null || path.isEmpty) return null;
+  try {
+    return await File(path).readAsBytes();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// بيستورد حزمة من ملف على الجهاز (مشاركة من تطبيق تاني).
+///
+/// بيرجّع true لو اتضافت حزمة.
+Future<bool> importWastickersFile(
+  BuildContext context,
+  File file, {
+  WastickersImportService? service,
+}) async {
+  final int size;
+  try {
+    size = await file.length();
+  } catch (_) {
+    if (context.mounted) _toast(context, 'مش قادرين نقرا الملف ده');
+    return false;
+  }
+  if (size > wastickersMaxArchiveBytes) {
+    if (context.mounted) _toast(context, 'الملف أكبر من المسموح');
+    return false;
+  }
+  Uint8List bytes;
+  try {
+    bytes = await file.readAsBytes();
+  } catch (_) {
+    if (context.mounted) _toast(context, 'مش قادرين نقرا الملف ده');
+    return false;
+  }
+  if (!context.mounted) return false;
+  return startWastickersImport(
+    context,
+    bytes: bytes,
+    fileName: file.uri.pathSegments.isEmpty
+        ? file.path.split('/').last
+        : file.uri.pathSegments.last,
+    service: service,
+  );
+}
+
+/// زرار «حزمة واتساب» في شيت الملصقات.
+Future<bool> startWastickersImportFromDevice(
+  BuildContext context, {
+  WastickersImportService? service,
+}) async {
+  if (!await StickerFileAccess.ensure(context)) return false;
+  if (!context.mounted) return false;
+  final picked = await pickWastickersFile(context);
+  if (picked == null || !context.mounted) return false;
+  return startWastickersImport(
+    context,
+    bytes: picked.bytes,
+    fileName: picked.name,
+    service: service,
+  );
+}
+
+/// كل شاشات استيراد حزمة واتساب: القراءة، التأكيد، التقدم، والنتيجة.
+///
+/// القراءة بتتم الأول (من غير أي كتابة)، فلو الملف مش حزمة سليمة المستخدم
+/// بيشوف السبب بالظبط قبل ما يوافق على أي حاجة.
+Future<bool> startWastickersImport(
+  BuildContext context, {
+  required Uint8List bytes,
+  String? fileName,
+  WastickersImportService? service,
+}) async {
+  final importService = service ?? WastickersImportService();
+
+  final WastickersPack pack;
+  try {
+    pack = importService.preview(bytes);
+  } on WastickersException catch (error) {
+    await showAppDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('الحزمة مش مقروءة'),
+        content: Text(error.message),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
+    );
+    return false;
+  }
+
+  if (!context.mounted) return false;
+  final uid = _currentUid();
+  if (uid == null) {
+    _toast(context, 'لازم تكون مسجل دخول');
+    return false;
+  }
+
+  if (!context.mounted) return false;
+  final name = await showAppDialog<String>(
+    context: context,
+    builder: (_) => _WastickersConfirmDialog(pack: pack, fileName: fileName),
+  );
+  if (name == null || name.isEmpty || !context.mounted) return false;
+
+  final outcome = await showAppDialog<WastickersImportOutcome>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _WastickersProgressDialog(
+      service: importService,
+      uid: uid,
+      packName: name,
+      bytes: bytes,
+    ),
+  );
+  if (!context.mounted || outcome == null) return false;
+
+  await showAppDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(outcome.addedSomething ? 'اتضافت الحزمة' : 'مفيش حاجة اتضافت'),
+      content: Text(
+        outcome.error ??
+            'اتضاف ${Ar.number(outcome.added)} ملصق من حزمة «$name».',
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('تمام'),
+        ),
+      ],
+    ),
+  );
+  return outcome.addedSomething;
+}
+
+/// تأكيد قبل الاستيراد: الاسم من المانيفست وقابل للتعديل، والمؤلف وعدد
+/// الملصقات للعلم.
+class _WastickersConfirmDialog extends StatefulWidget {
+  const _WastickersConfirmDialog({required this.pack, this.fileName});
+
+  final WastickersPack pack;
+  final String? fileName;
+
+  @override
+  State<_WastickersConfirmDialog> createState() =>
+      _WastickersConfirmDialogState();
+}
+
+class _WastickersConfirmDialogState extends State<_WastickersConfirmDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: normalizePackName(widget.pack.name),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = normalizePackName(_controller.text);
+    if (name.isEmpty) return;
+    Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pack = widget.pack;
+    return AlertDialog(
+      title: const Text('حزمة واتساب'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: stickerPackNameMaxLength,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(hintText: 'اسم الحزمة'),
+          ),
+          Text('المؤلف: ${pack.publisher}'),
+          SizedBox(height: context.spacing.xs),
+          Text('عدد الملصقات: ${Ar.number(pack.stickers.length)}'),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(onPressed: _submit, child: const Text('إضافة')),
+      ],
+    );
+  }
+}
+
+class _WastickersProgressDialog extends StatefulWidget {
+  const _WastickersProgressDialog({
+    required this.service,
+    required this.uid,
+    required this.packName,
+    required this.bytes,
+  });
+
+  final WastickersImportService service;
+  final String uid;
+  final String packName;
+  final Uint8List bytes;
+
+  @override
+  State<_WastickersProgressDialog> createState() =>
+      _WastickersProgressDialogState();
+}
+
+class _WastickersProgressDialogState extends State<_WastickersProgressDialog> {
+  final ValueNotifier<StickerImportProgress> _progress =
+      ValueNotifier<StickerImportProgress>(const StickerImportProgress());
+  final StickerImportCancel _cancel = StickerImportCancel();
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_start());
+  }
+
+  Future<void> _start() async {
+    final outcome = await widget.service.run(
+      uid: widget.uid,
+      bytes: widget.bytes,
+      nameOverride: widget.packName,
+      progress: _progress,
+      cancel: _cancel,
+    );
+    if (!mounted) return;
+    _closing = true;
+    Navigator.of(context).pop(outcome);
+  }
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('بستورد الحزمة'),
+      content: ValueListenableBuilder<StickerImportProgress>(
+        valueListenable: _progress,
+        builder: (context, progress, _) {
+          final total = progress.total;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              LinearProgressIndicator(
+                value: total == 0 ? null : progress.fraction,
+                minHeight: Sizes.progressBarHeight,
+                color: context.colors.accentGold,
+                backgroundColor: context.colors.onMediaSoft,
+              ),
+              SizedBox(height: context.spacing.md),
+              Text(
+                total == 0
+                    ? 'بنتحقق من الحزمة…'
+                    : '${Ar.number(progress.done)} من ${Ar.number(total)}',
+                style: context.texts.labelSmall!,
+              ),
+              if (progress.current.isNotEmpty) ...<Widget>[
+                SizedBox(height: context.spacing.xs),
+                Text(
+                  progress.current,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.labelSmall!,
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _closing ? null : () => _cancel.request(),
+          child: const Text('إلغاء'),
+        ),
+      ],
+    );
+  }
+}

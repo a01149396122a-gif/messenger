@@ -20,10 +20,17 @@ class IncomingIntent {
     this.names = const <String>[],
     this.error,
     this.partial = false,
+    this.identifier,
+    this.publisher,
+    this.authority,
   });
 
   static const String shareKind = 'share';
   static const String linkKind = 'link';
+
+  /// عرض «أضف الحزمة» من تطبيق ملصقات تاني (بث ENABLE_STICKER_PACK).
+  /// الكوتلن بيفك ضغط الملف ويحطه في الكاش وبيبعت مساره هنا.
+  static const String stickerPackKind = 'sticker_pack';
 
   final String kind;
   final String? text;
@@ -42,12 +49,20 @@ class IncomingIntent {
   /// جزء من الملفات اتخطّى (كان أكبر من الحد) والباقي وصل.
   final bool partial;
 
+  /// بيانات عرض حزمة: معرّف الحزمة عند التطبيق التاني، ومؤلفها، وسلطة
+  /// الـContentProvider بتاعه (للعرض في الحوار بس — إحنا بنستورد الملف).
+  final String? identifier;
+  final String? publisher;
+  final String? authority;
+
   /// أندرويد بيبعت خريطة والقيم بتيجي Object?.
   static IncomingIntent? fromMap(Object? raw) {
     if (raw is! Map) return null;
     final map = Map<String, Object?>.from(raw);
     final kind = map['kind']?.toString();
-    if (kind != shareKind && kind != linkKind) return null;
+    if (kind != shareKind && kind != linkKind && kind != stickerPackKind) {
+      return null;
+    }
     String? str(String key) {
       final value = map[key]?.toString().trim();
       return (value == null || value.isEmpty) ? null : value;
@@ -73,7 +88,18 @@ class IncomingIntent {
       names: list('names'),
       error: str('error'),
       partial: map['partial'] == true,
+      identifier: str('identifier'),
+      publisher: str('publisher'),
+      authority: str('authority'),
     );
+  }
+
+  /// هل الملف الجاي ده حزمة واتساب؟ (بالامتداد — التحقق الحقيقي بيحصل
+  /// في قراءة الملف نفسها)
+  bool get isWastickers {
+    final candidate = name ?? path;
+    if (candidate == null) return false;
+    return candidate.toLowerCase().endsWith('.wastickers');
   }
 
   /// id المحادثة من لينك `messenger://chat/<id>` (أو `messenger:///chat/<id>`)،
