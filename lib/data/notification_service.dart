@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:notification_privacy/notification_privacy.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'delivery_marker.dart';
@@ -149,10 +150,93 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   /// المحادثات المكتومة — بنسكت عنها تمامًا.
+  ///
+  /// محفوظة على الجهاز كمان: الإشعار اللي بيوصل والتطبيق مقتول بيتولّد في
+  /// isolate تاني (معالج FCM)، ومفيش فيه قايمة محادثات ولا رايات، فكان
+  /// بياخد أي إشعار جاي — حتى لمحادثة مكتومة. القايمة هنا بتتقرأ من التخزين
+  /// في الـisolate ده قبل أي عرض.
   Set<String> _mutedChats = <String>{};
+  bool _mutedLoaded = false;
+
+  static const String _mutedKey = 'muted_chats_v1';
+
+  /// المستخدم الحالي محفوظ كمان: في isolate الخلفية مفيش `start()`، ومن غير
+  /// الـuid مش بنعرف اسم المستخدم بتاعنا، يعني مفيش طريقة نعرف إن الرسالة
+  /// فيها منشن لينا (والمنشن هو الوحيد اللي بيعدّي الكتم).
+  static const String _uidKey = 'notif_uid_v1';
 
   void setMutedChats(Set<String> chatIds) {
     _mutedChats = chatIds;
+    _mutedLoaded = true;
+    unawaited(_saveMutedChats(chatIds));
+  }
+
+  Future<void> _saveMutedChats(Set<String> chatIds) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_mutedKey, chatIds.toList(growable: false));
+    } catch (_) {
+      // القايمة في الذاكرة لسه شغالة للجلسة دي
+    }
+  }
+
+  /// بيقرا الكتم من التخزين مرة واحدة لكل isolate.
+  Future<void> _ensureMutedLoaded() async {
+    if (_mutedLoaded) return;
+    _mutedLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _mutedChats = (prefs.getStringList(_mutedKey) ?? const <String>[]).toSet();
+    } catch (_) {
+      _mutedChats = <String>{};
+    }
+  }
+
+  Future<void> _saveUid(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_uidKey, uid);
+    } catch (_) {
+      // من غيرها المنشن في الخلفية بيرجع لسلوك «اعرض» (أمان)
+    }
+  }
+
+  /// خروج من الحساب: المستخدم والكتم اللي على الجهاز بيتشالوا، وإلا الحساب
+  /// التاني بيورثهم (إشعارات محادثة مكتمومة من حساب مش بتاعه).
+  Future<void> _clearStoredIdentity() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_uidKey);
+      await prefs.remove(_mutedKey);
+    } catch (_) {
+      // لو فشل، أول start للحساب الجديد بيكتب فوقهم
+    }
+  }
+
+  /// بيقرا المستخدم الحالي من التخزين لو الإيزوليت لسه ما يعرفهوش.
+  Future<void> _ensureUid() async {
+    if (_uid != null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString(_uidKey);
+      if (stored != null && stored.isNotEmpty) _uid = stored;
+    } catch (_) {
+      // مفيش حاجة نعملها — _mentioned بيرجّع «مش عارفين»
+    }
+  }
+
+  /// للمختبارات: محاكاة isolate جديد (الذاكرة فاضية، التخزين هو المصدر).
+  @visibleForTesting
+  void debugResetIsolateState() {
+    _mutedChats = <String>{};
+    _mutedLoaded = false;
+    _uid = null;
+  }
+
+  /// للمختبارات: تثبيت المستخدم الحالي من غير start (اللي محتاج Firebase).
+  @visibleForTesting
+  void debugSetUser(String? uid) {
+    _uid = uid;
   }
 
   Future<void> init() async {
@@ -294,6 +378,10 @@ class NotificationService with WidgetsBindingObserver {
     }
 
     _uid = uid;
+    unawaited(_saveUid(uid));
+    // الكتم محفوظ على الجهاز — بنقراه قبل أول إشارة عشان محادثة مكتومة
+    // ما تنبّهش في أول ثانية من فتح التطبيق قبل ما رايات القايمة توصل.
+    unawaited(_ensureMutedLoaded());
     _messageSub ??= UserRealtime.instance.messages.listen((payload) {
       final chatId = payload['chat_id'];
       if (chatId is String && chatId.isNotEmpty) {
@@ -309,6 +397,10 @@ class NotificationService with WidgetsBindingObserver {
     _repository = null;
     _activeChatId = null;
     _chats.clear();
+    // الكتم والمستخدم بتوع الحساب اللي خرج ما يفضلوش للحساب اللي بعده.
+    _mutedChats = <String>{};
+    _mutedLoaded = true;
+    unawaited(_clearStoredIdentity());
     unawaited(NotifiedLog.instance.clear());
     // إشعارات الحساب اللي خرج لازم تختفي: من غير كده الحساب التاني على نفس
     // الجهاز بيشوف إشعارات مش بتاعته، والدوس عليها بيدوّر على محادثة هو مش
@@ -385,7 +477,9 @@ class NotificationService with WidgetsBindingObserver {
     )) {
       return;
     }
-    if (_mutedChats.contains(chatId)) return;
+    // الكتم مش سكوت أعمى: المنشن بيعدّيه (نفس اللي السيرفر بيعمله في
+    // patch_111). القرار محتاج نص الرسالة، فبيتحسب تحت بعد ما نعرفه.
+    final muted = _mutedChats.contains(chatId);
 
     final inner = payload['payload'];
     final data = inner is Map ? Map<String, dynamic>.from(inner) : payload;
@@ -427,6 +521,7 @@ class NotificationService with WidgetsBindingObserver {
         keys: keys,
         text: preview,
         silent: silent,
+        muted: muted,
       );
       return;
     }
@@ -461,6 +556,7 @@ class NotificationService with WidgetsBindingObserver {
       keys: keys,
       text: messagePreview(content: message.content, type: message.type),
       silent: silent,
+      muted: muted,
     );
   }
 
@@ -472,7 +568,10 @@ class NotificationService with WidgetsBindingObserver {
     required List<String> keys,
     required String text,
     bool silent = false,
+    bool muted = false,
   }) async {
+    // محادثة مكتومة: الرسالة العادية مالهاش إشعار، والمنشن بس هو اللي بيعدّي.
+    if (muted && !((await _mentioned(text)) ?? false)) return;
     final chat = _chats[chatId];
     final name = senderId == null ? '' : (chat?.nameOf(senderId) ?? '');
     final title = notificationTitle(
@@ -862,7 +961,7 @@ class NotificationService with WidgetsBindingObserver {
     )) {
       return;
     }
-    if (_mutedChats.contains(chatId)) return;
+    final muted = _mutedChats.contains(chatId);
     final uid = _uid;
     if (uid == null) return;
 
@@ -880,6 +979,10 @@ class NotificationService with WidgetsBindingObserver {
       if (seq != null) NotifiedLog.keyFor(chatId: chatId, seq: seq),
     ];
     if (!await NotifiedLog.instance.claimAny(keys)) return;
+
+    // محادثة مكتومة: المنشن بس هو اللي بيعدّي الكتم (نفس مسار الريل تايم
+    // والسيرفر). من غير السطر ده كان المسار ده بيسكت المنشن لوحده.
+    if (muted && !((await _mentioned(body)) ?? false)) return;
 
     // اسم الجروب من القايمة اللي معانا (أحدث)، وإلا من الحمولة — من غير
     // كده إشعار الجروب بيبقى اسم المرسل بس ومش عارف ده أنهي جروب.
@@ -902,17 +1005,20 @@ class NotificationService with WidgetsBindingObserver {
   ///
   /// الاسم من الكاش المحلي (شغال أوفلاين)، والقواعد نفسها اللي في
   /// mention_text عشان الشاشة والإشعار يتفقوا على إيه اللي منشن.
-  Future<bool> _mentionsMe(String body) async {
+  ///
+  /// `null` = مش عارفين (مفيش مستخدم أو اسمه مش متخزّن). اللي بيقرر
+  /// بعدها بيختار اتجاه الأمان اللي يناسبه.
+  Future<bool?> _mentioned(String body) async {
     if (body.isEmpty || !body.contains('@')) return false;
     final uid = _uid;
-    if (uid == null) return false;
+    if (uid == null) return null;
     try {
       final me = await ProfileCache.instance.load(uid);
       final username = me?.username ?? '';
-      if (username.isEmpty) return false;
+      if (username.isEmpty) return null;
       return mentionsUser(body, username);
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
@@ -949,9 +1055,16 @@ class NotificationService with WidgetsBindingObserver {
     }
     final sender = '${data['sender_name'] ?? ''}';
     final body = '${data['body'] ?? ''}';
-    // المنشن بيعدّي الكتم: السيرفر بقى يبعت للمذكور حتى لو كاتم (patch_111)،
-    // والخدمة هنا كانت بتسكته تاني لأنها شايفة المحادثة مكتومة.
-    if (_mutedChats.contains(chatId) && !await _mentionsMe(body)) return;
+    // الـisolate الخلفي مفيش فيه قايمة محادثات ولا مستخدم، فبنقرا الكتم
+    // والمستخدم من التخزين. من غير كده المحادثة المكتومة كانت بتنبه عادي
+    // (أي دفع يوصل للجهاز بيتعرض).
+    await _ensureMutedLoaded();
+    await _ensureUid();
+    // المنشن بيعدّي الكتم: السيرفر بيبعت للمذكور حتى لو كاتم (patch_111).
+    // ولو مش عارفين اسم المستخدم بنسمح — إشعار زيادة أهون من إشعار ضايع.
+    if (_mutedChats.contains(chatId) && !((await _mentioned(body)) ?? true)) {
+      return;
+    }
     if (!await NotifiedLog.instance.claimAny(keys)) return;
     final shown = await _show(
       chatId: chatId,
