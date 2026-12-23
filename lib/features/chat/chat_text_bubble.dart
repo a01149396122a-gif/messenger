@@ -310,18 +310,21 @@ class ChatReactionChips extends StatelessWidget {
         children: counts.entries.map((e) {
           final selected = mine == e.key;
           // الشريحة بتنبض لما تظهر أو يتغير عددها (popCurve).
-          return TweenAnimationBuilder<double>(
-            key: ValueKey<String>('reaction-${e.key}-${e.value}-$selected'),
-            tween: Tween<double>(begin: 0.6, end: 1),
-            duration: context.motion.normal,
-            curve: context.motion.popCurve,
-            builder: (context, scale, child) => Transform.scale(
-              scale: scale,
-              child: child,
-            ),
-            child: GestureDetector(
-              onTap: () => onTap(e.key),
-              onLongPress: () => onLongPress(e.key),
+          // الـGestureDetector بره الأنيميشن المشغول بـkey: لو المفتاح
+          // اتغيّر فوقه (تفاعل جديد وصل والصباع على الشريحة) الودجت كانت
+          // بتتبني من جديد والضغطة بتتلغي.
+          return GestureDetector(
+            onTap: () => onTap(e.key),
+            onLongPress: () => onLongPress(e.key),
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey<String>('reaction-${e.key}-${e.value}-$selected'),
+              tween: Tween<double>(begin: 0.6, end: 1),
+              duration: context.motion.normal,
+              curve: context.motion.popCurve,
+              builder: (context, scale, child) => Transform.scale(
+                scale: scale,
+                child: child,
+              ),
               child: Container(
                 // المواصفة: شارة التفاعلات 24 على الأقل.
                 constraints: const BoxConstraints(

@@ -303,9 +303,11 @@ class ChatComposerBar extends StatelessWidget {
         // من تخفيف الذهبي.
         final voiceDisabled = !hasText && !sending && voiceUnsupported;
         // المواصفة: زر دائري واحد touchTargetMin (48).
+        final double actionSize =
+            _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2);
         return SizedBox(
-          width: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
-          height: _scaled(context, Sizes.touchTargetMin, maxFactor: 1.2),
+          width: actionSize,
+          height: actionSize,
           // المواصفة: توهج ذهبي على زر الإرسال/المايك بس.
           child: Container(
             decoration: BoxDecoration(
@@ -319,6 +321,11 @@ class ChatComposerBar extends StatelessWidget {
             // باقي الأزرار الكبيرة في التطبيق.
             child: Pressable(
               haptic: PressHaptic.impact,
+              // الزرار دايرة، فالمسار الغامق (DecoratedBox) بيطلع نفس
+              // البكسلات بالظبط — ومن غير كده Pressable بتاخد مسار
+              // ColorFiltered اللي بيسيب saveLayer شغال طول عمر الزرار،
+              // على أكتر عنصر بيتلمس في التطبيق.
+              borderRadius: BorderRadius.circular(actionSize / 2),
               enabled: hasText || (!sending && !sendingVoice && !pending),
               child: Material(
                 color: voiceDisabled

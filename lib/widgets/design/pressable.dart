@@ -80,9 +80,21 @@ class _PressableState extends State<Pressable> {
   bool _down = false;
 
   void _set(bool down) {
-    if (!widget.enabled || _down == down) return;
+    // البوابة على الدخول بس. لو enabled اتقفل والصباع لسه على الزرار
+    // (زرار بيتبدّل لحالة تحميل)، الحدث اللي بيرجّع الحالة لازم يعدي —
+    // وإلا الزرار بيفضل مضغوط ومنوّر لحد اللمسة الجاية.
+    if (down && !widget.enabled) return;
+    if (_down == down) return;
     if (down) _buzz();
     setState(() => _down = down);
+  }
+
+  @override
+  void didUpdateWidget(Pressable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _down) {
+      setState(() => _down = false);
+    }
   }
 
   void _buzz() {
