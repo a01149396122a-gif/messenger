@@ -75,7 +75,13 @@ begin
 end;
 $function$
 
--- التريجر مالوش لازمة يتعاد إنشاؤه: create or replace function بيكفي،
--- والتريجر بيستدعي الدالة بالاسم.
+-- الربط: التريجر بيستدعي الدالة بالاسم، فـcreate or replace كفاية على
+-- الإنتاج الحالي. بس أي rebuild من الريبو لازم يضمن إن التريجر موجود
+-- ومربوط بالدالة دي — من غير السطرين دول، باتش الدالة بيمر وبيسيب الجدول
+-- من غير حد سرعة خالص لو التريجر ما اتعملش.
+drop trigger if exists messages_a_rate_limit on public.messages;
+create trigger messages_a_rate_limit
+  before insert on public.messages
+  for each row execute function public.tg_message_rate_limit();
 
 commit;
