@@ -36,6 +36,11 @@
 -- مفيش تعديل على metadata في UPDATE أصلًا: العميل عنده grant على
 -- (content, edited_at, deleted_at) بس، فالـINSERT هو الباب الوحيد.
 --
+-- تصحيح (2026-12-23): الفحص الأول كان بيقبل بس المسارات اللي بادئها 'chat/'.
+-- ده شكل مسارات B2. الأوبجكتات القديمة في باكت Supabase اسمها
+-- '<chat_id>/<uid>/<file>' — من غير 'chat/' — فكانت بتعدّي من غير فحص،
+-- والثغرة تفضل مفتوحة على القديم. دلوقتي الشكلين بيتفحصوا.
+--
 -- آمن يتشغّل أكتر من مرة. التراجع: drop trigger messages_guard_media_path +
 -- إعادة سياسة patch_088 زي ما هي.
 
@@ -48,8 +53,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_refs text[];
-  v_ref  text;
+  v_refs  text[];
+  v_ref   text;
+  v_parts text[];
+  v_owner text;
 begin
   -- الرسائل اللي بيحطها السيرفر (sender_id فاضي بعد حذف حساب) مش بتتحقق.
   if new.sender_id is null then
@@ -64,10 +71,23 @@ begin
   foreach v_ref in array v_refs
   loop
     continue when v_ref is null;
-    continue when left(v_ref, 5) <> 'chat/';
 
-    -- مسار في مجلد المرسل نفسه: أوبجكت هو اللي رفعه.
-    continue when split_part(v_ref, '/', 3) = new.sender_id::text;
+    -- شكلين للمسار، والاتنين بيتحفظوا في metadata.path زي ما هما بالحرف:
+    --   B2 (الحالي):          chat/<chat_id>/<uid>/<file>
+    --   باكت Supabase (قديم): <chat_id>/<uid>/<file>
+    -- الفحص القديم كان بيعدّي أي مسار مش بادئ بـ'chat/' — يعني كل الأوبجكتات
+    -- القديمة كانت بتعدّي من غير أي فحص، والثغرة كانت مفتوحة زي ما هي.
+    v_parts := string_to_array(v_ref, '/');
+    if v_parts[1] = 'chat' and array_length(v_parts, 1) = 4 then
+      v_owner := v_parts[3];
+    elsif array_length(v_parts, 1) = 3 then
+      v_owner := v_parts[2];
+    else
+      continue;  -- مش مسار ميديا محادثة (status / avatar / اسم حر)
+    end if;
+
+    -- مسار في مجلد المرسل نفسه: الأوبجكت اللي رفعه هو.
+    continue when v_owner = new.sender_id::text;
 
     -- تحويل: لازم تكون فيه رسالة حيّة بنفس المسار في محادثة المرسل عضو فيها.
     if exists (
