@@ -81,7 +81,7 @@ class _StaggerInState extends State<StaggerIn> {
       return widget.child;
     }
     return AnimatedSlide(
-      offset: _shown ? Offset.zero : const Offset(0, 0.04),
+      offset: _shown ? Offset.zero : Offset(0, motion.staggerSlide),
       duration: motion.normal,
       curve: motion.enterCurve,
       child: AnimatedOpacity(

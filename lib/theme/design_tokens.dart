@@ -1530,6 +1530,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     required this.popCurve,
     required this.exitCurve,
     required this.pressedScale,
+    this.staggerSlide = 0.04,
     this.enterCurve = Curves.easeOutCubic,
     this.pressIn = const Duration(milliseconds: 100),
     this.locked = false,
@@ -1560,6 +1561,10 @@ class AppMotion extends ThemeExtension<AppMotion> {
 
   /// نسبة تصغير العنصر وهو مضغوط.
   final double pressedScale;
+
+  /// مسافة انزلاق الصف وهو داخل بالتتابع، كنسبة من ارتفاعه (0.04 = ٤٪).
+  /// كانت رقم مكتوب في stagger_in.dart.
+  final double staggerSlide;
 
   /// منحنى الدخول: easeOutCubic — بيبدأ سريع ويقف بهدوء.
   final Curve enterCurve;
@@ -1604,6 +1609,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     popCurve: Curves.linear,
     exitCurve: Curves.linear,
     pressedScale: 1,
+    staggerSlide: 0,
     enterCurve: Curves.linear,
     pressIn: Duration.zero,
     locked: true,
@@ -1643,6 +1649,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
         'popCurve': popCurve,
         'exitCurve': exitCurve,
         'pressedScale': pressedScale,
+        'staggerSlide': staggerSlide,
         'enterCurve': enterCurve,
         'pressIn': pressIn,
         'locked': locked,
@@ -1669,6 +1676,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
     Curve? popCurve,
     Curve? exitCurve,
     double? pressedScale,
+    double? staggerSlide,
     Curve? enterCurve,
     Duration? pressIn,
     bool? locked,
@@ -1687,6 +1695,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
       popCurve: popCurve ?? this.popCurve,
       exitCurve: exitCurve ?? this.exitCurve,
       pressedScale: pressedScale ?? this.pressedScale,
+      staggerSlide: staggerSlide ?? this.staggerSlide,
       enterCurve: enterCurve ?? this.enterCurve,
       pressIn: pressIn ?? this.pressIn,
       locked: locked ?? this.locked,
@@ -1712,6 +1721,7 @@ class AppMotion extends ThemeExtension<AppMotion> {
       popCurve: t < 0.5 ? popCurve : other.popCurve,
       exitCurve: t < 0.5 ? exitCurve : other.exitCurve,
       pressedScale: lerpDouble(pressedScale, other.pressedScale, t)!,
+      staggerSlide: lerpDouble(staggerSlide, other.staggerSlide, t)!,
       enterCurve: t < 0.5 ? enterCurve : other.enterCurve,
       pressIn: _lerpDuration(pressIn, other.pressIn, t),
       locked: t < 0.5 ? locked : other.locked,

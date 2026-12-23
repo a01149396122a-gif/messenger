@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_palette.dart';
 import '../../theme/design_tokens.dart';
 import 'pressable.dart';
 
@@ -67,8 +68,9 @@ class AppButton extends StatelessWidget {
           _enabled ? tokens.primary : tokens.textDisabled,
           _enabled ? tokens.primary : tokens.border,
         ),
+      // النص لوحده: من غير خلفية، وإلا بيبان كمستطيل على الشاشة.
       AppButtonVariant.text => (
-          tokens.surface,
+          Colors.transparent,
           _enabled ? tokens.primary : tokens.textDisabled,
           null,
         ),
@@ -129,6 +131,20 @@ class AppButton extends StatelessWidget {
             focusNode: focusNode,
             autofocus: autofocus,
             customBorder: RoundedRectangleBorder(borderRadius: radius),
+            // الضغط ملك [Pressable] (طبقة + تصغير). لو سيبنا InkWell
+            // بيرسم دايرته الرمادية كمان، الزرار بيدّي ردّين مختلفين في
+            // نفس اللحظة. الهوفر والتركيز بس هما اللي بيفضلوا هنا.
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            overlayColor: WidgetStateProperty.resolveWith(
+              (Set<WidgetState> states) {
+                if (states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.focused)) {
+                  return context.p.accent.withValues(alpha: Opacities.a08);
+                }
+                return null;
+              },
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: Space.u20,

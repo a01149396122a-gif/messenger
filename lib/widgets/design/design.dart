@@ -28,6 +28,7 @@ export 'pressable.dart';
 export 'pulse_dot.dart';
 export 'rs_avatar.dart';
 export 'rs_bottom_sheet_frame.dart';
+export 'rs_chevron.dart';
 export 'rs_empty_state.dart';
 export 'rs_list_tile.dart';
 export 'rs_section.dart';
