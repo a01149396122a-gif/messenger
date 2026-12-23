@@ -104,8 +104,15 @@ begin
       --   <chat_id>/<uid>/<file>  ميديا محادثة (باكت Supabase القديم)
       --   <uid>/<pack_id>/<file>  ملصق (chat_screen.dart:4713 بيكتب
       --                           metadata.path لرسالة نوعها 'sticker')
-      if v_parts[2] = new.sender_id::text then
-        continue;  -- ميديا محادثة رفعها المرسل نفسه
+      -- لازم الاتنين: المسار في المحادثة اللي الرسالة بتتبعت فيها **و** في
+      -- مجلد المرسل. المقارنة بمجلد المرسل لوحدها بتسمح لعضو اتشال من محادثة
+      -- إنه ياخد مسار ملف قديم كان رفعه فيها ويبعته في محادثة تانية — فيعدّي
+      -- من غير فحص التحويل، وكل أعضاء المحادثة الجديدة يبقوا قادرين يقراوه
+      -- عبر chat_media_select_forwarded.
+      if new.type <> 'sticker'
+         and v_parts[1] = new.chat_id::text
+         and v_parts[2] = new.sender_id::text then
+        continue;  -- ميديا محادثة رفعها المرسل نفسه في نفس المحادثة
       end if;
       if new.type = 'sticker' and v_parts[1] = new.sender_id::text then
         continue;  -- ملصق في مجلد صاحبه
