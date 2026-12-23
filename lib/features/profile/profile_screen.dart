@@ -679,6 +679,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: SafeArea(
         child: DesktopSettingsBody(
           child: ListView(
+          // مفتاح الـPageStorage: من غيره أي rebuild بيغيّر نوع الودجت
+          // اللي فوق القايمة بيهد عنصر السكرول، وموضع المستخدم يرجع
+          // لأول الشاشة (قفزة «بروفايلك»). بالمفتاح ده الموضع بيترجع
+          // من الـPageStorage بتاع نفس الصفحة.
+          key: const PageStorageKey<String>('profile_scroll'),
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: Space.u16,
             vertical: Space.u16,
