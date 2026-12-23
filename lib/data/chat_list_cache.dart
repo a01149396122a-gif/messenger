@@ -14,7 +14,9 @@ class ChatListCache {
 
   static final ChatListCache instance = ChatListCache._();
 
-  String _key(String uid) => 'chat_list_cache_v1_$uid'; // design-lint: ok
+  static const String _keyPrefix = 'chat_list_cache_v1_'; // design-lint: ok
+
+  String _key(String uid) => '$_keyPrefix$uid';
 
   Future<void> save(String uid, List<ChatSummary> chats) async {
     try {
@@ -25,6 +27,35 @@ class ChatListCache {
       );
     } catch (_) {
       // الكاش رفاهية: فشل الكتابة مش بيمنع القايمة
+    }
+  }
+
+  /// وقت تسجيل الخروج: كاش القايمة بتاع المستخدم ده بيتشال.
+  ///
+  /// من غيره، حساب تاني بيدخل على نفس الجهاز بيفتح على قايمة محادثات
+  /// حساب الأول (أسماء وصور وأرقام) قبل ما السيرفر يرد.
+  Future<void> clear(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_key(uid));
+    } catch (_) {
+      // الكاش رفاهية: فشل المسح مش بيمنع الخروج
+    }
+  }
+
+  /// بيمسح كاش قايمة المحادثات لكل المستخدمين على الجهاز.
+  Future<void> clearAll() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final keys = prefs
+          .getKeys()
+          .where((k) => k.startsWith(_keyPrefix))
+          .toList();
+      for (final key in keys) {
+        await prefs.remove(key);
+      }
+    } catch (_) {
+      // مفيش حاجة تتشال
     }
   }
 

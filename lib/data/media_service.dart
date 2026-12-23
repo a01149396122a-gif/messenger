@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -24,6 +24,13 @@ class UnsupportedMediaType implements Exception {
   const UnsupportedMediaType(this.name);
   final String name;
 }
+
+/// توقيع بديل الرفع في الاختبارات.
+typedef MediaUploadOverride = Future<String> Function({
+  required String chatId,
+  required String uid,
+  required PickedMedia media,
+});
 
 /// إيه اللي بيتعمل بصورة جاية من المعرض.
 enum ImagePickPlan {
@@ -639,12 +646,23 @@ class MediaService {
   /// بتعدّي في الستريم. بيتنادى بـ0 قبل أول بايت (عشان الشريط يبقى محدد
   /// من أول لحظة مش indeterminate) وبـ1 بعد ما السيرفر يأكّد الحجم في
   /// media-verify.
+  /// للتجربة: بديل لرفع الملف الحقيقي (من غير شبكة ولا باكت).
+  ///
+  /// نفس فكرة `MediaCache.debugStorage`: الاختبارات بتقدر تتحكم في نتيجة
+  /// الرفع من غير ما تلمس الشبكة.
+  @visibleForTesting
+  static MediaUploadOverride? debugUpload;
+
   Future<String> upload({
     required String chatId,
     required String uid,
     required PickedMedia media,
     void Function(double progress)? onProgress,
   }) async {
+    final override = debugUpload;
+    if (override != null) {
+      return override(chatId: chatId, uid: uid, media: media);
+    }
     if (media.size > limitFor(mime: media.mime, isVideo: media.isVideo)) {
       throw MediaTooLarge(media.size);
     }
@@ -687,6 +705,15 @@ class MediaService {
       isTooLargeError(error) ||
       error is MediaStorageFull ||
       error is MediaUploadRejected;
+
+  /// هل الفشل الدائم سببه الملف نفسه (حجم أو نوع)؟
+  ///
+  /// الفرق مهم وقت المسح: الملف اللي سببه حجمه أو نوعه مش هينفع أبدًا،
+  /// فمسح النسخة المحلية مش بيضيّع حاجة. أما امتلاء التخزين أو رفض
+  /// مؤقت فمش سبب لمسح النسخة الوحيدة اللي المستخدم عنده — بعد ما
+  /// المساحة تتفضّى نفس الملف هينفع يترفع.
+  static bool isFileFatalError(Object error) =>
+      isTooLargeError(error) || error is MediaUploadRejected;
 
   /// الرسالة العربية اللي تتعرض للمستخدم لخطأ رفع دائم.
   static String permanentUploadMessage(Object error) {

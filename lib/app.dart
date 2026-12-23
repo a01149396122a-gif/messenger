@@ -10,6 +10,7 @@ import 'data/auto_download_settings.dart';
 import 'data/app_lock_service.dart';
 import 'data/auth_service.dart';
 import 'data/avatar_store.dart';
+import 'data/chat_list_cache.dart';
 import 'data/chat_repository.dart';
 import 'data/models/app_user.dart';
 import 'data/local_message_store.dart';
@@ -325,6 +326,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       MediaCache.instance.resetScope();
       unawaited(Outbox.instance.clearAll());
       unawaited(LocalMessageStore.clearAllUsers());
+      // كاش قايمة المحادثات كمان: بدونه الحساب التالي بيفتح على أسماء
+      // ومحادثات الحساب اللي خرج، من الجهاز، قبل ما السيرفر يرد.
+      unawaited(ChatListCache.instance.clearAll());
     } else {
       LocalMessageStore.currentUser = user.id;
       MediaCache.instance.resetScope();
