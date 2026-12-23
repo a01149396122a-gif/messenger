@@ -348,8 +348,41 @@ class AppTheme {
     AppDesign? design,
   }) {
     final isDark = brightness == Brightness.dark;
-    final colors =
+    final baseColors =
         design?.colorsFor(brightness) ?? colorsFor(preset: preset, brightness: brightness);
+    // الجسر: الباليت المختارة بتعيد تعريف الأدوار اللي كانت ذهبية أو
+    // زمردية. مفيش شاشة بتتعدّل — كلها بتقرا AppColors زي ما هي، بس
+    // القيم بقت من الباليت.
+    final AppPalette palette = PaletteStore.current.value;
+    final colors = baseColors.copyWith(
+      surface: palette.surface,
+      chatCanvas: palette.bg,
+      card: palette.elevated,
+      border: palette.divider,
+      textPrimary: palette.textPrimary,
+      textSecondary: palette.textSecondary,
+      textDisabled: palette.textMuted,
+      primary: palette.accent,
+      onPrimary: palette.bg,
+      accentGold: palette.accent,
+      onAccentGold: palette.bg,
+      accentGoldBorder: palette.divider,
+      accentGoldSubtle: palette.accentSoft,
+      accentGoldOnBubbleOut: palette.accent,
+      danger: palette.danger,
+      bubbleIncomingBg: palette.bubbleIn,
+      bubbleIncomingText: palette.textPrimary,
+      bubbleIncomingMeta: palette.textMuted,
+      bubbleOutgoingBg: palette.bubbleOut,
+      bubbleOutgoingText: palette.textPrimary,
+      bubbleOutgoingMeta: palette.textSecondary,
+      tickSent: palette.tickSent,
+      tickDelivered: palette.textSecondary,
+      tickRead: palette.tickRead,
+      scrim: palette.scrim,
+      pressedOverlay: palette.accentSoft,
+      selectedRowBg: palette.accentSoft,
+    );
     final typography = design?.typography ?? AppTypography.standard();
     final spacing = design?.spacing ?? AppSpacing.base;
     final radii = design?.radii ?? AppRadii.base;
