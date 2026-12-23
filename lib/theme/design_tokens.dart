@@ -968,13 +968,20 @@ abstract final class MessageOverlayMetrics {
   static const double blurSigma = 12;
 
   /// ارتفاع شريط الإيموجي.
-  static const double reactionBarHeight = 56;
+  ///
+  /// المرجع (واتساب ١٠٨٠×٢٤٠٠ لشاشة ٣٦٠×٨٠٠) بيقيس ٤٧: `Space.u48` هي أقرب
+  /// خطوة موجودة في السلّم، والفرق بكسل واحد.
+  static const double reactionBarHeight = Space.u48;
 
   /// حجم الإيموجي نفسه جوه الشريط.
-  static const double reactionEmojiSize = 28;
+  ///
+  /// المرجع بيقيس ٢٩؛ `Sizes.iconXl` (٢٨) هي أقرب مقاس موجود.
+  static const double reactionEmojiSize = Sizes.iconXl;
 
   /// هدف اللمس لكل إيموجي.
-  static const double reactionItemSize = 44;
+  ///
+  /// المرجع بيقيس ٤٠ بالظبط، و`Space.u40` نفس القيمة.
+  static const double reactionItemSize = Space.u40;
 
   /// عرض قائمة الأفعال.
   static const double actionMenuWidth = 236;
@@ -1011,7 +1018,9 @@ abstract final class MessageOverlayMetrics {
   static const double selectionBarHeight = kToolbarHeight;
 
   /// أقصى عدد أفعال بتتعرض كأيقونات في شريط الأدوات؛ الباقي في «⋮».
-  static const int selectionBarMaxInline = 5;
+  ///
+  /// المرجع بيرسم ستة (معلومات، تحويل، نجمة، حذف، نسخ، رد) وبعدهم «⋮».
+  static const int selectionBarMaxInline = 6;
 
   /// أقل مساحة لمس لأيقونة في شريط الأدوات.
   static const double selectionBarIconTarget = 40;

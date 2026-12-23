@@ -362,21 +362,22 @@ class _MessageContextOverlayPage extends StatelessWidget {
       shift = headerHeight + barGap - visual.top;
     }
 
-    // الأفعال اللي بتتعرض كأيقونات في شريط الأدوات فوق. الباقي في «⋮».
-    // الحذف والتعديل مش أيقونات على الشاشة: غلطة واحدة في الحذف مش بترجع.
-    const Set<String> inlineIds = <String>{
-      MessageContextAction.idReply,
-      MessageContextAction.idCopy,
+    // الأفعال اللي بتتعرض كأيقونات في شريط الأدوات فوق، بنفس ترتيب
+    // المرجع (واتساب): من ناحية سهم الرجوع — تحويل، نجمة، حذف، نسخ، رد —
+    // والباقي في «⋮». الترتيب هنا هو ترتيب الرسم: الـRow في RTL بيرص
+    // العناصر من اليمين للشمال بنفس ترتيب القائمة.
+    const List<String> inlineOrder = <String>[
+      MessageContextAction.idForward,
       MessageContextAction.idStar,
       MessageContextAction.idUnstar,
-      MessageContextAction.idForward,
-      MessageContextAction.idPin,
-      MessageContextAction.idUnpin,
-    };
-    final List<MessageContextAction> inlineActions = actions
-        .where((MessageContextAction a) => inlineIds.contains(a.id))
-        .take(MessageOverlayMetrics.selectionBarMaxInline)
-        .toList(growable: false);
+      MessageContextAction.idDelete,
+      MessageContextAction.idCopy,
+      MessageContextAction.idReply,
+    ];
+    final List<MessageContextAction> inlineActions = <MessageContextAction>[
+      for (final String id in inlineOrder)
+        ...actions.where((MessageContextAction a) => a.id == id).take(1),
+    ].take(MessageOverlayMetrics.selectionBarMaxInline).toList(growable: false);
     final List<MessageContextAction> overflowActions = actions
         .where((MessageContextAction a) => !inlineActions.contains(a))
         .toList(growable: false);
@@ -675,7 +676,8 @@ class _ReactionBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: Space.u6),
       decoration: BoxDecoration(
         color: colors.card,
-        borderRadius: BorderRadius.circular(Radii.r28),
+        // حبة كاملة: نص الارتفاع. المرجع بيقيس أطراف دايرة بالكامل.
+        borderRadius: BorderRadius.circular(Radii.pill),
         boxShadow: context.shadows.floating,
       ),
       child: Row(
