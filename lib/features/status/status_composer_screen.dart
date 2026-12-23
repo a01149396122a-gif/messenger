@@ -777,7 +777,7 @@ class _Header extends StatelessWidget {
                 height: 48,
                 child: Center(
                   child: Container(
-                    height: 40,
+                    height: 48,
                     width: 72,
                     decoration: BoxDecoration(
                       color: enabled ? t.brandPrimary : t.surfaceSubtle,
@@ -789,7 +789,7 @@ class _Header extends StatelessWidget {
                         foregroundColor:
                             enabled ? t.onBrandPrimary : t.textSecondary,
                         padding: EdgeInsets.zero,
-                        minimumSize: const Size(72, 40),
+                        minimumSize: const Size(72, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(Radii.r20),

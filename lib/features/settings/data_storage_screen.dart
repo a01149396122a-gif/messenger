@@ -166,9 +166,10 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'امسح',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('امسح'),
           ),
         ],
       ),

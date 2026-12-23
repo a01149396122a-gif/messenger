@@ -53,7 +53,8 @@ import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
-import '../../theme/tokens.dart';
+import '../settings/settings_widgets.dart';
+import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
 import '../../core/haptics/app_haptics.dart';
 
@@ -714,9 +715,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'اخرج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('اخرج'),
           ),
         ],
       ),
@@ -744,9 +746,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'امسح',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('امسح'),
           ),
         ],
       ),

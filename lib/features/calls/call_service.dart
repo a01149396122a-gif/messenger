@@ -1160,10 +1160,14 @@ class CallService {
     _accepting = true;
     _ringTimer?.cancel();
     _ringTimer = null;
+    // الشاشة الأول، والشبكة بعدها — نفس ترتيب _finish تحت: الزرار كان
+    // بيفضل «قبول» طول ما النداء في الطريق، فالمستخدم يدوس تاني والضغطة
+    // التانية بتتجاهل. أي فشل تحت في catch بيقفل المكالمة، فمفيش حالة
+    // معلّقة على «بيتوصل».
+      _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
     try {
       // أول حاجة وأهم حاجة: القبول على السيرفر (status + answered_at).
       await _repo.updateStatus(callId: call.id, status: 'accepted');
-      _setState(_state.copyWith(phase: CallPhase.connecting, note: 'بيتوصل…'));
       // تأكيد إن القبول وصل السيرفر فعلًا: لو الصف لسه مش accepted،
       // المكالمة هتقفل عند انتهاء الرنين والطرف التاني هيشوف «مشغول».
       final after = await _repo.loadCall(call.id);

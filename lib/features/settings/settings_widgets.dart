@@ -165,7 +165,13 @@ TextButton destructiveTextButton(
   VoidCallback? onPressed,
 }) =>
     TextButton(
-      onPressed: onPressed,
+      onPressed: onPressed == null
+          ? null
+          : () {
+              // تأكيد فعل هدّام: أثقل رد لمسي في التطبيق، ووقت الضغط نفسه.
+              HapticFeedback.heavyImpact();
+              onPressed();
+            },
       style: TextButton.styleFrom(foregroundColor: settingsDanger(context)),
       child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
