@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
@@ -173,6 +174,42 @@ class SupabaseMediaStorage implements MediaStorage {
 ///
 /// لسه مش مفعّل: الدوال مش منشورة. الكود مكتوب عشان التحويل يبقى سطر
 /// واحد، وأي فشل بيرجع خطأ واضح بدل ما يبعت بايتات لمكان مش موجود.
+/// مفتاح تخزين ASCII بالكامل: `<timestamp>_<seq>_<rand8>.<ext>`.
+///
+/// ليه مش اسم الملف: الحروف غير الـASCII في مفاتيح S3/B2 الموقّعة بتبقى
+/// مصدر شائع لـSignatureDoesNotMatch — ترميز `%D8` مقابل `%d8`، وNFC/NFD
+/// بين aws4fetch و`Uri` في Dart. الاسم الأصلي بيفضل في `metadata['name']`
+/// وفي الواجهة والحفظ، فالمستخدم مش شايف أي فرق.
+String asciiStorageKey(String name) {
+  final String ext = _asciiExtension(name);
+  final int stamp = DateTime.now().millisecondsSinceEpoch;
+  final int seq = _storageKeySeq++;
+  return '${stamp}_${seq}_${_randomAscii(8)}$ext';
+}
+
+int _storageKeySeq = 0;
+
+final Random _keyRandom = Random();
+
+/// امتداد ASCII بحروف صغيرة، أو `.bin` لو مفيش امتداد صالح.
+String _asciiExtension(String name) {
+  final String safe = B2MediaStorage.sanitizeUploadName(name);
+  final int dot = safe.lastIndexOf('.');
+  if (dot <= 0 || dot == safe.length - 1) return '.bin';
+  final String ext = safe.substring(dot + 1).toLowerCase();
+  if (!RegExp(r'^[a-z0-9]{1,8}$').hasMatch(ext)) return '.bin';
+  return '.$ext';
+}
+
+String _randomAscii(int length) {
+  const String alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  final StringBuffer buffer = StringBuffer();
+  for (var i = 0; i < length; i++) {
+    buffer.write(alphabet[_keyRandom.nextInt(alphabet.length)]);
+  }
+  return buffer.toString();
+}
+
 class B2MediaStorage implements MediaStorage {
   B2MediaStorage({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
@@ -187,12 +224,10 @@ class B2MediaStorage implements MediaStorage {
     required String uid,
     required String name,
   }) {
-    final safe = sanitizeUploadName(name);
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    return 'chat/$chatId/$uid/${stamp}_$safe';
+    return 'chat/$chatId/$uid/${asciiStorageKey(name)}';
   }
 
-  /// اسم الملف اللي بيدخل مسار التخزين.
+  /// اسم الملف اللي بيدخل مسار التخزين (خط دفاع قبل [asciiStorageKey]).
   ///
   /// الباك إند بيرفض المسارات اللي فيها `?` `#` `%` `\` أو محارف تحكّم،
   /// وأي مقطع نقطي (`.` / `..`) — فملف اسمه «report#1.pdf» كان بيوقف

@@ -1,3 +1,4 @@
+import 'media_storage.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -192,11 +193,12 @@ class StatusMedia {
 
   static const String folder = 'status';
 
-  /// المسار: status/<uid>/<timestamp>_<name>.
+  /// المسار: status/<uid>/<مفتاح ASCII>.
+  ///
+  /// المفتاح بيتولّد في [asciiStorageKey] مش من الاسم: الحروف العربية في
+  /// مفاتيح S3/B2 الموقّعة بتعمل SignatureDoesNotMatch.
   static String pathFor({required String uid, required String name}) {
-    final safe = name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    return '$folder/$uid/${stamp}_$safe';
+    return '$folder/$uid/${asciiStorageKey(name)}';
   }
 
   /// بيرفع الملف ويرجّع المسار. أي فشل بيرمي استثناء برسالة مفهومة.
