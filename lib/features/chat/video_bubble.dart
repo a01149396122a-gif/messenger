@@ -671,7 +671,10 @@ class _VideoBubbleState extends State<VideoBubble>
                 IconButton(
                   onPressed: _togglePlay,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  constraints: const BoxConstraints(
+                    minWidth: Sizes.touchTargetMin,
+                    minHeight: Sizes.touchTargetMin,
+                  ),
                   iconSize: 20,
                   color: colors.onMedia,
                   tooltip: value.isPlaying ? 'إيقاف' : 'تشغيل',
@@ -699,7 +702,10 @@ class _VideoBubbleState extends State<VideoBubble>
                     setState(() {});
                   },
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  constraints: const BoxConstraints(
+                    minWidth: Sizes.touchTargetMin,
+                    minHeight: Sizes.touchTargetMin,
+                  ),
                   iconSize: 18,
                   color: colors.onMedia,
                   tooltip: _muted ? 'تشغيل الصوت' : 'كتم الصوت',

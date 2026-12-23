@@ -21,6 +21,7 @@ import '../../data/avatar_service.dart';
 import '../../data/avatar_store.dart';
 import '../calls/call_button.dart';
 import '../calls/call_history_screen.dart';
+import '../settings/settings_widgets.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/crash_reporting.dart';
@@ -867,6 +868,9 @@ class _ChatScreenState extends State<ChatScreen>
       timer.cancel();
     }
     _deleteTimers.clear();
+    // حذف جماعي لسه في مهلة التراجع: بيتنفذ على طول. الرسايل نفسها
+    // في _pendingDeletes فاللوب اللي تحت بيكمّلها.
+    _bulkDeleteTimer?.cancel();
     // الشاشة بتتقفل ومهلة التراجع لسه شغالة: الحذف بيتنفذ على طول بدل ما
     // يضيع. من غير setState ولا رسالة (الشاشة بتتقفل)، والخطأ بيتاكل
     // بصمت عشان مفيش مستقبل من غير مستمع.
@@ -874,6 +878,12 @@ class _ChatScreenState extends State<ChatScreen>
       unawaited(_commitDeleteSilently(pending));
     }
     _pendingDeletes.clear();
+    // مسح محادثة لسه في مهلة التراجع: بيتنفذ على طول، زي الحذف المعلّق.
+    if (_clearChatTimer != null) {
+      _clearChatTimer!.cancel();
+      _clearChatTimer = null;
+      unawaited(_commitClearChat(_clearChatSeq));
+    }
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_voicePositionSub?.cancel());
@@ -1889,28 +1899,51 @@ class _ChatScreenState extends State<ChatScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'امسح',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('امسح'),
           ),
         ],
       ),
     );
     if (sure != true) return;
 
+    // المسح بيتنفذ بعد مهلة «تراجع» زي حذف الرسالة: الشاشة بتفضى على طول،
+    // والنداء للسيرفر (clear_chat بيرفع cleared_seq) بيستنى المهلة. مفيش RPC
+    // بيرجّع cleared_seq لتحت، فالتراجع هنا معناه «متبعتش النداء» أصلًا.
+    final snapshot = Map<int, ChatMessage>.of(_bySeq);
+    final seq = _latestSeq > 0 ? _latestSeq : widget.chat.seq;
+    setState(_bySeq.clear);
+    // مفيش رسايل، فمفيش حد «جديد» بعد المسح.
+    _fresh.clear();
+    _clearChatTimer?.cancel();
+    _clearChatSeq = seq;
+    _clearChatTimer = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _clearChatTimer = null;
+      unawaited(_commitClearChat(seq));
+    });
+    _toast(
+      'اتمسحت',
+      actionLabel: 'تراجع',
+      onAction: () {
+        if (!mounted) return;
+        _clearChatTimer?.cancel();
+        _clearChatTimer = null;
+        setState(() => _bySeq.addAll(snapshot));
+      },
+    );
+  }
+
+  /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع تخلص.
+  Future<void> _commitClearChat(int seq) async {
     try {
-      final seq = _latestSeq > 0 ? _latestSeq : widget.chat.seq;
       await widget.repository.clearChat(widget.chat.id);
       if (seq > 0) {
         try {
           await widget.repository.markRead(chatId: widget.chat.id, seq: seq);
         } catch (_) {}
       }
-      if (!mounted) return;
-      setState(_bySeq.clear);
-      // مفيش رسايل، فمفيش حد «جديد» بعد المسح.
-      _fresh.clear();
-      _toast('اتمسحت');
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
@@ -1987,9 +2020,10 @@ class _ChatScreenState extends State<ChatScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'اخرج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('اخرج'),
           ),
         ],
       ),
@@ -2192,26 +2226,71 @@ class _ChatScreenState extends State<ChatScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('إلغاء'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'احذف',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('احذف'),
           ),
         ],
       ),
     );
     if (ok != true || !mounted) return;
-    try {
-      await widget.repository.deleteMyMessages(ids);
-      if (!mounted) return;
-      setState(() {
-        for (final m in _visible()) {
-          if (ids.contains(m.id)) _bySeq.remove(m.seq);
+    // نفس مسار حذف الرسالة الواحدة (_deleteMessage): الشاشة بتتحدّث على
+    // طول، والنداء للسيرفر بيستنى مهلة «تراجع»، فلو المستخدم رجع مفيش
+    // حاجة بتوصل للسيرفر أصلًا.
+    final removed = <ChatMessage>[];
+    setState(() {
+      for (final m in _visible()) {
+        if (ids.contains(m.id)) {
+          removed.add(m);
+          _bySeq.remove(m.seq);
+          _pendingDeletes[m.id] = m;
         }
-        _selection.clear();
-      });
-      _toast('اتشالوا');
+      }
+      _selection.clear();
+    });
+    if (removed.isEmpty) return;
+    _bulkDeleteTimer?.cancel();
+    _bulkDeleteTimer = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _bulkDeleteTimer = null;
+      for (final m in removed) {
+        _pendingDeletes.remove(m.id);
+      }
+      unawaited(_commitBulkDelete(removed));
+    });
+    _toast(
+      'اتشالوا',
+      actionLabel: 'تراجع',
+      onAction: () {
+        if (!mounted) return;
+        _bulkDeleteTimer?.cancel();
+        _bulkDeleteTimer = null;
+        for (final m in removed) {
+          _pendingDeletes.remove(m.id);
+        }
+        setState(() {
+          for (final m in removed) {
+            _bySeq[m.seq] = m;
+          }
+        });
+      },
+    );
+  }
+
+  /// النداء الحقيقي للسيرفر بعد ما مهلة التراجع الجماعي تخلص.
+  Future<void> _commitBulkDelete(List<ChatMessage> messages) async {
+    try {
+      await widget.repository.deleteMyMessages(
+        messages.map((m) => m.id).toList(),
+      );
     } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+      if (!mounted) return;
+      _toast(AuthService.arabicError(e));
+      setState(() {
+        for (final m in messages) {
+          _bySeq[m.seq] = m;
+        }
+      });
     }
   }
 
@@ -2523,6 +2602,7 @@ class _ChatScreenState extends State<ChatScreen>
       ),
     );
     if (ok != true || !mounted) return;
+    HapticFeedback.heavyImpact();
     try {
       if (blocking) {
         await widget.repository.blockUser(other);
@@ -3002,9 +3082,10 @@ class _ChatScreenState extends State<ChatScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'شيل',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('شيل'),
           ),
         ],
       ),
@@ -3259,12 +3340,19 @@ class _ChatScreenState extends State<ChatScreen>
   /// مهلة التراجع. لو المستخدم رجعها، مفيش أي حاجة بتوصل للسيرفر.
   final Map<String, Timer> _deleteTimers = <String, Timer>{};
 
+  /// مؤقت التراجع الجماعي: الحذف بيتنفذ بعده لو المستخدم مرجعش.
+  Timer? _bulkDeleteTimer;
+
   /// الرسايل اللي مستنية مهلة التراجع، بالرسالة نفسها مش بالمعرّف بس.
   ///
   /// الشاشة لو اتقفلت قبل المهلة، الحذف لازم يتنفذ برضه: من غير الخريطة دي
   /// كان المؤقت بيتلغي والرسالة تفضل على السيرفر وتظهر تاني لما المحادثة
   /// تتفتح — يعني المستخدم شافها اتشذفت وهي راجعة.
   final Map<String, ChatMessage> _pendingDeletes = <String, ChatMessage>{};
+
+  /// مؤقت التراجع عن مسح المحادثة، والرقم اللي بيتبعت للسيرفر لو نفّذنا.
+  Timer? _clearChatTimer;
+  int _clearChatSeq = 0;
 
   /// رسايل وصلت دلوقتي (إرسال أو realtime): بتدخل بحركة، والقديمة لأ.
   /// القيمة = تأخير الحركة (لتدرّج أول دفعة رسايل لما الشات يفتح).
@@ -7419,7 +7507,7 @@ class OutboxBar extends StatelessWidget {
                 onPressed: onRetry,
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(0, Sizes.touchTargetMin),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: Text('حاول تاني', style: TextStyle(fontSize: 12)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
@@ -7440,7 +7528,7 @@ class OutboxBar extends StatelessWidget {
                 onPressed: onRetryPending,
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(0, Sizes.touchTargetMin),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: Text('جرّب تاني', style: TextStyle(fontSize: 12)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)

@@ -937,6 +937,9 @@ class _CircleButton extends StatelessWidget {
         // ضغطة أزرار المكالمة أعمق من الأزرار العادية: 0.92 (صف ٣٥).
         Pressable(
           scale: 0.92,
+            // كل أزرار المكالمة (قبول/رفض/كتم/سماعة/إنهاء) بتمر من هنا:
+            // نبضة واحدة أول ما الصباع تنزل، بدل ما الزرار يبقى ساكت.
+            haptic: PressHaptic.impact,
           borderRadius: BorderRadius.circular(Sizes.callButtonSize / 2),
           child: Semantics(
           button: true,

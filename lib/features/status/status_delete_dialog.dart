@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
 import '../../theme/app_theme.dart';
@@ -91,7 +92,10 @@ Future<bool?> showStatusDeleteDialog(BuildContext context) {
                       child: SizedBox(
                         height: 48,
                         child: FilledButton(
-                          onPressed: () => Navigator.of(context).pop(true),
+                          onPressed: () {
+                            HapticFeedback.heavyImpact();
+                            Navigator.of(context).pop(true);
+                          },
                           style: FilledButton.styleFrom(
                             backgroundColor: t.dangerFill,
                             foregroundColor: t.onDangerFill,

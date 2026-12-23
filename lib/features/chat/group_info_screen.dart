@@ -301,9 +301,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('لا'),
             ),
-            TextButton(
+            destructiveTextButton(
+              dialogContext,
+              label: 'شيله',
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('شيله'),
             ),
           ],
         ),
@@ -395,9 +396,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('لا'),
           ),
-          TextButton(
+          destructiveTextButton(
+            dialogContext,
+            label: 'اخرج',
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('اخرج'),
           ),
         ],
       ),

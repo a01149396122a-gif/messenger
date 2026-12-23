@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/auth_service.dart';
 import '../../data/draft_store.dart';
@@ -40,6 +41,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   Future<void> _delete() async {
     if (!_canDelete || _busy) return;
+    // الفعل اللي مش بيرجع: أثقل رد لمسي لحظة التأكيد.
+    HapticFeedback.heavyImpact();
     setState(() {
       _busy = true;
       _error = null;
