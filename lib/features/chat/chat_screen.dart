@@ -4479,11 +4479,12 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  /// بتخزّن رسالة الفيديو بنوع `video`.
+  /// بتخزّن رسالة الفيديو بنوع `file`.
   ///
-  /// لو الداتابيز لسه على القيد القديم (`messages_type_check` من غير
-  /// video) بترجع لـ`file` بنفس البيانات — الصورة والمشغل بيعتمدوا على
-  /// الـmime مش على النوع، فالإرسال ما بيفشلش أبداً بسبب القيد.
+  /// القيد `messages_type_check` مفيهوش `'video'` خالص (شوف
+  /// patch_023_stickers.sql)، فمحاولة `'video'` كانت نداء بيفشل دايمًا
+  /// بـ23514 قبل ما الإرسال ينجح — نداء زيادة وضجيج أخطاء في اللوج على كل
+  /// فيديو. الصورة والمشغل بيعتمدوا على الـmime مش على النوع.
   Future<ChatMessage?> _insertVideoMessage({
     required PickedMedia media,
     required String path,
@@ -4502,21 +4503,15 @@ class _ChatScreenState extends State<ChatScreen>
           if (durationMs > 0) 'duration_ms': durationMs,
           ...?_replyMetadata(replyTo),
         };
-    Future<ChatMessage?> insert(String type) => widget.repository.sendMessage(
+    return widget.repository.sendMessage(
           chatId: widget.chat.id,
           senderId: widget.me.id,
           text: typed.isNotEmpty ? typed : VideoMedia.displayName(media.name),
           clientMsgId: clientId,
-          type: type,
+          type: 'file',
           metadata: metadata(),
           replyTo: replyTo,
         );
-    try {
-      return await insert('video');
-    } on PostgrestException catch (e) {
-      if (e.code != '23514') rethrow;
-      return insert('file');
-    }
   }
 
   /// نفس [_uploadThumb] بس من بايتات (الويب: أول فريم من المتصفح).
