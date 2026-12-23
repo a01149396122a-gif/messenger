@@ -36,6 +36,12 @@
 -- مفيش تعديل على metadata في UPDATE أصلًا: العميل عنده grant على
 -- (content, edited_at, deleted_at) بس، فالـINSERT هو الباب الوحيد.
 --
+-- تصحيح (2026-12-23) — تاني: مسار الملصق <uid>/<pack_id>/<file> هو 3 مقاطع
+-- زي مسار ميديا المحادثة القديم بالظبط. من غير تفريق، التريجر كان هيرفض
+-- **كل رسالة ملصق** (chat_screen.dart:4713 بيكتب metadata.path للملصقات).
+-- التفريق دلوقتي: مقطع تاني = المرسل → ميديا محادثة رفعها هو؛ نوع الرسالة
+-- 'sticker' ومقطع أول = المرسل → ملصق بتاعه. غير كده بيمشي على فحص التحويل.
+--
 -- تصحيح (2026-12-23): الفحص الأول كان بيقبل بس المسارات اللي بادئها 'chat/'.
 -- ده شكل مسارات B2. الأوبجكتات القديمة في باكت Supabase اسمها
 -- '<chat_id>/<uid>/<file>' — من غير 'chat/' — فكانت بتعدّي من غير فحص،
@@ -94,10 +100,20 @@ begin
     elsif v_parts[1] = 'chat' and array_length(v_parts, 1) = 4 then
       v_owner := v_parts[3];
     elsif array_length(v_parts, 1) = 3 then
+      -- 3 مقاطع ليها معنيين، والفرق بينهم مش في الشكل:
+      --   <chat_id>/<uid>/<file>  ميديا محادثة (باكت Supabase القديم)
+      --   <uid>/<pack_id>/<file>  ملصق (chat_screen.dart:4713 بيكتب
+      --                           metadata.path لرسالة نوعها 'sticker')
+      if v_parts[2] = new.sender_id::text then
+        continue;  -- ميديا محادثة رفعها المرسل نفسه
+      end if;
+      if new.type = 'sticker' and v_parts[1] = new.sender_id::text then
+        continue;  -- ملصق في مجلد صاحبه
+      end if;
+      -- غير كده: إما تحويل، أو مسار مش بتاع المرسل. بيتحقق تحت.
       v_owner := v_parts[2];
     else
-      -- شكل مش معروف: بنرفضه بدل ما نعدّيه. مفيش أوبجكت في الباكت بشكل
-      -- تاني (سياسة الإدخال بتشترط فولدرين بالظبط)، فالرفض مش بيكسر حاجة.
+      -- شكل مش معروف: بنرفضه بدل ما نعدّيه.
       raise exception 'media path not allowed: %', v_ref using errcode = '42501';
     end if;
 
