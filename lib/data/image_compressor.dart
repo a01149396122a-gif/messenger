@@ -7,6 +7,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import 'image_compress_stub.dart'
     if (dart.library.html) 'image_compress_web.dart' as web_codec;
+import 'image_metadata_stripper.dart';
 
 /// صورة جاهزة للرفع: الملف/البايتات المضغوطة، وحجم الأصل للمقارنة.
 class CompressedImage {
@@ -115,7 +116,10 @@ class ImageCompressor {
     return '$base.$ext';
   }
 
-  /// ضغط صورة من ملف (الموبايل). بيرجع null لو مش قادر أو مش مستاهل.
+  /// ضغط صورة من ملف (الموبايل) وتجريد ميتاداتاها.
+  ///
+  /// بيرجع null بس لو مفيش حاجة تتغير خالص (الصورة نضيفة أصلاً أو مش
+  /// قادرين نلمسها) — ساعتها الأصل هو اللي بيتبعت.
   static Future<CompressedImage?> compressFile({
     required File file,
     required String name,
@@ -125,9 +129,8 @@ class ImageCompressor {
     int quality = quality,
     Duration timeout = timeout,
   }) async {
-    if (!worthCompressing(size, mime: mime)) return null;
     try {
-      return await _compressFile(
+      return await _compressFileOrStrip(
         file: file,
         name: name,
         mime: mime,
@@ -138,6 +141,93 @@ class ImageCompressor {
     } catch (_) {
       // مهلة أو فشل إنكودر: الإرسال بيكمل بالأصل.
       return null;
+    }
+  }
+
+  /// الضغط لو يستاهل، وإلا تجريد الميتاداتا من الأصل.
+  ///
+  /// المسارات اللي بتتخطى الضغط هي أخطر حاجة في الموضوع ده: صورة أصغر من
+  /// [smallFloor] أو ناتج ضغط أكبر من الأصل كانت بتوصل بكل EXIF بتاعها
+  /// (مكان التصوير وموديل الجهاز). عشان كده التجريد مش جوه فرع الضغط، هو
+  /// باب تاني بيقفل على نفس الصورة.
+  static Future<CompressedImage?> _compressFileOrStrip({
+    required File file,
+    required String name,
+    required String mime,
+    required int size,
+    required int maxEdge,
+    required int quality,
+  }) async {
+    if (!worthCompressing(size, mime: mime)) {
+      return stripMetadata(file: file, name: name, mime: mime, size: size);
+    }
+    final CompressedImage? compressed = await _compressFile(
+      file: file,
+      name: name,
+      mime: mime,
+      size: size,
+      maxEdge: maxEdge,
+      quality: quality,
+    );
+    if (compressed != null) return compressed;
+    // الإنكودر فشل أو الناتج مش أصغر (رجعنا للأصل): برضه بنشيل الميتاداتا.
+    return stripMetadata(file: file, name: name, mime: mime, size: size);
+  }
+
+  /// نسخة من الملف من غير ميتاداتا (EXIF/GPS/نص/وقت) — أو null لو مفيش
+  /// حاجة تتشال.
+  ///
+  /// الملف الأصلي بيتقرا بس ومش بيتعدّل: هو ملف المستخدم من المعرض أو
+  /// الكاميرا، ومش من حقنا نغيّره. الناتج ملف مؤقت بيتحذف بعد الإرسال.
+  static Future<CompressedImage?> stripMetadata({
+    required File file,
+    required String name,
+    required String mime,
+    required int size,
+  }) async {
+    if (!ImageMetadataStripper.supports(mime)) return null;
+    File? out;
+    try {
+      final Uint8List bytes = await file.readAsBytes();
+      final Uint8List? clean = ImageMetadataStripper.strip(bytes);
+      if (clean == null || clean.length >= bytes.length) return null;
+      out = File(_tempPath('meta', _extensionFor(mime)));
+      await out.writeAsBytes(clean, flush: true);
+      return CompressedImage(
+        file: out,
+        // الاسم والنوع زي الأصل: التجريد مش تحويل صيغة، والأفاتار مثلًا
+        // مسموح له jpeg/png بس على السيرفر.
+        name: name,
+        mime: mime,
+        size: clean.length,
+        originalSize: size,
+      );
+    } catch (_) {
+      if (out != null) await _delete(out);
+      return null;
+    }
+  }
+
+  /// امتداد الملف حسب النوع.
+  static String _extensionFor(String mime) {
+    if (mime == 'image/png') return 'png';
+    if (mime == 'image/webp') return 'webp';
+    return 'jpg';
+  }
+
+  /// تجريد ميتاداتا ملف من إنتاجنا (ملف مؤقت) في مكانه.
+  ///
+  /// بيرجع حجم الملف بعد التجريد، أو الحجم القديم لو مفيش حاجة اتشالت.
+  static Future<int> _stripFileInPlace(File file, String mime) async {
+    if (!ImageMetadataStripper.supports(mime)) return file.length();
+    try {
+      final Uint8List bytes = await file.readAsBytes();
+      final Uint8List? clean = ImageMetadataStripper.strip(bytes);
+      if (clean == null || clean.length >= bytes.length) return bytes.length;
+      await file.writeAsBytes(clean, flush: true);
+      return clean.length;
+    } catch (_) {
+      return file.length();
     }
   }
 
@@ -181,11 +271,18 @@ class ImageCompressor {
       await _delete(out);
       return null;
     }
+    // الإنكودر مش بيحتفظ بالميتاداتا عادةً، بس بنتأكد بدل ما نفترض — ده
+    // المسار اللي بيوصل للطرف التاني في أغلب الصور.
+    final int cleanSize = await _stripFileInPlace(out, 'image/webp');
+    if (cleanSize <= 0) {
+      await _delete(out);
+      return null;
+    }
     return CompressedImage(
       file: out,
       name: nameFor(name, 'image/webp'),
       mime: 'image/webp',
-      size: outSize,
+      size: cleanSize,
       originalSize: size,
       width: target.width,
       height: target.height,
@@ -242,7 +339,14 @@ class ImageCompressor {
     );
     if (converted == null) return null;
     final out = File(converted.path);
-    final outSize = await out.length();
+    var outSize = await out.length();
+    if (outSize <= 0) {
+      await _delete(out);
+      return null;
+    }
+    // التحويل من صيغة تانية بيدّي JPEG جديد، بس التجريد هنا بيمنع أي
+    // ميتاداتا ينسخها الإنكودر من الأصل.
+    outSize = await _stripFileInPlace(out, 'image/jpeg');
     if (outSize <= 0) {
       await _delete(out);
       return null;
@@ -265,8 +369,11 @@ class ImageCompressor {
     double quality = quality / 100,
     Duration timeout = timeout,
   }) async {
-    if (!worthCompressing(bytes.length, mime: mime)) return null;
     if (!kIsWeb) return null;
+    if (!worthCompressing(bytes.length, mime: mime)) {
+      // نفس قاعدة الملفات: اللي مش هيتضغط، ميتاداتاه بتتشال على الأقل.
+      return _stripBytes(bytes, name: name, mime: mime);
+    }
     final encoded = await web_codec.encodeImageBytes(
       bytes,
       mime: mime,
@@ -274,18 +381,41 @@ class ImageCompressor {
       quality: quality,
       timeout: timeout,
     );
-    if (encoded == null) return null;
-    if (keepOriginal(original: bytes.length, compressed: encoded.bytes.length)) {
-      return null;
+    if (encoded == null) {
+      return _stripBytes(bytes, name: name, mime: mime);
+    }
+    // كانفس المتصفح بيرسم البكسلات بس، فالناتج نضيف — والتأكيد رخيص.
+    final Uint8List outBytes =
+        ImageMetadataStripper.strip(encoded.bytes) ?? encoded.bytes;
+    if (keepOriginal(original: bytes.length, compressed: outBytes.length)) {
+      return _stripBytes(bytes, name: name, mime: mime);
     }
     return CompressedImage(
-      bytes: encoded.bytes,
+      bytes: outBytes,
       name: nameFor(name, encoded.mime),
       mime: encoded.mime,
-      size: encoded.bytes.length,
+      size: outBytes.length,
       originalSize: bytes.length,
       width: encoded.width,
       height: encoded.height,
+    );
+  }
+
+  /// تجريد بايتات في الذاكرة (الويب).
+  static CompressedImage? _stripBytes(
+    Uint8List bytes, {
+    required String name,
+    required String mime,
+  }) {
+    if (!ImageMetadataStripper.supports(mime)) return null;
+    final Uint8List? clean = ImageMetadataStripper.strip(bytes);
+    if (clean == null || clean.length >= bytes.length) return null;
+    return CompressedImage(
+      bytes: clean,
+      name: name,
+      mime: mime,
+      size: clean.length,
+      originalSize: bytes.length,
     );
   }
 
@@ -360,40 +490,11 @@ class ImageCompressor {
   }
 
   /// وسم 0x0112 من بلوك APP1.
-  static int? _orientationFromExif(Uint8List payload) {
-    if (payload.length < 16) return null;
-    const List<int> exifHeader = <int>[0x45, 0x78, 0x69, 0x66, 0, 0];
-    for (var i = 0; i < exifHeader.length; i++) {
-      if (payload[i] != exifHeader[i]) return null;
-    }
-    const int tiff = 6;
-    if (payload.length < tiff + 8) return null;
-    final bool little = payload[tiff] == 0x49 && payload[tiff + 1] == 0x49;
-    int u16(int at) => little
-        ? payload[at] | (payload[at + 1] << 8)
-        : (payload[at] << 8) | payload[at + 1];
-    int u32(int at) => little
-        ? payload[at] |
-            (payload[at + 1] << 8) |
-            (payload[at + 2] << 16) |
-            (payload[at + 3] << 24)
-        : (payload[at] << 24) |
-            (payload[at + 1] << 16) |
-            (payload[at + 2] << 8) |
-            payload[at + 3];
-    final int ifd = tiff + u32(tiff + 4);
-    if (ifd < 0 || ifd + 2 > payload.length) return null;
-    final int count = u16(ifd);
-    for (var i = 0; i < count; i++) {
-      final int entry = ifd + 2 + i * 12;
-      if (entry + 12 > payload.length) return null;
-      if (u16(entry) == 0x0112) {
-        final int value = u16(entry + 8);
-        return value >= 1 && value <= 8 ? value : null;
-      }
-    }
-    return null;
-  }
+  ///
+  /// التحليل نفسه في [ImageMetadataStripper] — نفس الكود اللي بيقرر
+  /// يشيل APP1 ولا يحتفظ بوسم الاتجاه، مش نسختين ممكن يختلفوا.
+  static int? _orientationFromExif(Uint8List payload) =>
+      ImageMetadataStripper.orientationInExif(payload);
 
   static Future<void> _delete(File file) async {
     try {
