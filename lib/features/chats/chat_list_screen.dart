@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
@@ -77,6 +78,9 @@ class ChatListScreen extends StatefulWidget {
 
   /// مصدر الحالات. الاختبارات بتمرر واحد مزيف؛ التطبيق بيستخدم Supabase.
   final StatusRepository? statusRepository;
+
+  /// عدّاد تشخيص للاختبارات بس: كام صف محادثة اتبنى.
+  static int debugRowBuilds = 0;
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -1249,18 +1253,71 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         )),
       ),
     );
-    if (mounted) {
-      _load(silent: true);
-      unawaited(_loadDrafts());
-      unawaited(_loadBlocked());
-    }
+    if (!mounted) return;
+    // قبل كده: `_load(silent: true)` — تحميل القايمة كلها من السيرفر وإعادة
+    // بناء كل صف، مع إن اللي بيتغيّر فعليًا هو صف المحادثة اللي رجعنا منها.
+    unawaited(_refreshChatAfterOpen(chat.id));
+    unawaited(_loadDrafts());
+    unawaited(_loadBlocked());
   }
+
+  /// بعد الرجوع من شات: بيحدّث صف المحادثة اللي رجعنا منها بس.
+  ///
+  /// اللي ممكن يتغيّر وأنت جوه الشات هو صف واحد: seq المحادثة، آخر
+  /// رسالة، وعدد غير المقروء. تحميل القايمة كلها (٥٠ محادثة + الرايات)
+  /// كان بيرجّع نفس الصفوف التانية زي ما هي ويعيد بناءها من الأول.
+  /// ولو الصف ما اتغيّرش خالص، مفيش setState أصلًا: صفر إعادة بناء.
+  Future<void> _refreshChatAfterOpen(String chatId) async {
+    final current = _chats;
+    if (current == null) {
+      // مفيش قايمة في الرام (التحميل الأول لسه ما وصلش): الكامل هو الصح.
+      unawaited(_load(silent: true));
+      return;
+    }
+    ChatSummary? updated;
+    try {
+      updated = await widget.repository.loadChat(chatId);
+    } catch (_) {
+      // النت وقع: القايمة اللي على الشاشة أحسن من مفيش، والمزامنة بتلحق.
+      return;
+    }
+    if (!mounted || updated == null) return;
+    final index = current.indexWhere((c) => c.id == chatId);
+    if (index < 0) {
+      // مش في القايمة (شات لسه اتفتح من «شخص جديد»): لازم تحميل كامل
+      // عشان الصف الجديد يظهر.
+      unawaited(_load(silent: true));
+      return;
+    }
+    if (_sameRow(current[index], updated)) return;
+    final next = updated;
+    setState(() {
+      current[index] = next;
+      _sortChats(current);
+    });
+    unawaited(ChatListCache.instance.save(widget.me.id, current));
+  }
+
+  /// نفس الصف اللي على الشاشة؟ المقارنة على اللي بيتعرض بس.
+  static bool _sameRow(ChatSummary a, ChatSummary b) =>
+      a.seq == b.seq &&
+      a.unreadCount == b.unreadCount &&
+      a.myLastReadSeq == b.myLastReadSeq &&
+      a.lastMessageText == b.lastMessageText &&
+      a.lastMessageAt == b.lastMessageAt &&
+      a.lastSenderId == b.lastSenderId &&
+      a.title == b.title &&
+      a.photoUrl == b.photoUrl &&
+      a.disappearingSeconds == b.disappearingSeconds;
 
   Future<void> _loadBlocked() async {
     try {
       final ids = await widget.repository.myBlockedIds();
       if (!mounted) return;
-      setState(() => _blocked = ids.toSet());
+      final next = ids.toSet();
+      // نفس المجموعة = مفيش setState: القايمة مش بتتبني من الأول على الفاضي.
+      if (setEquals(next, _blocked)) return;
+      setState(() => _blocked = next);
     } catch (_) {
       // مش حرج
     }
@@ -1281,6 +1338,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Future<void> _loadDrafts() async {
     final drafts = await _draftStore.loadAll();
     if (!mounted) return;
+    // المسودات ما اتغيّرتش: مفيش setState.
+    if (mapEquals(drafts, _drafts)) return;
     setState(() => _drafts = drafts);
   }
 
@@ -1855,6 +1914,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   }
 
   Widget _buildTile(ChatSummary chat) {
+    ChatListScreen.debugRowBuilds++;
     final texts = context.texts;
     final scheme = context.colors;
 
