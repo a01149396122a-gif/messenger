@@ -32,6 +32,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.tickRead,
     required this.tickSent,
     required this.scrim,
+    this.doodle = false,
   });
 
   /// اسم البريست اللي بيتخزن في التفضيلات.
@@ -56,6 +57,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color tickSent;
   final Color scrim;
 
+  /// نقش رموز باهت على خلفية الشات. البريستات دي أسود صافي زي واتساب،
+  /// فالنقش مقفول فيها. أي باليت جديدة تفتحه لو عايزاه.
+  final bool doodle;
+
   /// واتساب داكن كلاسيكي — طبق الأصل.
   static const AppPalette waDark = AppPalette(
     name: 'waDark',
@@ -77,6 +82,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     tickRead: Color(0xFF53BDEB),
     tickSent: Color(0xFF8696A0),
     scrim: Color(0x99000000),
+    doodle: false,
   );
 
   /// واتساب OLED — أسود صافي للشاشات اللي بتوفر طاقة.
@@ -100,6 +106,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     tickRead: Color(0xFF4CC9FF),
     tickSent: Color(0xFF8D98A3),
     scrim: Color(0xB3000000),
+    doodle: false,
   );
 
   /// الإمبراطور — OLED بسيان وذهبي خفيف.
@@ -123,6 +130,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     tickRead: Color(0xFF28E0FF),
     tickSent: Color(0xFF8C99A8),
     scrim: Color(0xB8000000),
+    doodle: false,
   );
 
   /// كل البريستات المتاحة، بترتيب العرض.

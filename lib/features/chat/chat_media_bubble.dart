@@ -72,6 +72,12 @@ class ChatImageBubble extends StatelessWidget {
                 placeholder: const _MediaSkeleton(width: 200, height: 150),
                 errorWidget: const ChatMediaBroken(width: 120, height: 90),
               ),
+              if (overlay != null)
+                PositionedDirectional(
+                  end: Space.u6,
+                  bottom: Space.u6,
+                  child: IgnorePointer(child: overlay),
+                ),
             ],
           ),
         ),
