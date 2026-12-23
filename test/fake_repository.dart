@@ -302,6 +302,9 @@ class FakeRepository implements ChatRepository {
     return message;
   }
 
+  /// خطأ مرة واحدة على editMessage — لمحاكاة النت اللي قطع وقت الحفظ.
+  Object? editError;
+
   @override
   Future<void> editMessage({
     required String chatId,
@@ -309,6 +312,11 @@ class FakeRepository implements ChatRepository {
     required String text,
   }) async {
     calls.add('editMessage:$messageId:$text');
+    final error = editError;
+    if (error != null) {
+      editError = null;
+      throw error;
+    }
   }
 
   @override

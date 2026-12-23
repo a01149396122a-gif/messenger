@@ -1,0 +1,147 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/models/message.dart';
+import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_repository.dart';
+
+/// مين يقدر يحذف رسالة مين.
+///
+/// في الجروب الأدمن بيشيل رسالة أي حد، والعضو العادي بيشيل رسالته بس.
+/// ده كان مكشوف: الاختبارات كانت بتغطي الحذف الناعم (soft_delete_commit)
+/// لكن مفيش اختبار بيسأل «هل الزرار ده المفروض يظهر أصلًا؟».
+ChatSummary group({required ChatRole myRole}) => ChatSummary(
+      id: 'group-1',
+      type: ChatType.group,
+      title: 'الشلة',
+      myRole: myRole,
+      seq: 2,
+      members: const <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: 'me', role: ChatRole.owner, username: 'abdullah', displayName: 'عبدالله'),
+        ChatMemberInfo(
+            userId: 'friend', role: ChatRole.member, username: 'sara', displayName: 'سارة'),
+      ],
+      lastMessageText: 'كلام سارة',
+      lastMessageAt: DateTime(2026, 12, 20, 10, 30),
+    );
+
+FakeRepository repoWithFriendsMessage() => FakeRepository(
+      chats: <ChatSummary>[group(myRole: ChatRole.owner)],
+      messages: <String, List<ChatMessage>>{
+        'group-1': <ChatMessage>[
+          message(
+            id: 'm-friend',
+            chatId: 'group-1',
+            seq: 1,
+            senderId: 'friend',
+            content: 'كلام سارة',
+          ),
+        ],
+      },
+    );
+
+Future<void> openMenu(WidgetTester tester) async {
+  await tester.longPress(find.textContaining('كلام سارة'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  testWidgets('الأدمن في الجروب بيشيل رسالة عضو تاني', (tester) async {
+    final repo = repoWithFriendsMessage();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatScreen(repository: repo, me: repo.me, chat: group(myRole: ChatRole.owner)),
+    ));
+    await tester.pumpAndSettle();
+
+    await openMenu(tester);
+    await tester.ensureVisible(find.text('حذف'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('كلام سارة'), findsNothing,
+        reason: 'الرسالة بتختفي من الشاشة على طول');
+    expect(find.text('تراجع'), findsOneWidget);
+    expect(repo.calls.where((c) => c.startsWith('deleteMessage')), isEmpty,
+        reason: 'مفيش نداء للسيرفر قبل ما مهلة التراجع تخلص');
+
+    // المهلة تخلص: الحذف بيتنفذ على السيرفر.
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump();
+
+    expect(repo.calls, contains('deleteMessage:m-friend'));
+  });
+
+  testWidgets('العضو العادي مش شايف «حذف» على رسالة حد تاني', (tester) async {
+    final repo = FakeRepository(
+      chats: <ChatSummary>[group(myRole: ChatRole.member)],
+      messages: <String, List<ChatMessage>>{
+        'group-1': <ChatMessage>[
+          message(
+            id: 'm-friend',
+            chatId: 'group-1',
+            seq: 1,
+            senderId: 'friend',
+            content: 'كلام سارة',
+          ),
+        ],
+      },
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatScreen(repository: repo, me: repo.me, chat: group(myRole: ChatRole.member)),
+    ));
+    await tester.pumpAndSettle();
+
+    await openMenu(tester);
+
+    expect(find.text('حذف'), findsNothing,
+        reason: 'عضو عادي مينفعش يحذف كلام غيره');
+    expect(find.text('انسخ النص'), findsOneWidget,
+        reason: 'القائمة نفسها لازم تكون فتحت');
+  });
+
+  testWidgets('العضو العادي بيشيل رسالته هو', (tester) async {
+    final repo = FakeRepository(
+      chats: <ChatSummary>[group(myRole: ChatRole.member)],
+      messages: <String, List<ChatMessage>>{
+        'group-1': <ChatMessage>[
+          message(
+            id: 'm-mine',
+            chatId: 'group-1',
+            seq: 1,
+            senderId: 'me',
+            content: 'كلامي أنا',
+          ),
+        ],
+      },
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ChatScreen(repository: repo, me: repo.me, chat: group(myRole: ChatRole.member)),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.textContaining('كلامي أنا'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('حذف'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump();
+
+    expect(repo.calls, contains('deleteMessage:m-mine'));
+  });
+}
