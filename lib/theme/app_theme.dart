@@ -620,7 +620,10 @@ class AppTheme {
           color: colors.primary,
           backgroundColor: colors.surface,
         ),
-        hintStyle: typography.subtitle.copyWith(color: colors.textDisabled),
+        // الكلمة الإرشادية جوه الحقل نص بيقرأه المستخدم (اسم مستخدم أو
+        // قاعدة كلمة السر)، مش عنصر معطّل: بتاخد textSecondary. textDisabled
+        // بقى للعناصر اللي مش قابلة للضغط وبس (كان ٣.٠٧:١ على الكارت قبل كده).
+        hintStyle: typography.subtitle.copyWith(color: colors.textSecondary),
       ),
       extensions: <ThemeExtension<dynamic>>[
         // ألوان الشات بتيجي من الباليت المختارة، والباقي من AppColors.

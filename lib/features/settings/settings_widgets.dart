@@ -557,7 +557,9 @@ class SettingsTile extends StatelessWidget {
                                   0xFF9EAAB1) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
                               : const Color(
                                   0xFF54656F)) // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-                          : context.colors.textDisabled,
+                          // قيمة إعداد نص معلوماتي (زي «العربية»)، مش عنصر
+                          // معطّل، فبتاخد textSecondary.
+                          : context.colors.textSecondary,
                     ),
                   ),
                 ),

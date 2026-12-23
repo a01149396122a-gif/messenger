@@ -354,8 +354,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ? ''
                                   : 'رسايل \u2066$_version\u2069',
                                   textAlign: TextAlign.center,
+                                  // رقم النسخة سطر معلوماتي بيتقري، فبياخد textSecondary.
                                   style: context.typography.caption
-                                      .copyWith(color: context.colors.textDisabled),
+                                      .copyWith(color: context.colors.textSecondary),
                                 ),
                               ],
                             ),

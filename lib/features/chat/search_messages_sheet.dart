@@ -187,7 +187,8 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
                 style: texts.bodyLarge,
                 decoration: InputDecoration(
                   hintText: 'دوّر في الرسايل',
-                  hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textDisabled),
+                  // كلمة إرشادية جوه الحقل، نص معلوماتي، مش عنصر معطّل.
+                  hintStyle: texts.bodyLarge?.copyWith(color: context.colors.textSecondary),
                   prefixIcon: Icon(Icons.search, color: context.colors.textSecondary),
                   filled: true,
                   fillColor: context.colors.card,
