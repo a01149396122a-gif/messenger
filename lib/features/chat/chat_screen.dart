@@ -319,7 +319,13 @@ class _ChatScreenState extends State<ChatScreen>
   /// قبل كده كان سبينر بس: المستخدم ما كانش عارف الملف بيتحرّك ولا واقف،
   /// وما كانش قادر يجرّب تاني من غير ما يختار الملف من الأول. النسبة دي
   /// حقيقية: بايتات اتبعتت ÷ حجم الملف.
-  double? _uploadProgress;
+  ///
+  /// Notifier مش double في الحالة: المصدر بيبلّغ كل chunk (بايتات في
+  /// الستريم على الموبايل، XHR progress على الويب)، وكل إشارة كانت
+  /// setState على الشاشة كلها — يعني إعادة بناء المحادثة عشرات المرات في
+  /// الثانية. كده شريط الرفع بس هو اللي بيتبني.
+  final ValueNotifier<double?> _uploadProgress =
+      ValueNotifier<double?>(null);
 
   /// اسم اللي بيترفع: «الصورة» / «الفيديو» / «الملف» / «الرسالة الصوتية».
   String _uploadLabel = '';
@@ -369,6 +375,22 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// تسجيل رسالة صوتية: الحالة والمؤقت اللي بيعرض الثواني.
   bool _recording = false;
+
+  /// طلب الميك شغال: الإذن لسه معلّق أو `getUserMedia` لسه ما ردّتش.
+  ///
+  /// منفصلة عن [_recording] عن قصد: «بنسأل» مش «بنسجل». الشاشة بتعرض
+  /// الانتظار، ومفيش عدّاد ولا نقطة حمرا لحد ما الصوت يبدأ فعلًا.
+  bool _startingRecording = false;
+
+  /// رقم محاولة بدء التسجيل. كل ضغطة بترفع الرقم، فأي نتيجة بترجع لمحاولة
+  /// بقت قديمة بتترمي بدل ما تلمس حالة المحاولة الجديدة.
+  int _micAttempt = 0;
+
+  /// محاولة البدء الشغالة دلوقتي (null = مفيش).
+  ///
+  /// `getUserMedia` بتتسلسل عليها: مفيش طلبين ميك في نفس الوقت. المسجل
+  /// واحد، والنداء المتوازي كان بيسيب ستريم مفتوح من غير صاحب.
+  Future<void>? _micStartInFlight;
 
   /// التسجيل مش مدعوم على المنصة دي (متصفح من غير MediaRecorder مثلًا).
   /// الزرار بيفضل ظاهر بس بيشرح السبب بدل ما يبان ميّت.
@@ -451,6 +473,18 @@ class _ChatScreenState extends State<ChatScreen>
   /// الرسايل اللي سألنا عن ردود فعلها خلاص — عشان ما نكرّرش نفس
   /// الاستعلام مع كل رسالة جديدة بتوصل.
   final Set<String> _reactionsLoaded = <String>{};
+
+  /// طابور عمليات لكل رسالة. ضغطتين بسرعة على نفس الرسالة بيتبعتوا
+  /// بالترتيب، فمفيش رد قديم بيسبق رد أحدث ويحط شكله مكانه.
+  final Map<String, Future<void>> _reactionOps = <String, Future<void>>{};
+
+  /// رقم آخر تغيير على تفاعلات كل رسالة. أي رد (من الطابور أو من realtime)
+  /// بدأ قبل رقم أحدث بيرجع من غير ما يكتب.
+  final Map<String, int> _reactionVersion = <String, int>{};
+
+  /// رسايل عليها عملية نجمة شغالة. ضغطة تانية عليها بتتجاهل لحد ما الطلب
+  /// يخلص — فالرجوع عند الفشل بيرجّع الشكل اللي كان قبلها بالظبط.
+  final Set<String> _starBusy = <String>{};
   StreamSubscription<String>? _reactionSub;
   Timer? _reactionRefresh;
 
@@ -520,8 +554,12 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<Duration>? _voicePositionSub;
 
   /// شغل الفيديو الجاري (ضغط) — التسمية والنسبة اللي بتتعرض فوق الكومبوزر.
+  ///
+  /// النسبة Notifier لنفس سبب [_uploadProgress]: الضغط بيبلّغ تقدّم
+  /// باستمرار، والبناء الكامل للشاشة مع كل نبضة بياكل فريمات.
   String? _videoJobLabel;
-  double? _videoJobProgress;
+  final ValueNotifier<double?> _videoJobProgress =
+      ValueNotifier<double?>(null);
 
   /// هل احنا في آخر المحادثة؟ (القائمة معكوسة: 0 = الأحدث)
   bool _atBottom = true;
@@ -840,6 +878,8 @@ class _ChatScreenState extends State<ChatScreen>
     unawaited(VoiceService.instance.cancel());
     unawaited(_voicePositionSub?.cancel());
     _voicePosition.dispose();
+    _uploadProgress.dispose();
+    _videoJobProgress.dispose();
     // قفل الشات = مشغل الفيديو يقف ويتشال من الذاكرة.
     VideoPlayback.instance.stopAll();
     unawaited(_typingSub?.cancel());
@@ -1634,6 +1674,12 @@ class _ChatScreenState extends State<ChatScreen>
         .where((id) => !onlyMissing || !_reactionsLoaded.contains(id))
         .toList();
     if (ids.isEmpty) return;
+    // أرقام الإصدار بتتاخد **قبل** الطلب: الرد ده بيمثل اللحظة دي. أي
+    // رسالة اتغيّرت بعد كده (ضغطة أو تحديث تاني) شكلها المحلي أحدث منه،
+    // فمش بنكتبه فوقها — حتى لو الطابور كان خلص وقت ما الرد وصل.
+    final versions = <String, int>{
+      for (final id in ids) id: _reactionVersion[id] ?? 0,
+    };
     try {
       final map = await widget.repository.loadReactions(
         chatId: widget.chat.id,
@@ -1641,9 +1687,19 @@ class _ChatScreenState extends State<ChatScreen>
       );
       if (!mounted) return;
       setState(() {
-        _reactions = onlyMissing
+        final merged = onlyMissing
             ? <String, ReactionSummary>{..._reactions, ...map}
-            : map;
+            : <String, ReactionSummary>{...map};
+        for (final entry in versions.entries) {
+          if ((_reactionVersion[entry.key] ?? 0) == entry.value) continue;
+          final local = _reactions[entry.key];
+          if (local == null) {
+            merged.remove(entry.key);
+          } else {
+            merged[entry.key] = local;
+          }
+        }
+        _reactions = merged;
         _reactionsLoaded.addAll(ids);
       });
     } catch (_) {
@@ -1664,14 +1720,107 @@ class _ChatScreenState extends State<ChatScreen>
     });
   }
 
-  Future<void> _react(ChatMessage message, String emoji) async {
+  /// التفاعل بيتحط على الشاشة في نفس الفريم، والنداء للسيرفر بيتصفّ ورا
+  /// اللي قبله على نفس الرسالة.
+  ///
+  /// ليه طابور: قبل كده كل ضغطة كانت بتفتح نداءين (toggleReaction ثم
+  /// loadReactions) من غير أي ترتيب. ضغطتين متتاليتين كانتا بتطلعوا
+  /// أربع نداءات متوازية، ورد الأول كان ممكن يوصل بعد التاني ويكتب شكله
+  /// القديم فوق الجديد. دلوقتي العملية الواحدة بتخلص قبل ما اللي بعدها
+  /// تبتدي، والسيرفر هو المرجع في الآخر.
+  Future<void> _react(ChatMessage message, String emoji) {
+    final id = message.id;
+    final version = (_reactionVersion[id] ?? 0) + 1;
+    _reactionVersion[id] = version;
+    setState(() => _reactions[id] = _toggledReaction(_reactions[id], emoji));
+    return _queuePerMessage(_reactionOps, id, () async {
+      try {
+        await widget.repository.toggleReaction(messageId: id, emoji: emoji);
+      } catch (e) {
+        if (mounted) _toast(AuthService.arabicError(e));
+      }
+      // نجح أو فشل، السيرفر هو المرجع: بنجيب شكل الرسالة دي الحقيقي.
+      await _refreshReaction(id, version);
+    });
+  }
+
+  /// بتربط عملية بطابور رسالة واحدة: بتنفّذ بعد اللي قبلها، مش معاها.
+  Future<void> _queuePerMessage(
+    Map<String, Future<void>> queue,
+    String id,
+    Future<void> Function() op,
+  ) {
+    final previous = queue[id];
+    final next = Future<void>(() async {
+      if (previous != null) {
+        try {
+          await previous;
+        } catch (_) {
+          // العملية اللي قبلها فشلت: الطابور بيكمّل
+        }
+      }
+      await op();
+    });
+    queue[id] = next;
+    unawaited(next.whenComplete(() {
+      if (identical(queue[id], next)) queue.remove(id);
+    }));
+    return next;
+  }
+
+  /// شكل تفاعلات رسالة واحدة من السيرفر.
+  ///
+  /// [version] هو رقم الضغطة اللي العملية دي بتخصها: لو المستخدم داس تاني
+  /// والعملية دي لسه بترجع، الشكل الأحدث هو اللي يفضل والرد ده بيتـرمى.
+  Future<void> _refreshReaction(String id, int version) async {
     try {
-      await widget.repository
-          .toggleReaction(messageId: message.id, emoji: emoji);
-      await _loadReactions();
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+      final fresh = await widget.repository.loadReactions(
+        chatId: widget.chat.id,
+        messageIds: <String>[id],
+      );
+      if (!mounted || _reactionVersion[id] != version) return;
+      final row = fresh[id];
+      setState(() {
+        if (row == null || row.isEmpty) {
+          _reactions.remove(id);
+        } else {
+          _reactions[id] = row;
+        }
+      });
+    } catch (_) {
+      // مفيش شبكة: الشكل اللي على الشاشة بيفضل، وأول تحديث ناجح بيصحّحه
     }
+  }
+
+  /// نفس منطق السيرفر: إمبوجي أنا حاطه بيتشال، وغيره بيحل مكانه —
+  /// الشخص الواحد ليه تفاعل واحد على الرسالة.
+  ReactionSummary _toggledReaction(ReactionSummary? current, String emoji) {
+    final counts = <String, int>{...?current?.counts};
+    final reactors = <String, List<String>>{
+      for (final entry in (current?.reactors ?? const <String, List<String>>{}).entries)
+        entry.key: List<String>.from(entry.value),
+    };
+
+    void drop(String who) {
+      final left = (counts[who] ?? 1) - 1;
+      if (left <= 0) {
+        counts.remove(who);
+      } else {
+        counts[who] = left;
+      }
+      reactors[who]?.remove(widget.me.id);
+      if (reactors[who]?.isEmpty ?? false) reactors.remove(who);
+    }
+
+    final mine = current?.mine;
+    if (mine == emoji) {
+      drop(emoji);
+      return ReactionSummary(counts: counts, mine: null, reactors: reactors);
+    }
+    if (mine != null) drop(mine);
+    counts[emoji] = (counts[emoji] ?? 0) + 1;
+    reactors[emoji] = <String>[...?reactors[emoji], widget.me.id];
+    return ReactionSummary(counts: counts, mine: emoji, reactors: reactors);
   }
 
   Future<void> _loadStarred() async {
@@ -1684,25 +1833,45 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// نجمة المحفوظات: قلب فوري، وضغطة واحدة شغالة لكل رسالة.
+  ///
+  /// الضغطة التانية والطلب لسه ما خلصش بتتجاهل (الشكل اتقلب خلاص من
+  /// الضغطة الأولى، فمفيش حاجة المستخدم يستناها). ليه: الرجوع عند الفشل
+  /// بيشتغل صح بس لو مفيش ضغطة أحدث لمست الشكل في النص — من غير الحارس
+  /// ده، ضغطتين سريعتين + فشل الأولى بيسيبوا الشكل عكس السيرفر.
   Future<void> _toggleStar(ChatMessage message) async {
-    final on = _starred.contains(message.id);
+    final id = message.id;
+    if (_starBusy.contains(id)) return;
+    _starBusy.add(id);
+    final on = _starred.contains(id);
+    setState(() {
+      if (on) {
+        _starred.remove(id);
+      } else {
+        _starred.add(id);
+      }
+    });
     try {
       if (on) {
-        await widget.repository.unstarMessage(message.id);
+        await widget.repository.unstarMessage(id);
       } else {
-        await widget.repository.starMessage(message.id);
+        await widget.repository.starMessage(id);
       }
+      if (mounted) _toast(on ? 'اتشالت من المحفوظات' : 'اتحفظت');
+    } catch (e) {
       if (!mounted) return;
+      // الرجوع آمن هنا: الشكل ما اتغيّرش من الضغطة دي، فالعكس بيرجّعه
+      // بالظبط للحالة اللي كان عليها.
       setState(() {
         if (on) {
-          _starred.remove(message.id);
+          _starred.add(id);
         } else {
-          _starred.add(message.id);
+          _starred.remove(id);
         }
       });
-      _toast(on ? 'اتشالت من المحفوظات' : 'اتحفظت');
-    } catch (e) {
-      if (mounted) _toast(AuthService.arabicError(e));
+      _toast(AuthService.arabicError(e));
+    } finally {
+      _starBusy.remove(id);
     }
   }
 
@@ -4441,25 +4610,21 @@ class _ChatScreenState extends State<ChatScreen>
   /// ضغط الفيديو مع شريط تقدم واضح.
   Future<CompressedVideo?> _compressVideo(PickedMedia media) async {
     if (!mounted) return null;
-    setState(() {
-      _videoJobLabel = 'بنجهّز الفيديو…';
-      _videoJobProgress = 0;
-    });
+    setState(() => _videoJobLabel = 'بنجهّز الفيديو…');
+    _videoJobProgress.value = 0;
     try {
       return await VideoService.instance.compressToFit(
         video: media.file,
         maxBytes: VideoMedia.maxBytes,
         onProgress: (progress) {
           if (!mounted) return;
-          setState(() => _videoJobProgress = progress);
+          _videoJobProgress.value = progress;
         },
       );
     } finally {
       if (mounted) {
-        setState(() {
-          _videoJobLabel = null;
-          _videoJobProgress = null;
-        });
+        setState(() => _videoJobLabel = null);
+        _videoJobProgress.value = null;
       }
     }
   }
@@ -5646,53 +5811,108 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Future<void> _startRecording() async {
-    // إذن الميكروفون بيتطلب لحظة التسجيل، ومعاه شرح قصير أول مرة.
-    final permission = await askForPermission(
-      context,
-      AppPermission.microphone,
-    );
-    if (!mounted) return;
-    if (permission == PermissionOutcome.denied ||
-        permission == PermissionOutcome.blocked) {
-      final blocked = permission == PermissionOutcome.blocked;
-      _toast(
-        'محتاج إذن الميكروفون عشان تسجل',
-        actionLabel: blocked ? 'الإعدادات' : null,
-        onAction: blocked
-            ? () => PermissionService.instance.openSettings()
-            : null,
+    if (_recording) return;
+    // كل ضغطة محاولة جديدة: بترفع الرقم (فالمحاولة القديمة تبقى قديمة)
+    // وبتنشر حالة الانتظار في نفس الفريم، قبل أي await.
+    final attempt = ++_micAttempt;
+    setState(() => _startingRecording = true);
+    // محاولة لسه شغالة: بنستنى نداها يخلص الأول. getUserMedia مش بتتنادى
+    // مرتين في نفس الوقت.
+    final inFlight = _micStartInFlight;
+    if (inFlight != null) {
+      try {
+        await inFlight;
+      } catch (_) {
+        // المحاولة اللي قبلها فشلت: دورنا
+      }
+    }
+    // اتلغت أو الشاشة اتقفلت وهى مستنية: مش بنبدأ خالص.
+    if (!mounted || attempt != _micAttempt) return;
+    final job = _runMicStart(attempt);
+    _micStartInFlight = job;
+    try {
+      await job;
+    } finally {
+      if (identical(_micStartInFlight, job)) _micStartInFlight = null;
+    }
+  }
+
+  /// جسم محاولة البدء: إذن، ثم `getUserMedia`، ثم الحالة.
+  ///
+  /// كل نقطة بعد `await` بتتأكد إن المحاولة دي لسه هي الحالية؛ لو المستخدم
+  /// لغى أو بدأ محاولة تانية، النتيجة بتترمى — ولو التسجيل بدأ فعلًا بيتقفل.
+  Future<void> _runMicStart(int attempt) async {
+    try {
+      // إذن الميكروفون بيتطلب لحظة التسجيل، ومعاه شرح قصير أول مرة.
+      final permission = await askForPermission(
+        context,
+        AppPermission.microphone,
       );
-      return;
-    }
-    final result = await VoiceService.instance.startDetailed();
-    if (!mounted) return;
-    if (result != VoiceStartResult.ok) {
-      // أي ضغطة لازم يكون ليها رد فعل: قبل كده فشل getUserMedia (مفيش
-      // ميك / الإذن مرفوض / الميك مشغول) كان بيعدي من غير أي رسالة.
-      if (result == VoiceStartResult.unsupported) {
-        setState(() => _voiceUnsupported = true);
+      // الإذن خلص والمحاولة اتلغت: مش بنبدأ تسجيل خالص.
+      if (!mounted || attempt != _micAttempt) return;
+      if (permission == PermissionOutcome.denied ||
+          permission == PermissionOutcome.blocked) {
+        final blocked = permission == PermissionOutcome.blocked;
+        _toast(
+          'محتاج إذن الميكروفون عشان تسجل',
+          actionLabel: blocked ? 'الإعدادات' : null,
+          onAction: blocked
+              ? () => PermissionService.instance.openSettings()
+              : null,
+        );
+        return;
       }
-      _voiceProblem(result);
-      return;
-    }
-    setState(() {
-      _recording = true;
-      _recSeconds = 0;
-    });
-    _recTimer?.cancel();
-    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      if (!mounted) return;
-      setState(() => _recSeconds++);
-      // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
-      // والتسجيل بيتوقف لوحده وبيروح للطابور زي أي رسالة.
-      if (_recSeconds >= VoiceService.maxRecording.inSeconds) {
-        _toast('التسجيل طويل — وقفناه عند ١٠ دقايق');
-        unawaited(_finishRecording());
+      final result = await VoiceService.instance.startDetailed();
+      // التسجيل بدأ بس المحاولة دي اتلغت (أو الشاشة اتقفلت): بنقفله على طول
+      // بدل ما الميك يفضل محجوز والشاشة مش بتقول إن فيه تسجيل.
+      if (result == VoiceStartResult.ok &&
+          (!mounted || attempt != _micAttempt)) {
+        await VoiceService.instance.cancel();
+        return;
       }
-    });
+      if (!mounted || attempt != _micAttempt) return;
+      if (result != VoiceStartResult.ok) {
+        // أي ضغطة لازم يكون ليها رد فعل: قبل كده فشل getUserMedia (مفيش
+        // ميك / الإذن مرفوض / الميك مشغول) كان بيعدي من غير أي رسالة.
+        if (result == VoiceStartResult.unsupported) {
+          setState(() => _voiceUnsupported = true);
+        }
+        _voiceProblem(result);
+        return;
+      }
+      setState(() {
+        _recording = true;
+        _recSeconds = 0;
+      });
+      _recTimer?.cancel();
+      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+        if (!mounted) return;
+        setState(() => _recSeconds++);
+        // سقف ١٠ دقايق: أطول تسجيل ≈ 4.8 ميجا، تحت حد الباكت بمساحة،
+        // والتسجيل بيتوقف لوحده وبيروح للطابور زي أي رسالة.
+        if (_recSeconds >= VoiceService.maxRecording.inSeconds) {
+          _toast('التسجيل طويل — وقفناه عند ١٠ دقايق');
+          unawaited(_finishRecording());
+        }
+      });
+    } finally {
+      // الانتظار خلص: بنقفل الشريط — بس لو المحاولة دي لسه هي الحالية،
+      // عشان ما نقفلش شريط محاولة أحدث.
+      if (mounted && attempt == _micAttempt && _startingRecording) {
+        setState(() => _startingRecording = false);
+      }
+    }
   }
 
   Future<void> _cancelRecording() async {
+    if (_startingRecording) {
+      // لسه بنسأل على الإذن: مفيش تسجيل نشيله. بنرفع رقم المحاولة عشان أي
+      // نتيجة ترجع بعد كده تترمى (ولو التسجيل بدأ فعلًا بيتقفل هناك)،
+      // وبعدين بنقفل شريط الانتظار.
+      _micAttempt++;
+      setState(() => _startingRecording = false);
+      return;
+    }
     _recTimer?.cancel();
     _recTimer = null;
     await VoiceService.instance.cancel();
@@ -5977,6 +6197,14 @@ class _ChatScreenState extends State<ChatScreen>
     if (mounted) setState(() {});
   }
 
+  /// شريط تجهيز الفيديو بس هو اللي بيتبني مع كل نسبة تقدّم.
+  Widget _videoJobBarSlot() {
+    return ValueListenableBuilder<double?>(
+      valueListenable: _videoJobProgress,
+      builder: (BuildContext context, _, Widget? __) => _videoJobBar(),
+    );
+  }
+
   /// شريط تجهيز الفيديو: «بنجهّز الفيديو… ٤٠٪».
   ///
   /// الضغط بياخد وقت على فيديو كبير، والمستخدم لازم يعرف إن فيه شغل جاري
@@ -5984,7 +6212,7 @@ class _ChatScreenState extends State<ChatScreen>
   Widget _videoJobBar() {
     final label = _videoJobLabel;
     if (label == null) return const SizedBox.shrink();
-    final progress = (_videoJobProgress ?? 0).clamp(0.0, 1.0);
+    final progress = (_videoJobProgress.value ?? 0).clamp(0.0, 1.0);
     final percent = (progress * 100).round();
     return Container(
       width: double.infinity,
@@ -6030,10 +6258,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (!mounted) return;
     setState(() {
       _uploadLabel = label;
-      _uploadProgress = 0;
       _uploadError = null;
       _uploadRetry = retry;
     });
+    _uploadProgress.value = 0;
   }
 
   /// رفع ناجح: الشريط يختفي.
@@ -6041,19 +6269,17 @@ class _ChatScreenState extends State<ChatScreen>
     if (!mounted) return;
     setState(() {
       _uploadLabel = '';
-      _uploadProgress = null;
       _uploadError = null;
       _uploadRetry = null;
     });
+    _uploadProgress.value = null;
   }
 
   /// فشل رفع: الشريط بيفضل مكانه بزرار «إعادة المحاولة».
   void _failUpload(String message) {
     if (!mounted) return;
-    setState(() {
-      _uploadProgress = null;
-      _uploadError = message;
-    });
+    setState(() => _uploadError = message);
+    _uploadProgress.value = null;
   }
 
   /// إغلاق شريط الرفع الفاشل من غير إعادة محاولة.
@@ -6061,10 +6287,10 @@ class _ChatScreenState extends State<ChatScreen>
     if (!mounted) return;
     setState(() {
       _uploadLabel = '';
-      _uploadProgress = null;
       _uploadError = null;
       _uploadRetry = null;
     });
+    _uploadProgress.value = null;
   }
 
   void _onUploadProgress(double value) {
@@ -6072,17 +6298,25 @@ class _ChatScreenState extends State<ChatScreen>
     final preview = _previewProgress;
     if (preview != null) preview.value = value.clamp(0.0, 1.0);
     if (!mounted) return;
-    setState(() => _uploadProgress = value.clamp(0.0, 1.0));
+    // مفيش setState: النسبة بتتنشر على شريط الرفع بس، والمحادثة ما بتتبنيش
+    // تاني مع كل chunk.
+    _uploadProgress.value = value.clamp(0.0, 1.0);
   }
 
   Future<void> _retryUpload() async {
     final retry = _uploadRetry;
     if (retry == null) return;
-    setState(() {
-      _uploadError = null;
-      _uploadProgress = 0;
-    });
+    setState(() => _uploadError = null);
+    _uploadProgress.value = 0;
     await retry();
+  }
+
+  /// شريط الرفع بس هو اللي بيتبني مع كل نسبة — مش الشاشة كلها.
+  Widget _uploadBarSlot() {
+    return ValueListenableBuilder<double?>(
+      valueListenable: _uploadProgress,
+      builder: (BuildContext context, _, Widget? __) => _uploadBar(),
+    );
   }
 
   /// شريط الرفع: نسبة مئوية حقيقية، وعند الفشل زرار «إعادة المحاولة».
@@ -6091,7 +6325,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// ولا واقف، وما كانش فيه طريق يجرّب تاني غير إنك تختار الملف من الأول.
   Widget _uploadBar() {
     final error = _uploadError;
-    final progress = _uploadProgress;
+    final progress = _uploadProgress.value;
     if (error == null && progress == null) return const SizedBox.shrink();
     final percent = ((progress ?? 0) * 100).clamp(0, 100).round();
     final failed = error != null;
@@ -6343,6 +6577,7 @@ class _ChatScreenState extends State<ChatScreen>
     return ChatComposerBar(
       canWrite: widget.chat.canWrite,
       recording: _recording,
+      startingRecording: _startingRecording,
       controller: _input,
       focusNode: _composerFocus,
       focused: focused,
@@ -7020,8 +7255,8 @@ class _ChatScreenState extends State<ChatScreen>
             visible: _replyingTo != null,
             child: _replyBar(target: _replyingTo ?? _lastReplyTarget),
           ),
-          _videoJobBar(),
-          _uploadBar(),
+          _videoJobBarSlot(),
+          _uploadBarSlot(),
           // بانر الانقطاع بس هو اللي بيتبني لما الشبكة تتغير.
           ValueListenableBuilder<bool>(
             valueListenable: _online,

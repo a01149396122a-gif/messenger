@@ -17,6 +17,7 @@ class ChatComposerBar extends StatelessWidget {
     super.key,
     required this.canWrite,
     required this.recording,
+    required this.startingRecording,
     required this.controller,
     required this.focusNode,
     required this.focused,
@@ -43,6 +44,12 @@ class ChatComposerBar extends StatelessWidget {
 
   /// شريط التسجيل ظاهر؟
   final bool recording;
+
+  /// طلب الميك شغال (إذن معلّق أو `getUserMedia` لسه ما ردّتش).
+  ///
+  /// ده مش تسجيل: الشاشة بتقول إن الطلب شغال، ومفيش عدّاد ولا نقطة حمرا
+  /// ولا زرار إرسال — عشان ما يبانش إن الصوت بيتسجل وهو لسه ما بدأش.
+  final bool startingRecording;
 
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -96,6 +103,11 @@ class ChatComposerBar extends StatelessWidget {
           ),
         ),
       );
+    }
+
+    if (startingRecording) {
+      // قبل شريط التسجيل: الطلب لسه معلّق، فالشريط بيقول كده بصراحة.
+      return _pendingBar(context);
     }
 
     if (recording) {
@@ -278,6 +290,8 @@ class ChatComposerBar extends StatelessWidget {
         // فورًا عشان الرسالة تظهر، ولو رجع مايك في اللحظة دي أي ضغطة
         // تانية بتسجّل صوت بدل ما تبعت.
         final sending = sendingText;
+        // طلب الميك معلّق: الزر بيفضل مقفول وبيعرض سبينر بدل المايك.
+        final pending = startingRecording;
         // المايك المعطّل (جهاز مش بيدعم التسجيل): الزر بيبان معطّل بخلفية
         // card وحد border وأيقونة textDisabled — أوضح وأمين على التباين
         // من تخفيف الذهبي.
@@ -299,7 +313,7 @@ class ChatComposerBar extends StatelessWidget {
             // باقي الأزرار الكبيرة في التطبيق.
             child: Pressable(
               haptic: PressHaptic.impact,
-              enabled: hasText || (!sending && !sendingVoice),
+              enabled: hasText || (!sending && !sendingVoice && !pending),
               child: Material(
                 color: voiceDisabled
                     ? context.colors.card
@@ -319,7 +333,9 @@ class ChatComposerBar extends StatelessWidget {
                 child: InkWell(
                   onTap: hasText
                       ? onSend
-                      : (sending || sendingVoice ? null : onStartRecording),
+                      : (sending || sendingVoice || pending
+                          ? null
+                          : onStartRecording),
                   child: Center(
                     child: AnimatedSwitcher(
                       duration: context.motion.fast,
@@ -342,19 +358,29 @@ class ChatComposerBar extends StatelessWidget {
                               size: _scaled(context, 22, maxFactor: 1.2),
                               color: context.colors.onAccentGold,
                             )
-                          : Icon(
-                              Icons.mic_rounded,
-                              semanticLabel: 'تسجيل صوتي',
-                              key: const ValueKey<String>('mic'),
-                              size: _scaled(context, 24, maxFactor: 1.2),
-                              // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
-                              // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
-                              // المايك المعطّل: textDisabled المعتم (قرار
-                              // التصميم) بدل تخفيف الذهبي بشفافية 0.45.
-                              color: voiceUnsupported
-                                  ? context.colors.textDisabled
-                                  : context.colors.onAccentGold,
-                            ),
+                          : pending
+                              ? SizedBox(
+                                  key: const ValueKey<String>('mic-pending'),
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
+                                    color: context.colors.onAccentGold,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.mic_rounded,
+                                  semanticLabel: 'تسجيل صوتي',
+                                  key: const ValueKey<String>('mic'),
+                                  size: _scaled(context, 24, maxFactor: 1.2),
+                                  // مش مدعوم: الزرار بيفضل ظاهر بلون باهت، والضغط
+                                  // بيشرح السبب — بدل ما يبان شغال وهو ميّت.
+                                  // المايك المعطّل: textDisabled المعتم (قرار
+                                  // التصميم) بدل تخفيف الذهبي بشفافية 0.45.
+                                  color: voiceUnsupported
+                                      ? context.colors.textDisabled
+                                      : context.colors.onAccentGold,
+                                ),
                     ),
                   ),
                 ),
@@ -363,6 +389,65 @@ class ChatComposerBar extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// شريط الانتظار: الإذن لسه معلّق أو `getUserMedia` لسه ما ردّتش.
+  ///
+  /// مش شريط تسجيل: مفيش نقطة حمرا، مفيش عدّاد، ومفيش زرار إرسال — لأن
+  /// مفيش صوت بيتسجل لسه. المستخدم شايف إن الطلب شغال وإنه يقدر يلغي.
+  Widget _pendingBar(BuildContext context) {
+    final c = AppChatColors.of(context);
+    return Container(
+      color: c.inputBarBg,
+      padding: const EdgeInsets.fromLTRB(Space.u8, Space.u6, Space.u8, Space.u8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: <Widget>[
+            IconButton(
+              tooltip: 'إلغاء',
+              onPressed: onCancelRecording,
+              icon: const Icon(Icons.close_rounded),
+              color: context.colors.textSecondary,
+            ),
+            Expanded(
+              child: Container(
+                height: 44,
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                decoration: BoxDecoration(
+                  color: c.inputFieldBg,
+                  borderRadius: BorderRadius.circular(context.radii.lg),
+                  border: Border.all(color: c.inputFieldBorder),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      height: 14,
+                      width: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الشريط)
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                    SizedBox(width: context.spacing.sm),
+                    Expanded(
+                      child: Text(
+                        'بنسأل على إذن الميك…',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.typography.button.copyWith(
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
