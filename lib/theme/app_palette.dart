@@ -77,6 +77,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
   static const Color _quoteOverlay = Color(0x33000000);
 
+  /// سطح بارات الشات (الهيدر والكومبوزر): #202C33 — نفس درجة الفقاعة
+  /// الواردة، فالرمادي بقى لون واحد و#0B141A هو الأسود الوحيد.
+  ///
+  /// توكن خاص بالشات، مش [surface]: الـsurface بيغذّي الكروت وصفوف
+  /// القوايم في شاشات تانية، وتغييره كان هيغيّر التطبيق كله.
+  static const Color _chatBarSurface = Color(0xFF202C33);
+
+  /// حقل الكتابة جوه الكومبوزر: #2A3942 (درجة أفتح من البار عشان يبان).
+  static const Color _chatFieldSurface = Color(0xFF2A3942);
+
   /// نقش رموز باهت على خلفية الشات. البريستات دي أسود صافي زي واتساب،
   /// فالنقش مقفول فيها. أي باليت جديدة تفتحه لو عايزاه.
   final bool doodle;
@@ -204,10 +214,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
       reactionSelectedBg: accentSoft,
       reactionSelectedBorder: accent,
       reactionSelectedText: accent,
-      topBarBg: surface,
-      inputBarBg: surface,
+      topBarBg: _chatBarSurface,
+      inputBarBg: _chatBarSurface,
       barDivider: divider,
-      inputFieldBg: elevated,
+      inputFieldBg: _chatFieldSurface,
       inputFieldBorder: divider,
       inputIcon: textSecondary,
       sendBtnBg: accent,

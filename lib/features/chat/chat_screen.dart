@@ -5875,9 +5875,11 @@ class _ChatScreenState extends State<ChatScreen>
             // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
             padding: barePhoto
                 ? EdgeInsets.zero
-                : EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
-                    start: tailAtStart ? 4 + Sizes.bubbleTailWidth : 4, // design-lint: ok (حشوة الفقاعة 4 + مساحة الذيل 8)
-                    end: tailAtStart ? 4 : 4 + Sizes.bubbleTailWidth, // design-lint: ok (حشوة الفقاعة 4 + مساحة الذيل 8)
+                : const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+                    // مفيش مساحة محجوزة للذيل: الذيل بيترسم بره الصندوق،
+                    // فالنص بياخد عرض الفقاعة كامل.
+                    start: 4, // design-lint: ok (حشوة الفقاعة 4)
+                    end: 4, // design-lint: ok (حشوة الفقاعة 4)
                     top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
                     bottom: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
                   ),
@@ -7831,7 +7833,7 @@ class _WhatsAppBubblePainter extends CustomPainter {
 
   static const double _tailW = Sizes.bubbleTailWidth;
   static const double _tailH = Sizes.bubbleTailHeight;
-  static const double _radius = Radii.r12;
+  static const double _radius = Radii.bubble;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -7859,21 +7861,19 @@ class _WhatsAppBubblePainter extends CustomPainter {
         ..quadraticBezierTo(w, 0, w, r)
         ..lineTo(w, h - r)
         ..quadraticBezierTo(w, h, w - r, h)
-        ..lineTo(_tailW + r, h)
-        ..quadraticBezierTo(_tailW, h, _tailW, h - r)
-        ..lineTo(_tailW, joinY)
-        // قوس الذيل العلوي: نازل من حرف الفقاعة للطرف وبعدها داخل على
-        // السطر العلوي بحنية — قطعة واحدة، مفيش لحام.
-        // الحنية لبرّه (مش جوّه): نقطة التحكم على الشمال من الوتر عشان
-        // بطن الذيل يبقى محدّب زي واتساب، مش شعرة لازقة في حرف الفقاعة.
-        ..quadraticBezierTo(0.6, joinY * 0.45, 1.4, 2.2)
-        ..quadraticBezierTo(0, 0, 2.8, 0)
+        ..lineTo(r, h)
+        ..quadraticBezierTo(0, h, 0, h - r)
+        ..lineTo(0, joinY)
+        // الذيل بره الصندوق: بيطلع لبرّه (x سالب) وبياخد 8dp من هامش
+        // الشات، مش من عرض النص. والزاوية العلوية على ناحية الذيل مربعة
+        // (مفيش قوس) عشان الذيل ما يطلعش من تحت استدارة.
+        ..quadraticBezierTo(-_tailW * 0.95, joinY * 0.42, -_tailW + 0.6, 1.6)
+        ..quadraticBezierTo(-_tailW + 0.9, 0, -_tailW + 3.8, 0)
         ..lineTo(w - r, 0)
         ..close();
     } else {
-      // من غير ذيل: مستطيل مستدير، وبنحتفظ بهامش الذيل عشان كل رسايل
-      // نفس المرسل تقف على مسطرة واحدة.
-      path.addRRect(RRect.fromLTRBR(_tailW, 0, w, h, Radius.circular(r)));
+      // من غير ذيل: مستطيل مستدير على كامل الصندوق.
+      path.addRRect(RRect.fromLTRBR(0, 0, w, h, Radius.circular(r)));
     }
 
     canvas.drawPath(path, fill);

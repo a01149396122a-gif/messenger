@@ -790,6 +790,10 @@ abstract final class Radii {
 
   /// استدارة سطح سفلي (BottomSheet): 24.
   static const double sheet = 24;
+
+  /// استدارة فقاعة الشات: 7.5 (واتساب). توكن مستقل عشان [r12] يفضل
+  /// يخدم الأسطح التانية زي ما هو.
+  static const double bubble = 7.5;
 }
 
 /// لون حلقة أفاتار المكالمة.
@@ -908,7 +912,7 @@ abstract final class Sizes {
   static const double messageGapSameSender = 2;
 
   /// المسافة بين رسالتين من مرسلين مختلفين.
-  static const double messageGapDifferentSender = 8;
+  static const double messageGapDifferentSender = 12;
 
   static const double bubbleTailWidth = 8;
   static const double bubbleTailHeight = 13;
