@@ -164,6 +164,11 @@ class OutboxFlusher {
         if (!stillCurrent()) return;
         if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
+        // عنصر شغال في تفريغ تاني: منأجّلهوش، هو بيعرف يخلص لوحده.
+        if (_inFlight.contains(item.clientMsgId)) continue;
+        // حد سرعة اتضرب في الدورة دي: باقي العناصر بتتأجل من غير طلب.
+        // (بيتأجل قبل أي رفع، فصورة أو فيديو مستني في الطابور ما بيروحش
+        // B2 ويتقابل بالرفض بعد ما يرفع.)
         if (rateLimitedUntil != null) {
           await Outbox.instance.postpone(
             item.clientMsgId,
@@ -172,7 +177,6 @@ class OutboxFlusher {
           );
           continue;
         }
-        if (_inFlight.contains(item.clientMsgId)) continue;
         _inFlight.add(item.clientMsgId);
         // نبضة تقدم: القفل بيتفكّ على «مفيش تقدم»، مش على مدة المحاولة —
         // رفع ١٥٠ ميجا شغال مش محاولة عالقة.
