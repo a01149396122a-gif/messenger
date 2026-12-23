@@ -89,6 +89,7 @@ import '../../widgets/design/bubble_enter.dart';
 import '../../widgets/design/collapse_away.dart';
 import '../../widgets/design/collapsible_bar.dart';
 import '../../widgets/design/offline_strip.dart';
+import '../../widgets/design/pressable.dart';
 import '../../widgets/design/swipe_to_reply.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
@@ -1732,6 +1733,11 @@ class _ChatScreenState extends State<ChatScreen>
     final id = message.id;
     final version = (_reactionVersion[id] ?? 0) + 1;
     _reactionVersion[id] = version;
+    // الاهتزاز هنا مش في الـPressable: شرايح التفاعل وشريط التفاعل
+    // السريع جوه لستة بتتسكرول، والاهتزاز لحظة نزول الصباع كان
+    // هيضرب مع أول سكرة سكرول. هنا بيضرب مرة واحدة لما التفاعل
+    // يتغيّر فعلاً.
+    HapticFeedback.selectionClick();
     setState(() => _reactions[id] = _toggledReaction(_reactions[id], emoji));
     return _queuePerMessage(_reactionOps, id, () async {
       try {
@@ -3041,6 +3047,10 @@ class _ChatScreenState extends State<ChatScreen>
   Future<void> _retryOutgoing(ChatMessage message) async {
     final clientId = message.clientMsgId;
     if (clientId == null) return;
+    // الضغط على فقاعة فاشلة = إعادة إرسال (أو شيلها لو الملف ضاع):
+    // حدث كبير، فالنبضة هنا مش في الـPressable — الفقاعة جوه لستة
+    // بتتسكرول.
+    HapticFeedback.mediumImpact();
     if (message.id.startsWith('lost-')) {
       // مفيش ملف نبعته: الدوس معناه "شيلها من قدامي".
       unawaited(Outbox.instance.remove(clientId).catchError((Object _) {}));
@@ -3357,21 +3367,26 @@ class _ChatScreenState extends State<ChatScreen>
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: _reactionEmojis.map((emoji) {
           final selected = mine == emoji;
-          return InkWell(
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              unawaited(_react(message, emoji));
-            },
-            customBorder: const CircleBorder(),
-            child: Container(
-              padding: EdgeInsets.all(context.spacing.sm),
-              decoration: BoxDecoration(
-                color: selected
-                    ? context.colors.selectedRowBg
-                    : Colors.transparent,
-                shape: BoxShape.circle,
+          // الطبقة من الـInkWell (دايرة مطابقة للشكل) والتصغير من
+          // Pressable — مفيش طبقة تانية عشان ما يبقاش صبغتين فوق بعض.
+          return Pressable(
+            overlay: false,
+            child: InkWell(
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_react(message, emoji));
+              },
+              customBorder: const CircleBorder(),
+              child: Container(
+                padding: EdgeInsets.all(context.spacing.sm),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? context.colors.selectedRowBg
+                      : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(emoji, style: const TextStyle(fontSize: 24)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
               ),
-              child: Text(emoji, style: const TextStyle(fontSize: 24)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
             ),
           );
         }).toList(),
@@ -5598,7 +5613,14 @@ class _ChatScreenState extends State<ChatScreen>
             enabled: kIsWeb && message.type != 'system',
             background: mine ? c.outgoingBubble : c.incomingBubble,
             onPressed: openActions,
-            child: GestureDetector(
+            // رد اللمس على الفقاعة: طبقة الضغط بس (scale: 1). الفقاعة
+            // بتتصغّر أصلاً في BubbleEnter وبتتحرك مع سحب الرد، فتصغير
+            // تاني كان هيتعارك مع الاتنين. borderRadius سايب null عشان
+            // الطبقة تصبغ بكسلات الفقاعة المعتمة بس (ومعاها الذيل) بدل
+            // مستطيل مدوّر بيغطي الـmargin حوالين الفقاعة.
+            child: Pressable(
+              scale: 1,
+              child: GestureDetector(
         // الضغط المطول بيفتح القائمة زي الأول (رد/تفاعل/نسخ سريع)،
         // والتحديد المتعدد من أول عنصر فيها — عشان ما نخسّرش الأفعال
         // السريعة اللي بتتعمل كل يوم.
@@ -5795,7 +5817,7 @@ class _ChatScreenState extends State<ChatScreen>
             ),
           ),
         ),
-      )),
+      ))),
       ),
       ))),
       ),

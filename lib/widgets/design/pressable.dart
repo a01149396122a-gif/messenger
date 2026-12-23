@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -27,6 +28,9 @@ import '../../theme/design_tokens.dart';
 ///
 /// لما الحركة تتقفل، pressedScale بتبقى 1 ومدد الطبقة والضغط صفر، فالزرار
 /// بيفضل ثابت ومفيش أي حركة.
+///
+/// والضغطة بتتلغي لو الحركة عدّت kTouchSlop (سكرول أو سحب)، فالعنصر اللي
+/// جوه لستة بتتسكرول ما يفضلش مضغوط وهو بيتسكرول.
 class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
@@ -79,10 +83,40 @@ enum PressHaptic {
 class _PressableState extends State<Pressable> {
   bool _down = false;
 
+  /// الصباع اللي بدأت الضغطة ومكانها لحظة النزول.
+  ///
+  /// Listener مش بيدخل الـgesture arena، فلو الضغطة بقت سكرول أو سحب
+  /// (سحب الرد مثلًا) مفيش حاجة بتقوله. من غير الحاجز ده الشريحة أو
+  /// الفقاعة بتفضل مضغوطة (مصغّرة ومصبّغة) طول السحب لحد ما الصباع
+  /// تترفع. بنلغي الضغطة أول ما الحركة تعدّي kTouchSlop، والضغطة
+  /// العادية (حركة أقل من الحاجز) زي ما هي.
+  int? _pointer;
+  Offset? _downAt;
+
   void _set(bool down) {
     if (!widget.enabled || _down == down) return;
     if (down) _buzz();
     setState(() => _down = down);
+  }
+
+  void _onDown(PointerDownEvent event) {
+    if (_down) return;
+    _pointer = event.pointer;
+    _downAt = event.position;
+    _set(true);
+  }
+
+  void _onMove(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    final Offset? at = _downAt;
+    if (at == null) return;
+    if ((event.position - at).distance > kTouchSlop) _release();
+  }
+
+  void _release() {
+    _pointer = null;
+    _downAt = null;
+    _set(false);
   }
 
   void _buzz() {
@@ -128,17 +162,26 @@ class _PressableState extends State<Pressable> {
       );
     }
 
+    final double pressedScale = widget.scale ?? motion.pressedScale;
+    // scale: 1 معناها مفيش تصغير خالص (الفقاعات والصفوف): الطبقة لوحدها
+    // هي الرد، ومفيش Transform حوالين العنصر — توفير حقيقي في لستة الشات
+    // اللي فيها مئات الفقاعات.
+    final Widget scaled = pressedScale == 1
+        ? content
+        : AnimatedScale(
+            scale: _down ? pressedScale : 1,
+            // النزول في pressIn (100ms) من لحظة اللمس، والرجوع في fast.
+            duration: _down ? motion.pressIn : motion.fast,
+            curve: motion.standardCurve,
+            child: content,
+          );
+
     return Listener(
-      onPointerDown: (_) => _set(true),
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
-      child: AnimatedScale(
-        scale: _down ? (widget.scale ?? motion.pressedScale) : 1,
-        // النزول في pressIn (100ms) من لحظة اللمس، والرجوع في fast.
-        duration: _down ? motion.pressIn : motion.fast,
-        curve: motion.standardCurve,
-        child: content,
-      ),
+      onPointerDown: _onDown,
+      onPointerMove: _onMove,
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: scaled,
     );
   }
 }

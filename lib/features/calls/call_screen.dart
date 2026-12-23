@@ -837,6 +837,7 @@ class _Buttons extends StatelessWidget {
                 color: CallTokens.callEndFill,
                 foreground: CallTokens.callOnEnd,
                 solid: true,
+                haptic: PressHaptic.impact,
                 onTap: onHangUp,
               ),
             ),
@@ -869,6 +870,7 @@ class _Buttons extends StatelessWidget {
                 color: CallTokens.callEndFill,
                 foreground: CallTokens.callOnEnd,
                 solid: true,
+                haptic: PressHaptic.impact,
                 onTap: onHangUp,
               ),
             ),
@@ -895,6 +897,7 @@ class _CircleButton extends StatelessWidget {
     this.foreground,
     this.active = false,
     this.solid = false,
+    this.haptic = PressHaptic.none,
   });
 
   final IconData icon;
@@ -908,6 +911,10 @@ class _CircleButton extends StatelessWidget {
   final Color? foreground;
   final bool active;
   final bool solid;
+
+  /// رد لمسي عند الضغط. الافتراضي مفيش: الكتم والمكبر تبديلات،
+  /// وإغلاق المكالمة هو اللي بياخد [PressHaptic.impact].
+  final PressHaptic haptic;
 
   @override
   Widget build(BuildContext context) {
@@ -937,6 +944,9 @@ class _CircleButton extends StatelessWidget {
         // ضغطة أزرار المكالمة أعمق من الأزرار العادية: 0.92 (صف ٣٥).
         Pressable(
           scale: 0.92,
+          // إغلاق المكالمة حدث كبير ومش رجوع فيه، فبياخد نبضة impact؛
+          // الكتم والمكبر تبديلات فبيفضلوا من غير اهتزاز.
+          haptic: haptic,
           borderRadius: BorderRadius.circular(Sizes.callButtonSize / 2),
           child: Semantics(
           button: true,

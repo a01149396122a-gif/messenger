@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/message.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
+import '../../widgets/design/pressable.dart';
 
 /// فقاعة النص.
 ///
@@ -320,34 +321,40 @@ class ChatReactionChips extends StatelessWidget {
               scale: scale,
               child: child,
             ),
-            child: GestureDetector(
-              onTap: () => onTap(e.key),
-              onLongPress: () => onLongPress(e.key),
-              child: Container(
-                // المواصفة: شارة التفاعلات 24 على الأقل.
-                constraints: const BoxConstraints(
-                  minHeight: Space.u24,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.u8,
-                  vertical: Space.u1,
-                ),
-                decoration: BoxDecoration(
-                  color: selected ? c.reactionSelectedBg : c.reactionBg,
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(
-                    color: selected
-                        ? context.colors.accentGold
-                        : context.colors.accentGoldBorder,
+            // رد اللمس: طبقة على شكل الشريحة + تصغير بسيط. الاهتزاز
+            // مش هنا (الشريحة جوه لستة بتتسكرول) — شوف _react في
+            // chat_screen.dart.
+            child: Pressable(
+              borderRadius: BorderRadius.circular(Radii.pill),
+              child: GestureDetector(
+                onTap: () => onTap(e.key),
+                onLongPress: () => onLongPress(e.key),
+                child: Container(
+                  // المواصفة: شارة التفاعلات 24 على الأقل.
+                  constraints: const BoxConstraints(
+                    minHeight: Space.u24,
                   ),
-                ),
-                child: Text(
-                  '${e.key} ${e.value}',
-                  style: TextStyle(
-                    fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                    fontWeight: FontWeight.w600,
-                    height: 1.1,
-                    color: selected ? c.reactionSelectedText : c.reactionText,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.u8,
+                    vertical: Space.u1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected ? c.reactionSelectedBg : c.reactionBg,
+                    borderRadius: BorderRadius.circular(Radii.pill),
+                    border: Border.all(
+                      color: selected
+                          ? context.colors.accentGold
+                          : context.colors.accentGoldBorder,
+                    ),
+                  ),
+                  child: Text(
+                    '${e.key} ${e.value}',
+                    style: TextStyle(
+                      fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                      color: selected ? c.reactionSelectedText : c.reactionText,
+                    ),
                   ),
                 ),
               ),
