@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../design/numerals.dart';
+import '../core/settings/app_settings_store.dart';
 
 /// إعدادات التطبيق اللي بتتحفظ على الجهاز بس (مش على السيرفر):
 /// الإشعارات (نغمة/اهتزاز/معاينة)، حجم الخط، وعدّاد استهلاك الشبكة.
@@ -16,7 +17,6 @@ class AppSettings {
 
   static const String _soundKey = 'notif_sound_v1';
   static const String _vibrateKey = 'notif_vibrate_v1';
-  static const String _previewKey = 'notif_preview_v1';
   static const String _textScaleKey = 'chat_text_scale_v1';
   static const String _networkKey = 'net_bytes_v1';
   static const String _videoOriginalKey = 'video_original_v1';
@@ -35,7 +35,14 @@ class AppSettings {
   /// نص، مش إشعار — ده تنبيه أعمى. اللي عايز يخفي المحتوى بيقفلها من
   /// الإعدادات، وساعتها الإشعار بيقول اسم المرسل بس، والنص بيبان لما
   /// التطبيق يبقى مفتوح ومفيش قفل.
-  final ValueNotifier<bool> notificationPreview = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _notificationPreview = ValueNotifier<bool>(true);
+
+  /// إظهار نص الرسالة في الإشعار — مرآة لمفتاح `notif.hide_preview` في
+  /// [AppSettingsStore] (مقلوب: هنا true = المعاينة ظاهرة).
+  ///
+  /// المفتاح القديم `notif_preview_v1` بيتقرا مرة واحدة وقت الترحيل جوه
+  /// الستور، فاختيار المستخدم اللي قبل الترحيل بيفضل شغال.
+  ValueNotifier<bool> get notificationPreview => _notificationPreview;
 
   /// مقياس حجم الخط (1.0 = عادي).
   final ValueNotifier<double> textScale = ValueNotifier<double>(1.0);
@@ -76,7 +83,8 @@ class AppSettings {
       final prefs = await SharedPreferences.getInstance();
       notificationSound.value = prefs.getBool(_soundKey) ?? true;
       notificationVibrate.value = prefs.getBool(_vibrateKey) ?? true;
-      notificationPreview.value = prefs.getBool(_previewKey) ?? true;
+      await AppSettingsStore.instance.load();
+      _bindPreviewToStore();
       textScale.value = _clampScale(prefs.getDouble(_textScaleKey) ?? 1.0);
       networkBytes.value = prefs.getInt(_networkKey) ?? 0;
       videoOriginalQuality.value = prefs.getBool(_videoOriginalKey) ?? false;
@@ -99,8 +107,22 @@ class AppSettings {
   }
 
   Future<void> setNotificationPreview(bool value) async {
-    notificationPreview.value = value;
-    await _saveBool(_previewKey, value);
+    _notificationPreview.value = value;
+    await AppSettingsStore.instance.setHidePreview(!value);
+  }
+
+  /// بيربط المرآة بمفتاح الستور: أي تغيير من أي مكان (شاشة، بوش، اختبار)
+  /// بيوصل للـ notifier اللي `NotificationService` بيقرا منه.
+  void _bindPreviewToStore() {
+    final store = AppSettingsStore.instance;
+    _notificationPreview.value = !store.hidePreview.value;
+    store.hidePreview.removeListener(_syncPreviewFromStore);
+    store.hidePreview.addListener(_syncPreviewFromStore);
+  }
+
+  void _syncPreviewFromStore() {
+    _notificationPreview.value =
+        !AppSettingsStore.instance.hidePreview.value;
   }
 
   Future<void> setPushDiagnostics(bool value) async {

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/app_lock_service.dart';
 import '../../data/auth_service.dart';
@@ -9,6 +8,7 @@ import '../../design/app_design.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../core/haptics/app_haptics.dart';
 
 /// شاشة القفل: رقم سري، وبصمة لو مفعّلة، ومسار استرجاع واضح.
 ///
@@ -117,7 +117,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _startCooldown();
       return;
     }
-    HapticFeedback.mediumImpact();
+    AppHaptics.trigger(AppHaptic.medium);
     setState(() {
       _checking = false;
       _pin.clear();
@@ -135,7 +135,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _pin.text = _pin.text + digit;
       _error = null;
     });
-    HapticFeedback.selectionClick();
+    AppHaptics.trigger(AppHaptic.selection);
   }
 
   void _backspace() {

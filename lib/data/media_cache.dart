@@ -12,6 +12,7 @@ import 'local_message_store.dart';
 import 'media_storage.dart';
 import 'sticker_import.dart';
 import 'app_settings.dart';
+import '../core/settings/app_settings_store.dart';
 
 /// كاش الميديا على القرص: صور، صور مجموعات، فويس، وملفات.
 ///
@@ -63,8 +64,10 @@ class MediaCache {
   /// خطّاف للاختبارات بس: مصدر البايتات بدل التخزين الشغال.
   static MediaStorage? debugStorage;
 
-  static const int maxBytes = 250 * 1024 * 1024;
-  static const int trimToBytes = 200 * 1024 * 1024;
+  /// سقف الكاش من الإعدادات (`media.cache_max_mb`، الافتراضي ٢٥٠ ميجا)،
+  /// والتنظيف بينزل لحد ٨٠٪ منه — نفس نسبة ٢٥٠←٢٠٠ القديمة.
+  static int get maxBytes => AppSettingsStore.instance.cacheMaxBytes;
+  static int get trimToBytes => AppSettingsStore.instance.cacheTrimBytes;
 
   Directory? _dir;
   final Map<String, Future<File?>> _inFlight = <String, Future<File?>>{};

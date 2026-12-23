@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_lock_service.dart';
@@ -56,6 +55,7 @@ import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
+import '../../core/haptics/app_haptics.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({
@@ -1815,7 +1815,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       selected: selected,
       // التبديل بين الفلاتر: نقرة خفيفة (selectionClick)، مش نبضة.
       onSelected: (_) {
-        HapticFeedback.selectionClick();
+        AppHaptics.trigger(AppHaptic.selection);
         onTap();
       },
     );

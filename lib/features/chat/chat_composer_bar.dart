@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/settings/app_settings_store.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/design/design.dart';
 
@@ -10,6 +10,11 @@ import '../../widgets/design/design.dart';
 ///
 /// ودجت عرض بس: الكونترولر والفوكس والأفعال كلها جاية من الشات كمعاملات.
 /// التنسيق (مين يظهر: قارئ / تسجيل / كتابة) هنا، والقرارات في الشات.
+/// مفتاح الإدخال بيبعت؟ الويب ببيبعت بـEnter دايمًا (`webDefault`)،
+/// والموبايل بيتبع `chat.enter_sends` من [AppSettingsStore].
+bool enterSendsEnabled({required bool webDefault}) =>
+    webDefault || AppSettingsStore.instance.enterSends.value;
+
 class ChatComposerBar extends StatelessWidget {
   const ChatComposerBar({
     super.key,
@@ -192,9 +197,12 @@ class ChatComposerBar extends StatelessWidget {
                           // بيتزحلق جوّه الحقل بدل ما الكومبوزر ياكل الشاشة.
                           maxLines: 6,
                           textAlign: TextAlign.right,
-                          textInputAction: kIsWeb
+                          // مفتاح الإدخال بيبعت (`chat.enter_sends`): الكيبورد
+                          // بيطلع «إرسال» بدل «سطر جديد»، والضغط عليه بيبعت.
+                          textInputAction: enterSends
                               ? TextInputAction.done
                               : TextInputAction.newline,
+                          onSubmitted: enterSends ? (_) => onSend() : null,
                           style: TextStyle(
                             fontSize: ChatTypography.messageSize, // design-lint: ok
                             height: ChatTypography.messageHeight,

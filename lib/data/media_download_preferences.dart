@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'auto_download_settings.dart';
 import 'models/privacy_settings.dart';
+import '../core/settings/app_settings_store.dart';
 
 /// بوّابة التنزيل التلقائي: كل طلب ميديا بيحصل من غير ما المستخدم يدوس
 /// بيسأل هنا الأول.
@@ -29,15 +30,37 @@ class MediaDownloadPreferences {
     final allowed = AutoDownloadSettings.instance.networksFor(kind);
     // المستخدم قافل النوع ده: مفيش طلب شبكة خالص.
     if (allowed.isEmpty) return false;
-    // كل الشبكات: مفيش داعي نسأل عن نوع الشبكة أصلًا.
-    if (allowed.length == MediaNetwork.values.length) return true;
+    // كل الشبكات مسموحة والباب الرئيسي مفتوح على الاتنين: مفيش أي احتمال
+    // إن القرار يتغيّر، فمفيش داعي نسأل أندرويد عن نوع الشبكة أصلًا.
+    if (allowed.length == MediaNetwork.values.length &&
+        AppSettingsStore.instance.autodownloadMobile.value &&
+        AppSettingsStore.instance.autodownloadWifi.value) {
+      return true;
+    }
     final raw = await _networkType();
     // نوع الشبكة مش معروف (ويب، أو بلجن مش متاح): الاختيار نفسه هو الإذن،
     // ومفيش حاجة نقيس عليها — مش بنمنع بعد ما المستخدم فعّل النوع.
     if (raw == null) return true;
     final network = mediaNetworkFromDb(raw);
     if (network == null) return true;
+    // البوّابة الرئيسية (`media.autodownload_mobile/wifi`): قفلها بيوقف
+    // التحميل التلقائي على الشبكة دي لكل الأنواع، حتى اللي مفعّلة في
+    // [AutoDownloadSettings]. التجوال بيمشي مع بيانات الموبايل لأنه نفس
+    // الباقة ونفس التكلفة.
+    if (!_networkEnabled(network)) return false;
     return allowed.contains(network);
+  }
+
+  /// هل التحميل التلقائي مفتوح على الشبكة دي من الإعدادات العامة؟
+  bool _networkEnabled(MediaNetwork network) {
+    final store = AppSettingsStore.instance;
+    switch (network) {
+      case MediaNetwork.wifi:
+        return store.autodownloadWifi.value;
+      case MediaNetwork.mobile:
+      case MediaNetwork.roaming:
+        return store.autodownloadMobile.value;
+    }
   }
 
   /// فحص فوري من غير سؤال النظام: هل النوع ده مفعّل على أي شبكة؟

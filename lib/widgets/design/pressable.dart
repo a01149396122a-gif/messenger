@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/design_tokens.dart';
+import '../../core/haptics/app_haptics.dart';
 
 /// استجابة الضغط الموحدة (جدول ٢ صف ٤٧).
 ///
@@ -90,9 +90,9 @@ class _PressableState extends State<Pressable> {
       case PressHaptic.none:
         break;
       case PressHaptic.selection:
-        HapticFeedback.selectionClick();
+        AppHaptics.trigger(AppHaptic.selection);
       case PressHaptic.impact:
-        HapticFeedback.mediumImpact();
+        AppHaptics.trigger(AppHaptic.medium);
     }
   }
 
