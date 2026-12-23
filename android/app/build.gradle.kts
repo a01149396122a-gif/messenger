@@ -1,5 +1,8 @@
-import java.util.Properties
+import java.io.File
 import java.io.FileInputStream
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -41,11 +44,11 @@ val allowDebugSigning =
 // البناء اللي مسموح يتوقّع بالديبج.
 val debugSigningAllowed = isEmulatorOnlyBuild || allowDebugSigning
 
-fun openKeystore(store: java.io.File, password: String): java.security.KeyStore {
+fun openKeystore(store: File, password: String): KeyStore {
     var last: Exception? = null
     for (type in listOf("JKS", "PKCS12")) {
         try {
-            val ks = java.security.KeyStore.getInstance(type)
+            val ks = KeyStore.getInstance(type)
             store.inputStream().use { ks.load(it, password.toCharArray()) }
             return ks
         } catch (e: Exception) {
@@ -55,10 +58,10 @@ fun openKeystore(store: java.io.File, password: String): java.security.KeyStore 
     throw GradleException("مش قادر أفتح الـkeystore ${store.name}: ${last?.message}")
 }
 
-fun certSha256(ks: java.security.KeyStore, alias: String): String {
+fun certSha256(ks: KeyStore, alias: String): String {
     val cert = ks.getCertificate(alias)
         ?: throw GradleException("مفيش شهادة بالاسم '$alias' جوه الـkeystore")
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val digest = MessageDigest.getInstance("SHA-256")
         .digest(cert.encoded)
     return digest.joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
 }
