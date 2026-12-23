@@ -16,7 +16,7 @@
 #   bash scripts/check_rules.sh --write-baseline # بعد ما تصلّح، نزّل العدد
 #
 # الأسرار مش بتتحط في الـbaseline خالص: لازم تتصفّح وتتشال من الكود.
-set -uo pipefail
+set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
 BASE=scripts/rules_baseline.txt
