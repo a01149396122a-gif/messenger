@@ -663,9 +663,15 @@ class FakeRepository implements ChatRepository {
     calls.add('setMemberRole:$uid:${role.name}');
   }
 
+  /// بوابة اختيارية: لو اتحطت، removeMember بيستنى لحد ما تتقفل. الاختبار
+  /// بيستخدمها عشان يمسك العملية وهي في الطريق.
+  Completer<void>? removeGate;
+
   @override
   Future<void> removeMember({required String chatId, required String uid}) async {
     calls.add('removeMember:$uid');
+    final gate = removeGate;
+    if (gate != null) await gate.future;
   }
 
   @override

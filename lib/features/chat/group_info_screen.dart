@@ -310,6 +310,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   Future<void> _runMemberCall(String action, ChatMemberInfo member) async {
     if (!mounted) return;
+    // ضغطتين ورا بعض (أو «جرّب تاني» في السنيك بار وانت لسه مستني) كانوا
+    // بيبعتوا النداء مرتين: الأول بيكمّل وبيصفّر _busy، والتاني بيلاقي
+    // الحالة رجعت فبيعدي. الحارس هنا بيسد الباب على الطريقتين.
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       if (action == 'remove') {
@@ -544,7 +548,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز بترفض.
     // والأدمن ما يقدرش يمس أدمن تاني ولا يرقّي حد لأدمن: ده للمالك بس.
     // قبل كده القايمة كانت بتتعرض له وكل اختيار بيرجع خطأ من السيرفر.
+    // والمنيو نفسه بيتقفل وانت في نص عملية: نفس سبب الحارس في
+    // _runMemberCall، بس من ناحية الشكل — الزرار ما يبانش قابل للضغط
+    // وانت مستني رد السيرفر.
     final canManage = _isAdmin &&
+        !_busy &&
         !isMe &&
         m.role != ChatRole.owner &&
         (_isOwner || m.role != ChatRole.admin);
