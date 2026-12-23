@@ -1,6 +1,20 @@
 // media-read-url: a short-lived presigned GET for one object.
 // Same rules as upload, minus the owner check: any member of the chat may read.
 //
+// Forwarded media (2026-12-23): a forwarded message keeps the ORIGINAL path
+// (chat/<A>/<uid>/<file>), so membership of the chat in the path was the wrong
+// question - a member of the destination chat got not_a_member. A caller is now
+// accepted when they are a member of the chat in the path OR when a live
+// (not deleted, not expired) message carries that same path or its thumb in a
+// chat the caller belongs to. That is exactly the rule messages_guard_media_path
+// enforces at insert time, so the two cannot diverge: a forged path is rejected
+// before it can ever become the referencing message.
+//
+// Path handling (2026-12-23): the path is normalised and validated, not
+// interpreted - a leading `/`, an empty segment (`//`), a `.`/`..` segment, or
+// a forbidden character is a 400, and an unrecognised shape is rejected instead
+// of falling through. Thumbs are handled everywhere paths are.
+//
 // Multi-account (2026-12-21): the signature uses the account the object was reserved on.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
@@ -58,6 +72,55 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
+// نفس قواعد media_limits.safeKeyPath: مسار فيه `..` أو `//` أو بادئة `/` مش
+// مسار أوبجكت حقيقي. بنرفضه بدل ما نفسّره — split على مسار بادئته `/` بيرجّع
+// أول مقطع فاضي، وده بيقلب معنى المقاطع.
+const FORBIDDEN = /[?#%\\\u0000-\u001f\u007f]/;
+
+type ParsedPath = { ok: true; path: string; seg: string[] } | { ok: false; reason: string };
+
+function parseObjectPath(raw: unknown): ParsedPath {
+  if (typeof raw !== "string") return { ok: false, reason: "bad_type" };
+  const path = raw.trim();
+  if (!path) return { ok: false, reason: "empty" };
+  if (path.length > 512) return { ok: false, reason: "too_long" };
+  if (path.startsWith("/")) return { ok: false, reason: "leading_slash" };
+  if (FORBIDDEN.test(path)) return { ok: false, reason: "forbidden_char" };
+  const seg = path.split("/");
+  for (const part of seg) {
+    if (!part) return { ok: false, reason: "empty_segment" };
+    if (part === "." || part === "..") return { ok: false, reason: "dot_segment" };
+  }
+  return { ok: true, path, seg };
+}
+
+/// رسالة حيّة (مش ممسوحة ومش منتهية) في محادثة المستدعي بتحمل نفس المسار —
+/// إما كمسار أو كصورة مصغّرة. نفس شرط تريجر messages_guard_media_path بالحرف.
+/// أي خطأ في القراءة بيرجّع false: الفشل بيقفل الباب، ما بيفتحهوش.
+async function hasLiveMessageForPath(
+  admin: { from: (table: string) => any },
+  uid: string,
+  path: string,
+): Promise<boolean> {
+  const nowIso = new Date().toISOString();
+  for (const column of ["metadata->>path", "metadata->>thumb"]) {
+    const { data, error } = await admin
+      .from("messages")
+      .select("id, chat_members!inner(user_id)")
+      .eq(column, path)
+      .eq("chat_members.user_id", uid)
+      .is("deleted_at", null)
+      .or(`expires_at.is.null,expires_at.gt."${nowIso}"`)
+      .limit(1);
+    if (error) {
+      console.log(JSON.stringify({ event: "media_forward_lookup_failed", column, error: error.message }));
+      return false;
+    }
+    if (Array.isArray(data) && data.length > 0) return true;
+  }
+  return false;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -67,9 +130,11 @@ Deno.serve(async (req) => {
 
   let body: { path?: string };
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
-  const path = (body.path ?? "").replace(/^\/+/, "");
+  const parsed = parseObjectPath(body.path);
+  if (!parsed.ok) return json({ error: "bad_path", reason: parsed.reason }, 400);
+  const path = parsed.path;
   // مسارات مقبولة: chat/<chat_id>/<uid>/<file> · status/<uid>/<file> · avatar/<uid>/<file>
-  const seg = path.split("/");
+  const seg = parsed.seg;
   const kind = seg[0];
   let chatId = "", ownerId = "", fileName = "";
   if (kind === "chat" && seg.length === 4 && seg[1] && seg[2] && seg[3]) {
@@ -77,7 +142,11 @@ Deno.serve(async (req) => {
   } else if ((kind === "status" || kind === "avatar") && seg.length === 3 && seg[1] && seg[2]) {
     ownerId = seg[1]; fileName = seg[2];
   } else {
-    return json({ error: "bad_path" }, 400);
+    return json({
+      error: "bad_path",
+      reason: "unknown_shape",
+      expected: "chat/<chat_id>/<user_id>/<file> · status/<uid>/<file> · avatar/<uid>/<file>",
+    }, 400);
   }
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -108,7 +177,12 @@ Deno.serve(async (req) => {
   if (kind === "chat") {
     const { data: member } = await admin
       .from("chat_members").select("user_id").eq("chat_id", chatId).eq("user_id", uid).maybeSingle();
-    if (!member) return json({ error: "not_a_member" }, 403);
+    // مش عضو في المحادثة اللي في المسار: ممكن تكون ميديا محوّلة — الرسالة
+    // المحوّلة بتحمل مسار المحادثة الأصلية. نفس شرط التريجر.
+    if (!member) {
+      const forwarded = await hasLiveMessageForPath(admin, uid, path);
+      if (!forwarded) return json({ error: "not_a_member" }, 403);
+    }
   }
 
   // الحساب اللي عليه الملف: مسار قديم مالوش صف = الحساب الأول.
