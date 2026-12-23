@@ -56,6 +56,49 @@ class StatusMediaTooLarge implements Exception {
   const StatusMediaTooLarge();
 }
 
+/// نوع MIME منظّف: الجزء اللي قبل أول `;`، trim، lowercase، و`image/jpg`
+/// بيتحوّل `image/jpeg`.
+///
+/// ليه: #64 بيوقّع هيدرز الـPUT كلها (`allHeaders: true`). لو الموبايل بعت
+/// `audio/mp4; codecs=...` أو `image/jpg`، السيرفر بيوقّع النوع المنضّف
+/// والعميل بيبعت التاني → 403 SignatureDoesNotMatch على كل رفع.
+String normalizeMime(String raw) {
+  final String value = raw.split(';').first.trim().toLowerCase();
+  if (value == 'image/jpg') return 'image/jpeg';
+  return value;
+}
+
+/// أنواع #64 مش عارفها: بتترد 415، فبنرفضها قبل ما ننادي `media-upload-url`.
+const Set<String> unsupportedStatusTypes = <String>{
+  'video/x-matroska',
+  'video/3gpp',
+  'video/x-msvideo',
+  'image/gif',
+  'image/heic',
+};
+
+/// رسالة الرفض للنوع ده، أو null لو النوع مسموح.
+///
+/// GIF ممنوع نهائيًا بقرار المستخدم، فليلته رسالة مختلفة عن باقي الأنواع.
+String? statusTypeRejection(String rawMime) {
+  final String mime = normalizeMime(rawMime);
+  if (mime == 'image/gif') {
+    return 'الصور المتحركة (GIF) مش مدعومة في الحالة — جرّب صورة ثابتة.';
+  }
+  if (unsupportedStatusTypes.contains(mime)) {
+    return 'النوع ده مش مدعوم في الحالة. المسموح: صور JPEG أو PNG أو WebP، '
+        'وفيديو MP4 أو MOV أو WebM.'; // numerals-lint: ok (MP4/MOV أسماء صيغ)
+  }
+  return null;
+}
+
+/// نوع غير مدعوم في الحالة: بيترفض قبل أي نداء للسيرفر.
+class StatusMediaUnsupported implements Exception {
+  const StatusMediaUnsupported(this.message);
+
+  final String message;
+}
+
 /// نوع الملف اللي بنعلنه للسيرفر (`content_type` في media-upload-url والـPUT).
 ///
 /// `XFile.mimeType` بيرجع null على أندرويد كتير، ووقتها الاعتماد على امتداد
@@ -66,7 +109,7 @@ String mediaMimeFor({
   String? declared,
   required bool video,
 }) {
-  final given = declared?.trim().toLowerCase();
+  final given = declared == null ? null : normalizeMime(declared);
   // النوع المعلن بيكسب، إلا لو بيناقض نوع الملف (mp4 معلن image/jpeg).
   if (given != null && given.isNotEmpty) {
     final contradicts =
@@ -120,7 +163,7 @@ bool isVideoFile(String name, {String? declared}) {
   // الامتداد بيكسب على النوع المعلن: المنتقي على الويب بيرجّع mp4 ومعه
   // image/jpeg لو الملف اتختار من مسار الصور، والامتداد هو الحقيقة.
   if (videoExts.contains(ext)) return true;
-  final mime = (declared ?? '').trim().toLowerCase();
+  final mime = declared == null ? '' : normalizeMime(declared);
   return mime.startsWith('video/');
 }
 
@@ -198,8 +241,18 @@ class StatusMedia {
   /// المفتاح بيتولّد في [asciiStorageKey] مش من الاسم: الحروف العربية في
   /// مفاتيح S3/B2 الموقّعة بتعمل SignatureDoesNotMatch.
   static String pathFor({required String uid, required String name}) {
-    return '$folder/$uid/${asciiStorageKey(name)}';
+    final String key = asciiStorageKey(name);
+    // القيد في جدول `statuses` على طول المسار 300 حرف: بنحصر الـstem
+    // (والامتداد ASCII صغير أصلًا) قبل التركيب.
+    final int dot = key.lastIndexOf('.');
+    final String stem = dot > 0 ? key.substring(0, dot) : key;
+    final String ext = dot > 0 ? key.substring(dot) : '';
+    final String capped = stem.length > maxKeyStem ? stem.substring(0, maxKeyStem) : stem;
+    return '$folder/$uid/$capped$ext';
   }
+
+  /// أقصى طول للـstem في مفتاح الحالة.
+  static const int maxKeyStem = 80;
 
   /// بيرفع الملف ويرجّع المسار. أي فشل بيرمي استثناء برسالة مفهومة.
   ///
@@ -213,13 +266,18 @@ class StatusMedia {
     if (abort?.isAborted ?? false) {
       throw StatusMediaUploadException('aborted', 0);
     }
+    // الفحص قبل أي نداء: الأنواع اللي #64 مش عارفها بترد 415، وGIF ممنوع
+    // بقرار المستخدم.
+    final String mime = normalizeMime(media.mime);
+    final String? rejection = statusTypeRejection(mime);
+    if (rejection != null) throw StatusMediaUnsupported(rejection);
     final path = pathFor(uid: uid, name: media.name);
 
     final signed = await _db.functions.invoke(
       'media-upload-url',
       body: <String, dynamic>{
         'path': path,
-        'content_type': media.mime,
+        'content_type': mime,
         'size': media.size,
       },
     );
@@ -227,6 +285,11 @@ class StatusMedia {
     if (signed.status != 200 || data is! Map || data['url'] is! String) {
       throw StatusMediaUploadException('upload-url', signed.status);
     }
+    // النوع اللي السيرفر وقّع بيه هو اللي بيتبعت في الهيدر — مش نوع
+    // الموبايل. أي فرق بينهم = 403 SignatureDoesNotMatch.
+    final String signedType = data['content_type'] is String
+        ? normalizeMime(data['content_type'] as String)
+        : mime;
 
     if (abort?.isAborted ?? false) {
       throw StatusMediaUploadException('aborted', 0);
@@ -244,7 +307,7 @@ class StatusMedia {
       response = await client
           .put(
             Uri.parse(data['url'] as String),
-            headers: <String, String>{'Content-Type': media.mime},
+            headers: <String, String>{'Content-Type': signedType},
             body: media.bytes,
           )
           .timeout(statusUploadTimeoutFor(media.size));
@@ -292,7 +355,13 @@ class StatusMedia {
   static const int maxCachedUrls = 200;
 
   /// بيمسح كاش اللينكات — مع كاش الميديا ومع تسجيل الخروج.
-  static void clearUrlCache() => _urlCache.clear();
+  /// عصر الكاش: أي قراءة شغالة بعد المسح ما تكتبش في الخريطة الجديدة.
+  static int _cacheEpoch = 0;
+
+  static void clearUrlCache() {
+    _cacheEpoch++;
+    _urlCache.clear();
+  }
 
   static bool _clearRegistered = false;
 
@@ -314,6 +383,7 @@ class StatusMedia {
     if (cached != null && DateTime.now().difference(cached.at) < _urlTtl) {
       return cached.url;
     }
+    final int epoch = _cacheEpoch;
     try {
       final response = await _db.functions.invoke(
         'media-read-url',
@@ -324,6 +394,9 @@ class StatusMedia {
         return null;
       }
       final url = data['url'] as String;
+      // الكاش اتمسح (خروج/تبديل حساب) وهو بينتظر: النتيجة دي بتاعة جلسة
+      // قديمة ومش بتتحفظ.
+      if (epoch != _cacheEpoch) return url;
       final now = DateTime.now();
       pruneUrlCache(_urlCache, now, _urlTtl, maxCachedUrls);
       _urlCache[path] = (url: url, at: now);
