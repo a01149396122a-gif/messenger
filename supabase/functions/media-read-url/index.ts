@@ -96,7 +96,13 @@ function parseObjectPath(raw: unknown): ParsedPath {
 
 /// رسالة حيّة (مش ممسوحة ومش منتهية) في محادثة المستدعي بتحمل نفس المسار —
 /// إما كمسار أو كصورة مصغّرة. نفس شرط تريجر messages_guard_media_path بالحرف.
-/// أي خطأ في القراءة بيرجّع false: الفشل بيقفل الباب، ما بيفتحهوش.
+///
+/// استعلامين عاديين عن قصد: مفيش مفتاح أجنبي بين messages وchat_members
+/// (الاتنين بيشاوروا على chats)، فـ`chat_members!inner` من messages بيرجع
+/// PGRST200 "Could not find a relationship" — والإمبيد الفاشل كان بيخلي كل
+/// تحويل يفشل بصمت. بنجيب المحادثات اللي فيها رسالة حيّة بالمسار، وبعدين
+/// نسأل chat_members لو المستدعي عضو في واحدة منهم.
+/// أي خطأ بيرجّع false: الفشل بيقفل الباب، ما بيفتحهوش.
 async function hasLiveMessageForPath(
   admin: { from: (table: string) => any },
   uid: string,
@@ -104,19 +110,35 @@ async function hasLiveMessageForPath(
 ): Promise<boolean> {
   const nowIso = new Date().toISOString();
   for (const column of ["metadata->>path", "metadata->>thumb"]) {
-    const { data, error } = await admin
+    const { data: rows, error } = await admin
       .from("messages")
-      .select("id, chat_members!inner(user_id)")
+      .select("chat_id")
       .eq(column, path)
-      .eq("chat_members.user_id", uid)
       .is("deleted_at", null)
       .or(`expires_at.is.null,expires_at.gt."${nowIso}"`)
-      .limit(1);
+      .limit(50);
     if (error) {
-      console.log(JSON.stringify({ event: "media_forward_lookup_failed", column, error: error.message }));
+      console.log(JSON.stringify({ event: "media_forward_lookup_failed", step: "messages", column, error: error.message }));
       return false;
     }
-    if (Array.isArray(data) && data.length > 0) return true;
+    const chatIds = [...new Set(
+      (Array.isArray(rows) ? rows : [])
+        .map((row: { chat_id?: string }) => row.chat_id)
+        .filter((id: unknown): id is string => typeof id === "string" && id.length > 0),
+    )];
+    if (chatIds.length === 0) continue;
+
+    const { data: member, error: memberErr } = await admin
+      .from("chat_members")
+      .select("chat_id")
+      .eq("user_id", uid)
+      .in("chat_id", chatIds)
+      .limit(1);
+    if (memberErr) {
+      console.log(JSON.stringify({ event: "media_forward_lookup_failed", step: "chat_members", column, error: memberErr.message }));
+      return false;
+    }
+    if (Array.isArray(member) && member.length > 0) return true;
   }
   return false;
 }
