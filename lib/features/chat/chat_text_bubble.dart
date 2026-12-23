@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../data/models/message.dart';
@@ -73,6 +75,8 @@ class ChatTextBubble extends StatelessWidget {
         long && !expanded ? TextOverflow.ellipsis : null;
     // فاصل بين آخر سطر والميتا (الميتا بقت صف منفصل).
     const double metaStackGap = Space.u4;
+    // الميتا جنب آخر كلمة محتاجة فاصل أوسع من اللي تحت النص.
+    const double metaInlineGap = Space.u8;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double avail = constraints.maxWidth;
@@ -106,16 +110,25 @@ class ChatTextBubble extends StatelessWidget {
           }
           textH = tp.height;
         }
-        // عرض الفقاعة على قد النص نفسه (أوسع سطر) والميتا صف منفصل تحته.
-        // «تقف جنب آخر كلمة» كانت بتلزق الوقت والعلامات في الكلام.
+        // الوقت والعلامات في آخر سطر، زي واتساب — مش صف لوحده تحته.
+        //
+        // الشرط: آخر سطر + مساحة الميتا لازم يسعوا في العرض المتاح. لو
+        // آخر سطر مليان (نص طويل)، الميتا بتنزل صف لوحدها زي الأول — أحسن
+        // من إنها تغطي كلمة أو تتقص.
+        //
+        // العرض النهائي = max(أوسع سطر، آخر سطر + الميتا). وده ≥ أوسع سطر،
+        // فالنص مش هيعيد اللف لما يتقاس على العرض الجديد — اللف مستقر.
+        bool metaInline = false;
         if (avail.isFinite && avail > 0) {
-          // أوسع سطر، أو عرض الميتا لو أوسع منه: صف الميتا ما يتقصّش.
-          full = widest < measuredMeta ? measuredMeta : widest;
+          final double withMeta = lastLine + measuredMeta + metaInlineGap;
+          metaInline = withMeta <= avail;
+          full = metaInline ? math.max(widest, withMeta) : math.min(widest, avail);
+          if (full < measuredMeta && !metaInline) full = measuredMeta;
           if (full > avail) full = avail;
           if (full < 1) full = avail;
         }
         final double height = full.isFinite && full > 0
-            ? textH + metaStackGap + metaH
+            ? (metaInline ? textH : textH + metaStackGap + metaH)
             : textH;
         return SizedBox(
           width: full.isFinite ? full : null,
