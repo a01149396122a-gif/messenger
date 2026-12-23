@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
+import '../../widgets/design/rs_chevron.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -849,8 +850,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 leading: _rowIcon(context, Icons.confirmation_number_outlined),
                 title: const Text('كود الدعوة'),
                 subtitle: const Text('عندك كود؟ فعّله من هنا'),
-                trailing: const Icon(Icons.chevron_right, size: 20,
-                    textDirection: TextDirection.rtl),
+                trailing: const RsChevron(),
                 onTap: _busy ? null : _enterInviteCode,
               ),
               SwitchListTile(
@@ -880,8 +880,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 leading: _rowIcon(context, Icons.card_giftcard_outlined, color: context.colors.primary),
                 title: const Text('اعمل كود دعوة'),
                 subtitle: const Text('كود يدخل بيه صاحبك'),
-                trailing: const Icon(Icons.chevron_right, size: 20,
-                    textDirection: TextDirection.rtl),
+                trailing: const RsChevron(),
                 onTap: _busy ? null : _createInvite,
               ),
             ]),
@@ -893,8 +892,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   leading: _rowIcon(context, Icons.brightness_6_outlined),
                   title: const Text('المظهر'),
                   subtitle: Text(ThemeModeService.label(mode)),
-                  trailing: const Icon(Icons.chevron_right, size: 20,
-                      textDirection: TextDirection.rtl),
+                  trailing: const RsChevron(),
                   onTap: () => _pickThemeMode(context),
                 ),
               ),
@@ -916,8 +914,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   'الإشعارات، الميكروفون، الصور',
                   style: context.texts.bodySmall,
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 20,
-                    textDirection: TextDirection.rtl),
+                trailing: const RsChevron(),
                 onTap: () => Navigator.of(context).push(
                   AppPageRoute<void>(
                     builder: (_) => const PermissionsScreen(),
@@ -932,8 +929,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   'الصادرة والواردة والفائتة',
                   style: context.texts.bodySmall,
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 20,
-                    textDirection: TextDirection.rtl),
+                trailing: const RsChevron(),
                 onTap: () => Navigator.of(context).push(
                   AppPageRoute<void>(
                     builder: (_) => const CallHistoryScreen(),
@@ -947,8 +943,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   'تشوفهم وتفك الحظر',
                   style: context.texts.bodySmall,
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 20,
-                    textDirection: TextDirection.rtl),
+                trailing: const RsChevron(),
                 onTap: () => Navigator.of(context).push(
                   AppPageRoute<void>(
                     builder: (_) => BlockedUsersScreen(
@@ -971,10 +966,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: context.colors.danger,
                   ),
                 ),
-                trailing: Icon(Icons.chevron_right,
-                    size: Sizes.iconMd,
-                    color: context.colors.danger,
-                    textDirection: TextDirection.rtl),
+                trailing: RsChevron(color: context.colors.danger),
                 onTap: () => Navigator.of(context).push(
                   AppPageRoute<void>(
                     builder: (_) => DeleteAccountScreen(auth: widget.auth),

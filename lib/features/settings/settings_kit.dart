@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import '../../widgets/design/rs_chevron.dart';
 
 /// مقاسات قالب الإعدادات اللي مش في شبكة المسافات (36 مربع الأيقونة،
 /// 56 أقل ارتفاع لصف الراديو، 66 مسافة بداية الفاصل، 64 أقل ارتفاع للصف).
@@ -174,18 +175,8 @@ class SettingsKitTile extends StatelessWidget {
                 ),
               ),
             if (onTap != null && showChevron)
-              // سهم «قدام» في صف بيتفتح: chevron_right بيتقلب مع الاتجاه،
-              // فبيشاور شمال في واجهة عربية زي باقي صفوف الإعدادات.
-              // Icon مفيهاش matchTextDirection في 3.50، فبنقلب الأيقونة
-              // صريحة في RTL.
-              Transform.flip(
-                flipX: Directionality.of(context) == TextDirection.rtl,
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  size: Sizes.iconMd,
-                  color: c.textDisabled,
-                ),
-              ),
+              // سهم «قدام» من المكتبة: بيتقلب مع الاتجاه في مكان واحد.
+              RsChevron(color: c.textDisabled),
           ],
         ),
       ),

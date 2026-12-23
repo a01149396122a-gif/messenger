@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_palette.dart';
 import '../../theme/design_tokens.dart';
+import 'rs_chevron.dart';
 
 /// صف مسطّح زي صفوف واتساب: أيقونة، عنوان، سطر شرح، وحاجة على الطرف.
 ///
@@ -181,13 +182,7 @@ class RsListTile extends StatelessWidget {
                   ],
                   if (showChevron) ...<Widget>[
                     const SizedBox(width: Space.u4),
-                    Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? Icons.chevron_left
-                          : Icons.chevron_right,
-                      size: Sizes.iconMd,
-                      color: palette.textMuted,
-                    ),
+                    const RsChevron(),
                   ],
                 ],
               ),

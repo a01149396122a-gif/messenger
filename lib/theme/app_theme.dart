@@ -92,7 +92,9 @@ class AppTheme {
 
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
-    pressedOverlay: Color(0x00000000),
+    // طبقة الضغط: أسود ٨٪. كانت شفافة تمامًا، فـPressable ماكانش
+    // بيرسم أي رد، والوحيد اللي كان بيبان هو highlight الـMaterial الرمادي.
+    pressedOverlay: Color(0x14000000),
     hoverOverlay: Color(0x00000000),
     selectedRowBg: Color(0x00000000),
     unreadHighlightBg: Color(0x00000000),
@@ -160,7 +162,9 @@ class AppTheme {
 
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
-    pressedOverlay: Color(0x00000000),
+    // طبقة الضغط: أسود ٨٪. كانت شفافة تمامًا، فـPressable ماكانش
+    // بيرسم أي رد، والوحيد اللي كان بيبان هو highlight الـMaterial الرمادي.
+    pressedOverlay: Color(0x14000000),
     hoverOverlay: Color(0x00000000),
     selectedRowBg: Color(0x00000000),
     unreadHighlightBg: Color(0x00000000),
@@ -228,7 +232,9 @@ class AppTheme {
 
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
-    pressedOverlay: Color(0x00000000),
+    // طبقة الضغط: أسود ٨٪. كانت شفافة تمامًا، فـPressable ماكانش
+    // بيرسم أي رد، والوحيد اللي كان بيبان هو highlight الـMaterial الرمادي.
+    pressedOverlay: Color(0x14000000),
     hoverOverlay: Color(0x00000000),
     selectedRowBg: Color(0x00000000),
     unreadHighlightBg: Color(0x00000000),
@@ -296,7 +302,9 @@ class AppTheme {
 
     // الأربعة دول مش قيم ثابتة: بيتحسبوا من primary/surface/textPrimary
     // في _withTints تحت، عشان يفضلوا صح لو الباليت اتغيّر.
-    pressedOverlay: Color(0x00000000),
+    // طبقة الضغط: أسود ٨٪. كانت شفافة تمامًا، فـPressable ماكانش
+    // بيرسم أي رد، والوحيد اللي كان بيبان هو highlight الـMaterial الرمادي.
+    pressedOverlay: Color(0x14000000),
     hoverOverlay: Color(0x00000000),
     selectedRowBg: Color(0x00000000),
     unreadHighlightBg: Color(0x00000000),
