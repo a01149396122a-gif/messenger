@@ -207,6 +207,121 @@ List<Map<String, dynamic>> mergeUnsentCandidates({
   return merged.sublist(merged.length - max);
 }
 
+/// الصفوف اللي لسه محتاجة تتطبق من قايمة إشارات اتقرت من الجدول.
+List<CallSignalRow> pendingSignals({
+  required List<CallSignalRow> rows,
+  required int afterId,
+  required Set<int> applied,
+}) =>
+    rows
+        .where((row) => row.id > afterId && !applied.contains(row.id))
+        .toList(growable: false);
+
+/// هل الإشارة دي محتاجة تتطبق؟ إشارتنا إحنا بتتحسب في المؤشر بس (عشان
+/// القراءة ما تفضلش ترجعها كل مرة)، مش بتتطبق علينا.
+bool signalNeedsApply(CallSignalRow row, String? myUid) =>
+    myUid == null || row.fromUser != myUid;
+
+/// بيطبّق الإشارات بالترتيب وبيوقف عند أول واحدة فشلت، وبيرجّع المؤشر الجديد.
+///
+/// المؤشر ما بيتقدمش على إشارة ما اتطبقتش. قبل كده كان بيتقدم قبل التطبيق،
+/// فإشارة واحدة فشلت (شبكة وقعت لحظة، أو `setRemoteDescription` رفض الـSDP)
+/// كانت بتتخطّى هي وكل اللي بعدها: الـoffer أو الـanswer يضيعوا والمكالمة تفضل
+/// «بيتوصل…» لحد ما المهلة تقفلها، ولو كان اللي ضاع `bye` الشاشة تفضل مفتوحة.
+Future<int> applySignalsInOrder({
+  required List<CallSignalRow> rows,
+  required int cursor,
+  required String? myUid,
+  required Set<int> applied,
+  required Future<void> Function(CallSignalRow row) apply,
+  void Function(Object error, StackTrace stack)? onError,
+}) async {
+  var next = cursor;
+  for (final row in pendingSignals(
+    rows: rows,
+    afterId: next,
+    applied: applied,
+  )) {
+    if (signalNeedsApply(row, myUid)) {
+      try {
+        await apply(row);
+      } catch (error, stack) {
+        onError?.call(error, stack);
+        // الترتيب هو اللي بيمنع offer/answer/ICE إنهم يتلخبطوا: بنقف هنا،
+        // والمحاولة الجاية بتقرا من نفس المكان.
+        break;
+      }
+    }
+    applied.remove(row.id);
+    next = row.id;
+  }
+  // أي إشارة تحت المؤشر مش هتتقرا تاني، فمفيش لزوم نحتفظ بيها في القايمة.
+  applied.removeWhere((id) => id <= next);
+  return next;
+}
+
+/// إعداد الميديا (مايك/اتصال) لسه شغال على مكالمة قفلت أو اتغيّرت: لازم
+/// يتقفل اللي اتفتح في السكوت.
+///
+/// العيب اللي بيقفله: الإعداد بيستنى getUserMedia و`createPeerConnection`،
+/// والمستخدم ممكن يقفل المكالمة في النص. `_releasePeer` بيقفل اللي موجود
+/// وقتها بس، وبعدها الإعداد بيكمّل ويكتب `_pc`/`_localStream` من جديد على
+/// مكالمة خلصت — اتصال ومايك بيفضلوا شغالين من غير أي مرجع يوصّلهم.
+bool setupAbandoned({
+  required CallPhase phase,
+  required String? setupCallId,
+  required String? currentCallId,
+}) {
+  if (phase == CallPhase.ended || phase == CallPhase.idle) return true;
+  return setupCallId != currentCallId;
+}
+
+/// هل نبعت offer جديد بعد `iceRestart`؟
+///
+/// `restartIce` بيولّد مرشحين وبيعلّم إن فيه تفاوض لازم، لكن من غير offer
+/// جديد محدش بياخد المرشحين دول: الاتصال ما بيرجعش أبدًا والمكالمة تفضل
+/// «بيحاول يوصل تاني…» لحد ما تقفل. المتصل بس اللي يبعت — لو الاتنين بعتوا
+/// في نفس اللحظة بيبقى glare والـSDP بيتلخبط.
+bool shouldSendIceRestartOffer({
+  required bool isCaller,
+  required bool callOpen,
+}) =>
+    isCaller && callOpen;
+
+/// حالة تراك المايك المطلوبة من الكتم.
+///
+/// بتتطبق على أي ستريم جديد: «جرّب المايك تاني» بيجيب تراك جديد، والكتم كان
+/// بيضيع معاه — الزرار لسه «مكتوم» والمايك شغال فعلًا.
+bool audioTrackEnabledFor({required bool muted}) => !muted;
+
+/// مين بيتقفل دلوقتي.
+///
+/// الإنهاء بقى بيشتغل في الخلفية (الشاشة بتقفل من أول ضغطة) والطلب بيكمّل
+/// لحد ١٦ ثانية. مكالمة جديدة ممكن تبدأ في الفترة دي، وكان فيه علم واحد
+/// لكل المكالمات: `hangUp` على المكالمة الجديدة كان يشوف الإنهاء القديم
+/// ويرجّع من غير ما يقفلها — الصف يفضل مفتوح على السيرفر، والشاشة «منتهية»،
+/// والاتصال والمايك شغالين. المفتاح هنا رقم المكالمة، فكل مكالمة بتتقفل
+/// لوحدها.
+class CallEndGuard {
+  String? _active;
+
+  /// بيبدأ إنهاء للمفتاح ده. بيرجّع false لو نفس المكالمة بتتقفل خلاص.
+  bool begin(String key) {
+    if (_active == key) return false;
+    _active = key;
+    return true;
+  }
+
+  bool isEnding(String key) => _active == key;
+
+  /// بيخلّي المفتاح ده بس: إنهاء مكالمة قديمة ما يمسحش إنهاء مكالمة شغالة.
+  void release(String key) {
+    if (_active == key) _active = null;
+  }
+
+  void clear() => _active = null;
+}
+
 /// محرك المكالمة الصوتية الفردية (1:1).
 ///
 /// الإشارات (offer / answer / ICE) بتتكتب في جدول `call_signals`، وتريجر على
@@ -396,7 +511,12 @@ class CallService {
   Timer? _connectTimer;
   Timer? _durationTimer;
   Timer? _dropTimer;
-  bool _ending = false;
+
+  /// مين بيتقفل دلوقتي (رقم المكالمة).
+  final CallEndGuard _endGuard = CallEndGuard();
+
+  /// مفتاح المكالمة الحالية في [_endGuard].
+  String get _endKey => _call?.id ?? '';
 
   /// المستخدم دوس «قبول» والقبول بيتسجل. ممنوع أي رفض/انشغال/مؤقت يكتب
   /// declined في الفترة دي.
@@ -716,6 +836,10 @@ class CallService {
       if (answered) _startConnectTimer();
     } catch (error, stack) {
       _reportCallError(error, stack, 'retry_media');
+      // المكالمة اتقفلت وإحنا بنجهّز المايك: مفيش زرار نرجّعه لمكالمة خلصت.
+      if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
+        return;
+      }
       _mediaFailed = true;
       _setState(_state.copyWith(
         note: _state.phase == CallPhase.connecting ? 'بيتوصل…' : _ringNote,
@@ -776,6 +900,9 @@ class CallService {
       }
     } catch (error, stack) {
       _reportCallError(error, stack, 'continue_without_mic');
+      if (_state.phase == CallPhase.ended || _state.phase == CallPhase.idle) {
+        return;
+      }
       _mediaFailed = true;
       _setState(_state.copyWith(
         note: answered ? 'بيتوصل…' : _ringNote,
@@ -1014,11 +1141,10 @@ class CallService {
     try {
       final fresh = await _repo.loadCall(call.id);
       if (fresh == null) return;
-      if (phase == CallPhase.outgoing ||
-          phase == CallPhase.connecting ||
-          phase == CallPhase.incoming) {
-        _enqueue(_drainSignals);
-      }
+      // في أي مرحلة لسه مفتوحة — الجارية كمان: عشان إعادة التفاوض بعد
+      // iceRestart والمرشحين اللي بيوصلوا متأخر. من غيرها كان الـoffer
+      // الجديد بيتقرا من الجدول ما حدش بياخده والاتصال ما بيرجعش.
+      _enqueue(_drainSignals);
       if (fresh.status == call.status) return;
       _call = fresh;
       await _onRemoteStatus(fresh.status);
@@ -1235,7 +1361,7 @@ class CallService {
 
   /// إنهاء من أي طرف (أو إلغاء قبل الرد).
   Future<void> hangUp() async {
-    if (_ending) {
+    if (_endGuard.isEnding(_endKey)) {
       // إنهاء سابق لسه بيكتب في الشبكة: الشاشة بتتقفل فورًا بدل ما الزرار
       // يبان كأنه مش شغال.
       if (_state.phase != CallPhase.ended) {
@@ -1558,6 +1684,51 @@ class CallService {
     }
   }
 
+  /// الإعداد لسه مستمر على مكالمة قفلت أو اتغيّرت: بنقفل اللي اتفتح في
+  /// السكوت (ستريم/اتصال) ونوقف الإعداد.
+  ///
+  /// بيتنادى بعد كل `await` طويل جوه [_preparePeer]: المستخدم بيقفل المكالمة
+  /// والمتصفح لسه بيرد على إذن المايك أو الدالة بترجع iceServers.
+  Future<void> _abortSetupIfAbandoned(
+    String? setupCallId, {
+    MediaStream? stream,
+    RTCPeerConnection? pc,
+  }) async {
+    if (!setupAbandoned(
+      phase: _state.phase,
+      setupCallId: setupCallId,
+      currentCallId: _call?.id,
+    )) {
+      return;
+    }
+    if (pc != null) {
+      try {
+        await pc.close();
+      } catch (error) {
+        debugPrint('[call] $error');
+      }
+    }
+    final local = stream ?? _localStream;
+    // الستريم ده مش بتاع المكالمة الحالية: بنشيله من الخدمة قبل ما نقفله
+    // عشان مكالمة جديدة ما تلاقيهوش في إيدها.
+    if (stream != null && identical(_localStream, stream)) _localStream = null;
+    if (local != null) {
+      for (final track in local.getTracks()) {
+        try {
+          await track.stop();
+        } catch (error) {
+          debugPrint('[call] $error');
+        }
+      }
+      try {
+        await local.dispose();
+      } catch (error) {
+        debugPrint('[call] $error');
+      }
+    }
+    throw StateError('call_aborted');
+  }
+
   Future<void> _preparePeer({
     bool allowNoMic = false,
     bool answering = false,
@@ -1565,6 +1736,9 @@ class CallService {
     bool skipMic = false,
   }) async {
     if (_pc != null) return;
+    // مين المكالمة اللي بنجهّز لها: لو اتغيّرت أو قفلت وإحنا مستنيين
+    // المتصفح، اللي اتفتح في السكوت بيتقفل.
+    final setupCallId = _call?.id;
     // صوت طبيعي: مانع الصدى بس. كتم الضجيج وتعديل الكسب بيتشالوا عشان
     // الصوت يفضل طبيعي زي مكالمة عادية (قرار صاحب المشروع).
     //
@@ -1631,6 +1805,7 @@ class CallService {
     _localStream = micStream;
 
     await _resolveIceServers();
+    await _abortSetupIfAbandoned(setupCallId, stream: micStream);
     // مفيش سيرفر وسيط خالص: المستخدم لازم يعرف إن المكالمة ممكن تفشل على
     // شبكات مقفولة. لو فيه وسيط (حتى لو الكوتة خلصت) مفيش داعي للتحذير.
     if (_turnUnavailable != _state.turnUnavailable) {
@@ -1639,6 +1814,7 @@ class CallService {
     // نوع الشبكة: على بيانات الموبايل بنجبر السيرفر الوسيط من أول لحظة،
     // لأن الاتصال المباشر ورا CGNAT بيفشل والانتظار بيطوّل الرنين.
     _policy = CallIcePolicy.forNetwork(await detectCallNetwork());
+    await _abortSetupIfAbandoned(setupCallId, stream: micStream);
     _diag = _diag.copyWith(
       networkKind: _policy.kind,
       relayOnly: _policy.relayOnly,
@@ -1650,20 +1826,38 @@ class CallService {
       includeTurn: _policy.relayOnly,
       full: true,
     ));
+    // المكالمة قفلت والمستخدم مش مستني: الاتصال الجديد ده مالوش صاحب.
+    await _abortSetupIfAbandoned(setupCallId, stream: micStream, pc: pc);
 
-    final local = _localStream;
-    if (local != null) {
-      for (final track in local.getAudioTracks()) {
-        await pc.addTrack(track, local);
+    try {
+      final local = _localStream;
+      if (local != null) {
+        for (final track in local.getAudioTracks()) {
+          // الكتم بيفضل مع المستخدم: أي ستريم جديد (إعادة محاولة المايك)
+          // بياخد نفس حالة الزرار بدل ما يرجع شغال وهو مكتوم.
+          track.enabled = audioTrackEnabledFor(muted: _state.muted);
+          await pc.addTrack(track, local);
+        }
+      } else if (!answering) {
+        // سماع بس (إحنا اللي بنبعت offer): بنعلن إننا نستقبل صوت ومش بنبعت
+        // حاجة. اللي بيرد answer مابيضيفش ترانسيفر: الـm-lines لازم تيجي من
+        // الـoffer بالترتيب، وإلا الـanswer يترفض.
+        await pc.addTransceiver(
+          kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+          init: RTCRtpTransceiverInit(
+            direction: TransceiverDirection.RecvOnly,
+          ),
+        );
       }
-    } else if (!answering) {
-      // سماع بس (إحنا اللي بنبعت offer): بنعلن إننا نستقبل صوت ومش بنبعت
-      // حاجة. اللي بيرد answer مابيضيفش ترانسيفر: الـm-lines لازم تيجي من
-      // الـoffer بالترتيب، وإلا الـanswer يترفض.
-      await pc.addTransceiver(
-        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
-        init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
-      );
+    } catch (error) {
+      // الاتصال اتفتح وما اكتملش: يتقفل فورًا، وإلا بيفضل عايش من غير
+      // مرجع (تسريب) ومعاه المايك شغال.
+      try {
+        await pc.close();
+      } catch (closeError) {
+        debugPrint('[call] $closeError');
+      }
+      rethrow;
     }
 
     pc.onIceCandidate = (candidate) {
@@ -1765,6 +1959,7 @@ class CallService {
         includeTurn: true,
       ));
       await pc.restartIce();
+      await _renegotiateAfterIceRestart(pc);
       _connectTimer?.cancel();
       _connectTimer = Timer(connectTimeout, () {
         if (_state.phase != CallPhase.connecting &&
@@ -1843,6 +2038,7 @@ class CallService {
         includeTurn: true,
       ));
       await pc.restartIce();
+      await _renegotiateAfterIceRestart(pc);
       _connectTimer?.cancel();
       _connectTimer = Timer(connectTimeout, () {
         if (_state.phase != CallPhase.connecting) return;
@@ -1862,6 +2058,33 @@ class CallService {
         canFallback: true,
       );
     }
+  }
+
+  /// بعد `iceRestart` لازم offer جديد يحمل الـICE الجديد. من غير الـoffer
+  /// المرشحين بيتولّدوا ومحدش بياخدهم، والاتصال ما بيرجعش أبدًا والمكالمة
+  /// تفضل «بيحاول يوصل تاني…» لحد ما المهلة تقفلها.
+  ///
+  /// المتصل بس اللي يبعت: لو الاتنين بعتوا في نفس اللحظة، كل واحد بيستقبل
+  /// offer وهو عنده offer محلي — glare، والـSDP بيتلخبط والمكالمة تقع.
+  Future<void> _renegotiateAfterIceRestart(RTCPeerConnection pc) async {
+    final call = _call;
+    if (call == null) return;
+    final isCaller = call.callerId == _myUid;
+    if (!shouldSendIceRestartOffer(
+      isCaller: isCaller,
+      callOpen: !call.isClosed,
+    )) {
+      return;
+    }
+    final offer = await pc.createOffer();
+    final tuned = RTCSessionDescription(_tuneSdp(offer.sdp ?? ''), offer.type);
+    await pc.setLocalDescription(tuned);
+    await _repo.sendSignal(
+      callId: call.id,
+      kind: 'offer',
+      payload: <String, dynamic>{'type': tuned.type, 'sdp': tuned.sdp},
+    );
+    _diag = _diag.copyWith(offerSentAt: DateTime.now());
   }
 
   /// بنسيب شوية وقت للجمع، وبعدين بنكتب مرشحينا في صف واحد.
@@ -2222,12 +2445,15 @@ class CallService {
     // لحد ما الجهاز يبقى جاهز.
     if (_pc == null) return;
     final rows = await _repo.fetchSignals(call.id, afterId: _lastSignalId);
-    for (final row in rows) {
-      if (row.id > _lastSignalId) _lastSignalId = row.id;
-      if (row.fromUser == _myUid) continue;
-      if (_appliedSignalIds.remove(row.id)) continue;
-      await _applySignal(row);
-    }
+    _lastSignalId = await applySignalsInOrder(
+      rows: rows,
+      cursor: _lastSignalId,
+      myUid: _myUid,
+      applied: _appliedSignalIds,
+      apply: _applySignal,
+      onError: (error, stack) =>
+          _reportCallError(error, stack, 'signal_apply'),
+    );
   }
 
   Future<void> _applySignal(CallSignalRow row) async {
@@ -2338,8 +2564,10 @@ class CallService {
     bool canFallback = false,
     bool optimistic = false,
   }) async {
-    if (_ending) return;
-    _ending = true;
+    // نفس المكالمة بتتقفل خلاص: مفيش حاجة تتعمل تاني. مكالمة تانية ليها
+    // مفتاحها هي، فمابتتأثرش بإنهاء لسه بيكتب في الخلفية.
+    final endKey = _endKey;
+    if (!_endGuard.begin(endKey)) return;
     final call = _call;
     // «كانت متصلة» بتتقرا من السيرفر كمان: لو الصف عليه answered_at يبقى
     // الطرفين اتوصلوا فعلًا، حتى لو الحالة المحلية عند الطرف اللي بينهي
@@ -2428,6 +2656,7 @@ class CallService {
       duration: duration,
       wasConnected: wasConnected,
       optimistic: optimistic,
+      endKey: endKey,
     );
     if (optimistic) {
       // الطلب بيكمل في الخلفية: المستخدم شاف الشاشة بتقفل من أول ضغطة.
@@ -2445,6 +2674,7 @@ class CallService {
     required Duration duration,
     required bool wasConnected,
     required bool optimistic,
+    required String endKey,
   }) async {
     // الإنهاء بقى بيشتغل في الخلفية، ومكالمة جديدة ممكن تبدأ قبل ما يخلص:
     // بناخد القناة والأرقام بتاعت المكالمة دي قبل أي await، فاللي بيخلص
@@ -2453,7 +2683,11 @@ class CallService {
     _chatChannel = null;
     final usedRelay = _relayInPlay;
     final diag = _diag;
+    // الصوت بيرجع للمسار الافتراضي: من غير كده مكبر الصوت يفضل شغال على
+    // المكالمة الجاية والشاشة بتقول إنه مقفول.
+    final speakerWasOn = _state.speakerOn;
     await _releasePeer();
+    if (speakerWasOn) await _applySpeakerRoute(false);
 
     try {
       if (call != null && !call.isClosed) {
@@ -2515,9 +2749,13 @@ class CallService {
     }
     } finally {
       await _closeChatChannel(channel);
-      _ending = false;
-    _accepting = false;
-    _awaitingMediaChoice = false;
+      _endGuard.release(endKey);
+      // أعلام المكالمة دي بس: إنهاء مكالمة قديمة كان بيصفّر أعلام مكالمة
+      // جديدة، فرفض متأخر يعدّي على قبول لسه بيتم.
+      if ((call?.id ?? '') == _endKey) {
+        _accepting = false;
+        _awaitingMediaChoice = false;
+      }
     }
   }
 
@@ -2621,7 +2859,7 @@ class CallService {
     _pendingCandidates.clear();
     _ringAcked = false;
     _ringAckSentFor = null;
-    _ending = false;
+    _endGuard.clear();
   }
 
   /// نبضة الصف: كل ٢٠ ثانية طول ما إحنا متصلين.
