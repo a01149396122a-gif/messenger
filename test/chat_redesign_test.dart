@@ -290,26 +290,32 @@ void main() {
             .first,
       );
       final decoration = bubble.decoration! as BoxDecoration;
-      expect(
-        decoration.color,
-        AppChatColors.of(tester.element(find.textContaining('صادر')))
-            .outgoingBubble,
+      // المواصفة الجديدة (واتساب): صفر حدود حوالين الفقاعة. الحد الرفيع
+      // اللي كان هنا هو اللي بيدّي إحساس الـwireframe.
+      expect(decoration.border, isNull);
+      // والخلفية والزوايا والذيل بقوا مسار واحد في الرسّام
+      // (_WhatsAppBubblePainter) — الـdecoration مش بيحمل لون ولا استدارة.
+      expect(decoration.color, isNull);
+      expect(decoration.borderRadius, isNull);
+      final Iterable<CustomPaint> paints = tester.widgetList<CustomPaint>(
+        find.descendant(
+          of: find.byWidget(bubble),
+          matching: find.byType(CustomPaint),
+        ),
       );
-      // حد الفقاعة من فاصل الباليت، مش دهبي ثابت.
       expect(
-        (decoration.border! as Border).top.color,
-        AppChatColors.of(tester.element(find.textContaining('صادر'))).barDivider,
+        paints.any(
+          (CustomPaint p) =>
+              p.painter.runtimeType.toString().contains('WhatsAppBubblePainter'),
+        ),
+        isTrue,
+        reason: 'الفقاعة لازم تترسم بمسار واتساب الواحد (فقاعة + ذيل)',
       );
-      final radius = decoration.borderRadius! as BorderRadiusDirectional;
-      // استدارة موحّدة 12 على كل الحواف، والذيل 8×10 بيتحط بـCustomPaint
-      // على الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
-      // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية المرسل 4.
-      expect(radius.topEnd, const Radius.circular(Radii.r18));
-      expect(radius.topStart, const Radius.circular(Radii.r18));
-      // الصادر بقى في بداية السطر (شمال في RTL) بعد تثبيت اتجاه الفقاعات،
-      // فزاوية الذيل بقت bottomEnd مش bottomStart.
-      expect(radius.bottomEnd, const Radius.circular(Radii.r4));
-      expect(radius.bottomStart, const Radius.circular(Radii.r18));
+      // التوكنز اللي المسار بيقراها: 12 استدارة، وذيل 8×13، وعرض 80%.
+      expect(Radii.r12, 12);
+      expect(Sizes.bubbleTailWidth, 8);
+      expect(Sizes.bubbleTailHeight, 13);
+      expect(Sizes.messageMaxWidthFraction, 0.80);
       expect(
         bubble.constraints?.maxWidth,
         390 * Sizes.messageMaxWidthFraction,
@@ -332,7 +338,8 @@ void main() {
         find.byWidgetPredicate(
           (w) =>
               w is Text &&
-              RegExp(r'^\u2066?[\u0660-\u0669]{1,2}:[\u0660-\u0669]{2}\u2069?$')
+              // نظام ١٢ ساعة مع ص/م زي واتساب العربي: «١٠:٢٠ ص» أو «١:١٥ م».
+              RegExp(r'^\u2066?[\u0660-\u0669]{1,2}:[\u0660-\u0669]{2} [صم]\u2069?$')
                   .hasMatch(w.data ?? ''),
         ).first,
       );
