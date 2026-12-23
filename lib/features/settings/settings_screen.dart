@@ -11,6 +11,7 @@ import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
+import '../admin/owner_console_entry.dart';
 import '../common/user_avatar.dart';
 import '../update/update_gate.dart';
 import 'help_screen.dart';
@@ -334,6 +335,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               value: _checkingUpdate ? 'بيفحص…' : null,
                               onTap: _checkingUpdate ? null : _checkUpdate),
                         ]),
+                        // صف لوحة المالك: بيظهر للمالك بس (الفحص RPC على
+                        // السيرفر). لأي حد تاني بيرجع صفر ارتفاع، فالشاشة
+                        // مش بتتغير.
+                        const OwnerConsoleEntry(),
                         _buildDeveloperCard(context),
                         // تذييل: الإصدار في النص، وزر الخروج في كارت لوحده بلون danger.
                         Padding(
