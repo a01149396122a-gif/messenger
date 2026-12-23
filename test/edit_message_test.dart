@@ -48,12 +48,15 @@ FakeRepository repoWithMyMessage(String content) => FakeRepository(
       chats: <ChatSummary>[directChat()],
       messages: <String, List<ChatMessage>>{
         'chat-1': <ChatMessage>[
-          message(
+          // الرسالة «طازة»: نافذة التعديل ١٥ دقيقة، والرسالة القديمة
+          // مالهاش «تعديل» في القائمة أصلًا (زي السيرفر).
+          ChatMessage(
             id: 'm1',
             chatId: 'chat-1',
             seq: 1,
             senderId: 'me',
             content: content,
+            createdAt: DateTime.now().subtract(const Duration(minutes: 1)),
           ),
         ],
       },
