@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'design_tokens.dart';
 import '../design/app_design.dart';
 import 'status_tokens.dart';
+import 'app_palette.dart';
 import 'chat_colors.dart';
+import 'palette_store.dart';
 
 export 'design_tokens.dart';
 
@@ -580,7 +582,10 @@ class AppTheme {
         hintStyle: typography.subtitle.copyWith(color: colors.textDisabled),
       ),
       extensions: <ThemeExtension<dynamic>>[
-        AppChatColors.from(colors, brightness: brightness),
+        // ألوان الشات بتيجي من الباليت المختارة، والباقي من AppColors.
+        // الجسر في AppPalette.toChatColors هو المكان الوحيد اللي بيعمل
+        // التحويل، فأي شاشة بتقرا AppChatColors بتتغير مع الباليت.
+        PaletteStore.current.value.toChatColors(),
         StatusTokens.from(colors, brightness: brightness),
         colors,
         typography,
@@ -589,6 +594,7 @@ class AppTheme {
         shadows,
         sizes,
         motion,
+        PaletteStore.current.value,
       ],
     );
   }

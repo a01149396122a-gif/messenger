@@ -3896,15 +3896,17 @@ class _ChatScreenState extends State<ChatScreen>
   Widget _photoMeta(ChatMessage message, {required bool mine}) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0x66000000),
+        // لون الطبقة من الباليت، مش رقم مكتوب هنا.
+        color: context.p.scrim,
         borderRadius: BorderRadius.circular(Radii.pill),
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.symmetric(
           horizontal: Space.u6,
-          vertical: 2, // design-lint: ok (حشوة رأسية 2 جوه كبسولة صغيرة)
+          vertical: Space.u2,
         ),
-        child: _meta(message, mine: mine, overlayOn: const Color(0xFF101010)),
+        // خلفية غامقة معروفة => الميتا بتختار اللون الأفتح المقروء.
+        child: _meta(message, mine: mine, overlayOn: context.p.bg),
       ),
     );
   }
