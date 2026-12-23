@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 
 import '../../data/media_cache.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// نقش خلفية المحادثة على طريقة واتساب.
 ///

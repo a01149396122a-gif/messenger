@@ -11,7 +11,7 @@ import '../profile/change_username_dialog.dart';
 import '../profile/delete_account_screen.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 /// Edit the account name and bio. Profile photos have a separate feature.

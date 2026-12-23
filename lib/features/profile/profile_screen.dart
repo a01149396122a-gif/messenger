@@ -30,7 +30,7 @@ import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 class ProfileScreen extends StatefulWidget {

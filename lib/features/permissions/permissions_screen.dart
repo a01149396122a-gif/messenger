@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/offline_error.dart';
 import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../../widgets/offline_strip.dart';
 import '../settings/settings_widgets.dart';

@@ -24,6 +24,9 @@ enum RsPresence { none, online, away, offline }
 /// [Sizes.storyRingWidth]، فالفاصل بين الصورة والحلقة مساحة خلفية فعلية
 /// مش خط أبيض — وده اللي بيمنع الحلقة إنها تلزق في الصورة على الخلفيات
 /// الغامقة.
+///
+/// [RsAvatar.child] للنواة الجاهزة: [UserAvatar] في قايمة المحادثات بتحمّل
+/// الصورة من الكاش بنفسها، فبنلفّها هنا بدل ما نعيد كتابة التحميل.
 class RsAvatar extends StatelessWidget {
   const RsAvatar({
     super.key,
@@ -33,10 +36,24 @@ class RsAvatar extends StatelessWidget {
     this.ringColor,
     this.presence = RsPresence.none,
     this.semanticLabel,
-  });
+  }) : customChild = null;
+
+  /// نسخة بنواة جاهزة بتترسم جوه الدايرة (بتتقص بـ[ClipOval]).
+  const RsAvatar.child({
+    super.key,
+    required this.customChild,
+    this.name,
+    this.size = RsAvatarSize.md,
+    this.ringColor,
+    this.presence = RsPresence.none,
+    this.semanticLabel,
+  }) : image = null;
 
   /// صورة الأفاتار. null يعني بنرسم أول حرف من [name].
   final ImageProvider? image;
+
+  /// نواة جاهزة (أفاتار بيحمّل صورته بنفسه). مش بتتجمع مع [image].
+  final Widget? customChild;
 
   /// الاسم اللي بيتاخد منه أول حرف، وبيتقرا في قارئ الشاشة.
   final String? name;
@@ -64,21 +81,27 @@ class RsAvatar extends StatelessWidget {
         color: palette.elevated,
         shape: BoxShape.circle,
       ),
-      child: image == null
-          ? Center(
-              child: Text(
-                _initial(name),
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  color: palette.textPrimary,
-                  fontSize: diameter * Sizes.avatarInitialRatio,
-                  fontWeight: FontWeight.w600,
-                  height: 1.28,
-                  leadingDistribution: TextLeadingDistribution.even,
+      child: customChild != null
+          ? ClipOval(child: customChild)
+          : image == null
+              ? Center(
+                  child: Text(
+                    _initial(name),
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: diameter * Sizes.avatarInitialRatio,
+                      fontWeight: FontWeight.w600,
+                      height: 1.28,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                )
+              : Image(
+                  image: image!,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
                 ),
-              ),
-            )
-          : Image(image: image!, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
     );
 
     Widget avatar = core;

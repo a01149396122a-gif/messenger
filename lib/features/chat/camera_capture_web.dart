@@ -10,7 +10,7 @@ import 'package:web/web.dart' as web;
 
 import '../../data/media_service.dart';
 import '../../data/video_media.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// كاميرا الويب: `getUserMedia` + معاينة live + التقاط صورة، أو تسجيل فيديو.
 ///

@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/message.dart';
-import '../../theme/chat_colors.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// فقاعة النص.
 ///

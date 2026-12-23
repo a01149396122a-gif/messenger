@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_settings.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 /// نوع الوسيط اللي بنسأل عنه.

@@ -5,6 +5,8 @@ import 'package:messenger/theme/design_tokens.dart';
 import 'package:messenger/widgets/design/design_library.dart';
 
 import 'design_harness.dart';
+import 'package:messenger/widgets/design/message_bubble.dart'
+    show MessageStatus;
 
 void main() {
   testWidgets('الصف ارتفاعه ٧٢ والافاتار ٥٢', (tester) async {

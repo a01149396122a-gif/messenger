@@ -14,7 +14,7 @@ import '../../data/sticker_import_service.dart';
 import '../../data/wastickers.dart';
 import '../../data/wastickers_import_service.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// إذن الوصول للملفات.
 ///

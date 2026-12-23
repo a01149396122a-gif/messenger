@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 
 /// شاشة كلمة السر الجديدة — آخر خطوة في مسار استرجاع كلمة السر على الويب.

@@ -7,13 +7,18 @@ import '../../theme/design_tokens.dart';
 ///
 /// مش `ListTile`: ده بيفرض لون خلفية للأيقونة وحد أدنى ٤٨ وحشوة جاهزة،
 /// واحنا عايزين أيقونة عريانة على الخلفية (مفيش دايرة رمادية)، وارتفاع
-/// بين [Sizes.rowMinHeight] و[Sizes.rowMaxHeight]، وموجة ضغط من
-/// [AppPalette.accent] بغطاء خفيف بدل الرمادي الافتراضي.
+/// بين [Sizes.rowMinHeight] و[Sizes.rowMaxHeight] (وقابل للتغيير لصف
+/// المحادثة اللي أدناه ٧٦)، وموجة ضغط من [AppPalette.accent] بغطاء خفيف
+/// بدل الرمادي الافتراضي.
 class RsListTile extends StatelessWidget {
   const RsListTile({
     super.key,
     required this.title,
+    this.titleSuffix = const <Widget>[],
     this.subtitle,
+    this.titleStyle,
+    this.subtitleStyle,
+    this.subtitleColor,
     this.leadingIcon,
     this.leading,
     this.trailing,
@@ -23,10 +28,27 @@ class RsListTile extends StatelessWidget {
     this.showChevron = false,
     this.isDestructive = false,
     this.padding,
+    this.gap = Space.u16,
+    this.minHeight = Sizes.rowMinHeight,
+    this.maxHeight = double.infinity,
+    this.backgroundColor,
   });
 
   final String title;
+
+  /// حاجات بتترسم بعد العنوان على نفس السطر (أيقونة كتم، دبوس، شارة غير
+  /// المقروء، وقت). بتترسم جوه الـExpanded بعد النص، زي ما الشاشة كانت
+  /// بتعملها بنفسها.
+  final List<Widget> titleSuffix;
+
   final String? subtitle;
+
+  /// تجاوز ستايل العنوان/الشرح لما الشاشة عندها ستايل أخص.
+  final TextStyle? titleStyle;
+  final TextStyle? subtitleStyle;
+
+  /// لون الشرح (مثلاً: غير المقروء بيلوّن الشرح بلون النص الأساسي).
+  final Color? subtitleColor;
 
   /// أيقونة على الشمال (RTL: يمين) بترسم عريانة، من غير صندوق.
   final IconData? leadingIcon;
@@ -46,6 +68,22 @@ class RsListTile extends StatelessWidget {
   final bool isDestructive;
 
   final EdgeInsetsGeometry? padding;
+
+  /// المسافة بين الأيقونة/الأفاتار والنص.
+  final double gap;
+
+  /// الارتفاع الأدنى والأقصى.
+  ///
+  /// الأدنى ٥٦، والسقف **مش** مفروض افتراضيًا: عنوان + شرح بخط Cairo
+  /// بارتفاع 1.28 بيطلبوا ٤٩ جوه ٤٨ المتاحين في صف ٦٤، فالحد الأقصى كان
+  /// بيقصّ ١px (اتمسك في test/ux_friction_test.dart). الصف بيكبر مع حجم
+  /// خط المستخدم بدل ما يتقص، وصف المحادثة بيمرّر
+  /// `minHeight: Sizes.listTileMinHeight` (٧٦).
+  final double minHeight;
+  final double maxHeight;
+
+  /// خلفية الصف (وميض «وصلت رسالة» مثلاً). null = شفاف.
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -75,74 +113,84 @@ class RsListTile extends StatelessWidget {
     return Semantics(
       button: active,
       enabled: enabled,
-      child: InkWell(
-        onTap: active ? onTap : null,
-        onLongPress: enabled ? onLongPress : null,
-        borderRadius: BorderRadius.circular(context.radii.md),
-        splashFactory: InkSparkle.splashFactory,
-        overlayColor: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-          if (states.contains(WidgetState.pressed)) {
-            return palette.accent.withValues(alpha: Opacities.a08);
-          }
-          return null;
-        }),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: Sizes.rowMinHeight,
-            maxHeight: Sizes.rowMaxHeight,
-          ),
-          child: Padding(
-            padding: padding ??
-                const EdgeInsetsDirectional.symmetric(
-                  horizontal: Space.u16,
-                  vertical: Space.u8,
-                ),
-            child: Row(
-              children: <Widget>[
-                if (leadingWidget != null) ...<Widget>[
-                  leadingWidget,
-                  const SizedBox(width: Space.u16),
-                ],
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.listTitle.copyWith(color: titleColor),
-                      ),
-                      if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: Space.u2),
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.subtitle
-                              .copyWith(color: palette.textSecondary),
+      child: Material(
+        color: backgroundColor ?? Colors.transparent,
+        child: InkWell(
+          onTap: active ? onTap : null,
+          onLongPress: enabled ? onLongPress : null,
+          borderRadius: BorderRadius.circular(context.radii.md),
+          splashFactory: InkSparkle.splashFactory,
+          overlayColor: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+            if (states.contains(WidgetState.pressed)) {
+              return palette.accent.withValues(alpha: Opacities.a08);
+            }
+            return null;
+          }),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight, maxHeight: maxHeight),
+            child: Padding(
+              padding: padding ??
+                  const EdgeInsetsDirectional.symmetric(
+                    horizontal: Space.u16,
+                    vertical: Space.u8,
+                  ),
+              child: Row(
+                children: <Widget>[
+                  if (leadingWidget != null) ...<Widget>[
+                    leadingWidget,
+                    SizedBox(width: gap),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: (titleStyle ?? typography.listTitle)
+                                    .copyWith(color: titleColor),
+                              ),
+                            ),
+                            ...titleSuffix,
+                          ],
                         ),
+                        if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: Space.u2),
+                          Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: (subtitleStyle ?? typography.subtitle)
+                                .copyWith(
+                              color: subtitleColor ?? palette.textSecondary,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (trailing != null) ...<Widget>[
-                  const SizedBox(width: Space.u12),
-                  trailing!,
+                  if (trailing != null) ...<Widget>[
+                    const SizedBox(width: Space.u12),
+                    trailing!,
+                  ],
+                  if (showChevron) ...<Widget>[
+                    const SizedBox(width: Space.u4),
+                    Icon(
+                      Directionality.of(context) == TextDirection.rtl
+                          ? Icons.chevron_left
+                          : Icons.chevron_right,
+                      size: Sizes.iconMd,
+                      color: palette.textMuted,
+                    ),
+                  ],
                 ],
-                if (showChevron) ...<Widget>[
-                  const SizedBox(width: Space.u4),
-                  Icon(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? Icons.chevron_left
-                        : Icons.chevron_right,
-                    size: Sizes.iconMd,
-                    color: palette.textMuted,
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),

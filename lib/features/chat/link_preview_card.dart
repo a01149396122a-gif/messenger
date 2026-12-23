@@ -5,7 +5,7 @@ import '../../data/auto_download_settings.dart';
 import '../../data/link_preview_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// كارت معاينة اللينك تحت نص الرسالة: صورة مصغّرة + عنوان + اسم الموقع.
 ///

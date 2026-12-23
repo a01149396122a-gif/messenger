@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 /// معاينة قبل الإرسال — زي واتساب.

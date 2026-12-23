@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/chat_summary.dart';
 import '../../design/app_motion.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// اختيار محادثة واحدة لبعت حاجة جاية من تطبيق تاني.
 ///

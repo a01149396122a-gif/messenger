@@ -9,7 +9,7 @@ import '../../data/models/privacy_settings.dart';
 import '../profile/blocked_users_screen.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 import 'privacy_contacts_screen.dart';
 

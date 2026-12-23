@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/cached_media_image.dart';
 import '../../theme/status_tokens.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../theme/app_theme.dart';
 
 /// شكل حلقة الحالة.

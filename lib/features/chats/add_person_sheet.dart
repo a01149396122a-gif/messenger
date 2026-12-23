@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../../data/auth_service.dart';
 import '../../data/models/app_user.dart';
 import '../../design/app_motion.dart';
-import '../../theme/design_tokens.dart';
-import '../../widgets/design/app_button.dart';
-import '../../widgets/design/app_field.dart';
+import '../../theme/tokens.dart';
+import '../../widgets/design/design.dart';
 import '../common/user_avatar.dart';
 
 /// نتيجة البحث عن شخص باسم المستخدم.

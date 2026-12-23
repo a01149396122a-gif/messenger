@@ -9,7 +9,7 @@ import '../../data/permission_service.dart';
 import 'notifications_troubleshoot_screen.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// الإشعارات: نغمة، اهتزاز، معاينة.
 ///

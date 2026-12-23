@@ -6,7 +6,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/message.dart';
 import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../../widgets/chat_list_skeleton.dart';
 import '../chat/chat_screen.dart';

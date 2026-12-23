@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// درجة الشدة في رسالة الحالة: بتغيّر لون الشريط الجانبي بس.
 enum ChatSnackSeverity { info, success, danger, warning }

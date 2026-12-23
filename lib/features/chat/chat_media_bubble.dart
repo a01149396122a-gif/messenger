@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
 import '../../data/models/message.dart';
-import '../../theme/chat_colors.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import 'cached_media_image.dart';
 
 /// فقاعة الصورة.

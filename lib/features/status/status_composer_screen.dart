@@ -14,7 +14,7 @@ import '../../data/status_repository.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import '../../theme/status_tokens.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 /// نشر حالة: نص على خلفية لونية، أو صورة مع تعليق.

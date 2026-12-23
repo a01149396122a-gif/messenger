@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chats/chat_list_screen.dart';
+import 'package:messenger/widgets/design/design.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,7 +69,7 @@ void main() {
 
       final fab = tester.getRect(find.byKey(const Key('new_chat_fab')));
       // آخر صف مبني في القايمة (القايمة lazy، فاللي تحت خالص هو المهم).
-      final lastTile = tester.getRect(find.byType(ListTile).last);
+      final lastTile = tester.getRect(find.byType(RsListTile).last);
       expect(lastTile.overlaps(fab), isFalse,
           reason: 'آخر صف (${lastTile.bottom}) تحت الـFAB (${fab.top})');
     });

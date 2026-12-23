@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../theme/status_tokens.dart';
 
 /// شريط الإمبوجي تحت الحالة: ستة إمبوجي زي واتساب.

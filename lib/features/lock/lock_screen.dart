@@ -8,7 +8,7 @@ import '../../data/auth_service.dart';
 import '../../design/app_design.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// شاشة القفل: رقم سري، وبصمة لو مفعّلة، ومسار استرجاع واضح.
 ///

@@ -10,9 +10,7 @@ import '../../data/ar_text.dart';
 import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../auth/invite_code_dialog.dart';
-import '../../widgets/design/app_header.dart';
-import '../../widgets/design/pressable.dart';
-import '../../widgets/design/offline_strip.dart';
+import '../../widgets/design/design.dart';
 import '../../data/models/app_user.dart';
 import '../../data/manual_unread_store.dart';
 import '../../data/models/chat_summary.dart';
@@ -51,13 +49,12 @@ import '../../data/perf_log.dart';
 import '../../data/offline_error.dart';
 import '../common/user_avatar.dart';
 import 'add_person_sheet.dart';
-import '../../widgets/design/stagger_in.dart';
 import 'starred_screen.dart';
 import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -1558,88 +1555,52 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// شيت «محادثة جديدة»: مقبض سحب مركزي 36×4، كل أيقونة في دايرة ناعمة
   /// 40×40، صفوف أضيق، وفواصل خفيفة بينهم.
+  /// شيت «محادثة جديدة»: إطار الشيت الموحّد (مقبض ٣٦×٤ من
+  /// [Sizes.sheetHandleWidth]/[Sizes.sheetHandleHeight]، استدارة ٢٤، خلفية
+  /// معتمة بتحترم الكيبورد) وصفوف مسطّحة بفاصل شعري واحد.
   void _showNewChatSheet() {
-    final colors = context.colors;
     showAppSheet<void>(
       context: context,
-      // آخر بند «مجموعة جديدة» كان بيتقطع على الشاشات القصيرة.
-      scrollBody: true,
+      // الإطار بيرسم خلفيته بنفسه، فالشيت نفسه شفاف.
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        final rows = <Widget>[
-          ListTile(
-            leading: const _SheetRowIcon(icon: Icons.person_add_alt_1),
-            title: const Text('محادثة جديدة'),
-            subtitle: const Text('باسم المستخدم'),
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              _startDirect();
-            },
-          ),
-          ListTile(
-            leading: const _SheetRowIcon(icon: Icons.people_outline),
-            title: const Text('من الأصحاب'),
-            subtitle: const Text('اللي عندهم حساب في تليفونك'),
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              _startFromContacts();
-            },
-          ),
-          ListTile(
-            leading: const _SheetRowIcon(icon: Icons.group_add),
-            title: const Text('مجموعة جديدة'),
-            subtitle: const Text('باسم + أعضاء'),
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              _startGroup();
-            },
-          ),
-        ];
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const SizedBox(height: Space.u8),
-              Center(
-                child: Container(
-                  width: Sizes.sheetHandleWidth,
-                  height: Sizes.sheetHandleHeight,
-                  decoration: BoxDecoration(
-                    color: colors.border,
-                    borderRadius: BorderRadiusDirectional.circular(Radii.pill),
-                  ),
+        return RsBottomSheetFrame(
+          title: 'محادثة جديدة',
+          // الشيت بيتسكرول من جوّه الإطار لو الشاشة قصيرة.
+          child: SingleChildScrollView(
+            child: RsSection(
+              // الفاصل يبدأ من بداية النص (١٦ + ٤٠ الأيقونة + ١٢) زي ما كان.
+              dividerIndent: Space.u16 + Space.u40 + Space.u12,
+              children: <Widget>[
+                RsListTile(
+                  leading: const _SheetRowIcon(icon: Icons.person_add_alt_1),
+                  title: 'محادثة جديدة',
+                  subtitle: 'باسم المستخدم',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _startDirect();
+                  },
                 ),
-              ),
-              // المواصفة: عنوان الشيت dialogTitle.
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  Space.u16,
-                  Space.u12,
-                  Space.u16,
-                  Space.u8,
+                RsListTile(
+                  leading: const _SheetRowIcon(icon: Icons.people_outline),
+                  title: 'من الأصحاب',
+                  subtitle: 'اللي عندهم حساب في تليفونك',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _startFromContacts();
+                  },
                 ),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    'محادثة جديدة',
-                    style: context.typography.dialogTitle.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                  ),
+                RsListTile(
+                  leading: const _SheetRowIcon(icon: Icons.group_add),
+                  title: 'مجموعة جديدة',
+                  subtitle: 'باسم + أعضاء',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _startGroup();
+                  },
                 ),
-              ),
-              for (var index = 0; index < rows.length; index++) ...<Widget>[
-                if (index > 0)
-                  Divider(
-                    height: Sizes.dividerThickness,
-                    thickness: Sizes.dividerThickness,
-                    indent: Space.u16 + Space.u40 + Space.u12,
-                    endIndent: Space.u16,
-                    color: colors.border,
-                  ),
-                rows[index],
               ],
-              SizedBox(height: context.spacing.lg),
-            ],
+            ),
           ),
         );
       },
@@ -1874,160 +1835,156 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         : preview.isEmpty
             ? (saved
                 ? 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك'
-                : (chat.isGroup ? '${Ar.number(chat.members.length)} أعضاء' : 'ابدأ الكلام'))
+                : (chat.isGroup
+                    ? '${Ar.number(chat.members.length)} أعضاء'
+                    : 'ابدأ الكلام'))
             : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
 
     final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;
     final isPinned = _flags[chat.id]?.pinned ?? false;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: Sizes.listTileMinHeight),
-      child: ListTile(
-      onTap: () => _open(chat),
-      // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
-      tileColor: _flashChatIds.contains(chat.id)
-          ? context.colors.unreadHighlightBg
-          : null,
-      // الضغطة المطولة بتفتح خيارات المحادثة من غير ما تفتحها.
-      onLongPress: () => _showChatActions(chat),
-      minVerticalPadding: 0,
-      horizontalTitleGap: context.spacing.md,
-      // المواصفة: fromSTEB(16,10,16,10) وارتفاع 76 على الأقل.
-      contentPadding: const EdgeInsetsDirectional.fromSTEB(
-        Space.u16,
-        Space.u10,
-        Space.u16,
-        Space.u10,
-      ),
-      // صورة حقيقية للطرف التاني أو للجروب، والافتراضي زي واتساب:
-      // أيقونة شخص على سطح الثيم (والجروب: حرفين بلون الاسم).
-      leading: saved
-          ? CircleAvatar(
-              radius: 26,
-              backgroundColor:
-                  context.colors.primary.withValues(alpha: 0.12), // design-lint: ok — شفافية خلفية أيقونة محفوظة، مش حركة
-              child: Icon(
-                Icons.bookmark_rounded,
-                color: context.colors.primary,
-                size: 26,
+    // الأفاتار من المكتبة: صورة حقيقية للطرف التاني أو للجروب، والمحفوظات
+    // بأيقونة كتاب على نفس الدايرة. الحلقة والنقطة مش مستخدمة هنا عشان
+    // الشكل ما يتغيرش.
+    final Widget leading = saved
+        ? RsAvatar.child(
+            size: RsAvatarSize.md,
+            name: title,
+            customChild: ColoredBox(
+              color: scheme.primary.withValues(alpha: 0.12), // design-lint: ok — شفافية خلفية أيقونة محفوظة، مش حركة
+              child: Center(
+                child: Icon(
+                  Icons.bookmark_rounded,
+                  color: scheme.primary,
+                  size: Sizes.avatarMd / 2,
+                ),
               ),
-            )
-          : Hero(
-              tag: 'chat_avatar_${chat.id}',
-              // الصورة ديكور: الاسم مكتوب جنبها في نفس الصف، فقارئ الشاشة
-              // مالوش لازمة يسمعها مرتين.
-              child: ExcludeSemantics(
-                child: UserAvatar(
+            ),
+          )
+        : Hero(
+            tag: 'chat_avatar_${chat.id}',
+            // الصورة ديكور: الاسم مكتوب جنبها في نفس الصف، فقارئ الشاشة
+            // مالوش لازمة يسمعها مرتين.
+            child: ExcludeSemantics(
+              child: RsAvatar.child(
+                size: RsAvatarSize.md,
+                customChild: UserAvatar(
                   uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
                   chatId: chat.isGroup ? chat.id : null,
                   isGroup: chat.isGroup,
                   name: title,
-                  path: chat.isGroup
-                      ? chat.photoUrl
-                      : chat.otherAvatar(widget.me.id),
-                  radius: 26,
+                  path: chat.isGroup ? chat.photoUrl : chat.otherAvatar(widget.me.id),
+                  radius: Sizes.avatarMd / 2,
                 ),
               ),
             ),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: texts.titleMedium?.copyWith(
-                color: context.colors.textPrimary,
-              ),
+          );
+
+    // الصف من المكتبة: نفس اللمسة، ونفس الضغطة المطولة، ونفس الشارة —
+    // بس الشكل من مكان واحد.
+    return RsListTile(
+      onTap: () => _open(chat),
+      // الضغطة المطولة بتفتح خيارات المحادثة من غير ما تفتحها.
+      onLongPress: () => _showChatActions(chat),
+      // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
+      backgroundColor: _flashChatIds.contains(chat.id)
+          ? context.colors.unreadHighlightBg
+          : null,
+      leading: leading,
+      gap: context.spacing.md,
+      // المواصفة: fromSTEB(16,10,16,10) وارتفاع 76 على الأقل.
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u10,
+        Space.u16,
+        Space.u10,
+      ),
+      minHeight: Sizes.listTileMinHeight,
+      // النص الكبير ما يتقصّش: السقف بيتشال في صف المحادثة.
+      maxHeight: double.infinity,
+      title: title,
+      titleStyle: texts.titleMedium,
+      subtitle: subtitle,
+      subtitleStyle: texts.bodyMedium,
+      subtitleColor: unread > 0
+          ? context.colors.textPrimary
+          : context.colors.textSecondary,
+      titleSuffix: <Widget>[
+        if (isMuted)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
+            child: Icon(
+              Icons.volume_off_rounded,
+              size: Sizes.iconXs,
+              color: context.colors.textDisabled,
             ),
           ),
-          if (isMuted)
-            Padding(
-              padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
-              child: Icon(
-                Icons.volume_off_rounded,
-                size: Sizes.iconXs,
-                color: context.colors.textDisabled,
-              ),
+        if (isPinned)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
+            child: Icon(
+              Icons.push_pin_rounded,
+              size: Sizes.iconXs,
+              color: context.colors.accentGold,
             ),
-          if (isPinned)
-            Padding(
-              padding: EdgeInsetsDirectional.only(start: context.spacing.xs),
-              child: Icon(
-                Icons.push_pin_rounded,
-                size: Sizes.iconXs,
-                color: context.colors.accentGold,
+          ),
+        if (unread > 0)
+          // شارة غير المقروء: بتظهر من 0.6 لـ1، وبتنبض لما العدد يزيد
+          // (صف ٢١ و٢٢). المفتاح على العدد، فالتغيير بس هو اللي بيلعب.
+          TweenAnimationBuilder<double>(
+            key: ValueKey<int>(unread),
+            tween: Tween<double>(begin: 0.6, end: 1),
+            duration: context.motion.fast,
+            curve: context.motion.popCurve,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
+              margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
+              padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
+              constraints: BoxConstraints(
+                minWidth: context.sizes.unreadBadgeMin,
+                minHeight: context.sizes.unreadBadgeMin,
               ),
-            ),
-          if (unread > 0)
-            // شارة غير المقروء: بتظهر من 0.6 لـ1، وبتنبض لما العدد يزيد
-            // (صف ٢١ و٢٢). المفتاح على العدد، فالتغيير بس هو اللي بيلعب.
-            TweenAnimationBuilder<double>(
-              key: ValueKey<int>(unread),
-              tween: Tween<double>(begin: 0.6, end: 1),
-              duration: context.motion.fast,
-              curve: context.motion.popCurve,
-              builder: (context, scale, child) =>
-                  Transform.scale(scale: scale, child: child),
-              child: Container(
-                margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-                constraints: BoxConstraints(
-                  minWidth: context.sizes.unreadBadgeMin,
-                  minHeight: context.sizes.unreadBadgeMin,
-                ),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  // المحادثة المكتومة شارة أهدى: نفس المقاس بلون مختلف.
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                // المحادثة المكتومة شارة أهدى: نفس المقاس بلون مختلف.
+                color: isMuted
+                    ? context.colors.unreadBadgeMutedBg
+                    : context.colors.unreadBadgeBg,
+                borderRadius: BorderRadius.circular(context.radii.pill),
+              ),
+              child: Text(
+                unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
+                textAlign: TextAlign.center,
+                style: texts.labelSmall?.copyWith(
                   color: isMuted
-                      ? context.colors.unreadBadgeMutedBg
-                      : context.colors.unreadBadgeBg,
-                  borderRadius: BorderRadius.circular(context.radii.pill),
-                ),
-                child: Text(
-                  unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
-                  textAlign: TextAlign.center,
-                  style: texts.labelSmall?.copyWith(
-                    color: isMuted
-                        ? context.colors.unreadBadgeMutedText
-                        : context.colors.unreadBadgeText,
-                    fontWeight: FontWeight.w600,
-                    
-                  ),
+                      ? context.colors.unreadBadgeMutedText
+                      : context.colors.unreadBadgeText,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          SizedBox(width: context.spacing.sm),
-          Text(
-            _timeLabel(chat.lastMessageAt),
-            style: texts.labelSmall?.copyWith(
-              // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
-              // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
-              // الخلفية الفاتحة، وغير المقروء بيفضل بلون العلامة.
-              color: unread > 0
-                  ? scheme.primary
-                  : (Theme.of(context).brightness == Brightness.dark
-                      ? context.colors.textSecondary
-                      : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
-              fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
-              // ممنوع tabularFigures هنا: على الويب بتستبدل الأرقام
-              // العربية-الهندية بحروف من مجموعة تانية في خط Cairo،
-              // فالتوقيت بيطلع «IV:··» بدل «١٧:٠٠».
-              
-            ),
           ),
-        ],
-      ),
-      subtitle: Text(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: texts.bodyMedium?.copyWith(
-          color: unread > 0 ? context.colors.textPrimary : context.colors.textSecondary,
+        SizedBox(width: context.spacing.sm),
+        Text(
+          _timeLabel(chat.lastMessageAt),
+          style: texts.labelSmall?.copyWith(
+            // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
+            // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
+            // الخلفية الفاتحة، وغير المقروء بيفضل بلون العلامة.
+            color: unread > 0
+                ? scheme.primary
+                : (Theme.of(context).brightness == Brightness.dark
+                    ? context.colors.textSecondary
+                    : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
+            fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w500,
+            // ممنوع tabularFigures هنا: على الويب بتستبدل الأرقام
+            // العربية-هندية بحروف من مجموعة تانية في خط Cairo،
+            // فالتوقيت بيطلع «IV:··» بدل «١٧:٠٠».
+          ),
         ),
-      ),
-      ),
+      ],
     );
   }
 

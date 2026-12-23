@@ -4,7 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
