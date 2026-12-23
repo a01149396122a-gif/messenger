@@ -479,6 +479,7 @@ void main() {
     required bool dark,
     required AppChatColors palette,
     required FakeRepository repo,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -496,7 +497,14 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       await tester.pump();
     });
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      // فقاعة الصوت عندها أنيميشن ما بيخلصش (مفيش ملف صوت في بيئة الاختبار)،
+      // فـpumpAndSettle بيعلّق للأبد. بنصوّر على فريم ثابت بدل ما نستنى.
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 120));
+    }
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('shots/$name.png'),
@@ -504,13 +512,18 @@ void main() {
   }
 
   testWidgets('لقطة صورة وصوت', skip: !_fontsReady, (tester) async {
-    MediaCache.debugResolver = (String path, String? bucket) async =>
-        File('/tmp/shots_media/pink.png').existsSync()
-            ? File('/tmp/shots_media/pink.png')
-            : null;
+    MediaCache.debugResolver = (String path, String? bucket) async {
+      // الصورة لها ملف صورة، أما الصوت فيرجع null بدل تمرير PNG لمستخرج الموجة.
+      if (path != 'chat-1/pink.png') return null;
+      final image = File('test/fixtures/pink.png');
+      return image.existsSync() ? image : null;
+    };
     addTearDown(() => MediaCache.debugResolver = null);
     await shootWith(tester, 'media_light',
-        dark: false, palette: AppChatColors.light, repo: _mockMediaConversation());
+        dark: false,
+        palette: AppChatColors.light,
+        repo: _mockMediaConversation(),
+        settle: false);
   });
 
   testWidgets('حالات علامة القراءة — نهاري', skip: !_fontsReady, (tester) async {

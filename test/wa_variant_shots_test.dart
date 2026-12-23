@@ -192,7 +192,7 @@ Future<void> _shoot(
   });
   await tester.runAsync(() async {
     await precacheImage(
-      FileImage(File('/tmp/shots_media/pink.png')),
+      FileImage(File('test/fixtures/pink.png')),
       tester.element(find.byType(MaterialApp)),
     );
   });
@@ -210,8 +210,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     MediaCache.debugResolver = (String path, String? bucket) async {
       final f = path.endsWith('.m4a')
-          ? File('/tmp/shots_media/v.m4a')
-          : File('/tmp/shots_media/pink.png');
+          ? File('test/fixtures/v.m4a')
+          : File('test/fixtures/pink.png');
       return f.existsSync() ? f : null;
     };
   });

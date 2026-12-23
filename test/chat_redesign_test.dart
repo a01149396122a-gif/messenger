@@ -88,7 +88,7 @@ void main() {
       );
     });
 
-    testWidgets('خط فاصل تحت الهيدر بارتفاع 1', (tester) async {
+    testWidgets('خط فاصل تحت الهيدر بلون وسمك التوكنز', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
@@ -100,7 +100,8 @@ void main() {
           .widgetList<Container>(find.byType(Container))
           .where((c) => c.constraints == null)
           .toList();
-      // الفاصل لون ثابت وارتفاع 1 — بنتحقق من وجوده بلون الفاصل في الباليت.
+      final expectedDivider =
+          AppChatColors.of(tester.element(find.text('سارة'))).barDivider;
       // الهيدر المشترك بيرسم الفاصل كحد سفلي (BorderSide) مش ColoredBox.
       final hasDivider = tester
           .widgetList<Container>(find.byType(Container))
@@ -109,7 +110,7 @@ void main() {
         if (d is! BoxDecoration) return false;
         final bottom = d.border?.bottom;
         return bottom != null &&
-            bottom.color == AppChatColors.light.barDivider &&
+            bottom.color == expectedDivider &&
             bottom.width == Sizes.dividerThickness;
       });
       expect(hasDivider, isTrue);
@@ -151,7 +152,7 @@ void main() {
       expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
     });
 
-    testWidgets('الزر الدائري 44 ولونه من الباليت', (tester) async {
+    testWidgets('الزر الدائري 48 ولونه من الباليت', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{'chat-1': <ChatMessage>[]},
@@ -167,8 +168,11 @@ void main() {
             )
             .first,
       );
-      // الموجة الذهبية: زر المايك/الإرسال بقى accentGold.
-      expect(material.color, AppTheme.emeraldLight.accentGold);
+      // لون الزر بيتبع الباليت المختارة، مش لون الزمردي الثابت.
+      expect(
+        material.color,
+        tester.element(find.byIcon(Icons.mic_rounded)).colors.accentGold,
+      );
       final size = tester.getSize(
         find.ancestor(
           of: find.byIcon(Icons.mic_rounded),
@@ -181,7 +185,7 @@ void main() {
   });
 
   group('كارت الاقتباس', () {
-    testWidgets('شريط 4 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
+    testWidgets('شريط 3 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{
@@ -199,7 +203,11 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      // الشريط: 4dp جوه الصبغة، بحواف مستديرة خفيفة، ولونه من الباليت.
+      // العرض من التوكن Space.u3 (3dp)، واللون من الباليت المختارة.
+      final quoteColor = tester
+          .element(find.textContaining('جامد'))
+          .colors
+          .accentGold;
       final quoteCard = find.byWidgetPredicate(
         (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r10),
       );
@@ -208,17 +216,17 @@ void main() {
         matching: find.byWidgetPredicate(
           (w) =>
               w is Container &&
-              (w.decoration as BoxDecoration?)?.color ==
-                  AppTheme.emeraldLight.accentGold,
+              (w.decoration as BoxDecoration?)?.color == quoteColor,
         ),
       );
       expect(bar, findsOneWidget);
       final barDecoration =
           tester.widget<Container>(bar).decoration! as BoxDecoration;
-      expect(barDecoration.color, AppTheme.emeraldLight.accentGold);
+      expect(barDecoration.color, quoteColor);
       expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
+      expect(tester.getSize(bar).width, Space.u3);
 
-      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 4.
+      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 10 من التوكنز.
       final clipped = tester.widgetList<ClipRRect>(find.byType(ClipRRect)).any(
             (c) => c.borderRadius == BorderRadius.circular(Radii.r10),
           );
@@ -282,9 +290,16 @@ void main() {
             .first,
       );
       final decoration = bubble.decoration! as BoxDecoration;
-      expect(decoration.color, AppChatColors.light.outgoingBubble);
-      // المواصفة: إطار ذهبي رفيع حوالين الفقاعة.
-      expect((decoration.border! as Border).top.color, AppTheme.emeraldLight.accentGoldBorder);
+      expect(
+        decoration.color,
+        AppChatColors.of(tester.element(find.textContaining('صادر')))
+            .outgoingBubble,
+      );
+      // حد الفقاعة من فاصل الباليت، مش دهبي ثابت.
+      expect(
+        (decoration.border! as Border).top.color,
+        AppChatColors.of(tester.element(find.textContaining('صادر'))).barDivider,
+      );
       final radius = decoration.borderRadius! as BorderRadiusDirectional;
       // استدارة موحّدة 12 على كل الحواف، والذيل 8×10 بيتحط بـCustomPaint
       // على الزاوية السفلية الخارجية (مش زاوية صغيرة في الـborder).
@@ -295,7 +310,10 @@ void main() {
       // فزاوية الذيل بقت bottomEnd مش bottomStart.
       expect(radius.bottomEnd, const Radius.circular(Radii.r4));
       expect(radius.bottomStart, const Radius.circular(Radii.r18));
-      expect(bubble.constraints?.maxWidth, 390 * 0.78);
+      expect(
+        bubble.constraints?.maxWidth,
+        390 * Sizes.messageMaxWidthFraction,
+      );
     });
 
     testWidgets('الوقت جوه الفقاعة بأرقام بعرض متساوٍ', (tester) async {
