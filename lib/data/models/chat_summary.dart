@@ -100,6 +100,7 @@ class ChatSummary {
     required this.myRole,
     required this.seq,
     this.lastMessageText = '',
+    this.lastMessageType,
     this.lastMessageAt,
     this.lastSenderId,
     this.myLastReadSeq = 0,
@@ -115,6 +116,12 @@ class ChatSummary {
   final ChatRole myRole;
   final int seq;
   final String lastMessageText;
+
+  /// نوع آخر رسالة (`image` / `file` / `voice` / `sticker` / `text`).
+  /// منه بنعرف نكتب «صورة» في المعاينة لما المرفق ملوش تعليق؛ القايمة
+  /// بتقراه من `last_message_type` في الـview، وnull معناها نسخة سيرفر
+  /// قديمة فبنتعامل معاها كـ`text`.
+  final String? lastMessageType;
   final DateTime? lastMessageAt;
   final String? lastSenderId;
 
@@ -141,6 +148,7 @@ class ChatSummary {
     String? title,
     int? seq,
     String? lastMessageText,
+    String? lastMessageType,
     DateTime? lastMessageAt,
     int? myLastReadSeq,
     int? unreadCount,
@@ -154,6 +162,7 @@ class ChatSummary {
         myRole: myRole,
         seq: seq ?? this.seq,
         lastMessageText: lastMessageText ?? this.lastMessageText,
+        lastMessageType: lastMessageType ?? this.lastMessageType,
         lastMessageAt: lastMessageAt ?? this.lastMessageAt,
         lastSenderId: lastSenderId,
         myLastReadSeq: myLastReadSeq ?? this.myLastReadSeq,
@@ -228,6 +237,7 @@ class ChatSummary {
         'my_role': roleToString(myRole),
         'seq': seq,
         'last_message_text': lastMessageText,
+        if (lastMessageType != null) 'last_message_type': lastMessageType,
         if (lastMessageAt != null)
           'last_message_at': lastMessageAt!.toUtc().toIso8601String(),
         if (lastSenderId != null) 'last_sender_id': lastSenderId,
@@ -256,6 +266,7 @@ class ChatSummary {
       myRole: roleFromString(map['my_role'] as String?),
       seq: (map['seq'] as num?)?.toInt() ?? 0,
       lastMessageText: (map['last_message_text'] as String?) ?? '',
+      lastMessageType: map['last_message_type'] as String?,
       lastMessageAt: lastAt is String ? DateTime.tryParse(lastAt)?.toLocal() : null,
       myLastReadSeq: (map['my_last_read_seq'] as num?)?.toInt() ?? 0,
       unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,

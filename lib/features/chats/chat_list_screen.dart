@@ -41,6 +41,7 @@ import '../../data/web_links_stub.dart'
     if (dart.library.html) '../../data/web_links.dart' as web_links;
 import '../chat/share_target_picker.dart';
 import '../../data/saved_chat.dart';
+import 'chat_list_preview.dart';
 import '../../data/outbox.dart';
 import '../../data/outbox_flusher.dart';
 import '../../data/network_status.dart';
@@ -1919,19 +1920,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final scheme = context.colors;
 
     final title = chat.titleFor(widget.me.id);
-    final preview = chat.lastMessageText.trim();
-    final mine = chat.lastSenderId == widget.me.id;
-    final draft = (_drafts[chat.id] ?? '').trim();
     final saved = SavedChat.isSaved(chat, widget.me.id);
-    final subtitle = draft.isNotEmpty
-        ? 'مسودة: $draft'
-        : preview.isEmpty
-            ? (saved
-                ? 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك'
-                : (chat.isGroup
-                    ? '${Ar.number(chat.members.length)} أعضاء'
-                    : 'ابدأ الكلام'))
-            : '${mine ? 'انت: ' : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '')}$preview';
+    final subtitle = chatListSubtitle(
+      chat: chat,
+      meId: widget.me.id,
+      saved: saved,
+      draft: _drafts[chat.id] ?? '',
+    );
 
     final unread = _unreadOf(chat);
     final isMuted = _flags[chat.id]?.muted ?? false;

@@ -1,0 +1,78 @@
+import '../../design/numerals.dart';
+import '../../data/models/chat_summary.dart';
+
+/// أقصى طول لمعاينة رسالة واحدة — نفس حد السيرفر (`left(content, 140)`).
+const int previewLimit = 140;
+
+/// حروف مش محتوى: نقط، فواصل، شرطات، وعلامات. الرسالة اللي كلها
+/// علامات زي دي مش رسالة، دي علامة مكان «مفيش نص».
+final RegExp _punctuationOnly = RegExp(
+  r'[\s.!?…،,؛;:\-–—_*#~^|\\/\u060C\u061B\u061F\u00BF\u00A1]+',
+);
+
+/// محارف اتجاه ومخفية: بتتبعت مع النص العربي أحيانًا وبتخلّي المعاينة
+/// تبان فاضية وهي مش فاضية (أو العكس).
+final RegExp _invisibleMarks = RegExp(r'[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]');
+
+final RegExp _whitespaceRun = RegExp(r'\s+');
+
+/// اسم المرفق في المعاينة لما ملوش تعليق.
+///
+/// الرسالة اللي نوعها ميديا ومحتواها فاضي مش معناها «مفيش رسالة»: في
+/// واتساب بتشوف «صورة» مش سطر فاضي، و«انت:» لوحدها أو «انت: .» مش
+/// مفهومة خالص.
+String mediaPreviewLabel(String? type) => switch (type) {
+      'image' => 'صورة',
+      'voice' => 'رسالة صوتية',
+      'sticker' => 'ملصق',
+      'file' || 'video' => 'ملف',
+      _ => '',
+    };
+
+/// نص المعاينة لرسالة واحدة: سطر واحد، من غير سطور فاضية، ومن غير
+/// علامات لوحدها.
+///
+/// بيرجّع نص فاضي لما الرسالة مفيهاش محتوى ولا نوع ميديا مفهوم — وساعتها
+/// اللي بيستدعي بيكتب البديل («ابدأ الكلام» / عدد الأعضاء).
+String messagePreviewText({String? type, required String content}) {
+  final collapsed = content
+      .replaceAll(_invisibleMarks, '')
+      .replaceAll(_whitespaceRun, ' ')
+      .trim();
+  // «.» أو «…» أو «...» أو سطور فاضية: مفيش محتوى. ده اللي كان بيطلع
+  // «انت: .» في القايمة — السيرفر كان بيخزّن نقطة مكان النص الفاضي.
+  if (collapsed.isEmpty || collapsed.replaceAll(_punctuationOnly, '').isEmpty) {
+    return mediaPreviewLabel(type);
+  }
+  if (collapsed.length <= previewLimit) return collapsed;
+  return '${collapsed.substring(0, previewLimit)}…';
+}
+
+/// سطر المعاينة اللي تحت اسم المحادثة في القايمة.
+///
+/// اتشال من `_buildTile` عشان يتّختبر لوحده: العيب اللي كان فيه
+/// («انت: .» على محادثة آخر رسالة فيها منك) مش عيب رسم، هو عيب
+/// في النص اللي بيتكوّن هنا.
+String chatListSubtitle({
+  required ChatSummary chat,
+  required String meId,
+  required bool saved,
+  String draft = '',
+}) {
+  final preview = messagePreviewText(
+    type: chat.lastMessageType,
+    content: chat.lastMessageText,
+  );
+  final mine = chat.lastSenderId == meId;
+  final trimmedDraft = draft.trim();
+  if (trimmedDraft.isNotEmpty) return 'مسودة: $trimmedDraft';
+  if (preview.isEmpty) {
+    if (saved) return 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك';
+    if (chat.isGroup) return '${Ar.number(chat.members.length)} أعضاء';
+    return 'ابدأ الكلام';
+  }
+  final senderPrefix = mine
+      ? 'انت: '
+      : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '');
+  return '$senderPrefix$preview';
+}
