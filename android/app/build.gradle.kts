@@ -1,5 +1,8 @@
-import java.util.Properties
+import java.io.File
 import java.io.FileInputStream
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -11,6 +14,56 @@ val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
+// ---------------------------------------------------------------------------
+// بوابة التوقيع.
+//
+// قبل كده: لو مفيش key.properties كنا بنسقط بصمت على مفتاح الديبج، والـCI
+// كان بيطبع "debug-signed release" ويكمّل. النتيجة: APK موقّع بمفتاح غلط،
+// مش بيتسطّب فوق النسخة اللي عند المستخدمين، ومحدش بيعرف غير بعد النشر.
+//
+// دلوقتي: أي بناء ممكن يتوزّع لازم يكون موقّع بمفتاح الإصدار، وبصمة الشهادة
+// لازم تطابق البصمة المعروفة. الاستثناء الوحيد هو بناء المحاكي (x86_64 بس)
+// لأنه مش بيتوزّع على تليفون.
+// ---------------------------------------------------------------------------
+
+// بصمة SHA-256 للشهادة الرسمية، متأكد منها من APK 183 و184.
+val expectedCertSha256 =
+    "55:84:66:A4:EC:E5:EE:DB:51:3A:51:3A:04:E1:C7:83:95:34:15:70:59:54:44:B8:63:B2:FD:FC:E7:7C:E9:7F"
+
+// Flutter بيتمرّر -Ptarget-platform. بناء x86_64 بس معناه محاكي، مش تليفون.
+val targetPlatforms = (project.findProperty("target-platform") as String?) ?: ""
+val isEmulatorOnlyBuild = targetPlatforms.isNotEmpty() &&
+    targetPlatforms.split(",").all { it.trim() == "android-x64" }
+
+// مخرج صريح للتطوير المحلي فقط: -PallowDebugSigning=true
+val allowDebugSigning =
+    (project.findProperty("allowDebugSigning") as String?)?.toBoolean() ?: false
+
+// البناء اللي مسموح يتوقّع بالديبج.
+val debugSigningAllowed = isEmulatorOnlyBuild || allowDebugSigning
+
+fun openKeystore(store: File, password: String): KeyStore {
+    var last: Exception? = null
+    for (type in listOf("JKS", "PKCS12")) {
+        try {
+            val ks = KeyStore.getInstance(type)
+            store.inputStream().use { ks.load(it, password.toCharArray()) }
+            return ks
+        } catch (e: Exception) {
+            last = e
+        }
+    }
+    throw GradleException("مش قادر أفتح الـkeystore ${store.name}: ${last?.message}")
+}
+
+fun certSha256(ks: KeyStore, alias: String): String {
+    val cert = ks.getCertificate(alias)
+        ?: throw GradleException("مفيش شهادة بالاسم '$alias' جوه الـkeystore")
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(cert.encoded)
+    return digest.joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
 }
 
 android {
@@ -80,10 +133,9 @@ android {
 
     buildTypes {
         release {
-            // لو مفيش key.properties (زي أول بناء على CI) بنسيب التوقيع
-            // الافتراضي بدل ما البناء يفشل.
-            // لو الـ keystore موجود (زي CI) بنوقّع بمفتاح الإصدار،
-            // ولو مش موجود (تشغيل محلي) بنرجع لمفتاح الديبج.
+            // لو الـ keystore موجود بنوقّع بمفتاح الإصدار. لو مش موجود،
+            // البوابة تحت (task graph) بتوقف أي بناء ممكن يتوزّع؛ هنا بنحط
+            // الديبج مؤقتًا عشان الـconfiguration ميقعش للـdebug كمان.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
@@ -130,4 +182,59 @@ dependencies {
 
 flutter {
     source = "../.."
+}
+
+// ---------------------------------------------------------------------------
+// بوابة التوقيع وقت التنفيذ.
+//
+// بتتنفّذ بعد الـconfiguration وقبل أي مهمة، عشان بناء الـdebug يفضل شغال
+// عادي (الـconfiguration بيتم لكل الأنواع مهما كان اللي هيتنفّذ).
+// ---------------------------------------------------------------------------
+gradle.taskGraph.whenReady {
+    val shippableRelease = allTasks.any { task ->
+        task.project == project &&
+            (task.name.startsWith("assembleRelease") ||
+                task.name.startsWith("bundleRelease"))
+    }
+    if (shippableRelease && !debugSigningAllowed) {
+        if (!keystorePropertiesFile.exists()) {
+            throw GradleException(
+                """
+                |⛔ بناء release من غير مفتاح الإصدار.
+                |
+                |الملف android/key.properties مش موجود، وبناء من غير مفتاح
+                |الإصدار بيطلع APK مش هيتسطّب فوق النسخة اللي عند المستخدمين.
+                |
+                |على CI: تأكد إن ANDROID_KEYSTORE_BASE64 وANDROID_STORE_PASSWORD
+                |متظبطين في secrets الريبو.
+                |محليًا: حط android/key.properties (شوف docs/RELEASE_SIGNING.md)،
+                |أو ابنِ للمحاكي: flutter build apk --release --target-platform android-x64
+                """.trimMargin()
+            )
+        }
+        val storeFileValue = keystoreProperties["storeFile"] as String
+        val storeFile = project.file(storeFileValue)
+        if (!storeFile.exists()) {
+            throw GradleException(
+                "⛔ الـkeystore مش موجود على المسار " + storeFile.absolutePath +
+                    " (متظبط في key.properties كـ" + storeFileValue + ")."
+            )
+        }
+        val alias = keystoreProperties["keyAlias"] as String
+        val storePassword = keystoreProperties["storePassword"] as String
+        val actual = certSha256(openKeystore(storeFile, storePassword), alias)
+        if (!actual.equals(expectedCertSha256, ignoreCase = true)) {
+            throw GradleException(
+                """
+                |⛔ بصمة شهادة الإصدار مش مطابقة.
+                |
+                |المتوقّع: $expectedCertSha256
+                |الموجود:  $actual
+                |
+                |يعني المفتاح اللي في الـkeystore مش المفتاح الرسمي، والـAPK
+                |اللي هيطلع مش هيتسطّب فوق نسخة موجودة عند المستخدمين.
+                """.trimMargin()
+            )
+        }
+    }
 }
