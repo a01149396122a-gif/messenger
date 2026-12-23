@@ -106,9 +106,6 @@ abstract final class VoiceTokens {
   /// نافذة التمييز بين نقرة سريعة وتسجيل مقصود.
   static const int armingDelayMs = 130;
 
-  /// أقل مدة نعتبرها رسالة صوتية (أقل منها بتتحذف بصمت).
-  static const int minValidDurationMs = 600;
-
   /// كل قد إيه بنسأل المسجل عن شدة الصوت.
   static const int sampleIntervalMs = 55;
 

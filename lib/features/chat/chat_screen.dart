@@ -77,6 +77,12 @@ import 'chat_snack.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
+import '../../core/flags/feature_flags.dart';
+import '../../core/settings/app_settings_store.dart';
+import 'voice/audio_recorder_adapter.dart';
+import 'voice/record_package_adapter.dart';
+import 'voice/voice_record_controller.dart';
+import 'voice/voice_temp_file_store_io.dart';
 import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
@@ -389,6 +395,14 @@ class _ChatScreenState extends State<ChatScreen>
   /// الانتظار، ومفيش عدّاد ولا نقطة حمرا لحد ما الصوت يبدأ فعلًا.
   bool _startingRecording = false;
 
+  /// ماكينة التسجيل الصوتي السبع حالات (المرحلة ٢).
+  ///
+  /// بتتعمل مرة واحدة مع الشاشة، وبتتقفل في [dispose]. لو
+  /// [FeatureFlags.voiceLockAndPause] اتقفل، الكومبوزر ما بيشوفهاش
+  /// والسلوك القديم (ضغطة تبدأ التسجيل) بيرجع بالكامل.
+  VoiceRecordController? _voice;
+  LazyRecordPackageAdapter? _voiceAdapter;
+
   /// رقم محاولة بدء التسجيل. كل ضغطة بترفع الرقم، فأي نتيجة بترجع لمحاولة
   /// بقت قديمة بتترمي بدل ما تلمس حالة المحاولة الجديدة.
   int _micAttempt = 0;
@@ -585,6 +599,7 @@ class _ChatScreenState extends State<ChatScreen>
     _voicePositionSub =
         VoiceService.instance.positionStream.listen(_onVoicePosition);
     WidgetsBinding.instance.addObserver(this);
+    _initVoiceRecorder();
     _scroll.addListener(_onScroll);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
     NotificationService.instance.setActiveChat(widget.chat.id);
@@ -826,6 +841,13 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    // الماكينة قبل كل حاجة: بتقفل مؤقتاتها وبتلغي أي تسجيل شغال، وبعدها
+    // بنحرر المسجل نفسه عشان نقطة المايك ما تفضلش شغالة.
+    _voice?.dispose();
+    _voice = null;
+    final LazyRecordPackageAdapter? adapter = _voiceAdapter;
+    _voiceAdapter = null;
+    if (adapter != null) unawaited(adapter.dispose());
     PerfLog.channels('chat_closed');
     // رسالة الحالة (زي «الصوت مش بيشتغل») بتفضل متعلقة فوق الشاشات التانية
     // لو المستخدم خرج من المحادثة قبل ما الست ثواني تخلص. بنشيلها مع الخروج.
@@ -956,7 +978,10 @@ class _ChatScreenState extends State<ChatScreen>
       // بيفضل يقول لأي تطبيق تاني «الميكروفون مستخدم بواسطة تطبيق آخر»،
       // والتسجيل ده ملهوش لازمة أصلًا وانت مش شايف الشاشة. واتساب بيقطع
       // التسجيل في اللحظة دي بالظبط.
-      if (_recording) unawaited(_cancelRecording());
+      // الخلفية = تثبيت التسجيل، مش قطعه: صوت المستخدم ما يضيعش أبدًا
+      // (spec صاحب المشروع). ده بديل السطر القديم اللي كان بيلغي التسجيل
+      // هنا لما `_recording` كانت true في المسار القديم.
+      _voice?.onAppPaused();
       unawaited(_flushRead());
       unawaited(_flushCacheSave());
       _stopListening();
@@ -5987,6 +6012,45 @@ class _ChatScreenState extends State<ChatScreen>
     return width <= maxColumn ? 0 : (width - maxColumn) / 2;
   }
 
+
+  /// بتجهّز ماكينة التسجيل مرة واحدة للشاشة.
+  void _initVoiceRecorder() {
+    if (!FeatureFlags.voiceLockAndPause) return;
+    final LazyRecordPackageAdapter adapter = LazyRecordPackageAdapter();
+    _voiceAdapter = adapter;
+    _voice = VoiceRecordController(
+      recorder: adapter,
+      fileStore: const IoVoiceTempFileStore(),
+      buildFilePath: (String localId) async {
+        final Directory dir = await getTemporaryDirectory();
+        return '${dir.path}/$localId.m4a';
+      },
+      generateLocalId: () =>
+          'voice_${DateTime.now().microsecondsSinceEpoch}',
+      // إعداد المستخدم الحقيقي: economy/high من AppSettingsStore.
+      isHighQuality: () =>
+          AppSettingsStore.instance.bitrateMode.value == VoiceBitrateMode.high,
+      onReadyToSend: _onVoiceReady,
+      onQuickTapHint: () => _toast('اضغط مع الاستمرار عشان تسجل'),
+      onPermissionDenied: () => _toast('محتاج إذن الميكروفون عشان تسجل صوت'),
+      onRecorderError: (_) => _toast('مش قادر أسجل دلوقتي — جرّب تاني'),
+    );
+  }
+
+  /// تسجيل جاهز من الماكينة: بيروح لنفس مسار رفع الصوت القديم بالظبط.
+  void _onVoiceReady(RecordedVoicePayload payload) {
+    final File file = File(payload.localPath);
+    unawaited(
+      _sendVoice(
+        RecordedVoice(
+          file: file,
+          duration: Duration(milliseconds: payload.durationMs),
+          size: payload.byteSize,
+        ),
+      ),
+    );
+  }
+
   Future<void> _startRecording() async {
     if (_recording) return;
     // كل ضغطة محاولة جديدة: بترفع الرقم (فالمحاولة القديمة تبقى قديمة)
@@ -6792,6 +6856,7 @@ class _ChatScreenState extends State<ChatScreen>
       onFinishRecording: () => unawaited(_finishRecording()),
       onOpenStickers: _openStickerPicker,
       onOpenAttachments: _showAttachSheet,
+      voice: FeatureFlags.voiceLockAndPause ? _voice : null,
     );
   }
 
