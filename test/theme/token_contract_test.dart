@@ -40,9 +40,10 @@ void main() {
     expect(Sizes.callAvatarSize, 120);
     expect(Sizes.callButtonSize, 64);
     expect(Sizes.bubbleTailWidth, 8);
-    expect(Sizes.bubbleTailHeight, 10);
+    // ٨×١٣ هو ذيل البريف: عرض ٨ وارتفاع ١٣ (كان ١٠).
+    expect(Sizes.bubbleTailHeight, 13);
     expect(Sizes.messageGapSameSender, 2);
-    expect(Sizes.messageGapDifferentSender, 10);
+    expect(Sizes.messageGapDifferentSender, 8);
     expect(Sizes.avatarSm, 40);
     expect(Sizes.borderWidth, 1);
   });

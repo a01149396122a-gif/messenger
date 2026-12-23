@@ -196,11 +196,13 @@ void main() {
       expect(rA.lerp(rB, 0.5).bubbleTail, closeTo(6.0, 0.001));
 
       const zA = AppSizes.base;
+      // 0.80 هو الأساس بعد مطابقة واتساب، و0.86 هو الهدف، فنص الطريق
+      // 0.83. كان 0.82 لأن الأساس كان 0.78.
       final zB = zA.copyWith(avatarMd: 60, messageMaxWidthFraction: 0.86);
       expect(zA.lerp(zB, 0.5).avatarMd, closeTo(56.0, 0.001));
       expect(
         zA.lerp(zB, 0.5).messageMaxWidthFraction,
-        closeTo(0.82, 0.001),
+        closeTo(0.83, 0.001),
       );
     });
 
