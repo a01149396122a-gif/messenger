@@ -807,10 +807,10 @@ class FakeRepository implements ChatRepository {
   @override
   Future<List<AppUser>> loadPrivacyContacts() async => List.of(privacyContacts);
 
-  @override
   /// لو اتحط، إضافة جهة اتصال بترمي بيه.
   Object? addContactError;
 
+  @override
   Future<void> addPrivacyContact(String username) async {
     final err = addContactError;
     if (err != null) throw err;

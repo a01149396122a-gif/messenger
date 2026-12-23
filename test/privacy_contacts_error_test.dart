@@ -13,7 +13,7 @@ void main() {
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final repo = FakeRepository()
-      ..addContactError = PostgrestException(
+      ..addContactError = const PostgrestException(
         message: 'duplicate key value violates unique constraint "contacts_pkey"',
         code: '23505',
       );
