@@ -493,7 +493,15 @@ class ChatComposerBar extends StatelessWidget {
                       Expanded(
                         child: SizedBox(
                           height: 28, // design-lint: ok (داخل كبسولة 44)
-                          child: LiveEcgWaveform(samples: voice.waveform.liveSamples),
+                          // الموجة من باليتة الشات نفسها، مش باليتة تانية
+                          // جوه نفس الشاشة: السيان كان بيدخل لون غريب على
+                          // شاشة كلها أخضر.
+                          child: LiveEcgWaveform(
+                            samples: voice.waveform.liveSamples,
+                            color: c.statusRead,
+                            mutedColor: c.secondaryText
+                                .withValues(alpha: Opacities.a35),
+                          ),
                         ),
                       )
                     else
