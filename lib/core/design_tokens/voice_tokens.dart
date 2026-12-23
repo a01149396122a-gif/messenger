@@ -1,25 +1,12 @@
-import 'dart:ui' show Color;
-
 /// كل رقم بصري أو زمني أو رياضي في نظام الرسائل الصوتية.
 ///
 /// القاعدة: مفيش رقم سائب برّه الملف ده. أي شاشة أو رسم أو ماكينة حالة
-/// بتاخد قيمها من هنا، فأي تعديل في إحساس التسجيل بيحصل في مكان واحد
-/// (هوية OLED + توهج سياني، ومواصفات صاحب المشروع).
+/// بتاخد قيمها من هنا، فأي تعديل في إحساس التسجيل بيحصل في مكان واحد.
+///
+/// مفيش ألوان هنا: الألوان بتيجي من باليتة الشات (`AppChatColors`) زي أي
+/// جزء تاني في الشاشة. التوكنز دي كانت فيها سيان وذهبي وأحمر موازيين
+/// للباليتة، فالموجة طلعت زرقا في شاشة كلها أخضر.
 abstract final class VoiceTokens {
-  // ---------------------------------------------------------------- الألوان
-  static const Color bgOled = Color(0xFF030306);
-  static const Color surfaceElevated = Color(0xFF0B1018);
-  static const Color surfaceBorder = Color(0xFF1A2535);
-  static const Color accentCyan = Color(0xFF00E5FF);
-  static const Color accentGold = Color(0xFFFFC857);
-  static const Color dangerRuby = Color(0xFFFF3355);
-  static const Color mutedWave = Color(0xFF2D3A4D);
-  static const Color textPrimary = Color(0xFFF2F6FA);
-  static const Color textSecondary = Color(0xFF8C97A8);
-  static const Color tickMuted = Color(0xFF7C8798);
-  static const Color tickRead = accentCyan;
-  static const Color ringSeen = Color(0xFF2A313D);
-
   // ------------------------------------------------------ أبعاد ومسافات
   static const double micButtonSize = 50.0;
   static const double micActiveScale = 1.55;

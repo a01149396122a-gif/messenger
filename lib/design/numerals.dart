@@ -43,6 +43,17 @@ abstract final class Ar {
     );
   }
 
+  /// عدّاد التسجيل: دقايق من غير صفر بادئ — «٠:٠٠» لحد «١٢:٤٥».
+  ///
+  /// مش [duration]: عدّاد التسجيل بيقف جنب الموجة في كبسولة ضيقة، فالصفر
+  /// البادئ بياخد مساحة من غير فايدة.
+  static String counter(Duration value) {
+    final int total = value.inSeconds.abs();
+    final int minutes = total ~/ 60;
+    final String seconds = (total % 60).toString().padLeft(2, '0');
+    return digits('$minutes:$seconds');
+  }
+
   /// يوم/شهر — «٢/١».
   static String dayMonth(DateTime at) {
     final local = at.toLocal();

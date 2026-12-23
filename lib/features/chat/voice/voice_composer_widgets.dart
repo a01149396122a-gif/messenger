@@ -1,8 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/design_tokens/voice_tokens.dart';
-import '../../../theme/tokens.dart' show Opacities;
 import 'voice_record_controller.dart';
 
 /// المضيف الثابت لأحداث اللمس في الكومبوزر.
@@ -49,16 +50,24 @@ class VoiceRecordHost extends StatelessWidget {
 
 /// الموجة الحية: أعمدة بتترسم من عيّنات [WaveformEngine] من غير أي
 /// `setState` على الشات — الرسم بيتعاد عن طريق `repaint` على الـnotifier.
+///
+/// الألوان **مطلوبة** مش ليها افتراضي: الموجة بتاخد ألوانها من باليتة
+/// الشات زي أي عنصر تاني في الشاشة. الافتراضي القديم كان سيان من
+/// `VoiceTokens`، فأي مكان بينسى يمرّر لون كان بيرجّع الأزرق.
 class LiveEcgWaveform extends StatelessWidget {
   const LiveEcgWaveform({
     super.key,
     required this.samples,
-    this.color = VoiceTokens.accentCyan,
-    this.mutedColor = VoiceTokens.mutedWave,
+    required this.color,
+    required this.mutedColor,
   });
 
   final ValueListenable<List<double>> samples;
+
+  /// أعمدة الصوت المسموع.
   final Color color;
+
+  /// الجزء الساكت: أعمدة قصيرة باهتة، مش خط ممتد.
   final Color mutedColor;
 
   @override
@@ -76,15 +85,16 @@ class LiveEcgWaveform extends StatelessWidget {
   }
 }
 
-/// رسام الموجة (ECG): خط أساس باهت + أعمدة بتطول مع الصوت.
+/// رسام الموجة (ECG): أعمدة بتطول مع الصوت.
 ///
-/// كل الأرقام من [VoiceTokens]، والرسم بيستخدم آخر العيّنات اللي تدخل في
-/// العرض المتاح — فالشريط الضيق بيرسم أعمدة أقل مش أعمدة مضغوطة.
+/// كل الأرقام من [VoiceTokens]. العرض بيتقسّم على عدد الأعمدة اللي تدخل
+/// فيه بالتساوي، فالمساحة كلها مشغولة من أول بكسل لآخر بكسل — الشريط
+/// العريض بيعرض أعمدة أكتر، والضيق أعمدة أقل، ومفيش فراغ على أي ناحية.
 class LiveWaveformPainter extends CustomPainter {
   LiveWaveformPainter({
     required this.samples,
-    this.color = VoiceTokens.accentCyan,
-    this.mutedColor = VoiceTokens.mutedWave,
+    required this.color,
+    required this.mutedColor,
   }) : super(repaint: samples);
 
   final ValueListenable<List<double>> samples;
@@ -101,24 +111,19 @@ class LiveWaveformPainter extends CustomPainter {
     if (fits <= 0) return;
 
     // آخر العيّنات بس: الموجة بتتحرك من اليمين للشمال زي شريط التسجيل.
-    final int count = fits < values.length ? fits : values.length;
+    final int count = math.min(fits, values.length);
     final int offset = values.length - count;
-    final Paint paint = Paint()..style = PaintingStyle.fill;
-
-    // خط الأساس: بيبان لما الصوت يسكت، عشان الشريط ما يبقاش فاضي.
+    final double step = size.width / count;
+    final double maxHeight = math.min(VoiceTokens.maxBarHeightPx, size.height);
     final double baselineY = size.height / 2;
-    paint.color = mutedColor.withValues(alpha: Opacities.a35);
-    canvas.drawRect(
-      Rect.fromLTWH(0, baselineY - VoiceTokens.minBarHeightPx / 2, size.width,
-          VoiceTokens.minBarHeightPx),
-      paint,
-    );
+    final Paint paint = Paint()..style = PaintingStyle.fill;
 
     for (int i = 0; i < count; i++) {
       final double sample = values[offset + i].clamp(0.0, 1.0);
-      final double height = VoiceTokens.minBarHeightPx +
-          sample * (VoiceTokens.maxBarHeightPx - VoiceTokens.minBarHeightPx);
-      final double x = i * stride;
+      final double height =
+          VoiceTokens.minBarHeightPx +
+          sample * (maxHeight - VoiceTokens.minBarHeightPx);
+      final double x = i * step + (step - VoiceTokens.barWidthPx) / 2;
       final Rect bar = Rect.fromLTWH(
         x,
         baselineY - height / 2,

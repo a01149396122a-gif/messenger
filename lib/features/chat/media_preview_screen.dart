@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
+import 'widgets/circle_action_button.dart';
 
 /// معاينة قبل الإرسال — زي واتساب.
 ///
@@ -25,7 +26,7 @@ class MediaPreviewScreen extends StatefulWidget {
   /// لو موجودة، الشاشة بتنفّذ الإرسال بنفسها وتفضل مفتوحة لحد ما يخلص،
   /// وبعدها بس بتقفل. من غيرها بترجّع التعليق زي الأول.
   final Future<void> Function(String caption, ValueNotifier<double> progress)?
-      onSend;
+  onSend;
 
   /// الصورة أو مصغّرة الفيديو أو أيقونة الملف — جاهزة من الشات.
   final Widget preview;
@@ -130,14 +131,16 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           widget.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.typography.chatTitle
-                              .copyWith(color: c.onMedia),
+                          style: context.typography.chatTitle.copyWith(
+                            color: c.onMedia,
+                          ),
                         ),
                         if (meta.isNotEmpty)
                           Text(
                             meta,
-                            style: context.typography.meta
-                                .copyWith(color: c.onMediaDim),
+                            style: context.typography.meta.copyWith(
+                              color: c.onMediaDim,
+                            ),
                           ),
                       ],
                     ),
@@ -147,9 +150,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
             ),
             Expanded(
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.sm,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
@@ -178,8 +179,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                 p > 0 && p < 1
                                     ? 'بيتبعت… ${Ar.number(pct)}٪'
                                     : 'بيتبعت…',
-                                style: context.typography.meta
-                                    .copyWith(color: c.onMediaDim),
+                                style: context.typography.meta.copyWith(
+                                  color: c.onMediaDim,
+                                ),
                               ),
                             ],
                           );
@@ -190,8 +192,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                       SizedBox(height: context.spacing.sm),
                       Text(
                         _error!,
-                        style: context.typography.meta
-                            .copyWith(color: c.dangerOnMedia),
+                        style: context.typography.meta.copyWith(
+                          color: c.dangerOnMedia,
+                        ),
                       ),
                     ],
                   ],
@@ -218,24 +221,27 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                         maxLines: 4,
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.newline,
-                        style: context.typography.body
-                            .copyWith(color: c.onMedia),
+                        style: context.typography.body.copyWith(
+                          color: c.onMedia,
+                        ),
                         decoration: InputDecoration(
                           hintText: 'اكتب تعليق…',
-                          hintStyle: context.typography.body
-                              .copyWith(color: c.onMediaDim),
+                          hintStyle: context.typography.body.copyWith(
+                            color: c.onMediaDim,
+                          ),
                           filled: true,
                           fillColor: c.mediaScrim,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: Space.u16,
                             vertical: Space.u12,
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(Radii.r24),
-                            borderSide: BorderSide(
-                              color: c.accentGoldBorder,
-                              width: context.sizes.borderWidth,
+                          // مفيش حد رفيع حوالين الكابسولة: الفرق بين
+                          // mediaScrim وmediaScrimStrong هو اللي بيرسمها.
+                          enabledBorder: const OutlineInputBorder(
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(Radii.r24),
                             ),
+                            borderSide: BorderSide.none,
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(Radii.r24),
@@ -249,48 +255,30 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                     ),
                   ),
                   const SizedBox(width: Space.u8),
-                  Container(
-                    width: Sizes.sendButton,
-                    height: Sizes.sendButton,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: context.shadows.floating,
-                    ),
-                    child: Semantics(
-                      button: true,
-                      label: 'إرسال',
-                      child: Tooltip(
-                      message: 'إرسال',
-                      child: ElevatedButton(
-                        onPressed: _sending ? null : _send,
-                        style: ElevatedButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          elevation: 0,
-                          backgroundColor: c.accentGold,
-                          foregroundColor: c.onAccentGold,
-                          shape: const CircleBorder(),
-                          minimumSize: const Size(
-                            Sizes.sendButton,
-                            Sizes.sendButton,
-                          ),
-                        ),
-                        child: _sending
-                            ? SizedBox(
-                                width: Sizes.iconMd,
-                                height: Sizes.iconMd,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: Sizes.borderWidth,
-                                  color: c.onAccentGold,
-                                ),
-                              )
-                            : Icon(
-                                Icons.send_rounded,
-                                textDirection: TextDirection.rtl,
-                                size: context.sizes.iconMd + Space.u2,
-                                color: c.onAccentGold,
+                  // نفس زر المايك في الكومبوزر: دايرة مصمتة، أيقونة سودا،
+                  // ونفس الحجم — الشاشة الواحدة ما يبقاش فيها تلات أشكال.
+                  Tooltip(
+                    message: 'إرسال',
+                    child: ChatCircleAction(
+                      onPressed: _sending ? null : _send,
+                      semanticLabel: 'إرسال',
+                      background: context.colors.accentGold,
+                      shadow: context.shadows.floating,
+                      child: _sending
+                          ? SizedBox(
+                              width: Sizes.iconMd,
+                              height: Sizes.iconMd,
+                              child: CircularProgressIndicator(
+                                strokeWidth: Sizes.borderWidth,
+                                color: context.colors.onAccentGold,
                               ),
-                      ),
-                    ),
+                            )
+                          : Icon(
+                              Icons.send_rounded,
+                              textDirection: TextDirection.rtl,
+                              size: context.sizes.iconMd + Space.u2,
+                              color: context.colors.onAccentGold,
+                            ),
                     ),
                   ),
                 ],
@@ -325,11 +313,7 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
   if (bytes != null) {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 520),
-      child: Image.memory(
-        bytes,
-        fit: BoxFit.contain,
-        cacheWidth: decodeWidth,
-      ),
+      child: Image.memory(bytes, fit: BoxFit.contain, cacheWidth: decodeWidth),
     );
   }
   if (path != null) {
@@ -352,8 +336,8 @@ Widget previewForImage({Uint8List? bytes, String? path}) {
 
 /// بديل هادي لما المصغرة مش متاحة (فيديو لسه بيتقرأ، ملف غريب).
 Widget previewFallback({bool isVideo = false}) => _PreviewFallback(
-      icon: isVideo ? Icons.movie_outlined : Icons.insert_drive_file_outlined,
-    );
+  icon: isVideo ? Icons.movie_outlined : Icons.insert_drive_file_outlined,
+);
 
 class _PreviewFallback extends StatelessWidget {
   const _PreviewFallback({required this.icon});
@@ -374,4 +358,3 @@ class _PreviewFallback extends StatelessWidget {
     );
   }
 }
-
