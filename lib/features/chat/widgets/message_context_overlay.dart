@@ -637,7 +637,9 @@ class _BarIcon extends StatelessWidget {
     return IconButton(
       onPressed: onTap,
       icon: Icon(action.icon),
-      color: action.isDestructive ? colors.danger : accentColor,
+      // مرجع واتساب اللي بعته أبيض بالكامل: أيقونات الشريط كلها بنفس
+      // اللون، والحذف بيتميّز بشكله مش بلونه.
+      color: colors.textPrimary,
       tooltip: action.label,
       constraints: const BoxConstraints(
         minWidth: MessageOverlayMetrics.selectionBarIconTarget,
