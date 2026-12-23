@@ -47,6 +47,9 @@ class StickerStore {
 
   /// الباكتات المثبتة للمستخدم الحالي، وكل واحد معاه ملصقاته.
   ///
+  /// الترتيب: اختيار المستخدم (`sort_order` من patch_124) الأول، وبعده
+  /// الأحدث تثبيتًا.
+  ///
   /// الحزم المحذوفة (`deleted_at` مش null، من patch_123) مش بتظهر هنا.
   /// الفلتر على عمود `sticker_packs.deleted_at` في الاستعلام نفسه، مش في
   /// سياسة RLS على `sticker_packs`: شاشة تفاصيل ملصق قديم لازم تلاقي اسم
@@ -55,36 +58,49 @@ class StickerStore {
     final db = _db;
     if (db == null) return <StickerPack>[];
     try {
-      // ١) اللي أنا مركّبه. استعلام عادي على عمود واحد، من غير فلتر جوّه
-      //    العلاقة — عشان ما نعتمدش على شكل خاص لفلتر الموارد المدمجة.
-      final installedRows =
-          await db.from('user_sticker_packs').select('pack_id');
-      final installedIds = <String>[
+      // ١) اللي أنا مركّبه، بترتيبي أنا. استعلام عادي على عمودين، من غير
+      //    فلتر جوّه العلاقة — عشان ما نعتمدش على شكل خاص لفلتر الموارد
+      //    المدمجة.
+      final installedRows = await db
+          .from('user_sticker_packs')
+          .select('pack_id, sort_order')
+          .order('sort_order', ascending: true)
+          .order('installed_at', ascending: false);
+      final orderedIds = <String>[
         for (final row in installedRows as List)
-          if (row is Map && row['pack_id'] is String)
-            row['pack_id'] as String,
+          if (row is Map && row['pack_id'] is String) row['pack_id'] as String,
       ];
-      if (installedIds.isEmpty) return <StickerPack>[];
+      if (orderedIds.isEmpty) return <StickerPack>[];
 
       // ٢) الحزم نفسها، من غير المحذوف.
       final packRows = await db
           .from('sticker_packs')
           .select('id, name, tray_path, deleted_at')
-          .inFilter('id', installedIds)
+          .inFilter('id', orderedIds)
           .isFilter('deleted_at', null);
-      final packs = <StickerPack>[];
+      final byId = <String, StickerPack>{};
       for (final row in packRows as List) {
         if (row is! Map) continue;
+        final id = row['id'];
+        if (id is! String) continue;
         // حزام أمان تاني لو السيرفر رجّع صف محذوف (نسخة أقدم مثلاً):
         // الحزمة ما تدخلش القايمة بأي حال.
         if (row['deleted_at'] != null) continue;
-        packs.add(StickerPack(
-          id: row['id'] as String,
+        byId[id] = StickerPack(
+          id: id,
           name: (row['name'] as String?) ?? 'حزمة',
           trayPath: row['tray_path'] as String?,
-        ));
+        );
       }
+
+      // الترتيب بيتحدد بقايمة التركيب (sort_order) مش بترتيب رد السيرفر،
+      // فالحزمة اللي مش موجودة أو الممسوحة بتتشال والترتيب بيفضل صح.
+      final packs = <StickerPack>[
+        for (final id in orderedIds)
+          if (byId[id] != null) byId[id]!,
+      ];
       if (packs.isEmpty) return packs;
+
       final ids = packs.map((p) => p.id).toList();
       final stickerRows = await db
           .from('stickers')
@@ -131,6 +147,68 @@ class StickerStore {
     await db.rpc(
       'remove_user_sticker_pack',
       params: <String, dynamic>{'p_pack': packId},
+    );
+  }
+
+  /// IDs الملصقات المفضلة، الأحدث إضافةً الأول.
+  ///
+  /// مفيش فلتر user_id هنا عن قصد: RLS على sticker_favorites بيرجّع صفوف
+  /// المستخدم الحالي بس، فأي فلتر زيادة تكرار للي السياسة بتضمنه.
+  Future<List<String>> favoriteStickerIds() async {
+    final db = _db;
+    if (db == null) return const <String>[];
+    final rows = await db.from('sticker_favorites').select('sticker_id').order(
+          'created_at',
+          ascending: false,
+        );
+    return <String>[
+      for (final row in rows as List)
+        if (row is Map && row['sticker_id'] is String)
+          row['sticker_id'] as String,
+    ];
+  }
+
+  /// إضافة أو إزالة ملصق من المفضلة. بيرجّع الحالة الجديدة: true = بقى في
+  /// المفضلة.
+  ///
+  /// الملصقات المدمجة (assets) مالهاش صف في public.stickers، فمينفعش تتحفظ
+  /// في الجدول ده — الشيت مش بيعرض ليها نجمة أصلاً.
+  Future<bool> toggleFavorite(
+    String stickerId, {
+    required bool isFavorite,
+  }) async {
+    final db = _db;
+    if (db == null) throw StateError('مفيش اتصال بالسيرفر');
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) throw StateError('محتاج تسجيل دخول الأول');
+
+    if (isFavorite) {
+      await db
+          .from('sticker_favorites')
+          .delete()
+          .eq('user_id', uid)
+          .eq('sticker_id', stickerId);
+      return false;
+    }
+
+    // ignoreDuplicates: جهازين ضغطوا النجمة في نفس اللحظة، والتاني مالوش
+    // لازمة يفشل بـ duplicate key — النتيجة المطلوبة اتحققت خلاص.
+    await db.from('sticker_favorites').upsert(
+      <String, dynamic>{'user_id': uid, 'sticker_id': stickerId},
+      onConflict: 'user_id,sticker_id',
+      ignoreDuplicates: true,
+    );
+    return true;
+  }
+
+  /// ترتيب حزم المستخدم. السيرفر بيرفض أي id مش بتاعه (الدالة بتحدّث صفوف
+  /// المستخدم الحالي بس)، فمفيش حاجة نتحقق منها هنا.
+  Future<void> reorderInstalledPacks(List<String> orderedPackIds) async {
+    final db = _db;
+    if (db == null || orderedPackIds.isEmpty) return;
+    await db.rpc(
+      'reorder_user_sticker_packs',
+      params: <String, dynamic>{'p_packs': orderedPackIds},
     );
   }
 }
