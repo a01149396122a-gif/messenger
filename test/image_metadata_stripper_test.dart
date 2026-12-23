@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/image_compressor.dart';
+import 'package:messenger/data/media_service.dart';
 import 'package:messenger/data/image_metadata_stripper.dart';
 
 /// الصور اللي بنختبر عليها في `test/assets/exif/` — صور حقيقية صغيرة
@@ -303,6 +304,96 @@ void main() {
       expect(out, isNotNull);
       expect(out!.mime, 'image/jpeg');
       expect(_hasText(out.file!.readAsBytesSync(), 'Pixel 9 Pro'), isFalse);
+    });
+  });
+
+  group('MediaService.upload — الباب الأخير قبل الرفع', () {
+    late Directory dir;
+    late File photo;
+    late String capturedMime;
+    late Uint8List capturedBytes;
+    late String capturedPath;
+    late String capturedName;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('upload_strip_test');
+      photo = File('${dir.path}/photo.jpg')
+        ..writeAsBytesSync(_fixture('photo_rotated.jpg'));
+      capturedPath = '';
+      capturedName = '';
+      MediaService.debugUpload = ({
+        required String chatId,
+        required String uid,
+        required PickedMedia media,
+      }) async {
+        capturedMime = media.mime;
+        capturedName = media.name;
+        capturedPath = media.localFile?.path ?? '';
+        capturedBytes = media.bytes ?? media.localFile!.readAsBytesSync();
+        return '$chatId/$uid/photo.jpg';
+      };
+    });
+
+    tearDown(() {
+      MediaService.debugUpload = null;
+      dir.deleteSync(recursive: true);
+    });
+
+    test('مفتاح «الجودة الأصلية»: الصورة الخام بتتجرّد قبل ما تطلع', () async {
+      final String path = await MediaService.instance.upload(
+        chatId: 'c1',
+        uid: 'u1',
+        media: PickedMedia(
+          file: photo,
+          name: 'photo.jpg',
+          mime: 'image/jpeg',
+          size: photo.lengthSync(),
+          isImage: true,
+        ),
+      );
+      expect(path, 'c1/u1/photo.jpg');
+      expect(capturedMime, 'image/jpeg');
+      expect(_hasText(capturedBytes, 'Pixel 9 Pro'), isFalse);
+      expect(_hasText(capturedBytes, 'GPS'), isFalse);
+      expect(ImageMetadataStripper.jpegOrientation(capturedBytes), 6);
+      // النسخة المؤقتة اتمسحت بعد الرفع، والأصل مكانه.
+      expect(File(capturedPath).existsSync(), isFalse);
+      expect(photo.existsSync(), isTrue);
+    });
+
+    test('صورة بتتبعت كمستند: نفس الحماية', () async {
+      await MediaService.instance.upload(
+        chatId: 'c1',
+        uid: 'u1',
+        media: PickedMedia(
+          file: photo,
+          name: 'تقرير.jpg',
+          mime: 'image/jpeg',
+          size: photo.lengthSync(),
+          isImage: true,
+        ),
+      );
+      expect(capturedName, 'تقرير.jpg');
+      expect(_hasText(capturedBytes, 'Pixel 9 Pro'), isFalse);
+      expect(_hasText(capturedBytes, 'GPS'), isFalse);
+    });
+
+    test('PDF والفيديو مش صور: بيعدّوا زي ما هم', () async {
+      final File pdf = File('${dir.path}/doc.pdf')
+        ..writeAsBytesSync(List<int>.filled(64, 7));
+      await MediaService.instance.upload(
+        chatId: 'c1',
+        uid: 'u1',
+        media: PickedMedia(
+          file: pdf,
+          name: 'doc.pdf',
+          mime: 'application/pdf',
+          size: pdf.lengthSync(),
+        ),
+      );
+      expect(capturedMime, 'application/pdf');
+      expect(capturedPath, pdf.path);
+      expect(File(capturedPath).readAsBytesSync(), pdf.readAsBytesSync());
     });
   });
 }

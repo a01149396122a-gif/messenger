@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../design/numerals.dart';
 import 'file_signature.dart';
 import 'image_compressor.dart';
+import 'image_metadata_stripper.dart';
 import 'media_cache.dart';
 import 'media_storage.dart';
 import 'video_media.dart';
@@ -659,28 +660,104 @@ class MediaService {
     required PickedMedia media,
     void Function(double progress)? onProgress,
   }) async {
-    final override = debugUpload;
-    if (override != null) {
-      return override(chatId: chatId, uid: uid, media: media);
+    // الباب الأخير قبل الشبكة: أي صورة بتعدّي من هنا بتتجرّد من
+    // ميتاداتاها، حتى لو جاية من مسار بيعدّي الضغط — مفتاح «الجودة
+    // الأصلية»، أو صورة مبعوتة كمستند، أو مسار الويب. الفحص في
+    // `ImageCompressor` لوحده مش كافي لأنه مش كل الرفعات بتعدّي عليه.
+    // التجريد idempotent، فالتطبيق التاني مش بيضر (وبيرجع null لو مفيش
+    // حاجة تتشال).
+    PickedMedia payload = media;
+    File? strippedTemp;
+    final PickedMedia? clean = await _withoutMetadata(media);
+    if (clean != null) {
+      payload = clean;
+      strippedTemp = clean.localFile;
     }
-    if (media.size > limitFor(mime: media.mime, isVideo: media.isVideo)) {
-      throw MediaTooLarge(media.size);
+    try {
+      final override = debugUpload;
+      if (override != null) {
+        return await override(chatId: chatId, uid: uid, media: payload);
+      }
+      if (payload.size > limitFor(mime: payload.mime, isVideo: payload.isVideo)) {
+        throw MediaTooLarge(payload.size);
+      }
+      onProgress?.call(0);
+      // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
+      // MediaService، فالتحويل ما بيلمسش ولا شاشة.
+      final path = await activeMediaStorage.upload(
+        chatId: chatId,
+        uid: uid,
+        media: payload,
+        onProgress: onProgress,
+      );
+      // الملف موجود على الجهاز أصلًا: بنحفظه في الكاش تحت المسار على طول،
+      // فالفقاعة بتعرض صورتك من جهازك بدل ما تنزّلها من السيرفر تاني —
+      // ولو القراءة من السيرفر فشلت، صورتك بتبان برضه.
+      final local = payload.localFile;
+      if (local != null) {
+        if (strippedTemp != null) {
+          // ملف مؤقت بيتحذف تحت: بنستنى النسخ للكاش قبل الحذف.
+          await MediaCache.instance.put(path, local);
+        } else {
+          unawaited(MediaCache.instance.put(path, local));
+        }
+      }
+      return path;
+    } finally {
+      // النسخة المنزوعة مؤقتة: بنمسحها بعد الرفع على طول.
+      if (strippedTemp != null) {
+        try {
+          if (await strippedTemp.exists()) await strippedTemp.delete();
+        } catch (_) {
+          // الكاش بيتنضف لوحده
+        }
+      }
     }
-    onProgress?.call(0);
-    // الرفع بيمشي على المزوّد الشغال (B2) — الشاشات كلها بتتكلم مع
-    // MediaService، فالتحويل ما بيلمسش ولا شاشة.
-    final path = await activeMediaStorage.upload(
-      chatId: chatId,
-      uid: uid,
-      media: media,
-      onProgress: onProgress,
+  }
+
+  /// نسخة من الصورة من غير ميتاداتا — أو null لو مفيش حاجة تتشال.
+  ///
+  /// PDF والفيديو وأي مستند مش صورة بيعدّوا زي ما هم: [supports] بيتأكد
+  /// من النوع قبل أي حاجة، والتجريد بيحافظ على النوع الأصلي (مفيش تحويل
+  /// صيغة، فالـAVATAR_MIME والـSTATUS_MIME على السيرفر ما بيتغيروش).
+  Future<PickedMedia?> _withoutMetadata(PickedMedia media) async {
+    if (!media.isImage || !ImageMetadataStripper.supports(media.mime)) {
+      return null;
+    }
+    final File? file = media.localFile;
+    if (file != null) {
+      final CompressedImage? stripped = await ImageCompressor.stripMetadata(
+        file: file,
+        name: media.name,
+        mime: media.mime,
+        size: media.size,
+      );
+      final File? out = stripped?.file;
+      if (stripped == null || out == null) return null;
+      return PickedMedia(
+        file: out,
+        name: media.name,
+        mime: media.mime,
+        size: stripped.size,
+        isImage: true,
+        width: media.width,
+        height: media.height,
+        originalSize: media.originalSize ?? media.size,
+      );
+    }
+    final Uint8List? bytes = media.bytes;
+    if (bytes == null) return null;
+    final Uint8List? clean = ImageMetadataStripper.strip(bytes);
+    if (clean == null || clean.length >= bytes.length) return null;
+    return PickedMedia.fromBytes(
+      bytes: clean,
+      name: media.name,
+      mime: media.mime,
+      isImage: true,
+      width: media.width,
+      height: media.height,
+      originalSize: media.originalSize ?? bytes.length,
     );
-    // الملف موجود على الجهاز أصلًا: بنحفظه في الكاش تحت المسار على طول،
-    // فالفقاعة بتعرض صورتك من جهازك بدل ما تنزّلها من السيرفر تاني —
-    // ولو القراءة من السيرفر فشلت، صورتك بتبان برضه.
-    final local = media.localFile;
-    if (local != null) unawaited(MediaCache.instance.put(path, local));
-    return path;
   }
 
   /// لينك قراءة مؤقت لعرض الصورة أو فتح الملف.
