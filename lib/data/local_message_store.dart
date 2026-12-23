@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show compute, kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/message.dart';
+import 'perf_log.dart';
 import 'sync_limits.dart';
 import 'wall_clock.dart';
 
@@ -30,6 +32,60 @@ class LocalMessageStore {
 
   String _key(String chatId) => 'msgs_v2_${_scope}_$chatId';
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
+
+  /// طابور كتابة لكل محادثة في نفس المخزن: الكتابات بتتنفذ بترتيب بدايتها.
+  ///
+  /// من غير الطابور، حفظين لنفس المحادثة بيتداخلوا: المؤقت (٢ ثانية بعد
+  /// آخر تغيير) بيبدأ حفظ، وبعده المستخدم بيقفل الشات فـ`dispose` بيبدأ
+  /// حفظ تاني. الاتنين بيعملوا `encode` على isolate تاني، فلو الأول خلص
+  /// بعد التاني بيكتب لقطة أقدم فوق الأحدث — والـrevision بتاع الأحدث
+  /// بيفضل على القرص، فالمزامنة بعدها بتفترض إن الرسايل دي متخزّنة
+  /// وتتخطّاها للأبد.
+  ///
+  /// الطابور على مستوى المخزن مش static: الشاشة الواحدة بتحفظ من مكانين
+  /// (المؤقت والقفل) بنفس المخزن، وده اللي بيسابق. الكتابة اللي بتتعلّق
+  /// (منصة ما بتردّش) ما تسدّش طابور شاشة تانية.
+  final Map<String, Future<bool>> _writeQueue = <String, Future<bool>>{};
+
+  /// جيل الكتابة لكل مفتاح: بيتزوّد مع كل حفظ، وبنكتب بس لو مفيش أحدث
+  /// منه اتكتب. الطابور لوحده كفاية، والجيل ده شبكة أمان لو الترتيب اتغيّر
+  /// بعدين (مثلاً حفظ اتفوّض قبل التاني).
+  final Map<String, int> _startedGeneration = <String, int>{};
+  final Map<String, int> _writtenGeneration = <String, int>{};
+
+  /// جيل المسح: `clear` بيزوّده، فأي حفظ بدأ قبله وما كتبش لسه بيتلغي بدل
+  /// ما يرجّع رسايل محادثة اتقفلت (خروج من جروب أو تسجيل خروج).
+  ///
+  /// static لأن المسح بييجي من مخزن تاني (`purgeLeftChat` بيعمل واحد)
+  /// والحفظ المعلّق ممكن يكون في مخزن الشاشة.
+  static final Map<String, int> _purgeGeneration = <String, int>{};
+
+  /// سقف استنى الكتابة اللي قبلها في الطابور.
+  ///
+  /// المنصة لو سكتت (مفيش رد على الـ`commit`)، الحفظ الجديد ما يستناش
+  /// للأبد: بعد السقف بيكتب لقطته على طول من غير ما يستنى. اللي حصل
+  /// بيتسجل في [stalledWrites] وفي `PerfLog` — عشان المنصة اللي بتسكت
+  /// تبان كرقم مش كلغز. اللقطة اللي اتأخرت مش بتترمي: هي بتتنفذ في
+  /// الخلفية، والجيل بيمنعها تكتب فوق الأحدث لو وصلت متأخرة.
+  ///
+  /// السقف بيتقاس بالساعة مش بمؤقت: مؤقت كان هيفضل معلّق في أي اختبار
+  /// ودجت بيسيب كتابة شغّالة، و`flutter_test` بيفشّل الاختبار عليه.
+  @visibleForTesting
+  static Duration writeTimeout = const Duration(seconds: 3);
+
+  /// عدد المرات اللي الطابور اتخطّى فيها [writeTimeout] — تشخيص.
+  static int stalledWrites = 0;
+
+  /// بداية الكتابة المعلّقة لكل مفتاح (بتتقاس بيها مدة الوقفة).
+  final Map<String, DateTime> _writeStartedAt = <String, DateTime>{};
+
+  /// للاختبارات: جيل المسح والعدّاد static، فحالة اختبار بتسرّب للي بعده.
+  @visibleForTesting
+  static void debugResetWrites() {
+    _purgeGeneration.clear();
+    stalledWrites = 0;
+    writeTimeout = const Duration(seconds: 3);
+  }
 
   Future<List<ChatMessage>> load(String chatId) async {
     // المفتاح والنطاق بيتحسبوا قبل الـawait: `getInstance` ممكن تاخد وقت،
@@ -62,10 +118,55 @@ class LocalMessageStore {
   /// الفشل مش استثناء: الكاش مش حرج، بس اللي بيعتمد عليه (حفظ الـrevision)
   /// لازم يعرف إن الرسايل ما اتخزّنتش — من غير كده الـrevision بيتكتب
   /// والمزامنة بتتخطّى رسايل مش موجودة على القرص.
-  Future<bool> save(String chatId, List<ChatMessage> messages) async {
+  Future<bool> save(String chatId, List<ChatMessage> messages) {
     final key = _key(chatId);
     final scope = _scope;
+    final purge = _purgeGeneration[chatId] ?? 0;
+    final generation = (_startedGeneration[key] ?? 0) + 1;
+    _startedGeneration[key] = generation;
+    // الكتابة دي بتستنى اللي قبلها تخلص، فآخر لقطة بتوصل القرص هي آخر
+    // لقطة اتطلب حفظها — إلا لو اللي قبلها واقف أكتر من [writeTimeout]:
+    // ساعتها منصة ساكتة، والاستنى للأبد بيقفل الطابور.
+    final pending = _writeQueue[key];
+    final pendingSince = _writeStartedAt[key];
+    final stuck = pending != null &&
+        pendingSince != null &&
+        WallClock.now().difference(pendingSince) > writeTimeout;
+    if (stuck) {
+      stalledWrites++;
+      unawaited(
+        PerfLog.record('cache_write_stalled', writeTimeout.inMilliseconds),
+      );
+    }
+    final previous =
+        (pending == null || stuck) ? Future<bool>.value(false) : pending;
+    Future<bool> write() => _writeSnapshot(
+          key: key,
+          scope: scope,
+          chatId: chatId,
+          generation: generation,
+          purge: purge,
+          messages: messages,
+        );
+    final queued = previous.then((_) => write(), onError: (Object _) => write());
+    _writeQueue[key] = queued;
+    _writeStartedAt[key] = WallClock.now();
+    return queued;
+  }
+
+  Future<bool> _writeSnapshot({
+    required String key,
+    required String scope,
+    required String chatId,
+    required int generation,
+    required int purge,
+    required List<ChatMessage> messages,
+  }) async {
     try {
+      // لقطة أحدث اتكتبت خلاص: دورها فات.
+      if ((_writtenGeneration[key] ?? 0) > generation) return false;
+      // المحادثة اتمسحت بعد ما الحفظ ده بدأ: ما نرجّعهاش.
+      if ((_purgeGeneration[chatId] ?? 0) != purge) return false;
       final prefs = await debugPrefs();
       // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
       if (scope != _scope) return false;
@@ -73,7 +174,9 @@ class LocalMessageStore {
           ? messages.sublist(messages.length - maxPerChat)
           : messages;
       final raw = await _encode(trimmed);
-      return await prefs.setString(key, raw);
+      final ok = await prefs.setString(key, raw);
+      if (ok) _writtenGeneration[key] = generation;
+      return ok;
     } catch (_) {
       return false;
     }
@@ -95,11 +198,13 @@ class LocalMessageStore {
 
   Future<void> saveRevision(String chatId, int revision) async {
     if (revision <= 0) return;
+    final purge = _purgeGeneration[chatId] ?? 0;
     try {
       final key = _revKey(chatId);
       final scope = _scope;
       final prefs = await debugPrefs();
       if (scope != _scope) return;
+      if ((_purgeGeneration[chatId] ?? 0) != purge) return;
       final current = prefs.getInt(key) ?? 0;
       if (revision <= current) return;
       await prefs.setInt(key, revision);
@@ -130,14 +235,32 @@ class LocalMessageStore {
     final key = _key(chatId);
     final revKey = _revKey(chatId);
     final scope = _scope;
+    // المسح بياخد رقم جديد: أي حفظ بدأ قبله وما كتبش لسه بيتلغي، وإلا
+    // رسايل محادثة خرجت منها (أو حساب اتسجّل خروجه) بترجع للقرص بعد المسح.
+    _purgeGeneration[chatId] = (_purgeGeneration[chatId] ?? 0) + 1;
+    final previous = _writeQueue[key] ?? Future<bool>.value(false);
+    final queued = previous.then(
+      (_) => _removeKeys(key, revKey, scope),
+      onError: (Object _) => _removeKeys(key, revKey, scope),
+    );
+    _writeQueue[key] = queued;
     try {
-      final prefs = await debugPrefs();
-      if (scope != _scope) return;
-      await prefs.remove(key);
-      await prefs.remove(revKey);
+      await queued;
     } catch (_) {
       // المسح فشل (تخزين مش متاح): مفيش حاجة في اليد، وده مش سبب يفشّل
       // اللي بينادي (تسجيل خروج، حذف محادثة).
+    }
+  }
+
+  Future<bool> _removeKeys(String key, String revKey, String scope) async {
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return false;
+      await prefs.remove(key);
+      await prefs.remove(revKey);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
