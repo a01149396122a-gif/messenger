@@ -411,7 +411,7 @@ class NotificationService with WidgetsBindingObserver {
       if (messageId != null && messageId.isNotEmpty)
         NotifiedLog.keyForMessage(messageId),
     ];
-    if (!await NotifiedLog.instance.claimAny(keys)) return;
+    if (!await claimForUser(uid, keys)) return;
 
     // المعاينة بقت جاية مع الإشارة نفسها (patch_039): مفيش قراءة خالص في
     // الحالة العادية. لو المفتاح مش موجود (سيرفر لسه قديم) بنقرا الصف زي
@@ -463,6 +463,29 @@ class NotificationService with WidgetsBindingObserver {
       silent: silent,
     );
   }
+
+  /// بيحجز مفاتيح الإشعار للرسالة دي، وبيرجّع `false` لو الحساب اللي بدأ
+  /// الطلب مش هو الحساب الحالي.
+  ///
+  /// الفحص بعد الحجز مش قبله بس: `claimAny` بتقرا من القرص (وممكن تتنادى
+  /// من isolate تاني)، والمستخدم ممكن يكون خرج أو دخل حساب تاني في النص.
+  /// من غير الفحص التاني، إشعار رسالة حساب قديم كان بيطلع على الجهاز بعد
+  /// الخروج. ولو الحساب اتغير، المفاتيح بترجع عشان مسار FCM (أو الحساب
+  /// الجديد) يقدر يعرض.
+  @visibleForTesting
+  Future<bool> claimForUser(String uid, List<String> keys) async {
+    if (_uid != uid) return false;
+    if (!await NotifiedLog.instance.claimAny(keys)) return false;
+    if (_uid != uid) {
+      await NotifiedLog.instance.releaseAll(keys);
+      return false;
+    }
+    return true;
+  }
+
+  /// للاختبارات: الحساب الحالي من غير تشغيل الخدمة (اللي بيحتاج بلجنات).
+  @visibleForTesting
+  void debugSetUid(String? uid) => _uid = uid;
 
   /// بيعرض إشعار الرسالة من نص جاهز، ويرجّع الحجز لو العرض نفسه فشل.
   Future<void> _showSignalNotification({
@@ -879,7 +902,7 @@ class NotificationService with WidgetsBindingObserver {
         NotifiedLog.keyForMessage(messageId),
       if (seq != null) NotifiedLog.keyFor(chatId: chatId, seq: seq),
     ];
-    if (!await NotifiedLog.instance.claimAny(keys)) return;
+    if (!await claimForUser(uid, keys)) return;
 
     // اسم الجروب من القايمة اللي معانا (أحدث)، وإلا من الحمولة — من غير
     // كده إشعار الجروب بيبقى اسم المرسل بس ومش عارف ده أنهي جروب.

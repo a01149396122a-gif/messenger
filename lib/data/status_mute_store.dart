@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// كتم حالات أشخاص — على الجهاز.
@@ -10,6 +12,8 @@ class StatusMuteStore {
       : _cache = initial;
 
   final String key;
+
+  String get _pendingKey => '${key}_pending';
 
   Set<String>? _cache;
 
@@ -28,6 +32,40 @@ class StatusMuteStore {
   }
 
   Future<bool> isMuted(String userId) async => (await load()).contains(userId);
+
+  /// التغييرات اللي المستخدم عملها ولسه ما وصلتش السيرفر: userId → مكتوم؟
+  ///
+  /// بتتحفظ على الجهاز مع الكاش: من غير كده، تبديل حصل والنت قاطع كان
+  /// بيضيع مع أول إعادة تشغيل (أول قراءة ناجحة بتستبدل الكاش بحالة السيرفر).
+  Future<Map<String, bool>> loadPending() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_pendingKey);
+      if (raw == null || raw.isEmpty) return <String, bool>{};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return <String, bool>{};
+      final out = <String, bool>{};
+      decoded.forEach((key, value) {
+        if (key is String && value is bool) out[key] = value;
+      });
+      return out;
+    } catch (_) {
+      return <String, bool>{};
+    }
+  }
+
+  Future<void> savePending(Map<String, bool> pending) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (pending.isEmpty) {
+        await prefs.remove(_pendingKey);
+      } else {
+        await prefs.setString(_pendingKey, jsonEncode(pending));
+      }
+    } catch (_) {
+      // مفيش تخزين: القائمة في الذاكرة لسه شغالة للجلسة دي.
+    }
+  }
 
   /// استبدال القائمة كلها (بعد قراءة السيرفر).
   Future<void> replaceAll(Set<String> ids) async {
