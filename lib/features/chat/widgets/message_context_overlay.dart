@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -313,6 +312,16 @@ class _MessageContextOverlayPage extends StatelessWidget {
       CurveTween(curve: motion.enterCurve),
     );
 
+    const double margin = Space.u14;
+
+    // الحرف اللي الكتلة بتتحاذى معاه: بداية الفقاعة في اتجاه القراءة
+    // (يمين في العربي، شمال في الإنجليزي).
+    double alignStart(double width, double edgeStart, double edgeEnd) {
+      final double raw = isRtl ? edgeEnd - width : edgeStart;
+      final double maxLeft = math.max(margin, screen.width - margin - width);
+      return raw.clamp(margin, maxLeft);
+    }
+
     // الفقاعة نفسها جوه صفها: القائمة بتتحاذى مع دي، والمعاينة بتتحط في
     // مكان الصف (فهي بترجع بكسلها).
     final Rect visual = Rect.fromLTRB(
@@ -322,192 +331,111 @@ class _MessageContextOverlayPage extends StatelessWidget {
       bubbleRect.bottom - bubbleInset.bottom,
     );
 
-    const double gap = Space.u10;
-    const double margin = Space.u14;
-    final double barHeight = reactionPalette.isEmpty
-        ? 0
-        : MessageOverlayMetrics.reactionBarHeight + gap;
+    const double barGap = Space.u8;
+    final double headerHeight =
+        safe.top + MessageOverlayMetrics.selectionBarHeight;
 
-    final double estimatedMenuHeight =
-        actions.length * MessageOverlayMetrics.actionRowHeight + Space.u16;
-    final double minTop = safe.top + margin;
-    final double maxBottom = screen.height - safe.bottom - margin;
-    final double availableHeight =
-        math.max(MessageOverlayMetrics.minBlockHeight, maxBottom - minTop);
-
-    // أقصى ارتفاع للقائمة: اللي فاضل بعد الفقاعة والشريط، وبسقفها المحسوب.
-    final double roomForMenu = availableHeight -
-        barHeight -
-        visual.height -
-        gap;
-    final double menuHeight = math.min(
-      estimatedMenuHeight,
-      math.max(MessageOverlayMetrics.minMenuHeight, roomForMenu),
-    );
-
-    // الفقاعة بتفضل في مكانها إلا لو الشاشة مش كفاية: ساعتها بنزلق الكتلة
-    // كلها (فقاعة + شريط + قائمة) لأقرب حرف، من غير أي إعادة تخطيط للستة.
-    final double barTop = visual.top - barHeight;
-    final double menuTop = visual.bottom + gap;
-    double shift = 0;
-    if (barTop < minTop) shift = minTop - barTop;
-    final double overflow = menuTop + shift + menuHeight - maxBottom;
-    if (overflow > 0) shift -= overflow;
-    if (barTop + shift < minTop) shift = minTop - barTop;
-
-    // القائمة ليها عرضها الخاص ومش بتتقص على عرض الفقاعة: فقاعة قصيرة
-    // («تمام») كانت هتخلي القائمة أضيق من نصوصها. بتتحاذى مع حرف
-    // الفقاعة من ناحية البداية، والفرق بيبقى من الناحية التانية زي واتساب.
-    final double menuWidth =
-        math.min(MessageOverlayMetrics.actionMenuWidth, screen.width - margin * 2);
-    // شريط الإيموجي مش بيعرض أكتر من عرض الفقاعة: لو طلع أوسع منها
-    // بيبقى حرفين مش حرف واحد، والفرق بيبان كخطوة في البلوك.
+    // عرض الشريط على قد محتواه مش على قد الفقاعة: ثمانية إيموجي و«+» مش
+    // بيسعوا في عرض فقاعة قصيرة، وواتساب بيعرضهم بعرض أوسع من الفقاعة.
     final double barWidth = math.min(
-      math.min(screen.width - margin * 2, visual.width),
-      reactionPalette.length * MessageOverlayMetrics.reactionItemSize +
+      screen.width - margin * 2,
+      (reactionPalette.length + 1) * MessageOverlayMetrics.reactionItemSize +
           Space.u16,
     );
+    final double barLeft = alignStart(barWidth, visual.left, visual.right);
 
-    // الحرف اللي القائمة بتتحاذى معاه: بداية الفقاعة في اتجاه القراءة
-    // (يمين في العربي، شمال في الإنجليزي).
-    double alignStart(double width, double edgeStart, double edgeEnd) {
-      final double raw = isRtl ? edgeEnd - width : edgeStart;
-      final double maxLeft = math.max(margin, screen.width - margin - width);
-      return raw.clamp(margin, maxLeft);
+    // الشريط تحت الفقاعة زي واتساب، وبيقلب فوقها لو مفيش مكان تحتها.
+    final double barH = MessageOverlayMetrics.reactionBarHeight;
+    final double lowestBarTop = screen.height - safe.bottom - margin - barH;
+    double barTop = visual.bottom + barGap;
+    if (barTop > lowestBarTop) {
+      barTop = visual.top - barGap - barH;
+    }
+    barTop = barTop.clamp(
+      headerHeight + barGap,
+      math.max(headerHeight + barGap, lowestBarTop),
+    );
+
+    // الفقاعة بتفضل في مكانها إلا لو شريط الأدوات هيغطيها.
+    double shift = 0;
+    if (visual.top < headerHeight + barGap) {
+      shift = headerHeight + barGap - visual.top;
     }
 
-    final double menuLeft = alignStart(menuWidth, visual.left, visual.right);
-    final double barLeft = alignStart(barWidth, visual.left, visual.right);
+    // الأفعال اللي بتتعرض كأيقونات في شريط الأدوات فوق. الباقي في «⋮».
+    // الحذف والتعديل مش أيقونات على الشاشة: غلطة واحدة في الحذف مش بترجع.
+    const Set<String> inlineIds = <String>{
+      MessageContextAction.idReply,
+      MessageContextAction.idCopy,
+      MessageContextAction.idStar,
+      MessageContextAction.idUnstar,
+      MessageContextAction.idForward,
+      MessageContextAction.idPin,
+      MessageContextAction.idUnpin,
+    };
+    final List<MessageContextAction> inlineActions = actions
+        .where((MessageContextAction a) => inlineIds.contains(a.id))
+        .take(MessageOverlayMetrics.selectionBarMaxInline)
+        .toList(growable: false);
+    final List<MessageContextAction> overflowActions = actions
+        .where((MessageContextAction a) => !inlineActions.contains(a))
+        .toList(growable: false);
+
     final int openMs = motion.normal.inMilliseconds;
 
     return Material(
       color: Colors.transparent,
       child: Stack(
         children: <Widget>[
-          // خلفية ضبابية: بتقفل القائمة من أي مكان فاضي.
+          // الخلفية بتتعتّم وبتفضل واضحة، مش مضببة: في واتساب الشات ورا
+          // الرسالة المختارة بيتشاف عادي.
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).pop(),
               child: FadeTransition(
                 opacity: eased,
-                // ضباب ثابت تحت القائمة، مش ضباب حي ولا حركة في الخلفية.
-                child: BackdropFilter( // design-lint: ok (ضباب خلفية ثابت لقائمة الرسالة)
-                  filter: ImageFilter.blur(
-                    sigmaX: MessageOverlayMetrics.blurSigma,
-                    sigmaY: MessageOverlayMetrics.blurSigma,
-                  ),
-                  child: ColoredBox(
-                    color: colors.scrim.withValues(alpha: Opacities.a45),
-                  ),
+                child: ColoredBox(
+                  color: colors.scrim.withValues(alpha: Opacities.a45),
                 ),
               ),
             ),
           ),
 
-          // شريط الإيموجي — كل إيموجي بيظهر بعد اللي قبله (stagger).
-          if (reactionPalette.isNotEmpty)
-            Positioned(
-              top: barTop + shift,
-              left: barLeft,
-              width: barWidth,
-              child: FadeTransition(
-                opacity: eased,
-                child: ScaleTransition(
-                  scale: Tween<double>(
-                    begin: MessageOverlayMetrics.barEnterScale,
-                    end: 1,
-                  ).animate(eased),
-                  alignment: AlignmentDirectional.topStart
-                      .resolve(Directionality.of(context)),
-                  child: Container(
-                    height: MessageOverlayMetrics.reactionBarHeight,
-                    padding: const EdgeInsets.symmetric(horizontal: Space.u8),
-                    decoration: BoxDecoration(
-                      color: colors.card,
-                      borderRadius: BorderRadius.circular(Radii.r28),
-                      border: Border.all(
-                        color: colors.border,
-                        width: Sizes.borderWidth,
-                      ),
-                      boxShadow: context.shadows.floating,
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List<Widget>.generate(
-                          reactionPalette.length,
-                          (int i) {
-                            final String emoji = reactionPalette[i];
-                            final bool isSelected = selectedReactions.contains(emoji);
-                            // بداية ظهور الإيموجي كنسبة من مدة الفتح، مش
-                            // رقم مكتوب في الشاشة.
-                            final double start = openMs <= 0
-                                ? 0
-                                : (i * motion.staggerStep.inMilliseconds / openMs)
-                                    .clamp(0.0, MessageOverlayMetrics.staggerMaxStart);                            final Animation<double> item = animation.drive(
-                              Tween<double>(begin: 0, end: 1).chain(
-                                CurveTween(
-                                  curve: Interval(
-                                    start,
-                                    1,
-                                    curve: motion.popCurve,
-                                  ),
-                                ),
-                              ),
-                            );
-                            return ScaleTransition(
-                              scale: item,
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: () {
-                                  if (hapticsEnabled) {
-                                    HapticFeedback.selectionClick();
-                                  }
-                                  Navigator.of(context).pop();
-                                  onReactionSelected(emoji);
-                                },
-                                child: Container(
-                                  width: MessageOverlayMetrics.reactionItemSize,
-                                  height: MessageOverlayMetrics.reactionItemSize,
-                                  alignment: Alignment.center,
-                                  decoration: isSelected
-                                      ? BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: accentColor
-                                              .withValues(alpha: Opacities.a16),
-                                        )
-                                      : null,
-                                  child: Text(
-                                    emoji,
-                                    style: const TextStyle(
-                                      fontSize: MessageOverlayMetrics
-                                          .reactionEmojiSize,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+          // شريط الأدوات مكان الهيدر: القائمة مش جنب الفقاعة، دي هي
+          // اللي بتتحول لشريط أيقونات زي واتساب.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FadeTransition(
+              opacity: eased,
+              child: _SelectionActionBar(
+                height: headerHeight,
+                topInset: safe.top,
+                inline: inlineActions,
+                overflow: overflowActions,
+                accentColor: accentColor,
+                hapticsEnabled: hapticsEnabled,
+                onClose: () => Navigator.of(context).pop(),
+                onSelected: (MessageContextAction action) {
+                  if (hapticsEnabled) {
+                    action.isDestructive
+                        ? HapticFeedback.mediumImpact()
+                        : HapticFeedback.lightImpact();
+                  }
+                  Navigator.of(context).pop();
+                  onActionSelected(action.id);
+                },
               ),
             ),
+          ),
 
           // الفقاعة نفسها، في مكانها، مرفوعة بهالة لونية.
-          // المعاينة بتترسم على نفس المستطيل اللي الشريط والقائمة
-          // بيتحاذوا معاه، مش على مستطيل الصف كامل — وإلا حرفها بيطلع
-          // مختلف عنهم بكسلين وده اللي كان بيبان كعدم محاذاة.
           Positioned(
             top: visual.top + shift,
             left: visual.left,
             width: visual.width,
-            // الارتفاع المقاس نفسه: المعاينة بتتقفل على صندوق الصف بالبكسل،
-            // ومفيش أي ودجت جواها بياخد ارتفاع لا نهائي من الستاك.
             height: bubbleRect.height,
             child: IgnorePointer(
               child: FadeTransition(
@@ -521,8 +449,9 @@ class _MessageContextOverlayPage extends StatelessWidget {
                     decoration: BoxDecoration(
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: accentColor.withValues(alpha: Opacities.a16),
+                          color: Colors.black.withValues(alpha: Opacities.a45),
                           blurRadius: MessageOverlayMetrics.previewShadowBlur,
+                          offset: const Offset(0, Space.u6),
                         ),
                       ],
                     ),
@@ -533,103 +462,358 @@ class _MessageContextOverlayPage extends StatelessWidget {
             ),
           ),
 
-          // قائمة الأفعال: متحاذية مع حرف الفقاعة، وبتتسحب لو طالت.
-          Positioned(
-            top: menuTop + shift,
-            left: menuLeft,
-            width: menuWidth,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: menuHeight),
+          // شريط الإيموجي — كل إيموجي بيظهر بعد اللي قبله (stagger).
+          if (reactionPalette.isNotEmpty)
+            Positioned(
+              top: barTop,
+              left: barLeft,
+              width: barWidth,
               child: FadeTransition(
                 opacity: eased,
                 child: ScaleTransition(
                   scale: Tween<double>(
-                    begin: MessageOverlayMetrics.menuEnterScale,
+                    begin: MessageOverlayMetrics.barEnterScale,
                     end: 1,
                   ).animate(eased),
                   alignment: AlignmentDirectional.topStart
                       .resolve(Directionality.of(context)),
-                  child: Material(
-                    color: colors.card,
-                    clipBehavior: Clip.antiAlias,
-                    borderRadius:
-                        BorderRadiusDirectional.circular(Radii.r18),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: colors.border,
-                          width: Sizes.borderWidth,
-                        ),
-                        borderRadius:
-                            BorderRadiusDirectional.circular(Radii.r18),
+                  child: _ReactionBar(
+                    palette: reactionPalette,
+                    selected: selectedReactions,
+                    accentColor: accentColor,
+                    animation: animation,
+                    eased: eased,
+                    openMs: openMs,
+                    hapticsEnabled: hapticsEnabled,
+                    onPick: (String emoji) {
+                      if (hapticsEnabled) HapticFeedback.selectionClick();
+                      Navigator.of(context).pop();
+                      onReactionSelected(emoji);
+                    },
+                    onMore: () => _openMoreReactions(context),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// «+» في آخر الشريط: بيوسّع الإيموجي لشبكة كاملة.
+  Future<void> _openMoreReactions(BuildContext context) async {
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) => _MoreReactionsSheet(
+        accentColor: accentColor,
+      ),
+    );
+    if (picked == null) return;
+    if (!context.mounted) return;
+    if (hapticsEnabled) HapticFeedback.selectionClick();
+    Navigator.of(context).pop();
+    onReactionSelected(picked);
+  }
+}
+
+/// شريط الأدوات اللي بياخد مكان الهيدر وقت اختيار رسالة.
+class _SelectionActionBar extends StatelessWidget {
+  const _SelectionActionBar({
+    required this.height,
+    required this.topInset,
+    required this.inline,
+    required this.overflow,
+    required this.accentColor,
+    required this.hapticsEnabled,
+    required this.onClose,
+    required this.onSelected,
+  });
+
+  final double height;
+  final double topInset;
+  final List<MessageContextAction> inline;
+  final List<MessageContextAction> overflow;
+  final Color accentColor;
+  final bool hapticsEnabled;
+  final VoidCallback onClose;
+  final ValueChanged<MessageContextAction> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return Material(
+      color: colors.surface,
+      child: SizedBox(
+        height: height,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(top: topInset),
+          child: Row(
+            children: <Widget>[
+              IconButton(
+                onPressed: onClose,
+                icon: const Icon(Icons.arrow_back),
+                color: colors.textPrimary,
+                tooltip: 'رجوع',
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: <Widget>[
+                    for (final MessageContextAction action in inline)
+                      _BarIcon(
+                        action: action,
+                        accentColor: accentColor,
+                        onTap: () => onSelected(action),
                       ),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: Space.u6,
-                        ),
-                        itemCount: actions.length,
-                        itemBuilder: (BuildContext itemContext, int index) {
-                          final MessageContextAction action = actions[index];
-                          final Color foreground = action.isDestructive
-                              ? colors.danger
-                              : colors.textPrimary;
-                          return InkWell(
-                            onTap: () {
-                              if (hapticsEnabled) {
-                                HapticFeedback.lightImpact();
-                              }
-                              Navigator.of(context).pop();
-                              onActionSelected(action.id);
-                            },
-                            child: SizedBox(
-                              height: MessageOverlayMetrics.actionRowHeight,
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.symmetric(
-                                  horizontal: Space.u14,
-                                ),
-                                child: Row(
-                                  children: <Widget>[
-                                    Icon(
-                                      action.icon,
-                                      size: Sizes.iconMd,
-                                      color: action.isDestructive
-                                          ? colors.danger
-                                          : accentColor,
-                                      // سهم الرد بيفضل شكله في العربي زي
-                                      // ما هو في القائمة القديمة.
-                                      textDirection: action.id ==
-                                              MessageContextAction.idReply
-                                          ? TextDirection.rtl
-                                          : null,
-                                    ),
-                                    const SizedBox(width: Space.u12),
-                                    Expanded(
-                                      child: Text(
-                                        action.label,
-                                        textAlign: TextAlign.start,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: context.typography.body.copyWith(
-                                          color: foreground,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                  ],
+                ),
+              ),
+              if (overflow.isNotEmpty)
+                PopupMenuButton<MessageContextAction>(
+                  icon: const Icon(Icons.more_vert),
+                  color: colors.card,
+                  tooltip: 'أكتر',
+                  onSelected: onSelected,
+                  itemBuilder: (BuildContext menuContext) =>
+                      <PopupMenuEntry<MessageContextAction>>[
+                    for (final MessageContextAction action in overflow)
+                      PopupMenuItem<MessageContextAction>(
+                        value: action,
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              action.icon,
+                              size: Sizes.iconMd,
+                              color: action.isDestructive
+                                  ? colors.danger
+                                  : accentColor,
+                            ),
+                            const SizedBox(width: Space.u12),
+                            Text(
+                              action.label,
+                              style: context.typography.body.copyWith(
+                                color: action.isDestructive
+                                    ? colors.danger
+                                    : colors.textPrimary,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
-                    ),
+                  ],
+                )
+              else
+                const SizedBox(width: Space.u8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarIcon extends StatelessWidget {
+  const _BarIcon({
+    required this.action,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  final MessageContextAction action;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return IconButton(
+      onPressed: onTap,
+      icon: Icon(action.icon),
+      color: action.isDestructive ? colors.danger : accentColor,
+      tooltip: action.label,
+      constraints: const BoxConstraints(
+        minWidth: MessageOverlayMetrics.selectionBarIconTarget,
+        minHeight: MessageOverlayMetrics.selectionBarIconTarget,
+      ),
+      padding: EdgeInsets.zero,
+    );
+  }
+}
+
+/// شريط الإيموجي: حبة واحدة، الإيموجي على قد بعضه، و«+» في الآخر.
+class _ReactionBar extends StatelessWidget {
+  const _ReactionBar({
+    required this.palette,
+    required this.selected,
+    required this.accentColor,
+    required this.animation,
+    required this.eased,
+    required this.openMs,
+    required this.hapticsEnabled,
+    required this.onPick,
+    required this.onMore,
+  });
+
+  final List<String> palette;
+  final Set<String> selected;
+  final Color accentColor;
+  final Animation<double> animation;
+  final Animation<double> eased;
+  final int openMs;
+  final bool hapticsEnabled;
+  final ValueChanged<String> onPick;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final AppMotion motion = context.motion;
+    return Container(
+      height: MessageOverlayMetrics.reactionBarHeight,
+      padding: const EdgeInsets.symmetric(horizontal: Space.u6),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(Radii.r28),
+        boxShadow: context.shadows.floating,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (int i = 0; i < palette.length; i++)
+            _reactionItem(context, motion, i, palette[i]),
+          // «+» آخر عنصر: في العربي بيطلع على الشمال، زي واتساب.
+          InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              if (hapticsEnabled) HapticFeedback.selectionClick();
+              onMore();
+            },
+            child: SizedBox(
+              width: MessageOverlayMetrics.reactionItemSize,
+              height: MessageOverlayMetrics.reactionItemSize,
+              child: Center(
+                child: Container(
+                  width: MessageOverlayMetrics.moreReactionsDiameter,
+                  height: MessageOverlayMetrics.moreReactionsDiameter,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.border.withValues(alpha: Opacities.a45),
+                  ),
+                  child: Icon(
+                    Icons.add,
+                    size: Sizes.iconMd,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _reactionItem(
+    BuildContext context,
+    AppMotion motion,
+    int i,
+    String emoji,
+  ) {
+    final double start = openMs <= 0
+        ? 0
+        : (i * motion.staggerStep.inMilliseconds / openMs)
+            .clamp(0.0, MessageOverlayMetrics.staggerMaxStart);
+    final Animation<double> item = animation.drive(
+      Tween<double>(begin: 0, end: 1).chain(
+        CurveTween(
+          curve: Interval(start, 1, curve: motion.popCurve),
+        ),
+      ),
+    );
+    final bool isSelected = selected.contains(emoji);
+    return ScaleTransition(
+      scale: item,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => onPick(emoji),
+        child: Container(
+          width: MessageOverlayMetrics.reactionItemSize,
+          height: MessageOverlayMetrics.reactionItemSize,
+          alignment: Alignment.center,
+          decoration: isSelected
+              ? BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: accentColor.withValues(alpha: Opacities.a16),
+                )
+              : null,
+          child: Text(
+            emoji,
+            style: const TextStyle(
+              fontSize: MessageOverlayMetrics.reactionEmojiSize,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شبكة الإيموجي اللي بيفتحها «+».
+class _MoreReactionsSheet extends StatelessWidget {
+  const _MoreReactionsSheet({required this.accentColor});
+
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.all(Space.u12),
+        padding: const EdgeInsets.all(Space.u12),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(Radii.r18),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: Space.u32,
+              height: Space.u4,
+              margin: const EdgeInsets.only(bottom: Space.u12),
+              decoration: BoxDecoration(
+                color: colors.border,
+                borderRadius: BorderRadius.circular(Radii.r28),
+              ),
+            ),
+            Flexible(
+              child: GridView.count(
+                crossAxisCount: 8,
+                shrinkWrap: true,
+                children: <Widget>[
+                  for (final String emoji
+                      in MessageOverlayMetrics.extraReactions)
+                    InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.of(context).pop(emoji),
+                      child: Center(
+                        child: Text(
+                          emoji,
+                          style: const TextStyle(
+                            fontSize: MessageOverlayMetrics.reactionEmojiSize,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

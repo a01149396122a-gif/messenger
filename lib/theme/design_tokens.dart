@@ -1005,6 +1005,32 @@ abstract final class MessageOverlayMetrics {
 
   /// أقصى ارتفاع بيوصله الشريط وهو بيتدرّج (نسبة من مدة الفتح).
   static const double staggerMaxStart = 0.55;
+
+  /// ارتفاع شريط الأدوات اللي بياخد مكان الهيدر وقت اختيار رسالة (من غير
+  /// الـsafe area).
+  static const double selectionBarHeight = kToolbarHeight;
+
+  /// أقصى عدد أفعال بتتعرض كأيقونات في شريط الأدوات؛ الباقي في «⋮».
+  static const int selectionBarMaxInline = 5;
+
+  /// أقل مساحة لمس لأيقونة في شريط الأدوات.
+  static const double selectionBarIconTarget = 40;
+
+  /// قطر دايرة «+» في آخر شريط الإيموجي.
+  static const double moreReactionsDiameter = 32;
+
+  /// الإيموجي اللي بتفتحهم «+».
+  static const List<String> extraReactions = <String>[
+    '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
+    '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
+    '😘', '😗', '😚', '😙', '🥲', '😋', '😛', '😜',
+    '🤪', '😝', '🤗', '🤭', '🤫', '🤔', '😐', '😑',
+    '😶', '😏', '😒', '🙄', '😬', '😮‍💨', '🤥', '😌',
+    '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
+    '👍', '👎', '👏', '🙌', '🤝', '🙏', '💪', '✌️',
+    '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
+    '🔥', '✨', '🎉', '😭', '😢', '😡', '🤬', '💔',
+  ];
 }
 
 /// Opacity steps for overlays, tints and shadows.
