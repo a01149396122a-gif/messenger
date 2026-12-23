@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -189,30 +190,11 @@ class ChatVoiceBubble extends StatelessWidget {
             Widget content(Duration at) {
               return Row(
                 children: <Widget>[
-                  Container(
-                    // المواصفة: زر التشغيل 36 (توكن 36 الوحيد حاليًا).
-                    height: Sizes.voicePlayButton,
-                    width: Sizes.voicePlayButton,
-                    decoration: BoxDecoration(
-                      // المواصفة: زر التشغيل ذهبي بأيقونة onAccentGold.
-                      color: context.colors.accentGold,
-                      shape: BoxShape.circle,
-                    ),
-                    child: loading
-                        ? Padding(
-                            padding: const EdgeInsets.all(Space.u10),
-                            child: CircularProgressIndicator(
-                              strokeWidth: Sizes.borderWidth,
-                              color: context.colors.onAccentGold,
-                            ),
-                          )
-                        : Icon(
-                            playing
-                                ? Icons.stop_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 22, // design-lint: ok (نقل حرفي لمقاس 22 من الشات، مفيش توكن ليه)
-                            color: context.colors.onAccentGold,
-                          ),
+                  _VoicePlayButton(
+                    path: path,
+                    playing: playing,
+                    loading: loading,
+                    onToggle: onToggle,
                   ),
                   const SizedBox(width: Space.u10),
                   Expanded(
@@ -405,4 +387,104 @@ String formatVoiceDuration(int seconds) {
 String formatVoiceSpeed(double speed) {
   if (speed == speed.roundToDouble()) return '${Ar.number(speed.round())}x';
   return '${Ar.digits(speed.toStringAsFixed(1))}x';
+}
+
+/// زر التشغيل بأربع حالات: تحميل / تشغيل / إيقاف / إعادة محاولة.
+///
+/// الفشل معروف من نفس مسار الفقاعة ([ChatVoiceBubble._fileFor]): لما
+/// التنزيل يفشل الزر بيعرض سهم إعادة محاولة بدل مثلث التشغيل، والضغط
+/// بيمسح علامة الفشل ويعيد التنزيل فورًا بدل ما يستنى مهلة retryAfter.
+class _VoicePlayButton extends StatefulWidget {
+  const _VoicePlayButton({
+    required this.path,
+    required this.playing,
+    required this.loading,
+    required this.onToggle,
+  });
+
+  final String path;
+  final bool playing;
+  final bool loading;
+  final VoidCallback onToggle;
+
+  @override
+  State<_VoicePlayButton> createState() => _VoicePlayButtonState();
+}
+
+class _VoicePlayButtonState extends State<_VoicePlayButton> {
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_watch());
+  }
+
+  @override
+  void didUpdateWidget(_VoicePlayButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) unawaited(_watch());
+  }
+
+  /// متابعة نتيجة تنزيل الملف: الفشل بيحوّل الزر لحالة إعادة المحاولة.
+  Future<void> _watch() async {
+    final String path = widget.path;
+    bool failed;
+    try {
+      final File? file = await ChatVoiceBubble._fileFor(path);
+      failed = file == null;
+    } catch (_) {
+      // نفس معنى null: الملف مش موجود دلوقتي، والزر يبقى إعادة محاولة.
+      failed = true;
+    }
+    if (!mounted || path != widget.path) return;
+    if (failed != _failed) setState(() => _failed = failed);
+  }
+
+  /// إعادة المحاولة اليدوية: بنمسح علامة الفشل والمهلة، والضغط بيعيد
+  /// التنزيل فورًا بدل ما يستنى مهلة retryAfter.
+  void _retry() {
+    ChatVoiceBubble._failedAt.remove(widget.path);
+    ChatVoiceBubble._files.remove(widget.path);
+    setState(() => _failed = false);
+    unawaited(_watch());
+    widget.onToggle();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color foreground = context.colors.onAccentGold;
+    final Widget child;
+    if (widget.loading) {
+      child = Padding(
+        padding: const EdgeInsets.all(Space.u10),
+        child: CircularProgressIndicator(
+          strokeWidth: Sizes.borderWidth,
+          color: foreground,
+        ),
+      );
+    } else if (_failed) {
+      // فشل: سهم إعادة محاولة واضح بدل مثلث بيوعد بتشغيل مش هيحصل.
+      child = Icon(Icons.refresh_rounded, size: Sizes.iconMd, color: foreground);
+    } else {
+      child = Icon(
+        widget.playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
+        size: 22, // design-lint: ok (نقل حرفي لمقاس 22 من الشات، مفيش توكن ليه)
+        color: foreground,
+      );
+    }
+    return GestureDetector(
+      onTap: widget.loading ? null : (_failed ? _retry : widget.onToggle),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: Sizes.voicePlayButton,
+        width: Sizes.voicePlayButton,
+        decoration: BoxDecoration(
+          color: context.colors.accentGold,
+          shape: BoxShape.circle,
+        ),
+        child: child,
+      ),
+    );
+  }
 }

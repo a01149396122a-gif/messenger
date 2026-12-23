@@ -74,7 +74,12 @@ class CachedMediaImage extends StatefulWidget {
 }
 
 class _CachedMediaImageState extends State<CachedMediaImage> {
-  Future<Object?>? _future;
+  /// نتيجة التحميل: المصدر (File أو لينك) وهل جه من الشبكة في النداء ده.
+  Future<({Object? source, bool fromNetwork})>? _future;
+
+  /// آخر تحميل جه من الشبكة فعلًا: هو الوحيد اللي بياخد fade. صورة على
+  /// الديسك بتظهر فورًا حتى لو الـRAM cache طردها أثناء سكرول سريع.
+  bool _fromNetwork = false;
 
   /// آخر محاولة فشلت. لما الشبكة ترجع بنحاول لوحدنا.
   bool _loadFailed = false;
@@ -149,21 +154,27 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// تتشال وتتحمّل من الأول مع كل إعادة تحميل.
   Object? _shown;
 
-  Future<Object?> _load({bool manual = false}) async {
+  Future<({Object? source, bool fromNetwork})> _load({
+    bool manual = false,
+  }) async {
     final path = widget.path;
     final bucket = widget.bucket;
     final cache = MediaCache.instance;
     if (!manual && !widget.alwaysLoad) {
       if (!kIsWeb) {
         final cached = await cache.lookup(path, bucketId: bucket);
-        if (cached != null) return cached;
+        if (cached != null) return (source: cached, fromNetwork: false);
       }
       if (!await MediaDownloadPreferences.instance.permits(widget.kind)) {
         throw const _DownloadOnTap();
       }
     }
-    if (kIsWeb) return _webUrl(path, bucket);
-    return cache.get(path, bucketId: bucket);
+    if (kIsWeb) {
+      final url = await _webUrl(path, bucket);
+      return (source: url, fromNetwork: url != null);
+    }
+    final got = await cache.getWithSource(path, bucketId: bucket);
+    return (source: got.file, fromNetwork: got.fromNetwork);
   }
 
   @override
@@ -196,7 +207,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Object?>(
+    return FutureBuilder<({Object? source, bool fromNetwork})>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.error is _DownloadOnTap) {
@@ -216,11 +227,12 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
             )),
           );
         }
-        final loaded = snapshot.data;
+        final loaded = snapshot.data?.source;
         if (loaded != null) {
           _shown = loaded;
           _loadFailed = false;
         }
+        _fromNetwork = snapshot.data?.fromNetwork ?? _fromNetwork;
         final source = loaded ??
             (snapshot.connectionState == ConnectionState.waiting
                 ? _shown
@@ -249,10 +261,34 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
               height: widget.height,
               child: const Center(child: Icon(Icons.broken_image_outlined)),
             );
+        Widget framed(Widget child, int? frame) {
+          // مفيش فريم لسه: الـplaceholder بيفضل في مكان الصورة بدل مربع
+          // فاضي بين اللينك وأول رسم.
+          if (frame == null) {
+            return widget.placeholder ??
+                SizedBox(width: widget.width, height: widget.height);
+          }
+          // fade للصور الجاية من الشبكة بس. الصورة اللي على الديسك بتظهر
+          // فورًا: `wasSynchronouslyLoaded` بترجع false حتى لملف محلي لو
+          // الـRAM ImageCache كان طرده أثناء سكرول سريع، والفيد في الحالة
+          // دي بيبان وميض.
+          if (!_fromNetwork) return child;
+          final motion = context.motion;
+          return TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: motion.locked ? Duration.zero : motion.fast,
+            curve: motion.enterCurve,
+            builder: (context, value, inner) =>
+                Opacity(opacity: value, child: inner),
+            child: child,
+          );
+        }
+
         final Widget image = source is String
             ? Image.network(source,
                 semanticLabel: widget.semanticLabel,
                 gaplessPlayback: true,
+                frameBuilder: (context, child, frame, _) => framed(child, frame),
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,
@@ -278,6 +314,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 image: _decodedFile(context, source as File),
                 semanticLabel: widget.semanticLabel,
                 gaplessPlayback: true,
+                frameBuilder: (context, child, frame, _) => framed(child, frame),
                 width: widget.width,
                 height: widget.height,
                 fit: widget.fit,

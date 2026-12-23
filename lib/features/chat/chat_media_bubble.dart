@@ -57,10 +57,9 @@ class ChatImageBubble extends StatelessWidget {
           ),
           child: Stack(
             children: <Widget>[
-              // الهيكل ورا الصورة: الـplaceholder بيختفي أول ما اللينك
-              // يوصل، وImage.network بيرسم فاضي لحد أول فريم — فالمربع
-              // كان بيفضل لون واحد ٢ ثانية.
-              const Positioned.fill(child: _MediaBackdrop()),
+              // مفيش خلفية دايمة ورا الصورة: الـplaceholder بيفضل ظاهر
+              // لحد أول فريم (frameBuilder في CachedMediaImage) وبعدها
+              // بيختفي — فمفيش مستطيل لون ورا PNG شفافة ولا overdraw.
               CachedMediaImage(
                 path: path,
                 alwaysLoad: alwaysLoad,
@@ -78,9 +77,8 @@ class ChatImageBubble extends StatelessWidget {
       borderRadius: BorderRadius.circular(Radii.r10),
       child: Stack(
         children: <Widget>[
-          // نفس السبب: الهيكل بيفضل تحت الصورة لحد ما أول فريم يترسم،
-          // فمفيش لحظة «مربع فاضي» بين اللينك والرسم.
-          const Positioned.fill(child: _MediaBackdrop()),
+          // نفس السبب: الـplaceholder بيفضل لحد أول فريم، من غير طبقة
+          // لون دايمة تحت الصورة.
           CachedMediaImage(
             path: path,
             alwaysLoad: alwaysLoad,
@@ -174,19 +172,6 @@ Color _skeletonColor(BuildContext context) => Color.alphaBlend(
       context.colors.textSecondary.withValues(alpha: Opacities.a16),
       context.colors.skeletonBase,
     );
-
-/// خلفية ساكنة ورا الصورة: بتملا المربع بلون الهيكل من غير أي أنيميشن.
-///
-/// قبل كده كان الهيكل المتحرك (اللي فيه CircularProgressIndicator) هو اللي
-/// قاعد تحت الصورة طول الوقت، فالسبينر بيفضل في الشجرة وبيعيد الرسم بلا
-/// نهاية لكل فقاعة صورة ظاهرة — وكمان بيبان من ورا أي PNG/WebP شفافة.
-class _MediaBackdrop extends StatelessWidget {
-  const _MediaBackdrop();
-
-  @override
-  Widget build(BuildContext context) =>
-      ColoredBox(color: _skeletonColor(context));
-}
 
 class _MediaSkeleton extends StatelessWidget {
   const _MediaSkeleton({required this.width, required this.height});
