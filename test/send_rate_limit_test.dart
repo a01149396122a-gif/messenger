@@ -14,12 +14,12 @@ void main() {
     expect(limit.message, 'استنى 12 ثانية وجرّب تاني');
   });
 
-  test('53400 من غير رقم واضح = 10 ثواني', () {
+  test('53400 من غير رقم واضح = 60 ثانية (نافذة الحد دقيقة)', () {
     final limit = SendRateLimit.from(PostgrestException(
       message: 'slow down',
       code: '53400',
     ));
-    expect(limit!.retryAfter, const Duration(seconds: 10));
+    expect(limit!.retryAfter, const Duration(seconds: 60));
   });
 
   test('كود تاني مش حد سرعة', () {
@@ -47,7 +47,7 @@ void main() {
       code: 'P0001',
     ));
     expect(limit, isNotNull);
-    expect(limit!.retryAfter, const Duration(seconds: 10));
+    expect(limit!.retryAfter, const Duration(seconds: 60));
   });
 
   test('P0001 من غير كلمة rate limit مش حد سرعة', () {
