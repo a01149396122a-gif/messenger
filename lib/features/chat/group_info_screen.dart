@@ -63,7 +63,9 @@ String groupActionErrorText(Object error) {
       // رسالة مش معروفة: المستخدم بيشوف عربي عام، والنص الخام بيروح
       // للوج في وضع التطوير بس — ده اللي بيخلينا نلاقي الرسايل الجديدة
       // ونضيفها فوق، من غير ما حد يقرأ إنجليزي في واجهة عربية.
-      if (kDebugMode) debugPrint('[group] رسالة سيرفر غير معروفة: $raw');
+      if (kDebugMode) {
+        debugPrint('[group] رسالة سيرفر غير معروفة: $raw');
+      }
       return _unknownGroupError;
     }
   }
