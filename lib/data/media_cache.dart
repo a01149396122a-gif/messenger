@@ -185,7 +185,8 @@ class MediaCache {
   final Map<String, DateTime> _touchedAt = <String, DateTime>{};
 
   /// أقل مدة بين لمسة وأختها لنفس الملف. دقة LRU بدقيقة مش محتاجة أكتر.
-  static const Duration touchInterval = Duration(minutes: 10);
+  static const Duration touchInterval =
+      Duration(minutes: 10); // design-lint: ok (فاصل لمسة LRU، مش حركة)
 
   /// الملف لو معروف إنه على القرص — من غير أي IO.
   ///

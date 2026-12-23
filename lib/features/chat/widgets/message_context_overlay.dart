@@ -390,7 +390,7 @@ class _MessageContextOverlayPage extends StatelessWidget {
     final int openMs = motion.normal.inMilliseconds;
 
     return Material(
-      color: Colors.transparent,
+      color: Colors.transparent, // design-lint: ok (Material شفاف، مش لون واجهة)
       child: Stack(
         children: <Widget>[
           // الخلفية بتتعتّم وبتفضل واضحة، مش مضببة: في واتساب الشات ورا
@@ -455,7 +455,7 @@ class _MessageContextOverlayPage extends StatelessWidget {
                     decoration: BoxDecoration(
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: Opacities.a45),
+                          color: MessageOverlayMetrics.previewShadow,
                           blurRadius: MessageOverlayMetrics.previewShadowBlur,
                           offset: const Offset(0, Space.u6),
                         ),

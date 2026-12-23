@@ -71,7 +71,8 @@ class LocalMessageStore {
   /// السقف بيتقاس بالساعة مش بمؤقت: مؤقت كان هيفضل معلّق في أي اختبار
   /// ودجت بيسيب كتابة شغّالة، و`flutter_test` بيفشّل الاختبار عليه.
   @visibleForTesting
-  static Duration writeTimeout = const Duration(seconds: 3);
+  static Duration writeTimeout =
+      const Duration(seconds: 3); // design-lint: ok (مهلة كتابة، مش حركة)
 
   /// عدد المرات اللي الطابور اتخطّى فيها [writeTimeout] — تشخيص.
   static int stalledWrites = 0;
@@ -84,7 +85,7 @@ class LocalMessageStore {
   static void debugResetWrites() {
     _purgeGeneration.clear();
     stalledWrites = 0;
-    writeTimeout = const Duration(seconds: 3);
+    writeTimeout = const Duration(seconds: 3); // design-lint: ok (مهلة كتابة)
   }
 
   Future<List<ChatMessage>> load(String chatId) async {

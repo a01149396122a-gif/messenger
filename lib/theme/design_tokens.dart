@@ -967,6 +967,10 @@ abstract final class MessageOverlayMetrics {
   /// قوة ضباب الخلفية (BackdropFilter) تحت القائمة.
   static const double blurSigma = 12;
 
+  /// ظل الفقاعة المرفوعة. مش لون واجهة: ده أسود شفاف بيتحط تحت الفقاعة
+  /// عشان يفصلها عن الشات اللي وراها، فمكانه هنا مش في باليتة الشات.
+  static const Color previewShadow = Color(0x73000000);
+
   /// ارتفاع شريط الإيموجي.
   ///
   /// المرجع (واتساب ١٠٨٠×٢٤٠٠ لشاشة ٣٦٠×٨٠٠) بيقيس ٤٧: `Space.u48` هي أقرب
