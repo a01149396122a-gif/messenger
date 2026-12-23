@@ -1,0 +1,282 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/recent_stickers_store.dart';
+import 'package:messenger/data/sticker_store.dart';
+import 'package:messenger/features/chat/sticker_picker_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// ستور وهمي: بيسجّل كل نداء بيروح للسيرفر من غير أي شبكة.
+///
+/// قبل التغيير (patch_124 + الدوال دي) الملف ده مش بيتكومپايل أصلاً، لأن
+/// [StickerStore] مكانش فيه favoriteStickerIds/toggleFavorite/
+/// reorderInstalledPacks.
+class _FakeStickerStore implements StickerStore {
+  _FakeStickerStore({
+    this.packs = const <StickerPack>[],
+    List<String> favorites = const <String>[],
+  }) : favorites = List<String>.from(favorites);
+
+  final List<StickerPack> packs;
+  List<String> favorites;
+
+  /// (الملصق، هل كان في المفضلة قبل الضغط) لكل ضغطة نجمة.
+  final List<({String id, bool wasFavorite})> toggles =
+      <({String id, bool wasFavorite})>[];
+
+  /// كل نداء ترتيب بترتيب الـids اللي اتبعت.
+  final List<List<String>> reorders = <List<String>>[];
+
+  /// الحزم اللي اتحذفت (من زر الحذف اللي جاي من patch_123).
+  final List<String> removed = <String>[];
+
+  /// لو true النداء بيرمي، عشان نتأكد إن الواجهة بترجع الحالة القديمة.
+  bool failToggle = false;
+  bool failReorder = false;
+
+  @override
+  Future<List<StickerPack>> installedPacks() async => packs;
+
+  @override
+  Future<List<String>> favoriteStickerIds() async => favorites;
+
+  @override
+  Future<bool> toggleFavorite(String stickerId, {required bool isFavorite}) async {
+    toggles.add((id: stickerId, wasFavorite: isFavorite));
+    if (failToggle) throw StateError('الشبكة قطعت');
+    favorites = isFavorite
+        ? <String>[for (final id in favorites) if (id != stickerId) id]
+        : <String>[stickerId, ...favorites];
+    return !isFavorite;
+  }
+
+  @override
+  Future<void> removePack(String packId) async {
+    removed.add(packId);
+  }
+
+  @override
+  Future<void> reorderInstalledPacks(List<String> orderedPackIds) async {
+    reorders.add(List<String>.from(orderedPackIds));
+    if (failReorder) throw StateError('الشبكة قطعت');
+  }
+}
+
+StickerPack _pack(String id, String name, List<String> stickerIds) {
+  return StickerPack(
+    id: id,
+    name: name,
+    stickers: <StickerItem>[
+      for (final stickerId in stickerIds)
+        StickerItem(id: stickerId, path: 'uid/$id/$stickerId.webp'),
+    ],
+  );
+}
+
+Future<void> _pumpSheet(
+  WidgetTester tester, {
+  required StickerStore store,
+  RecentStickersStore? recents,
+}) async {
+  tester.view.physicalSize = const Size(1200, 2000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: StickerPickerSheet(store: store, recentStore: recents),
+      ),
+    ),
+  );
+  // الحزمة المدمجة بتتقرا من AssetManifest — كام إطار لحد ما توصل.
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  group('RecentStickersStore', () {
+    setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+    test('المكرر بيطلع للأول ومش بيتكرر', () async {
+      final store = RecentStickersStore();
+      await store.record(const StickerItem(id: 's1', path: 'p/s1.webp'));
+      await store.record(const StickerItem(id: 's2', path: 'p/s2.webp'));
+      await store.record(const StickerItem(id: 's3', path: 'p/s3.webp'));
+      final list = await store.record(
+        const StickerItem(id: 's1', path: 'p/s1.webp', emojis: '😀'),
+      );
+
+      expect(
+        list.map((item) => item.id).toList(),
+        equals(<String>['s1', 's3', 's2']),
+      );
+      // المسار والـemoji محفوظين مع الـid، فتاب الأخيرة بيرسم من غير شبكة.
+      expect(list.first.path, 'p/s1.webp');
+      expect(list.first.emojis, '😀');
+    });
+
+    test('السقف ٣٦ ملصق', () async {
+      final store = RecentStickersStore();
+      for (var i = 0; i < 45; i++) {
+        await store.record(StickerItem(id: 's$i', path: 'p/s$i.webp'));
+      }
+      final list = await store.load();
+
+      expect(list.length, RecentStickersStore.maxItems);
+      expect(list.first.id, 's44');
+      expect(list.last.id, 's9');
+    });
+
+    test('قيمة محلية تالفة بترجع قايمة فاضية مش استثناء', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'recent_stickers_v1': 'مش JSON',
+      });
+      expect(await RecentStickersStore().load(), isEmpty);
+    });
+  });
+
+  group('شيت الملصقات', () {
+    testWidgets('تابين المفضلة والأخيرة موجودين قبل الحزم', (tester) async {
+      await _pumpSheet(tester, store: _FakeStickerStore());
+
+      expect(find.text('المفضلة'), findsOneWidget);
+      expect(find.text('الأخيرة'), findsOneWidget);
+    });
+
+    testWidgets('تاب المفضلة بيعرض الملصقات المفضلة بس', (tester) async {
+      final store = _FakeStickerStore(
+        packs: <StickerPack>[
+          _pack('pack-a', 'حزمة أ', <String>['s1', 's2']),
+        ],
+        favorites: <String>['s2'],
+      );
+      await _pumpSheet(tester, store: store);
+
+      await tester.tap(find.text('المفضلة'));
+      await tester.pump();
+
+      // ملصق واحد بس في التاب، وهو المفضل => نجمة مليانة واحدة.
+      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(find.byIcon(Icons.star_border), findsNothing);
+    });
+
+    testWidgets('النجمة بتضيف الملصق للمفضلة', (tester) async {
+      final store = _FakeStickerStore(
+        packs: <StickerPack>[
+          _pack('pack-a', 'حزمة أ', <String>['s1']),
+        ],
+      );
+      await _pumpSheet(tester, store: store);
+
+      await tester.tap(find.text('حزمة أ'));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.star_border));
+      await tester.pump();
+
+      expect(store.toggles.length, 1);
+      expect(store.toggles.single.id, 's1');
+      expect(store.toggles.single.wasFavorite, isFalse);
+      // الواجهة بتتحدّث فورًا من غير انتظار رد السيرفر.
+      expect(find.byIcon(Icons.star), findsOneWidget);
+    });
+
+    testWidgets('لو الشبكة فشلت النجمة بترجع لحالتها', (tester) async {
+      final store = _FakeStickerStore(
+        packs: <StickerPack>[
+          _pack('pack-a', 'حزمة أ', <String>['s1']),
+        ],
+      )..failToggle = true;
+      await _pumpSheet(tester, store: store);
+
+      await tester.tap(find.text('حزمة أ'));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.star_border));
+      await tester.pump();
+
+      expect(find.byIcon(Icons.star_border), findsOneWidget);
+      expect(find.textContaining('المفضلة'), findsWidgets);
+    });
+
+    testWidgets('سهم الترتيب بيبعت ترتيب الحزم للسيرفر', (tester) async {
+      final store = _FakeStickerStore(
+        packs: <StickerPack>[
+          _pack('pack-a', 'حزمة أ', <String>['s1']),
+          _pack('pack-b', 'حزمة ب', <String>['s2']),
+        ],
+      );
+      await _pumpSheet(tester, store: store);
+
+      await tester.tap(find.text('حزمة أ'));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pump();
+
+      expect(store.reorders.length, 1);
+      // الحزمة المدمجة مش في user_sticker_packs فمش بتتبعت.
+      expect(store.reorders.single, equals(<String>['pack-b', 'pack-a']));
+    });
+
+    testWidgets('الحزمة المدمجة مش بتتحرك بالأسهم', (tester) async {
+      final store = _FakeStickerStore(
+        packs: <StickerPack>[
+          _pack('pack-a', 'حزمة أ', <String>['s1']),
+          _pack('pack-b', 'حزمة ب', <String>['s2']),
+        ],
+      );
+      await _pumpSheet(tester, store: store);
+
+      // التاب الافتراضي هو الحزمة المدمجة (أول تاب حزمة) — مفيش أسهم.
+      expect(find.byIcon(Icons.chevron_left), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      expect(store.reorders, isEmpty);
+    });
+
+    testWidgets('اختيار ملصق بيسجّله في الأخيرة ويرجّعه', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final store = _FakeStickerStore(
+        packs: <StickerPack>[
+          _pack('pack-a', 'حزمة أ', <String>['s1']),
+        ],
+      );
+      StickerItem? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  picked = await showModalBottomSheet<StickerItem>(
+                    context: context,
+                    builder: (_) => StickerPickerSheet(store: store),
+                  );
+                },
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('افتح'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      await tester.tap(find.text('حزمة أ'));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.star_border));
+      await tester.pump();
+      // الدوس على البلاطة نفسها (مش النجمة) بيرجّع الملصق.
+      await tester.tap(find.byType(InkWell).last);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(picked?.id, 's1');
+      final recents = await RecentStickersStore().load();
+      expect(recents.map((item) => item.id), contains('s1'));
+    });
+  });
+}

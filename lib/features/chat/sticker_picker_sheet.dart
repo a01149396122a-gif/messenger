@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/builtin_stickers.dart';
+import '../../data/recent_stickers_store.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
 import '../../design/app_motion.dart';
@@ -36,25 +37,38 @@ class _StickerSkeletonGrid extends StatelessWidget {
   }
 }
 
-/// شيت اختيار الملصقات: الحزمة المدمجة، وبعدها باكتات المستخدم المثبتة.
+/// شيت اختيار الملصقات: المفضلة، والأخيرة، والحزمة المدمجة، وبعدها باكتات
+/// المستخدم المثبتة.
 ///
 /// الحزمة المدمجة (Fluent) بتتقرا من أصول التطبيق — مفيش شبكة ومفيش
-/// تسجيل دخول — وبتتحط أول تاب دايماً، فالشيت مش بيفضل فاضي لأي مستخدم
+/// تسجيل دخول — وبتتحط أول تاب حزمة دايماً، فالشيت مش بيفضل فاضي لأي مستخدم
 /// جديد ولا على الويب. باكتات السيرفر من جداول patch_023 بتتحط بعدها،
 /// وزرار الاستيراد بيفضل ظاهر عشان المستخدم يضيف اللي عنده.
 class StickerPickerSheet extends StatefulWidget {
-  const StickerPickerSheet({super.key, required this.store, this.importService});
+  const StickerPickerSheet({
+    super.key,
+    required this.store,
+    this.importService,
+    this.recentStore,
+  });
 
   final StickerStore store;
 
   /// اختياري: الاختبارات بتعدّي واحد وهمي، والشاشة بتعمل واحد بنفسها.
   final StickerImportService? importService;
 
+  /// اختياري برضه: الاختبارات بتعدّي مخزن محلي جاهز بدل SharedPreferences.
+  final RecentStickersStore? recentStore;
+
   @override
   State<StickerPickerSheet> createState() => _StickerPickerSheetState();
 }
 
 class _StickerPickerSheetState extends State<StickerPickerSheet> {
+  /// تابين مش بتوع حزم: قيمتهم سالبة عشان ما تتعارضش مع فهرس الحزمة.
+  static const int _favoritesTab = -1;
+  static const int _recentsTab = -2;
+
   List<StickerPack>? _packs;
   int _tab = 0;
   bool _importing = false;
@@ -65,10 +79,23 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// الحزمة اللي بيتنفذ عليها الحذف دلوقتي — بتمنع ضغطة تانية وقت النداء.
   String? _removing;
 
+  /// مفضلة المستخدم من السيرفر، بترتيب الإضافة (الأحدث الأول).
+  List<String> _favoriteIds = <String>[];
+
+  /// آخر الملصقات من الجهاز نفسه — بترسم من غير شبكة.
+  List<StickerItem> _recentItems = const <StickerItem>[];
+
+  /// منع ضغطتين متتاليتين على نفس الحزمة أثناء نداء الترتيب.
+  bool _reordering = false;
+
+  late final RecentStickersStore _recents =
+      widget.recentStore ?? RecentStickersStore();
+
   @override
   void initState() {
     super.initState();
     _load();
+    _loadPersonal();
   }
 
   Future<void> _load() async {
@@ -98,6 +125,26 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       _error = null;
       if (_tab >= packs.length) _tab = 0;
     });
+  }
+
+  /// الأخيرة محلية فبتظهر فورًا؛ المفضلة محتاجة نت، ولو فشلت الشيت بيفضل
+  /// شغال بالحزم والأخيرة بدل ما يعلّق على تاب واحد.
+  Future<void> _loadPersonal() async {
+    try {
+      final recents = await _recents.load();
+      if (!mounted) return;
+      setState(() => _recentItems = recents);
+    } catch (_) {
+      // مفيش حاجة نعملها: تاب الأخيرة بيفضل فاضي وده مش خطأ بيمنع الاختيار.
+    }
+
+    try {
+      final favorites = await widget.store.favoriteStickerIds();
+      if (!mounted) return;
+      setState(() => _favoriteIds = favorites);
+    } catch (_) {
+      // المستخدم مش مسجّل دخول أو النت قطع: النجمة مش هتشتغل، بس الشيت شغال.
+    }
   }
 
   Future<StickerPack?> _builtinPack() async {
@@ -185,6 +232,126 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     });
   }
 
+  /// اختيار ملصق: الشيت بيقفل فورًا بالملصق، والتسجيل في الأخيرة بيحصل
+  /// بعده. الإرسال مش مستني أي قرص/تخزين، ولو التخزين فشل الملصق بيتبعت
+  /// عادي — الأخيرة رفاهية مش شرط.
+  Future<void> _pick(StickerItem sticker) async {
+    Navigator.of(context).pop(sticker);
+    try {
+      final updated = await _recents.record(sticker);
+      if (!mounted) return;
+      setState(() => _recentItems = updated);
+    } catch (_) {
+      // متعمّد: الشيت مش هيقف عشان قايمة الأخيرة.
+    }
+  }
+
+  /// نجمة المفضلة: تحديث فوري في الواجهة، ولو النداء فشل بنرجّع الحالة.
+  Future<void> _toggleFavorite(StickerItem sticker) async {
+    final wasFavorite = _favoriteIds.contains(sticker.id);
+    final previous = List<String>.from(_favoriteIds);
+    setState(() {
+      if (wasFavorite) {
+        _favoriteIds = <String>[
+          for (final id in _favoriteIds)
+            if (id != sticker.id) id,
+        ];
+      } else {
+        _favoriteIds = <String>[sticker.id, ..._favoriteIds];
+      }
+    });
+
+    try {
+      await widget.store.toggleFavorite(sticker.id, isFavorite: wasFavorite);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _favoriteIds = previous;
+        _error = wasFavorite
+            ? 'مش قادر أشيل الملصق من المفضلة — جرّب تاني.'
+            : 'مش قادر أضيف الملصق للمفضلة — جرّب تاني.';
+      });
+    }
+  }
+
+  /// الحزمة المدمجة مش في user_sticker_packs، فترتيبها ثابت في الأول.
+  int _firstServerIndex(List<StickerPack> packs) {
+    final first = packs.indexWhere((p) => p.id != BuiltinStickers.packId);
+    return first < 0 ? packs.length : first;
+  }
+
+  int _serverPackCount(List<StickerPack> packs) {
+    return packs.where((p) => p.id != BuiltinStickers.packId).length;
+  }
+
+  /// تحريك حزمة خطوة واحدة. الترتيب بيتحفظ بـ RPC بيكتب صفوف المستخدم
+  /// الحالي بس؛ ولو فشل بنرجّع الترتيب القديم عشان الشاشة ما تكذبش على
+  /// المستخدم بترتيب مش محفوظ.
+  Future<void> _movePack(List<StickerPack> packs, int index, int delta) async {
+    if (_reordering || _removing != null) return;
+    final target = index + delta;
+    final first = _firstServerIndex(packs);
+    if (index < first || target < first || target >= packs.length) return;
+
+    final previous = List<StickerPack>.from(packs);
+    setState(() {
+      _reordering = true;
+      final moved = _packs!.removeAt(index);
+      _packs!.insert(target, moved);
+      _tab = target;
+      _error = null;
+    });
+
+    try {
+      await widget.store.reorderInstalledPacks(<String>[
+        for (final pack in _packs!)
+          if (pack.id != BuiltinStickers.packId) pack.id,
+      ]);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _packs = previous;
+        _tab = index;
+        _error = 'مش قادر أحفظ الترتيب الجديد — جرّب تاني.';
+      });
+    } finally {
+      if (mounted) setState(() => _reordering = false);
+    }
+  }
+
+  /// عناصر التاب الحالي. المفضلة بتتحوّل لملصقات من الحزم المحمّلة، فأي
+  /// ملصق حزمته اتشالت مش هيبان (والصف بيفضل في الجدول لو رجعت).
+  List<StickerItem> _itemsForTab(List<StickerPack> packs) {
+    if (_tab == _recentsTab) return _recentItems;
+    if (_tab == _favoritesTab) {
+      final byId = <String, StickerItem>{
+        for (final pack in packs)
+          for (final sticker in pack.stickers) sticker.id: sticker,
+      };
+      return <StickerItem>[
+        for (final id in _favoriteIds)
+          if (byId[id] != null) byId[id]!,
+      ];
+    }
+    if (_tab < 0 || _tab >= packs.length) return const <StickerItem>[];
+    return packs[_tab].stickers;
+  }
+
+  Widget _emptyState() {
+    if (_tab == _favoritesTab) {
+      return const AppEmptyState(
+        icon: Icons.star_border,
+        title: 'مفيش ملصقات في المفضلة',
+        description: 'دوس على النجمة اللي فوق أي ملصق عشان تلاقيه هنا بسرعة.',
+      );
+    }
+    return const AppEmptyState(
+      icon: Icons.history,
+      title: 'لسه مفيش ملصقات أخيرة',
+      description: 'أول ملصق تبعته هيظهر هنا عشان ترجع له بضغطة.',
+    );
+  }
+
   Widget _header() {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -216,6 +383,193 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
+  /// شيب واحد في الشريط العلوي.
+  ///
+  /// labelSmall لونه لون نص الشارة (unreadBadgeText) يعني أبيض على شيب
+  /// أبيض، فبنختار اللون حسب حالة الشيب بدل ما نسيبه للتوكن ده.
+  Widget _chip(String label, {required bool selected, required VoidCallback onTap}) {
+    return ChoiceChip(
+      // الاسم ممكن يوصل ٦٠ حرف، فبنحدّد أقصى عرض للشيب ونقصّ بـellipsis
+      // بدل ما الشيب يطلع برّه الشاشة على ٣٢٠.
+      label: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * 0.5,
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.texts.labelSmall!.copyWith(
+            color:
+                selected ? context.colors.onPrimary : context.colors.textSecondary,
+          ),
+        ),
+      ),
+      selected: selected,
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  /// شريط التابات: المفضلة، الأخيرة، وبعدهم الحزم.
+  ///
+  /// على تاب الحزمة فيه حاجتين زيادة: ضغط مطوّل = حذف الحزمة (من patch_123)،
+  /// وأسهم ترتيب بتظهر للحزمة المختارة بس عشان الشريط يفضل هادي. الحزمة
+  /// المدمجة مش بتتحذف ومش بتتحرك (مش في user_sticker_packs).
+  Widget _tabsBar(List<StickerPack> packs) {
+    final serverPacks = _serverPackCount(packs);
+    final first = _firstServerIndex(packs);
+
+    return SizedBox(
+      height: Space.u48,
+      // Row جوه SingleChildScrollView مش ListView.builder: الشريط بيبقى
+      // ٣–٦ شيباب، والبناء الكسول كان بيخلّي تاب الحزمة مش موجود في الشجرة
+      // أصلاً لو الشيبين الجداد دفعوه بره الشاشة على ٣٢٠.
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: context.spacing.md),
+        child: Row(
+          children: <Widget>[
+          Padding(
+            padding: EdgeInsets.all(context.spacing.xs),
+            child: _chip(
+              'المفضلة',
+              selected: _tab == _favoritesTab,
+              onTap: () => setState(() => _tab = _favoritesTab),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(context.spacing.xs),
+            child: _chip(
+              'الأخيرة',
+              selected: _tab == _recentsTab,
+              onTap: () => setState(() => _tab = _recentsTab),
+            ),
+          ),
+          for (var i = 0; i < packs.length; i++)
+            Padding(
+              padding: EdgeInsets.all(context.spacing.xs),
+              child: Row(
+                children: <Widget>[
+                  if (packs[i].id == BuiltinStickers.packId)
+                    _chip(
+                      packs[i].name,
+                      selected: _tab == i,
+                      onTap: () => setState(() => _tab = i),
+                    )
+                  else
+                    // الحذف مش في وش المستخدم عشان ما يمسحش حزمة بالغلط:
+                    // ضغط مطوّل على تاب الحزمة، وبعده تأكيد.
+                    Tooltip(
+                      message: 'اضغط مطوّل لحذف الحزمة',
+                      child: GestureDetector(
+                        onLongPress: _removing == null
+                            ? () => _removePack(packs[i])
+                            : null,
+                        child: _chip(
+                          packs[i].name,
+                          selected: _tab == i,
+                          onTap: () => setState(() => _tab = i),
+                        ),
+                      ),
+                    ),
+                  if (_tab == i && serverPacks > 1 && i >= first) ...<Widget>[
+                    IconButton(
+                      tooltip: 'قدّم الحزمة',
+                      iconSize: Sizes.iconMd,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.chevron_right),
+                      color: context.colors.textSecondary,
+                      onPressed:
+                          i > first ? () => _movePack(packs, i, -1) : null,
+                    ),
+                    IconButton(
+                      tooltip: 'أخّر الحزمة',
+                      iconSize: Sizes.iconMd,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.chevron_left),
+                      color: context.colors.textSecondary,
+                      onPressed: i < packs.length - 1
+                          ? () => _movePack(packs, i, 1)
+                          : null,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// نجمة المفضلة على البلاطة. الملصقات المدمجة مالهاش صف في public.stickers
+  /// فمالهاش نجمة: الجدول بيشترط مفتاح أجنبي على stickers(id).
+  Widget _favoriteStar(StickerItem sticker) {
+    final isFavorite = _favoriteIds.contains(sticker.id);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _toggleFavorite(sticker),
+      child: Padding(
+        padding: const EdgeInsets.all(Space.u4),
+        child: Icon(
+          isFavorite ? Icons.star : Icons.star_border,
+          size: Sizes.iconXs,
+          color:
+              isFavorite ? context.colors.accentGold : context.colors.textSecondary,
+          semanticLabel: isFavorite ? 'شيل من المفضلة' : 'ضيف للمفضلة',
+        ),
+      ),
+    );
+  }
+
+  Widget _stickerTile(StickerItem sticker) {
+    final showStar = !BuiltinStickers.isBuiltinPath(sticker.path);
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: InkWell(
+            onTap: () => _pick(sticker),
+            borderRadius: BorderRadius.circular(Radii.r12),
+            overlayColor: WidgetStatePropertyAll<Color>(
+              context.colors.pressedOverlay,
+            ),
+            child: RepaintBoundary(
+              child: sticker.path.startsWith('assets/')
+                  ? Image.asset(
+                      sticker.path,
+                      semanticLabel: 'ملصق',
+                      width: Sizes.stickerTileMin - Space.u16,
+                      height: Sizes.stickerTileMin - Space.u16,
+                      fit: BoxFit.contain,
+                    )
+                  : CachedMediaImage(
+                      path: sticker.path,
+                      semanticLabel: 'ملصق',
+                      bucket: StickerImportService.bucket,
+                      width: Sizes.stickerTileMin - Space.u16,
+                      height: Sizes.stickerTileMin - Space.u16,
+                      fit: BoxFit.contain,
+                      // المستخدم فتح معرض الملصقات بنفسه:
+                      // ده تحميل صريح، مش تنزيل تلقائي.
+                      alwaysLoad: true,
+                      errorWidget: Icon(
+                        Icons.emoji_emotions_outlined,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+            ),
+          ),
+        ),
+        if (showStar)
+          PositionedDirectional(
+            top: Space.u0,
+            end: Space.u0,
+            child: _favoriteStar(sticker),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final packs = _packs;
@@ -240,164 +594,37 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             child: SizedBox(
               height: MediaQuery.sizeOf(context).height * 0.45,
               child: Column(
-          children: <Widget>[
-            _header(),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: Space.u16,
-                  end: Space.u16,
-                  bottom: Space.u8,
-                ),
-                child: Text(
-                  _error!,
-                  style: context.typography.caption
-                      .copyWith(color: context.colors.danger),
-                ),
-              ),
-            Expanded(
-              child: packs == null
-                  ? const _StickerSkeletonGrid()
-                  : packs.isEmpty
-                      ? AppEmptyState(
-                          icon: Icons.emoji_emotions_outlined,
-                          title: 'مفيش ملصقات لسه',
-                          description:
-                              'اضغط «استيراد» وهات الملصقات اللي عندك من '
-                              'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
-                          actionLabel: 'استيراد ملصقات',
-                          onAction: _importing ? null : _import,
-                        )
-                      : Column(
-                          children: <Widget>[
-                            if (packs.length > 1)
-                              SizedBox(
-                                height: 44,
-                                child: ListView.builder(
-                                  scrollDirection: Axis.horizontal,
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: context.spacing.md,
-                                  ),
-                                  itemCount: packs.length,
-                                  itemBuilder: (context, index) {
-                                    final pack = packs[index];
-                                    final removable =
-                                        pack.id != BuiltinStickers.packId;
-                                    final selected = _tab == index;
-                                    final chip = ChoiceChip(
-                                      // labelSmall لونه لون نص الشارة
-                                      // (unreadBadgeText) يعني أبيض على
-                                      // شيب أبيض: اسم الحزمة كان بيختفي
-                                      // في الوضع النهاري. بنختار اللون حسب
-                                      // حالة الشيب بدل ما نسيبه للتوكن ده.
-                                      // الاسم ممكن يوصل ٦٠ حرف، فبنحدّد
-                                      // أقصى عرض للشيب ونقصّ بـellipsis
-                                      // بدل ما الشيب يطلع برّه الشاشة
-                                      // على ٣٢٠.
-                                      label: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          maxWidth:
-                                              MediaQuery.sizeOf(context)
-                                                      .width *
-                                                  0.5,
-                                        ),
-                                        child: Text(
-                                          pack.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: context.texts.labelSmall!
-                                              .copyWith(
-                                            color: selected
-                                                ? context.colors.onPrimary
-                                                : context
-                                                    .colors.textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                      selected: selected,
-                                      onSelected: (_) =>
-                                          setState(() => _tab = index),
-                                    );
-                                    return Padding(
-                                      padding:
-                                          EdgeInsets.all(context.spacing.xs),
-                                      child: removable
-                                          // الحذف مش في وش المستخدم عشان
-                                          // ما يمسحش حزمة بالغلط: ضغط مطوّل
-                                          // على تاب الحزمة، وبعده تأكيد.
-                                          ? Tooltip(
-                                              message:
-                                                  'اضغط مطوّل لحذف الحزمة',
-                                              child: GestureDetector(
-                                                onLongPress: () =>
-                                                    _removePack(pack),
-                                                child: chip,
-                                              ),
-                                            )
-                                          : chip,
-                                    );
-                                  },
-                                ),
-                              ),
-                            Expanded(
-                              child: GridView.builder(
-                                padding: const EdgeInsets.all(Space.u12),
-                                // حد أقصى لعرض الخانة: على شاشة عريضة
-                                // (أو شيت بقى scroll-controlled) الأربع
-                                // خانات كانوا بيتوسّعوا لـ٣٥٠ بكسل للملصق.
-                                gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: Sizes.stickerTileMin,
-                                  mainAxisSpacing: Space.u8,
-                                  crossAxisSpacing: Space.u8,
-                                ),
-                                itemCount: packs[_tab].stickers.length,
-                                itemBuilder: (context, index) {
-                                  final sticker =
-                                      packs[_tab].stickers[index];
-                                  return InkWell(
-                                    onTap: () =>
-                                        Navigator.of(context).pop(sticker),
-                                    borderRadius:
-                                        BorderRadius.circular(Radii.r12),
-                                    overlayColor: WidgetStatePropertyAll<Color>(
-                                      context.colors.pressedOverlay,
-                                    ),
-                                    child: RepaintBoundary(
-                                      child: sticker.path.startsWith('assets/')
-                                          ? Image.asset(
-                                              sticker.path,
-                                              semanticLabel: 'ملصق',
-                                              width: Sizes.stickerTileMin -
-                                                  Space.u16,
-                                              height: Sizes.stickerTileMin -
-                                                  Space.u16,
-                                              fit: BoxFit.contain,
-                                            )
-                                          : CachedMediaImage(
-                                        path: sticker.path,
-                                        semanticLabel: 'ملصق',
-                                        bucket: StickerImportService.bucket,
-                                        width: Sizes.stickerTileMin - Space.u16,
-                                        height: Sizes.stickerTileMin - Space.u16,
-                                        fit: BoxFit.contain,
-                                        // المستخدم فتح معرض الملصقات بنفسه:
-                                        // ده تحميل صريح، مش تنزيل تلقائي.
-                                        alwaysLoad: true,
-                                        errorWidget: Icon(
-                                          Icons.emoji_emotions_outlined,
-                                          color: context.colors.textSecondary,
-                                        ),
-                                            ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-            ),
-          ],
+                children: <Widget>[
+                  _header(),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: Space.u16,
+                        end: Space.u16,
+                        bottom: Space.u8,
+                      ),
+                      child: Text(
+                        _error!,
+                        style: context.typography.caption
+                            .copyWith(color: context.colors.danger),
+                      ),
+                    ),
+                  Expanded(
+                    child: packs == null
+                        ? const _StickerSkeletonGrid()
+                        : packs.isEmpty
+                            ? AppEmptyState(
+                                icon: Icons.emoji_emotions_outlined,
+                                title: 'مفيش ملصقات لسه',
+                                description:
+                                    'اضغط «استيراد» وهات الملصقات اللي عندك من '
+                                    'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
+                                actionLabel: 'استيراد ملصقات',
+                                onAction: _importing ? null : _import,
+                              )
+                            : _buildPacksBody(packs),
+                  ),
+                ],
               ),
             ),
           ),
@@ -405,5 +632,31 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       ),
     );
   }
-}
 
+  Widget _buildPacksBody(List<StickerPack> packs) {
+    final items = _itemsForTab(packs);
+    return Column(
+      children: <Widget>[
+        _tabsBar(packs),
+        Expanded(
+          child: items.isEmpty
+              ? _emptyState()
+              : GridView.builder(
+                  padding: const EdgeInsets.all(Space.u12),
+                  // حد أقصى لعرض الخانة: على شاشة عريضة
+                  // (أو شيت بقى scroll-controlled) الأربع
+                  // خانات كانوا بيتوسّعوا لـ٣٥٠ بكسل للملصق.
+                  gridDelegate:
+                      const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: Sizes.stickerTileMin,
+                    mainAxisSpacing: Space.u8,
+                    crossAxisSpacing: Space.u8,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) => _stickerTile(items[index]),
+                ),
+        ),
+      ],
+    );
+  }
+}
