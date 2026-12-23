@@ -62,7 +62,6 @@ declare
   v_refs  text[];
   v_ref   text;
   v_parts text[];
-  v_owner text;
 begin
   -- الرسائل اللي بيحطها السيرفر (sender_id فاضي بعد حذف حساب) مش بتتحقق.
   -- RLS بتاعة الإدخال بتمنع العميل يدخل sender_id فاضي، فالباب ده للسيرفر بس.
@@ -97,35 +96,39 @@ begin
 
     if v_parts[1] in ('status', 'avatar') and array_length(v_parts, 1) = 3 then
       continue;  -- مش مسار ميديا محادثة
+
     elsif v_parts[1] = 'chat' and array_length(v_parts, 1) = 4 then
-      v_owner := v_parts[3];
+      -- B2: chat/<chat_id>/<uid>/<file>
+      -- الرفع المباشر لازم يطابق المحادثة اللي الرسالة بتتبعت فيها **و**
+      -- مجلد المرسل. المطابقة بمجلد المرسل لوحدها بتسمح لعضو اتشال من محادثة
+      -- إنه يعيد استخدام مسار ملف كان رفعه فيها ويبعته في محادثة تانية —
+      -- فيعدّي من غير فحص التحويل، وكل أعضاء المحادثة الجديدة يقراوه عبر
+      -- media-read-url.
+      if new.type <> 'sticker'
+         and v_parts[2] = new.chat_id::text
+         and v_parts[3] = new.sender_id::text then
+        continue;
+      end if;
+
     elsif array_length(v_parts, 1) = 3 then
       -- 3 مقاطع ليها معنيين، والفرق بينهم مش في الشكل:
       --   <chat_id>/<uid>/<file>  ميديا محادثة (باكت Supabase القديم)
       --   <uid>/<pack_id>/<file>  ملصق (chat_screen.dart:4713 بيكتب
       --                           metadata.path لرسالة نوعها 'sticker')
-      -- لازم الاتنين: المسار في المحادثة اللي الرسالة بتتبعت فيها **و** في
-      -- مجلد المرسل. المقارنة بمجلد المرسل لوحدها بتسمح لعضو اتشال من محادثة
-      -- إنه ياخد مسار ملف قديم كان رفعه فيها ويبعته في محادثة تانية — فيعدّي
-      -- من غير فحص التحويل، وكل أعضاء المحادثة الجديدة يبقوا قادرين يقراوه
-      -- عبر chat_media_select_forwarded.
       if new.type <> 'sticker'
          and v_parts[1] = new.chat_id::text
          and v_parts[2] = new.sender_id::text then
         continue;  -- ميديا محادثة رفعها المرسل نفسه في نفس المحادثة
       end if;
+
       if new.type = 'sticker' and v_parts[1] = new.sender_id::text then
         continue;  -- ملصق في مجلد صاحبه
       end if;
-      -- غير كده: إما تحويل، أو مسار مش بتاع المرسل. بيتحقق تحت.
-      v_owner := v_parts[2];
+
     else
       -- شكل مش معروف: بنرفضه بدل ما نعدّيه.
       raise exception 'media path not allowed: %', v_ref using errcode = '42501';
     end if;
-
-    -- مسار في مجلد المرسل نفسه: الأوبجكت اللي رفعه هو.
-    continue when v_owner = new.sender_id::text;
 
     -- تحويل: لازم تكون فيه رسالة حيّة بنفس المسار في محادثة المرسل عضو فيها.
     if exists (
