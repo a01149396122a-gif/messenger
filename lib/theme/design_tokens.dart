@@ -968,19 +968,19 @@ abstract final class MessageOverlayMetrics {
   static const double blurSigma = 12;
 
   /// ارتفاع شريط الإيموجي.
-  static const double reactionBarHeight = 52;
+  static const double reactionBarHeight = 56;
 
   /// حجم الإيموجي نفسه جوه الشريط.
-  static const double reactionEmojiSize = 24;
+  static const double reactionEmojiSize = 28;
 
   /// هدف اللمس لكل إيموجي.
-  static const double reactionItemSize = 40;
+  static const double reactionItemSize = 44;
 
   /// عرض قائمة الأفعال.
   static const double actionMenuWidth = 236;
 
   /// ارتفاع صف الفعل الواحد.
-  static const double actionRowHeight = 46;
+  static const double actionRowHeight = 48;
 
   /// أقل ارتفاع بنسمح بيه للقائمة على شاشة قصيرة: صفين.
   static const double minMenuHeight = actionRowHeight * 2;

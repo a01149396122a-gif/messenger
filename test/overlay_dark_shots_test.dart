@@ -1,11 +1,25 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/chat/widgets/message_context_overlay.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:messenger/theme/chat_colors.dart';
 
 /// لقطة لقائمة الضغط المطوّل بالثيم الأسود اللي المستخدم بيشتغل بيه.
+Future<void> _loadEmoji() async {
+  final File f = File('/tmp/fonts/NotoEmoji.ttf');
+  if (!f.existsSync()) return;
+  final FontLoader l = FontLoader('NotoColorEmoji');
+  l.addFont(
+    Future<ByteData>.value(ByteData.view(f.readAsBytesSync().buffer)),
+  );
+  await l.load();
+}
+
 void main() {
+  setUpAll(_loadEmoji);
   testWidgets('overlay dark rtl', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -18,6 +32,11 @@ void main() {
       MaterialApp(
         theme: base.copyWith(
           extensions: <ThemeExtension<dynamic>>[AppChatColors.dark],
+          // الرندر في الاختبار مش بيورّث خط إيموجي من النظام، فالرموز
+          // كانت بتطلع مربعات فاضية. بنحمّل NotoEmoji كخط احتياطي.
+          textTheme: base.textTheme.apply(
+            fontFamilyFallback: const <String>['NotoColorEmoji'],
+          ),
         ),
         builder: (BuildContext context, Widget? child) => Directionality(
           textDirection: TextDirection.rtl,
