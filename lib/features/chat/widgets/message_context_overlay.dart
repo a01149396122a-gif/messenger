@@ -355,10 +355,16 @@ class _MessageContextOverlayPage extends StatelessWidget {
     if (overflow > 0) shift -= overflow;
     if (barTop + shift < minTop) shift = minTop - barTop;
 
-    final double menuWidth =
-        math.min(MessageOverlayMetrics.actionMenuWidth, screen.width - margin * 2);
+    // عرض القائمة = عرض الفقاعة نفسها: البلوك كله بيبقى حرف واحد،
+    // ومفيش خطوة ناحية الشمال بين الفقاعة والقائمة.
+    final double menuWidth = math.min(
+      math.min(MessageOverlayMetrics.actionMenuWidth, screen.width - margin * 2),
+      visual.width,
+    );
+    // شريط الإيموجي مش بيعرض أكتر من عرض الفقاعة: لو طلع أوسع منها
+    // بيبقى حرفين مش حرف واحد، والفرق بيبان كخطوة في البلوك.
     final double barWidth = math.min(
-      screen.width - margin * 2,
+      math.min(screen.width - margin * 2, visual.width),
       reactionPalette.length * MessageOverlayMetrics.reactionItemSize +
           Space.u16,
     );
@@ -393,7 +399,7 @@ class _MessageContextOverlayPage extends StatelessWidget {
                     sigmaY: MessageOverlayMetrics.blurSigma,
                   ),
                   child: ColoredBox(
-                    color: colors.scrim.withValues(alpha: Opacities.a60),
+                    color: colors.scrim.withValues(alpha: Opacities.a45),
                   ),
                 ),
               ),
@@ -422,7 +428,7 @@ class _MessageContextOverlayPage extends StatelessWidget {
                       color: colors.card,
                       borderRadius: BorderRadius.circular(Radii.r28),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: Opacities.a35),
+                        color: colors.border,
                         width: Sizes.borderWidth,
                       ),
                       boxShadow: context.shadows.floating,
@@ -494,10 +500,13 @@ class _MessageContextOverlayPage extends StatelessWidget {
             ),
 
           // الفقاعة نفسها، في مكانها، مرفوعة بهالة لونية.
+          // المعاينة بتترسم على نفس المستطيل اللي الشريط والقائمة
+          // بيتحاذوا معاه، مش على مستطيل الصف كامل — وإلا حرفها بيطلع
+          // مختلف عنهم بكسلين وده اللي كان بيبان كعدم محاذاة.
           Positioned(
-            top: bubbleRect.top + shift,
-            left: bubbleRect.left,
-            width: bubbleRect.width,
+            top: visual.top + shift,
+            left: visual.left,
+            width: visual.width,
             // الارتفاع المقاس نفسه: المعاينة بتتقفل على صندوق الصف بالبكسل،
             // ومفيش أي ودجت جواها بياخد ارتفاع لا نهائي من الستاك.
             height: bubbleRect.height,

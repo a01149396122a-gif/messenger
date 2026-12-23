@@ -992,7 +992,7 @@ abstract final class MessageOverlayMetrics {
   static const double previewRestScale = 0.96;
 
   /// الفقاعة في آخر الحركة — أكبر من 1 شوية، فبتبان «مرفوعة» عن الشات.
-  static const double previewLiftScale = 1.02;
+  static const double previewLiftScale = 1.0;
 
   /// بداية تكبير القائمة (من 92% لـ100%).
   static const double menuEnterScale = 0.92;
