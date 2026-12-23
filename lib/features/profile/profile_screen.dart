@@ -480,6 +480,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
       if (sure != true) return;
+      // نفس الحالة: الشاشة ممكن تكون خرجت والديالوج لسه بيسأل.
+      if (!mounted) return;
       setState(() => _busy = true);
       try {
         await widget.repository.clearMyPhoneHash();
