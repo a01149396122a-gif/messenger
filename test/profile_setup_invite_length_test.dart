@@ -16,10 +16,10 @@ void main() {
       theme: AppTheme.dark(),
       home: ProfileSetupScreen(
         repository: FakeRepository(),
-        authUser: User(
+        authUser: const User(
           id: 'me',
-          appMetadata: const <String, dynamic>{},
-          userMetadata: const <String, dynamic>{},
+          appMetadata: <String, dynamic>{},
+          userMetadata: <String, dynamic>{},
           aud: 'authenticated',
           createdAt: '2026-12-01T00:00:00Z',
         ),
