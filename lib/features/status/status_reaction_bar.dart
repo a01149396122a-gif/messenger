@@ -45,6 +45,23 @@ class _StatusReactionBarState extends State<StatusReactionBar> {
   }
 
   @override
+  void didUpdateWidget(StatusReactionBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.statusId == widget.statusId) return;
+    // العارض بينتقل لحالة تانية في نفس مكان الشريط في الشجرة، فالـState
+    // بيتعاد استخدامه: التفاعل القديم كان بيفضل معروض (والإمبوجي بتاعي
+    // بتاع الحالة اللي فاتت يبان مختار)، والاشتراك الحى كان فاضل على الحالة
+    // القديمة، فالتغييرات الجديدة ما كانتش بتوصل خالص.
+    _reactions = StatusReactions.empty;
+    _busy = false;
+    unawaited(_changes?.cancel());
+    _changes = widget.repository
+        .watchReactionChanges(widget.statusId)
+        .listen((_) => _load());
+    unawaited(_load());
+  }
+
+  @override
   void dispose() {
     _changes?.cancel();
     super.dispose();

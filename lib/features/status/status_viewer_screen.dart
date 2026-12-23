@@ -113,6 +113,29 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _startCurrent();
   }
 
+  /// آخر حالة مش منتهية من الموضع ([group], [item]) وانت راجع لورا، أو
+  /// null لو مفيش ولا واحدة شغالة.
+  ///
+  /// الرجوع كان بينزل على الحالة اللي قبلها من غير ما يسأل إذا كانت لسه
+  /// شغالة، فسحب لليمين كان بيرجّع حالة منتهية للشاشة. نفس [_firstLiveFrom]
+  /// بس في الاتجاه التاني.
+  ({int group, int item})? _lastLiveFrom(int group, int item) {
+    var g = group;
+    var i = item;
+    while (g >= 0) {
+      if (i >= _groups[g].items.length) i = _groups[g].items.length - 1;
+      while (i >= 0) {
+        if (_groups[g].items[i].expiresAt.isAfter(_now)) {
+          return (group: g, item: i);
+        }
+        i--;
+      }
+      g--;
+      if (g >= 0) i = _groups[g].items.length - 1;
+    }
+    return null;
+  }
+
   /// أول حالة مش منتهية من الموضع ([group], [item]) وانت ماشي لقدام، أو
   /// null لو مفيش ولا واحدة شغالة.
   ({int group, int item})? _firstLiveFrom(int group, int item) {
@@ -248,7 +271,15 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     final item = _item;
     if (_group.seenIds.contains(item.id) || _marked.contains(item.id)) return;
     _marked.add(item.id);
-    unawaited(widget.repository.markViewed(item.id).catchError((_) {}));
+    // لو التسجيل فشل (شبكة قطعت، أو الحالة اتشالت في نفس اللحظة) بنشيل
+    // العلامة: من غير كده المشاهدة كانت بتضيع للسشن كله، والرجوع للحالة
+    // ما كانش بيعيد المحاولة، فصاحبها كان بيشوف «صفر مشاهدين» وهو
+    // اتفرج عليها.
+    unawaited(
+      widget.repository.markViewed(item.id).catchError((_) {
+        _marked.remove(item.id);
+      }),
+    );
   }
 
   /// بيسخّن لينك قراءة الحالات التانية في نفس المجموعة (وأول حالة في اللي
@@ -287,40 +318,51 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   void _previous() {
     if (!mounted) return;
-    if (_itemIndex > 0) {
-      setState(() => _itemIndex--);
+    // الرجوع بيعدّي المنتهي كمان، مش بس التقدم.
+    final live = _lastLiveFrom(_groupIndex, _itemIndex - 1);
+    if (live == null) {
       _startCurrent();
       return;
     }
-    if (_groupIndex > 0) {
-      setState(() {
-        _groupIndex--;
-        _itemIndex = _groups[_groupIndex].items.length - 1;
-      });
-      _startCurrent();
-      return;
-    }
+    setState(() {
+      _groupIndex = live.group;
+      _itemIndex = live.item;
+    });
     _startCurrent();
   }
 
   void _nextPerson() {
-    if (_groupIndex + 1 < _groups.length) {
-      setState(() {
-        _groupIndex++;
-        _itemIndex = 0;
-      });
-      _startCurrent();
+    if (!mounted) return;
+    // أول حالة شغالة عند اللي بعده — ولو مفيش، بيدوّر لقدام لحد ما يلاقي
+    // حد عنده حالة شغالة، وإلا العارض بيقفل بدل ما يفتح على حالة منتهية.
+    final live = _firstLiveFrom(_groupIndex + 1, 0);
+    if (live == null) {
+      _close();
+      return;
     }
+    setState(() {
+      _groupIndex = live.group;
+      _itemIndex = live.item;
+    });
+    _startCurrent();
   }
 
   void _previousPerson() {
-    if (_groupIndex > 0) {
-      setState(() {
-        _groupIndex--;
-        _itemIndex = 0;
-      });
+    if (!mounted || _groupIndex == 0) return;
+    // آخر حالة شغالة عند اللي قبله (مش أول حالة: الرجوع بيكمّل من الآخر).
+    final live = _lastLiveFrom(
+      _groupIndex - 1,
+      _groups[_groupIndex - 1].items.length - 1,
+    );
+    if (live == null) {
       _startCurrent();
+      return;
     }
+    setState(() {
+      _groupIndex = live.group;
+      _itemIndex = live.item;
+    });
+    _startCurrent();
   }
 
   void _close() {
@@ -1298,6 +1340,17 @@ class _ViewersCapsuleState extends State<_ViewersCapsule> {
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_ViewersCapsule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.statusId == widget.statusId) return;
+    // الكبسولة بتفضل في نفس مكانها في الشجرة لما العارض ينتقل لحالة تانية،
+    // فالـState بيتعاد استخدامه و`initState` ما بتتنادش تاني: العدد كان
+    // بيفضل عدد الحالة اللي فتحنا عليها.
+    _count = null;
     _load();
   }
 
