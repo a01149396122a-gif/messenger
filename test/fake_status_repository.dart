@@ -20,6 +20,9 @@ class FakeStatusRepository implements StatusRepository {
   Object? loadError;
   Object? publishError;
 
+  /// لو اتحط، نداء مشاهدي الحالة بيرمي بيه بدل ما يرجّع القايمة.
+  Object? viewersError;
+
   /// مشاهدي كل حالة: status id → قائمة المشاهدين.
   Map<String, List<StatusViewer>> viewersByStatus =
       <String, List<StatusViewer>>{};
@@ -172,6 +175,8 @@ class FakeStatusRepository implements StatusRepository {
   int viewerCalls = 0;
 
   Future<List<StatusViewer>> viewers(String statusId) async {
+    final err = viewersError;
+    if (err != null) throw err;
     viewerCalls++;
     return viewersByStatus[statusId] ?? const <StatusViewer>[];
   }
