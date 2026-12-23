@@ -957,6 +957,82 @@ abstract final class ChatMediaMetrics {
   static const double minSide = 64;
 }
 
+/// مقاسات قائمة الضغط المطوّل والتفاعلات (الفقاعة المرفوعة + شريط الإيموجي
+/// + قائمة الأفعال).
+///
+/// الودجت نفسه (`message_context_overlay`) مكتوب من غير أي رقم: كل مسافة
+/// واستدارة وشفافية ومدة بتتسحب من هنا أو من [Space]/[Radii]/[Sizes]/
+/// [Opacities]/[AppMotion]، واللي مش موجود فيهم بيضاف هنا.
+abstract final class MessageOverlayMetrics {
+  /// قوة ضباب الخلفية (BackdropFilter) تحت القائمة.
+  static const double blurSigma = 12;
+
+  /// ارتفاع شريط الإيموجي.
+  static const double reactionBarHeight = 56;
+
+  /// حجم الإيموجي نفسه جوه الشريط.
+  static const double reactionEmojiSize = 28;
+
+  /// هدف اللمس لكل إيموجي.
+  static const double reactionItemSize = 44;
+
+  /// عرض قائمة الأفعال.
+  static const double actionMenuWidth = 236;
+
+  /// ارتفاع صف الفعل الواحد.
+  static const double actionRowHeight = 48;
+
+  /// أقل ارتفاع بنسمح بيه للقائمة على شاشة قصيرة: صفين.
+  static const double minMenuHeight = actionRowHeight * 2;
+
+  /// ضباب الهالة اللي تحت الفقاعة المرفوعة.
+  static const double previewShadowBlur = 28;
+
+  /// الفقاعة وهي بتترفع (بداية الحركة) — أصغر من 1 شوية.
+  static const double previewRestScale = 0.96;
+
+  /// الفقاعة في آخر الحركة — أكبر من 1 شوية، فبتبان «مرفوعة» عن الشات.
+  static const double previewLiftScale = 1.0;
+
+  /// بداية تكبير القائمة (من 92% لـ100%).
+  static const double menuEnterScale = 0.92;
+
+  /// بداية تكبير شريط الإيموجي (من 85% لـ100%).
+  static const double barEnterScale = 0.85;
+
+  /// أقل ارتفاع متاح بنحسب عليه التخطيط على شاشة قصيرة.
+  static const double minBlockHeight = 120;
+
+  /// أقصى ارتفاع بيوصله الشريط وهو بيتدرّج (نسبة من مدة الفتح).
+  static const double staggerMaxStart = 0.55;
+
+  /// ارتفاع شريط الأدوات اللي بياخد مكان الهيدر وقت اختيار رسالة (من غير
+  /// الـsafe area).
+  static const double selectionBarHeight = kToolbarHeight;
+
+  /// أقصى عدد أفعال بتتعرض كأيقونات في شريط الأدوات؛ الباقي في «⋮».
+  static const int selectionBarMaxInline = 5;
+
+  /// أقل مساحة لمس لأيقونة في شريط الأدوات.
+  static const double selectionBarIconTarget = 40;
+
+  /// قطر دايرة «+» في آخر شريط الإيموجي.
+  static const double moreReactionsDiameter = 32;
+
+  /// الإيموجي اللي بتفتحهم «+».
+  static const List<String> extraReactions = <String>[
+    '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
+    '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
+    '😘', '😗', '😚', '😙', '🥲', '😋', '😛', '😜',
+    '🤪', '😝', '🤗', '🤭', '🤫', '🤔', '😐', '😑',
+    '😶', '😏', '😒', '🙄', '😬', '😮‍💨', '🤥', '😌',
+    '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
+    '👍', '👎', '👏', '🙌', '🤝', '🙏', '💪', '✌️',
+    '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
+    '🔥', '✨', '🎉', '😭', '😢', '😡', '🤬', '💔',
+  ];
+}
+
 /// Opacity steps for overlays, tints and shadows.
 ///
 /// الشفافية قيمة تصميم زي أي قيمة تانية: مفيش `0.45` مكتوب في شاشة. الاسم
