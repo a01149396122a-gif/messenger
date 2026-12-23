@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/design_tokens/voice_tokens.dart';
+import '../../../core/haptics/app_haptics.dart';
 import 'audio_recorder_adapter.dart';
 import 'waveform_engine.dart';
 
@@ -69,7 +69,6 @@ class VoiceRecordController extends ChangeNotifier {
     required VoiceTempFileStore fileStore,
     required Future<String> Function(String localId) buildFilePath,
     required String Function() generateLocalId,
-    required bool Function() isHapticsEnabled,
     required bool Function() isHighQuality,
     required void Function(RecordedVoicePayload payload) onReadyToSend,
     required VoidCallback onQuickTapHint,
@@ -80,7 +79,6 @@ class VoiceRecordController extends ChangeNotifier {
         _fileStore = fileStore,
         _buildFilePath = buildFilePath,
         _generateLocalId = generateLocalId,
-        _isHapticsEnabled = isHapticsEnabled,
         _isHighQuality = isHighQuality,
         _onReadyToSend = onReadyToSend,
         _onQuickTapHint = onQuickTapHint,
@@ -92,7 +90,6 @@ class VoiceRecordController extends ChangeNotifier {
   final VoiceTempFileStore _fileStore;
   final Future<String> Function(String localId) _buildFilePath;
   final String Function() _generateLocalId;
-  final bool Function() _isHapticsEnabled;
   final bool Function() _isHighQuality;
   final void Function(RecordedVoicePayload payload) _onReadyToSend;
   final VoidCallback _onQuickTapHint;
@@ -427,7 +424,7 @@ class VoiceRecordController extends ChangeNotifier {
     _setState(VoiceRecordState.finalizing);
 
     // أقل من الحد الأدنى: مسح صامت من غير أي رسالة في الشات.
-    if (durationMs < VoiceTokens.minValidDurationMs || localId == null) {
+    if (durationMs < VoiceTokens.minRecordingMs || localId == null) {
       await _safeCancelRecorder();
       await _deleteTempFile(fallbackPath);
       _resetToIdle();
@@ -468,21 +465,16 @@ class VoiceRecordController extends ChangeNotifier {
 
   // ------------------------------------------------------------ أدوات
 
-  void _hapticLight() {
-    if (_isHapticsEnabled()) HapticFeedback.lightImpact();
-  }
+  // كل اهتزاز في التطبيق بيعدي على بوابة واحدة ([AppHaptics])، وهي اللي
+  // بتحترم مفتاح «الاهتزازات» في الإعدادات — مفيش نداء مباشر لـ
+  // HapticFeedback هنا.
+  void _hapticLight() => AppHaptics.trigger(AppHaptic.light);
 
-  void _hapticMedium() {
-    if (_isHapticsEnabled()) HapticFeedback.mediumImpact();
-  }
+  void _hapticMedium() => AppHaptics.trigger(AppHaptic.medium);
 
-  void _hapticHeavy() {
-    if (_isHapticsEnabled()) HapticFeedback.heavyImpact();
-  }
+  void _hapticHeavy() => AppHaptics.trigger(AppHaptic.heavy);
 
-  void _hapticTick() {
-    if (_isHapticsEnabled()) HapticFeedback.selectionClick();
-  }
+  void _hapticTick() => AppHaptics.trigger(AppHaptic.selection);
 
   void _setState(VoiceRecordState next) {
     if (_disposed || _state == next) return;

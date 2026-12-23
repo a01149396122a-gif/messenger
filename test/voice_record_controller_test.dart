@@ -120,7 +120,6 @@ class _Harness {
       fileStore: store,
       buildFilePath: (String id) async => '/tmp/voice_$id.m4a',
       generateLocalId: () => 'voice-1',
-      isHapticsEnabled: () => false,
       isHighQuality: () => false,
       onReadyToSend: sent.add,
       onQuickTapHint: () => hints++,
@@ -286,8 +285,7 @@ void main() {
         fileStore: store,
         buildFilePath: (String id) async => '/tmp/$id.m4a',
         generateLocalId: () => 'v1',
-        isHapticsEnabled: () => false,
-        isHighQuality: () => true,
+          isHighQuality: () => true,
         onReadyToSend: (_) {},
         onQuickTapHint: () {},
         onPermissionDenied: () {},
@@ -522,12 +520,12 @@ void main() {
       expect(h.recorder.stopCount, 0);
     });
 
-    testWidgets('مدة أقل من 600ms: مسح صامت ومفيش إرسال', (tester) async {
+    testWidgets('مدة أقل من الحد الأدنى (700ms): مسح صامت ومفيش إرسال', (tester) async {
       final h = _Harness();
       addTearDown(h.dispose);
       await _hold(tester, h);
 
-      h.watch.setElapsedMs(VoiceTokens.minValidDurationMs - 100);
+      h.watch.setElapsedMs(VoiceTokens.minRecordingMs - 100);
       h.controller.onPointerUp();
       await tester.pump();
       await tester.pump();
@@ -538,7 +536,7 @@ void main() {
       expect(h.hints, 1);
     });
 
-    testWidgets('مدة 600ms أو أكتر: حمولة كاملة بالموجة', (tester) async {
+    testWidgets('مدة الحد الأدنى أو أكتر: حمولة كاملة بالموجة', (tester) async {
       final h = _Harness();
       addTearDown(h.dispose);
       await _hold(tester, h);

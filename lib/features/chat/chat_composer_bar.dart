@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../core/flags/feature_flags.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/design/design.dart';
+import 'voice/voice_composer_widgets.dart';
+import 'voice/voice_record_controller.dart';
 
 /// شريط الكتابة: حقل كبسولة فيه الإيموجي يمين والمرفقات شمال، وزر دائري
 /// واحد برّه على الشمال (مايك لما الحقل فاضي، إرسال أول ما يكتب حرف)،
@@ -40,6 +45,7 @@ class ChatComposerBar extends StatelessWidget {
     required this.onFinishRecording,
     required this.onOpenStickers,
     required this.onOpenAttachments,
+    this.voice,
   });
 
   /// المستخدم قارئ في الجروب: مفيش كتابة خالص.
@@ -86,8 +92,40 @@ class ChatComposerBar extends StatelessWidget {
   final VoidCallback onOpenStickers;
   final VoidCallback onOpenAttachments;
 
+  /// ماكينة التسجيل السبع حالات (null = السلوك القديم بالضغط).
+  ///
+  /// لما تبقى موجودة، المضيف الثابت [VoiceRecordHost] هو اللي بيستقبل اللمس،
+  /// والمايك بيبقى رسم بس (من غير `onTap`)، وشريط التسجيل بيتغذى من حالة
+  /// الماكينة بدل أعلام الشاشة.
+  final VoiceRecordController? voice;
+
   @override
   Widget build(BuildContext context) {
+    final Widget bar = _buildBar(context);
+    final VoiceRecordController? voice = this.voice;
+    if (voice == null) return bar;
+    // المستمع الثابت: نوعه ومفتاحه ما بيتغيّرش مهما اتغيّر اللي تحته.
+    return VoiceRecordHost(controller: voice, child: bar);
+  }
+
+  Widget _buildBar(BuildContext context) {
+    final VoiceRecordController? voice = this.voice;
+    if (voice != null) {
+      return AnimatedBuilder(
+        animation: voice,
+        builder: (BuildContext context, Widget? _) {
+          final VoiceRecordState state = voice.state;
+          if (state != VoiceRecordState.idle) {
+            return _voiceBar(context, voice);
+          }
+          return _inputBar(context, voice);
+        },
+      );
+    }
+    return _inputBar(context, null);
+  }
+
+  Widget _inputBar(BuildContext context, VoiceRecordController? voice) {
     final c = AppChatColors.of(context);
     if (!canWrite) {
       return Container(
@@ -108,12 +146,12 @@ class ChatComposerBar extends StatelessWidget {
       );
     }
 
-    if (startingRecording) {
+    if (voice == null && startingRecording) {
       // قبل شريط التسجيل: الطلب لسه معلّق، فالشريط بيقول كده بصراحة.
       return _pendingBar(context);
     }
 
-    if (recording) {
+    if (voice == null && recording) {
       // شريط التسجيل بيتمدّد من ناحية end مع fade (صف ١٧).
       return TweenAnimationBuilder<double>(
         key: const ValueKey<String>('recording-bar-in'),
@@ -253,7 +291,7 @@ class ChatComposerBar extends StatelessWidget {
             ),
             const SizedBox(width: Space.u8),
             // المايك/الإرسال بره الكبسولة على الشمال، زي المرجع.
-            _action(context, c),
+            _action(context, c, voice),
           ],
         ),
       ),
@@ -287,7 +325,11 @@ class ChatComposerBar extends StatelessWidget {
 
   /// الزر الدائري الواحد: مايك والحقل فاضي، ويتحول سهم إرسال في 150ms أول
   /// ما يكتب حرف.
-  Widget _action(BuildContext context, AppChatColors c) {
+  Widget _action(
+    BuildContext context,
+    AppChatColors c,
+    VoiceRecordController? voice,
+  ) {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
@@ -346,7 +388,7 @@ class ChatComposerBar extends StatelessWidget {
                 child: InkWell(
                   onTap: hasText
                       ? onSend
-                      : (sending || sendingVoice || pending
+                      : (voice != null || sending || sendingVoice || pending
                           ? null
                           : onStartRecording),
                   child: Center(
@@ -403,6 +445,131 @@ class ChatComposerBar extends StatelessWidget {
         );
       },
     );
+  }
+
+
+  /// شريط التسجيل في وضع الماكينة السبع حالات.
+  ///
+  /// نفس شكل [_recordingBar] (نفس المقاسات ونفس الألوان) لكن المحتوى بيتغذى
+  /// من حالة الماكينة: موجة حية بدل النقطة الثابتة، وزرار إيقاف/استكمال
+  /// للمسجل المثبّت. كل الأرقام هنا منقولة من [_recordingBar] بنفس الوسوم —
+  /// مفيش رقم جديد مخترع.
+  Widget _voiceBar(BuildContext context, VoiceRecordController voice) {
+    final c = AppChatColors.of(context);
+    final VoiceRecordState state = voice.state;
+    final bool canPause = FeatureFlags.voiceLockAndPause &&
+        (state == VoiceRecordState.locked || state == VoiceRecordState.paused);
+    final bool showWave = FeatureFlags.liveEcgWaveform &&
+        (state == VoiceRecordState.holding ||
+            state == VoiceRecordState.locked);
+    return Container(
+      color: c.inputBarBg,
+      padding: const EdgeInsets.fromLTRB(Space.u8, Space.u6, Space.u8, Space.u8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: <Widget>[
+            IconButton(
+              tooltip: 'إلغاء',
+              onPressed: () => unawaited(voice.cancelRecording()),
+              icon: const Icon(Icons.close_rounded),
+              color: context.colors.danger,
+            ),
+            Expanded(
+              child: Container(
+                height: 44, // design-lint: ok (نفس ارتفاع كبسولة شريط التسجيل)
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.lg),
+                decoration: BoxDecoration(
+                  color: c.inputFieldBg,
+                  borderRadius: BorderRadius.circular(context.radii.lg),
+                  border: Border.all(
+                    color: context.colors.danger
+                        .withValues(alpha: Opacities.a35),
+                  ),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    if (showWave)
+                      Expanded(
+                        child: SizedBox(
+                          height: 28, // design-lint: ok (داخل كبسولة 44)
+                          child: LiveEcgWaveform(samples: voice.waveform.liveSamples),
+                        ),
+                      )
+                    else
+                      PulseDot(
+                        child: Icon(
+                          Icons.fiber_manual_record,
+                          size: 12, // design-lint: ok (نقل حرفي لنقطة التسجيل)
+                          color: context.colors.danger,
+                        ),
+                      ),
+                    SizedBox(width: context.spacing.sm),
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: voice.elapsed,
+                      builder: (BuildContext context, Duration elapsed, _) {
+                        return Text(
+                          _voiceDurationLabel(elapsed, state),
+                          style: context.typography.button.copyWith(
+                            color: context.colors.textPrimary,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const Spacer(),
+                    if (canPause)
+                      IconButton(
+                        tooltip: state == VoiceRecordState.paused
+                            ? 'استكمال'
+                            : 'إيقاف مؤقت',
+                        onPressed: () => unawaited(voice.togglePauseResume()),
+                        icon: Icon(
+                          state == VoiceRecordState.paused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          size: 22, // design-lint: ok (نفس مقاس أيقونة الشريط)
+                        ),
+                        color: context.colors.textSecondary,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(width: context.spacing.sm),
+            SizedBox(
+              height: 48, // design-lint: ok (نفس زر الإرسال في الشريط)
+              width: 48, // design-lint: ok
+              child: ElevatedButton(
+                onPressed: state == VoiceRecordState.finalizing
+                    ? null
+                    : () => unawaited(voice.sendRecording()),
+                style: ElevatedButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  shape: const CircleBorder(),
+                  minimumSize: const Size(48, 48), // design-lint: ok
+                ),
+                child: const Icon(
+                  Icons.send_rounded,
+                  size: 22, // design-lint: ok (نقل حرفي لأيقونة الإرسال)
+                  textDirection: TextDirection.rtl,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// المدة زي ما الشات بيعرضها: د:ث، ومن غير وميض.
+  String _voiceDurationLabel(Duration elapsed, VoiceRecordState state) {
+    final int seconds = elapsed.inSeconds;
+    final String mm = (seconds ~/ 60).toString();
+    final String ss = (seconds % 60).toString().padLeft(2, '0');
+    return 'بنسجل $mm:$ss';
   }
 
   /// شريط الانتظار: الإذن لسه معلّق أو `getUserMedia` لسه ما ردّتش.
