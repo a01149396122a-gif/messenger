@@ -43,8 +43,13 @@ void main() {
       );
     });
 
-    test('رسالة غير معروفة بتفضل زي ما هي مش بتختفي', () {
-      expect(groupActionErrorText(_err('some new server error')), 'some new server error');
+    // قبل كده كان النص الخام بيتعرض زي ما هو، فمستخدم في واجهة عربية
+    // كان بيقرأ إنجليزي. دلوقتي بياخد رسالة عربية عامة، والنص الخام
+    // بيروح للوج في وضع التطوير بس (شوف group_unknown_error_test.dart).
+    test('رسالة غير معروفة بتظهر عربي عام بدل النص الخام', () {
+      final text = groupActionErrorText(_err('some new server error'));
+      expect(text, isNot('some new server error'));
+      expect(text, contains('جرّب تاني'));
     });
 
     test('خطأ مش من السيرفر بيرجع نص عربي عام مش فراغ', () {

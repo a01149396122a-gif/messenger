@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -22,6 +23,9 @@ import '../../design/numerals.dart';
 /// كده اللي مش متغطي هنا كان بيتعرض بالإنجليزي زي ما هو في تطبيق عربي بحت،
 /// والمستخدم ما كانش يفهم إيه اللي منعه. كل رسالة معروفة ليها ترجمة، وأي
 /// رسالة جديدة بتفضل زي ما هي بدل ما تختفي.
+const String _unknownGroupError =
+    'مش قادر أكمّل العملية دي دلوقتي. جرّب تاني بعد شوية.';
+
 String groupActionErrorText(Object error) {
   if (error is PostgrestException) {
     final raw = error.message.trim();
@@ -56,7 +60,11 @@ String groupActionErrorText(Object error) {
       }
       if (lower.contains('not signed in')) return 'لازم تسجّل دخول تاني.';
       if (lower.contains('bad role')) return 'الدور ده مش معروف.';
-      return raw;
+      // رسالة مش معروفة: المستخدم بيشوف عربي عام، والنص الخام بيروح
+      // للوج في وضع التطوير بس — ده اللي بيخلينا نلاقي الرسايل الجديدة
+      // ونضيفها فوق، من غير ما حد يقرأ إنجليزي في واجهة عربية.
+      if (kDebugMode) debugPrint('[group] رسالة سيرفر غير معروفة: $raw');
+      return _unknownGroupError;
     }
   }
   return AuthService.arabicError(error);
