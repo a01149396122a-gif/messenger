@@ -187,10 +187,47 @@ class B2MediaStorage implements MediaStorage {
     required String uid,
     required String name,
   }) {
-    final safe = name.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
+    final safe = sanitizeUploadName(name);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     return 'chat/$chatId/$uid/${stamp}_$safe';
   }
+
+  /// اسم الملف اللي بيدخل مسار التخزين.
+  ///
+  /// الباك إند بيرفض المسارات اللي فيها `?` `#` `%` `\` أو محارف تحكّم،
+  /// وأي مقطع نقطي (`.` / `..`) — فملف اسمه «report#1.pdf» كان بيوقف
+  /// الرفع. التنظيف هنا **بس** عند بناء المسار: الاسم المعروض للمستخدم
+  /// في الواجهة بيفضل زي ما هو.
+  static String sanitizeUploadName(String name) {
+    // 1) نفصل الامتداد عشان يفضل سليم.
+    final int dot = name.lastIndexOf('.');
+    final bool hasExt = dot > 0 && dot < name.length - 1;
+    var stem = hasExt ? name.substring(0, dot) : name;
+    var ext = hasExt ? name.substring(dot) : '';
+
+    // 2) المحارف الممنوعة بتتحوّل لشرطة سفلية.
+    stem = stem.replaceAll(_forbiddenPathChars, '_');
+    ext = ext.replaceAll(_forbiddenPathChars, '_');
+
+    // 3) المسافة والرموز التانية زي ما كانت (شكل المسار القديم).
+    stem = stem.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
+    ext = ext.replaceAll(RegExp(r'[^\w\.\-]+'), '_');
+
+    // 4) نقط بادئة: «...» أو «..» ما يبقوش مقطع نقطي، والنتيجة ما تكونش
+    // فاضية.
+    stem = stem.replaceFirst(RegExp(r'^\.+'), '');
+    if (stem.isEmpty) stem = 'file';
+    if (stem == '.' || stem == '..') stem = 'file';
+
+    // 5) الامتداد ما يكونش نقط لوحده.
+    if (ext == '.' || ext == '..') ext = '';
+
+    return '$stem$ext';
+  }
+
+  /// `?` `#` `%` `\` ومحارف التحكّم (C0 وDEL).
+  static final RegExp _forbiddenPathChars =
+      RegExp(r'[?#%\\\x00-\x1F\x7F]');
 
   /// مدة السكوت اللي بعدها الرفع بيتلغى.
   ///
