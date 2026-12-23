@@ -1,19 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <!-- الميدالية بتملا 77% من الـcanvas بتاعها (مقيسة على fg-xxxhdpi: 333 من 432).
-         المنطقة الآمنة في Adaptive Icon هي 66dp من 108dp (61.1%)، وأي حاجة برّاها
-         بتتقصّ مع أقنعة الشركات (شاومي/سامسونج).
-         inset 11% بيخلي أقصى نصف قطر للميدالية 131.7px من 132px، يعني بتلمس الآمن
-         من غير ما تعدّيه. الـ16% كان بيصغّرها لـ52% من الأيقونة (56.6dp) فبقت
-         بتبان أصغر من أيقونات اللانشر التانية.
-         الـmonochrome مش دايرة: أقصى نصف قطر ليها 158px عند طرف الطيارة، فمحتاجة
-         inset أقل (8.5%) عشان توصل لنفس دايرة الآمن. -->
-    <foreground>
-        <inset
-            android:drawable="@mipmap/ic_launcher_foreground"
-            android:inset="11%" />
-    </foreground>
+    <background android:drawable="@android:color/transparent" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
     <monochrome>
         <inset
             android:drawable="@mipmap/ic_launcher_monochrome"
