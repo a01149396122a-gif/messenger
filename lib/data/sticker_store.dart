@@ -46,22 +46,42 @@ class StickerStore {
   }
 
   /// الباكتات المثبتة للمستخدم الحالي، وكل واحد معاه ملصقاته.
+  ///
+  /// الحزم المحذوفة (`deleted_at` مش null، من patch_123) مش بتظهر هنا.
+  /// الفلتر على عمود `sticker_packs.deleted_at` في الاستعلام نفسه، مش في
+  /// سياسة RLS على `sticker_packs`: شاشة تفاصيل ملصق قديم لازم تلاقي اسم
+  /// الحزمة وناشرها حتى لو المالك حذفها.
   Future<List<StickerPack>> installedPacks() async {
     final db = _db;
     if (db == null) return <StickerPack>[];
     try {
-      final rows = await db
-          .from('user_sticker_packs')
-          .select('pack_id, sticker_packs(id, name, tray_path)');
+      // ١) اللي أنا مركّبه. استعلام عادي على عمود واحد، من غير فلتر جوّه
+      //    العلاقة — عشان ما نعتمدش على شكل خاص لفلتر الموارد المدمجة.
+      final installedRows =
+          await db.from('user_sticker_packs').select('pack_id');
+      final installedIds = <String>[
+        for (final row in installedRows as List)
+          if (row is Map && row['pack_id'] is String)
+            row['pack_id'] as String,
+      ];
+      if (installedIds.isEmpty) return <StickerPack>[];
+
+      // ٢) الحزم نفسها، من غير المحذوف.
+      final packRows = await db
+          .from('sticker_packs')
+          .select('id, name, tray_path, deleted_at')
+          .inFilter('id', installedIds)
+          .isFilter('deleted_at', null);
       final packs = <StickerPack>[];
-      for (final row in rows as List) {
+      for (final row in packRows as List) {
         if (row is! Map) continue;
-        final pack = row['sticker_packs'];
-        if (pack is! Map) continue;
+        // حزام أمان تاني لو السيرفر رجّع صف محذوف (نسخة أقدم مثلاً):
+        // الحزمة ما تدخلش القايمة بأي حال.
+        if (row['deleted_at'] != null) continue;
         packs.add(StickerPack(
-          id: pack['id'] as String,
-          name: (pack['name'] as String?) ?? 'حزمة',
-          trayPath: pack['tray_path'] as String?,
+          id: row['id'] as String,
+          name: (row['name'] as String?) ?? 'حزمة',
+          trayPath: row['tray_path'] as String?,
         ));
       }
       if (packs.isEmpty) return packs;
@@ -95,5 +115,22 @@ class StickerStore {
       // الجداول موجودة من patch_023، بس لو حصل أي خطأ الشات شغال عادي
       return <StickerPack>[];
     }
+  }
+
+  /// حذف حزمة من عندي أنا.
+  ///
+  /// السيرفر (patch_123) بيمسح صف التركيب بتاعي، وبعدين بيعمل soft-delete
+  /// على الحزمة لو أنا مالكها ومفيش حد تاني لسه مركّبها. ملفات التخزين مش
+  /// بتتلمس: الملصقات اللي اتبعتت في رسايل بتقرا الملف من مساره، فحذفه
+  /// بيكسرها.
+  ///
+  /// بيرمي لو العملية فشلت — الشيت بيعرض الخطأ ويسيب الحزمة مكانها.
+  Future<void> removePack(String packId) async {
+    final db = _db;
+    if (db == null) throw StateError('not signed in');
+    await db.rpc(
+      'remove_user_sticker_pack',
+      params: <String, dynamic>{'p_pack': packId},
+    );
   }
 }
