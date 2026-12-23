@@ -7,6 +7,7 @@ import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/chat_colors.dart';
+import '../../theme/app_palette.dart';
 import 'chat_doodle_painter.dart';
 
 /// طبقة خلفية المحادثة.
@@ -38,6 +39,11 @@ class ChatWallpaperLayer extends StatelessWidget {
         // الخلفية الافتراضية: لون الشات + نقش رموز رفيع باهت. اللون من
         // الباليت عشان يتغير مع الوضع من غير شرط هنا.
         final chat = AppChatColors.of(context);
+        // الباليت اللي نقشها مقفول (زي أسود واتساب) بتطلع لون صافي
+        // من غير رموز — المستخدم طلب أسود خالص مش أسود منقّط.
+        if (!context.p.doodle) {
+          return ColoredBox(color: chat.chatBackground);
+        }
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[

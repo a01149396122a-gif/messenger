@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
 import '../../design/numerals.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/design_tokens.dart';
 import 'voice_waveform.dart';
 
@@ -480,7 +481,7 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
         height: Sizes.voicePlayButton,
         width: Sizes.voicePlayButton,
         decoration: BoxDecoration(
-          color: context.colors.accentGold,
+          color: context.p.accent,
           shape: BoxShape.circle,
         ),
         child: child,
