@@ -101,6 +101,17 @@ class OutboxFlusher {
     }
   }
 
+  /// بيمسح نسخة محلية من الجهاز — لو موجودة.
+  static Future<void> _deleteLocal(String? path) async {
+    if (path == null || path.isEmpty) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // اتمسح خلاص، أو مقفول: مفيش حاجة تتعمل
+    }
+  }
+
   /// [chatId] فاضي = كل المحادثات.
   static Future<void> flush({
     required ChatRepository repository,
@@ -123,6 +134,17 @@ class OutboxFlusher {
       ..reset()
       ..start();
     try {
+      // بصمة الجلسة: المحاولة دي اتبدأت لحساب معيّن. لو المستخدم اتغير
+      // (أو الطابور اتصفّر) في نص الحلقة، أي كتابة بعد كده بتبقى على حساب
+      // تاني — فبنقف بدل ما نكتب.
+      final epoch = Outbox.instance.userEpoch;
+      // الطابور غير مربوط بمستخدم (لسه ما اتناداش useUser) مش سبب نوقف:
+      // الحارس هنا على تغيّر الحساب، مش على الربط نفسه.
+      bool stillCurrent() {
+        if (epoch != Outbox.instance.userEpoch) return false;
+        final bound = Outbox.instance.uid;
+        return bound == null || bound == uid;
+      }
       final rawItems = chatId == null
           ? await Outbox.instance.all()
           : await Outbox.instance.forChat(chatId);
@@ -134,6 +156,7 @@ class OutboxFlusher {
         // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا، أو الملف المحلي ضاع).
         // العنصر اللي ملفه ضاع مش محتاج `exists()` كل دورة: حد شافه خلاص
         // وعلّمه، والشات هو اللي بيشيله.
+        if (!stillCurrent()) return;
         if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
         if (_inFlight.contains(item.clientMsgId)) continue;
@@ -164,53 +187,67 @@ class OutboxFlusher {
           final localPath = item.localPath;
           final thumbLocal = metadata?['thumb_local'] as String?;
           if (localPath != null) {
+            // نسخة شغل غير قابلة للـnull: كل تعديل بيتم عليها وبعدين
+            // بترجع لـmetadata اللي بيتبعت مع الرسالة.
+            final work = <String, dynamic>{...?metadata};
             final file = File(localPath);
-            if (!await file.exists()) {
-              // الملف مش موجود: بنعلّمه بدل ما نشيله. الشات هيقول للمستخدم
-              // إن الملف ضاع ويشيله هو بنفسه.
-              await Outbox.instance.markLostFile(item.clientMsgId);
-              continue;
-            }
-            final name = (metadata?['name'] as String?) ?? 'ملف';
-            final mime = (metadata?['mime'] as String?) ?? 'application/octet-stream';
-            // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
-            // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
-                        // الحد بيتحسب من نوع الملف: فيديو ١٥٠ ميجا، صورة ١٥، وباقي الملفات ٥٠ (أو ٥ للنص).
-            final size =
-                (metadata?['size'] as num?)?.toInt() ?? await file.length();
-            if (size > MediaService.limitFor(mime: mime)) {
-              await Outbox.instance.markTooLarge(item.clientMsgId);
-              try {
-                await file.delete();
-              } catch (_) {
-                // اتمسح خلاص
+            // المسار المرفوع بيتحفظ في الطابور بعد الرفع على طول. لو
+            // الإرسال وقع بعد رفع ١٥٠ ميجا، المحاولة الجاية بتلاقيه هنا
+            // ومش بترفع الملف من الصفر تاني.
+            final alreadyUploaded = (work['path'] as String?)?.trim();
+            if (alreadyUploaded == null || alreadyUploaded.isEmpty) {
+              if (!await file.exists()) {
+                if (!stillCurrent()) return;
+                // الملف مش موجود: بنعلّمه بدل ما نشيله. الشات هيقول
+                // للمستخدم إن الملف ضاع ويشيله هو بنفسه.
+                await Outbox.instance.markLostFile(item.clientMsgId);
+                continue;
               }
-              continue;
+              final name = (work['name'] as String?) ?? 'ملف';
+              final mime =
+                  (work['mime'] as String?) ?? 'application/octet-stream';
+              // فحص الحجم قبل أي رفع: العنصر اللي ملفه أكبر من الحد بيتعلّم
+              // فشل دائم من أول مرة، والملف بيتشال من الجهاز لأنه مش هيتغير.
+              // الحد بيتحسب من نوع الملف: فيديو ١٥٠ ميجا، صورة ١٥، وباقي
+              // الملفات ٥٠ (أو ٥ للنص).
+              final size = (work['size'] as num?)?.toInt() ?? await file.length();
+              if (size > MediaService.limitFor(mime: mime)) {
+                if (!stillCurrent()) return;
+                await Outbox.instance.markTooLarge(item.clientMsgId);
+                await _deleteLocal(localPath);
+                await _deleteLocal(thumbLocal);
+                continue;
+              }
+              final uploaded = await MediaService.instance.upload(
+                chatId: item.chatId,
+                uid: uid,
+                media: PickedMedia(
+                  file: file,
+                  name: name,
+                  mime: mime,
+                  size: (work['size'] as num?)?.toInt() ?? await file.length(),
+                  isImage: item.type == 'image',
+                ),
+              );
+              if (!stillCurrent()) return;
+              work['path'] = uploaded;
+              await Outbox.instance.updateMetadata(item.clientMsgId, work);
             }
-            final uploaded = await MediaService.instance.upload(
-              chatId: item.chatId,
-              uid: uid,
-              media: PickedMedia(
-                file: file,
-                name: name,
-                mime: mime,
-                size: (metadata?['size'] as num?)?.toInt() ?? await file.length(),
-                isImage: item.type == 'image',
-              ),
-            );
-            metadata = <String, dynamic>{...?metadata, 'path': uploaded};
-            if (thumbLocal != null) {
+            if (thumbLocal != null && (work['thumb'] as String?) == null) {
               final thumbPath = await _uploadThumb(
                 thumbLocal,
                 chatId: item.chatId,
                 uid: uid,
               );
-              metadata = <String, dynamic>{...metadata}
-                ..remove('thumb_local');
-              if (thumbPath != null) metadata['thumb'] = thumbPath;
+              if (!stillCurrent()) return;
+              work.remove('thumb_local');
+              if (thumbPath != null) work['thumb'] = thumbPath;
+              await Outbox.instance.updateMetadata(item.clientMsgId, work);
             }
+            metadata = work;
           }
 
+          if (!stillCurrent()) return;
           await repository.sendMessage(
             chatId: item.chatId,
             senderId: uid,
@@ -220,6 +257,7 @@ class OutboxFlusher {
             metadata: metadata,
             replyTo: item.replyTo,
           ).timeout(sendTimeout);
+          if (!stillCurrent()) return;
           await Outbox.instance.remove(item.clientMsgId);
           if (localPath != null) {
             try {
@@ -237,6 +275,8 @@ class OutboxFlusher {
             }
           }
         } catch (e, st) {
+          // الحساب اتغير في نص المحاولة: مفيش داعي نسجّل ولا نكتب حاجة.
+          if (!stillCurrent()) return;
           // تقرير غير قاتل: الفشل مش بيقفل التطبيق بس محتاجين نشوفه
           // (رفع اترفض، دالة وقعت، صلاحية مش موجودة...).
           CrashReporting.record(e, st, reason: 'outbox:${item.type}');
@@ -249,13 +289,13 @@ class OutboxFlusher {
               item.clientMsgId,
               MediaService.permanentUploadMessage(e),
             );
-            final stashed = item.localPath;
-            if (stashed != null) {
-              try {
-                await File(stashed).delete();
-              } catch (_) {
-                // اتمسح خلاص
-              }
+            // النسخة المحلية بتتمسح بس لو السبب في الملف نفسه (حجم أو
+            // نوع): نفس الملف هيفشل بنفس الشكل مهما حاولنا. امتلاء
+            // التخزين أو صلاحية مؤقتة مش سبب نمسح فيه النسخة الوحيدة
+            // اللي المستخدم عنده — بعد ما المساحة تتفضّى نفس الملف هينفع.
+            if (MediaService.isFileFatalError(e)) {
+              await _deleteLocal(item.localPath);
+              await _deleteLocal(item.metadata?['thumb_local'] as String?);
             }
             continue;
           }

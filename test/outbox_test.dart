@@ -161,8 +161,23 @@ void _outboxQuarantineTests() {
     expect(await Outbox.instance.count, 0);
   });
 
-  test('فشل القراءة بيتعامل زي المحتوى البايظ: نقل جانبي مش مسح', () async {
+  test('فشل قراءة عابر مش بينقل الطابور جانبًا (الملف بيفضل مكانه)',
+      () async {
     final store = _MemoryStore('[]')..failRead = true;
+    Outbox.instance.useStoreForTest(store);
+
+    await Outbox.instance.load();
+
+    // خطأ I/O (ملف مقفول، قرص مشغول) عابر: الطابور بيشتغل فاضي في
+    // الذاكرة، والملف ما بيتمسّش — كان بينقل جانبًا على أي خطأ، يعني
+    // رسالة مستنية تختفي بسبب قرص مشغول لحظة.
+    expect(store.quarantined, isEmpty);
+    expect(store.raw, '[]');
+    expect(await Outbox.instance.count, 0);
+  });
+
+  test('محتوى مش JSON بيتنقل جانبًا', () async {
+    final store = _MemoryStore('{ مش JSON');
     Outbox.instance.useStoreForTest(store);
 
     await Outbox.instance.load();

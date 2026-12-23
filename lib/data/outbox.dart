@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'crash_reporting.dart';
+
 /// مكان تخزين الطابور.
 ///
 /// على الموبايل: ملف JSON على الجهاز. على الويب: SharedPreferences
@@ -230,12 +232,74 @@ class OutboxItem {
         permanentError: null,
       );
 
+  /// نسخة معدّلة من العنصر.
+  ///
+  /// الحقول اللي بتقبل null ([replyTo]، [metadata]، [messageId]،
+  /// [localPath]، [nextAttemptAt]، [permanentError]) بتفرّق بين «سيبها زي
+  /// ما هي» و«خليها null» عن طريق [_keep].
+  ///
+  /// ليه: markLostFile وmarkTooLarge وmarkPermanent كانوا بيعيدوا بناء
+  /// العنصر بإيدهم وينسوا [rejections] و[tooLarge] و[failed]
+  /// و[permanentError] — يعني عنصر اتعلم إنه مرفوض كان بيرجع عدّاد رفضه
+  /// صفر، وعنصر «الملف كبير» كان ممكن يتعاد. النسخة المعدّلة دي بتحافظ
+  /// على كل حقل مش بنغيّره.
+  static const Object _keep = Object();
+
+  OutboxItem copyWith({
+    String? clientMsgId,
+    String? chatId,
+    String? text,
+    String? type,
+    DateTime? createdAt,
+    Object? replyTo = _keep,
+    Object? metadata = _keep,
+    String? kind,
+    Object? messageId = _keep,
+    Object? localPath = _keep,
+    int? attempts,
+    Object? nextAttemptAt = _keep,
+    bool? lostFile,
+    bool? tooLarge,
+    int? rejections,
+    bool? failed,
+    Object? permanentError = _keep,
+  }) =>
+      OutboxItem(
+        clientMsgId: clientMsgId ?? this.clientMsgId,
+        chatId: chatId ?? this.chatId,
+        text: text ?? this.text,
+        createdAt: createdAt ?? this.createdAt,
+        type: type ?? this.type,
+        replyTo: identical(replyTo, _keep) ? this.replyTo : replyTo as String?,
+        metadata: identical(metadata, _keep)
+            ? this.metadata
+            : metadata as Map<String, dynamic>?,
+        kind: kind ?? this.kind,
+        messageId:
+            identical(messageId, _keep) ? this.messageId : messageId as String?,
+        localPath:
+            identical(localPath, _keep) ? this.localPath : localPath as String?,
+        attempts: attempts ?? this.attempts,
+        nextAttemptAt: identical(nextAttemptAt, _keep)
+            ? this.nextAttemptAt
+            : nextAttemptAt as DateTime?,
+        lostFile: lostFile ?? this.lostFile,
+        tooLarge: tooLarge ?? this.tooLarge,
+        rejections: rejections ?? this.rejections,
+        failed: failed ?? this.failed,
+        permanentError: identical(permanentError, _keep)
+            ? this.permanentError
+            : permanentError as String?,
+      );
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'client_msg_id': clientMsgId,
         'chat_id': chatId,
         'text': text,
         'type': type,
-        'created_at': createdAt.toIso8601String(),
+        // UTC: التواريخ المحلية بتتكتب من غير offset، فتغيير التوقيت
+        // (صيفي أو سفر) كان بيزقّ الباك أوف ساعة لورا أو لقدام.
+        'created_at': createdAt.toUtc().toIso8601String(),
         'kind': kind,
         if (replyTo != null) 'reply_to': replyTo,
         if (messageId != null) 'message_id': messageId,
@@ -243,7 +307,7 @@ class OutboxItem {
         if (localPath != null) 'local_path': localPath,
         if (attempts > 0) 'attempts': attempts,
         if (nextAttemptAt != null)
-          'next_attempt_at': nextAttemptAt!.toIso8601String(),
+          'next_attempt_at': nextAttemptAt!.toUtc().toIso8601String(),
         if (lostFile) 'lost_file': true,
         if (tooLarge) 'too_large': true,
         if (rejections > 0) 'rejections': rejections,
@@ -260,7 +324,9 @@ class OutboxItem {
       chatId: chatId,
       text: (map['text'] as String?) ?? '',
       type: (map['type'] as String?) ?? 'text',
-      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
+              DateTime.now(),
       replyTo: map['reply_to'] as String?,
       kind: (map['kind'] as String?) ?? 'send',
       messageId: map['message_id'] as String?,
@@ -270,7 +336,7 @@ class OutboxItem {
       localPath: map['local_path'] as String?,
       attempts: (map['attempts'] as num?)?.toInt() ?? 0,
       nextAttemptAt: map['next_attempt_at'] is String
-          ? DateTime.tryParse(map['next_attempt_at'] as String)
+          ? DateTime.tryParse(map['next_attempt_at'] as String)?.toLocal()
           : null,
       lostFile: map['lost_file'] == true,
       tooLarge: map['too_large'] == true,
@@ -309,6 +375,19 @@ class Outbox {
 
   String? get lastWriteError => _lastWriteError;
 
+  /// رقم الجلسة: بيزيد كل مرة المستخدم يتغير أو الطابور يتفضّى.
+  ///
+  /// كل عملية بتاخد الرقم ده قبل أول await وبتقارنه بعده. من غيره،
+  /// عملية قراءة أو كتابة بدأت لحساب وخلصت بعد تسجيل خروج حساب تاني
+  /// كانت بتكتب طابور الأول في ملف التاني (أو بترجّع ملف اتمسح).
+  int _userEpoch = 0;
+
+  /// رقم الجلسة الحالي — التفريغ بيقارن بيه جوه الحلقة.
+  int get userEpoch => _userEpoch;
+
+  /// المستخدم اللي الطابور بتاعه دلوقتي.
+  String? get uid => _uid;
+
   /// أقصى عدد رسايل مستنية — حماية من طابور بيكبر للأبد لو الجهاز
   /// قعد أسبوع من غير نت.
   static const int _maxItems = 200;
@@ -327,6 +406,7 @@ class Outbox {
   /// عشان حساب تاني ما يبعتش طابور الأول.
   Future<void> useUser(String? uid) async {
     if (_uid == uid) return;
+    _userEpoch++;
     _uid = uid;
     _store = null;
     _loaded = false;
@@ -338,6 +418,7 @@ class Outbox {
   /// `path_provider` اللي بيقع في بيئة الاختبار.
   @visibleForTesting
   void useStoreForTest(OutboxStore? store) {
+    _userEpoch++;
     _store = store;
     _loaded = false;
     _items = <OutboxItem>[];
@@ -352,6 +433,7 @@ class Outbox {
   Future<OutboxStore> _resolveStore() async {
     final existing = _store;
     if (existing != null) return existing;
+    final epoch = _userEpoch;
     if (kIsWeb) {
       final store = OutboxPrefsStore(_storageKey);
       _store = store;
@@ -359,36 +441,55 @@ class Outbox {
     }
     final dir = await getApplicationDocumentsDirectory();
     final store = OutboxFileStore(File('${dir.path}/$_storageKey.json'));
-    _store = store;
+    // الحساب اتغير في نص التحضير: المفتاح اتحسب بعد الـawait فالمسار
+    // صح، بس مش بنركّبه على الكاش عشان ما يفضلش مربوط بحساب غلط.
+    if (epoch == _userEpoch) _store = store;
     return store;
   }
 
   Future<void> load() async {
     if (_loaded) return;
+    final epoch = _userEpoch;
     String? raw;
     try {
-      raw = await (await _resolveStore()).read();
-    } catch (_) {
-      // قراءة فشلت — مش بالضرورة إن المحتوى بايظ (ملف مقفول، قرص مشغول).
-      // بننقل الملف جانبًا بدل ما نمسحه: الطابور يشتغل فاضي، والبيانات
-      // القديمة تفضل موجودة للمراجعة.
-      await _quarantine();
+      final store = await _resolveStore();
+      if (epoch != _userEpoch) return;
+      raw = await store.read();
+      if (epoch != _userEpoch) return;
+    } catch (e, st) {
+      if (epoch != _userEpoch) return;
+      // مش كل فشل قراءة معناه إن المحتوى بايظ. [FormatException] معناها إن
+      // اللي اتقرا مش JSON صالح → نقل جانبي. أي خطأ تاني (ملف مقفول، قرص
+      // مشغول، صلاحية مؤقتة) عابر: بنسجّله ونكمّل بطابور فاضي في الذاكرة
+      // من غير ما نلمس الملف. قبل كده كان أي خطأ عابر بينقل الملف جانبًا،
+      // يعني رسالة مستنية تختفي من الطابور بسبب قرص مشغول لحظة.
+      if (e is FormatException) {
+        await _quarantine();
+      } else {
+        CrashReporting.record(e, st, reason: 'outbox:read');
+      }
+      if (epoch != _userEpoch) return;
       _loaded = true;
       _items = <OutboxItem>[];
       return;
     }
+    if (epoch != _userEpoch) return;
     _loaded = true;
     if (raw == null || raw.trim().isEmpty) return;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) throw const FormatException('outbox: not a list');
-      _items = decoded
+      final items = decoded
           .whereType<Map>()
           .map((m) => OutboxItem.fromJson(Map<String, dynamic>.from(m)))
           .whereType<OutboxItem>()
           .toList();
-    } catch (_) {
+      if (epoch != _userEpoch) return;
+      _items = items;
+    } catch (e, st) {
       // محتوى بايظ: نفس المعاملة — ننقله جانبًا بدل ما نمسحه في أول كتابة.
+      CrashReporting.record(e, st, reason: 'outbox:decode');
+      if (epoch != _userEpoch) return;
       await _quarantine();
       _items = <OutboxItem>[];
     }
@@ -410,12 +511,18 @@ class Outbox {
   /// الفشل، الرسالة كانت بتفضل في الذاكرة بس والمستخدم فاكرها محفوظة،
   /// وأول قفل للتطبيق بتضيع في صمت.
   Future<bool> _flushToDisk() async {
+    final epoch = _userEpoch;
     final snapshot = List<OutboxItem>.from(_items);
     var ok = true;
     _writeLock = _writeLock.then((_) async {
+      // الكتابة دي متصفّلة ورا كتابة تانية: ممكن تكون جاهزة للحفظ بعد ما
+      // المستخدم اتغير. وقتها المحتوى ده بتاع حساب تاني، ومكانه مش هنا.
+      if (epoch != _userEpoch) return;
       try {
         final store = await _resolveStore();
+        if (epoch != _userEpoch) return;
         await store.write(jsonEncode(snapshot.map((e) => e.toJson()).toList()));
+        if (epoch != _userEpoch) return;
         _lastWriteError = null;
       } catch (e) {
         // لو الكتابة فشلت، الرسالة لسه في الذاكرة والمحاولة الجاية هتكتب تاني
@@ -522,22 +629,7 @@ class Outbox {
         // متعلم عليه خلاص: مفيش داعي نعيد بناء العنصر ونكتب الملف تاني كل
         // مرة حد يسأل (كل دورة تفريغ كانت بتعمل كتابة قرص للعناصر دي).
         if (item.lostFile) return;
-        _items[index] = OutboxItem(
-          clientMsgId: item.clientMsgId,
-          chatId: item.chatId,
-          text: item.text,
-          createdAt: item.createdAt,
-          type: item.type,
-          replyTo: item.replyTo,
-          metadata: item.metadata,
-          kind: item.kind,
-          messageId: item.messageId,
-          localPath: item.localPath,
-          attempts: item.attempts,
-          nextAttemptAt: item.nextAttemptAt,
-          lostFile: true,
-          tooLarge: item.tooLarge,
-        );
+        _items[index] = item.copyWith(lostFile: true);
         await _flushToDisk();
       });
 
@@ -555,22 +647,8 @@ class Outbox {
         final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
         if (index < 0) return;
         final item = _items[index];
-        _items[index] = OutboxItem(
-          clientMsgId: item.clientMsgId,
-          chatId: item.chatId,
-          text: item.text,
-          createdAt: item.createdAt,
-          type: item.type,
-          replyTo: item.replyTo,
-          metadata: item.metadata,
-          kind: item.kind,
-          messageId: item.messageId,
-          localPath: item.localPath,
-          attempts: item.attempts,
+        _items[index] = item.copyWith(
           nextAttemptAt: null,
-          lostFile: item.lostFile,
-          tooLarge: item.tooLarge,
-          rejections: item.rejections,
           failed: true,
           permanentError: message,
         );
@@ -582,22 +660,24 @@ class Outbox {
         final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
         if (index < 0) return;
         final item = _items[index];
-        _items[index] = OutboxItem(
-          clientMsgId: item.clientMsgId,
-          chatId: item.chatId,
-          text: item.text,
-          createdAt: item.createdAt,
-          type: item.type,
-          replyTo: item.replyTo,
-          metadata: item.metadata,
-          kind: item.kind,
-          messageId: item.messageId,
-          localPath: item.localPath,
-          attempts: item.attempts,
-          nextAttemptAt: item.nextAttemptAt,
-          lostFile: item.lostFile,
-          tooLarge: true,
-        );
+        _items[index] = item.copyWith(tooLarge: true);
+        await _flushToDisk();
+      });
+
+  /// بيحدّث [metadata] عنصر موجود من غير ما يلمس باقي حقوله.
+  ///
+  /// التفريغ بيستخدمه بعد نجاح رفع الملف: المسار المرفوع بيتحفظ في الطابور
+  /// فورًا، فلو [sendMessage] وقع بعد رفع ١٥٠ ميجا، المحاولة الجاية بتلاقي
+  /// المسار ومش بترفع من الصفر تاني.
+  Future<void> updateMetadata(
+    String clientMsgId,
+    Map<String, dynamic>? metadata,
+  ) =>
+      _serialize(() async {
+        await load();
+        final index = _items.indexWhere((e) => e.clientMsgId == clientMsgId);
+        if (index < 0) return;
+        _items[index] = _items[index].copyWith(metadata: metadata);
         await _flushToDisk();
       });
 
@@ -659,12 +739,19 @@ class Outbox {
 
   /// تسجيل الخروج: الطابور بتاع المستخدم ده بيتشال من الذاكرة والقرص.
   Future<void> clearAll() async {
+    // الجلسة بتتغيّر: أي كتابة لسه في السكة بقت لصاحب قديم ومش مطلوب منها
+    // ترجّع الملف اللي إحنا بنمسحه دلوقتي.
+    final epoch = ++_userEpoch;
     _items = <OutboxItem>[];
+    final known = _store;
     try {
-      await (await _resolveStore()).clear();
+      final store = known ?? await _resolveStore();
+      if (epoch != _userEpoch) return;
+      await store.clear();
     } catch (_) {
       // مفيش ملف
     }
+    if (epoch != _userEpoch) return;
     _loaded = true;
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/message.dart';
@@ -21,12 +22,24 @@ class LocalMessageStore {
 
   static String get _scope => currentUser ?? 'anon';
 
+  /// للتجربة: بيتستبدل بدالة بتتأخر في الرد عشان نتأكد إن تغيير المستخدم
+  /// في نص الطلب مش بيكتب (أو بيقرا) في مكان حساب تاني.
+  @visibleForTesting
+  static Future<SharedPreferences> Function() debugPrefs =
+      SharedPreferences.getInstance;
+
   String _key(String chatId) => 'msgs_v2_${_scope}_$chatId';
   String _revKey(String chatId) => 'rev_v1_${_scope}_$chatId';
 
   Future<List<ChatMessage>> load(String chatId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key(chatId));
+    // المفتاح والنطاق بيتحسبوا قبل الـawait: `getInstance` ممكن تاخد وقت،
+    // ولو المستخدم سجّل خروج (أو حساب تاني دخل) في النص، الحساب بعد
+    // الـawait كان بيقرا مفتاح حساب تاني — أو بيرجّع كاش حساب تاني.
+    final key = _key(chatId);
+    final scope = _scope;
+    final prefs = await debugPrefs();
+    if (scope != _scope) return <ChatMessage>[];
+    final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return <ChatMessage>[];
     try {
       final decoded = jsonDecode(raw);
@@ -50,20 +63,27 @@ class LocalMessageStore {
   }
 
   Future<void> save(String chatId, List<ChatMessage> messages) async {
-    final prefs = await SharedPreferences.getInstance();
+    final key = _key(chatId);
+    final scope = _scope;
+    final prefs = await debugPrefs();
+    // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
+    if (scope != _scope) return;
     final trimmed = messages.length > maxPerChat
         ? messages.sublist(messages.length - maxPerChat)
         : messages;
     final raw = jsonEncode(trimmed.map((m) => m.toLocalJson()).toList());
-    await prefs.setString(_key(chatId), raw);
+    await prefs.setString(key, raw);
   }
 
   /// أعلى revision محفوظ للمحادثة — بيتبعت لـ watchMessages عشان
   /// السحب يبدأ من بعده بدل ما يعيد تنزيل كل حاجة من الأول.
   Future<int> loadRevision(String chatId) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getInt(_revKey(chatId)) ?? 0;
+      final key = _revKey(chatId);
+      final scope = _scope;
+      final prefs = await debugPrefs();
+      if (scope != _scope) return 0;
+      return prefs.getInt(key) ?? 0;
     } catch (_) {
       return 0;
     }
@@ -72,25 +92,32 @@ class LocalMessageStore {
   Future<void> saveRevision(String chatId, int revision) async {
     if (revision <= 0) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final current = prefs.getInt(_revKey(chatId)) ?? 0;
+      final key = _revKey(chatId);
+      final scope = _scope;
+      final prefs = await debugPrefs();
+      if (scope != _scope) return;
+      final current = prefs.getInt(key) ?? 0;
       if (revision <= current) return;
-      await prefs.setInt(_revKey(chatId), revision);
+      await prefs.setInt(key, revision);
     } catch (_) {
       // الكاش مش حرج — أسوأ حالة إننا نسحب صفحة زيادة
     }
   }
 
   Future<void> clear(String chatId) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key(chatId));
-    await prefs.remove(_revKey(chatId));
+    final key = _key(chatId);
+    final revKey = _revKey(chatId);
+    final scope = _scope;
+    final prefs = await debugPrefs();
+    if (scope != _scope) return;
+    await prefs.remove(key);
+    await prefs.remove(revKey);
   }
 
   /// وقت تسجيل الخروج: كل كاش كل المستخدمين على الجهاز ده بيتشال.
   static Future<void> clearAllUsers() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await debugPrefs();
       final keys = prefs
           .getKeys()
           .where((k) => k.startsWith('msgs_v2_') || k.startsWith('rev_v1_'))
