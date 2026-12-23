@@ -21,7 +21,17 @@ void main() {
       MethodChannel('dexterous.com/flutter/local_notifications');
   const MethodChannel permissions = MethodChannel('messenger/permissions');
 
+  // قنوات بلجن CallKit. في بيئة الاختبار مفيش بلجن مسجّل، و`acceptCallHandle`
+  // بتبعت `setAcceptCallHandle` من غير ما حد يستنى الـFuture بتاعها، فالفشل
+  // (MissingPluginException) بيطلع كخطأ غير متزامن في الـzone بتاع الاختبار —
+  // بيظهر أو مايظهرش حسب التوقيت. ده اللي كان بيخلّي الـCI يحمر مرة ومرة
+  // يعدّي على نفس الكوميت.
+  const MethodChannel callkit = MethodChannel('flutter_callkit_incoming');
+  const MethodChannel callkitEvents =
+      MethodChannel('flutter_callkit_incoming_events');
+
   final List<MethodCall> calls = <MethodCall>[];
+  final List<MethodCall> callkitCalls = <MethodCall>[];
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -45,6 +55,19 @@ void main() {
       calls.add(call);
       return 'granted';
     });
+    // CallKit: القناة العادية بترجّع null (نداء ناجح من غير بلجن)، وقناة
+    // الأحداث بتتعامل مع listen/cancel زي بلجن صامت.
+    callkitCalls.clear();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(callkit, (MethodCall call) async {
+      callkitCalls.add(call);
+      return null;
+    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(callkitEvents, (MethodCall call) async {
+      callkitCalls.add(call);
+      return null;
+    });
   });
 
   tearDown(() {
@@ -53,6 +76,10 @@ void main() {
         .setMockMethodCallHandler(notifications, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(permissions, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(callkit, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(callkitEvents, null);
   });
 
   test('القنوات الأربعة بتتعمل بأهمية عالية وتركيبات الصوت والاهتزاز', () async {
@@ -112,10 +139,27 @@ void main() {
 
   test('المكالمات: الاشتراك في أحداث CallKit بيتعمل مرة واحدة ومش بيرمي', () async {
     // من غير الاشتراك ده، شاشة المكالمة الواردة بتظهر على القفل والدوس على
-    // «قبول»/«رفض» مبيعملش حاجة. الاختبار بيتأكد إن النداء آمن ومتكرر
-    // من غير بلجن (زي بيئة الاختبار) — الاشتراك نفسه بيتنادى من main.
+    // «قبول»/«رفض» مبيعملش حاجة. الاختبار بيتأكد إن النداء آمن ومتكرر —
+    // الاشتراك نفسه بيتنادى من main.
     await CallKitService.instance.init();
     await CallKitService.instance.init();
     await CallKitService.instance.dispose();
+
+    // النداءات اللي البلجن بيعملها من غير ما حد يستنى نتيجتها بتوصل بعد
+    // آخر await: بنسيب الميكروتاسك يخلص جوه الاختبار عشان النتيجة تبقى
+    // حتمية (من غير كده الخطأ كان بيظهر بعد ما الاختبار يخلص).
+    await Future<void>.delayed(Duration.zero);
+
+    // التسجيل بيحصل مرة واحدة بس، والاشتراك في الأحداث بيتعمل مرة واحدة.
+    expect(
+      callkitCalls.where((call) => call.method == 'setAcceptCallHandle').length,
+      1,
+      reason: 'init تاني ما بيسجّلش الـhandle تاني',
+    );
+    expect(
+      callkitCalls.where((call) => call.method == 'listen').length,
+      1,
+      reason: 'اشتراك واحد في أحداث المكالمات',
+    );
   });
 }
