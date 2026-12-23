@@ -36,4 +36,34 @@ void main() {
     );
     expect(limit!.retryAfter, const Duration(seconds: 7));
   });
+
+  test('تريجر الرسايل بيرفع P0001 من غير errcode - لازم يتقري كحد سرعة', () {
+    // tg_rate_limit_message بيرفع استثناء PL/pgSQL عادي:
+    //   raise exception 'rate limit: 30 رسالة في الدقيقة كحد أقصى';
+    // من غير using errcode، فالكود اللي بيرجع P0001 والنص بس هو اللي بيقول
+    // rate limit. قبل كده ده كان بيتعامل كفشل عام وطابور أوفلاين كبير بيضيع.
+    final limit = SendRateLimit.from(PostgrestException(
+      message: 'rate limit: 30 رسالة في الدقيقة كحد أقصى',
+      code: 'P0001',
+    ));
+    expect(limit, isNotNull);
+    expect(limit!.retryAfter, const Duration(seconds: 10));
+  });
+
+  test('P0001 من غير كلمة rate limit مش حد سرعة', () {
+    expect(
+      SendRateLimit.from(PostgrestException(
+        message: 'chat not found',
+        code: 'P0001',
+      )),
+      isNull,
+    );
+  });
+
+  test('P0001 كنص خام كمان', () {
+    final limit = SendRateLimit.from(
+      Exception('PostgrestException(message: rate limit hit, code: P0001)'),
+    );
+    expect(limit, isNotNull);
+  });
 }
