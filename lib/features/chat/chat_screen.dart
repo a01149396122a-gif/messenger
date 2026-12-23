@@ -386,6 +386,14 @@ class _ChatScreenState extends State<ChatScreen>
   /// اليوم اللي في أعلى الشاشة — نص البيّلة.
   final ValueNotifier<String> _topDay = ValueNotifier<String>('');
 
+  /// البيّلة ظاهرة دلوقتي؟ بتظهر مع السكرول وتتلاشى بعد [dayPillHold] من
+  /// آخر حركة، عشان ما تفضلش قاعدة فوق الرسايل وهي واقفة.
+  final ValueNotifier<bool> _dayPillHeld = ValueNotifier<bool>(false);
+  Timer? _dayPillTimer;
+
+  /// قراءة مواضع فواصل الأيام مرة واحدة في الفريم مش مرة لكل حدث سكرول.
+  bool _topDayScheduled = false;
+
   /// فاصل كل يوم: مفتاحه (بمعرّف الرسالة اللي بيبدأ اليوم — فريد دايمًا)
   /// ونص اليوم اللي بيظهر في البيّلة.
   final Map<String, GlobalKey> _dayKeys = <String, GlobalKey>{};
@@ -818,6 +826,8 @@ class _ChatScreenState extends State<ChatScreen>
     _farFromBottom.dispose();
     _scrollUpFade.dispose();
     _topDay.dispose();
+    _dayPillTimer?.cancel();
+    _dayPillHeld.dispose();
     _composerFocused.dispose();
     _highlightedMessageId.dispose();
     _typers.dispose();
@@ -901,7 +911,10 @@ class _ChatScreenState extends State<ChatScreen>
     // مش setState)، واليوم بيتحدّث لما يتغيّر بس.
     _scrollUpFade.value =
         (position.pixels / Layout.headerDatePillScroll).clamp(0.0, 1.0);
-    if (position.pixels > 0) _updateTopDay();
+    if (position.pixels > 0) {
+      _scheduleTopDay();
+      _holdDayPill();
+    }
   }
 
   Future<void> _boot() async {
@@ -3139,6 +3152,10 @@ class _ChatScreenState extends State<ChatScreen>
 
     // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
     HapticFeedback.mediumImpact();
+    // الرسالة المختارة بتفضل مظللة طول ما القائمة مفتوحة، عشان تعرف
+    // بتعدّل أنهي رسالة وسط الشات. الضباب (BackdropFilter) مش مستخدم:
+    // dim + تظليل الرسالة أرخص وأسرع في الفتح على الأجهزة الضعيفة.
+    _highlightedMessageId.value = message.id;
 
     final AppMotion motion = context.motion;
     final Size size = MediaQuery.sizeOf(context);
@@ -3199,6 +3216,10 @@ class _ChatScreenState extends State<ChatScreen>
         );
       },
     );
+    // القائمة اتقفلت: التظليل بيروح (لو مفيش حاجة تانية غيّرته).
+    if (mounted && _highlightedMessageId.value == message.id) {
+      _highlightedMessageId.value = null;
+    }
   }
 
   /// كارت القائمة: نفس بنود القائمة القديمة، بس كارت صغير بيتحرك مع نقطة
@@ -4839,6 +4860,27 @@ class _ChatScreenState extends State<ChatScreen>
       ),
       ),
     );
+  }
+
+  /// البيّلة تفضل ظاهرة طول ما المستخدم بيسكرول، وتختفي بهدوء بعد آخر
+  /// حركة بمدة [AppTiming.dayPillHold].
+  void _holdDayPill() {
+    if (!_dayPillHeld.value) _dayPillHeld.value = true;
+    _dayPillTimer?.cancel();
+    _dayPillTimer = Timer(AppTiming.base.dayPillHold, () {
+      if (mounted) _dayPillHeld.value = false;
+    });
+  }
+
+  /// قراءة مواضع الفواصل مرة واحدة في الفريم: حدث السكرول بيجي أكتر من
+  /// مرة في الفريم على 120Hz، والقراءة بتلف على كل المفاتيح.
+  void _scheduleTopDay() {
+    if (_topDayScheduled) return;
+    _topDayScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _topDayScheduled = false;
+      if (mounted) _updateTopDay();
+    });
   }
 
   /// أحدث فاصل يوم عدّى فوق الهيدر = اليوم اللي في أعلى الشاشة.
@@ -6490,7 +6532,10 @@ class _ChatScreenState extends State<ChatScreen>
           return ValueListenableBuilder<String>(
             valueListenable: _topDay,
             builder: (BuildContext context, String day, Widget? __) {
-              final bool showDay = fade > 0 && day.isNotEmpty;
+              return ValueListenableBuilder<bool>(
+                valueListenable: _dayPillHeld,
+                builder: (BuildContext context, bool held, Widget? ___) {
+              final bool showDay = fade > 0 && held && day.isNotEmpty;
               return AppHeader(
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
@@ -6513,6 +6558,8 @@ class _ChatScreenState extends State<ChatScreen>
         // المواصفة: هيدر المحادثة 56.
         barHeight: ChatHeaderMetrics.barHeight,
         actions: selecting ? _selectionActions(c) : _conversationActions(c),
+              );
+                },
               );
             },
           );

@@ -1720,6 +1720,7 @@ class AppTiming {
     this.resultHold = const Duration(seconds: 3),
     this.stripHold = const Duration(milliseconds: 2500),
     this.settleHold = const Duration(milliseconds: 900),
+    this.dayPillHold = const Duration(milliseconds: 1400),
   });
 
   /// مدة عرض الحالة النصية قبل ما تتقدم لوحدها.
@@ -1746,6 +1747,10 @@ class AppTiming {
   /// عشان الفقاعة ما ترفرفش بين شكلين. مش حركة — مهلة.
   final Duration settleHold;
 
+  /// قد إيه بيّلة اليوم بتفضل ظاهرة في هيدر المحادثة بعد آخر سكرول، قبل
+  /// ما تتلاشى بهدوء. مش حركة — مهلة، فمش متأثرة بمفتاح الحركة.
+  final Duration dayPillHold;
+
   /// القيم المعتمدة — ثابتة ومش متأثرة بمفتاح الحركة.
   static const AppTiming base = AppTiming();
 
@@ -1758,6 +1763,7 @@ class AppTiming {
         resultHold,
         stripHold,
         settleHold,
+        dayPillHold,
       ];
 }
 
