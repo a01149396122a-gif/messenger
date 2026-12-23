@@ -143,8 +143,11 @@ void main() {
       final ({int width, int height}) before = await _decode(original);
       final ({int width, int height}) after = await _decode(clean);
       expect(after, before);
-      expect(after.width, 400);
-      expect(after.height, 300);
+      // الصورة الخام ٤٠٠×٣٠٠ واتجاهها 6: المفك بيطبّق الاتجاه فبيطلّعها
+      // ٣٠٠×٤٠٠ معتدلة. لو التجريد كان شال وسم الاتجاه، الرقمين دول
+      // كانوا رجعوا ٤٠٠×٣٠٠.
+      expect(after.width, 300);
+      expect(after.height, 400);
     });
 
     test('SOF/DHT/DQT/SOS/EOI زي ما هي', () {
