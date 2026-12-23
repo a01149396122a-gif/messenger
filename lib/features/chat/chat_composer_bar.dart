@@ -142,10 +142,7 @@ class ChatComposerBar extends StatelessWidget {
           child: Text(
             'انت قارئ في المجموعة دي — تقدر تقرأ بس.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: c.secondaryText,
-            ), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+            style: context.typography.meta.copyWith(color: c.secondaryText),
           ),
         ),
       );
