@@ -84,14 +84,18 @@ class OutboxFlusher {
     try {
       final file = File(localPath);
       if (!await file.exists()) return null;
+      // المصغرة مش دايمًا JPEG: صيغة مخرج أداة الفيديو بتتغيّر، والاسم
+      // المحلي `thumb_*.jpg` مش دليل على حاجة. بنشتق النوع والامتداد من
+      // البايتات نفسها — نوع غلط بيرجع 415 من media-upload-url.
+      final ({String ext, String mime}) type = await _sniffImageType(file);
       final stamp = DateTime.now().millisecondsSinceEpoch;
       return await MediaService.instance.upload(
         chatId: chatId,
         uid: uid,
         media: PickedMedia(
           file: file,
-          name: 'thumb_$stamp.jpg',
-          mime: 'image/jpeg',
+          name: 'thumb_$stamp.${type.ext}',
+          mime: type.mime,
           size: await file.length(),
           isImage: true,
         ),
@@ -99,6 +103,39 @@ class OutboxFlusher {
     } catch (_) {
       return null;
     }
+  }
+
+  /// النوع الحقيقي للمصغرة من أول بايتاتها (JPEG/PNG/WebP).
+  ///
+  /// لو مقدرناش نعرف، بنرجع JPEG — نفس السلوك اللي كان قبل كده، عشان
+  /// مصغرة مش قادرين نقراها تفضل تمشي زي ما كانت بدل ما ترفض.
+  static Future<({String ext, String mime})> _sniffImageType(
+    File file,
+  ) async {
+    List<int> head;
+    try {
+      head = await file.openRead(0, 12).first;
+    } catch (_) {
+      head = const <int>[];
+    }
+    bool at(int i, int value) => i < head.length && head[i] == value;
+    if (at(0, 0xFF) && at(1, 0xD8) && at(2, 0xFF)) {
+      return (ext: 'jpg', mime: 'image/jpeg');
+    }
+    if (at(0, 0x89) && at(1, 0x50) && at(2, 0x4E) && at(3, 0x47)) {
+      return (ext: 'png', mime: 'image/png');
+    }
+    if (at(0, 0x52) &&
+        at(1, 0x49) &&
+        at(2, 0x46) &&
+        at(3, 0x46) &&
+        at(8, 0x57) &&
+        at(9, 0x45) &&
+        at(10, 0x42) &&
+        at(11, 0x50)) {
+      return (ext: 'webp', mime: 'image/webp');
+    }
+    return (ext: 'jpg', mime: 'image/jpeg');
   }
 
   /// بيمسح نسخة محلية من الجهاز — لو موجودة.
