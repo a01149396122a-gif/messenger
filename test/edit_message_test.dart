@@ -54,6 +54,7 @@ FakeRepository repoWithMyMessage(String content) => FakeRepository(
             seq: 1,
             senderId: 'me',
             content: content,
+            createdAt: DateTime.now(),
           ),
         ],
       },

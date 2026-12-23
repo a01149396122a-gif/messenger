@@ -1023,6 +1023,7 @@ ChatMessage message({
   String content = 'رسالة',
   String type = 'text',
   DateTime? expiresAt,
+  DateTime? createdAt,
 }) =>
     ChatMessage(
       id: id,
@@ -1031,6 +1032,6 @@ ChatMessage message({
       senderId: senderId,
       content: content,
       type: type,
-      createdAt: DateTime(2026, 12, 20, 10, 30),
+      createdAt: createdAt ?? DateTime(2026, 12, 20, 10, 30),
       expiresAt: expiresAt,
     );

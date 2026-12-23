@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -90,6 +89,7 @@ import 'search_messages_sheet.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 import '../../core/haptics/app_haptics.dart';
+import 'widgets/message_context_overlay.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -490,15 +490,6 @@ class _ChatScreenState extends State<ChatScreen>
   /// إشارات التثبيت من الطرف التاني (نفس قناة المحادثة).
   Timer? _pinRefresh;
 
-  /// الإمبوجيهات المتاحة للرد السريع.
-  static const List<String> _reactionEmojis = <String>[
-    '❤️',
-    '👍',
-    '😂',
-    '😮',
-    '😢',
-    '🙏'
-  ];
   bool _photoChanged = false;
 
   /// رسايل المحادثة دي المستنية النت.
@@ -3338,46 +3329,6 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  /// شريط الإيموجي السريع — أول حاجة في قائمة الدوس المطول.
-  ///
-  /// التفاعل هو أكتر حاجة بتتعمل على رسالة، فمكانه فوق: دوسة مطولة +
-  /// دوسة واحدة، من غير سحب القائمة ولا تدوير.
-  Widget _quickReactionBar(ChatMessage message, BuildContext sheetContext) {
-    final mine = _reactions[message.id]?.mine;
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.sm,
-        vertical: Space.u6,
-      ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.colors.border)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: _reactionEmojis.map((emoji) {
-          final selected = mine == emoji;
-          return InkWell(
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              unawaited(_react(message, emoji));
-            },
-            customBorder: const CircleBorder(),
-            child: Container(
-              padding: EdgeInsets.all(context.spacing.sm),
-              decoration: BoxDecoration(
-                color: selected
-                    ? context.colors.selectedRowBg
-                    : Colors.transparent,
-                shape: BoxShape.circle,
-              ),
-              child: Text(emoji, style: const TextStyle(fontSize: 24)), // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
   /// مين عمل التفاعل — بيتفتح بالدوس المطول على شريط التفاعل تحت
   /// الفقاعة. الدوس العادي بيسيب/يحط تفاعلي زي ما هو.
   void _showReactors(ChatMessage message, String emoji) {
@@ -3438,266 +3389,182 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  /// موضع آخر ضغطة على الشات (global). قائمة الرسالة بتطلع من النقطة دي
-  /// مش من نص الشاشة ولا من تحت.
+  /// موضع آخر ضغطة على الشات (global).
+  ///
+  /// القائمة بتتحاذى مع الفقاعة نفسها (بتتقاس بـRenderBox)، والنقطة دي
+  /// بتبقى مرجع احتياطي بس لو الفقاعة مش متخططة في اللحظة دي.
   Offset? _pressAt;
 
-  /// نقطة ضغط القائمة المفتوحة — الكارت بيحسب منها أقصى ارتفاع ليه.
-  Offset _menuAnchor = Offset.zero;
-
-  /// قائمة الرسالة: بتظهر من نقطة الضغط نفسها، بتكبر مع fade من نفس
-  /// النقطة، وبتقفل بالضغط بره أو بسحب يبدأ بره الكارت.
+  /// قائمة الرسالة: الفقاعة بتترفع في مكانها بالظبط، والقائمة بتتحاذى مع
+  /// حرفها، والشات تحتها بيتضبب.
   ///
-  /// القائمة modal: الستارة بتمنع أي لمس للشات تحتها، فالسكرول بيتقفل وهي
-  /// مفتوحة.
-  Future<void> _openMessageMenu(ChatMessage message) async {
+  /// الفقاعة بتتقاس من الـRenderBox بتاعها (`localToGlobal`) — مفيش أي
+  /// إعادة تخطيط للستة عشان نعرف مكانها.
+  Future<void> _openMessageMenu(
+    ChatMessage message, {
+    bool firstInGroup = true,
+    bool lastInGroup = true,
+    double gapBefore = Sizes.messageGapDifferentSender,
+  }) async {
     // رسايل النظام (إضافة عضو، خروج، تغيير دور، مكالمة) مالهاش قائمة رسالة:
-    // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب. القائمة كانت
-    // بتظهر عليها زي أي رسالة عادية.
-    // النقطة بتتقرا وتتصفّر قبل أي رجوع: كانت بتفضل محفوظة لو الرسالة
-    // نظام أو الضغط جه بسرعة، والقائمة الجاية كانت بتفتح عند نقطة قديمة.
-    final Offset? at = _pressAt;
-    _pressAt = null;
+    // مفيش رد عليها ولا تحويل ولا حذف — نفس سلوك واتساب.
     if (message.type == 'system') return;
     if (_actionsTooSoon()) return;
+
+    final AppMotion motion = context.motion;
+    final Offset? pressed = _pressAt;
+    _pressAt = null;
 
     // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
     AppHaptics.trigger(AppHaptic.medium);
     // الرسالة المختارة بتفضل مظللة طول ما القائمة مفتوحة، عشان تعرف
-    // بتعدّل أنهي رسالة وسط الشات. الضباب (BackdropFilter) مش مستخدم:
-    // dim + تظليل الرسالة أرخص وأسرع في الفتح على الأجهزة الضعيفة.
+    // بتعدّل أنهي رسالة وسط الشات.
     _highlightedMessageId.value = message.id;
 
-    final AppMotion motion = context.motion;
-    final Size size = MediaQuery.sizeOf(context);
-    final double width = math.min(size.width - Space.u32, Layout.maxWidthMenu);
-    final Offset anchor = at ?? size.center(Offset.zero);
-    final double left = (anchor.dx - width / 2)
-        .clamp(Space.u8, math.max(Space.u8, size.width - width - Space.u8));
-    // فوق نقطة الضغط أو تحتها: الناحية اللي فيها مساحة.
-    _menuAnchor = anchor;
-    final bool above = anchor.dy > size.height * 0.5;
-    // أصل التكبير = الحرف الأقرب للصباع، فالكارت بيبان طالع من اللمسة.
-    final double ax = (((anchor.dx - left) / width) * 2 - 1).clamp(-1.0, 1.0);
-
-    await showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: context.colors.scrim,
-      transitionDuration: motion.normal,
-      pageBuilder: (BuildContext dialogContext, _, __) {
-        return Stack(
-          children: <Widget>[
-            // الخروج بالسحب: أي سحب يبدأ بره الكارت بيقفل القائمة.
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(dialogContext).pop(),
-                onVerticalDragStart: (_) => Navigator.of(dialogContext).pop(),
-                onHorizontalDragStart: (_) =>
-                    Navigator.of(dialogContext).pop(),
-              ),
-            ),
-            Positioned(
-              left: left,
-              width: width,
-              top: above ? null : anchor.dy + Space.u8,
-              bottom: above ? size.height - anchor.dy + Space.u8 : null,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: 1),
-                duration: motion.normal,
-                curve: motion.popCurve,
-                builder: (BuildContext context, double t, Widget? child) {
-                  // popCurve بيرجع شوية فوق 1 (overshoot): الشفافية لازم
-                  // تتقص عند 1، والتكبير هو اللي بياخد الزيادة.
-                  return Opacity(
-                    opacity: t.clamp(0.0, 1.0),
-                    child: Transform.scale(
-                      scale: 0.86 + 0.14 * t,
-                      alignment: Alignment(ax, above ? 1 : -1),
-                      child: child,
-                    ),
-                  );
-                },
-                child: _messageMenuCard(dialogContext, message),
-              ),
-            ),
-          ],
+    final Rect? measured = _bubbleRect(message.id);
+    final Offset fallbackAnchor =
+        pressed ?? MediaQuery.sizeOf(context).center(Offset.zero);
+    final Rect bubbleRect = measured ??
+        Rect.fromCenter(
+          center: fallbackAnchor,
+          width: Sizes.touchTargetMin,
+          height: Sizes.touchTargetMin,
         );
+    // الفقاعة المرفوعة بتتقاس بنفس ستايل النص المحيط بيها في الشات
+    // (DefaultTextStyle) — الودجت بيحسب عرض الفقاعة من الستايل المحيط،
+    // فمن غير ما نمرّره هنا العرض المقاس بيختلف عن العرض المرسوم والفقاعة
+    // بتتقطع سطر زيادة.
+    final BuildContext? bubbleContext = _bubbleKeys[message.id]?.currentContext;
+    final TextStyle bubbleTextStyle = bubbleContext == null
+        ? DefaultTextStyle.of(context).style
+        : DefaultTextStyle.of(bubbleContext).style;
+    final bool mine = message.senderId == widget.me.id;
+    // النافذتان والإيموجي من السيرفر (patch_128). لسه مفيش عميل Dart
+    // لـ`app_remote_config` في الريبو، فبنستخدم نفس القيم الافتراضية اللي
+    // السيرفر بيحطها في صفه — مش نافذة من عندنا.
+    const MessageContextOverlayConfig config =
+        MessageContextOverlayConfig.serverDefaults;
+    final String? myReaction = _reactions[message.id]?.mine;
+
+    await showMessageContextOverlay(
+      context: context,
+      bubbleGlobalRect: bubbleRect,
+      // الهامش اللي حوالين الفقاعة جوه صفها: القائمة بتتحاذى مع الفقاعة،
+      // والمعاينة بترجع في مكان الصف بكسلها.
+      bubbleInset: measured == null
+          ? EdgeInsets.zero
+          : EdgeInsets.only(
+              left: context.spacing.md,
+              right: context.spacing.md,
+              top: gapBefore,
+            ),
+      bubblePreview: measured == null
+          ? const SizedBox.shrink()
+          : DefaultTextStyle(
+              style: bubbleTextStyle,
+              child: _bubble(
+                message,
+                firstInGroup: firstInGroup,
+                lastInGroup: lastInGroup,
+                gapBefore: gapBefore,
+                asPreview: true,
+              ),
+            ),
+      reactionPalette:
+          message.isDeleted ? const <String>[] : config.reactionPalette,
+      selectedReactions: <String>{
+        if (myReaction != null) myReaction,
       },
+      actions: _messageContextActions(message, mine: mine, config: config),
+      accentColor: context.colors.primary,
+      hapticsEnabled: !motion.locked,
+      onReactionSelected: (String emoji) => unawaited(_react(message, emoji)),
+      onActionSelected: (String id) => _runMessageContextAction(message, id),
     );
+
     // القائمة اتقفلت: التظليل بيروح (لو مفيش حاجة تانية غيّرته).
     if (mounted && _highlightedMessageId.value == message.id) {
       _highlightedMessageId.value = null;
     }
   }
 
-  /// كارت القائمة: نفس بنود القائمة القديمة، بس كارت صغير بيتحرك مع نقطة
-  /// الضغط بدل شيت من تحت.
-  Widget _messageMenuCard(
-    BuildContext menuContext,
-    ChatMessage message,
-  ) {
-    final Size size = MediaQuery.sizeOf(context);
-    final EdgeInsets safe = MediaQuery.paddingOf(context);
-    // الموضع في _openMessageMenu بيختار الناحية اللي فيها مساحة أكبر،
-    // فـmax(above, below) بيوافق الناحية المستخدمة. الناقص كان الكيبورد:
-    // المساحة تحت لازم تخصم viewInsets، وإلا القائمة بتتقطع وراه.
-    final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
-    final double above = _menuAnchor.dy - safe.top - Space.u16;
-    final double below = size.height -
-        _menuAnchor.dy -
-        safe.bottom -
-        viewInsets.bottom -
-        Space.u16;
-    final double menuMaxHeight = math.max(above, below);
-    final BorderRadiusDirectional radius =
-        BorderRadiusDirectional.circular(Radii.r16);
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: context.shadows.floating,
-      ),
-      child: Material(
-        color: context.colors.card,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          // قائمة طويلة على شاشة قصيرة: بتتسحب جوه الكارت، وارتفاعها
-          // أقصى مساحة متاحة في الناحية اللي فوق أو تحت نقطة الضغط.
-          constraints: BoxConstraints(
-            maxHeight: math.max(
-              MediaQuery.sizeOf(context).height * 0.45,
-              menuMaxHeight,
-            ),
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.only(bottom: Space.u6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (!message.isDeleted) _quickReactionBar(message, menuContext),
-                ..._messageMenuItems(menuContext, message),
-              ],
-            ),
-          ),
-        ),
-      ),
+  /// صندوق الفقاعة في إحداثيات الشاشة.
+  ///
+  /// `localToGlobal` على الـRenderBox اللي في الشات نفسه: المكان الحقيقي
+  /// على الشاشة من غير أي حساب تخطيط تاني.
+  Rect? _bubbleRect(String messageId) {
+    final RenderObject? box =
+        _bubbleKeys[messageId]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// الأفعال المتاحة للرسالة، بنوافذ السيرفر.
+  List<MessageContextAction> _messageContextActions(
+    ChatMessage message, {
+    required bool mine,
+    required MessageContextOverlayConfig config,
+  }) {
+    return MessageContextAction.buildStandardActions(
+      isMine: mine,
+      hasText: !message.isDeleted && message.content.trim().isNotEmpty,
+      isPinned: _pinned.any((ChatMessage m) => m.id == message.id),
+      isStarred: _starred.contains(message.id),
+      createdAt: message.createdAt,
+      editWindowSeconds: config.editWindowSeconds,
+      deleteEveryoneSeconds: config.deleteEveryoneSeconds,
+      isDeleted: message.isDeleted,
+      canPin: _canPin,
+      // مشرف الجروب بيمسح رسالة حد تاني: دي سلطة، مش نافذة زمنية.
+      canDeleteOther: !mine && widget.chat.isAdmin,
     );
   }
 
-  /// بنود القائمة بالترتيب. كل بند بيقفل القائمة الأول وبعدين ينفّذ.
-  List<Widget> _messageMenuItems(
-    BuildContext menuContext,
-    ChatMessage message,
-  ) {
-    final bool mine = message.senderId == widget.me.id;
-    return <Widget>[
-      ListTile(
-        leading: const Icon(Icons.checklist_rounded),
-        title: const Text('تحديد رسايل'),
-        onTap: () {
-          Navigator.of(menuContext).pop();
-          setState(() {
-            _selection.clear();
-            _selection.add(message.id);
-          });
-        },
-      ),
-      ListTile(
-        leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
-        title: const Text('رد على الرسالة'),
-        onTap: () {
-          Navigator.of(menuContext).pop();
-          setState(() => _replyingTo = message);
-        },
-      ),
-      if (!message.isDeleted && _canPin)
-        ListTile(
-          leading: Icon(
-            _pinned.any((m) => m.id == message.id)
-                ? Icons.push_pin
-                : Icons.push_pin_outlined,
-          ),
-          title: Text(
-            _pinned.any((m) => m.id == message.id)
-                ? 'شيل التثبيت'
-                : 'ثبّت الرسالة',
-          ),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            unawaited(_togglePin(message));
-          },
-        ),
-      if (!message.isDeleted && message.content.trim().isNotEmpty)
-        ListTile(
-          leading: const Icon(Icons.copy_all_outlined),
-          title: const Text('انسخ النص'),
-          onTap: () async {
-            Navigator.of(menuContext).pop();
-            await Clipboard.setData(ClipboardData(text: message.content));
-            _toast('اتنسخ');
-          },
-        ),
-      // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
-      // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
-      if (!message.isDeleted && message.content.trim().isNotEmpty)
-        ListTile(
-          leading: const Icon(Icons.ios_share_rounded),
-          title: const Text('مشاركة'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            unawaited(_shareMessage(message));
-          },
-        ),
-      if (!message.isDeleted)
-        ListTile(
-          leading: Icon(
-            _starred.contains(message.id) ? Icons.star : Icons.star_border,
-          ),
-          title: Text(
-            _starred.contains(message.id)
-                ? 'شيلها من المحفوظات'
-                : 'احفظ الرسالة',
-          ),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _toggleStar(message);
-          },
-        ),
-      if (!message.isDeleted)
-        ListTile(
-          leading: const Icon(Icons.forward_outlined),
-          title: const Text('تحويل'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _forwardMessage(message);
-          },
-        ),
-      if (mine)
-        ListTile(
-          leading: const Icon(Icons.edit_outlined),
-          title: const Text('تعديل'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _editMessage(message);
-          },
-        ),
-      if (mine || widget.chat.isAdmin)
-        ListTile(
-          leading: Icon(
-            Icons.delete_outline,
-            color: context.colors.danger,
-          ),
-          title: const Text('حذف'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _deleteMessage(message);
-          },
-        ),
-    ];
+  /// تنفيذ الفعل المختار — نفس مسارات القائمة القديمة بالحرف.
+  void _runMessageContextAction(ChatMessage message, String actionId) {
+    switch (actionId) {
+      case MessageContextAction.idSelect:
+        setState(() {
+          _selection.clear();
+          _selection.add(message.id);
+        });
+        return;
+      case MessageContextAction.idReply:
+        setState(() => _replyingTo = message);
+        return;
+      case MessageContextAction.idPin:
+      case MessageContextAction.idUnpin:
+        unawaited(_togglePin(message));
+        return;
+      case MessageContextAction.idCopy:
+        unawaited(_copyMessage(message));
+        return;
+      case MessageContextAction.idShare:
+        unawaited(_shareMessage(message));
+        return;
+      case MessageContextAction.idStar:
+      case MessageContextAction.idUnstar:
+        unawaited(_toggleStar(message));
+        return;
+      case MessageContextAction.idForward:
+        unawaited(_forwardMessage(message));
+        return;
+      case MessageContextAction.idEdit:
+        unawaited(_editMessage(message));
+        return;
+      case MessageContextAction.idDelete:
+        unawaited(_deleteMessage(message));
+        return;
+    }
   }
+
+  /// نسخ نص الرسالة، مع تأكيد صغير زي الأول.
+  Future<void> _copyMessage(ChatMessage message) async {
+    await Clipboard.setData(ClipboardData(text: message.content));
+    if (!mounted) return;
+    _toast('اتنسخ');
+  }
+
 
   /// الساعة من `Ar` — مصدر واحد للأرقام العربية-الهندية في التطبيق كله.
   String _clock(DateTime at) => Ar.clock(at);
@@ -5551,11 +5418,15 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// الفقاعة: مفيش حدود خالص — الفصل بيحصل باللون والظل الخفيف، والزاوية
   /// اللي عليها «الذيل» (4) هي العليا من ناحية المرسل، والباقي 16.
+  /// [asPreview] بيبني نفس الفقاعة **من غير** مفتاح القفز للرسالة: القائمة
+  /// المطوّلة بتحط نسخة منها فوق الشات، والمفتاح نفسه مينفعش يبقى في مكانين
+  /// في نفس الشجرة.
   Widget _bubble(
     ChatMessage message, {
     bool firstInGroup = true,
     bool lastInGroup = true,
     double gapBefore = Sizes.messageGapDifferentSender,
+    bool asPreview = false,
   }) {
     final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
@@ -5597,7 +5468,12 @@ class _ChatScreenState extends State<ChatScreen>
     // الـhover) بتمشي من هنا، عشان ما يبقاش كل مسار بيعمل حاجة لوحده.
     final VoidCallback openActions = message.isLocal
         ? () => unawaited(_localMessageMenu(message))
-        : () => _openMessageMenu(message);
+        : () => unawaited(_openMessageMenu(
+              message,
+              firstInGroup: firstInGroup,
+              lastInGroup: lastInGroup,
+              gapBefore: gapBefore,
+            ));
 
     return Align(
       // جهة الفقاعة: الصادر عند end (شمال في RTL) والوارد عند start (يمين
@@ -5664,7 +5540,9 @@ class _ChatScreenState extends State<ChatScreen>
           // التمييز بيتغيّر لحظة الانتقال لنتيجة بحث بس، والفقاعة هي
           // اللي بتتبني تاني مش الشاشة كلها.
           builder: (context, highlightedId, _) => Container(
-            key: _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
+            key: asPreview
+                ? null
+                : _bubbleKeys.putIfAbsent(message.id, () => GlobalKey()),
             margin: EdgeInsetsDirectional.only(
               start: context.spacing.md,
               end: context.spacing.md,

@@ -65,6 +65,8 @@ void main() {
             seq: 1,
             senderId: 'me',
             content: 'قبل التعديل',
+            // الرسالة جديدة: نافذة التعديل (٩٠٠ ثانية) لسه مفتوحة.
+            createdAt: DateTime.now(),
           ),
         ],
       },

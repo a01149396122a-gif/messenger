@@ -34,6 +34,7 @@ void main() {
             seq: 1,
             senderId: 'me',
             content: 'رسالة رقم 1',
+            createdAt: DateTime.now(),
           ),
         ],
       },
