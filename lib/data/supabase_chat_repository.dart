@@ -193,16 +193,39 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   Future<AppUser?> getProfile(String uid) async {
     // الأعمدة الحساسة (last_seen_at / avatar_url / about) صلاحية قراءتها
-    // مسحوبة من `profiles` في patch_060، فبنقرا الأعمدة العامة بس.
-    // اللي محتاج بيانات حساسة بيسأل `profile_card` (وهي اللي بتحجب).
+    // مسحوبة من `profiles` في patch_060، فبنقراها من `profiles_public`:
+    // الـview بتحجب القيمة بـcan_see_profile_field، وصاحب الصورة بيشوفها.
     final own = uid == _db.auth.currentUser?.id;
-    final row = await _db
-        .from(own ? 'profiles' : 'profiles_public')
-        .select(own ? 'id, username, display_name, onboarded' : 'id, username, display_name')
+
+    final Future<Map<String, dynamic>?> publicRow = _db
+        .from('profiles_public')
+        .select('id, username, display_name, avatar_url')
         .eq('id', uid)
         .maybeSingle();
+
+    if (!own) {
+      final row = await publicRow;
+      if (row == null) return null;
+      return AppUser.fromMap(row);
+    }
+
+    // صفّي أنا: onboarded مش موجود في الـview، فبيتقري من `profiles`،
+    // والقراءتين بيتنفّذوا مع بعض عشان بدء التطبيق ما يستناش مرتين.
+    final List<Map<String, dynamic>?> rows =
+        await Future.wait<Map<String, dynamic>?>(<Future<Map<String, dynamic>?>>[
+      _db
+          .from('profiles')
+          .select('id, username, display_name, onboarded')
+          .eq('id', uid)
+          .maybeSingle(),
+      publicRow,
+    ]);
+    final row = rows[0];
     if (row == null) return null;
-    return AppUser.fromMap(row);
+    return AppUser.fromMap(<String, dynamic>{
+      ...row,
+      'avatar_url': rows[1]?['avatar_url'],
+    });
   }
 
   @override
