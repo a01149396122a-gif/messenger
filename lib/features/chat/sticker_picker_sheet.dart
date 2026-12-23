@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/sticker_import_service.dart';
 import '../../data/sticker_store.dart';
+import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_empty_state.dart';
+import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 import '../../theme/design_tokens.dart';
@@ -59,6 +61,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   /// فشل قراءة الباكتات: بيتعرض سطر أحمر تحت الشبكة بدل شيت فاضي ساكت.
   String? _error;
+
+  /// الحزمة اللي بيتنفذ عليها الحذف دلوقتي — بتمنع ضغطة تانية وقت النداء.
+  String? _removing;
 
   @override
   void initState() {
@@ -118,6 +123,66 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     } finally {
       if (mounted) setState(() => _importing = false);
     }
+  }
+
+  /// حذف حزمة: تأكيد بسيط، وبعدين نداء السيرفر.
+  ///
+  /// الحزمة **مش** بتتشال من القايمة غير بعد ما السيرفر يوافق؛ لو النداء
+  /// فشل بترجع زي ما هي وبيتعرض سطر خطأ. الحزمة المدمجة مش بتتحذف (مش
+  /// بتاعة المستخدم)، فمفيش زرار حذف ليها.
+  Future<void> _removePack(StickerPack pack) async {
+    if (_removing != null) return;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف الحزمة؟'),
+        content: Text(
+          '«${pack.name}» هتتشال من ملصقاتك. الملصقات اللي بعتها قبل كده في '
+          'المحادثات هتفضل زي ما هي.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          // زرار هدّام زي باقي ديالوجات الحذف في التطبيق (لون ووزن مختلفين
+          // عن «إلغاء» عشان الإيد ما تزلّش).
+          destructiveTextButton(
+            context,
+            label: 'حذف',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _removing = pack.id;
+      _error = null;
+    });
+    try {
+      await widget.store.removePack(pack.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _removing = null;
+        _error = 'مش قادرين نحذف الحزمة دلوقتي — جرّب تاني.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _removing = null;
+      _error = null;
+      final rest = <StickerPack>[
+        for (final item in _packs ?? const <StickerPack>[])
+          if (item.id != pack.id) item,
+      ];
+      _packs = rest;
+      // التاب بيرجع لأول حزمة بعد الحذف، فمهما كان الفهرس القديم مش
+      // بيبقى بره المدى (آخر حزمة اتشالت = RangeError من غير السطر ده).
+      _tab = 0;
+    });
   }
 
   Widget _header() {
@@ -214,18 +279,64 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                     horizontal: context.spacing.md,
                                   ),
                                   itemCount: packs.length,
-                                  itemBuilder: (context, index) => Padding(
-                                    padding: EdgeInsets.all(context.spacing.xs),
-                                    child: ChoiceChip(
-                                      label: Text(
-                                        packs[index].name,
-                                        style: context.texts.labelSmall!,
+                                  itemBuilder: (context, index) {
+                                    final pack = packs[index];
+                                    final removable =
+                                        pack.id != BuiltinStickers.packId;
+                                    final selected = _tab == index;
+                                    final chip = ChoiceChip(
+                                      // labelSmall لونه لون نص الشارة
+                                      // (unreadBadgeText) يعني أبيض على
+                                      // شيب أبيض: اسم الحزمة كان بيختفي
+                                      // في الوضع النهاري. بنختار اللون حسب
+                                      // حالة الشيب بدل ما نسيبه للتوكن ده.
+                                      // الاسم ممكن يوصل ٦٠ حرف، فبنحدّد
+                                      // أقصى عرض للشيب ونقصّ بـellipsis
+                                      // بدل ما الشيب يطلع برّه الشاشة
+                                      // على ٣٢٠.
+                                      label: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxWidth:
+                                              MediaQuery.sizeOf(context)
+                                                      .width *
+                                                  0.5,
+                                        ),
+                                        child: Text(
+                                          pack.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: context.texts.labelSmall!
+                                              .copyWith(
+                                            color: selected
+                                                ? context.colors.onPrimary
+                                                : context
+                                                    .colors.textSecondary,
+                                          ),
+                                        ),
                                       ),
-                                      selected: _tab == index,
+                                      selected: selected,
                                       onSelected: (_) =>
                                           setState(() => _tab = index),
-                                    ),
-                                  ),
+                                    );
+                                    return Padding(
+                                      padding:
+                                          EdgeInsets.all(context.spacing.xs),
+                                      child: removable
+                                          // الحذف مش في وش المستخدم عشان
+                                          // ما يمسحش حزمة بالغلط: ضغط مطوّل
+                                          // على تاب الحزمة، وبعده تأكيد.
+                                          ? Tooltip(
+                                              message:
+                                                  'اضغط مطوّل لحذف الحزمة',
+                                              child: GestureDetector(
+                                                onLongPress: () =>
+                                                    _removePack(pack),
+                                                child: chip,
+                                              ),
+                                            )
+                                          : chip,
+                                    );
+                                  },
                                 ),
                               ),
                             Expanded(
