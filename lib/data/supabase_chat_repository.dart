@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/features.dart';
@@ -175,6 +175,18 @@ class SupabaseChatRepository implements ChatRepository {
   @override
   bool isChatChannelSubscribed(String chatId) =>
       _channelStatus[chatId] == RealtimeSubscribeStatus.subscribed;
+
+  /// عدد الـcontrollers اللي لسه ماسكة ذاكرة لكل محادثة اتفتحت.
+  ///
+  /// كل قناة محادثة بتعمل controller لـ«بيكتب» والقراءة والتسليم وإعداد
+  /// الاختفاء؛ لو واحد منهم ما اتشالش مع قفل الاشتراك، بيتجمّع واحد لكل
+  /// محادثة اتفتحت في عمر التطبيق. الاختبارات بتحرس الرقم ده.
+  @visibleForTesting
+  int get debugSignalControllerCount =>
+      _typingSignals.length +
+      _receiptSignals.length +
+      _deliverySignals.length +
+      _disappearingSignals.length;
 
   // ================= بروفايل =================
 
@@ -1297,6 +1309,7 @@ class SupabaseChatRepository implements ChatRepository {
         _typingSignals.remove(chatId);
         _receiptSignals.remove(chatId);
         _deliverySignals.remove(chatId);
+        _disappearingSignals.remove(chatId);
         if (current != null) await _db.removeChannel(current);
       },
     );

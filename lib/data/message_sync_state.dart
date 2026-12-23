@@ -1,4 +1,5 @@
 import 'models/message.dart';
+import 'sync_limits.dart';
 
 /// حالة مزامنة محادثة واحدة.
 ///
@@ -14,7 +15,11 @@ import 'models/message.dart';
 /// الكلاس ده منطق صافي (مفيش Supabase ولا ودجت) عشان يتختبر لوحده —
 /// قبل كده كان الكود ده جوه closure في الريبو ومحدش كان بيقدر يختبره.
 class MessageSyncState {
-  MessageSyncState({int afterSeq = 0, int afterRevision = 0, this.capacity = 200})
+  MessageSyncState({
+    int afterSeq = 0,
+    int afterRevision = 0,
+    this.capacity = kMaxHeldMessages,
+  })
       : _cursor = afterSeq < 0 ? 0 : afterSeq,
         _revCursor = afterRevision < 0 ? 0 : afterRevision;
 
