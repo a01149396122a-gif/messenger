@@ -882,6 +882,11 @@ class _ChatScreenState extends State<ChatScreen>
       _clearChatTimer = null;
       unawaited(_commitClearChat(_clearChatSeq));
     }
+    // شبكة أمان أخيرة: اللي شفته على الشاشة بيتسجل مقروء وانت خارج،
+    // مهما كان مسار الرسالة اللي وصّلته (نص، صورة، صوت، ملصق). من غير
+    // كده أي مسار إرسال مش بينادي _scheduleRead بيخلّي شارة «غير مقروء»
+    // على محادثتك انت.
+    unawaited(_flushRead());
     _recTimer?.cancel();
     unawaited(VoiceService.instance.cancel());
     unawaited(_voicePositionSub?.cancel());
@@ -2894,6 +2899,10 @@ class _ChatScreenState extends State<ChatScreen>
           'send_ack',
           DateTime.now().difference(optimistic.createdAt).inMilliseconds,
         ));
+        // بعت رسالة ⟹ قريت الشات لحد آخر رقم. من غير السطر ده، رقم آخر
+        // قراءة بيفضل ورا، وشارة «غير مقروء» بتظهر على محادثة آخر رسالة
+        // فيها منك انت — وده اللي كان بيحصل.
+        _scheduleRead();
         unawaited(_refreshCeilings());
         // بعد الإرسال بنسأل بس عن الردود اللي لسه ما شفناهاش: الردود
         // القديمة مش بتتغيّر لأن الرسالة بترجع بردود فاضية.
