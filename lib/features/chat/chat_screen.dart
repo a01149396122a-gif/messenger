@@ -96,6 +96,7 @@ import '../../widgets/design/design.dart';
 import '../common/user_avatar.dart';
 import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
+import 'widgets/message_context_overlay.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
 import '../../core/haptics/app_haptics.dart';
@@ -3739,115 +3740,175 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// بنود القائمة بالترتيب. كل بند بيقفل القائمة الأول وبعدين ينفّذ.
+  ///
+  /// البنود نفسها مش مكتوبة هنا: [MessageContextAction.buildStandardActions]
+  /// هي اللي بتقرر إيه اللي يظهر (نافذة التعديل، الحذف للجميع، الرسالة
+  /// المحذوفة، الميديا اللي مالهاش نص)، والشاشة بس بتنفّذ. قبل كده كان
+  /// في قايمة تانية مكتوبة بالإيد هنا، فـ«تعديل» كان بيظهر على صورة
+  /// وعلى رسالة قديمة وعلى رسالة محذوفة، والحوار اللي بيتفتح كان السيرفر
+  /// بيرفضه بعد كده.
   List<Widget> _messageMenuItems(
     BuildContext menuContext,
     ChatMessage message,
   ) {
     final bool mine = message.senderId == widget.me.id;
-    return <Widget>[
-      ListTile(
-        leading: const Icon(Icons.checklist_rounded),
-        title: const Text('تحديد رسايل'),
+    // «فيه نص» يعني نص فعلي: رسالة الصورة/الصوت/الملف محتواها مسار
+    // التخزين، ونسخه أو تعديله بيكتب مسار داخلي في الحافظة أو في الرسالة.
+    final bool hasText =
+        message.type == 'text' && message.content.trim().isNotEmpty;
+    final bool canDeleteOther = !mine && widget.chat.isAdmin;
+    const MessageContextOverlayConfig limits =
+        MessageContextOverlayConfig.serverDefaults;
+    final List<MessageContextAction> actions = List<MessageContextAction>.of(
+        MessageContextAction.buildStandardActions(
+      isMine: mine,
+      hasText: hasText,
+      isPinned: _pinned.any((m) => m.id == message.id),
+      isStarred: _starred.contains(message.id),
+      createdAt: message.createdAt,
+      editWindowSeconds: limits.editWindowSeconds,
+      deleteEveryoneSeconds: limits.deleteEveryoneSeconds,
+      isDeleted: message.isDeleted,
+      canPin: _canPin,
+      canDeleteOther: canDeleteOther,
+    ));
+    if (message.isDeleted) {
+      // رسالة متحذوفة أصلًا: مفيش حذف تاني عليها.
+      actions.removeWhere(
+          (MessageContextAction a) => a.id == MessageContextAction.idDelete);
+    } else if (!actions
+        .any((MessageContextAction a) => a.id == MessageContextAction.idDelete)) {
+      // نافذة «حذف للجميع» قفلت (ساعة): الحذف عندي لسه حق للمستخدم،
+      // وبيتشال من قايمته هو بس.
+      actions.add(const MessageContextAction(
+        id: MessageContextAction.idDelete,
+        label: 'حذف عندي',
+        icon: Icons.delete_outline,
+      ));
+    }
+
+    return actions.map((MessageContextAction action) {
+      // «حذف» لازم يقول الحقيقة: للجميع ولا عندي بس. النافذة بتقفل بعد
+      // ساعة، وبعدها النداء بيروح لـdeleteMyMessages بدل deleteMessage.
+      final bool deleteForEveryone = action.id == MessageContextAction.idDelete &&
+          (canDeleteOther ||
+              (mine &&
+                  DateTime.now()
+                          .difference(message.createdAt)
+                          .inSeconds <
+                      limits.deleteEveryoneSeconds));
+      final String label = action.id == MessageContextAction.idDelete &&
+              !deleteForEveryone
+          ? 'حذف عندي'
+          : action.label;
+      return ListTile(
+        leading: Icon(
+          action.icon,
+          textDirection: action.id == MessageContextAction.idReply
+              ? TextDirection.rtl
+              : null,
+          color: action.isDestructive ? context.colors.danger : null,
+        ),
+        title: Text(
+          label,
+          style: action.isDestructive
+              ? TextStyle(color: context.colors.danger)
+              : null,
+        ),
         onTap: () {
           Navigator.of(menuContext).pop();
-          setState(() {
-            _selection.clear();
-            _selection.add(message.id);
-          });
+          _runMessageAction(
+            action.id,
+            message,
+            deleteForEveryone: deleteForEveryone,
+          );
         },
-      ),
-      ListTile(
-        leading: const Icon(Icons.reply_outlined, textDirection: TextDirection.rtl),
-        title: const Text('رد على الرسالة'),
-        onTap: () {
-          Navigator.of(menuContext).pop();
-          setState(() => _replyingTo = message);
-        },
-      ),
-      if (!message.isDeleted && _canPin)
-        ListTile(
-          leading: Icon(
-            _pinned.any((m) => m.id == message.id)
-                ? Icons.push_pin
-                : Icons.push_pin_outlined,
-          ),
-          title: Text(
-            _pinned.any((m) => m.id == message.id)
-                ? 'شيل التثبيت'
-                : 'ثبّت الرسالة',
-          ),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            unawaited(_togglePin(message));
-          },
-        ),
-      if (!message.isDeleted && message.content.trim().isNotEmpty)
-        ListTile(
-          leading: const Icon(Icons.copy_all_outlined),
-          title: const Text('انسخ النص'),
-          onTap: () async {
-            Navigator.of(menuContext).pop();
-            await Clipboard.setData(ClipboardData(text: message.content));
-            _toast('اتنسخ');
-          },
-        ),
-      // مشاركة النص/اللينك بره التطبيق: قبل كده كان قدام المستخدم
-      // نسخ وبس، فكان لازم ينسخ ويروح للتطبيق التاني بنفسه.
-      if (!message.isDeleted && message.content.trim().isNotEmpty)
-        ListTile(
-          leading: const Icon(Icons.ios_share_rounded),
-          title: const Text('مشاركة'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            unawaited(_shareMessage(message));
-          },
-        ),
-      if (!message.isDeleted)
-        ListTile(
-          leading: Icon(
-            _starred.contains(message.id) ? Icons.star : Icons.star_border,
-          ),
-          title: Text(
-            _starred.contains(message.id)
-                ? 'شيلها من المحفوظات'
-                : 'احفظ الرسالة',
-          ),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _toggleStar(message);
-          },
-        ),
-      if (!message.isDeleted)
-        ListTile(
-          leading: const Icon(Icons.forward_outlined),
-          title: const Text('تحويل'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _forwardMessage(message);
-          },
-        ),
-      if (mine)
-        ListTile(
-          leading: const Icon(Icons.edit_outlined),
-          title: const Text('تعديل'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _editMessage(message);
-          },
-        ),
-      if (mine || widget.chat.isAdmin)
-        ListTile(
-          leading: Icon(
-            Icons.delete_outline,
-            color: context.colors.danger,
-          ),
-          title: const Text('حذف'),
-          onTap: () {
-            Navigator.of(menuContext).pop();
-            _deleteMessage(message);
-          },
-        ),
-    ];
+      );
+    }).toList();
+  }
+
+  /// تنفيذ بند من قائمة الرسالة. القائمة بتقفل قبل النداء، فمفيش
+  /// context بيتقفل تحت إيدينا.
+  void _runMessageAction(
+    String id,
+    ChatMessage message, {
+    bool deleteForEveryone = true,
+  }) {
+    switch (id) {
+      case MessageContextAction.idSelect:
+        setState(() {
+          _selection.clear();
+          _selection.add(message.id);
+        });
+      case MessageContextAction.idReply:
+        setState(() => _replyingTo = message);
+      case MessageContextAction.idPin:
+      case MessageContextAction.idUnpin:
+        unawaited(_togglePin(message));
+      case MessageContextAction.idCopy:
+        unawaited(_copyMessageText(message));
+      case MessageContextAction.idShare:
+        unawaited(_shareMessage(message));
+      case MessageContextAction.idStar:
+      case MessageContextAction.idUnstar:
+        _toggleStar(message);
+      case MessageContextAction.idForward:
+        _forwardMessage(message);
+      case MessageContextAction.idEdit:
+        _editMessage(message);
+      case MessageContextAction.idDelete:
+        if (deleteForEveryone) {
+          _deleteMessage(message);
+        } else {
+          _deleteForMe(message);
+        }
+    }
+  }
+
+  Future<void> _copyMessageText(ChatMessage message) async {
+    await Clipboard.setData(ClipboardData(text: message.content));
+    if (mounted) _toast('اتنسخ');
+  }
+
+  /// حذف عندي بس: نفس حركة الطوي والتراجع، لكن النداء للسيرفر
+  /// `deleteMyMessages` — الرسالة بتتشال من قايمتي أنا، والطرف التاني
+  /// بيفضل شايفها. ده اللي بيحصل بعد نافذة «حذف للجميع».
+  Future<void> _deleteForMe(ChatMessage message) async {
+    setState(() => _collapsing.add(message.id));
+    final Duration settle = context.motion.normal;
+    await Future<void>.delayed(settle);
+    if (!mounted) return;
+    setState(() {
+      _collapsing.remove(message.id);
+      _bySeq.remove(message.seq);
+    });
+    _pendingDeletes[message.id] = message;
+    _toast(
+      'اتشالت من عندك',
+      actionLabel: 'تراجع',
+      onAction: () {
+        if (!mounted) return;
+        _deleteTimers.remove(message.id)?.cancel();
+        _pendingDeletes.remove(message.id);
+        setState(() => _bySeq[message.seq] = message);
+      },
+    );
+    _deleteTimers.remove(message.id)?.cancel();
+    _deleteTimers[message.id] = Timer(const Duration(seconds: 6), () { // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _deleteTimers.remove(message.id);
+      _pendingDeletes.remove(message.id);
+      unawaited(_commitDeleteForMe(message));
+    });
+  }
+
+  Future<void> _commitDeleteForMe(ChatMessage message) async {
+    try {
+      await widget.repository.deleteMyMessages(<String>[message.id]);
+    } catch (e) {
+      if (!mounted) return;
+      _toast(AuthService.arabicError(e));
+      setState(() => _bySeq[message.seq] = message);
+    }
   }
 
   /// الساعة من `Ar` — مصدر واحد للأرقام العربية-الهندية في التطبيق كله.
