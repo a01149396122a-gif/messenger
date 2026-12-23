@@ -19,13 +19,13 @@ class RsChevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Transform.flip(
-      flipX: Directionality.of(context) == TextDirection.rtl,
-      child: Icon(
-        Icons.chevron_right_rounded,
-        size: size ?? Sizes.iconMd,
-        color: color ?? context.p.textMuted,
-      ),
+    // Icons.chevron_right في Flutter 3.50 معاها matchTextDirection،
+    // فالمحرّك بيقلبها لوحده في RTL. أي Transform.flip زيادة بيقلبها
+    // تاني وترجع تشاور يمين — وده اللي كان بيحصل قبل التصليح ده.
+    return Icon(
+      Icons.chevron_right_rounded,
+      size: size ?? Sizes.iconMd,
+      color: color ?? context.p.textMuted,
     );
   }
 }
