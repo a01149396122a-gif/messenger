@@ -73,7 +73,7 @@ begin
 
   return new;
 end;
-$function$
+$function$;
 
 -- الربط: التريجر بيستدعي الدالة بالاسم، فـcreate or replace كفاية على
 -- الإنتاج الحالي. بس أي rebuild من الريبو لازم يضمن إن التريجر موجود
