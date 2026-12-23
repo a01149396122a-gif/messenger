@@ -5,6 +5,7 @@ import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
+import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
@@ -102,6 +103,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   String? _description;
 
   bool get _isAdmin => _chat.isAdmin;
+
+  /// المالك هو الوحيد اللي يقدر يمسّ أدمن تاني (الداتابيز بترفض غير كده:
+  /// `only an owner can remove an admin` / `only the owner can do that`).
+  bool get _isOwner => _chat.myRole == ChatRole.owner;
+
+  /// سقف أعضاء المجموعة: الدالة بترفض لما العدد يوصل ٥٠ (أنا + ٤٩).
+  static const int maxGroupMembers = 50;
+
+  bool get _isFull => _members.length >= maxGroupMembers;
 
   @override
   void initState() {
@@ -227,6 +237,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
     if (username == null || username.isEmpty) return;
     if (!mounted) return;
+    // السقف بيتحقق هنا كمان مش على السيرفر بس: الطلب الفاشل بيدور على
+    // المستخدم ويرجع «chat is full» بعد رحلة شبكة كاملة.
+    if (_isFull) {
+      _toast('المجموعة وصلت الحد الأقصى للأعضاء.');
+      return;
+    }
     setState(() => _busy = true);
     try {
       final user = await widget.repository.findByUsername(username);
@@ -245,20 +261,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         _toast('العضو ده موجود بالفعل');
         return;
       }
+      final before = _members.length;
       await widget.repository.addMember(chatId: _chat.id, uid: user.id);
       if (!mounted) return;
-      setState(() {
-        _members = <ChatMemberInfo>[
-          ..._members,
-          ChatMemberInfo(
-            userId: user.id,
-            role: ChatRole.member,
-            username: user.username,
-            displayName: user.displayName,
-          ),
-        ];
-      });
-      _toast('اتضاف');
+      // القايمة بتتقرا من السيرفر بدل ما نضيف الصف بإيدينا: الإضافة عند
+      // السيرفر `on conflict do nothing`، فلو العضو كان موجود فعلًا (قايمة
+      // قديمة عندنا) النداء بينجح من غير ما يضيف حد، وإحنا كنا بنضيف صف
+      // وهمي مكرر في الشاشة.
+      await _refreshChat();
+      if (!mounted) return;
+      final added = _members.length > before;
+      _toast(added ? 'اتضاف' : 'العضو ده موجود بالفعل');
     } catch (e) {
       _toast(_errorText(e));
     } finally {
@@ -380,6 +393,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     setState(() => _busy = true);
     try {
       await widget.repository.leaveChat(_chat.id);
+      // بعد الخروج مفيش صلاحية قراءة للمحادثة، فالكاش المحلي بتاعها بيتشال
+      // والمحادثة بتتشال من كاش القايمة — مش سجل السيرفر.
+      await purgeLeftChat(chatId: _chat.id, uid: widget.me.id);
       if (!mounted) return;
       // true = خرج، فشاشة المحادثة بتقفل نفسها.
       Navigator.of(context).pop(true);
@@ -504,8 +520,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           SettingsTile(
             icon: Icons.person_add_alt_1,
             title: 'أضف عضو',
-            subtitle: 'باسم المستخدم بتاعه',
-            onTap: _busy ? null : _addMember,
+            subtitle: _isFull
+                ? 'المجموعة وصلت الحد الأقصى ($maxGroupMembers عضو)'
+                : 'باسم المستخدم بتاعه',
+            onTap: _busy || _isFull ? null : _addMember,
           ),
         if (canLeave)
           SettingsTile(
@@ -524,7 +542,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   Widget _memberTile(ChatMemberInfo m) {
     final isMe = m.userId == widget.me.id;
     // المالك مش بيتشال ولا بيتنزّل — القاعدة في الداتابيز بترفض.
-    final canManage = _isAdmin && !isMe && m.role != ChatRole.owner;
+    // والأدمن ما يقدرش يمس أدمن تاني ولا يرقّي حد لأدمن: ده للمالك بس.
+    // قبل كده القايمة كانت بتتعرض له وكل اختيار بيرجع خطأ من السيرفر.
+    final canManage = _isAdmin &&
+        !isMe &&
+        m.role != ChatRole.owner &&
+        (_isOwner || m.role != ChatRole.admin);
     return ListTile(
       contentPadding: EdgeInsetsDirectional.only(
         start: context.spacing.lg,
@@ -553,7 +576,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               icon: Icon(Icons.more_vert, color: context.colors.textSecondary),
               onSelected: (value) => _memberAction(value, m),
               itemBuilder: (_) => <PopupMenuEntry<String>>[
-                if (m.role != ChatRole.admin)
+                if (_isOwner && m.role != ChatRole.admin)
                   PopupMenuItem<String>(
                     value: 'admin',
                     child: Text('خليه أدمن'),

@@ -232,11 +232,17 @@ class _GalleryTabState extends State<_GalleryTab>
         kind: widget.kind,
         offset: reset ? 0 : _items.length,
         limit: _pageSize,
+        // أول صفحة من غير cursor، والباقي «اللي قبل آخر seq شفناه».
+        beforeSeq: reset || _items.isEmpty ? null : _items.last.seq,
       );
       if (!mounted) return;
       setState(() {
         if (reset) _items.clear();
-        _items.addAll(page.items);
+        // حزام أمان فوق الـcursor: العنصر اللي اتضاف مرتين مايتكررش.
+        final known = <String>{for (final m in _items) m.id};
+        for (final item in page.items) {
+          if (known.add(item.id)) _items.add(item);
+        }
         _total = page.total;
         _loading = false;
         _firstLoad = false;

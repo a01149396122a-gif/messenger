@@ -130,9 +130,15 @@ class _SearchMessagesSheetState extends State<SearchMessagesSheet> {
   /// بحث في الرسايل المحمّلة. المطابقة على النص المطبَّع، فـ«احمد» بيلاقي
   /// «أحمد»، و«2024» بيلاقي «٢٠٢٤».
   List<ChatMessage> _searchLocal(String text) {
+    final query = text.trim();
+    // استعلام فاضي = مفيش بحث نصي. `ArText.matches` بتقول «كل كلمات
+    // الاستعلام موجودة»، وكلمات مفيش = صح لكل رسالة، فالبحث الفاضي كان
+    // بيرجّع كل الرسايل المحمّلة (ومن غير فلتر النوع كمان).
+    if (query.isEmpty) return const <ChatMessage>[];
     final found = <ChatMessage>[
       for (final m in widget.localMessages)
-        if (!m.isDeleted && ArText.matches(m.content, text)) m,
+        if (!m.isDeleted && _matchesType(m) && ArText.matches(m.content, query))
+          m,
     ];
     found.sort((a, b) => b.seq.compareTo(a.seq));
     return found.take(50).toList();

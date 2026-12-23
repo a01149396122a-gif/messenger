@@ -43,6 +43,31 @@ class ChatListCache {
     }
   }
 
+  /// بيشيل محادثة واحدة من الكاش من غير ما يمسح الباقي.
+  ///
+  /// بيتنادى بعد الخروج من مجموعة: القايمة الجاية من السيرفر مش هتحتويها،
+  /// لكن الكاش القديم كان بيفضل يعرضها (والمستخدم بيدوس عليها فيلاقي
+  /// «مش عضو»). القايمة اللي في الذاكرة بتتحدّث لوحدها من الـload.
+  Future<void> removeChat(String uid, String chatId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _key(uid);
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final kept = <Map<String, dynamic>>[
+        for (final item in decoded)
+          if (item is Map && item['id'] != chatId)
+            Map<String, dynamic>.from(item),
+      ];
+      if (kept.length == decoded.length) return;
+      await prefs.setString(key, jsonEncode(kept));
+    } catch (_) {
+      // الكاش رفاهية: فشل الشيل مش بيمنع الخروج
+    }
+  }
+
   /// بيمسح كاش قايمة المحادثات لكل المستخدمين على الجهاز.
   Future<void> clearAll() async {
     try {

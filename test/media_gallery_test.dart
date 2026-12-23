@@ -124,7 +124,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
 
-    expect(repository.calls, contains('loadGallery:image:60'));
+    // الصفحة التانية بتتقرا بالـcursor: «اللي قبل آخر seq شفناه» — مش
+    // بإزاحة 60، لأن الإزاحة بتزح مع أي صورة جديدة توصل وبتكرر/تسقط عناصر.
+    expect(repository.calls, contains('loadGallery:image:seq:91'));
   });
 
   testWidgets('محادثة فاضية بتقول مفيش صور', (tester) async {

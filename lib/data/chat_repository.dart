@@ -498,6 +498,12 @@ abstract class ChatRepository {
     required GalleryKind kind,
     int offset = 0,
     int limit = 60,
+
+    /// صفحة قبل الرسالة دي (بـseq). الترقيم بالـoffset بيسقط أو يكرر عناصر
+    /// لما رسالة جديدة توصل وانت بتتمرر: الإزاحة بتتحرك تحت رجلك، والصور
+    /// الجديدة بتزق القديمة لصفحة تانية. الـcursor بيثبّت النافذة على آخر
+    /// seq اتشاف.
+    int? beforeSeq,
   });
 }
 
