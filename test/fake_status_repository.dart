@@ -23,6 +23,9 @@ class FakeStatusRepository implements StatusRepository {
   /// لو اتحط، نداء مشاهدي الحالة بيرمي بيه بدل ما يرجّع القايمة.
   Object? viewersError;
 
+  /// لو اتحط، نداء كتم صاحب الحالة بيرمي بيه.
+  Object? muteError;
+
   /// مشاهدي كل حالة: status id → قائمة المشاهدين.
   Map<String, List<StatusViewer>> viewersByStatus =
       <String, List<StatusViewer>>{};
@@ -249,6 +252,8 @@ class FakeStatusRepository implements StatusRepository {
 
   @override
   Future<void> setAuthorMuted(String authorId, bool muted) async {
+    final err = muteError;
+    if (err != null) throw err;
     if (muted) {
       mutedAuthors.add(authorId);
     } else {
