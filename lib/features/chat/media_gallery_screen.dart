@@ -90,6 +90,11 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
               tabAlignment: TabAlignment.start,
               indicatorColor: context.colors.accentGold,
               indicatorWeight: Sizes.progressBarHeight,
+              // هامش التبويب مضغوط عشان الخمسة يدخلوا في 412 من غير ما
+              // آخر تاب يتقص من نصه؛ على 320 بيفضل سكرول زي ما هو.
+              labelPadding: const EdgeInsets.symmetric(
+                horizontal: Space.u8,
+              ),
               labelColor: context.colors.accentGold,
               unselectedLabelColor: context.colors.textSecondary,
               labelStyle: context.typography.button,

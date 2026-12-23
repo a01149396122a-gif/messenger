@@ -2493,7 +2493,9 @@ class _ChatScreenState extends State<ChatScreen>
               Expanded(
                 child: Text(
                   'الرسايل بتختفي بعد ${_disappearingLabel(_disappearingSeconds)}',
-                  maxLines: 1,
+                  // سطر تاني بدل القص: النص بيطول مع تكبير الخط وعلى 320.
+                  maxLines: 2,
+                  softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: context.typography.caption
                       .copyWith(color: c.incomingText),
@@ -2567,7 +2569,9 @@ class _ChatScreenState extends State<ChatScreen>
               Expanded(
                 child: Text(
                   label.isEmpty ? 'رسالة مثبتة' : label,
-                  maxLines: 1,
+                  // شريط المثبتة بيلتف على سطرين بدل ما يقص اسم المرسل.
+                  maxLines: 2,
+                  softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: context.typography.meta.copyWith(
                     color: context.colors.textPrimary,

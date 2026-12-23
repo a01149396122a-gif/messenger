@@ -660,7 +660,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'بروفايلك',
         divider: true,
         actions: <Widget>[
-          IconButton(
+          SizedBox(
+            width: Sizes.touchTargetMin,
+            height: Sizes.touchTargetMin,
+            child: IconButton(
             tooltip: 'الإعدادات',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).push(
@@ -672,6 +675,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onSignOut: _signOut,
                 ),
               ),
+            ),
             ),
           ),
         ],

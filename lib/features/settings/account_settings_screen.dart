@@ -224,8 +224,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('النبذة'),
         content: SizedBox(
+          // مفيش ارتفاع مثبت: الحقل بيكبر مع تكبير الخط بدل ما يتقص.
           width: 300,
-          height: 190,
           child: ArabicCountedField(
           initialValue: draft,
           autofocus: true,

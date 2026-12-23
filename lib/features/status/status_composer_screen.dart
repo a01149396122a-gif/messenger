@@ -853,7 +853,7 @@ class _CounterCapsule extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Text(
-        '$length/$max',
+        '${Ar.number(length)}/${Ar.number(max)}',
         style: TextStyle(
           fontSize: statusFont12,
           fontWeight: FontWeight.w600,
@@ -887,10 +887,15 @@ class _BottomBar extends StatelessWidget {
         // على الشاشات الضيقة (320) بنصغّر الأزرار والدايرات عشان الثمانية
         // ألوان تبان كلها من غير ما تتقص، ولو لسه مفيش مساحة بيفضل السكرول.
         final compact = constraints.maxWidth < 360;
-        final buttonSize = compact ? 40.0 : 48.0;
+        // مساحة اللمس على التوكن في كل المقاسات؛ الأيقونة نفسها بتفضل
+        // صغيرة في المقاس الضيق فالشكل مش بيتغير.
+        final buttonSize = Sizes.touchTargetMin.toDouble();
         final iconSize = compact ? 20.0 : 24.0;
-        final edge = compact ? 4.0 : 12.0;
         final dividerSpace = compact ? 9.0 : 13.0;
+        final edge = compact ? 4.0 : 12.0;
+        // عرض الخانة محسوب عشان الثمانية ألوان يفضلوا ظاهرين كلهم على
+        // 320؛ مساحة اللمس الحقيقية بتتوسّع فوق/تحت (height: 48) لكن مش
+        // عرضًا لأن ده بيقصّ آخر لون بره الشاشة.
         final available =
             constraints.maxWidth - edge - (buttonSize * 2) - dividerSpace;
         final slot = (available / statusBackgroundColors.length)

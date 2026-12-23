@@ -154,7 +154,10 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    widget.preview,
+                    // المعاينة بتاخد المساحة الفاضلة بس: الصورة أطول من
+                    // الشاشة (أو الكيبورد فتح) كانت بتطفح وبتطلّع شرايط
+                    // الخطأ الصفرا في مسار إرسال الميديا.
+                    Flexible(child: widget.preview),
                     // مؤشر الرفع جوه الشاشة: من غيره المستخدم بيقعد
                     // يستنى من غير أي إشارة ويفتكر إن الإرسال فشل.
                     if (_sending) ...<Widget>[
@@ -347,6 +350,8 @@ class _PreviewFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // الارتفاع المثبت بيتقص على مساحة الأب (Flexible فوقه)، والأيقونة
+    // بتصغر معاه بدل ما تطفح لو المساحة أقل من مقاسها.
     return Container(
       height: 220,
       width: 220,
@@ -354,7 +359,12 @@ class _PreviewFallback extends StatelessWidget {
         color: c.card,
         borderRadius: BorderRadius.circular(context.radii.lg),
       ),
-      child: Icon(icon, size: 64, color: c.textSecondary),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Icon(icon, size: 64, color: c.textSecondary),
+        ),
+      ),
     );
   }
 }

@@ -162,19 +162,26 @@ class _ReactionButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
-        child: Container(
-          constraints: const BoxConstraints(
-            minWidth: Space.u40,
-            minHeight: Space.u40,
-          ),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? tokens.brandPrimary : tokens.surfaceSubtle,
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            emoji,
-            style: const TextStyle(fontSize: statusFont16),
+        // مساحة اللمس ٤٨ والدوايرة المرسومة بتفضل ٤٠ زي ما هي.
+        child: SizedBox(
+          width: Sizes.touchTargetMin,
+          height: Sizes.touchTargetMin,
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(
+                minWidth: Space.u40,
+                minHeight: Space.u40,
+              ),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? tokens.brandPrimary : tokens.surfaceSubtle,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                emoji,
+                style: const TextStyle(fontSize: statusFont16),
+              ),
+            ),
           ),
         ),
       ),

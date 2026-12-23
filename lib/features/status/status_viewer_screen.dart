@@ -1204,12 +1204,17 @@ class _Header extends StatelessWidget {
               ),
             ),
             if (isMine && onDelete != null) ...<Widget>[
-              IconButton(
-                tooltip: 'حذف الحالة',
-                onPressed: onDelete,
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: statusInkFFFFB3B3,
+              // مساحة اللمس على التوكن؛ الأيقونة نفسها مش بتكبر.
+              SizedBox(
+                width: Sizes.touchTargetMin,
+                height: Sizes.touchTargetMin,
+                child: IconButton(
+                  tooltip: 'حذف الحالة',
+                  onPressed: onDelete,
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: statusInkFFFFB3B3,
+                  ),
                 ),
               ),
               const SizedBox(width: Space.u8),
@@ -1225,10 +1230,14 @@ class _Header extends StatelessWidget {
                 onReport: onReport,
                 muted: muted,
               ),
-            IconButton(
-              tooltip: 'إغلاق',
-              onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+            SizedBox(
+              width: Sizes.touchTargetMin,
+              height: Sizes.touchTargetMin,
+              child: IconButton(
+                tooltip: 'إغلاق',
+                onPressed: onClose,
+                icon: const Icon(Icons.close_rounded, color: statusMatWhite),
+              ),
             ),
           ],
         ),

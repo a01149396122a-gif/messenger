@@ -299,7 +299,8 @@ class _CallRow extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     name,
-                    maxLines: 1,
+                    maxLines: 2,
+                    softWrap: true,
                     overflow: TextOverflow.ellipsis,
                     style: context.typography.chatTitle.copyWith(
                       color: missed
@@ -310,7 +311,9 @@ class _CallRow extends StatelessWidget {
                   const SizedBox(height: Space.u2),
                   Text(
                     '${_statusLabel(outgoing)} · $when',
-                    maxLines: 1,
+                    // التاريخ/الوقت مايتقصّوش: سطرين بيلتفوا عند 320 و1.3×.
+                    maxLines: 2,
+                    softWrap: true,
                     overflow: TextOverflow.ellipsis,
                     style: context.typography.meta.copyWith(
                       color: context.colors.textSecondary,

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
+import '../../design/numerals.dart';
 import '../../data/models/message.dart';
 import '../../theme/tokens.dart';
 import 'cached_media_image.dart';
@@ -339,9 +340,11 @@ class _FileSizeLabel extends StatelessWidget {
   final Color color;
 
   static String format(int bytes) {
-    if (bytes < 1024) return '$bytes بايت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} ك.ب';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+    if (bytes < 1024) return '${Ar.number(bytes)} بايت';
+    if (bytes < 1024 * 1024) {
+      return '${Ar.digits((bytes / 1024).toStringAsFixed(0))} ك.ب';
+    }
+    return '${Ar.digits((bytes / (1024 * 1024)).toStringAsFixed(1))} م.ب';
   }
 
   @override
