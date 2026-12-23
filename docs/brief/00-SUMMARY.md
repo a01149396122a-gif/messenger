@@ -42,3 +42,13 @@
 4. الإشعارات.
 5. منظومة الرد.
 6. لوحة الإمبراطور والشاشات.
+
+## الجزء الثالث — الطبقة الأصلية ولوحة المالك
+
+1. **جسر Kotlin أصلي:** `RasayelNotificationBridge.kt` + `RasayelNotificationActionReceiver` بـ`MessagingStyle` (آخر ٨ رسائل)، `RemoteInput` بـ`FLAG_MUTABLE`، أزرار القراءة والكتم بـ`FLAG_IMMUTABLE`، و`revokeMessageNotification`.
+2. **طابور at-least-once:** `peekPendingActions` / `ackPendingAction`. ممنوع مسح السجل قبل ما الفلتر يحفظه، وإلا رد المستخدم يضيع لو التطبيق قفل في اللحظة.
+3. **الأيقونة عن بُعد:** `scheduleLauncherIcon` بقائمة بيضاء `ALLOWED_ICON_ALIASES`، وتتطبق في `MainActivity.onStop()` بس. و`MAIN/LAUNCHER` لازم تنتقل لـ`<activity-alias>`، وإلا المستخدم يشوف أيقونتين.
+4. **`requestCode`:** `hashCode() and 0x7FFFFFFF`، مش `Math.abs` — لأن `Int.MIN_VALUE` بيفضل سالب ويعمل تصادم.
+5. **قائمة الضغط المطوّل:** `PageRouteBuilder(opaque: false)`، رفع الفقاعة في مكانها بـ`RenderBox.localToGlobal`، خلفية ضبابية، وإيموجي من `remoteConfig.reactionPalette`. وإخفاء «تعديل / حذف للجميع» لازم يتحكم فيه السيرفر كمان، مش Flutter بس.
+6. **لوحة المالك:** مربوطة بـ`is_app_owner()` RPC و`app_remote_config` و`app_announcements` و`client_error_logs`، بمنع `min_build > latest_build` (ده بيقفل التطبيق على كل المستخدمين)، وفحص WCAG حي، وترقية إصدار صور الواجهة تلقائياً.
+7. **دورة الحياة:** عند الـbootstrap و`resumed`: `remoteConfig.refresh()` + `outboxQueue.drainDue()` + `peekPendingActions()`.
