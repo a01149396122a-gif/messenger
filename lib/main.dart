@@ -8,7 +8,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'data/app_lock_service.dart';
-import 'features/calls/call_kit_service.dart';
 import 'data/app_settings.dart';
 import 'data/theme_mode_service.dart';
 import 'data/web_notification_open.dart';

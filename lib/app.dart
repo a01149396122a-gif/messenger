@@ -43,7 +43,6 @@ import 'features/update/update_gate.dart';
 import 'design/app_design.dart';
 import 'design/app_text_scale.dart';
 import 'theme/app_theme.dart';
-import 'theme/design_tokens.dart';
 import 'theme/arabic_material_localizations.dart';
 
 class MessengerApp extends StatelessWidget {

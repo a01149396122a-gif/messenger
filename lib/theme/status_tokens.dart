@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
-import 'design_tokens.dart';
 import '../design/numerals.dart';
 
 /// ألوان ومقاسات الحالات، في الوضعين.

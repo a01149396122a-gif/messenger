@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../data/models/chat_wallpaper.dart';
 import '../theme/app_theme.dart';
-import '../theme/design_tokens.dart';
 
 /// ============================================================================
 /// ملف الإعداد الوحيد لكل حاجة بصرية في التطبيق.
