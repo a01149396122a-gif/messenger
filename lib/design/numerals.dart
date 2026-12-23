@@ -54,6 +54,58 @@ abstract final class Ar {
     return digits('$minutes:$seconds');
   }
 
+  /// ساعة الدردشة بنظام ١٢ ساعة مع ص/م — «١٠:٢٤ ص» أو «١:١٥ م».
+  ///
+  /// ده تنسيق واتساب العربي نفسه؛ الـ[clock] الـ٢٤ ساعة فضل للشاشات
+  /// اللي بتعرض وقت تقني (سجل مكالمات، تشخيص).
+  static String clock12(DateTime at) {
+    final local = at.toLocal();
+    final int h12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final String period = local.hour < 12 ? 'ص' : 'م';
+    return digits(
+      '$h12:${local.minute.toString().padLeft(2, '0')} $period',
+    );
+  }
+
+  static const List<String> _months = <String>[
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
+  static const List<String> _weekdays = <String>[
+    'الاثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+    'السبت',
+    'الأحد',
+  ];
+
+  /// فاصل اليوم في الدردشة — «اليوم» / «أمس» / «الخميس» /
+  /// «٢٠ ديسمبر ٢٠٢٦»، زي واتساب العربي.
+  static String dayLabel(DateTime at, {DateTime? now}) {
+    final local = at.toLocal();
+    final DateTime current = (now ?? DateTime.now()).toLocal();
+    final DateTime today = DateTime(current.year, current.month, current.day);
+    final DateTime day = DateTime(local.year, local.month, local.day);
+    final int diff = today.difference(day).inDays;
+    if (diff == 0) return 'اليوم';
+    if (diff == 1) return 'أمس';
+    if (diff > 1 && diff < 7) return _weekdays[local.weekday - 1];
+    return digits('${local.day} ${_months[local.month - 1]} ${local.year}');
+  }
+
   /// يوم/شهر — «٢/١».
   static String dayMonth(DateTime at) {
     final local = at.toLocal();

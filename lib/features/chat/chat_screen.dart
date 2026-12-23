@@ -3851,7 +3851,7 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// الساعة من `Ar` — مصدر واحد للأرقام العربية-الهندية في التطبيق كله.
-  String _clock(DateTime at) => Ar.clock(at);
+  String _clock(DateTime at) => Ar.clock12(at);
 
   String _humanSize(int bytes) {
     if (bytes <= 0) return '';
@@ -3913,26 +3913,74 @@ class _ChatScreenState extends State<ChatScreen>
   /// واحد بيتقصّر بـ «…».
   /// كارت الاقتباس: الرسم في [ChatReplyQuote]، وهنا بس بنحدد اسم صاحب
   /// الرسالة الأصلية ونصها، والقفز للأصل.
-  Widget _replyQuote(ChatMessage message) {
-    final mine = message.senderId == widget.me.id;
+  /// اسم ونص الرسالة المردود عليها — مصدر واحد لصندوق الاقتباس ولقياس
+  /// عرضه ([_quoteMinWidth])، عشان الاتنين ما يختلفوش أبداً.
+  ({String name, String text}) _quoteContent(ChatMessage message) {
     final original = _byId(message.replyTo ?? '');
     // الأصل مش محمّل (رد على رسالة قديمة) — بنستخدم اللمحة اللي اتحفظت
     // مع الرد وقت الإرسال.
     final snapshot =
         original == null ? ReplySnapshot.fromMetadata(message.metadata) : null;
-
-    final String name;
-    final String text;
     if (original != null) {
-      name = widget.chat.nameOf(original.senderId);
-      text = ReplySnapshot.previewOf(original);
-    } else if (snapshot != null) {
-      name = snapshot.senderName.isEmpty ? 'رسالة' : snapshot.senderName;
-      text = snapshot.preview.isEmpty ? 'رسالة' : snapshot.preview;
-    } else {
-      name = 'رسالة';
-      text = 'رسالة مش موجودة';
+      return (
+        name: widget.chat.nameOf(original.senderId),
+        text: ReplySnapshot.previewOf(original),
+      );
     }
+    if (snapshot != null) {
+      return (
+        name: snapshot.senderName.isEmpty ? 'رسالة' : snapshot.senderName,
+        text: snapshot.preview.isEmpty ? 'رسالة' : snapshot.preview,
+      );
+    }
+    return (name: 'رسالة', text: 'رسالة مش موجودة');
+  }
+
+  /// أقل عرض لفقاعة النص: عرض صندوق الاقتباس اللي فوقها.
+  ///
+  /// القياس بيمشي مع حشوات [ChatReplyQuote] بالحرف (6 + شريط 3 + 8 + النص
+  /// + 10). لو الحشوة اتغيّرت هناك، الاختبار
+  /// `test/wa_meta_pin_test.dart` بيمسك الانحراف: بيفشل لو الوقت مش في
+  /// زاوية الفقاعة النهائية.
+  double _quoteMinWidth(ChatMessage message) {
+    if (message.replyTo == null) return 0;
+    final ({String name, String text}) quote = _quoteContent(message);
+    final double maxBubble = (MediaQuery.sizeOf(context).width *
+            Sizes.messageMaxWidthFraction)
+        .clamp(0.0, Layout.bubbleMaxWidthWide);
+    // عرض متاح لصندوق الاقتباس جوه الفقاعة: حشوة الفقاعة 4+4 وهامش الذيل 8.
+    final double avail =
+        math.max(0, maxBubble - 8 - Sizes.bubbleTailWidth);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final TextStyle base = DefaultTextStyle.of(context).style;
+    double measure(String value, double size, FontWeight weight) {
+      final TextPainter tp = TextPainter(
+        text: TextSpan(
+          text: value,
+          style: base.copyWith(fontSize: size, fontWeight: weight),
+        ),
+        textDirection: TextDirection.rtl,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final double width = tp.width;
+      tp.dispose();
+      return width;
+    }
+
+    final double textW = math.max(
+      measure(quote.name, ChatTypography.quoteSenderSize, FontWeight.w600),
+      measure(quote.text, ChatTypography.quoteBodySize, FontWeight.w400),
+    );
+    // 6 (بداية) + 3 (شريط) + 8 (فراغ بعد الشريط) + 10 (نهاية).
+    return math.min(avail, 27 + textW);
+  }
+
+  Widget _replyQuote(ChatMessage message) {
+    final mine = message.senderId == widget.me.id;
+    final ({String name, String text}) content = _quoteContent(message);
+    final String name = content.name;
+    final String text = content.text;
 
     return ChatReplyQuote(
       name: name,
@@ -5293,18 +5341,9 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _daySeparator(DateTime at, String rowId) {
     final local = at.toLocal();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(local.year, local.month, local.day);
-    final diff = today.difference(day).inDays;
-    final String label;
-    if (diff == 0) {
-      label = 'اليوم';
-    } else if (diff == 1) {
-      label = 'أمس';
-    } else {
-      label = Ar.date(local);
-    }
+    // «اليوم / أمس / اسم اليوم / ٢٠ ديسمبر ٢٠٢٦» من مكان واحد (Ar.dayLabel)،
+    // نفس تنسيق واتساب العربي.
+    final String label = Ar.dayLabel(local);
     // فاصل اليوم: شيب صغير بحشوة فاتحة ونص هادي، زي المرجع.
     // المفتاح بيسجّل مكان الفاصل عشان بيّلة الهيدر تعرف اليوم اللي فوق.
     // المفتاح بالرسالة اللي بتبدأ اليوم مش بنص اليوم: نص اليوم بيتكرر
@@ -5322,21 +5361,19 @@ class _ChatScreenState extends State<ChatScreen>
       child: Container(
       margin: const EdgeInsets.symmetric(vertical: Space.u8),
       padding: const EdgeInsets.symmetric(
-        horizontal: Space.u12,
+        horizontal: Space.u10,
         vertical: Space.u4,
       ),
+      // واتساب: شارة مستطيلة مستديرة 8px، من غير أي حد، وخلفية أغمق من
+      // الفقاعة الواردة (#182229 من الباليت).
       decoration: BoxDecoration(
-        color: context.colors.card,
-        border: Border.all(
-          color: context.colors.border,
-          width: Sizes.dividerThickness,
-        ),
-        borderRadius: BorderRadius.circular(Radii.pill),
+        color: AppChatColors.of(context).dateChipBg,
+        borderRadius: BorderRadius.circular(Radii.r8),
       ),
       child: Text(
         label,
         style: context.typography.badge.copyWith(
-          color: context.colors.textSecondary,
+          color: AppChatColors.of(context).dateChipText,
         ),
       ),
       ),
@@ -5695,6 +5732,9 @@ class _ChatScreenState extends State<ChatScreen>
     return ChatTextBubble(
       message: message,
       mine: mine,
+      // عرض صندوق الاقتباس: الفقاعة بتتثبّت عليه والوقت بيتحط على العرض
+      // النهائي، فما يعومش في وسط فقاعة الرد.
+      minWidth: _quoteMinWidth(message),
       meta: _meta(message, mine: mine),
       metaStyle: _metaStyle(c, mine: mine),
       metaWidth: (BuildContext ctx) => _metaWidth(message, mine: mine, ctx: ctx),
@@ -5716,6 +5756,9 @@ class _ChatScreenState extends State<ChatScreen>
   }) {
     final c = AppChatColors.of(context);
     final mine = message.senderId == widget.me.id;
+    // ناحية الذيل = ناحية الفقاعة نفسها: الصادر عند end (شمال في RTL)
+    // والوارد عند start. نفس التعبير اللي الـAlign بيستخدم تحت.
+    final bool tailAtStart = mine == _ChatBubbleSide.outgoingAtStart;
     final showName = widget.chat.isGroup && !mine;
     final hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
     // من غير ذيل: كل الحواف بنفس الاستدارة (زي تيليجرام).
@@ -5827,79 +5870,44 @@ class _ChatScreenState extends State<ChatScreen>
               end: context.spacing.md,
               top: gapBefore,
             ),
-            // حشوة أوسع شوية من قبل: الخط العربي المشحون أكبر من خط النظام،
-            // والنص كان قريب من حواف الفقاعة.
-            // الحشوة 4 عشان بلوك الرد يبقى على 4dp من حرف الفقاعة زي
-            // واتساب؛ النص نفسه بياخد 5 كمان جوه (شوف الـPadding تحت)،
-            // فالمجموع 9 زي الأول.
+            // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
+            // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
+            // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
             padding: barePhoto
                 ? EdgeInsets.zero
-                : const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
-                    start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
-                    end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+                : EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+                    start: tailAtStart ? 4 + Sizes.bubbleTailWidth : 4, // design-lint: ok (حشوة الفقاعة 4 + مساحة الذيل 8)
+                    end: tailAtStart ? 4 : 4 + Sizes.bubbleTailWidth, // design-lint: ok (حشوة الفقاعة 4 + مساحة الذيل 8)
                     top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
-                    bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
+                    bottom: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
                   ),
             constraints: BoxConstraints(
               // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
               // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
-              // المواصفة: نسبة 0.78 وبسقف bubbleMaxWidthWide 520 على الويب.
+              // المواصفة: نسبة 0.80 وبسقف bubbleMaxWidthWide 520 على الويب.
               maxWidth: (MediaQuery.sizeOf(context).width *
                       Sizes.messageMaxWidthFraction)
                   .clamp(0.0, Layout.bubbleMaxWidthWide),
             ),
             decoration: BoxDecoration(
-              color: barePhoto
-                  ? Colors.transparent
-                  : (mine ? c.outgoingBubble : c.incomingBubble),
-              // المواصفة: إطار ذهبي رفيع حوالين الفقاعة.
-              // الصورة لوحدها من غير إطار: الإطار بيقصّ حرف الصورة.
-              // الإطار بقى من الباليت (خط رفيع شفاف) بدل الدهبي:
-              // واتساب بيفصل بالطبقات مش بحدود ملوّنة حوالين كل فقاعة.
-              border: barePhoto
-                  ? null
-                  : Border.all(
-                      color: context.p.divider,
-                      width: Sizes.borderWidth,
-                    ),
-              // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
-              // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية
-              // المرسل (bubbleTail 4) — الصادر على ناحية النهاية، والوارد
-              // على ناحية البداية.
-              borderRadius: BorderRadiusDirectional.only(
-                topStart: Radius.circular(Radii.r18),
-                topEnd: Radius.circular(Radii.r18),
-                bottomStart: Radius.circular(
-                  (mine == _ChatBubbleSide.outgoingAtStart)
-                      ? context.radii.bubbleTail
-                      : Radii.r18,
-                ),
-                bottomEnd: Radius.circular(
-                  (mine == _ChatBubbleSide.outgoingAtStart)
-                      ? Radii.r18
-                      : context.radii.bubbleTail,
-                ),
-              ),
+              // الخلفية والزوايا والذيل بقوا مسار واحد في الرسّام تحت؛
+              // الـdecoration مش محتاج لون ولا حد. واتساب: صفر حدود.
               // التحديد بعد البحث: حلقة لونية بدل حد بيغيّر مقاس الفقاعة.
-              // الصادر من غير ظل: لونه بيفصله. الوارد بس هو اللي عليه ظل خفيف.
               boxShadow: highlightedId == message.id
                   ? <BoxShadow>[
                       BoxShadow(color: c.statusRead, spreadRadius: Sizes.ringSpread),
                     ]
-                  : context.shadows.bubble,
+                  : null,
             ),
             child: CustomPaint(
-              // الذيل لأول/آخر فقاعة بالمجموعة بس، زي المواصفة.
-              foregroundPainter: (firstInGroup || lastInGroup)
-                  ? _BubbleTailPainter(
+              // الذيل لأول فقاعة بالمجموعة بس، زي واتساب.
+              painter: barePhoto
+                  ? null
+                  : _WhatsAppBubblePainter(
                       color: mine ? c.outgoingBubble : c.incomingBubble,
-                      mine: mine,
-                      direction: Directionality.of(context),
-                      insetStart: 4,
-                      insetEnd: 4,
-                      insetBottom: 7,
-                    )
-                  : null,
+                      hasTail: firstInGroup,
+                      tailAtStart: tailAtStart,
+                    ),
               child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -7800,76 +7808,83 @@ class _VideoSendChoice {
 
 /// ذيل الفقاعة: منحنى صغير على الزاوية السفلية الخارجية، بنفس لون الفقاعة،
 /// مرسوم بره حدودها (مفيش قص على الحاوية).
-class _BubbleTailPainter extends CustomPainter {
-  const _BubbleTailPainter({
+/// فقاعة واتساب: الفقاعة والذيل مسار واحد، مش شكلين ملزوقين.
+///
+/// الطريقة القديمة (مثلث بيتـرسم جنب Container) بتسيب خط لحام 1px من
+/// الـantialiasing على أندرويد. هنا الحواف والذيل بيتـرسموا في نفس الـPath
+/// بـquadraticBezierTo، والذيل بيتعمل بالعكس الأفقي للـcanvas — فالوارد
+/// والصادر متماثلين بالظبط ومستحيل يطلعوا غير متماثلين.
+class _WhatsAppBubblePainter extends CustomPainter {
+  const _WhatsAppBubblePainter({
     required this.color,
-    required this.mine,
-    required this.direction,
-    required this.insetStart,
-    required this.insetEnd,
-    required this.insetBottom,
+    required this.hasTail,
+    required this.tailAtStart,
   });
 
   final Color color;
-  final bool mine;
 
-  /// اتجاه النص وقت الرسم. الذيل بيتحسب منه مش من رقم ثابت.
-  final TextDirection direction;
+  /// الذيل على أول رسالة في المجموعة بس.
+  final bool hasTail;
 
-  /// حشوة الفقاعة، عشان الذيل يترسم على حرف الفقاعة نفسه مش على النص.
-  final double insetStart;
-  final double insetEnd;
-  final double insetBottom;
+  /// الذيل على ناحية البداية (يمين في RTL) — جهة الفقاعة نفسها.
+  final bool tailAtStart;
 
-  /// مقاسات الذيل: 8 عرض × 10 طول، وبيوصل لحرف الفقاعة عند نقطة
-  /// استدارة الزاوية (12) عشان يبان جزء منها.
-  static const double tailWidth = 8;
-  static const double tailHeight = 10;
-  static const double cornerRadius = 12;
+  static const double _tailW = Sizes.bubbleTailWidth;
+  static const double _tailH = Sizes.bubbleTailHeight;
+  static const double _radius = Radii.r12;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // الذيل على ناحية المرسل: الصادر على ناحية النهاية، والوارد على ناحية
-    // البداية. في RTL البداية = يمين والنهاية = شمال.
-    final bool rtl = direction == TextDirection.rtl;
-    // نفس توكن الجهة اللي في الشاشة: الصادر عند end (شمال في RTL).
-    final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
-    final bool atLeft = atStart ? !rtl : rtl;
-
+    final double w = size.width;
     final double h = size.height;
-    final double x = atLeft ? -insetStart : size.width + insetEnd;
-    final double bottom = h + insetBottom;
-    // اتجاه الدخول جوّه الفقاعة: موجب = لليمين.
-    final double into = atLeft ? 1 : -1;
+    final double r = math.min(_radius, h / 2);
+    final Paint fill = Paint()
+      ..color = color
+      ..isAntiAlias = true;
 
-    final Path path = Path()
-      // من حرف الفقاعة عند نقطة الاستدارة، نازل لتحت للطرف.
-      ..moveTo(x, bottom - cornerRadius)
-      ..lineTo(x, bottom + tailHeight)
-      // ونرجع لسطر النهاية بحنية خفيفة.
-      ..quadraticBezierTo(
-        x + into * tailWidth * 0.35,
-        bottom + tailHeight * 0.45,
-        x + into * tailWidth,
-        bottom,
-      )
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill,
-    );
+    canvas.save();
+    // المسار الأساسي ذيله على الشمال (= ناحية النهاية في RTL). لما الذيل
+    // يبقى على ناحية البداية (يمين في RTL) بنعكس الـcanvas ونرسم نفس
+    // المسار — فالوارد والصادر متماثلين بالظبط.
+    if (tailAtStart) {
+      canvas.translate(w, 0);
+      canvas.scale(-1, 1);
+    }
+
+    final Path path = Path();
+    if (hasTail) {
+      final double joinY = math.min(_tailH, h - r);
+      path
+        ..moveTo(w - r, 0)
+        ..quadraticBezierTo(w, 0, w, r)
+        ..lineTo(w, h - r)
+        ..quadraticBezierTo(w, h, w - r, h)
+        ..lineTo(_tailW + r, h)
+        ..quadraticBezierTo(_tailW, h, _tailW, h - r)
+        ..lineTo(_tailW, joinY)
+        // قوس الذيل العلوي: نازل من حرف الفقاعة للطرف وبعدها داخل على
+        // السطر العلوي بحنية — قطعة واحدة، مفيش لحام.
+        // الحنية لبرّه (مش جوّه): نقطة التحكم على الشمال من الوتر عشان
+        // بطن الذيل يبقى محدّب زي واتساب، مش شعرة لازقة في حرف الفقاعة.
+        ..quadraticBezierTo(0.6, joinY * 0.45, 1.4, 2.2)
+        ..quadraticBezierTo(0, 0, 2.8, 0)
+        ..lineTo(w - r, 0)
+        ..close();
+    } else {
+      // من غير ذيل: مستطيل مستدير، وبنحتفظ بهامش الذيل عشان كل رسايل
+      // نفس المرسل تقف على مسطرة واحدة.
+      path.addRRect(RRect.fromLTRBR(_tailW, 0, w, h, Radius.circular(r)));
+    }
+
+    canvas.drawPath(path, fill);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_BubbleTailPainter oldDelegate) =>
+  bool shouldRepaint(_WhatsAppBubblePainter oldDelegate) =>
       oldDelegate.color != color ||
-      oldDelegate.mine != mine ||
-      oldDelegate.direction != direction ||
-      oldDelegate.insetStart != insetStart ||
-      oldDelegate.insetEnd != insetEnd ||
-      oldDelegate.insetBottom != insetBottom;
+      oldDelegate.hasTail != hasTail ||
+      oldDelegate.tailAtStart != tailAtStart;
 }
 
 /// علامة القراءة: مسارين بيتـرسموا بالكود، مش أيقونة من خط.

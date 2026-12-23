@@ -6,8 +6,9 @@ import 'app_palette.dart';
 /// الباليت المختارة، محفوظة على الجهاز.
 ///
 /// التطبيق كله بيقرا من هنا، فتبديل الثيم بيحصل من قيمة واحدة ومن غير
-/// إعادة تشغيل. الافتراضي waOled — واتساب أسود صافي — لحد ما المستخدم
-/// يختار غيره من الإعدادات.
+/// إعادة تشغيل. الافتراضي بقى waDark — قيم واتساب الداكنة الحقيقية
+/// (#0B141A / #005C4B / #202C33) — بعد ما كان waOled الأسود الصافي؛
+/// الأسود الصافي فضل بريست متاح للمستخدم يختاره من الإعدادات.
 class PaletteStore {
   PaletteStore._();
 
@@ -15,7 +16,7 @@ class PaletteStore {
 
   /// الباليت الحالية. أي ويدجت عايز يتبني من جديد لما تتغير يسمع هنا.
   static final ValueNotifier<AppPalette> current =
-      ValueNotifier<AppPalette>(AppPalette.waOled);
+      ValueNotifier<AppPalette>(AppPalette.waDark);
 
   static bool _loaded = false;
 
@@ -45,6 +46,6 @@ class PaletteStore {
   @visibleForTesting
   static void reset() {
     _loaded = false;
-    current.value = AppPalette.waOled;
+    current.value = AppPalette.waDark;
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../data/models/message.dart';
@@ -21,6 +23,7 @@ class ChatTextBubble extends StatelessWidget {
     required this.metaWidth,
     required this.expanded,
     required this.onToggleExpanded,
+    this.minWidth = 0,
   });
 
   final ChatMessage message;
@@ -41,6 +44,19 @@ class ChatTextBubble extends StatelessWidget {
 
   /// «اقرأ المزيد / اقرأ أقل».
   final VoidCallback onToggleExpanded;
+
+  /// أقل عرض للفقاعة (بكسل) جاي من اللي فوق النص — صندوق الاقتباس.
+  ///
+  /// الفقاعة بتاخد `max(كتلة النص، العرض ده)`، والوقت بيتثبّت على العرض
+  /// النهائي ده. من غير الرقم ده، فقاعة رد باقتباس أعرض من نصها كانت
+  /// تخلّي الوقت يعوم في وسط الفقاعة بدل زاوية النهاية السفلية.
+  final double minWidth;
+
+  /// فراغ الوقت عن آخر كلمة لما يقعد جنبها في نفس السطر.
+  static const double _metaGap = 8;
+
+  /// فراغ الوقت لما ينزل سطر لوحده تحت النص.
+  static const double _metaRowGap = 2;
 
   /// أطول من كده بيتقصّر مع «اقرأ المزيد».
   static const int _longChars = 700;
@@ -71,8 +87,6 @@ class ChatTextBubble extends StatelessWidget {
     final int? maxLines = long && !expanded ? _collapsedLines : null;
     final TextOverflow? overflow =
         long && !expanded ? TextOverflow.ellipsis : null;
-    // فاصل بين آخر سطر والميتا (الميتا بقت صف منفصل).
-    const double metaStackGap = Space.u4;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double avail = constraints.maxWidth;
@@ -85,12 +99,17 @@ class ChatTextBubble extends StatelessWidget {
         final double measuredMeta = metaWidth(context);
         final double metaH =
             (metaStyle.fontSize ?? 11) * (metaStyle.height ?? 1.2);
-        double lastLine = 0; // ignore: unused_local_variable
-        double widest = 0;
+        // القياس على مرحلتين بس (مفيش IntrinsicWidth: بيعمل تمريرتي تخطيط
+        // جوه ListView):
+        //  ١) النص على أقصى عرض متاح، ونشوف الوقت يتسع جنب آخر كلمة؟
+        //  ٢) لو اتسع، نعيد القياس على العرض النهائي (اللي ممكن يكون أوسع
+        //     بسبب صندوق اقتباس) ونتأكد إن آخر سطر لسه سايب مكان للوقت.
+        // غير كده الوقت ينزل سطر لوحده تحت النص.
         double textH = 0;
-        // عرض الفقاعة النهائي (أوسع سطر أو عرض الميتا، ومحدود بالمتاح).
+        bool fitsInline = false;
         double full = 0;
-        if (avail.isFinite && avail > 0) {
+
+        _Metrics measureAt(double width) {
           final TextPainter tp = TextPainter(
             text: TextSpan(text: text, style: measureStyle),
             // RTL صريح: في RTL عرض آخر سطر هو اللي نحسب بيه، مش left.
@@ -98,24 +117,45 @@ class ChatTextBubble extends StatelessWidget {
             maxLines: maxLines,
             textAlign: TextAlign.start,
             textScaler: scaler,
-          )..layout(maxWidth: avail);
-          final List<LineMetrics> metrics = tp.computeLineMetrics();
-          for (final LineMetrics m in metrics) {
-            lastLine = m.width;
-            if (m.width > widest) widest = m.width;
+          )..layout(maxWidth: width);
+          double wide = 0;
+          double last = 0;
+          for (final LineMetrics m in tp.computeLineMetrics()) {
+            last = m.width;
+            if (m.width > wide) wide = m.width;
           }
-          textH = tp.height;
+          final _Metrics out = _Metrics(wide, last, tp.height);
+          tp.dispose();
+          return out;
         }
-        // عرض الفقاعة على قد النص نفسه (أوسع سطر) والميتا صف منفصل تحته.
-        // «تقف جنب آخر كلمة» كانت بتلزق الوقت والعلامات في الكلام.
+
         if (avail.isFinite && avail > 0) {
-          // أوسع سطر، أو عرض الميتا لو أوسع منه: صف الميتا ما يتقصّش.
-          full = widest < measuredMeta ? measuredMeta : widest;
-          if (full > avail) full = avail;
+          final _Metrics m = measureAt(avail);
+          textH = m.height;
+          // العرض النهائي لو الوقت جنب آخر كلمة: أوسع سطر، أو آخر سطر +
+          // فراغ + الوقت، أو أقل عرض جاي من بره (صندوق الاقتباس).
+          final double inlineW = math.min(
+            avail,
+            math.max(math.max(m.widest, m.last + _metaGap + measuredMeta), minWidth),
+          );
+          // إعادة القياس على العرض النهائي: التضييق ممكن ينزّل كلمة على
+          // آخر سطر، فلازم نتأكد إن الوقت لسه بيلاقي مكانه — من غير كده
+          // الوقت كان بيركب على الكلام.
+          final _Metrics again = measureAt(inlineW);
+          fitsInline = again.last + _metaGap + measuredMeta <= inlineW;
+          if (fitsInline) {
+            textH = again.height;
+            full = inlineW;
+          } else {
+            // الوقت سطر لوحده تحت النص.
+            final double stackedW = math.max(m.widest, measuredMeta);
+            full = math.min(avail, math.max(stackedW, minWidth));
+            textH = m.height;
+          }
           if (full < 1) full = avail;
         }
         final double height = full.isFinite && full > 0
-            ? textH + metaStackGap + metaH
+            ? (fitsInline ? textH : textH + _metaRowGap + metaH)
             : textH;
         return SizedBox(
           width: full.isFinite ? full : null,
@@ -169,6 +209,15 @@ class ChatTextBubble extends StatelessWidget {
   }
 }
 
+/// قياس نص الرسالة على عرض معيّن: أوسع سطر، عرض آخر سطر، والارتفاع.
+class _Metrics {
+  const _Metrics(this.widest, this.last, this.height);
+
+  final double widest;
+  final double last;
+  final double height;
+}
+
 /// كارت الاقتباس: عمود أخضر مستقيم بعرض [Space.u3] (3dp) بكامل الارتفاع على اليمين،
 /// مقصوص بـ ClipRRect عشان مايلفّش حول الزوايا، والاسم فوق والنص سطر
 /// واحد بيتقصّر بـ «…».
@@ -217,7 +266,9 @@ class ChatReplyQuote extends StatelessWidget {
                     child: Container(
                       width: Space.u3,
                       decoration: BoxDecoration(
-                        color: context.colors.accentGold,
+                        // نفس لون الاسم بالظبط، زي واتساب: الشريط الرأسي
+                        // والاسم بياخدوا لون التمييز (أخضر لرسايلك).
+                        color: mine ? c.quoteOutBar : c.quoteInBar,
                         borderRadius: BorderRadius.circular(Radii.r2),
                       ),
                     ),
@@ -244,9 +295,7 @@ class ChatReplyQuote extends StatelessWidget {
                               fontSize: ChatTypography.quoteSenderSize, // design-lint: ok
                               fontWeight: FontWeight.w600,
                               height: 1.2,
-                              color: mine
-                                  ? context.colors.accentGoldOnBubbleOut
-                                  : c.quoteInSender,
+                              color: mine ? c.quoteOutSender : c.quoteInSender,
                             ),
                           ),
                           const SizedBox(height: Space.u2),

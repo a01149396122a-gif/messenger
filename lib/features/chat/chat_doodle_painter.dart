@@ -17,8 +17,10 @@ import '../../theme/tokens.dart';
 class DoodleTile {
   const DoodleTile._();
 
-  /// مقاس البلاطة بالـdp. 340 كفاية لتغطية شاشة 390 مع التكرار.
-  static const double size = 340;
+  /// مقاس البلاطة بالـdp. 480: على 340 كان التكرار بيبان كشبكة ضيقة على
+  /// 412 (الخلفية بتتقرأ كـwallpaper مش كنسيج)، وواتساب بيكرر على مساحة
+  /// أوسع من كده بكتير.
+  static const double size = 480;
 
   static final Map<String, Future<ui.Image>> _cache =
       <String, Future<ui.Image>>{};

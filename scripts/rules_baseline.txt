@@ -4,7 +4,6 @@
 raw_color|lib/design/app_motion.dart|1|barrierColor: barrierColor ?? const Color(0x8A000000),
 raw_color|lib/features/auth/sign_in_screen.dart|2|: Colors.transparent,
 raw_color|lib/features/chat/chat_screen.dart|1|: Colors.transparent,
-raw_color|lib/features/chat/chat_screen.dart|1|? Colors.transparent
 raw_color|lib/features/chat/chat_screen.dart|1|barrierColor: Colors.transparent,
 raw_color|lib/features/chat/chat_screen.dart|1|color: Colors.transparent,
 raw_color|lib/features/chat/media_viewer.dart|1|backgroundColor: Colors.transparent,

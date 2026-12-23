@@ -866,7 +866,9 @@ abstract final class Sizes {
 
   /// شفافية النقش فوق خلفية الشات: فاتح وغامق، ونقش الخلفية المخصّصة.
   static const double doodleAlphaLight = 0.08;
-  static const double doodleAlphaDark = 0.04;
+  // 0.0275: نص المواصفة (0.055) كان ضعف سطوع واتساب الحقيقي — القياس
+  // على الخلفية الفاضية طلّع مدى ١٢ درجة بدل ~٦، فاتنصّف.
+  static const double doodleAlphaDark = 0.0275;
   static const double doodleAlphaCustom = 0.065;
 
   /// أفاتار هيدر المحادثة.
@@ -906,11 +908,11 @@ abstract final class Sizes {
   static const double messageGapSameSender = 2;
 
   /// المسافة بين رسالتين من مرسلين مختلفين.
-  static const double messageGapDifferentSender = 10;
+  static const double messageGapDifferentSender = 8;
 
   static const double bubbleTailWidth = 8;
-  static const double bubbleTailHeight = 10;
-  static const double messageMaxWidthFraction = 0.78;
+  static const double bubbleTailHeight = 13;
+  static const double messageMaxWidthFraction = 0.80;
   static const double borderWidth = 1;
 
   /// حد حالة التركيز/الاختيار: أتخن من [borderWidth] عشان يبان.

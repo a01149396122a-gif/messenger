@@ -33,6 +33,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.tickSent,
     required this.scrim,
     this.doodle = false,
+    this.metaOut,
+    this.metaIn,
+    this.dateChip,
   });
 
   /// اسم البريست اللي بيتخزن في التفضيلات.
@@ -57,6 +60,23 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color tickSent;
   final Color scrim;
 
+  /// وقت الرسالة وتكاتها على الفقاعة الصادرة (الخضرا).
+  ///
+  /// على #005C4B الرمادي الهادي #8696A0 بيبقى تباينه ضعيف، فواتساب
+  /// بيستخدم درجة أفتح مشتقة من نفس العائلة. لو `null` بياخد
+  /// [textSecondary] (سلوك الباليتات القديمة).
+  final Color? metaOut;
+
+  /// وقت الرسالة على الفقاعة الواردة.
+  final Color? metaIn;
+
+  /// خلفية شارة التاريخ. واتساب بيغمّقها عن الفقاعة الواردة (#182229).
+  final Color? dateChip;
+
+  /// صندوق الاقتباس: أسود ٢٠٪ فوق الفقاعة نفسها، مش لون مصمت — عشان
+  /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
+  static const Color _quoteOverlay = Color(0x33000000);
+
   /// نقش رموز باهت على خلفية الشات. البريستات دي أسود صافي زي واتساب،
   /// فالنقش مقفول فيها. أي باليت جديدة تفتحه لو عايزاه.
   final bool doodle;
@@ -70,8 +90,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     elevated: Color(0xFF1F2C34),
     bubbleOut: Color(0xFF005C4B),
     bubbleIn: Color(0xFF202C33),
-    accent: Color(0xFF21C063),
-    accentSoft: Color(0x2821C063),
+    accent: Color(0xFF00A884),
+    accentSoft: Color(0x2800A884),
     gold: Color(0xFFD4AF37),
     danger: Color(0xFFF15C6D),
     divider: Color(0x268696A0),
@@ -80,9 +100,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textMuted: Color(0xFF667781),
     reactionBg: Color(0xFF1F2C34),
     tickRead: Color(0xFF53BDEB),
-    tickSent: Color(0xFF8696A0),
+    tickSent: Color(0xFFA6C4BE),
     scrim: Color(0x99000000),
-    doodle: false,
+    doodle: true,
+    metaOut: Color(0xFFA6C4BE),
+    metaIn: Color(0xFF8696A0),
+    dateChip: Color(0xFF182229),
   );
 
   /// واتساب OLED — أسود صافي للشاشات اللي بتوفر طاقة.
@@ -153,7 +176,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// 63 شاشة بنمرّر الباليت من هنا مرة واحدة. أي لون مش في الباليت
   /// بيتحسب منها (مثلاً خلفية الاقتباس الصادر = فقاعة الصادر مغمّقة).
   AppChatColors toChatColors() {
-    final Color quoteOutBg = Color.lerp(bubbleOut, const Color(0xFF000000), 0.18)!;
     return AppChatColors(
       chatBackground: bg,
       incomingBubble: bubbleIn,
@@ -161,18 +183,18 @@ class AppPalette extends ThemeExtension<AppPalette> {
       incomingText: textPrimary,
       outgoingText: textPrimary,
       secondaryText: textSecondary,
-      incomingTime: textMuted,
-      outgoingTime: textMuted,
+      incomingTime: metaIn ?? textMuted,
+      outgoingTime: metaOut ?? textSecondary,
       statusSent: tickSent,
       statusDelivered: tickSent,
       statusRead: tickRead,
-      dateChipBg: elevated,
+      dateChipBg: dateChip ?? elevated,
       dateChipText: textSecondary,
-      quoteInBg: elevated,
+      quoteInBg: _quoteOverlay,
       quoteInBar: accent,
       quoteInSender: accent,
       quoteInBody: textSecondary,
-      quoteOutBg: quoteOutBg,
+      quoteOutBg: _quoteOverlay,
       quoteOutBar: accent,
       quoteOutSender: accent,
       quoteOutBody: textPrimary,
@@ -226,6 +248,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? tickRead,
     Color? tickSent,
     Color? scrim,
+    Color? metaOut,
+    Color? metaIn,
+    Color? dateChip,
   }) =>
       AppPalette(
         name: name ?? this.name,
@@ -247,6 +272,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
         tickRead: tickRead ?? this.tickRead,
         tickSent: tickSent ?? this.tickSent,
         scrim: scrim ?? this.scrim,
+        metaOut: metaOut ?? this.metaOut,
+        metaIn: metaIn ?? this.metaIn,
+        dateChip: dateChip ?? this.dateChip,
       );
 
   @override
@@ -272,6 +300,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
       tickRead: Color.lerp(tickRead, other.tickRead, t)!,
       tickSent: Color.lerp(tickSent, other.tickSent, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
+      metaOut: Color.lerp(metaOut ?? textSecondary, other.metaOut ?? other.textSecondary, t),
+      metaIn: Color.lerp(metaIn ?? textMuted, other.metaIn ?? other.textMuted, t),
+      dateChip: Color.lerp(dateChip ?? elevated, other.dateChip ?? other.elevated, t),
     );
   }
 }
