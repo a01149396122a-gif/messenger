@@ -460,13 +460,26 @@ class B2MediaStorage implements MediaStorage {
   }
 
   @override
+  Future<FunctionResponse> _invokeReadUrl(String path) {
+    return _client.functions.invoke(
+      'media-read-url',
+      body: <String, dynamic>{'path': path},
+    ).timeout(functionTimeout);
+  }
+
   Future<MediaUrl?> readUrl(String path) async {
-    final FunctionResponse response;
+    FunctionResponse response;
     try {
-      response = await _client.functions.invoke(
-        'media-read-url',
-        body: <String, dynamic>{'path': path},
-      ).timeout(functionTimeout);
+      response = await _invokeReadUrl(path);
+      // 401 معناه إن توكن الجلسة مات (التطبيق قعد في الخلفية، أو التليفون
+      // صحّى من نوم). قبل كده كان بيطلع «الملف مش راضي ينزل» لكل ميديا،
+      // والحل إننا نجدّد الجلسة مرة ونعيد الطلب بدل ما نستسلم.
+      if (response.status == 401) {
+        final refreshed = await _client.auth.refreshSession();
+        if (refreshed.session != null) {
+          response = await _invokeReadUrl(path);
+        }
+      }
     } on FunctionException catch (error) {
       // الحالة والكود من الرد نفسه: قبل كده أي استثناء كان بيتحوّل لـ
       // «read_url_network»، فخطأ 500 بـslot_lookup_failed كان مستحيل
