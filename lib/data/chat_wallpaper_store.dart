@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,18 +26,30 @@ class ChatWallpaperStore {
   static String? _userOverride;
   static String get _scope => _userOverride ?? LocalMessageStore.currentUser ?? 'anon';
 
-  String get _defaultKey => 'wallpaper_default_v1_$_scope';
+  /// للتجربة: بيتستبدل بدالة بتتأخر في الرد عشان نتأكد إن تغيير المستخدم
+  /// في نص الطلب مش بيكتب (أو بيقرا) في مكان حساب تاني.
+  @visibleForTesting
+  static Future<SharedPreferences> Function() debugPrefs =
+      SharedPreferences.getInstance;
 
-  String _key(String chatId) => 'wallpaper_v1_${_scope}_$chatId';
+  String _defaultKeyFor(String scope) => 'wallpaper_default_v1_$scope';
+
+  String _key(String chatId, String scope) => 'wallpaper_v1_${scope}_$chatId';
 
   /// بيتنادى لما المستخدم يتغير (دخول/خروج).
   static void resetScope() => _userOverride = null;
 
   Future<ChatWallpaper> get(String chatId) async {
+    // النطاق والمفتاح بيتحسبوا قبل الـawait: الحساب ممكن يتغير في النص،
+    // وساعتها القراءة دي كانت هتاخد خلفية حساب تاني.
+    final scope = _scope;
+    final key = _key(chatId, scope);
+    final defaultKey = _defaultKeyFor(scope);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return ChatWallpaper.tryParse(prefs.getString(_key(chatId))) ??
-          ChatWallpaper.tryParse(prefs.getString(_defaultKey)) ??
+      final prefs = await debugPrefs();
+      if (scope != _scope) return const ChatWallpaper.inherit();
+      return ChatWallpaper.tryParse(prefs.getString(key)) ??
+          ChatWallpaper.tryParse(prefs.getString(defaultKey)) ??
           const ChatWallpaper.inherit();
     } catch (_) {
       return const ChatWallpaper.inherit();
@@ -44,8 +57,9 @@ class ChatWallpaperStore {
   }
 
   Future<void> setDefault(ChatWallpaper wallpaper) async {
-    final key = _defaultKey;
-    final prefs = await SharedPreferences.getInstance();
+    final scope = _scope;
+    final key = _defaultKeyFor(scope);
+    final prefs = await debugPrefs();
     final encoded = wallpaper.toJson();
     if (encoded == null) {
       if (!await prefs.remove(key)) throw StateError('wallpaper not saved');
@@ -56,8 +70,11 @@ class ChatWallpaperStore {
 
   /// بيحفظ محليًا فورًا، وبيحاول يزامن مع السيرفر من غير ما يعطّل الواجهة.
   Future<void> set(String chatId, ChatWallpaper wallpaper) async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = _key(chatId);
+    final scope = _scope;
+    final key = _key(chatId, scope);
+    final prefs = await debugPrefs();
+    // المستخدم اتغير في نص الطلب: الكتابة دي بقت في مكان حساب تاني.
+    if (scope != _scope) return;
     if (wallpaper.isInherit) {
       await prefs.remove(key);
     } else {
@@ -84,15 +101,19 @@ class ChatWallpaperStore {
   /// مزامنة من قايمة الخلفيات اللي جت مع `my_chat_flags`.
   Future<void> syncFromServer(Map<String, ChatWallpaper> server) async {
     if (server.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
+    final scope = _scope;
+    final prefs = await debugPrefs();
+    // الحساب اتغير في نص الطلب: الخلفيات دي بتاعة حساب تاني.
+    if (scope != _scope) return;
     for (final entry in server.entries) {
-      final local = ChatWallpaper.tryParse(prefs.getString(_key(entry.key)));
+      final local =
+          ChatWallpaper.tryParse(prefs.getString(_key(entry.key, scope)));
       // السيرفر بيكسب إلا لو المحلي أحدث منه ومش متزامن — بنبسّطها:
       // لو مفيش محلي، ناخد السيرفر. لو فيه، نسيب المحلي (المستخدم شافه).
       if (local == null && !entry.value.isInherit) {
         final encoded = entry.value.toJson();
         if (encoded != null) {
-          await prefs.setString(_key(entry.key), jsonEncode(encoded));
+          await prefs.setString(_key(entry.key, scope), jsonEncode(encoded));
         }
       }
     }
@@ -100,10 +121,11 @@ class ChatWallpaperStore {
 
   /// حفظ صورة خلفية محلية (من غير رفع). بترجع البصمة.
   Future<String?> saveCustomImage(File source) async {
+    final scope = _scope;
     try {
       final bytes = await source.readAsBytes();
       final digest = sha256.convert(bytes).toString();
-      final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$_scope');
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$scope');
       if (!await dir.exists()) await dir.create(recursive: true);
       final target = File('${dir.path}/$digest.img');
       if (!await target.exists()) {
@@ -116,8 +138,9 @@ class ChatWallpaperStore {
   }
 
   Future<File?> customImageFile(String sha256) async {
+    final scope = _scope;
     try {
-      final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$_scope');
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/wallpapers/$scope');
       final file = File('${dir.path}/$sha256.img');
       return await file.exists() ? file : null;
     } catch (_) {

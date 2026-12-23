@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_message_store.dart';
@@ -12,13 +13,24 @@ import 'local_message_store.dart';
 class DraftStore {
   static String get _scope => LocalMessageStore.currentUser ?? 'anon';
 
-  String _key(String chatId) => 'draft_v1_${_scope}_$chatId';
+  /// للتجربة: بيتستبدل بدالة بتتأخر في الرد عشان نتأكد إن تغيير المستخدم
+  /// في نص الطلب مش بيكتب (أو بيقرا) في مكان حساب تاني.
+  @visibleForTesting
+  static Future<SharedPreferences> Function() debugPrefs =
+      SharedPreferences.getInstance;
+
+  String _key(String chatId, String scope) => 'draft_v1_${scope}_$chatId';
 
   /// كل المسودات للمستخدم الحالي: chatId → نص.
   Future<Map<String, String>> loadAll() async {
+    // النطاق والمفتاح بيتحسبوا قبل الـawait: `getInstance` ممكن تاخد وقت،
+    // ولو المستخدم سجّل خروج (أو حساب تاني دخل) في النص، القايمة كانت
+    // هترجع بمفاتيح حساب تاني.
+    final scope = _scope;
+    final prefix = 'draft_v1_${scope}_';
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final prefix = 'draft_v1_${_scope}_';
+      final prefs = await debugPrefs();
+      if (scope != _scope) return <String, String>{};
       final result = <String, String>{};
       for (final key in prefs.getKeys()) {
         if (!key.startsWith(prefix)) continue;
@@ -33,21 +45,29 @@ class DraftStore {
   }
 
   Future<String> load(String chatId) async {
+    final scope = _scope;
+    final key = _key(chatId, scope);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString(_key(chatId)) ?? '';
+      final prefs = await debugPrefs();
+      // الحساب اتغير في نص الطلب: المفتاح ده بقى بتاع حد تاني.
+      if (scope != _scope) return '';
+      return prefs.getString(key) ?? '';
     } catch (_) {
       return '';
     }
   }
 
   Future<void> save(String chatId, String text) async {
+    final scope = _scope;
+    final key = _key(chatId, scope);
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await debugPrefs();
+      // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
+      if (scope != _scope) return;
       if (text.trim().isEmpty) {
-        await prefs.remove(_key(chatId));
+        await prefs.remove(key);
       } else {
-        await prefs.setString(_key(chatId), text);
+        await prefs.setString(key, text);
       }
     } catch (_) {
       // مسودة ضايعة مش كارثة
@@ -59,7 +79,7 @@ class DraftStore {
   /// وقت تسجيل الخروج: مسودات كل المستخدمين على الجهاز بتتشال.
   static Future<void> clearAllUsers() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await debugPrefs();
       final keys = prefs
           .getKeys()
           .where((k) => k.startsWith('draft_v1_'))

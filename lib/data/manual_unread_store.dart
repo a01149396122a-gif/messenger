@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_message_store.dart';
@@ -18,13 +19,22 @@ class ManualUnreadStore {
 
   static String get _scope => LocalMessageStore.currentUser ?? 'anon';
 
-  String _key(String chatId) => 'manual_unread_v1_${_scope}_$chatId';
+  /// للتجربة: بيتستبدل بدالة بتتأخر في الرد عشان نتأكد إن تغيير المستخدم
+  /// في نص الطلب مش بيكتب (أو بيقرا) في مكان حساب تاني.
+  @visibleForTesting
+  static Future<SharedPreferences> Function() debugPrefs =
+      SharedPreferences.getInstance;
+
+  String _key(String chatId, String scope) => 'manual_unread_v1_${scope}_$chatId';
 
   /// كل المحادثات المعلّمة كغير مقروءة للمستخدم الحالي.
   Future<Set<String>> loadAll() async {
+    // النطاق والبادئة بيتحسبوا قبل الـawait: الحساب ممكن يتغير في النص.
+    final scope = _scope;
+    final prefix = 'manual_unread_v1_${scope}_';
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final prefix = 'manual_unread_v1_${_scope}_';
+      final prefs = await debugPrefs();
+      if (scope != _scope) return <String>{};
       return prefs
           .getKeys()
           .where((key) => key.startsWith(prefix) && prefs.getBool(key) == true)
@@ -36,9 +46,13 @@ class ManualUnreadStore {
   }
 
   Future<void> mark(String chatId) async {
+    final scope = _scope;
+    final key = _key(chatId, scope);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_key(chatId), true);
+      final prefs = await debugPrefs();
+      // المستخدم اتغير في نص الطلب: العلامة دي كانت هتتحط على حساب تاني.
+      if (scope != _scope) return;
+      await prefs.setBool(key, true);
     } catch (_) {
       // مفيش تخزين (اختبار أو جهاز من غير مساحة): العلامة بتفضل في
       // الذاكرة في الشاشة الحالية، ومش بنمنع المستخدم بحاجة.
@@ -46,9 +60,13 @@ class ManualUnreadStore {
   }
 
   Future<void> clear(String chatId) async {
+    final scope = _scope;
+    final key = _key(chatId, scope);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_key(chatId));
+      final prefs = await debugPrefs();
+      // المستخدم اتغير في نص الطلب: المسح ده بتاع حساب تاني.
+      if (scope != _scope) return;
+      await prefs.remove(key);
     } catch (_) {
       // نفس السبب: مفيش حاجة تتعمل.
     }

@@ -37,11 +37,13 @@ class LocalMessageStore {
     // الـawait كان بيقرا مفتاح حساب تاني — أو بيرجّع كاش حساب تاني.
     final key = _key(chatId);
     final scope = _scope;
-    final prefs = await debugPrefs();
-    if (scope != _scope) return <ChatMessage>[];
-    final raw = prefs.getString(key);
-    if (raw == null || raw.isEmpty) return <ChatMessage>[];
     try {
+      // قراءة التخزين نفسها ممكن تفشل (منصة مش مدعومة، تهيئة لسه ما
+      // خلصتش): فشلها معناها «مفيش كاش»، مش استثناء في وش فتح الشات.
+      final prefs = await debugPrefs();
+      if (scope != _scope) return <ChatMessage>[];
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return <ChatMessage>[];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return <ChatMessage>[];
       final list = <ChatMessage>[];
@@ -117,10 +119,15 @@ class LocalMessageStore {
     final key = _key(chatId);
     final revKey = _revKey(chatId);
     final scope = _scope;
-    final prefs = await debugPrefs();
-    if (scope != _scope) return;
-    await prefs.remove(key);
-    await prefs.remove(revKey);
+    try {
+      final prefs = await debugPrefs();
+      if (scope != _scope) return;
+      await prefs.remove(key);
+      await prefs.remove(revKey);
+    } catch (_) {
+      // المسح فشل (تخزين مش متاح): مفيش حاجة في اليد، وده مش سبب يفشّل
+      // اللي بينادي (تسجيل خروج، حذف محادثة).
+    }
   }
 
   /// وقت تسجيل الخروج: كل كاش كل المستخدمين على الجهاز ده بيتشال.

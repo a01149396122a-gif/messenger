@@ -565,11 +565,24 @@ class Outbox {
         return true;
       });
 
+  /// مهلة صغيرة قبل إعادة محاولة الكتابة اللي فشلت.
+  ///
+  /// الفشل العابر (قرص مشغول، قفل لحظي على الملف) بيتصلّح بمحاولة تانية
+  /// بعد لحظة؛ الفشل المستمر (مساحة خلصت) هيفشل تاني وبيتسجّل في
+  /// [lastWriteError].
+  static const Duration _writeRetryDelay = Duration(milliseconds: 50); // design-lint: ok (مهلة، مش حركة)
+
   Future<void> remove(String clientMsgId) => _serialize(() async {
         await load();
         final before = _items.length;
         _items.removeWhere((e) => e.clientMsgId == clientMsgId);
-        if (_items.length != before) await _flushToDisk();
+        if (_items.length == before) return;
+        if (await _flushToDisk()) return;
+        // الكتابة فشلت: العنصر لسه على القرص. من غير المحاولة التانية دي،
+        // أول إعادة تشغيل بترجّعه للطابور — ورسالة اتبعت خلاص تتحاول تاني،
+        // والرسالة اللي المستخدم شالها بترجع.
+        await Future<void>.delayed(_writeRetryDelay);
+        await _flushToDisk();
       });
 
   /// بيأجّل محاولة عنصر بعد فشل، مع تراجع أسي.
