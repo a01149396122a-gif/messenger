@@ -28,6 +28,10 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // مخزن نضيف لكل تست: الكاش اللي في الذاكرة مش بيتصفّر مع
+    // setMockInitialValues في كل النسخ، واللي في تست مش المفروض يبان في اللي بعده.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     tray.clear();
     AndroidFlutterLocalNotificationsPlugin.registerWith();
@@ -149,8 +153,8 @@ void main() {
     });
 
     test('المستخدم مش معروف في الخلفية: بنسمح بدل ما نبلع الإشعار', () async {
-      // البروفايل مش متخزّن (تنصيب قديم مثلًا): مفيش طريقة نتأكد إن الرسالة
-      // فيها منشن، فإشعار زيادة أهون من إشعار ضايع.
+      // البروفايل مش متخزّن (تنصيب قديم مثلًا): النص فيه منشن، بس مفيش
+      // طريقة نتأكد إنه ليّا — فإشعار زيادة أهون من إشعار ضايع.
       await persistMuted(<String>{'c3'});
       NotificationService.instance.debugResetIsolateState();
 
@@ -160,10 +164,28 @@ void main() {
         'seq': '10',
         'message_id': 'm-unknown',
         'sender_name': 'سارة',
-        'body': 'كلام عادي',
+        'body': 'يا @someone شوف ده',
       });
 
       expect(shownFor('c3'), isTrue);
+    });
+
+    test('محادثة مكتومة + منشن لحد تاني = مفيش إشعار', () async {
+      await signedIn();
+      await persistMuted(<String>{'c6'});
+      NotificationService.instance.debugResetIsolateState();
+
+      await NotificationService.instance.showFromPush(<String, dynamic>{
+        'type': 'new_message',
+        'chat_id': 'c6',
+        'seq': '13',
+        'message_id': 'm-other-mention',
+        'sender_name': 'سارة',
+        'body': 'يا @someone شوف ده',
+      });
+
+      expect(shownFor('c6'), isFalse,
+          reason: 'منشن لحد تاني مش سبب ينبّهني في محادثة مكتومة');
     });
   });
 
