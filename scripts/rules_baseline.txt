@@ -1,48 +1,36 @@
-lib/data/status_mute_store.dart:103
-lib/data/status_mute_store.dart:76
-lib/data/supabase_status_repository.dart:263
-lib/data/voice_recorder_web.dart:124
-lib/data/voice_recorder_web.dart:151
-lib/data/voice_recorder_web.dart:162
-lib/data/voice_recorder_web.dart:178
-lib/design/app_motion.dart
-lib/dev/media_bench.dart:95
-lib/features/auth/sign_in_screen.dart
-lib/features/calls/call_screen.dart
-lib/features/chat/camera_capture_web.dart:160
-lib/features/chat/camera_capture_web.dart:242
-lib/features/chat/camera_capture_web.dart:294
-lib/features/chat/camera_capture_web.dart:354
-lib/features/chat/camera_capture_web.dart:365
-lib/features/chat/camera_capture_web.dart:80
-lib/features/chat/chat_composer_bar.dart
-lib/features/chat/chat_media_bubble.dart
-lib/features/chat/chat_screen.dart
-lib/features/chat/chat_screen.dart:1957
-lib/features/chat/chat_screen.dart:5091
-lib/features/chat/chat_text_bubble.dart
-lib/features/chat/chat_wallpaper_layer.dart
-lib/features/chat/media_gallery_screen.dart
-lib/features/chat/media_viewer.dart
-lib/features/chat/sticker_picker_sheet.dart
-lib/features/chat/video_player_screen.dart
-lib/features/chat/widgets/message_context_overlay.dart
-lib/features/chats/add_person_sheet.dart
-lib/features/chats/chat_list_screen.dart
-lib/features/lock/app_lock_gate.dart
-lib/features/profile/delete_account_screen.dart
-lib/features/settings/chats_settings_screen.dart
-lib/features/settings/settings_screen.dart
-lib/features/status/status_composer_screen.dart
-lib/features/status/status_report_sheet.dart
-lib/features/status/status_tray.dart:156
-lib/features/status/status_viewer_screen.dart
-lib/features/status/status_viewers_sheet.dart
-lib/main.dart
-lib/supabase_config.dart:8
-lib/widgets/design/app_button.dart
-lib/widgets/design/app_header.dart
-lib/widgets/design/chat_row.dart
-lib/widgets/design/message_bubble.dart
-lib/widgets/design/rs_bottom_sheet_frame.dart
-lib/widgets/design/rs_list_tile.dart
+# baseline ممنوعات AI_RULES — الشكل: القاعدة | الملف | العدد | شكل المخالفة
+# العدد ممنوع يزيد. ينزل بس (bash scripts/check_rules.sh --write-baseline بعد الإصلاح).
+# الأسرار ممنوعة هنا: لازم تتصفّح من الكود، مش تتعفي.
+raw_color|lib/design/app_motion.dart|1|barrierColor: barrierColor ?? const Color(0x8A000000),
+raw_color|lib/features/auth/sign_in_screen.dart|2|: Colors.transparent,
+raw_color|lib/features/chat/chat_screen.dart|1|: Colors.transparent,
+raw_color|lib/features/chat/chat_screen.dart|1|? Colors.transparent
+raw_color|lib/features/chat/chat_screen.dart|1|barrierColor: Colors.transparent,
+raw_color|lib/features/chat/chat_screen.dart|1|color: Colors.transparent,
+raw_color|lib/features/chat/media_viewer.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/features/chat/media_viewer.dart|1|colors: <Color>[c.mediaScrimSoft, Colors.transparent],
+raw_color|lib/features/chat/video_player_screen.dart|1|colors: <Color>[colors.mediaScrimSoft, Colors.transparent],
+raw_color|lib/features/chat/widgets/message_context_overlay.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/features/chat/widgets/message_context_overlay.dart|1|color: Colors.black.withValues(alpha: Opacities.a45),
+raw_color|lib/features/chat/widgets/message_context_overlay.dart|1|color: Colors.transparent,
+raw_color|lib/features/chats/add_person_sheet.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/features/chats/chat_list_screen.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/features/lock/app_lock_gate.dart|1|color: Colors.transparent,
+raw_color|lib/features/profile/delete_account_screen.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/features/settings/settings_screen.dart|1|color: Colors.transparent,
+raw_color|lib/features/status/status_report_sheet.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/features/status/status_viewers_sheet.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/main.dart|1|statusBarColor: Colors.transparent,
+raw_color|lib/main.dart|1|systemNavigationBarColor: Colors.transparent,
+raw_color|lib/main.dart|1|systemNavigationBarDividerColor: Colors.transparent,
+raw_color|lib/widgets/design/app_button.dart|1|Colors.transparent,
+raw_color|lib/widgets/design/app_button.dart|1|highlightColor: Colors.transparent,
+raw_color|lib/widgets/design/rs_bottom_sheet_frame.dart|1|backgroundColor: Colors.transparent,
+raw_color|lib/widgets/design/rs_list_tile.dart|1|color: backgroundColor ?? Colors.transparent,
+silent_catch|lib/data/status_mute_store.dart|2|} catch (_) {}
+silent_catch|lib/data/supabase_status_repository.dart|1|} catch (_) {}
+silent_catch|lib/data/voice_recorder_web.dart|4|} catch (_) {}
+silent_catch|lib/dev/media_bench.dart|1|} catch (_) {}
+silent_catch|lib/features/chat/camera_capture_web.dart|6|} catch (_) {}
+silent_catch|lib/features/chat/chat_screen.dart|2|} catch (_) {}
+silent_catch|lib/features/status/status_tray.dart|1|} catch (_) {}
