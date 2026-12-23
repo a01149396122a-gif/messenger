@@ -14,7 +14,7 @@ import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
 import 'status_viewer_screen.dart';
 import '../common/user_avatar.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// شريط الحالات فوق قائمة المحادثات.
 ///

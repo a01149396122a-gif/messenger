@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import '../theme/design_tokens.dart';
+import '../theme/tokens.dart';
 
 /// حالة فاضية موحّدة: دايرة بلون العلامة + أيقونة + عنوان + شرح + زرار اختياري.
 ///

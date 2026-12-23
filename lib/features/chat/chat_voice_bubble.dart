@@ -6,8 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/media_cache.dart';
 import '../../design/numerals.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import 'voice_waveform.dart';
 
 /// فقاعة الرسالة الصوتية.

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_palette.dart';
-import '../theme/design_tokens.dart';
+import '../theme/tokens.dart';
 
 /// تحويل أي خطأ لرسالة عربية قصيرة — وممنوع إن إنجليزي خام يوصل للمستخدم.
 ///

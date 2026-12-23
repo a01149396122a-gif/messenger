@@ -5,7 +5,7 @@ import '../../data/models/status.dart';
 import '../../data/status_repository.dart';
 import '../../theme/status_tokens.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 /// قائمة اللي شافوا حالة معيّنة — لصاحب الحالة بس.

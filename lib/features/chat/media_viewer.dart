@@ -8,7 +8,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../../data/media_cache.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import 'media_io_stub.dart'
     if (dart.library.html) 'media_io_web.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;

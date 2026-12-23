@@ -14,7 +14,7 @@ import 'status_ring.dart';
 import '../../theme/status_tokens.dart';
 import 'status_reaction_bar.dart';
 import 'status_viewers_sheet.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../theme/call_tokens.dart';
 import '../common/user_avatar.dart';
 

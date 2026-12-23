@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/permission_service.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
 

@@ -12,7 +12,7 @@ import '../../data/app_version.dart';
 import '../../theme/app_theme.dart';
 import 'forgot_password_sheet.dart';
 import '../settings/settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.auth, this.notice});

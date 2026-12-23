@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// شريط ثابت فوق المحادثات لما الحساب لسه ما فعّلش كود الدعوة.
 ///

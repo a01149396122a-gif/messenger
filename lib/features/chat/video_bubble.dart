@@ -10,7 +10,7 @@ import '../../data/media_download_preferences.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
 import '../../data/video_backfill.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'cached_media_image.dart';

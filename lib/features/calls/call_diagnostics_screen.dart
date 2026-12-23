@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../design/numerals.dart';
 import 'call_diagnostics.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// شاشة التشخيص: آخر المكالمات بأرقامها.
 ///

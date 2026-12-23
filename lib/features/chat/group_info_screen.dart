@@ -12,7 +12,7 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import 'media_gallery_screen.dart';
 import '../../design/numerals.dart';

@@ -4,7 +4,7 @@ import '../../design/app_motion.dart';
 
 import '../../data/permission_service.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// نص كل إذن: عنوان قصير، سبب مفهوم، وجملة بتشرح إيه اللي يحصل لو مقفول.
 class PermissionCopy {

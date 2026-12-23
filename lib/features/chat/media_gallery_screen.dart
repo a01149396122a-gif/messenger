@@ -6,7 +6,7 @@ import '../../data/media_service.dart';
 import '../../data/models/message.dart';
 import '../../design/numerals.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
 import 'cached_media_image.dart';

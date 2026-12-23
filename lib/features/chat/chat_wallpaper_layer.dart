@@ -6,8 +6,7 @@ import 'package:flutter/material.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/chat_colors.dart';
-import '../../theme/app_palette.dart';
+import '../../theme/tokens.dart';
 import 'chat_doodle_painter.dart';
 
 /// طبقة خلفية المحادثة.

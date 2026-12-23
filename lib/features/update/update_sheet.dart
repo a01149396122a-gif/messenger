@@ -9,7 +9,7 @@ import '../../data/update_downloader.dart';
 import '../../data/update_installer.dart';
 import '../../data/update_prefs.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
 /// شاشة التحديث: تنزيل بجوه التطبيق، بمؤشر تقدّم، مع استكمال لو النت قطع،

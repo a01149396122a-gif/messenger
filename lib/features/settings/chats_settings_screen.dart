@@ -7,7 +7,7 @@ import '../../data/models/chat_wallpaper.dart';
 import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/chat_colors.dart';
+import '../../theme/tokens.dart';
 import '../chat/chat_wallpaper_layer.dart';
 import 'settings_widgets.dart';
 

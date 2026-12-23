@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// شريط هادي أعلى قايمة المحادثات: «نسخة جديدة جاهزة».
 ///

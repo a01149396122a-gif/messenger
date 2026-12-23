@@ -6,7 +6,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// أول مرة يدخل بعد التسجيل: يختار username فريد.
 class ProfileSetupScreen extends StatefulWidget {

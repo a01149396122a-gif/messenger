@@ -3,9 +3,8 @@ import '../../design/app_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
-import '../../theme/design_tokens.dart';
-import '../../widgets/design/app_header.dart';
-import '../../widgets/design/pressable.dart';
+import '../../theme/tokens.dart';
+import '../../widgets/design/design.dart';
 import '../../design/numerals.dart';
 
 bool settingsDark(BuildContext context) =>

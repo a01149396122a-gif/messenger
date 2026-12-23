@@ -13,7 +13,7 @@ import '../../widgets/app_empty_state.dart';
 import '../../widgets/chat_list_skeleton.dart';
 import '../common/user_avatar.dart';
 import 'settings_widgets.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 class PrivacyContactsScreen extends StatefulWidget {
   const PrivacyContactsScreen({super.key, required this.repository});

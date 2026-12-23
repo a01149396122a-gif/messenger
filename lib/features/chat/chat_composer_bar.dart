@@ -1,11 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../theme/app_palette.dart';
-import '../../theme/chat_colors.dart';
-import '../../theme/design_tokens.dart';
-import '../../widgets/design/pressable.dart';
-import '../../widgets/design/pulse_dot.dart';
+import '../../theme/tokens.dart';
+import '../../widgets/design/design.dart';
 
 /// شريط الكتابة: حقل كبسولة فيه الإيموجي يمين والمرفقات شمال، وزر دائري
 /// واحد برّه على الشمال (مايك لما الحقل فاضي، إرسال أول ما يكتب حرف)،

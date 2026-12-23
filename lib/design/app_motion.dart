@@ -3,7 +3,7 @@ import 'dart:ui' as ui show SemanticsHitTestBehavior;
 import 'package:flutter/material.dart';
 
 import 'app_design.dart' show activeMotion;
-import '../theme/design_tokens.dart';
+import '../theme/tokens.dart';
 
 /// كل حركة في التطبيق بتمر من هنا: الانتقال بين الشاشات، الشيت، والحوار.
 ///

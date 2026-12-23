@@ -9,7 +9,7 @@ import '../../data/media_cache.dart';
 import '../../data/network_status.dart';
 import '../../data/media_service.dart';
 import '../../data/media_download_preferences.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// بُعد فك الترميز بالبكسل الفعلي = المقاس المنطقي المعروض × كثافة الشاشة.
 ///

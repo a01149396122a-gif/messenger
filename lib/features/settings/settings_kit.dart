@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// مقاسات قالب الإعدادات اللي مش في شبكة المسافات (36 مربع الأيقونة،
 /// 56 أقل ارتفاع لصف الراديو، 66 مسافة بداية الفاصل، 64 أقل ارتفاع للصف).

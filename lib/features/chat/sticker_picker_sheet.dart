@@ -10,7 +10,7 @@ import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
-import '../../theme/design_tokens.dart';
+import '../../theme/tokens.dart';
 
 /// سكيليتون شبكة الملصقات: بلاطات بلون [AppColors.skeletonBase] بنفس المقاس.
 class _StickerSkeletonGrid extends StatelessWidget {
