@@ -25,12 +25,23 @@ class FakeRepository implements ChatRepository {
       displayName: 'عبدالله',
       onboarded: true,
     ),
+    Map<String, List<ChatMessage>>? serverMessages,
   })  : _chats = chats ?? <ChatSummary>[],
-        _messages = messages ?? <String, List<ChatMessage>>{};
+        _messages = messages ?? <String, List<ChatMessage>>{},
+        _serverMessages = serverMessages;
 
   final AppUser me;
   final List<ChatSummary> _chats;
   final Map<String, List<ChatMessage>> _messages;
+
+  /// «السيرفر»: رسايل أكتر من اللي اتحمّل. لو null، الريبو بيتعامل مع
+  /// [_messages] كأنها السيرفر كله (السلوك القديم).
+  final Map<String, List<ChatMessage>>? _serverMessages;
+
+  List<ChatMessage> _serverFor(String chatId) {
+    final source = _serverMessages?[chatId] ?? _messages[chatId] ?? const <ChatMessage>[];
+    return <ChatMessage>[...source]..sort((a, b) => a.seq.compareTo(b.seq));
+  }
 
   /// كل نداء اتسجل — الاختبار بيتأكد إن الزرار عمل حاجة فعلًا.
   final List<String> calls = <String>[];
@@ -243,7 +254,10 @@ class FakeRepository implements ChatRepository {
     int limit = 50,
   }) async {
     calls.add('loadOlder');
-    return <ChatMessage>[];
+    final older = _serverFor(chatId).where((m) => m.seq < beforeSeq).toList();
+    if (older.isEmpty) return <ChatMessage>[];
+    final start = older.length > limit ? older.length - limit : 0;
+    return older.sublist(start);
   }
 
   @override
@@ -252,8 +266,10 @@ class FakeRepository implements ChatRepository {
     required int afterSeq,
     int limit = 50,
   }) async {
-    calls.add('loadNewer');
-    return <ChatMessage>[];
+    calls.add('loadNewer:$afterSeq');
+    final newer = _serverFor(chatId).where((m) => m.seq > afterSeq).toList();
+    if (newer.isEmpty) return <ChatMessage>[];
+    return newer.length > limit ? newer.sublist(0, limit) : newer;
   }
 
   /// لو مش null: الإرسال بيستنى الـ completer — لاختبار الإرسال المتفائل.

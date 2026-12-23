@@ -184,6 +184,17 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<List<ChatMessage>>? _sub;
   Timer? _catchUpTimer;
 
+  /// مؤقت السحب المتواصل: بيتفعّل بس لو دفعة واحدة ضربت السقف وفيه لسه
+  /// رسايل مستنية، عشان الفتح ما يتعلّقش على backlog ضخم.
+  Timer? _drainTimer;
+
+  /// سحب شغال دلوقتي — بيمنع دورتين يتداخلوا ويجيبوا نفس الصفحة مرتين.
+  bool _draining = false;
+
+  /// بدايات الفتحات اللي جرّبنا نملأها. الفتحة ممكن تفضل فتحة للأبد لو
+  /// رسايلها اتمسحت مسح نهائي، فمش بنعيد المحاولة كل دورة.
+  final Set<int> _holesTried = <int>{};
+
   /// إعداد الرسايل المختفية في المحادثة (ثواني). 0 = مقفول.
   late int _disappearingSeconds;
 
@@ -801,6 +812,7 @@ class _ChatScreenState extends State<ChatScreen>
     NotificationService.instance.releaseActiveChat(widget.chat.id);
     WidgetsBinding.instance.removeObserver(this);
     _catchUpTimer?.cancel();
+    _drainTimer?.cancel();
     _readTimer?.cancel();
     _outboxRetry?.cancel();
     unawaited(_networkSub?.cancel());
@@ -859,22 +871,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// رجوع للتطبيق: بنسحب أي رسالة بعد آخر seq عندنا. FCM مش مصدر
   /// وحيد — إشعار ممكن يضيع أو يتأخر، والرسالة نفسها لازم توصل.
   Future<void> _syncAfterResume() async {
-    try {
-      final newer = await widget.repository.loadNewer(
-        chatId: widget.chat.id,
-        afterSeq: _latestSeq,
-        limit: 100,
-      );
-      if (!mounted || newer.isEmpty) return;
-      setState(() {
-        for (final m in newer) {
-          _bySeq[m.seq] = m;
-        }
-      });
-      unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
-    } catch (_) {
-      // مش حرج: الإشارة الحية أو الفتح الجاي هيجيبها
-    }
+    // سحب متواصل مش صفحة واحدة: صفحة واحدة كانت بتسيب أي فجوة أكبر من
+    // ١٠٠ رسالة ناقصة للأبد، لأن loadOlder بيسحب «قبل أقدم رسالة محمّلة»
+    // فمش بيلمس الفتحة اللي في النص.
+    await _catchUp();
   }
 
   @override
@@ -1143,54 +1143,164 @@ class _ChatScreenState extends State<ChatScreen>
     await _catchUp();
   }
 
-  // شبكة الأمان: لو قناة الـ realtime ماتت (نت فصل ورجع، السيرفر قطع الاتصال)
-  // مفيش إشارة بتيجي، فبنسأل الداتابيز لو فيه جديد — **بس** والقناة مش
-  // subscribed. القناة الشغالة بتبعت كل جديد فورًا، والسؤال الدوري معاها
-  // كان بيضيف استعلام فاضي كل 30 ثانية لكل شات مفتوح.
+  // شبكة الأمان: قناة الـ realtime ممكن تفصل في صمت (السيرفر قطع الاتصال
+  // من غير إشارة)، والاعتماد عليها لوحدها كان معناه إن الفجوة مش هتتلم.
+  // كل ٣٠ ثانية بنسأل سؤال واحد رخيص: «فيه رسالة بعد آخر seq عندي؟»
+  // (صف واحد على فهرس (chat_id, seq)) — وبنصفح بس لما الرأس يتحرك.
   void _startCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = Timer.periodic(
       const Duration(seconds: 30), // design-lint: ok (مؤقت أو مهلة، مش حركة)
       (_) {
-        if (widget.repository.isChatChannelSubscribed(widget.chat.id)) return;
-        unawaited(_catchUp());
+        unawaited(_pollHead());
       },
     );
+  }
+
+  /// فحص رأس المحادثة: نداء واحد بيرجّع صف واحد لو فيه جديد، وبعده سحب.
+  Future<void> _pollHead() async {
+    if (!mounted || _bySeq.isEmpty) return;
+    List<ChatMessage> probe;
+    try {
+      probe = await widget.repository.loadNewer(
+        chatId: widget.chat.id,
+        afterSeq: _latestSeq,
+        limit: 1,
+      );
+    } catch (_) {
+      return; // نت أو صلاحيات — الدورة الجاية
+    }
+    if (!mounted) return;
+    if (probe.isNotEmpty) await _catchUp();
+    if (!mounted) return;
+    // الفتحات اللي في النص مالهاش علاقة بالرأس: بنتفحصها محليًا (مسح خريطة
+    // الذاكرة، مفيش شبكة) وبنسحب بس اللي ناقص فعلًا.
+    await _fillInteriorHoles();
   }
 
   void _stopCatchUp() {
     _catchUpTimer?.cancel();
     _catchUpTimer = null;
+    _drainTimer?.cancel();
+    _drainTimer = null;
     _healthTimer?.cancel();
     _healthTimer = null;
   }
 
-  /// بتجيب أي رسالة أحدث من آخر seq عندنا، لحد 5 صفحات في المرة.
+  /// حجم الصفحة في السحب المتواصل.
+  static const int _catchUpPageSize = 100;
+
+  /// سقف الصفحات في الدفعة الواحدة: ١٠ × ١٠٠ = ١٠٠٠ رسالة. الفتح مش
+  /// بيستنى السحب، وأي باقي بيتجدول في دفعة تانية بدل ما يتنسى.
+  static const int _catchUpMaxPages = 10;
+
+  /// بتسحب أي رسالة أحدث من آخر seq عندنا لحد ما السيرفر يبقى مالوش جديد
+  /// (أو لحد السقف، وساعتها بنعيد الجدولة).
   Future<void> _catchUp() async {
-    if (_bySeq.isEmpty) return;
-    for (var page = 0; page < 5; page++) {
-      final newest = _bySeq.keys.reduce((a, b) => a > b ? a : b);
+    if (_bySeq.isEmpty || _draining) return;
+    _draining = true;
+    var capped = false;
+    try {
+      for (var page = 0; page < _catchUpMaxPages; page++) {
+        final newest = _latestSeq;
+        List<ChatMessage> rows;
+        try {
+          rows = await widget.repository.loadNewer(
+            chatId: widget.chat.id,
+            afterSeq: newest,
+            limit: _catchUpPageSize,
+          );
+        } catch (_) {
+          return; // نت أو صلاحيات — نحاول في الدورة الجاية
+        }
+        if (!mounted || rows.isEmpty) return;
+        setState(() {
+          for (final m in rows) {
+            _bySeq[m.seq] = m;
+          }
+          _trimHeld();
+          _error = null;
+        });
+        unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
+        if (rows.length < _catchUpPageSize) return;
+        capped = page == _catchUpMaxPages - 1;
+      }
+    } finally {
+      _draining = false;
+      if (capped && mounted) _scheduleDrain();
+    }
+  }
+
+  /// دفعة كمان بعد لحظة: الـbacklog أكبر من السقف، مش نسيبه.
+  void _scheduleDrain() {
+    _drainTimer?.cancel();
+    _drainTimer = Timer(
+      const Duration(seconds: 2), // design-lint: ok (مهلة، مش حركة)
+      () {
+        unawaited(_catchUp().then((_) => _fillInteriorHoles()));
+      },
+    );
+  }
+
+  /// أول فتحة في الـseq بين رسالتين محمّلتين.
+  ///
+  /// الفتحة لازم تكون *بين* رسالتين موجودتين: التقليم بيشيل من الأطراف بس،
+  /// فالناقص في النص معناه رسايل فعلًا ما اتسحبتش.
+  Future<void> _fillInteriorHoles() async {
+    if (!mounted) return;
+    final seqs = _bySeq.keys.toList()..sort();
+    for (var i = 1; i < seqs.length; i++) {
+      final from = seqs[i - 1];
+      final to = seqs[i];
+      if (to - from <= 1) continue;
+      if (_holesTried.contains(from)) continue;
+      await _fillGap(from, to);
+      if (!mounted) return;
+    }
+  }
+
+  /// بيملأ الفتحة (fromSeq, toSeq) بسحب للأمام من fromSeq لحد ما يوصل
+  /// للي بعدها. بيتوقف على سقف صفحات، وأي باقي بيتاخد في الدورة الجاية
+  /// (البداية متسجلة في [_holesTried] فالمرة الجاية بتكمل من نفس المكان).
+  Future<void> _fillGap(int fromSeq, int toSeq) async {
+    _holesTried.add(fromSeq);
+    var cursor = fromSeq;
+    for (var page = 0; page < _holeFillMaxPages; page++) {
       List<ChatMessage> rows;
       try {
         rows = await widget.repository.loadNewer(
           chatId: widget.chat.id,
-          afterSeq: newest,
+          afterSeq: cursor,
+          limit: _catchUpPageSize,
         );
       } catch (_) {
-        return; // نت أو صلاحيات — نحاول في الدورة الجاية
+        return;
       }
       if (!mounted || rows.isEmpty) return;
-      setState(() {
-        for (final m in rows) {
-          _bySeq[m.seq] = m;
-        }
-        _trimHeld();
-        _error = null;
-      });
-      unawaited(DeliveryMarker.instance.markNow(widget.chat.id, _latestSeq));
-      if (rows.length < 50) return;
+      final inside = <ChatMessage>[
+        for (final m in rows)
+          if (m.seq < toSeq) m,
+      ];
+      if (inside.isNotEmpty) {
+        setState(() {
+          for (final m in inside) {
+            _bySeq[m.seq] = m;
+          }
+        });
+      }
+      cursor = rows.last.seq;
+      // وصلنا للرسالة اللي بعد الفتحة، أو السيرفر ماعندوش أكتر منها.
+      if (cursor >= toSeq || rows.length < _catchUpPageSize) return;
     }
   }
+
+  /// سقف صفحات ملء الفتحة الواحدة.
+  static const int _holeFillMaxPages = 5;
+
+  /// للاختبارات: الرسائل المحمّلة بترتيب الـseq.
+  @visibleForTesting
+  List<ChatMessage> get debugLoadedMessages =>
+      _bySeq.values.toList()..sort((a, b) => a.seq.compareTo(b.seq));
 
   /// أحدث seq في الشات.
   int get _latestSeq =>
