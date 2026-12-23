@@ -59,6 +59,7 @@ declare
   v_owner text;
 begin
   -- الرسائل اللي بيحطها السيرفر (sender_id فاضي بعد حذف حساب) مش بتتحقق.
+  -- RLS بتاعة الإدخال بتمنع العميل يدخل sender_id فاضي، فالباب ده للسيرفر بس.
   if new.sender_id is null then
     return new;
   end if;
@@ -77,13 +78,27 @@ begin
     --   باكت Supabase (قديم): <chat_id>/<uid>/<file>
     -- الفحص القديم كان بيعدّي أي مسار مش بادئ بـ'chat/' — يعني كل الأوبجكتات
     -- القديمة كانت بتعدّي من غير أي فحص، والثغرة كانت مفتوحة زي ما هي.
+    -- مسار فيه `..` أو `//` أو بادئة `/` مش مسار أوبجكت حقيقي. الرفض هنا
+    -- مقصود بدل ما نفسّره: split_part على مسار بادئته `/` بيرجّع أول مقطع
+    -- فاضي، وده بيقلب معنى المقاطع.
+    if v_ref like '/%'
+       or position('//' in v_ref) > 0
+       or position('..' in v_ref) > 0 then
+      raise exception 'media path not allowed: %', v_ref using errcode = '42501';
+    end if;
+
     v_parts := string_to_array(v_ref, '/');
-    if v_parts[1] = 'chat' and array_length(v_parts, 1) = 4 then
+
+    if v_parts[1] in ('status', 'avatar') and array_length(v_parts, 1) = 3 then
+      continue;  -- مش مسار ميديا محادثة
+    elsif v_parts[1] = 'chat' and array_length(v_parts, 1) = 4 then
       v_owner := v_parts[3];
     elsif array_length(v_parts, 1) = 3 then
       v_owner := v_parts[2];
     else
-      continue;  -- مش مسار ميديا محادثة (status / avatar / اسم حر)
+      -- شكل مش معروف: بنرفضه بدل ما نعدّيه. مفيش أوبجكت في الباكت بشكل
+      -- تاني (سياسة الإدخال بتشترط فولدرين بالظبط)، فالرفض مش بيكسر حاجة.
+      raise exception 'media path not allowed: %', v_ref using errcode = '42501';
     end if;
 
     -- مسار في مجلد المرسل نفسه: الأوبجكت اللي رفعه هو.
