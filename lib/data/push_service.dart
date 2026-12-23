@@ -56,7 +56,12 @@ class PushService {
   /// نفس المسار، عشان الدوس على أي إشعار يودّي لنفس المكان.
   void openChat(String chatId) {
     if (chatId.isEmpty) return;
-    _pendingChatId = chatId;
+    // لو في مستمع (قايمة المحادثات مفتوحة) الحدث بيوصله على طول — مفيش
+    // داعي نخزّنه. التخزين كان بيفضل معلّق بعد ما القايمة تستهلكه، وأول
+    // ما القايمة تتبني من جديد (خروج ودخول، أو إعادة بناء الشجرة)
+    // takePendingChat كانت بترجّعه، فالتطبيق يفتح محادثة قديمة من غير
+    // ما المستخدم يدوس أي إشعار.
+    if (!_opens.hasListener) _pendingChatId = chatId;
     if (!_opens.isClosed) _opens.add(chatId);
   }
 
