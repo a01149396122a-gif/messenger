@@ -787,6 +787,9 @@ abstract final class Radii {
   static const double r32 = 32;
   /// دائرة كاملة (شارات، أقراص، أفاتار).
   static const double pill = 999;
+
+  /// استدارة سطح سفلي (BottomSheet): 24.
+  static const double sheet = 24;
 }
 
 /// لون حلقة أفاتار المكالمة.
@@ -820,6 +823,21 @@ abstract final class Sizes {
   static const double unreadBadgeMin = 22;
   static const double storyRingWidth = 2.5;
   static const double storyRingGap = 2;
+
+  /// أقل ارتفاع لصف إعدادات مسطّح (56) وأقصاه (64). صف المحادثة عنده
+  /// [listTileMinHeight] لوحده (76).
+  static const double rowMinHeight = 56;
+  static const double rowMaxHeight = 64;
+
+  /// فاصل شعري واحد بين صفوف القسم: 0.5.
+  static const double hairlineDivider = 0.5;
+
+  /// مقاس حرف الأفاتار كنسبة من القطر (0.4).
+  static const double avatarInitialRatio = 0.4;
+
+  /// مقبض السحب في السطح السفلي: 36×4.
+  static const double sheetHandleWidth = 36;
+  static const double sheetHandleHeight = 4;
   static const double dividerThickness = 0.8;
   /// حجم علامة القراءة جوه الفقاعة: أصغر من سطر الوقت عشان تبقى علامة،
   /// مش نص.
@@ -904,10 +922,6 @@ abstract final class Sizes {
   /// قطر نقطة التسجيل الحمراء.
   static const double recordingDotSize = 10;
 
-  /// مقبض الشيت السفلي: العرض × الارتفاع (٣٦×٤ في مواصفة شيت «محادثة
-  /// جديدة»: عريض بما يكفي للمس، ورفيع بما يكفي إنه يبان مقبض مش شريط).
-  static const double sheetHandleWidth = 36;
-  static const double sheetHandleHeight = 4;
 
   /// أدنى مقاس لخلية ملصق في شبكة الملصقات.
   static const double stickerTileMin = 88;
