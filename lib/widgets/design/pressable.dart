@@ -108,7 +108,12 @@ class _PressableState extends State<Pressable> {
         duration: motion.fast,
         curve: motion.standardCurve,
         builder: (BuildContext context, double t, Widget? child) {
-          if (t == 0) return child!;
+          // الشجرة متتغيّرش شكلها أبداً هنا. `if (t == 0) return child!`
+          // كانت بتحط طبقة إضافية أول ما الصباع تنزل، وده بيعيد بناء الابن
+          // (وInkWell جواه) تحت الصباع: الـGestureRecognizer القديم بيتفصل
+          // والضغطة بتتلغي، فالزرار بياخد ضغطتين على الجهاز وضغطة في التست
+          // (لأن التست بيبعت النزول والرفع في نفس الفريم). الطبقة الشفافة
+          // عند t=0 مش بترسم حاجة، فالسعر صفر.
           final Color tint = overlayColor.withValues(alpha: overlayColor.a * t);
           final BorderRadiusGeometry? radius = widget.borderRadius;
           if (radius == null) {
