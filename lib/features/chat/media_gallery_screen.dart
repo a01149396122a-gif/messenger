@@ -274,9 +274,6 @@ class _GalleryTabState extends State<_GalleryTab>
   }
 
   Widget _buildGrid(BuildContext context) {
-    final images = _items
-        .where((m) => m.attachmentPath != null)
-        .toList(growable: false);
     final wide = MediaQuery.sizeOf(context).width >= Layout.webBreakpointWide;
     return GridView.builder(
       controller: _scroll,
@@ -297,7 +294,7 @@ class _GalleryTabState extends State<_GalleryTab>
             ? (message.thumbnailPath ?? message.attachmentPath)
             : message.attachmentPath;
         return GestureDetector(
-          onTap: () => _open(context, message, images),
+          onTap: () => _open(context, message, _imagesWithPath()),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(Radii.r4),
             child: Stack(
@@ -338,6 +335,15 @@ class _GalleryTabState extends State<_GalleryTab>
       },
     );
   }
+
+  /// صور المعرض اللي ليها مسار مرفق — بتتحسب لحظة الفتح بس.
+  ///
+  /// كانت بتتحسب في أول `_buildGrid` مع كل بناء: لفّة على كل عناصر
+  /// المعرض المحمّلة وقايمة جديدة كل مرة، عشان قيمة مش مستخدمة غير لما
+  /// المستخدم يدوس على بلاطة.
+  List<ChatMessage> _imagesWithPath() => _items
+      .where((m) => m.attachmentPath != null)
+      .toList(growable: false);
 
   Widget _buildList(BuildContext context) {
     // Material بدل ColoredBox: ListTile بيرسم خلفيته وripple على أقرب

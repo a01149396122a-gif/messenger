@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/chat_summary.dart';
@@ -21,10 +22,10 @@ class ChatListCache {
   Future<void> save(String uid, List<ChatSummary> chats) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _key(uid),
-        jsonEncode(chats.map((c) => c.toMap()).toList()),
-      );
+      // الترميز على isolate تاني: النداء ده بيجي بعد رد `chat_list` مباشرة،
+      // وقايمة كبيرة بتتحوّل لـJSON على الـUI isolate قبل `setState`.
+      final raw = await compute(_encodeChats, chats);
+      await prefs.setString(_key(uid), raw);
     } catch (_) {
       // الكاش رفاهية: فشل الكتابة مش بيمنع القايمة
     }
@@ -54,15 +55,9 @@ class ChatListCache {
       final key = _key(uid);
       final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final kept = <Map<String, dynamic>>[
-        for (final item in decoded)
-          if (item is Map && item['id'] != chatId)
-            Map<String, dynamic>.from(item),
-      ];
-      if (kept.length == decoded.length) return;
-      await prefs.setString(key, jsonEncode(kept));
+      final next = await compute(_removeChatFromCache, <String>[raw, chatId]);
+      if (next == null) return;
+      await prefs.setString(key, next);
     } catch (_) {
       // الكاش رفاهية: فشل الشيل مش بيمنع الخروج
     }
@@ -89,14 +84,41 @@ class ChatListCache {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key(uid));
       if (raw == null || raw.isEmpty) return const <ChatSummary>[];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const <ChatSummary>[];
-      return decoded
-          .whereType<Map>()
-          .map((m) => ChatSummary.fromMap(Map<String, dynamic>.from(m)))
-          .toList();
+      // الفك على isolate تاني: القايمة بتتحوّل لـ[ChatSummary] عند الإقلاع
+      // وعند فشل الشبكة، والاتنين على مسار الرسم.
+      return await compute(_decodeChats, raw);
     } catch (_) {
       return const <ChatSummary>[];
     }
   }
+}
+
+/// ترميز قايمة المحادثات — بيتنفّذ على isolate تاني.
+String _encodeChats(List<ChatSummary> chats) =>
+    jsonEncode(chats.map((c) => c.toMap()).toList());
+
+/// فك قايمة المحادثات المحفوظة — بيتنفّذ على isolate تاني.
+List<ChatSummary> _decodeChats(String raw) {
+  final decoded = jsonDecode(raw);
+  if (decoded is! List) return const <ChatSummary>[];
+  return decoded
+      .whereType<Map>()
+      .map((m) => ChatSummary.fromMap(Map<String, dynamic>.from(m)))
+      .toList();
+}
+
+/// الكاش بعد شيل محادثة واحدة (نص JSON)، أو null لو المحادثة مش موجودة
+/// فيه — بيتنفّذ على isolate تاني، فالفك والترميز مش على الـUI isolate.
+String? _removeChatFromCache(List<String> args) {
+  final raw = args[0];
+  final chatId = args[1];
+  final decoded = jsonDecode(raw);
+  if (decoded is! List) return null;
+  final kept = <Map<String, dynamic>>[
+    for (final item in decoded)
+      if (item is Map && item['id'] != chatId)
+        Map<String, dynamic>.from(item),
+  ];
+  if (kept.length == decoded.length) return null;
+  return jsonEncode(kept);
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -265,8 +266,8 @@ class UpdateDownloader {
     }
     final expectedHash = update.verification.sha256;
     if (expectedHash != null) {
-      final digest = await sha256.bind(part.openRead()).first;
-      if (digest.toString().toLowerCase() != expectedHash.toLowerCase()) {
+      final digest = await compute(_sha256OfFile, part.path);
+      if (digest.toLowerCase() != expectedHash.toLowerCase()) {
         throw const UpdateVerificationException(
           'بصمة الملف مش مطابقة للنسخة المنشورة.',
         );
@@ -294,4 +295,40 @@ class UpdateDownloader {
       // ملف مقفول أو مش موجود — مش مشكلة.
     }
   }
+}
+
+/// آخر بصمة وصلت من التحويل المتدفق.
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+
+  @override
+  void add(Digest data) => value = data;
+
+  @override
+  void close() {}
+}
+
+/// SHA-256 لملف كامل — بيتحسب على isolate تاني.
+///
+/// قبل كده كان `sha256.bind(file.openRead()).first` على الـUI isolate:
+/// كل جزء بيتاخد في دورة رسائل، بس الحساب نفسه بيتراكم على نفس الإطار.
+/// الملف هنا نسخة تحديث (عشرات الميجابايت)، والتحقق بيشتغل بعد ما التنزيل
+/// يخلص بالظبط — يعني الشاشة بتجمّد في اللحظة اللي المستخدم مستني فيها
+/// كلمة «اتنزّل». الملف بيتقرا بشرائح ميجابايت، فمفيش نسخة كاملة في
+/// الذاكرة زي ما كان.
+String _sha256OfFile(String path) {
+  final sink = _DigestSink();
+  final input = sha256.startChunkedConversion(sink);
+  final file = File(path).openSync();
+  try {
+    while (true) {
+      final chunk = file.readSync(1 << 20);
+      if (chunk.isEmpty) break;
+      input.add(chunk);
+    }
+  } finally {
+    file.closeSync();
+  }
+  input.close();
+  return sink.value?.toString() ?? '';
 }

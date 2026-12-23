@@ -597,11 +597,49 @@ class MediaCache {
     return (bins: bins, tmps: tmps, total: total);
   }
 
+  /// مسح شغّال دلوقتي، أو خلص.
+  ///
+  /// كل تنزيل بينادي [_evictIfNeeded]، والمسح بيلفّ على مجلد الكاش كله
+  /// ويعمل stat لكل ملف (٢٥٠ ميجا = مئات الملفات). من غير التجمع ده، فتح
+  /// شات فيه ٣٠ صورة كان بيعمل ٣٠ لفة كاملة على المجلد في نفس اللحظة.
+  Future<void>? _evicting;
+
+  /// كتابة حصلت والمسح شغّال: ملفها مش في لقطة المسح الحالية.
+  bool _evictAgain = false;
+
+  /// بينزّل الحجم الكلي ويشيل الأقدم استخدامًا، مرة واحدة في المرة.
+  ///
+  /// النداءات المتزامنة بتستنى المسح الشغّال بدل ما تفتح مسح جديد، ولو
+  /// حصلت كتابة في نصه بيتعمل مسح تاني واحد بس بعد ما يخلص.
+  Future<void> _evictIfNeeded() {
+    final Future<void>? running = _evicting;
+    if (running != null) {
+      _evictAgain = true;
+      return running;
+    }
+    final future = _evictLoop();
+    _evicting = future;
+    return future;
+  }
+
+  Future<void> _evictLoop() async {
+    try {
+      for (var pass = 0; pass < 2; pass++) {
+        _evictAgain = false;
+        await _evictOnce();
+        if (!_evictAgain) break;
+      }
+    } finally {
+      _evicting = null;
+      _evictAgain = false;
+    }
+  }
+
   /// بينزّل الحجم الكلي ويشيل الأقدم استخدامًا لحد ما ينزل تحت [trimToBytes].
   ///
   /// خطوتين: الأول بنشيل الكتابات الناقصة (.tmp) اللي فات عليها وقت كفاية
   /// إنها مش بتتكتب دلوقتي، وبعدين LRU على التنزيلات الكاملة.
-  Future<void> _evictIfNeeded() async {
+  Future<void> _evictOnce() async {
     try {
       final snapshot = await _collect();
       var total = snapshot.total;

@@ -116,43 +116,52 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
             final contacts = snapshot.data;
             if (contacts == null)
               return const _ContactsLoading();
-            return ListView(
+            return ListView.builder(
               padding: EdgeInsets.all(context.spacing.lg),
-              children: [
-                Text('بس الناس اللي ضفتهم هنا هيتحسبوا ضمن اختيار «أصحابي».',
-                    style: context.texts.bodyMedium),
-                SizedBox(height: context.spacing.md),
-                OutlinedButton.icon(
-                    onPressed: _saving ? null : _add,
-                    icon: const Icon(Icons.person_add_alt_outlined),
-                    label: const Text('ضيف باسم المستخدم')),
-                if (contacts.isEmpty)
-                  const Padding(
+              itemCount: 2 + (contacts.isEmpty ? 1 : contacts.length),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Text(
+                      'بس الناس اللي ضفتهم هنا هيتحسبوا ضمن اختيار «أصحابي».',
+                      style: context.texts.bodyMedium);
+                }
+                if (index == 1) {
+                  return Padding(
+                    padding: EdgeInsets.only(top: context.spacing.md),
+                    child: OutlinedButton.icon(
+                        onPressed: _saving ? null : _add,
+                        icon: const Icon(Icons.person_add_alt_outlined),
+                        label: const Text('ضيف باسم المستخدم')),
+                  );
+                }
+                if (contacts.isEmpty) {
+                  return const Padding(
                       padding: EdgeInsets.all(Space.u16),
-                      child: Text('لسه مفيش حد في القائمة.')),
-                for (final contact in contacts)
-                  ListTile(
-                      // صورة الشخص زي باقي القوايم؛ الاسم جنبها فالصورة
-                      // ديكور مش محتاجة تتقرا.
-                      leading: ExcludeSemantics(
-                        child: UserAvatar(
-                          uid: contact.id,
-                          name: contact.displayName,
-                          path: contact.avatarUrl,
-                          radius: Sizes.avatarSm / 2,
-                        ),
+                      child: Text('لسه مفيش حد في القائمة.'));
+                }
+                final contact = contacts[index - 2];
+                return ListTile(
+                    // صورة الشخص زي باقي القوايم؛ الاسم جنبها فالصورة
+                    // ديكور مش محتاجة تتقرا.
+                    leading: ExcludeSemantics(
+                      child: UserAvatar(
+                        uid: contact.id,
+                        name: contact.displayName,
+                        path: contact.avatarUrl,
+                        radius: Sizes.avatarSm / 2,
                       ),
-                      title: Text(contact.displayName),
-                      subtitle: Text('@${contact.username}',
-                          textDirection: TextDirection.ltr),
-                      trailing: IconButton(
-                          tooltip: 'شيل ${contact.displayName} من القائمة',
-                          icon: const Icon(Icons.person_remove_outlined),
-                          onPressed: _saving
-                              ? null
-                              : () => _mutate(() => widget.repository
-                                  .removePrivacyContact(contact.id)))),
-              ],
+                    ),
+                    title: Text(contact.displayName),
+                    subtitle: Text('@${contact.username}',
+                        textDirection: TextDirection.ltr),
+                    trailing: IconButton(
+                        tooltip: 'شيل ${contact.displayName} من القائمة',
+                        icon: const Icon(Icons.person_remove_outlined),
+                        onPressed: _saving
+                            ? null
+                            : () => _mutate(() => widget.repository
+                                .removePrivacyContact(contact.id))));
+              },
             );
           },
           ),

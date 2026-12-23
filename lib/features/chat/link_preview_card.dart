@@ -5,7 +5,8 @@ import '../../data/auto_download_settings.dart';
 import '../../data/link_preview_service.dart';
 import '../../data/media_download_preferences.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/tokens.dart';
+import '../../theme/design_tokens.dart';
+import 'cached_media_image.dart';
 
 /// كارت معاينة اللينك تحت نص الرسالة: صورة مصغّرة + عنوان + اسم الموقع.
 ///
@@ -214,26 +215,39 @@ class _PreviewThumbState extends State<_PreviewThumb> {
     if (!MediaDownloadPreferences.instance.allowsKind(MediaKind.images)) {
       return const SizedBox.shrink();
     }
-    return Image.network(
-      widget.image,
-      height: 110,
-      width: double.infinity,
-      fit: BoxFit.cover,
-      // نفس الصورة بتتبني تاني مع كل إعادة رسم للمعاينة: من غير ده
-      // بتفضى وتنزل من جديد.
-      gaplessPlayback: true,
-      errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
-          const SizedBox.shrink(),
-      loadingBuilder: (
-        BuildContext context,
-        Widget child,
-        ImageChunkEvent? progress,
-      ) {
-        if (progress == null) return child;
-        return SizedBox(
+    // صورة المعاينة بتيجي من الموقع نفسه (og:image) وغالبًا 1200×630 أو
+    // أكبر: من غير cacheWidth بتتفك بأبعادها الأصلية عشان تتعرض في شريط
+    // ارتفاعه 110. العرض المتاح هو اللي بيتعرض بيه، فبنفك عليه بالبكسل.
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double? available =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : null;
+        return Image.network(
+          widget.image,
           height: 110,
           width: double.infinity,
-          child: ColoredBox(color: context.colors.card),
+          fit: BoxFit.cover,
+          // عرض بس: الصورة بتتقص بـcover، فحصر الارتفاع كمان بيصغّر الفك
+          // ويخلّي الصورة تتمدّد بعد كده.
+          cacheWidth: decodeCachePixels(context, available),
+          // نفس الصورة بتتبني تاني مع كل إعادة رسم للمعاينة: من غير ده
+          // بتفضى وتنزل من جديد.
+          gaplessPlayback: true,
+          errorBuilder:
+              (BuildContext context, Object error, StackTrace? stack) =>
+                  const SizedBox.shrink(),
+          loadingBuilder: (
+            BuildContext context,
+            Widget child,
+            ImageChunkEvent? progress,
+          ) {
+            if (progress == null) return child;
+            return SizedBox(
+              height: 110,
+              width: double.infinity,
+              child: ColoredBox(color: context.colors.card),
+            );
+          },
         );
       },
     );

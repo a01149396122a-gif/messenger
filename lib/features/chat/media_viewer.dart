@@ -119,6 +119,15 @@ class _MediaViewerState extends State<MediaViewer>
   /// تظهر بسرعة.
   final Map<int, String?> _thumbUrls = <int, String?>{};
 
+  /// لينكات وصلت ولسه ما اتنشرتش.
+  ///
+  /// `resolveUrl` بيرجع لكل عنصر لوحده، فمعرض فيه ٤٠ صورة كان بيعمل ٤٠
+  /// setState (وضعفهم مع المصغرات) في نفس اللحظة، وكل واحدة بتعيد بناء
+  /// العارض كله. الردود بتتجمع هنا وتتنشر بـ setState واحدة في آخر الفريم.
+  final Map<int, String?> _pendingUrls = <int, String?>{};
+  final Map<int, String?> _pendingThumbUrls = <int, String?>{};
+  bool _publishScheduled = false;
+
   /// ملفات الصور على الجهاز: مسار التخزين ← الملف. بيتحسب مرة لكل مسار،
   /// فالتقليب بين الصور مش بيعمل تنزيل تاني.
   final Map<String, Future<File?>> _files = <String, Future<File?>>{};
@@ -237,7 +246,7 @@ class _MediaViewerState extends State<MediaViewer>
       final thumb = widget.items[i].thumbPath;
       if (thumb == null || thumb.isEmpty) continue;
       unawaited(widget.resolveUrl!(thumb).then((url) {
-        if (mounted) setState(() => _thumbUrls[i] = url);
+        _queueResolvedUrl(i, url, thumb: true);
       }));
     }
   }
@@ -247,9 +256,33 @@ class _MediaViewerState extends State<MediaViewer>
     for (var i = 0; i < widget.items.length; i++) {
       final path = widget.items[i].path;
       unawaited(widget.resolveUrl!(path).then((url) {
-        if (mounted) setState(() => _urls[i] = url);
+        _queueResolvedUrl(i, url, thumb: false);
       }));
     }
+  }
+
+  /// بتنشر كل اللينكات اللي وصلت من آخر فريم في setState واحدة.
+  ///
+  /// النشر مجدول لفريم واحد مش لكل رد: الردود بترجع مع بعض، فكلها بتلاقي
+  /// النشر متجدول وتستنى معاه، والفريم اللي بعده بيرسمها كلها مرة واحدة.
+  void _queueResolvedUrl(int index, String? url, {required bool thumb}) {
+    if (!mounted) return;
+    (thumb ? _pendingThumbUrls : _pendingUrls)[index] = url;
+    if (_publishScheduled) return;
+    _publishScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _publishScheduled = false;
+      if (!mounted) return;
+      if (_pendingUrls.isEmpty && _pendingThumbUrls.isEmpty) return;
+      setState(() {
+        _urls.addAll(_pendingUrls);
+        _thumbUrls.addAll(_pendingThumbUrls);
+        _pendingUrls.clear();
+        _pendingThumbUrls.clear();
+      });
+    });
+    // مفيش فريم جاي؟ بنطلب واحد، وإلا النشر يفضل مستني لحد أول تفاعل.
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// آخر ضغطة لكل صفحة — لتحديد الدبل تاب.

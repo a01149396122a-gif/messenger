@@ -252,14 +252,9 @@ class _VideoBubbleState extends State<VideoBubble>
     final controller = _controller;
     _controller = null;
     if (controller != null) {
-      controller.removeListener(_onTick);
       unawaited(controller.dispose());
     }
     _loading = false;
-  }
-
-  void _onTick() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _start() async {
@@ -313,7 +308,6 @@ class _VideoBubbleState extends State<VideoBubble>
         await controller.dispose();
         return;
       }
-      controller.addListener(_onTick);
       setState(() {
         _controller = controller;
         _loading = false;
@@ -401,7 +395,14 @@ class _VideoBubbleState extends State<VideoBubble>
     final controller = _controller;
     final Widget body;
     if (controller != null && controller.value.isInitialized) {
-      body = _playing(controller, width);
+      // شريط التحكم والعدّاد بس هما اللي بيتبنوا مع كل نبضة من المشغل:
+      // قبل كده كان setState بيعيد بناء الفقاعة كلها (سطح الفيديو + زرار
+      // التكبير) مع كل نبضة أثناء التشغيل.
+      body = ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: controller,
+        builder: (BuildContext context, _, Widget? __) =>
+            _playing(controller, width),
+      );
     } else if (_loading) {
       // بنجهّز المشغل: الفريم والشارة بيفضلوا زي ما هما، ودايرة تحميل
       // فوقهم — بدل ما المصغرة تختفي ويطلع نص.

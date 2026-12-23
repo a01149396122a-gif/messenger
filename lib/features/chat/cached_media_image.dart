@@ -37,6 +37,7 @@ class CachedMediaImage extends StatefulWidget {
     this.bucket,
     this.width,
     this.height,
+    this.decodeWidth,
     this.fit = BoxFit.cover,
     this.placeholder,
     this.errorWidget,
@@ -54,6 +55,15 @@ class CachedMediaImage extends StatefulWidget {
   final String? bucket;
   final double? width;
   final double? height;
+
+  /// سقف عرض الفك (بالبكسل المنطقي) لما الصورة مش محجوز لها عرض ثابت.
+  ///
+  /// بيسري على فك الترميز بس، مش على الرسم: [width] لو موجود بيسبقه،
+  /// والصورة بتفضل بتاخد مقاسها الطبيعي في التخطيط. بيتستخدم في الفقاعة
+  /// اللي ميتاداتها ناقصة — الصورة بتتعرض بعرضها الأصلي بسقف
+  /// `ChatMediaMetrics.maxWidth`، فالفك بيتحصر في السقف ده.
+  final double? decodeWidth;
+
   final BoxFit fit;
   final Widget? placeholder;
   final Widget? errorWidget;
@@ -405,7 +415,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// قبل كده كان ×3 ثابت، فصورة 200dp على شاشة 2x بتتفك 600px بدل 400px
   /// = 2.25 ضعف الذاكرة، والارتفاع كان من غير سقف خالص.
   int? _decodeWidth(BuildContext context) =>
-      decodeCachePixels(context, widget.width);
+      decodeCachePixels(context, widget.width ?? widget.decodeWidth);
 
   int? _decodeHeight(BuildContext context) =>
       decodeCachePixels(context, widget.height);

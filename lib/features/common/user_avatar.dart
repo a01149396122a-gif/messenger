@@ -234,6 +234,17 @@ class _UserAvatarState extends State<UserAvatar> {
                       height: widget.radius * 2,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
+                      // نفس سبب فرع الشبكة فوق: الأفاتار بيتعرض في 40–80dp
+                      // (والملف المحلي بيوصل 512px من الضغط)، فالفك بمقاسه
+                      // المعروض بدل مقاس الملف الأصلي.
+                      cacheWidth: (widget.radius *
+                              2 *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                      cacheHeight: (widget.radius *
+                              2 *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
                       errorBuilder: (_, __, ___) => initials,
                     ),
             ),
