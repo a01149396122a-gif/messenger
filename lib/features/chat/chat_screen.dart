@@ -25,6 +25,7 @@ import '../calls/call_history_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
+import 'read_cursor.dart';
 import '../../data/crash_reporting.dart';
 import '../../data/cache_save_guard.dart';
 import '../../data/chat_wallpaper_store.dart';
@@ -692,7 +693,7 @@ class _ChatScreenState extends State<ChatScreen>
       // شبكة أمان لعلامة القراءة: لو markRead فشل مرة (نت قطع في اللحظة
       // الغلط) الرسايل كانت تفضل «ما اتقرتش» عند الطرف التاني لحد ما
       // تجيله رسالة جديدة. بنعيد المحاولة طول ما إحنا تحت في آخر الشات.
-      if (_atBottom) _scheduleRead();
+      if (_atBottom) _scheduleSeenRead();
     });
     _typingSub = _typing.watch(widget.chat.id).listen((event) {
       if (!mounted) return;
@@ -981,7 +982,7 @@ class _ChatScreenState extends State<ChatScreen>
         // تاني (وهو كان مستني ده وهو طالع فوق).
         _trimHeld();
         // نزل لتحت = شاف الرسايل = تتسجل مقروءة.
-        _scheduleRead();
+        _scheduleSeenRead();
       }
     }
     // القائمة معكوسة: آخر الشاشة = أقدم الرسايل
@@ -1038,7 +1039,7 @@ class _ChatScreenState extends State<ChatScreen>
     // غير مقروء لحد ما الطرف التاني يبعت تاني.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_atBottom) return;
-      _scheduleRead();
+      _scheduleSeenRead();
     });
     unawaited(_loadReactions());
     PerfLog.channels('chat_open');
@@ -1152,7 +1153,7 @@ class _ChatScreenState extends State<ChatScreen>
           _scheduleCacheSave();
         }
         // بنعلّم مقروء بس لو الرسايل ظاهرة على الشاشة فعلاً.
-        if (_atBottom) _scheduleRead();
+        if (_atBottom) _scheduleSeenRead();
       },
       onError: (Object e) {
         if (!mounted) return;
@@ -1383,11 +1384,15 @@ class _ChatScreenState extends State<ChatScreen>
     // والتطبيق مقفول مفيش قراءة بتتبعت: المستخدم مش شايف الشاشة، وعلامة
     // القراءة بتقول لصاحب الرسالة إنه اتقرأ — وده مش صح.
     if (AppLockService.instance.isLocked) return;
-    final seq = _latestSeq;
+    // واقف في آخر الشات دلوقتي؟ يبقى اللي محمّل هو اللي شايفه. غير كده
+    // (طالع فوق، أو سايب الشات) الرسايل المحمّلة مش قراءة.
+    if (_atBottom) _read.sawUpTo(_latestSeq);
+    final seq = _read.target;
     if (seq <= 0 || seq <= _lastReadSent) return;
     _lastReadSent = seq;
     try {
       await widget.repository.markRead(chatId: widget.chat.id, seq: seq);
+      _read.committed(seq);
     } catch (_) {
       // نت أو صلاحيات — نحاول تاني في المرة الجاية
       _lastReadSent = 0;
@@ -1395,6 +1400,17 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   int _lastReadSent = 0;
+
+  /// عدّاد القراءة: `max(current, آخر رسالة بعتها أو شافتها)`.
+  /// مش «أحدث seq في الشات» — الرسايل اللي اتحمّلت ومظهرتش للمستخدم
+  /// (إرسال أوفلاين ورسالة واردة في نفس اللحظة) مش قراءة.
+  final ReadCursor _read = ReadCursor();
+
+  /// المستخدم واقف في آخر الشات: اللي محمّل دلوقتي هو اللي شايفه.
+  void _scheduleSeenRead() {
+    _read.sawUpTo(_latestSeq);
+    _scheduleRead();
+  }
 
   /// بنبعت إشارة "بيكتب" مش أكتر من مرة كل 3 ثواني.
   void _signalTyping() {
@@ -2906,9 +2922,10 @@ class _ChatScreenState extends State<ChatScreen>
           'send_ack',
           DateTime.now().difference(optimistic.createdAt).inMilliseconds,
         ));
-        // بعت رسالة ⟹ قريت الشات لحد آخر رقم. من غير السطر ده، رقم آخر
-        // قراءة بيفضل ورا، وشارة «غير مقروء» بتظهر على محادثة آخر رسالة
-        // فيها منك انت — وده اللي كان بيحصل.
+        // بعت رسالة ⟹ قريت لحد رسالتي أنا بس. «لحد آخر رقم في الشات»
+        // كانت بتعلّم رسالة الطرف التاني اللي نزلت في نفس اللحظة (وصلت
+        // وانت أوفلاين) مقروءة وانت ما شفتهاش.
+        _read.sentByMe(sent.seq);
         _scheduleRead();
         unawaited(_refreshCeilings());
         // بعد الإرسال بنسأل بس عن الردود اللي لسه ما شفناهاش: الردود
