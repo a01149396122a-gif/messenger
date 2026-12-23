@@ -23,6 +23,7 @@ class ChatImageBubble extends StatelessWidget {
     required this.fit,
     required this.alwaysLoad,
     required this.onTap,
+    this.overlay,
   });
 
   /// مسار الملف في التخزين.
@@ -38,6 +39,9 @@ class ChatImageBubble extends StatelessWidget {
 
   /// صورتك انت: الملف موجود على جهازك أصلًا، فمفيش داعي تسأل «نزّل».
   final bool alwaysLoad;
+
+  /// الوقت والتكات اللي بتترسم فوق الصورة (صور لوحدها من غير نص).
+  final Widget? overlay;
 
   final VoidCallback onTap;
 
@@ -95,6 +99,12 @@ class ChatImageBubble extends StatelessWidget {
               height: skeletonHeight,
             ),
           ),
+          if (overlay != null)
+            PositionedDirectional(
+              end: Space.u6,
+              bottom: Space.u6,
+              child: IgnorePointer(child: overlay),
+            ),
         ],
       ),
     );
@@ -109,11 +119,17 @@ class ChatFileBubble extends StatelessWidget {
     required this.sizeLabel,
     required this.mine,
     required this.onTap,
+    this.meta,
   });
 
   final String name;
   final String sizeLabel;
   final bool mine;
+
+  /// الوقت والتكات. لو جت، بتقعد في آخر الصف على نفس سطر الاسم والحجم —
+  /// زي واتساب — بدل سطر لوحدها تحت الفقاعة.
+  final Widget? meta;
+
   final VoidCallback onTap;
 
   @override
@@ -145,12 +161,23 @@ class ChatFileBubble extends StatelessWidget {
                     color: mine ? c.outgoingText : c.incomingText,
                   ),
                 ),
-                Text(
-                  sizeLabel,
-                  style: TextStyle(
-                    fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                    color: mine ? c.outgoingTime : c.incomingTime,
-                  ),
+                // الحجم والوقت على سطر واحد تحت الاسم — زي واتساب —
+                // بدل ما الوقت ياخد سطر لوحده تحت الفقاعة.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      sizeLabel,
+                      style: TextStyle(
+                        fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+                        color: mine ? c.outgoingTime : c.incomingTime,
+                      ),
+                    ),
+                    if (meta != null) ...<Widget>[
+                      const SizedBox(width: Space.u8),
+                      meta!,
+                    ],
+                  ],
                 ),
               ],
             ),

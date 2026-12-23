@@ -68,6 +68,7 @@ import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../data/models/reply_snapshot.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import '../permissions/permission_prompt.dart';
@@ -3890,7 +3891,25 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// فقاعة الصورة: الرسم في [ChatImageBubble]، وهنا بس حراس المحتوى
   /// وحالة «مفيش مسار».
-  Widget _imageBubble(ChatMessage message) {
+  /// الوقت والتكات فوق الصورة نفسها: كبسولة غامقة شفافة بتفضل مقروءة على
+  /// أي صورة، واللون بيتحسب من الخلفية الغامقة دي (فاتح) مش من لون الفقاعة.
+  Widget _photoMeta(ChatMessage message, {required bool mine}) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0x66000000),
+        borderRadius: BorderRadius.circular(Radii.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u6,
+          vertical: 2, // design-lint: ok (حشوة رأسية 2 جوه كبسولة صغيرة)
+        ),
+        child: _meta(message, mine: mine, overlayOn: const Color(0xFF101010)),
+      ),
+    );
+  }
+
+  Widget _imageBubble(ChatMessage message, {Widget? overlay}) {
     if (message.mediaExpired) {
       return _expiredMedia(
         'الصورة دي اتشالت لتوفير المساحة — الرسالة لسه موجودة',
@@ -3916,6 +3935,7 @@ class _ChatScreenState extends State<ChatScreen>
       height: box.height,
       fit: box.fit,
       alwaysLoad: mine,
+      overlay: overlay,
       onTap: () => unawaited(_showImage(path)),
     );
   }
@@ -4017,7 +4037,7 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// فقاعة الملف: الرسم في [ChatFileBubble]، وهنا فتح اللينك بس.
-  Widget _fileBubble(ChatMessage message) {
+  Widget _fileBubble(ChatMessage message, {Widget? meta}) {
     if (message.mediaExpired) {
       return _expiredMedia(
         'الملف ده اتشال لتوفير المساحة',
@@ -4025,6 +4045,7 @@ class _ChatScreenState extends State<ChatScreen>
       );
     }
     return ChatFileBubble(
+      meta: meta,
       name: message.attachmentName ?? 'ملف',
       sizeLabel: _humanSize(message.attachmentSize),
       mine: message.senderId == widget.me.id,
@@ -5466,10 +5487,11 @@ class _ChatScreenState extends State<ChatScreen>
     return width;
   }
 
-  Widget _meta(ChatMessage message, {required bool mine}) {
+  Widget _meta(ChatMessage message, {required bool mine, Color? overlayOn}) {
     final c = AppChatColors.of(context);
     // الميتا بتترسم جوه الفقاعة، فالخلفية معروفة.
-    final Color onColor = mine ? c.outgoingBubble : c.incomingBubble;
+    final Color onColor =
+        overlayOn ?? (mine ? c.outgoingBubble : c.incomingBubble);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -5545,6 +5567,28 @@ class _ChatScreenState extends State<ChatScreen>
             message.isFile ||
             message.isVoice ||
             message.isSticker);
+
+    // صورة لوحدها من غير نص ولا رد ولا تفاعلات: الفقاعة بتختفي واللي
+    // بيبان هو الصورة نفسها، والوقت والتكات بيقعدوا فوقها في كبسولة
+    // غامقة — نفس اللي واتساب بيعمله. أي حاجة زيادة (نص، رد، تفاعل،
+    // اسم مرسل) بترجّع الفقاعة العادية عشان تفضل مقروءة.
+    // ملف من غير نص ولا رد: الوقت بيقعد في آخر الصف مع الاسم والحجم،
+    // فما بندورش عليه تحت الفقاعة في سطر لوحده.
+    final bool inlineFileMeta = message.isFile &&
+        !message.isVideo &&
+        !message.isDeleted &&
+        message.content.trim().isEmpty &&
+        message.replyTo == null &&
+        !message.isForwarded &&
+        !hasReactions &&
+        !showName;
+    final bool barePhoto = message.isImage &&
+        !message.isDeleted &&
+        message.content.trim().isEmpty &&
+        message.replyTo == null &&
+        !message.isForwarded &&
+        !hasReactions &&
+        !showName;
 
     // سحب على الرسالة = رد عليها، زي واتساب: الفقاعة بتتحرك مع الصباع
     // وأيقونة الرد بتكبر، واللمسي الخفيف عند الحد (SwipeToReply).
@@ -5630,12 +5674,14 @@ class _ChatScreenState extends State<ChatScreen>
             // الحشوة 4 عشان بلوك الرد يبقى على 4dp من حرف الفقاعة زي
             // واتساب؛ النص نفسه بياخد 5 كمان جوه (شوف الـPadding تحت)،
             // فالمجموع 9 زي الأول.
-            padding: const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
-              start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
-              end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
-              top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
-              bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
-            ),
+            padding: barePhoto
+                ? EdgeInsets.zero
+                : const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+                    start: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+                    end: 4, // design-lint: ok (حشوة الفقاعة 4 عشان بلوك الرد يبعد 4)
+                    top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+                    bottom: 7, // design-lint: ok (حشوة الفقاعة الرأسية)
+                  ),
             constraints: BoxConstraints(
               // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
               // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
@@ -5645,12 +5691,19 @@ class _ChatScreenState extends State<ChatScreen>
                   .clamp(0.0, Layout.bubbleMaxWidthWide),
             ),
             decoration: BoxDecoration(
-              color: mine ? c.outgoingBubble : c.incomingBubble,
+              color: barePhoto
+                  ? Colors.transparent
+                  : (mine ? c.outgoingBubble : c.incomingBubble),
               // المواصفة: إطار ذهبي رفيع حوالين الفقاعة.
-              border: Border.all(
-                color: context.colors.accentGoldBorder,
-                width: Sizes.borderWidth,
-              ),
+              // الصورة لوحدها من غير إطار: الإطار بيقصّ حرف الصورة.
+              // الإطار بقى من الباليت (خط رفيع شفاف) بدل الدهبي:
+              // واتساب بيفصل بالطبقات مش بحدود ملوّنة حوالين كل فقاعة.
+              border: barePhoto
+                  ? null
+                  : Border.all(
+                      color: context.p.divider,
+                      width: Sizes.borderWidth,
+                    ),
               // زاوية علوية «مدببة» من ناحية المرسل (4) والباقي 12.
               // المواصفة: 18 لكل الزوايا ما عدا الزاوية السفلية من ناحية
               // المرسل (bubbleTail 4) — الصادر على ناحية النهاية، والوارد
@@ -5731,7 +5784,9 @@ class _ChatScreenState extends State<ChatScreen>
                     ),
                   ),
                 Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
+                  padding: barePhoto
+                      ? EdgeInsets.zero
+                      : const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -5740,7 +5795,13 @@ class _ChatScreenState extends State<ChatScreen>
                 // في الداتابيز 'voice' — ده صف خربان، ومكانه مش زرار تشغيل.
                 if (message.isSticker || message.stickerPackId != null)
                   _stickerBubble(message),
-                if (message.isImage) _imageBubble(message),
+                if (message.isImage)
+                  _imageBubble(
+                    message,
+                    overlay: barePhoto
+                        ? _photoMeta(message, mine: mine)
+                        : null,
+                  ),
                 // الفيديو بياخد الفقاعة قبل الملف: نوعه 'file' بس الـ mime
                 // بيقول إنه فيديو، وليه مشغل بدل أيقونة مرفق.
                 if (message.isVideo)
@@ -5753,7 +5814,11 @@ class _ChatScreenState extends State<ChatScreen>
                       messageId: message.id,
                     ),
                   ),
-                if (message.isFile && !message.isVideo) _fileBubble(message),
+                if (message.isFile && !message.isVideo)
+                  _fileBubble(
+                    message,
+                    meta: inlineFileMeta ? _meta(message, mine: mine) : null,
+                  ),
                 if (message.isVoice) _voiceBubble(message, mine: mine),
                 // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
                 // بخط أبيض كبير فوق المصغّرة. اسم الملف مش محتاج يظهر خالص.
@@ -5768,7 +5833,7 @@ class _ChatScreenState extends State<ChatScreen>
                 // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
                 // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
                 // يتكرروا هنا بره الفقاعة.
-                if (isMedia && !message.isVoice)
+                if (isMedia && !message.isVoice && !barePhoto && !inlineFileMeta)
                   Padding(
                     // 12: الوقت كان ملزوق في حرف الصورة من تحت.
                     padding: const EdgeInsets.only(top: Space.u12),
