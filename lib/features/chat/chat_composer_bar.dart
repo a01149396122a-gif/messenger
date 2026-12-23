@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../theme/app_palette.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
 import '../../widgets/design/pressable.dart';
@@ -154,7 +155,7 @@ class ChatComposerBar extends StatelessWidget {
                   borderRadius: BorderRadius.circular(Radii.r24),
                   border: Border.all(
                     color: focused
-                        ? context.colors.accentGoldBorder
+                        ? context.p.accent
                         : c.inputFieldBorder,
                     width: focused ? Sizes.focusBorderWidth : Sizes.borderWidth,
                   ),
@@ -318,9 +319,9 @@ class ChatComposerBar extends StatelessWidget {
                 color: voiceDisabled
                     ? context.colors.card
                     : (sending
-                        ? context.colors.accentGold
+                        ? context.p.accent
                             .withValues(alpha: Opacities.a60)
-                        : context.colors.accentGold),
+                        : context.p.accent),
                 shape: CircleBorder(
                   side: voiceDisabled
                       ? BorderSide(
