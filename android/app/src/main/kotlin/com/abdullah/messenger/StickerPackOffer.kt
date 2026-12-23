@@ -1,0 +1,118 @@
+package com.abdullah.messenger
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+
+/// عرض حزمة ملصقات من تطبيق تاني: «ضيف الحزمة دي عندك».
+///
+/// البروتوكول اللي تطبيقات الملصقات بتستخدمه: بث (broadcast) بالأكشن
+/// `com.whatsapp.intent.action.ENABLE_STICKER_PACK` ومعاه معرّف الحزمة
+/// وسلطة الـContentProvider بتاع التطبيق اللي بيبعت. الرد بيرجع على البث
+/// نفسه (`validation_result`) عشان التطبيق التاني يعرف إننا قبلنا.
+///
+/// إحنا بنقبل العرض **بس** لما يكون معاه ملف نقدر نقراه فعلاً (ملف
+/// `.wastickers` على stream أو Uri). عرض من غير ملف مش بنقدر نكمّله،
+/// فبنرد `false` بدل ما نقول «تمام» ونسيب المستخدم في الهوا — التطبيق
+/// التاني ساعتها بيرجع لطريقة المشاركة العادية (SEND)، ودي مدعومة عندنا.
+object StickerPackOffer {
+    const val ACTION = "com.whatsapp.intent.action.ENABLE_STICKER_PACK"
+
+    /// مفتاح نتيجة التحقق في البث الراجع.
+    const val EXTRA_VALIDATION_RESULT = "validation_result"
+
+    private const val EXTRA_IDENTIFIER = "sticker_pack_identifier"
+    private const val EXTRA_IDENTIFIER_ALT = "sticker_pack_id"
+    private const val EXTRA_NAME = "sticker_pack_name"
+    private const val EXTRA_PUBLISHER = "sticker_pack_publisher"
+    private const val EXTRA_AUTHORITY = "sticker_pack_authority"
+    private const val EXTRA_URI = "sticker_pack_uri"
+
+    /// نفس حد ملف الحزمة في Dart (٢٥ ميجا) — الرفض بيحصل هنا قبل القراءة.
+    private const val MAX_BYTES = 25L * 1024L * 1024L
+
+    /// معرّف الحزمة: حروف وأرقام و`_` و`-` و`.` ومسافة، لحد ١٢٨ حرف.
+    /// المعرّف بيتبعت للعرض في الشاشة بس، مش بيتحفظ.
+    private val identifierPattern = Regex("^[A-Za-z0-9_.\\- ]{1,128}$")
+
+    /// العرض اللي مستني Dart. الريسيفر بيحطه، والـActivity بتاخده مرة واحدة.
+    private val lock = Any()
+    private var pending: Map<String, Any?>? = null
+
+    fun takePending(): Map<String, Any?>? = synchronized(lock) {
+        val offer = pending
+        pending = null
+        offer
+    }
+
+    fun putPending(offer: Map<String, Any?>) {
+        synchronized(lock) { pending = offer }
+    }
+
+    /// بيقرا العرض من الـIntent، وبيحفظ الملف في الكاش.
+    ///
+    /// بيرجع null لو العرض ناقص أو مفيش ملف مقروء — وساعتها الرد بيبقى
+    /// `validation_result = false`.
+    fun read(context: Context, intent: Intent): Map<String, Any?>? {
+        if (intent.action != ACTION) return null
+
+        val identifier = (
+            intent.getStringExtra(EXTRA_IDENTIFIER)
+                ?: intent.getStringExtra(EXTRA_IDENTIFIER_ALT)
+            )?.trim().orEmpty()
+        if (!identifierPattern.matches(identifier)) return null
+
+        val uri = payloadUri(intent) ?: return null
+        val copied = IncomingIntent.copyToCache(context, uri, "application/octet-stream")
+            ?: return null
+        if (copied.first.length() > MAX_BYTES) {
+            copied.first.delete()
+            return null
+        }
+
+        return mapOf(
+            "kind" to "sticker_pack",
+            "identifier" to identifier,
+            "name" to copied.second,
+            "publisher" to intent.getStringExtra(EXTRA_PUBLISHER)?.trim().orEmpty(),
+            "authority" to intent.getStringExtra(EXTRA_AUTHORITY)?.trim().orEmpty(),
+            "path" to copied.first.absolutePath,
+        )
+    }
+
+    /// نتيجة البث الراجع: نفس المفاتيح اللي التطبيق التاني بيقراها.
+    fun resultExtras(identifier: String?, valid: Boolean): android.os.Bundle {
+        val extras = android.os.Bundle()
+        extras.putBoolean(EXTRA_VALIDATION_RESULT, valid)
+        if (identifier != null) {
+            extras.putString(EXTRA_IDENTIFIER, identifier)
+            extras.putString(EXTRA_IDENTIFIER_ALT, identifier)
+        }
+        return extras
+    }
+
+    /// الملف اللي جاي مع العرض: `sticker_pack_uri`، أو `EXTRA_STREAM`،
+    /// أو `intent.data`. كلهم بيتفحصوا لأن التطبيقات مش متفقين على واحد.
+    private fun payloadUri(intent: Intent): Uri? {
+        val direct = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Uri>(EXTRA_URI)
+        }
+        if (direct != null) return direct
+
+        val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        }
+        if (stream != null) return stream
+
+        val data = intent.data ?: return null
+        val scheme = data.scheme ?: return null
+        return if (scheme == "content" || scheme == "file") data else null
+    }
+}

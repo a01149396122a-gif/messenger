@@ -172,6 +172,19 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     }
   }
 
+  /// استيراد حزمة واتساب (`.wastickers`) من ملف على الجهاز.
+  Future<void> _importWastickers() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final added = await startWastickersImportFromDevice(context);
+      if (!mounted) return;
+      if (added) await _load();
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   /// حذف حزمة: تأكيد بسيط، وبعدين نداء السيرفر.
   ///
   /// الحزمة **مش** بتتشال من القايمة غير بعد ما السيرفر يوافق؛ لو النداء
@@ -377,6 +390,14 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
             onPressed: _importing ? null : _import,
             icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
             label: const Text('استيراد'),
+          ),
+          // حزمة واتساب: زرار أيقونة لوحده (من غير نص) عشان الصف ما يفيضش
+          // على ٣٢٠ بكسل مع تكبير النص، والتلميح بيقول اسمه.
+          IconButton(
+            onPressed: _importing ? null : _importWastickers,
+            tooltip: 'حزمة واتساب (.wastickers)',
+            icon: const Icon(Icons.folder_zip_outlined, size: Sizes.iconSm),
+            visualDensity: VisualDensity.compact,
           ),
         ],
       ),

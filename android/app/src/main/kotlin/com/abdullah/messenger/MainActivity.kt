@@ -45,7 +45,10 @@ class MainActivity : FlutterFragmentActivity() {
         // ما الواجهة تجهز وتطلبه. على إعادة البناء (دوران الشاشة) مبنقراهوش
         // تاني، وإلا نفس المشاركة تتفتح مرتين.
         if (savedInstanceState == null) {
+            // عرض حزمة ملصقات من تطبيق تاني بييجي من الريسيفر (مش من
+            // الـIntent)، فالـIntent بيرجع null وساعتها بناخد العرض المحفوظ.
             pendingIncoming = IncomingIntent.read(this, intent)
+                ?: StickerPackOffer.takePending()
         }
         // صورة التطبيق في «التطبيقات الحديثة» بتفضح المحادثات لو حد شاف
         // الشاشة. أندرويد 13+ فيه مفتاح رسمي بيخلي النظام يحتفظ بلقطة
@@ -60,7 +63,9 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val payload = IncomingIntent.read(this, intent) ?: return
+        val payload = IncomingIntent.read(this, intent)
+            ?: StickerPackOffer.takePending()
+            ?: return
         pendingIncoming = payload
         // التطبيق شغال بالفعل: بنبلّغ الواجهة على طول بدل ما نستنى إعادة فتح.
         incomingChannel?.let { channel ->
