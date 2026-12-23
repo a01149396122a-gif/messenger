@@ -18,6 +18,7 @@ import 'message_delivery.dart';
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
+import 'message_columns.dart';
 import 'models/privacy_settings.dart';
 import 'status_privacy_signal.dart';
 import 'models/profile_card.dart';
@@ -989,10 +990,13 @@ class SupabaseChatRepository implements ChatRepository {
         if (state.isEmpty && afterSeq <= 0 && afterRevision <= 0) {
           final rows = await _db
               .from('messages')
-              .select()
+              .select(kMessageColumns)
               .eq('chat_id', chatId)
               .order('seq', ascending: false)
               .limit(limit);
+          // الاشتراك ممكن يتقفل وإحنا بنقرأ (الشات اتقفل): مفيش حد هيسمع
+          // النتيجة، والمخزن ده هيتشال مع الاشتراك.
+          if (controller.isClosed) return;
           state.seedInitial(rows.map(ChatMessage.fromMap).toList());
         } else {
           // كل اللي revision بتاعه أكبر من مؤشرنا: الجديد والمتعدّل
@@ -1000,11 +1004,12 @@ class SupabaseChatRepository implements ChatRepository {
           for (var page = 0; page < 10; page++) {
             final rows = await _db
                 .from('messages')
-                .select()
+                .select(kMessageColumns)
                 .eq('chat_id', chatId)
                 .gt('revision', state.revCursor)
                 .order('revision', ascending: true)
                 .limit(200);
+            if (controller.isClosed) return;
             if (rows.isEmpty) break;
             state.applyChanges(rows.map(ChatMessage.fromMap).toList());
             if (rows.length < 200) break;
@@ -1016,7 +1021,10 @@ class SupabaseChatRepository implements ChatRepository {
         // مفيش استنتاج من كود الخطأ: RLS على SELECT بترجّع قائمة فاضية
         // مش 42501، و 42501 ممكن تيجي من توكن واقع مش من طرد. بنسأل
         // العضوية صريح، ولو مش عضو يبقى اتشال فعلًا.
-        if (await _isMember(chatId) == false) {
+        final stillMember = await _isMember(chatId);
+        // الفحص ده نداء شبكة كمان: ممكن الاشتراك يتقفل في النص.
+        if (controller.isClosed) return;
+        if (stillMember == false) {
           controller.addError(const ChatAccessRevoked(), st);
           unawaited(controller.close());
           return;
@@ -1041,7 +1049,7 @@ class SupabaseChatRepository implements ChatRepository {
       try {
         final rows = await _db
             .from('messages')
-            .select()
+            .select(kMessageColumns)
             .eq('chat_id', chatId)
             .order('seq', ascending: false)
             .limit(count);
@@ -1066,7 +1074,7 @@ class SupabaseChatRepository implements ChatRepository {
       try {
         final row = await _db
             .from('messages')
-            .select()
+            .select(kMessageColumns)
             .eq('chat_id', chatId)
             .eq('seq', seq)
             .maybeSingle();
@@ -1163,6 +1171,9 @@ class SupabaseChatRepository implements ChatRepository {
     /// بتفتح قناة المحادثة وتشترك. منفصلة في دالة عشان فحص الصحة يقدر
     /// يعيد الاشتراك من الأول لو القناة ماتت من غير ما تبلّغ.
     Future<void> openChannel() async {
+        // الاشتراك اتقفل قبل ما نوصل هنا: فتح قناة معناه قناة بتفضل
+        // مفتوحة ومحدش بيشيلها (الـonCancel عدّى خلاص).
+        if (controller.isClosed) return;
         // قناة خاصة (private) عشان RLS على realtime.messages تتطبّق فعلًا.
         final realtime = _db.channel(
           'chat:$chatId',
@@ -1204,12 +1215,19 @@ class SupabaseChatRepository implements ChatRepository {
           if (signal != null) _deliveryController(chatId).add(signal);
         })
             .subscribe((status, error) {
+          // القناة دي ممكن تكون اتشالت واتفتحت غيرها (إحياء أو شاشة تانية
+          // فتحت نفس المحادثة): الحالة والنداءات هنا بتاعة قناة ميتة،
+          // وكتابتها على الخرائط بتمسح حالة القناة الشغالة.
+          if (!identical(channel, realtime)) return;
           _channelStatus[chatId] = status;
           if (status == RealtimeSubscribeStatus.subscribed) {
             // بيتنادى تاني بعد كل إعادة اتصال — بنعوّض اللي فات.
             // وقبلها: هل أنا لسه عضو؟ حدث الطرد بيضيع لو الجهاز كان مقفول.
             unawaited(() async {
-              if (await _isMember(chatId) == false && !controller.isClosed) {
+              final stillMember = await _isMember(chatId);
+              // نداء شبكة: القناة أو الاشتراك ممكن يكونوا اتغيّروا في النص.
+              if (!identical(channel, realtime) || controller.isClosed) return;
+              if (stillMember == false) {
                 controller.addError(const ChatAccessRevoked());
                 await controller.close();
                 return;
@@ -1229,13 +1247,22 @@ class SupabaseChatRepository implements ChatRepository {
         _chatChannels[chatId] = realtime;
     }
 
+    // دالة الإحياء بتتخزن في _channelRevive؛ بنمسكها هنا عشان الـonCancel
+    // يعرف يشيل نسخته هو بس، مش نسخة شاشة تانية فتحت نفس المحادثة بعده.
+    late Future<void> Function() revive;
+
     controller = StreamController<List<ChatMessage>>(
       onListen: () {
-        _channelRevive[chatId] = () async {
+        revive = () async {
+          // الاشتراك اتقفل قبل الإحياء: مفيش حد مستني القناة دي.
+          if (controller.isClosed) return;
           final old = channel;
           channel = null;
-          _chatChannels.remove(chatId);
-          _channelStatus.remove(chatId);
+          // نفس السبب: ما نمسحش قناة اشتراك تاني بقى هو الحالي.
+          if (old == null || identical(_chatChannels[chatId], old)) {
+            _chatChannels.remove(chatId);
+            _channelStatus.remove(chatId);
+          }
           if (old != null) {
             try {
               await _db.removeChannel(old);
@@ -1243,18 +1270,27 @@ class SupabaseChatRepository implements ChatRepository {
               CrashReporting.record(error, stack, reason: 'realtime:remove_channel');
             }
           }
+          // القفل ممكن يحصل وإحنا بنشيل القناة القديمة.
+          if (controller.isClosed) return;
           await openChannel();
         };
+        _channelRevive[chatId] = revive;
         unawaited(openChannel());
       },
       onCancel: () async {
         signalDebounce?.cancel();
         pushTimer?.cancel();
-        _channelRevive.remove(chatId);
         final current = channel;
         channel = null;
-        _channelStatus.remove(chatId);
-        _chatChannels.remove(chatId);
+        // شاشة تانية ممكن تكون فتحت نفس المحادثة واشتركت قبل ما الاشتراك
+        // ده يتقفل: المسح من غير فحص بيمسح قناتها هي وحالتها.
+        if (current != null && identical(_chatChannels[chatId], current)) {
+          _chatChannels.remove(chatId);
+          _channelStatus.remove(chatId);
+        }
+        if (identical(_channelRevive[chatId], revive)) {
+          _channelRevive.remove(chatId);
+        }
         // الـ controllers دي بتتعمل لكل محادثة وتفضل في الـ map للأبد لو
         // ما اتشالتش هنا: كل محادثة بتتفتح بتسيب واحد وراها. بنشيلها من
         // الـ map (من غير close عشان مين ما زال سامع ما ياخدش done).
@@ -1401,7 +1437,9 @@ class SupabaseChatRepository implements ChatRepository {
     // الملصق والفويس والوسائط محتواها في المسار/الميتاداتا مش في النص.
     // الفاضي مسموح ليهم؛ غير كده الإرسال بيرجع null من غير أي خطأ
     // والمستخدم فاكر إنه بعت (ده اللي كان بيحصل مع الملصقات).
-    const mediaTypes = <String>{'sticker', 'voice', 'image', 'file', 'video'};
+    // 'video' مش في القيد بتاع الجدول: الفيديو بيتسجل 'file' والفرق في
+    // الـmime، فوجوده هنا كان بيسمح بنداء بيفشل دايمًا بـ23514.
+    const mediaTypes = <String>{'sticker', 'voice', 'image', 'file'};
     if (content.isEmpty && !mediaTypes.contains(type)) return null;
 
     // نفس الـ id في كل محاولة: لو النت قطع بعد ما السيرفر خزّن الرسالة،
@@ -1409,41 +1447,54 @@ class SupabaseChatRepository implements ChatRepository {
     // "اتبعتت خلاص" وبنرجّع الرسالة اللي متخزنة.
     final clientId = clientMsgId ?? newClientMessageId();
 
+    // الـpayload اللي إحنا بعتاه: بيرجع ندمجه مع الأعمدة المولّدة بدل ما
+    // نستلم المحتوى والميتاداتا تاني — هم معانا هنا أصلًا.
+    final payload = <String, dynamic>{
+      'chat_id': chatId,
+      'sender_id': senderId,
+      'content': content,
+      'type': type,
+      'client_msg_id': clientId,
+      if (metadata != null) 'metadata': metadata,
+      if (replyTo != null) 'reply_to': replyTo,
+    };
+
     try {
       final row = await _db
           .from('messages')
-          .insert({
-            'chat_id': chatId,
-            'sender_id': senderId,
-            'content': content,
-            'type': type,
-            'client_msg_id': clientId,
-            if (metadata != null) 'metadata': metadata,
-            if (replyTo != null) 'reply_to': replyTo,
-          })
-          .select()
+          .insert(payload)
+          .select(kGeneratedMessageColumns)
           .single();
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
       // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
       // يوري آخر رسالة، مش نسخة عمرها ثانية.
       invalidateChatListCache();
-      return ChatMessage.fromMap(row);
+      return ChatMessage.fromMap(<String, dynamic>{...payload, ...row});
     } on PostgrestException catch (e) {
       // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار
       // (chat_id, seq)) لازم يطلع كخطأ حقيقي، مش يتجاهل.
+      //
+      // الفهرس الفريد اسمه messages_sender_client_uidx، والخطأ بيجي باسمه
+      // مش باسم العمود — من غير الفحص ده إعادة الإرسال بعد نت قطع كانت
+      // بتطلع للمستخدم كخطأ بدل ما تتعرّف كرسالة اتبعتت خلاص.
       final detail = '${e.message} ${e.details ?? ''}';
-      final isDuplicateSend = e.code == '23505' && detail.contains('client_msg_id');
+      final isDuplicateSend = e.code == '23505' &&
+          (detail.contains('client_msg_id') ||
+              detail.contains('messages_sender_client_uidx'));
       if (!isDuplicateSend) rethrow;
 
       final existing = await _db
           .from('messages')
-          .select()
+          .select(kMessageColumns)
           .eq('chat_id', chatId)
           .eq('sender_id', senderId)
           .eq('client_msg_id', clientId)
           .maybeSingle();
       if (existing == null) rethrow;
+      // الرسالة اتبعتت فعلًا (المحاولة اللي قبلها): القايمة لازم تسيب
+      // نسختها القديمة، وإلا الرجوع للقايمة بيوري آخر رسالة قديمة.
+      invalidateChatListCache();
       return ChatMessage.fromMap(existing);
     }
   }

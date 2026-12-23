@@ -145,6 +145,8 @@ class FakeRepository implements ChatRepository {
     int afterRevision = 0,
   }) {
     calls.add('watchMessages');
+    lastWatchAfterSeq = afterSeq;
+    lastWatchAfterRevision = afterRevision;
     // الاختبار اللي محتاج يبعت رسالة جديدة واللستة مفتوحة بيحط controller
     // هنا، ويضيف عليه اللي هو عايزه في أي وقت.
     final live = watchController;
@@ -333,6 +335,11 @@ class FakeRepository implements ChatRepository {
 
   /// false = القناة الحية ما بتبعتش حاجة (زي شات مفتوح من غير رسالة جديدة).
   bool emitOnWatch = true;
+
+  /// آخر `afterSeq`/`afterRevision` اتبعتوا لـ`watchMessages` — الاختبارات
+  /// بتقرأهم عشان تتأكد إن المزامنة بدأت من نقطة صح.
+  int? lastWatchAfterSeq;
+  int? lastWatchAfterRevision;
 
   /// قناة حية يدوية: لو موجودة، `watchMessages` بيرجّعها بدل اللستة
   /// الثابتة، فالاختبار يقدر يدفع رسايل جديدة وقت ما يحب.

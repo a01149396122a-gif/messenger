@@ -62,17 +62,26 @@ class LocalMessageStore {
     }
   }
 
-  Future<void> save(String chatId, List<ChatMessage> messages) async {
+  /// بترجّع `true` لو الرسايل اتكتبت فعلًا.
+  ///
+  /// الفشل مش استثناء: الكاش مش حرج، بس اللي بيعتمد عليه (حفظ الـrevision)
+  /// لازم يعرف إن الرسايل ما اتخزّنتش — من غير كده الـrevision بيتكتب
+  /// والمزامنة بتتخطّى رسايل مش موجودة على القرص.
+  Future<bool> save(String chatId, List<ChatMessage> messages) async {
     final key = _key(chatId);
     final scope = _scope;
-    final prefs = await debugPrefs();
-    // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
-    if (scope != _scope) return;
-    final trimmed = messages.length > maxPerChat
-        ? messages.sublist(messages.length - maxPerChat)
-        : messages;
-    final raw = jsonEncode(trimmed.map((m) => m.toLocalJson()).toList());
-    await prefs.setString(key, raw);
+    try {
+      final prefs = await debugPrefs();
+      // المستخدم اتغير في نص الطلب: الكتابة دي بقت في المكان الغلط.
+      if (scope != _scope) return false;
+      final trimmed = messages.length > maxPerChat
+          ? messages.sublist(messages.length - maxPerChat)
+          : messages;
+      final raw = jsonEncode(trimmed.map((m) => m.toLocalJson()).toList());
+      return await prefs.setString(key, raw);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// أعلى revision محفوظ للمحادثة — بيتبعت لـ watchMessages عشان
