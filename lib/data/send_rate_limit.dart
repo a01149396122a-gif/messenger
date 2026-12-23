@@ -11,8 +11,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class SendRateLimit {
   const SendRateLimit({required this.retryAfter, required this.message});
 
-  /// المدة اللي السيرفر طلبها. لو مش مذكورة، بنستنى 10 ثواني (أقل حد
-  /// معروف للنافذة) عشان ما ندخلش حلقة محاولات فاشلة.
+  /// المدة اللي السيرفر طلبها. لو مش مذكورة، بنستنى 60 ثانية: نوافذ
+  /// الحد في السكيما دقيقة (created_at > now() - interval '1 minute')،
+  /// فإعادة المحاولة بعد 10 ثواني كانت بتضرب الحد تاني وتحرق دورة كاملة
+  /// على الفاضي.
   final Duration retryAfter;
 
   /// نص عربي جاهز للعرض: «استنى 12 ثانية».
@@ -26,7 +28,7 @@ class SendRateLimit {
     final raw = _raw(error);
     if (raw == null) return null;
     if (!_looksLikeRateLimit(raw)) return null;
-    final seconds = _secondsFrom(raw) ?? 10;
+    final seconds = _secondsFrom(raw) ?? 60;
     final safe = seconds < 1 ? 1 : seconds;
     return SendRateLimit(
       retryAfter: Duration(seconds: safe),

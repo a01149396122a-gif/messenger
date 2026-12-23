@@ -151,6 +151,11 @@ class OutboxFlusher {
       // النص الأول والميديا بعده — رفع كبير مش بيحبس رسالة نصية وراه.
       final items = orderForFlush(rawItems);
       final now = DateTime.now();
+      // حد السرعة بيتحسب لكل مستخدم مش لكل محادثة، فأول ما عنصر ياخده
+      // باقي العناصر في نفس الدورة هتاخده برضه. بنأجّلها كلها من غير ما
+      // نكلم السيرفر: طابور أوفلاين فيه 45 رسالة كان بيبعت 15 طلب زيادة
+      // كلهم مرفوضين.
+      DateTime? rateLimitedUntil;
       for (final item in items) {
         // فشل دائم معروف: مش بنحاول تاني ولا بنأجّل.
         // (الملف أكبر من الحد، أو السيرفر رفضه نهائيًا، أو الملف المحلي ضاع).
@@ -159,7 +164,19 @@ class OutboxFlusher {
         if (!stillCurrent()) return;
         if (item.tooLarge || item.failed || item.lostFile) continue;
         if (!item.isDue(now)) continue;
+        // عنصر شغال في تفريغ تاني: منأجّلهوش، هو بيعرف يخلص لوحده.
         if (_inFlight.contains(item.clientMsgId)) continue;
+        // حد سرعة اتضرب في الدورة دي: باقي العناصر بتتأجل من غير طلب.
+        // (بيتأجل قبل أي رفع، فصورة أو فيديو مستني في الطابور ما بيروحش
+        // B2 ويتقابل بالرفض بعد ما يرفع.)
+        if (rateLimitedUntil != null) {
+          await Outbox.instance.postpone(
+            item.clientMsgId,
+            attempts: item.attempts,
+            nextAttemptAt: rateLimitedUntil,
+          );
+          continue;
+        }
         _inFlight.add(item.clientMsgId);
         // نبضة تقدم: القفل بيتفكّ على «مفيش تقدم»، مش على مدة المحاولة —
         // رفع ١٥٠ ميجا شغال مش محاولة عالقة.
@@ -277,6 +294,21 @@ class OutboxFlusher {
         } catch (e, st) {
           // الحساب اتغير في نص المحاولة: مفيش داعي نسجّل ولا نكتب حاجة.
           if (!stillCurrent()) return;
+          // حد سرعة الإرسال: مش فشل ومش رفض — بنأجّلها للمدة اللي
+          // السيرفر طلبها ونسيبها في الطابور، من غير ما نزوّد عدّاد
+          // الرفض (وإلا كانت هتتقفل كفشل دائم بعد 3 محاولات).
+          // وبنفحصه قبل CrashReporting: ضربة حد سرعة مش عطل، ووجودها في
+          // تقارير الكراش بيدفن الأعطال الحقيقية.
+          final rateLimit = SendRateLimit.from(e);
+          if (rateLimit != null) {
+            rateLimitedUntil = DateTime.now().add(rateLimit.retryAfter);
+            await Outbox.instance.postpone(
+              item.clientMsgId,
+              attempts: item.attempts,
+              nextAttemptAt: rateLimitedUntil,
+            );
+            continue;
+          }
           // تقرير غير قاتل: الفشل مش بيقفل التطبيق بس محتاجين نشوفه
           // (رفع اترفض، دالة وقعت، صلاحية مش موجودة...).
           CrashReporting.record(e, st, reason: 'outbox:${item.type}');
@@ -297,18 +329,6 @@ class OutboxFlusher {
               await _deleteLocal(item.localPath);
               await _deleteLocal(item.metadata?['thumb_local'] as String?);
             }
-            continue;
-          }
-          // حد سرعة الإرسال: مش فشل ومش رفض — بنأجّلها للمدة اللي
-          // السيرفر طلبها ونسيبها في الطابور، من غير ما نزوّد عدّاد
-          // الرفض (وإلا كانت هتتقفل كفشل دائم بعد 3 محاولات).
-          final rateLimit = SendRateLimit.from(e);
-          if (rateLimit != null) {
-            await Outbox.instance.postpone(
-              item.clientMsgId,
-              attempts: item.attempts,
-              nextAttemptAt: DateTime.now().add(rateLimit.retryAfter),
-            );
             continue;
           }
           final attempts = item.attempts + 1;
