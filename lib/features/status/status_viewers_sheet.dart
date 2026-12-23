@@ -219,7 +219,7 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.cloud_off_outlined, size: 28, color: tokens.textSecondary),
+            Icon(Icons.cloud_off_outlined, size: Sizes.iconXl, color: tokens.textSecondary),
             const SizedBox(height: Space.u12),
             Text(
               'مش قادر أجيب المشاهدين',
