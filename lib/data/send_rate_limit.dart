@@ -25,7 +25,7 @@ class SendRateLimit {
   static SendRateLimit? from(Object error) {
     final raw = _raw(error);
     if (raw == null) return null;
-    if (!raw.contains(code)) return null;
+    if (!_looksLikeRateLimit(raw)) return null;
     final seconds = _secondsFrom(raw) ?? 10;
     final safe = seconds < 1 ? 1 : seconds;
     return SendRateLimit(
@@ -33,6 +33,24 @@ class SendRateLimit {
       message: 'استنى $safe ثانية وجرّب تاني',
     );
   }
+
+  /// الخطأ ده حد سرعة؟
+  ///
+  /// [code] هو المتعارف عليه في السكيما: البحث، جهات الاتصال والـphone
+  /// discovery كلهم بيرفعوا `errcode = '53400'`. بس تريجر الرسايل
+  /// (`tg_rate_limit_message`) بيرفع استثناء PL/pgSQL عادي، فالـerrcode
+  /// بيطلع `P0001` والنص بس هو اللي بيقول `rate limit`. قبل كده كنا
+  /// بنقبل `53400` وحده، فالرسالة اللي وقعت تحت الحد كانت بتتعامل كفشل
+  /// عام: 3 محاولات وبعدها `failed` — وطابور أوفلاين فيه أكتر من 30
+  /// رسالة كان بيضيع كله.
+  static bool _looksLikeRateLimit(String raw) {
+    if (raw.contains(code)) return true;
+    return raw.contains(_raiseExceptionCode) &&
+        raw.toLowerCase().contains('rate limit');
+  }
+
+  /// errcode الافتراضي لـ`raise exception` من غير `using errcode`.
+  static const String _raiseExceptionCode = 'P0001';
 
   static String? _raw(Object error) {
     if (error is PostgrestException) {
@@ -45,7 +63,9 @@ class SendRateLimit {
       return parts.join(' ');
     }
     final text = error.toString();
-    return text.contains(code) ? text : null;
+    return text.contains(code) || text.contains(_raiseExceptionCode)
+        ? text
+        : null;
   }
 
   static int? _secondsFrom(String raw) {
