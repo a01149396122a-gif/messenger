@@ -4048,6 +4048,7 @@ class _ChatScreenState extends State<ChatScreen>
     }
     return ChatFileBubble(
       meta: meta,
+      path: message.attachmentPath,
       name: message.attachmentName ?? 'ملف',
       sizeLabel: _humanSize(message.attachmentSize),
       mine: message.senderId == widget.me.id,

@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import '../../data/media_cache.dart';
 import '../../data/models/message.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
@@ -126,10 +129,15 @@ class ChatFileBubble extends StatelessWidget {
     required this.mine,
     required this.onTap,
     this.meta,
+    this.path,
   });
 
   final String name;
   final String sizeLabel;
+
+  /// مسار الملف في التخزين. لو الحجم مش متسجّل في ميتاداتا الرسالة،
+  /// بنقراه من الملف نفسه بدل ما السطر يفضل فاضي.
+  final String? path;
   final bool mine;
 
   /// الوقت والتكات. لو جت، بتقعد في آخر الصف على نفس سطر الاسم والحجم —
@@ -172,12 +180,10 @@ class ChatFileBubble extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      sizeLabel,
-                      style: TextStyle(
-                        fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                        color: mine ? c.outgoingTime : c.incomingTime,
-                      ),
+                    _FileSizeLabel(
+                      sizeLabel: sizeLabel,
+                      path: path,
+                      color: mine ? c.outgoingTime : c.incomingTime,
                     ),
                     if (meta != null) ...<Widget>[
                       const SizedBox(width: Space.u8),
@@ -313,4 +319,51 @@ double? _metadataNumber(Object? value) {
     height: ratioHeight.clamp(ChatMediaMetrics.minSide, maxHeight),
     fit: BoxFit.contain,
   );
+}
+
+
+/// حجم الملف. الميتاداتا هي المصدر الأول؛ لو مش موجودة (رسالة قديمة أو
+/// راوتر مابعتش الحجم) بنقرا حجم الملف من الكاش بدل ما السطر يفضل فاضي.
+class _FileSizeLabel extends StatelessWidget {
+  const _FileSizeLabel({
+    required this.sizeLabel,
+    required this.path,
+    required this.color,
+  });
+
+  final String sizeLabel;
+  final String? path;
+  final Color color;
+
+  static String format(int bytes) {
+    if (bytes < 1024) return '$bytes بايت';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} ك.ب';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} م.ب';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 11, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
+      color: color,
+    );
+    if (sizeLabel.isNotEmpty) return Text(sizeLabel, style: style);
+    final p = path;
+    if (p == null || p.isEmpty) return const SizedBox.shrink();
+    return FutureBuilder<File?>(
+      future: MediaCache.instance.lookup(p),
+      builder: (BuildContext context, AsyncSnapshot<File?> snap) {
+        final f = snap.data;
+        if (f == null) return const SizedBox.shrink();
+        return FutureBuilder<int>(
+          future: f.length(),
+          builder: (BuildContext context, AsyncSnapshot<int> len) {
+            final bytes = len.data;
+            if (bytes == null || bytes <= 0) return const SizedBox.shrink();
+            return Text(format(bytes), style: style);
+          },
+        );
+      },
+    );
+  }
 }
