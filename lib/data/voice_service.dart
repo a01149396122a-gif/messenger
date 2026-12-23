@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../core/design_tokens/voice_tokens.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -326,7 +327,7 @@ class VoiceService {
       final duration =
           started == null ? Duration.zero : DateTime.now().difference(started);
       // أقل من ثانية = ضغطة بالغلط، مش رسالة
-      if (size < 1024 || duration.inMilliseconds < 700) {
+      if (size < 1024 || duration.inMilliseconds < VoiceTokens.minRecordingMs) {
         try {
           await file.delete();
         } catch (error) {
@@ -380,7 +381,7 @@ class VoiceService {
     final duration =
         started == null ? Duration.zero : DateTime.now().difference(started);
     // أقل من ثانية = ضغطة بالغلط، مش رسالة.
-    if (duration.inMilliseconds < 700) return null;
+    if (duration.inMilliseconds < VoiceTokens.minRecordingMs) return null;
     final stamp = DateTime.now().millisecondsSinceEpoch;
     return RecordedVoice.bytes(
       bytes: bytes,
