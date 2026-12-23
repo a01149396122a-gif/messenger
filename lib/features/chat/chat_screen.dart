@@ -943,6 +943,11 @@ class _ChatScreenState extends State<ChatScreen>
     // 1) الكاش المحلي الأول عشان الشاشة تفتح فورًا
     _cachedRevision = await _store.loadRevision(widget.chat.id);
     final cached = await _store.load(widget.chat.id);
+    // كاش الرسايل ممكن يكون اتمسح أو فشل تحميله والـrevision فضل: تمرير
+    // revision موجب مع مخزن فاضي بيخلّي watchMessages تفتكر إن كل اللي قبل
+    // الـrevision متخزّن، تدخل فرع «التعديلات بس»، وعمرها ما تعمل
+    // seedInitial — الشات يفضل فاضي للأبد. مفيش رسايل = مفيش revision.
+    if (cached.isEmpty) _cachedRevision = 0;
     if (!mounted) return;
     if (cached.isNotEmpty) {
       setState(() {
@@ -1033,7 +1038,9 @@ class _ChatScreenState extends State<ChatScreen>
         .watchMessages(
       widget.chat.id,
       afterSeq: cachedMax,
-      afterRevision: _cachedRevision,
+      // نفس السبب: مخزن فاضي = نبدأ من الصفر، مش من revision قديم.
+      // _bySeq هو اللي اتعبّى من الكاش فوق، ففاضي هنا = الكاش فاضي.
+      afterRevision: _bySeq.isEmpty ? 0 : _cachedRevision,
     )
         .listen(
       (incoming) {

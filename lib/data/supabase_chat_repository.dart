@@ -18,6 +18,7 @@ import 'message_delivery.dart';
 import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
+import 'message_columns.dart';
 import 'models/privacy_settings.dart';
 import 'status_privacy_signal.dart';
 import 'models/profile_card.dart';
@@ -989,7 +990,7 @@ class SupabaseChatRepository implements ChatRepository {
         if (state.isEmpty && afterSeq <= 0 && afterRevision <= 0) {
           final rows = await _db
               .from('messages')
-              .select()
+              .select(kMessageColumns)
               .eq('chat_id', chatId)
               .order('seq', ascending: false)
               .limit(limit);
@@ -1003,7 +1004,7 @@ class SupabaseChatRepository implements ChatRepository {
           for (var page = 0; page < 10; page++) {
             final rows = await _db
                 .from('messages')
-                .select()
+                .select(kMessageColumns)
                 .eq('chat_id', chatId)
                 .gt('revision', state.revCursor)
                 .order('revision', ascending: true)
@@ -1048,7 +1049,7 @@ class SupabaseChatRepository implements ChatRepository {
       try {
         final rows = await _db
             .from('messages')
-            .select()
+            .select(kMessageColumns)
             .eq('chat_id', chatId)
             .order('seq', ascending: false)
             .limit(count);
@@ -1073,7 +1074,7 @@ class SupabaseChatRepository implements ChatRepository {
       try {
         final row = await _db
             .from('messages')
-            .select()
+            .select(kMessageColumns)
             .eq('chat_id', chatId)
             .eq('seq', seq)
             .maybeSingle();
@@ -1446,26 +1447,30 @@ class SupabaseChatRepository implements ChatRepository {
     // "اتبعتت خلاص" وبنرجّع الرسالة اللي متخزنة.
     final clientId = clientMsgId ?? newClientMessageId();
 
+    // الـpayload اللي إحنا بعتاه: بيرجع ندمجه مع الأعمدة المولّدة بدل ما
+    // نستلم المحتوى والميتاداتا تاني — هم معانا هنا أصلًا.
+    final payload = <String, dynamic>{
+      'chat_id': chatId,
+      'sender_id': senderId,
+      'content': content,
+      'type': type,
+      'client_msg_id': clientId,
+      if (metadata != null) 'metadata': metadata,
+      if (replyTo != null) 'reply_to': replyTo,
+    };
+
     try {
       final row = await _db
           .from('messages')
-          .insert({
-            'chat_id': chatId,
-            'sender_id': senderId,
-            'content': content,
-            'type': type,
-            'client_msg_id': clientId,
-            if (metadata != null) 'metadata': metadata,
-            if (replyTo != null) 'reply_to': replyTo,
-          })
-          .select()
+          .insert(payload)
+          .select(kGeneratedMessageColumns)
           .single();
 
       // الإشعار بيتبعت من الداتابيز (تريجر → Edge Function)، مش من هنا
       // القايمة اتغيرت: نلغي نافذة الكاش القصيرة عشان الرجوع للقائمة
       // يوري آخر رسالة، مش نسخة عمرها ثانية.
       invalidateChatListCache();
-      return ChatMessage.fromMap(row);
+      return ChatMessage.fromMap(<String, dynamic>{...payload, ...row});
     } on PostgrestException catch (e) {
       // بنعالج بس التصادم على client_msg_id. أي 23505 تاني (زي تكرار
       // (chat_id, seq)) لازم يطلع كخطأ حقيقي، مش يتجاهل.
@@ -1481,7 +1486,7 @@ class SupabaseChatRepository implements ChatRepository {
 
       final existing = await _db
           .from('messages')
-          .select()
+          .select(kMessageColumns)
           .eq('chat_id', chatId)
           .eq('sender_id', senderId)
           .eq('client_msg_id', clientId)
