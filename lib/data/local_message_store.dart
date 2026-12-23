@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/message.dart';
@@ -44,21 +44,14 @@ class LocalMessageStore {
       if (scope != _scope) return <ChatMessage>[];
       final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) return <ChatMessage>[];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return <ChatMessage>[];
-      final list = <ChatMessage>[];
-      for (final item in decoded) {
-        if (item is Map) {
-          list.add(ChatMessage.fromMap(Map<String, dynamic>.from(item)));
-        }
-      }
-      list.sort((a, b) => a.seq.compareTo(b.seq));
-      // رسائل المحادثة المختفية اللي عدّى وقتها ما تظهرش حتى من الكاش:
-      // السيرفر مسحها أصلًا، وظهورها من الجهاز معناه إن جهاز كان offline
-      // وقت الانتهاء.
-      final now = WallClock.now();
-      list.removeWhere((m) => m.isExpiredAt(now));
-      return list;
+      // الفك بيتنفّذ على isolate تاني لما النص كبير: `jsonDecode` +
+      // `fromMap` لكل رسالة + الترتيب كانوا بيتنفّذوا على الـUI isolate
+      // جوه `initState` شاشة المحادثة، يعني أول فريم بعد الضغطة على
+      // المحادثة (وسط حركة فتح الشاشة) كان واقف لحد ما يخلص.
+      //
+      // تحت السقف ده بنفك على طول: isolate بيكلّف أكتر من الفك نفسه
+      // في الشات القصير، ومش عايزين ندفع تمنه في كل شات صغير.
+      return await _decode(raw);
     } catch (_) {
       return <ChatMessage>[];
     }
@@ -79,7 +72,7 @@ class LocalMessageStore {
       final trimmed = messages.length > maxPerChat
           ? messages.sublist(messages.length - maxPerChat)
           : messages;
-      final raw = jsonEncode(trimmed.map((m) => m.toLocalJson()).toList());
+      final raw = await _encode(trimmed);
       return await prefs.setString(key, raw);
     } catch (_) {
       return false;
@@ -115,6 +108,24 @@ class LocalMessageStore {
     }
   }
 
+  /// سقف حجم النص اللي بنفكه على الـUI isolate مباشرة.
+  ///
+  /// ٤٨ كيلوبايت ≈ ٣٠–٤٠ رسالة نصية. فوق كده الفك بيتحوّل لـisolate
+  /// (نفس اللي `ChatListCache` بيعمله مع قايمة المحادثات).
+  static const int inlineDecodeBytes = 48 * 1024;
+
+  Future<List<ChatMessage>> _decode(String raw) async {
+    // الويب مفيش isolate حقيقي فيه (compute بيشتغل على طول)، والسقف
+    // بيمنع دفع تمن spawn في شات صغير.
+    if (kIsWeb || raw.length <= inlineDecodeBytes) return _decodeMessages(raw);
+    return compute(_decodeMessages, raw);
+  }
+
+  Future<String> _encode(List<ChatMessage> messages) async {
+    if (kIsWeb || messages.length <= 40) return _encodeMessages(messages);
+    return compute(_encodeMessages, messages);
+  }
+
   Future<void> clear(String chatId) async {
     final key = _key(chatId);
     final revKey = _revKey(chatId);
@@ -146,3 +157,33 @@ class LocalMessageStore {
     }
   }
 }
+
+/// فك كاش الرسايل — ممكن يتنفّذ على isolate تاني.
+///
+/// دالة top-level (مش closure) عشان تتبعت لـ`compute`، ومفيش فيها أي
+/// اعتماد على الحالة: النص بيدخل، الليستة بتطلع.
+List<ChatMessage> _decodeMessages(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return <ChatMessage>[];
+    final list = <ChatMessage>[];
+    for (final item in decoded) {
+      if (item is Map) {
+        list.add(ChatMessage.fromMap(Map<String, dynamic>.from(item)));
+      }
+    }
+    list.sort((a, b) => a.seq.compareTo(b.seq));
+    // رسائل المحادثة المختفية اللي عدّى وقتها ما تظهرش حتى من الكاش:
+    // السيرفر مسحها أصلًا، وظهورها من الجهاز معناه إن جهاز كان offline
+    // وقت الانتهاء.
+    final now = WallClock.now();
+    list.removeWhere((m) => m.isExpiredAt(now));
+    return list;
+  } catch (_) {
+    return <ChatMessage>[];
+  }
+}
+
+/// ترميز كاش الرسايل — ممكن يتنفّذ على isolate تاني.
+String _encodeMessages(List<ChatMessage> messages) =>
+    jsonEncode(messages.map((m) => m.toLocalJson()).toList());

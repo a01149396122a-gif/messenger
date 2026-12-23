@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -148,7 +149,13 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// الرسايل اللي جرّبنا نصلّح مسارها مرة واحدة (ما نكررش النداء).
   final Set<String> _repairTried = <String>{};
-  final Map<int, ChatMessage> _bySeq = <int, ChatMessage>{};
+  /// مرتب بالـseq دايمًا (SplayTreeMap): `_visible()` بتتنادى في `build()`،
+  /// وكانت بتعمل `toList()..sort()` على كل الرسايل المحمّلة في كل بناء.
+  /// الشات بيتبني مع كل إشارة (رسالة جديدة، كتابة، حضور، رد فعل، علامة
+  /// قراءة)، فالترتيب كان بيتكرر عشرات المرات في الثانية على 200 رسالة.
+  /// الخريطة المرتّبة بتخلي الترتيب جزء من الإدخال مش شغل في الفريم.
+  final SplayTreeMap<int, ChatMessage> _bySeq =
+      SplayTreeMap<int, ChatMessage>();
 
   /// رسايل لسه ما اتأكدتش من السيرفر — بتتعرض فوق الكل فورًا.
   ///
@@ -2741,11 +2748,11 @@ class _ChatScreenState extends State<ChatScreen>
     final now = WallClock.now();
     // المحذوفة بتفضل في القايمة: المستخدم لازم يشوف «رسالة محذوفة» في مكانها،
     // مش الرسالة تختفي من غير أثر. اللي بيتشال هي المنتهية بس.
-    final list = _bySeq.values
-        .where((m) => !m.isExpiredAt(now))
-        .toList()
-      ..sort((a, b) => a.seq.compareTo(b.seq));
-    return list;
+    //
+    // مفيش `sort` هنا: `_bySeq` بقى SplayTreeMap، فـ`values` بتطلع مرتّبة
+    // بالـseq خلاص. الدالة دي بتتنادى من `build()`، وأي ترتيب هنا كان
+    // بيتنفّذ على كل بناء (≈ كل إشارة واردة) مش على تغيير في الرسايل بس.
+    return _bySeq.values.where((m) => !m.isExpiredAt(now)).toList();
   }
 
   /// رسالة قصيرة فوق الكومبوزر.
