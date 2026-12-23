@@ -4278,6 +4278,10 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// PickedMedia من ناتج الضغط (الاسم والنوع بيتحددوا من الامتداد الفعلي).
+  ///
+  /// [CompressedVideo.originalSize] لازم يمشي مع الميديا: من غيره الميتاداتا
+  /// مبتاخدش `original_size`، وسطر «اتوفر كذا» مش بيظهر في فقاعة الفيديو
+  /// زي ما بيظهر في الصور.
   PickedMedia _videoMediaFrom(CompressedVideo result) {
     final ext = result.file.path.split('.').last.toLowerCase();
     final safeExt = VideoMedia.mimeFor('a.$ext') == null ? 'mp4' : ext;
@@ -4287,6 +4291,7 @@ class _ChatScreenState extends State<ChatScreen>
       mime: VideoMedia.mimeFor('a.$safeExt') ?? 'video/mp4',
       size: result.size,
       isVideo: true,
+      originalSize: result.originalSize,
     );
   }
 
