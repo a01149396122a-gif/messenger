@@ -50,6 +50,10 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
       );
       if (picked == null) return;
       final sha = await widget.store.saveCustomImage(File(picked.path));
+      // الحفظ بياخد وقت (نسخ + هاش)، والشيت ممكن يتقفل وهو شغال. من غير
+      // الفحص ده الـsetState بيرمي على State اتقفلت، والصورة بتتحفظ من
+      // غير ما الخلفية تتغيّر.
+      if (!mounted) return;
       if (sha == null) {
         _toast('مش قادر أستخدم الصورة دي');
         return;
