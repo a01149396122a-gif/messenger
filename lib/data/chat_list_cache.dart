@@ -19,13 +19,49 @@ class ChatListCache {
 
   String _key(String uid) => '$_keyPrefix$uid';
 
+  /// آخر بصمة اتكتبت لكل مستخدم: لو القايمة ما اتغيّرتش، مفيش داعي
+  /// نكوّدها على isolate تاني ونكتبها على الديسك من جديد.
+  ///
+  /// النداء ده بيجي بعد كل تحميل قايمة — وكل رجوع من شات بيعمل تحميل.
+  /// قبل كده كل رجوع من شات كان بيفتح isolate ويكتب ملف الإعدادات من
+  /// غير ما حاجة اتغيّرت.
+  final Map<String, String> _lastSignature = <String, String>{};
+
+  /// عدّاد تشخيص للاختبارات: كام مرة الكتابة اتنفذت فعلًا.
+  static int debugSaves = 0;
+
+  static void debugReset() => debugSaves = 0;
+
+  /// بصمة رخيصة للقايمة من غير ترميز JSON ومن غير isolate.
+  static String _signatureOf(List<ChatSummary> chats) {
+    final buffer = StringBuffer();
+    for (final chat in chats) {
+      buffer
+        ..write(chat.id)
+        ..write(':')
+        ..write(chat.seq)
+        ..write(':')
+        ..write(chat.unreadCount)
+        ..write(':')
+        ..write(chat.myLastReadSeq)
+        ..write(':')
+        ..write(chat.title)
+        ..write(';');
+    }
+    return buffer.toString();
+  }
+
   Future<void> save(String uid, List<ChatSummary> chats) async {
     try {
+      final signature = _signatureOf(chats);
+      if (_lastSignature[uid] == signature) return;
       final prefs = await SharedPreferences.getInstance();
       // الترميز على isolate تاني: النداء ده بيجي بعد رد `chat_list` مباشرة،
       // وقايمة كبيرة بتتحوّل لـJSON على الـUI isolate قبل `setState`.
       final raw = await compute(_encodeChats, chats);
       await prefs.setString(_key(uid), raw);
+      _lastSignature[uid] = signature;
+      debugSaves++;
     } catch (_) {
       // الكاش رفاهية: فشل الكتابة مش بيمنع القايمة
     }
@@ -36,6 +72,7 @@ class ChatListCache {
   /// من غيره، حساب تاني بيدخل على نفس الجهاز بيفتح على قايمة محادثات
   /// حساب الأول (أسماء وصور وأرقام) قبل ما السيرفر يرد.
   Future<void> clear(String uid) async {
+    _lastSignature.remove(uid);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key(uid));
@@ -50,6 +87,7 @@ class ChatListCache {
   /// لكن الكاش القديم كان بيفضل يعرضها (والمستخدم بيدوس عليها فيلاقي
   /// «مش عضو»). القايمة اللي في الذاكرة بتتحدّث لوحدها من الـload.
   Future<void> removeChat(String uid, String chatId) async {
+    _lastSignature.remove(uid);
     try {
       final prefs = await SharedPreferences.getInstance();
       final key = _key(uid);
@@ -65,6 +103,7 @@ class ChatListCache {
 
   /// بيمسح كاش قايمة المحادثات لكل المستخدمين على الجهاز.
   Future<void> clearAll() async {
+    _lastSignature.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       final keys = prefs

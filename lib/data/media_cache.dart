@@ -159,10 +159,73 @@ class MediaCache {
   }
 
   /// الملف لو موجود على القرص — من غير أي شبكة. بيحدّث وقت آخر استخدام.
+  /// عدّادات تشخيص للاختبارات بس: كام نداء بحث، كام قراءة قرص فعلية،
+  /// كام لمسة LRU (كتابة على الديسك)، وكام تنزيل شبكة.
+  static int debugLookups = 0;
+  static int debugDiskReads = 0;
+  static int debugTouches = 0;
+  static int debugDownloads = 0;
+
+  static void debugReset() {
+    debugLookups = 0;
+    debugDiskReads = 0;
+    debugTouches = 0;
+    debugDownloads = 0;
+  }
+
+  /// ملفات اتأكدنا إنها على القرص في الجلسة دي: مفتاح التخزين ← الملف.
+  ///
+  /// كل `lookup` كان بيسأل القرص من الأول (exists + length +
+  /// setLastModified = ٥ نداءات نظام وكتابة). في شات فيه صور، كل صورة
+  /// بترجع للشاشة مع السكرول كانت بتعيد النداءات دي كلها — مع إن الملف
+  /// ما اتغيّرش. الخريطة دي بتخلي أول بحث بس هو اللي يسأل القرص.
+  final Map<String, File> _present = <String, File>{};
+
+  /// آخر مرة لمست فيها ملف لـLRU، عشان ما نكتبش على الديسك مع كل بحث.
+  final Map<String, DateTime> _touchedAt = <String, DateTime>{};
+
+  /// أقل مدة بين لمسة وأختها لنفس الملف. دقة LRU بدقيقة مش محتاجة أكتر.
+  static const Duration touchInterval = Duration(minutes: 10);
+
+  /// الملف لو معروف إنه على القرص — من غير أي IO.
+  ///
+  /// بيتستخدم لرسم أول إطار من غير ما نستنى Future: قبل كده كل رجوع
+  /// لصورة في السكرول كان بيعرض هيكل التحميل لحين ما بحث القرص يخلص،
+  /// والمستخدم بيشوفه «إعادة تحميل».
+  File? cachedFileFor(String path, {String? bucketId}) {
+    if (path.isEmpty || debugResolver != null) return null;
+    return _present[_keyFor(path, bucketId)];
+  }
+
+  /// بيمسح الملف من خريطة «موجود» (اتشال أو بقى مش صالح).
+  void _forgetPresent(String key) {
+    _present.remove(key);
+    _touchedAt.remove(key);
+  }
+
+  /// لمسة LRU بحد أدنى بين اللمسات.
+  void _touch(String key, File file, {bool force = false}) {
+    final now = DateTime.now();
+    final last = _touchedAt[key];
+    if (!force && last != null && now.difference(last) < touchInterval) return;
+    _touchedAt[key] = now;
+    debugTouches++;
+    unawaited(file.setLastModified(now).catchError((Object _) => file));
+  }
+
   Future<File?> lookup(String path, {String? bucketId}) async {
+    debugLookups++;
     if (path.isEmpty) return null;
     final override = debugResolver;
     if (override != null) return override(path, bucketId);
+    final key = _keyFor(path, bucketId);
+    // اتأكدنا منه قبل كده في الجلسة دي: مفيش أي IO.
+    final known = _present[key];
+    if (known != null) {
+      _touch(key, known);
+      return known;
+    }
+    debugDiskReads++;
     try {
       final file = await _fileFor(path, bucketId);
       if (!await file.exists()) return null;
@@ -183,7 +246,8 @@ class MediaCache {
         }
         return null;
       }
-      await file.setLastModified(DateTime.now());
+      _present[key] = file;
+      _touch(key, file, force: true);
       return file;
     } catch (_) {
       return null;
@@ -199,6 +263,7 @@ class MediaCache {
   /// من غير كده الملف التالف بيفضل يترجّع من `lookup` في كل مرة، والفشل
   /// بيتكرر للأبد رغم إن التنزيل الجديد كان هينجح.
   Future<void> evict(String path, {String? bucketId}) async {
+    _forgetPresent(_keyFor(path, bucketId));
     try {
       final file = await _fileFor(path, bucketId);
       if (await file.exists()) await file.delete();
@@ -220,7 +285,14 @@ class MediaCache {
     if (path.isEmpty) return null;
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return cached;
+    return _fetch(path, bucketId);
+  }
 
+  /// التنزيل نفسه (من غير بحث): بحث واحد قبلها كفاية.
+  ///
+  /// [getWithSource] كانت بتعمل بحثين على التوالي (واحد فيها وواحد جوه
+  /// [get])، وكل بحث على القرص ٥ نداءات نظام.
+  Future<File?> _fetch(String path, String? bucketId) async {
     final key = _keyFor(path, bucketId);
     final existing = _inFlight[key];
     if (existing != null) return existing;
@@ -251,7 +323,7 @@ class MediaCache {
     if (path.isEmpty) return (file: null, fromNetwork: false);
     final cached = await lookup(path, bucketId: bucketId);
     if (cached != null) return (file: cached, fromNetwork: false);
-    final file = await get(path, bucketId: bucketId);
+    final file = await _fetch(path, bucketId);
     return (file: file, fromNetwork: file != null);
   }
 
@@ -389,6 +461,7 @@ class MediaCache {
           return null;
         }
         await tmp.rename(file.path);
+        _present[_keyFor(path, bucketId)] = file;
         // عدّاد استهلاك الشبكة اللي بيتعرض في الإعدادات
         try {
           unawaited(AppSettings.instance.addNetworkBytes(await file.length()));
@@ -462,6 +535,7 @@ class MediaCache {
         return null;
       }
       await tmp.rename(file.path);
+      _present[_keyFor(path, bucketId)] = file;
       _failures.remove(path);
       unawaited(_evictIfNeeded());
       return file;
@@ -524,6 +598,7 @@ class MediaCache {
     // العصر بيتقرا قبل أي await: قراءته بعد التنزيل بتقارن القيمة الجديدة
     // بنفسها لو الكاش اتمسح في النص، فالملف القديم بيتكتب في الجلسة الجديدة.
     final int epoch = _epoch;
+    debugDownloads++;
     try {
       final bytes = await _fetchBytes(path, bucketId);
       // مفيش بايتات = مفيش ملف: التخزين بيرجّع null لو المسار مش موجود،
@@ -554,6 +629,7 @@ class MediaCache {
         return null;
       }
       await tmp.rename(file.path);
+      _present[_keyFor(path, storeAsBucket)] = file;
       _failures.remove(path);
       unawaited(AppSettings.instance.addNetworkBytes(data.length));
       unawaited(_evictIfNeeded());
@@ -663,6 +739,7 @@ class MediaCache {
         try {
           await entry.file.delete();
           total -= entry.size;
+          _present.removeWhere((String _, File f) => f.path == entry.file.path);
         } catch (_) {
           // ملف اتشال في نفس اللحظة
         }
@@ -701,6 +778,8 @@ class MediaCache {
     _epoch++;
     _inFlight.clear();
     _failures.clear();
+    _present.clear();
+    _touchedAt.clear();
     clearMemoryCaches();
     // نفس الزرار بيمسح كاش الـservice worker كمان: الملفات القديمة
     // بتفضل على جهاز المستخدم لو مسحنا الكاش المحلي بس.
@@ -724,6 +803,8 @@ class MediaCache {
     _epoch++;
     _inFlight.clear();
     _failures.clear();
+    _present.clear();
+    _touchedAt.clear();
     clearMemoryCaches();
   }
 }

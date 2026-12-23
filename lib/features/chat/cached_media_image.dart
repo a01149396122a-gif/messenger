@@ -79,6 +79,23 @@ class CachedMediaImage extends StatefulWidget {
   /// اسم الصورة لقارئ الشاشة. null = صورة ديكور، مش بتتعلن.
   final String? semanticLabel;
 
+  /// عدّادات تشخيص للاختبارات بس (زي MediaCache.debugDir).
+  /// مش بتأثر على أي حاجة في الإنتاج.
+  static int debugMounts = 0;
+  static int debugLoads = 0;
+  static int debugDecodes = 0;
+
+  /// إطارات اترسم فيها هيكل تحميل بدل الصورة رغم إن الصورة على الجهاز:
+  /// ده اللي المستخدم بيشوفه «إعادة تحميل» مع كل سكرول.
+  static int debugPlaceholderFrames = 0;
+
+  static void debugReset() {
+    debugMounts = 0;
+    debugLoads = 0;
+    debugDecodes = 0;
+    debugPlaceholderFrames = 0;
+  }
+
   @override
   State<CachedMediaImage> createState() => _CachedMediaImageState();
 }
@@ -154,7 +171,10 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
         _webUrls.remove(_webUrls.keys.first);
       }
       // 15 دقيقة صلاحية اللينك؛ بنستخدم 10 عشان ما نوصلش للحظة الموت.
-      _webUrls[key] = _WebUrl(url, DateTime.now().add(const Duration(minutes: 10))); // design-lint: ok (مؤقت أو مهلة، مش حركة)
+      _webUrls[key] = _WebUrl(
+          url,
+          DateTime.now().add(const Duration(
+              minutes: 10))); // design-lint: ok (مؤقت أو مهلة، مش حركة)
     }
     return url;
   }
@@ -167,6 +187,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   Future<({Object? source, bool fromNetwork})> _load({
     bool manual = false,
   }) async {
+    CachedMediaImage.debugLoads++;
     final path = widget.path;
     final bucket = widget.bucket;
     final cache = MediaCache.instance;
@@ -190,6 +211,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   @override
   void initState() {
     super.initState();
+    CachedMediaImage.debugMounts++;
     _future = _load();
     _networkSub = NetworkStatus.instance.changes.listen((online) {
       if (!online || !_loadFailed || !mounted) return;
@@ -217,6 +239,17 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
 
   @override
   Widget build(BuildContext context) {
+    // الملف اتأكدنا منه قبل كده في الجلسة دي: بنرسمه من أول إطار، من غير
+    // Future ومن غير هيكل تحميل. قبل كده كل رجوع لصورة في السكرول كان
+    // بيعمل بحث قرص asynchronous ويعرض السبينر لحين ما يخلص — ده اللي
+    // المستخدم بيشوفه «إعادة تحميل» مع إن الملف على الجهاز.
+    final File? known =
+        MediaCache.instance.cachedFileFor(widget.path, bucketId: widget.bucket);
+    if (known != null) {
+      _shown = known;
+      _fromNetwork = false;
+      return _picture(context, known);
+    }
     return FutureBuilder<({Object? source, bool fromNetwork})>(
       future: _future,
       builder: (context, snapshot) {
@@ -249,6 +282,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
                 : null);
         if (source == null) {
           if (snapshot.connectionState == ConnectionState.waiting) {
+            CachedMediaImage.debugPlaceholderFrames++;
             return widget.placeholder ??
                 SizedBox(
                   width: widget.width,
@@ -264,91 +298,103 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
           }
           return _failed(context);
         }
-        Widget broken(BuildContext context, Object error, StackTrace? stack) =>
-            widget.errorWidget ??
-            SizedBox(
-              width: widget.width,
-              height: widget.height,
-              child: const Center(child: Icon(Icons.broken_image_outlined)),
-            );
-        Widget framed(Widget child, int? frame) {
-          // مفيش فريم لسه: الـplaceholder بيفضل في مكان الصورة بدل مربع
-          // فاضي بين اللينك وأول رسم.
-          if (frame == null) {
-            return widget.placeholder ??
-                SizedBox(width: widget.width, height: widget.height);
-          }
-          // fade للصور الجاية من الشبكة بس. الصورة اللي على الديسك بتظهر
-          // فورًا: `wasSynchronouslyLoaded` بترجع false حتى لملف محلي لو
-          // الـRAM ImageCache كان طرده أثناء سكرول سريع، والفيد في الحالة
-          // دي بيبان وميض.
-          if (!_fromNetwork) return child;
-          final motion = context.motion;
-          return TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: motion.locked ? Duration.zero : motion.fast,
-            curve: motion.enterCurve,
-            builder: (context, value, inner) =>
-                Opacity(opacity: value, child: inner),
-            child: child,
-          );
-        }
-
-        final Widget image = source is String
-            ? Image.network(source,
-                semanticLabel: widget.semanticLabel,
-                gaplessPlayback: true,
-                frameBuilder: (context, child, frame, _) => framed(child, frame),
-                width: widget.width,
-                height: widget.height,
-                fit: widget.fit,
-                // من غير cacheWidth الصورة بتتفك بأبعادها الأصلية على الويب
-                // (صورة 4000px عشان تتعرض في 200px) = ذاكرة وGPU على الفاضي.
-                cacheWidth: _decodeWidth(context),
-                cacheHeight: _decodeHeight(context),
-                // على الويب Flutter بيقرا بايتات الصورة بـfetch، وB2 مش
-                // راجع `Access-Control-Allow-Origin`، فالقراءة بتفشل
-                // والمصغرة بتقع على errorWidget رغم إن الرابط 200. الاستراتيجية
-                // دي بترسم <img> عادي (مش محتاج CORS) لما الفشل ده يحصل.
-                errorBuilder: (context, error, stack) {
-                  // بنسجّل السبب بدل ما الفشل يعدي صامت.
-                  debugPrint(
-                    'media image failed: ${source.split('?').first} → $error',
-                  );
-                  // لينك مكسور ما يفضلش في الكاش: الدوس على «جرّب تاني»
-                  // كان بيرجّع نفس اللينك الميت.
-                  _forgetWebUrl(widget.path, widget.bucket);
-                  return broken(context, error, stack);
-                })
-            : Image(
-                image: _decodedFile(context, source as File),
-                semanticLabel: widget.semanticLabel,
-                gaplessPlayback: true,
-                frameBuilder: (context, child, frame, _) => framed(child, frame),
-                width: widget.width,
-                height: widget.height,
-                fit: widget.fit,
-                // ملف اتقرأ وفشل فكّه (تالف): بيتشال من الكاش عشان
-                // «جرّب تاني» ينزّله من جديد بدل ما يقرا نفس التالف.
-                errorBuilder: (context, error, stack) {
-                  debugPrint('media image decode failed: ${widget.path} → $error');
-                  // مرة واحدة بس: الملف التالف بيتشال من الكاش عشان
-                  // «جرّب تاني» ينزّله من جديد، لكن لو رجع تالف تاني
-                  // الحلقة بتقف والفقاعة بتفضل مكسورة برسالة.
-                  final String key = _webKey(widget.path, widget.bucket);
-                  if (_corrupt.add(key)) {
-                    unawaited(
-                      MediaCache.instance
-                          .evict(widget.path, bucketId: widget.bucket),
-                    );
-                  }
-                  return broken(context, error, stack);
-                },
-              );
-        if (widget.onTap == null) return image;
-        return GestureDetector(onTap: widget.onTap, child: image);
+        return _picture(context, source);
       },
     );
+  }
+
+  /// الودجت النهائي لمصدر جاهز (ملف أو لينك) — نفس الرسم في الحالتين:
+  /// أول إطار من كاش الرام، وبعد بحث asynchronous.
+  Widget _picture(BuildContext context, Object source) {
+    Widget broken(BuildContext context, Object error, StackTrace? stack) =>
+        widget.errorWidget ??
+        SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: const Center(child: Icon(Icons.broken_image_outlined)),
+        );
+    Widget framed(Widget child, int? frame) {
+      // مفيش فريم لسه: الـplaceholder بيفضل في مكان الصورة بدل مربع
+      // فاضي بين اللينك وأول رسم.
+      if (frame == null) {
+        return widget.placeholder ??
+            SizedBox(width: widget.width, height: widget.height);
+      }
+      // fade للصور الجاية من الشبكة بس. الصورة اللي على الديسك بتظهر
+      // فورًا: `wasSynchronouslyLoaded` بترجع false حتى لملف محلي لو
+      // الـRAM ImageCache كان طرده أثناء سكرول سريع، والفيد في الحالة
+      // دي بيبان وميض.
+      if (!_fromNetwork) return child;
+      final motion = context.motion;
+      return TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: motion.locked ? Duration.zero : motion.fast,
+        curve: motion.enterCurve,
+        builder: (context, value, inner) =>
+            Opacity(opacity: value, child: inner),
+        child: child,
+      );
+    }
+
+    final Widget image = source is String
+        ? Image.network(source,
+            semanticLabel: widget.semanticLabel,
+            gaplessPlayback: true,
+            frameBuilder: (context, child, frame, _) => framed(child, frame),
+            width: widget.width,
+            height: widget.height,
+            fit: widget.fit,
+            // من غير cacheWidth الصورة بتتفك بأبعادها الأصلية على الويب
+            // (صورة 4000px عشان تتعرض في 200px) = ذاكرة وGPU على الفاضي.
+            cacheWidth: _decodeWidth(context),
+            cacheHeight: _decodeHeight(context),
+            // على الويب Flutter بيقرا بايتات الصورة بـfetch، وB2 مش
+            // راجع `Access-Control-Allow-Origin`، فالقراءة بتفشل
+            // والمصغرة بتقع على errorWidget رغم إن الرابط 200. الاستراتيجية
+            // دي بترسم <img> عادي (مش محتاج CORS) لما الفشل ده يحصل.
+            errorBuilder: (context, error, stack) {
+              // بنسجّل السبب بدل ما الفشل يعدي صامت.
+              debugPrint(
+                'media image failed: ${source.split('?').first} → $error',
+              );
+              // لينك مكسور ما يفضلش في الكاش: الدوس على «جرّب تاني»
+              // كان بيرجّع نفس اللينك الميت.
+              _forgetWebUrl(widget.path, widget.bucket);
+              return broken(context, error, stack);
+            })
+        : Image(
+            image: _decodedFile(context, source as File),
+            semanticLabel: widget.semanticLabel,
+            gaplessPlayback: true,
+            frameBuilder: (context, child, frame, _) => framed(child, frame),
+            width: widget.width,
+            height: widget.height,
+            fit: widget.fit,
+            // ملف اتقرأ وفشل فكّه (تالف): بيتشال من الكاش عشان
+            // «جرّب تاني» ينزّله من جديد بدل ما يقرا نفس التالف.
+            errorBuilder: (context, error, stack) {
+              debugPrint('media image decode failed: ${widget.path} → $error');
+              // مرة واحدة بس: الملف التالف بيتشال من الكاش عشان
+              // «جرّب تاني» ينزّله من جديد، لكن لو رجع تالف تاني
+              // الحلقة بتقف والفقاعة بتفضل مكسورة برسالة.
+              final String key = _webKey(widget.path, widget.bucket);
+              if (_corrupt.add(key)) {
+                unawaited(
+                  MediaCache.instance
+                      .evict(widget.path, bucketId: widget.bucket),
+                );
+                // الملف كان في مذكرة «موجود» وطلع مش موجود (اتشال من بره):
+                // منرجعش نعرض مربع مكسور، بنسأل الكاش من الأول مرة واحدة.
+                _shown = null;
+                if (mounted) {
+                  setState(() => _future = _load());
+                }
+              }
+              return broken(context, error, stack);
+            },
+          );
+    if (widget.onTap == null) return image;
+    return GestureDetector(onTap: widget.onTap, child: image);
   }
 
   /// حالة الفشل: مش مربع فاضي للأبد.
@@ -401,9 +447,9 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   ImageProvider _decodedFile(BuildContext context, File file) {
     final int? width = _decodeWidth(context);
     final int? height = _decodeHeight(context);
-    if (width == null && height == null) return FileImage(file);
+    if (width == null && height == null) return _CountedFileImage(file);
     return ResizeImage(
-      FileImage(file),
+      _CountedFileImage(file),
       width: width,
       height: height,
       policy: ResizeImagePolicy.fit,
@@ -421,6 +467,24 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
       decodeCachePixels(context, widget.height);
 }
 
+/// FileImage بيعدّ محاولات الفك: `loadImage` بيتنادى على cache miss بس،
+/// فكل نداء = فك ترميز حقيقي (مش إعادة استخدام من كاش الرام).
+class _CountedFileImage extends FileImage {
+  const _CountedFileImage(super.file);
+
+  @override
+  ImageStreamCompleter loadImage(FileImage key, ImageDecoderCallback decode) {
+    CachedMediaImage.debugDecodes++;
+    return super.loadImage(key, decode);
+  }
+
+  @override
+  ImageStreamCompleter loadBuffer(FileImage key, DecoderBufferCallback decode) {
+    CachedMediaImage.debugDecodes++;
+    return super.loadBuffer(key, decode);
+  }
+}
+
 class _DownloadOnTap implements Exception {
   const _DownloadOnTap();
 }
@@ -432,4 +496,3 @@ class _WebUrl {
   final String url;
   final DateTime expiresAt;
 }
-
