@@ -112,11 +112,30 @@ class MainActivity : FlutterFragmentActivity() {
         pendingPermissionResult = null
         // مفيش عمليات ملفات جديدة بعد التدمير.
         ioExecutor.shutdownNow()
+        // قناة جسر الإشعارات بتتقفل مع الـengine: من غير كده الـhandler
+        // بيفضل ماسك الـActivity القديمة بعد ما تتدمّر.
+        RasayelNotificationBridge.detach()
         super.onDestroy()
+    }
+
+    /// تبديل أيقونة التطبيق بيتنفّذ هنا بس (مش وقت الطلب).
+    ///
+    /// تعطيل الـactivity اللي بيستقبل الـintent والتطبيق في وش المستخدم
+    /// بيقفله أو بيطلّع شاشة بيضا، فبنأجّل التنفيذ لحد ما المستخدم يسيب
+    /// الشاشة.
+    override fun onStop() {
+        RasayelNotificationBridge.applyPendingLauncherIcon(this)
+        super.onStop()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // جسر الإشعارات الأصلي: قنوات الإصدار الجديد، الرد المباشر، طابور
+        // التسليم، وتبديل الأيقونة. القناة نفسها هي اللي Dart بيتكلم عليها.
+        RasayelNotificationBridge.attach(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, RasayelNotificationBridge.METHOD_CHANNEL),
+        )
         // قناة الاستيراد من الموبايل: فضلت موجودة زي ما هي عشان الشيت
         // بتاع الاستيراد بيستخدمها، والقناة التانية بتاعة الأذونات فوق.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "messenger/app_settings")

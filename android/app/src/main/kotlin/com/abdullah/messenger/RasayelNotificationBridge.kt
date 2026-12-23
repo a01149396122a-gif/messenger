@@ -1,0 +1,861 @@
+package com.abdullah.messenger
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/// جسر الإشعارات الأصلي: كارت MessagingStyle مجمّع لكل محادثة، رد مباشر من
+/// شاشة القفل، مسح الإشعار لما الرسالة تتشال، طابور تسليم مضمون (at-least-once)
+/// للردود اللي بتتكتب والتطبيق مقفول، وتبديل أيقونة التطبيق عن بُعد.
+///
+/// ليه Kotlin أصلي مش مكتبة: مفيش أي باكدج زيادة على حجم الـAPK، وسجل آخر
+/// رسائل كل محادثة بيتحفظ على الجهاز عشان الكارت يعرض المحادثة الأخيرة مش
+/// رسالة واحدة بتتمسح.
+///
+/// كل الأرقام اللي هنا (عدد الرسائل المحفوظة، مقاس الصورة، معرف الملخّص)
+/// ثوابت بالاسم تحت — زي قاعدة design_tokens في Flutter: مفيش رقم سايب في
+/// وسط الكود.
+object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
+
+    const val METHOD_CHANNEL = "rasayel/native_bridge"
+
+    // ===== القنوات =====
+    // الاسم فيه إصدار (v1): أندرويد بيثبّت إعدادات القناة أول ما تتعمل، وأي
+    // تغيير في الأهمية أو الصوت بعد كده بيتجاهله النظام. التغيير = قناة جديدة
+    // بإصدار جديد، والقناة القديمة بتتشال لما الإصدار القديم يخرج من الخدمة.
+    const val CHANNEL_DIRECT = "direct_messages_v1"
+    const val CHANNEL_GROUPS = "group_messages_v1"
+    const val CHANNEL_CALLS = "calls_v1"
+    const val CHANNEL_REACTIONS = "reactions_v1"
+    const val CHANNEL_UPLOAD = "media_upload_v1"
+    const val CHANNEL_ANNOUNCEMENTS = "announcements_v1"
+
+    // ===== الأكشنات والحمولات =====
+    // مبنية على اسم الباكدج الفعلي: البث بييجي من برّه التطبيق (النظام)،
+    // فالأكشن لازم يكون فريد على الجهاز.
+    const val ACTION_INLINE_REPLY = "com.abdullah.messenger.ACTION_INLINE_REPLY"
+    const val ACTION_MARK_READ = "com.abdullah.messenger.ACTION_MARK_READ"
+    const val ACTION_MUTE_CHAT = "com.abdullah.messenger.ACTION_MUTE_CHAT"
+
+    const val KEY_REPLY_TEXT = "key_rasayel_inline_reply"
+    const val EXTRA_CHAT_ID = "extra_chat_id"
+    const val EXTRA_CHAT_TITLE = "extra_chat_title"
+    const val EXTRA_MESSAGE_ID = "extra_message_id"
+    const val EXTRA_CHANNEL_ID = "extra_channel_id"
+    const val EXTRA_IS_GROUP = "extra_is_group"
+
+    // ===== الحدود =====
+    /// آخر ٨ رسائل لكل محادثة: الكارت بيعرض المحادثة الأخيرة مش سجل كامل،
+    /// والتخزين على الجهاز مايكبرش مع كل رسالة.
+    private const val MAX_HISTORY_PER_CHAT = 8
+
+    /// أقصى مقاس لصورة المرسل في الكارت (البكسل) — أكبر من كده مش بيبان
+    /// أحسن، وبياكل ذاكرة في عملية الإشعار.
+    private const val MAX_AVATAR_PX = 192
+
+    /// معرف إشعار الملخّص. ثابت وبره نطاق معرّفات المحادثات (اللي بتتحسب من
+    /// النص) عشان ما يتصادمش معاها.
+    private const val SUMMARY_NOTIFICATION_ID = 900001
+
+    /// مجموعة الإشعارات: كل المحادثات في مجموعة واحدة بملخّص واحد.
+    private const val GROUP_MESSAGES = "rasayel_messages_group"
+
+    /// مسار فتح المحادثة من الإشعار — نفس اللي المانيفست والدرب بيفهموه
+    /// (`messenger://chat/<id>`)، فالدوس على الإشعار بيفتح الشات نفسها مش
+    /// القايمة.
+    private const val CHAT_URI_PREFIX = "messenger://chat/"
+
+    /// اسم التطبيق في الملخّص — المانيفست بيعرّفه كنص مباشر (android:label).
+    private const val APP_LABEL = "رسايل"
+
+    // ===== التخزين =====
+    private const val PREF_HISTORY = "rasayel_notif_history"
+    private const val PREF_PENDING = "rasayel_pending_actions"
+    private const val PREF_LAUNCHER = "rasayel_launcher"
+    private const val KEY_PENDING_LIST = "pending_list"
+    private const val KEY_PENDING_ALIAS = "pending_icon_alias"
+    private const val EMPTY_LIST = "[]"
+
+    // ===== الأيقونة البديلة =====
+    /// أسماء الأيقونات المسموح التبديل بينها. كل اسم هنا لازم يكون
+    /// `<activity-alias>` معلن في AndroidManifest.xml ومعه أيقونة موجودة في
+    /// `res/mipmap-*`. الاسم الجاي من Dart بيتحوّل لاسم الـalias من الخريطة دي
+    /// بس — أي اسم تاني بيترفض بخطأ، عشان مفيش alias عشوائي يتفعّل.
+    ///
+    /// «default» بس دلوقتي: نسخ الأيقونات التانية (دهبي/سماوي) مش موجودة في
+    /// المشروع، وإضافة رسم جديد للتطبيق قرار تصميم مش من شغل الطبقة دي.
+    /// إضافة شكل جديد = بلوك `<activity-alias>` في المانيفست + ميب في
+    /// `res/mipmap-*` + سطر هنا.
+    private val ALLOWED_ICON_ALIASES: Map<String, String> = mapOf(
+        "default" to "IconDefault",
+    )
+
+    /// قفل على طابور التسليم: البث (onReceive) وقناة الطريقة بيتنادوا من
+    /// خيوط مختلفة، وقراءة-تعديل-كتابة من غير قفل بتضيّع عناصر.
+    private val pendingLock = Any()
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var channel: MethodChannel? = null
+
+    fun attach(context: Context, methodChannel: MethodChannel) {
+        appContext = context.applicationContext
+        channel = methodChannel
+        ensureChannels(context.applicationContext)
+        methodChannel.setMethodCallHandler(this)
+    }
+
+    fun detach() {
+        channel?.setMethodCallHandler(null)
+        channel = null
+    }
+
+    // ================= القنوات =================
+
+    /// بتنشئ القنوات الناقصة بس.
+    ///
+    /// `createNotificationChannels` بيعدّي على الموجود من غير ما يغيّر
+    /// إعداداته، بس بنسأل الأول عشان نضمن إننا **عمرنا** ما بنلمس قناة
+    /// موجودة (المستخدم ممكن يكون غيّر صوتها بنفسه من إعدادات النظام).
+    fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val accent = accentColor(context)
+        val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        val ringtoneAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val wanted = listOf(
+            NotificationChannel(CHANNEL_DIRECT, "الرسائل الخاصة", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "إشعارات المحادثات الفردية مع الرد المباشر"
+                enableVibration(true)
+                enableLights(true)
+                lightColor = accent
+                setShowBadge(true)
+            },
+            NotificationChannel(CHANNEL_GROUPS, "رسائل المجموعات", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "إشعارات المجموعات"
+                enableVibration(true)
+                setShowBadge(true)
+            },
+            NotificationChannel(CHANNEL_CALLS, "المكالمات الواردة", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "تنبيهات المكالمات الصوتية والمرئية"
+                setSound(ringtone, ringtoneAttrs)
+                enableVibration(true)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(CHANNEL_REACTIONS, "التفاعلات", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "تفاعلات الإيموجي على رسائلك"
+                enableVibration(false)
+                setSound(null, null)
+                setShowBadge(false)
+            },
+            NotificationChannel(CHANNEL_ANNOUNCEMENTS, "تحديثات وإعلانات رسايل", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "إشعارات الإدارة والصيانة والتحديثات"
+                setShowBadge(false)
+            },
+            NotificationChannel(CHANNEL_UPLOAD, "رفع الوسائط", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "تقدم رفع الصور والفيديوهات والصوتيات"
+                enableVibration(false)
+                setSound(null, null)
+                setShowBadge(false)
+            },
+        )
+
+        for (wantedChannel in wanted) {
+            if (manager.getNotificationChannel(wantedChannel.id) == null) {
+                manager.createNotificationChannel(wantedChannel)
+            }
+        }
+    }
+
+    // ================= قناة الطريقة =================
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        val context = appContext
+        if (context == null) {
+            result.error("NO_CONTEXT", "Android context is not attached", null)
+            return
+        }
+        when (call.method) {
+            "showMessageNotification" -> {
+                val chatId = call.argument<String>("chatId").orEmpty()
+                val messageId = call.argument<String>("messageId").orEmpty()
+                if (chatId.isEmpty() || messageId.isEmpty()) {
+                    result.error("INVALID_ARGS", "chatId and messageId are required", null)
+                    return
+                }
+                val senderName = call.argument<String>("senderName").orEmpty()
+                showMessagingNotification(
+                    context = context,
+                    chatId = chatId,
+                    chatTitle = call.argument<String>("chatTitle").orEmpty().ifEmpty { senderName },
+                    senderName = senderName,
+                    messageId = messageId,
+                    body = call.argument<String>("body").orEmpty(),
+                    channelId = call.argument<String>("channelId") ?: CHANNEL_DIRECT,
+                    isGroup = call.argument<Boolean>("isGroup") ?: false,
+                    playSound = call.argument<Boolean>("playSound") ?: true,
+                    timestampMs = call.argument<Number>("timestampMs")?.toLong()
+                        ?: System.currentTimeMillis(),
+                    avatarBytes = call.argument<ByteArray>("avatarBytes"),
+                )
+                result.success(true)
+            }
+            "cancelChatNotification" -> {
+                val chatId = call.argument<String>("chatId").orEmpty()
+                if (chatId.isNotEmpty()) cancelChat(context, chatId)
+                result.success(true)
+            }
+            "revokeMessageNotification" -> {
+                val chatId = call.argument<String>("chatId").orEmpty()
+                val messageId = call.argument<String>("messageId").orEmpty()
+                if (chatId.isNotEmpty() && messageId.isNotEmpty()) {
+                    revokeMessage(context, chatId, messageId)
+                }
+                result.success(true)
+            }
+            "peekPendingActions" -> result.success(peekPendingActions(context))
+            "ackPendingAction" -> {
+                val actionId = call.argument<String>("actionId").orEmpty()
+                if (actionId.isNotEmpty()) removePendingAction(context, actionId)
+                result.success(true)
+            }
+            "scheduleLauncherIcon" -> {
+                val aliasKey = call.argument<String>("alias") ?: "default"
+                if (!ALLOWED_ICON_ALIASES.containsKey(aliasKey)) {
+                    result.error("UNKNOWN_ALIAS", "Alias not in the allow-list", null)
+                    return
+                }
+                context.getSharedPreferences(PREF_LAUNCHER, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_PENDING_ALIAS, aliasKey)
+                    .apply()
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    // ================= الأيقونة =================
+
+    /// بتنفّذ تبديل الأيقونة المطلوب.
+    ///
+    /// بتتنادى من `MainActivity.onStop()` بس: تعطيل الـactivity اللي بيستقبل
+    /// الـintent والتطبيق شغال في وش المستخدم بيقفله (أو بيطلّع شاشة بيضا).
+    /// الترتيب مهم: نفعّل الجديدة الأول وبعدين نعطّل الباقي، وإلا في اللحظة
+    /// اللي بينهم التطبيق مالوش أيقونة على الشاشة الرئيسية.
+    fun applyPendingLauncherIcon(context: Context) {
+        val prefs = context.getSharedPreferences(PREF_LAUNCHER, Context.MODE_PRIVATE)
+        val requested = prefs.getString(KEY_PENDING_ALIAS, null) ?: return
+        val targetSuffix = ALLOWED_ICON_ALIASES[requested] ?: return
+        val manager = context.packageManager
+
+        val target = ComponentName(context, "${context.packageName}.$targetSuffix")
+        if (!isDeclared(manager, target)) {
+            // الاسم في الخريطة بس الـalias مش معلن في المانيفست: منعملش
+            // أي حاجة بدل ما نعطّل الأيقونات كلها ونسيب المستخدم من غير أيقونة.
+            prefs.edit().remove(KEY_PENDING_ALIAS).apply()
+            return
+        }
+
+        val targetState = manager.getComponentEnabledSetting(target)
+        if (targetState != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            manager.setComponentEnabledSetting(
+                target,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+            for (suffix in ALLOWED_ICON_ALIASES.values) {
+                if (suffix == targetSuffix) continue
+                val other = ComponentName(context, "${context.packageName}.$suffix")
+                if (!isDeclared(manager, other)) continue
+                manager.setComponentEnabledSetting(
+                    other,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+        }
+        prefs.edit().remove(KEY_PENDING_ALIAS).apply()
+    }
+
+    private fun isDeclared(manager: PackageManager, component: ComponentName): Boolean {
+        return try {
+            manager.getActivityInfo(component, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    // ================= عرض الإشعار =================
+
+    fun showMessagingNotification(
+        context: Context,
+        chatId: String,
+        chatTitle: String,
+        senderName: String,
+        messageId: String,
+        body: String,
+        channelId: String,
+        isGroup: Boolean,
+        playSound: Boolean,
+        timestampMs: Long,
+        avatarBytes: ByteArray? = null,
+    ) {
+        ensureChannels(context)
+        val entry = appendToHistory(
+            context = context,
+            chatId = chatId,
+            messageId = messageId,
+            senderName = senderName,
+            body = body,
+            timestampMs = timestampMs,
+            isSelf = false,
+            chatTitle = chatTitle,
+            channelId = channelId,
+            isGroup = isGroup,
+        )
+        postFromHistory(context, chatId, entry, playSound, avatarBytes)
+    }
+
+    /// بتضيف رد المستخدم نفسه للسجل وتعيد رسم الكارت بهدوء.
+    ///
+    /// ليه: بعد ما المستخدم يكتب الرد من الإشعار، أندرويد بيسيب مؤشر
+    /// «جاري الإرسال» في الكارت لحد ما الإشعار يتحدّث. تحديثه برسالة «أنت: …»
+    /// بيقفل المؤشر فورًا، والرد بيتسجل في السجل كجزء من المحادثة.
+    fun appendSelfReplyAndRefresh(
+        context: Context,
+        chatId: String,
+        replyText: String,
+        chatTitle: String,
+        channelId: String,
+        isGroup: Boolean,
+    ) {
+        val entry = appendToHistory(
+            context = context,
+            chatId = chatId,
+            messageId = "local_${UUID.randomUUID()}",
+            senderName = "أنت",
+            body = replyText,
+            timestampMs = System.currentTimeMillis(),
+            isSelf = true,
+            chatTitle = chatTitle,
+            channelId = channelId,
+            isGroup = isGroup,
+        )
+        postFromHistory(context, chatId, entry, playSound = false, avatarBytes = null)
+    }
+
+    private fun postFromHistory(
+        context: Context,
+        chatId: String,
+        entry: JSONObject,
+        playSound: Boolean,
+        avatarBytes: ByteArray?,
+    ) {
+        val messages = entry.optJSONArray("messages") ?: return
+        if (messages.length() == 0) {
+            cancelChat(context, chatId)
+            return
+        }
+
+        val chatTitle = entry.optString("chatTitle", APP_LABEL)
+        val channelId = entry.optString("channelId", CHANNEL_DIRECT)
+        val isGroup = entry.optBoolean("isGroup", false)
+
+        // اسم المستخدم المحلي: MessagingStyle بيحسب «أنت» من الـPerson ده.
+        val localUser = Person.Builder().setName("أنت").build()
+        val style = NotificationCompat.MessagingStyle(localUser)
+            .setGroupConversation(isGroup)
+            .setConversationTitle(if (isGroup) chatTitle else null)
+
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index) ?: continue
+            val isSelf = message.optBoolean("isSelf", false)
+            val sender = if (isSelf) {
+                null
+            } else {
+                val name = message.optString("sender", chatTitle).ifEmpty { chatTitle }
+                Person.Builder()
+                    .setName(name)
+                    .setKey("$chatId:$name")
+                    .build()
+            }
+            style.addMessage(
+                message.optString("text", ""),
+                message.optLong("ts", System.currentTimeMillis()),
+                sender,
+            )
+        }
+
+        // فتح المحادثة: نفس مسار اللينك اللي المانيفست بيعرفه
+        // (`messenger://chat/<id>`)، فالضغط بيفتح الشات نفسها.
+        val openIntent = Intent(Intent.ACTION_VIEW).apply {
+            data = Uri.parse(CHAT_URI_PREFIX + Uri.encode(chatId))
+            setClassName(context, MainActivity::class.java.name)
+            putExtra(EXTRA_CHAT_ID, chatId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            stableId("open:$chatId"),
+            openIntent,
+            immutableFlags(),
+        )
+
+        // الرد المباشر: لازم FLAG_MUTABLE على أندرويد ١٢+، وإلا النظام مش
+        // بيقدر يحط نص المستخدم في الـIntent والرد بيفشل من غير أي رسالة.
+        val replyIntent = Intent(context, RasayelNotificationActionReceiver::class.java).apply {
+            action = ACTION_INLINE_REPLY
+            putExtra(EXTRA_CHAT_ID, chatId)
+            putExtra(EXTRA_CHAT_TITLE, chatTitle)
+            putExtra(EXTRA_CHANNEL_ID, channelId)
+            putExtra(EXTRA_IS_GROUP, isGroup)
+        }
+        val replyPending = PendingIntent.getBroadcast(
+            context,
+            stableId("reply:$chatId"),
+            replyIntent,
+            mutableFlags(),
+        )
+        val remoteInput = RemoteInput.Builder(KEY_REPLY_TEXT)
+            .setLabel("اكتب ردك...")
+            .build()
+        val replyAction = NotificationCompat.Action.Builder(
+            android.R.drawable.ic_menu_send,
+            "رد",
+            replyPending,
+        )
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(true)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .build()
+
+        // تحديد كمقروء وكتم: مفيش حمولة بتترجع للتطبيق، فمفيش سبب تبقى
+        // قابلة للتعديل — IMMUTABLE هو الافتراضي الآمن.
+        val readIntent = Intent(context, RasayelNotificationActionReceiver::class.java).apply {
+            action = ACTION_MARK_READ
+            putExtra(EXTRA_CHAT_ID, chatId)
+        }
+        val readAction = NotificationCompat.Action.Builder(
+            0,
+            "تحديد كمقروء",
+            PendingIntent.getBroadcast(
+                context,
+                stableId("read:$chatId"),
+                readIntent,
+                immutableFlags(),
+            ),
+        )
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
+            .build()
+
+        val muteIntent = Intent(context, RasayelNotificationActionReceiver::class.java).apply {
+            action = ACTION_MUTE_CHAT
+            putExtra(EXTRA_CHAT_ID, chatId)
+        }
+        val muteAction = NotificationCompat.Action.Builder(
+            0,
+            "كتم",
+            PendingIntent.getBroadcast(
+                context,
+                stableId("mute:$chatId"),
+                muteIntent,
+                immutableFlags(),
+            ),
+        )
+            .setShowsUserInterface(false)
+            .build()
+
+        val smallIcon = smallIconRes(context)
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(smallIcon)
+            .setColor(accentColor(context))
+            .setStyle(style)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(
+                if (channelId == CHANNEL_DIRECT) {
+                    NotificationCompat.PRIORITY_HIGH
+                } else {
+                    NotificationCompat.PRIORITY_DEFAULT
+                },
+            )
+            .setGroup(GROUP_MESSAGES)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(!playSound)
+            .setContentIntent(openPending)
+            .addAction(replyAction)
+            .addAction(readAction)
+            .addAction(muteAction)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+
+        if (!playSound) builder.setSilent(true)
+
+        avatarBytes?.let { bytes ->
+            createCircularAvatar(bytes)?.let { builder.setLargeIcon(it) }
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(stableId("chat:$chatId"), builder.build())
+            updateSummaryNotification(context, smallIcon)
+        } catch (_: SecurityException) {
+            // إذن POST_NOTIFICATIONS مرفوض على أندرويد ١٣+: مفيش إشعار،
+            // ومفيش حاجة تانية نقدر نعملها من هنا.
+        }
+    }
+
+    /// الملخّص: إشعار واحد بيجمع المحادثات، وبيختفي لما تبقى محادثة واحدة.
+    ///
+    /// الأعداد بتتحسب من السجل المحفوظ مش من عدّاد في الذاكرة: العملية
+    /// ممكن تكون اتقتلت ورجعت.
+    private fun updateSummaryNotification(context: Context, smallIcon: Int) {
+        val prefs = context.getSharedPreferences(PREF_HISTORY, Context.MODE_PRIVATE)
+        var chats = 0
+        var messages = 0
+        for (key in prefs.all.keys) {
+            val raw = prefs.getString(key, null) ?: continue
+            val entry = try {
+                JSONObject(raw)
+            } catch (_: Exception) {
+                continue
+            }
+            val count = entry.optJSONArray("messages")?.length() ?: 0
+            if (count == 0) continue
+            chats++
+            messages += count
+        }
+
+        val manager = NotificationManagerCompat.from(context)
+        if (chats < 2) {
+            manager.cancel(SUMMARY_NOTIFICATION_ID)
+            return
+        }
+        val summary = NotificationCompat.Builder(context, CHANNEL_DIRECT)
+            .setSmallIcon(smallIcon)
+            .setColor(accentColor(context))
+            .setContentTitle(APP_LABEL)
+            .setContentText("لديك $chats محادثات غير مقروءة")
+            .setStyle(
+                NotificationCompat.InboxStyle().setSummaryText("$chats محادثات · $messages رسالة"),
+            )
+            .setGroup(GROUP_MESSAGES)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .build()
+        try {
+            manager.notify(SUMMARY_NOTIFICATION_ID, summary)
+        } catch (_: SecurityException) {
+            // نفس سبب الإشعار العادي: الإذن مرفوض
+        }
+    }
+
+    fun cancelChat(context: Context, chatId: String) {
+        context.getSharedPreferences(PREF_HISTORY, Context.MODE_PRIVATE)
+            .edit()
+            .remove(chatId)
+            .apply()
+        NotificationManagerCompat.from(context).cancel(stableId("chat:$chatId"))
+        updateSummaryNotification(context, smallIconRes(context))
+    }
+
+    /// مسح رسالة واحدة من كارت الإشعار (اتشالت أو اتحذفت للجميع).
+    fun revokeMessage(context: Context, chatId: String, messageId: String) {
+        val prefs = context.getSharedPreferences(PREF_HISTORY, Context.MODE_PRIVATE)
+        val raw = prefs.getString(chatId, null) ?: return
+        val entry = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return
+        }
+        val oldMessages = entry.optJSONArray("messages") ?: return
+        val remaining = JSONArray()
+        for (index in 0 until oldMessages.length()) {
+            val item = oldMessages.optJSONObject(index) ?: continue
+            if (item.optString("id") != messageId) remaining.put(item)
+        }
+        if (remaining.length() == 0) {
+            cancelChat(context, chatId)
+            return
+        }
+        entry.put("messages", remaining)
+        prefs.edit().putString(chatId, entry.toString()).apply()
+        postFromHistory(context, chatId, entry, playSound = false, avatarBytes = null)
+    }
+
+    private fun appendToHistory(
+        context: Context,
+        chatId: String,
+        messageId: String,
+        senderName: String,
+        body: String,
+        timestampMs: Long,
+        isSelf: Boolean,
+        chatTitle: String,
+        channelId: String,
+        isGroup: Boolean,
+    ): JSONObject {
+        val prefs = context.getSharedPreferences(PREF_HISTORY, Context.MODE_PRIVATE)
+        val entry = prefs.getString(chatId, null)?.let {
+            try {
+                JSONObject(it)
+            } catch (_: Exception) {
+                null
+            }
+        } ?: JSONObject()
+        val oldMessages = entry.optJSONArray("messages") ?: JSONArray()
+
+        // نفس الرسالة ممكن توصل مرتين (إعادة محاولة من السيرفر): بنستبدل
+        // القديمة بدل ما نكررها في الكارت.
+        val items = mutableListOf<JSONObject>()
+        for (index in 0 until oldMessages.length()) {
+            val item = oldMessages.optJSONObject(index) ?: continue
+            if (item.optString("id") != messageId) items.add(item)
+        }
+        items.add(
+            JSONObject()
+                .put("id", messageId)
+                .put("sender", senderName)
+                .put("text", body)
+                .put("ts", timestampMs)
+                .put("isSelf", isSelf),
+        )
+        val kept = if (items.size > MAX_HISTORY_PER_CHAT) {
+            items.subList(items.size - MAX_HISTORY_PER_CHAT, items.size)
+        } else {
+            items
+        }
+        val messages = JSONArray()
+        kept.forEach { messages.put(it) }
+
+        entry.put("chatTitle", chatTitle)
+            .put("channelId", channelId)
+            .put("isGroup", isGroup)
+            .put("messages", messages)
+        prefs.edit().putString(chatId, entry.toString()).apply()
+        return entry
+    }
+
+    // ================= طابور التسليم =================
+
+    /// بتسجّل رد/أمر من الإشعار في طابور على الجهاز لحد ما Flutter يأكّد
+    /// استلامه ([removePendingAction]).
+    ///
+    /// من غير الطابور ده، الرد اللي بيتكتب والتطبيق مقفول (أو النت قاطع)
+    /// كان بيضيع: أندرويد بيعتبره «اتسلّم» أول ما البث يخلص.
+    fun enqueuePendingAction(context: Context, type: String, chatId: String, text: String = "") {
+        val actionId = UUID.randomUUID().toString()
+        synchronized(pendingLock) {
+            val prefs = context.getSharedPreferences(PREF_PENDING, Context.MODE_PRIVATE)
+            val list = JSONArray(prefs.getString(KEY_PENDING_LIST, EMPTY_LIST))
+            list.put(
+                JSONObject()
+                    .put("actionId", actionId)
+                    .put("type", type)
+                    .put("chatId", chatId)
+                    .put("text", text)
+                    .put("createdAtMs", System.currentTimeMillis()),
+            )
+            // commit مش apply: لازم العنصر يبقى على القرص قبل ما البث يخلص،
+            // وإلا العملية تتقتل والعنصر يضيع.
+            prefs.edit().putString(KEY_PENDING_LIST, list.toString()).commit()
+        }
+
+        // لو محرّك Flutter صاحي، نبلّغه فورًا بدل ما يستنى فتح التطبيق.
+        channel?.invokeMethod(
+            "onNativePendingAction",
+            mapOf(
+                "actionId" to actionId,
+                "type" to type,
+                "chatId" to chatId,
+                "text" to text,
+            ),
+        )
+    }
+
+    fun peekPendingActions(context: Context): List<Map<String, Any>> {
+        val prefs = context.getSharedPreferences(PREF_PENDING, Context.MODE_PRIVATE)
+        val list = synchronized(pendingLock) {
+            JSONArray(prefs.getString(KEY_PENDING_LIST, EMPTY_LIST))
+        }
+        val actions = mutableListOf<Map<String, Any>>()
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            actions.add(
+                mapOf(
+                    "actionId" to item.optString("actionId"),
+                    "type" to item.optString("type"),
+                    "chatId" to item.optString("chatId"),
+                    "text" to item.optString("text"),
+                    "createdAtMs" to item.optLong("createdAtMs"),
+                ),
+            )
+        }
+        return actions
+    }
+
+    fun removePendingAction(context: Context, actionId: String) {
+        synchronized(pendingLock) {
+            val prefs = context.getSharedPreferences(PREF_PENDING, Context.MODE_PRIVATE)
+            val list = JSONArray(prefs.getString(KEY_PENDING_LIST, EMPTY_LIST))
+            val next = JSONArray()
+            for (index in 0 until list.length()) {
+                val item = list.optJSONObject(index) ?: continue
+                if (item.optString("actionId") != actionId) next.put(item)
+            }
+            prefs.edit().putString(KEY_PENDING_LIST, next.toString()).commit()
+        }
+    }
+
+    // ================= مساعدات =================
+
+    /// requestCode ومعرّف إشعار من نص.
+    ///
+    /// `and 0x7FFFFFFF` مش `Math.abs`: `abs(Int.MIN_VALUE)` بترجع
+    /// `Int.MIN_VALUE` نفسه (سالب)، فيبقى الـrequestCode سالب، وكمان
+    /// `abs(x)` و`abs(-x)` بيدّوا نفس الرقم لقيمتين مختلفتين — يعني أزرار
+    /// محادثتين بيتشاركوا نفس الـPendingIntent.
+    private fun stableId(key: String): Int = key.hashCode() and 0x7FFFFFFF
+
+    private fun immutableFlags(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+    }
+
+    /// الرد المباشر: FLAG_MUTABLE إجباري من أندرويد ١٢ (S) عشان النظام
+    /// يقدر يحط نص المستخدم في الـIntent. تحته الـflag مش موجود أصلاً.
+    private fun mutableFlags(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+    }
+
+    /// أيقونة الإشعار الأحادية اللي التطبيق بيستخدمها فعلاً (نفس اللي في
+    /// مانيفست FCM)، مع أيقونة النظام كاحتياطي لو الاسم اتغيّر.
+    private fun smallIconRes(context: Context): Int {
+        val res = context.resources.getIdentifier("ic_stat_notify", "drawable", context.packageName)
+        return if (res != 0) res else android.R.drawable.stat_notify_chat
+    }
+
+    /// لون التطبيق في الإشعار — نفس لون `rasayel_notif_accent` اللي
+    /// مانيفست FCM بيستخدمه.
+    private fun accentColor(context: Context): Int {
+        return ContextCompat.getColor(context, R.color.rasayel_notif_accent)
+    }
+
+    private fun createCircularAvatar(bytes: ByteArray): Bitmap? {
+        return try {
+            val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val side = minOf(raw.width, raw.height, MAX_AVATAR_PX)
+            if (side <= 0) return null
+            val scaled = Bitmap.createScaledBitmap(raw, side, side, true)
+            val output = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(output)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val rect = Rect(0, 0, side, side)
+            canvas.drawARGB(0, 0, 0, 0)
+            canvas.drawCircle(side / 2f, side / 2f, side / 2f, paint)
+            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(scaled, rect, rect, paint)
+            if (scaled !== raw) scaled.recycle()
+            raw.recycle()
+            output
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+    }
+}
+
+/// مستقبل أزرار الإشعار (رد / تحديد كمقروء / كتم).
+///
+/// مسجّل في المانيفست بـ`exported="false"`: البث بييجي من النظام عن طريق
+/// PendingIntent صريح على الكلاس ده، مش من تطبيق تاني.
+class RasayelNotificationActionReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val chatId = intent.getStringExtra(RasayelNotificationBridge.EXTRA_CHAT_ID) ?: return
+        when (intent.action) {
+            RasayelNotificationBridge.ACTION_INLINE_REPLY -> {
+                val replyText = RemoteInput.getResultsFromIntent(intent)
+                    ?.getCharSequence(RasayelNotificationBridge.KEY_REPLY_TEXT)
+                    ?.toString()
+                    ?.trim()
+                    .orEmpty()
+                if (replyText.isEmpty()) return
+
+                val chatTitle = intent.getStringExtra(RasayelNotificationBridge.EXTRA_CHAT_TITLE)
+                    ?: ""
+                val channelId = intent.getStringExtra(RasayelNotificationBridge.EXTRA_CHANNEL_ID)
+                    ?: RasayelNotificationBridge.CHANNEL_DIRECT
+                val isGroup = intent.getBooleanExtra(
+                    RasayelNotificationBridge.EXTRA_IS_GROUP,
+                    false,
+                )
+
+                // الكارت بيتحدّث فورًا برسالة «أنت: …» عشان مؤشر الانتظار
+                // في الإشعار يقفل.
+                RasayelNotificationBridge.appendSelfReplyAndRefresh(
+                    context = context,
+                    chatId = chatId,
+                    replyText = replyText,
+                    chatTitle = chatTitle,
+                    channelId = channelId,
+                    isGroup = isGroup,
+                )
+                RasayelNotificationBridge.enqueuePendingAction(
+                    context = context,
+                    type = "reply",
+                    chatId = chatId,
+                    text = replyText,
+                )
+            }
+            RasayelNotificationBridge.ACTION_MARK_READ -> {
+                RasayelNotificationBridge.cancelChat(context, chatId)
+                RasayelNotificationBridge.enqueuePendingAction(context, "mark_read", chatId)
+            }
+            RasayelNotificationBridge.ACTION_MUTE_CHAT -> {
+                RasayelNotificationBridge.cancelChat(context, chatId)
+                RasayelNotificationBridge.enqueuePendingAction(context, "mute_chat", chatId)
+            }
+        }
+    }
+}

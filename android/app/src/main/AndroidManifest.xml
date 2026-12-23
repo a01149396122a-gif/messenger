@@ -79,10 +79,11 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
+            <!-- MAIN/LAUNCHER اتنقلت لـactivity-alias تحت (IconDefault).
+                 لو فضلت هنا كمان، التطبيق بيطلع مرتين على الشاشة الرئيسية:
+                 مرة من الـactivity ومرة من الـalias. الأيقونة بتتبدّل
+                 بتفعيل alias وتعطيل التاني، فالأكشن لازم يكون في مكان
+                 واحد بس. -->
             <!-- «شارك مع رسايل» من أي تطبيق تاني: نص/لينك، صورة، أو ملف. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -144,6 +145,30 @@
                     android:pathPrefix="/messenger-web" />
             </intent-filter>
         </activity>
+        <!-- أيقونة التطبيق على الشاشة الرئيسية.
+             الأكشن MAIN/LAUNCHER في alias مش في الـactivity: أندرويد بيسمح
+             بتفعيل/تعطيل alias وقت التشغيل، ودي الطريقة الوحيدة لتبديل
+             الأيقونة من غير ما التطبيق يتشال ويتثبت تاني. alias واحد بس
+             مفعّل في أي وقت (الباقي enabled="false"). -->
+        <activity-alias
+            android:name=".IconDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- أزرار الإشعار (رد/تحديد كمقروء/كتم).
+             exported="false": البث بييجي من النظام عن طريق PendingIntent
+             صريح على الكلاس ده، مش من تطبيق تاني — مفيش intent-filter،
+             ومفيش تطبيق برّه يقدر يبعتله. -->
+        <receiver
+            android:name=".RasayelNotificationActionReceiver"
+            android:exported="false" />
         <!-- عرض «أضف الحزمة» من تطبيق ملصقات تاني. البث بييجي من بره
              التطبيق، فلازم exported=true (من غير صلاحية مخصصة: العرض
              نفسه مش بيقرا بيانات المستخدم، والملف بييجي معاه).

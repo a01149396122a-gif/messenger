@@ -17,6 +17,8 @@ import 'models/chat_summary.dart';
 import 'models/message.dart';
 import 'notification_counts.dart';
 import 'notified_log.dart';
+import 'native_notification_bridge.dart';
+import 'outbox.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
 import 'profile_cache.dart';
@@ -62,6 +64,11 @@ class NotificationService with WidgetsBindingObserver {
   String? _pausedActiveChat;
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+
+  /// الجسر الأصلي: طابور الردود اللي المستخدم عملها من الإشعار، ومسح
+  /// إشعار رسالة اتشالت، وطلب تبديل الأيقونة. عرض الإشعار نفسه لسه على
+  /// البلجن فوق — الجسر مش بديل ليه في النسخة دي.
+  final NativeNotificationBridge _nativeBridge = NativeNotificationBridge.instance;
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
   /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
   StreamSubscription<Map<String, dynamic>>? _messageSub;
@@ -148,6 +155,86 @@ class NotificationService with WidgetsBindingObserver {
     } catch (_) {
       // نفس الكلام: الإشعارات مش حرجة
     }
+  }
+
+  // ================= جسر الإشعارات الأصلي =================
+
+  /// تنفيذ الأفعال اللي المستخدم عملها من الإشعار.
+  ///
+  /// كل فعل بيتأكّد **بعد** ما يتنفّذ. لو التطبيق اتقفل في النص، الفعل
+  /// بيفضل في الطابور ويتنفّذ تاني في الفتحة الجاية — التكرار أرحم من
+  /// رد بيضيع.
+  Future<void> _drainNativeActions() async {
+    try {
+      final actions = await _nativeBridge.peekPendingActions();
+      for (final action in actions) {
+        await _handleNativeAction(action);
+      }
+    } catch (_) {
+      // مفيش جسر على الجهاز ده، أو الطابور اتقري بايظ: مفيش حاجة نعملها
+    }
+  }
+
+  /// نفس الطابور بس من غير تنفيذ — تسجيل خروج.
+  Future<void> _discardNativeActions() async {
+    try {
+      final actions = await _nativeBridge.peekPendingActions();
+      for (final action in actions) {
+        await _nativeBridge.ackPendingAction(action.actionId);
+      }
+    } catch (_) {
+      // نفس الكلام
+    }
+  }
+
+  /// فعل واحد من الإشعار. بيرجّع من غير تأكيد لو مش عارف يتعامل معاه
+  /// (يفضل في الطابور أحسن من إنه يتأكّد ويضيع).
+  Future<void> _handleNativeAction(NativePendingAction action) async {
+    try {
+      switch (action.type) {
+        case NativePendingAction.reply:
+          final text = action.text.trim();
+          if (text.isEmpty) break;
+          // الرد بيدخل طابور الإرسال بتاع التطبيق نفسه (نفس مسار
+          // «مفيش نت»): بيتحفظ على الجهاز ويتبعت لوحده لما الشبكة ترجع،
+          // والـclientMsgId بيمنع تكراره لو الطابور اتنفّذ مرتين.
+          final queued = await Outbox.instance.enqueue(OutboxItem(
+            clientMsgId: newClientMessageId(),
+            chatId: action.chatId,
+            text: text,
+            createdAt: DateTime.now(),
+          ));
+          if (!queued) return;
+        case NativePendingAction.markRead:
+          await clearForChat(action.chatId);
+        case NativePendingAction.muteChat:
+          setMutedChats(<String>{..._mutedChats, action.chatId});
+        default:
+          return;
+      }
+      await _nativeBridge.ackPendingAction(action.actionId);
+    } catch (_) {
+      // الفعل يفضل في الطابور ويتحاول تاني في الفتحة الجاية
+    }
+  }
+
+  /// مسح رسالة من كارت إشعار المحادثة (اتشالت أو اتحذفت للجميع).
+  ///
+  /// لسه مفيش مستدعي: الحذف للجميع عايش في شاشة المحادثة، والطبقة دي
+  /// بتستقبل الأمر بس. الإشعار لوحده بيتصلّح أول رسالة جديدة.
+  Future<void> revokeMessage({required String chatId, required String messageId}) {
+    return _nativeBridge.revokeMessageNotification(
+      chatId: chatId,
+      messageId: messageId,
+    );
+  }
+
+  /// طلب تبديل أيقونة التطبيق. التنفيذ الفعلي في `MainActivity.onStop()`.
+  ///
+  /// لسه مفيش مستدعي: اختيار الأيقونة في الإعدادات، والشاشة مش جزء من
+  /// الشغل ده. بيرجّع false لو الاسم مش مسموح أو الجهاز مش أندرويد.
+  Future<bool> scheduleLauncherIcon(String alias) {
+    return _nativeBridge.scheduleLauncherIcon(alias);
   }
 
   /// المحادثات المكتومة — بنسكت عنها تمامًا.
@@ -390,6 +477,10 @@ class NotificationService with WidgetsBindingObserver {
       }
     });
     await init();
+    // رد/تأكيد/كتم اللي المستخدم عمله من الإشعار والتطبيق مقفول (أو في
+    // الخلفية): بيتقرا من الطابور على الجهاز ويتنفّذ ويتأكّد.
+    _nativeBridge.listen((action) => unawaited(_handleNativeAction(action)));
+    unawaited(_drainNativeActions());
     await _refreshChats();
   }
 
@@ -398,6 +489,10 @@ class NotificationService with WidgetsBindingObserver {
     _repository = null;
     _activeChatId = null;
     _chats.clear();
+    // أفعال الإشعارات اللي لسه في الطابور بتاعة الحساب اللي خارج: تتأكّد
+    // وتترمي بدل ما تتنفّذ بعدين بحساب تاني على نفس الجهاز (رد حساب حد
+    // يتبعت من حساب حد تاني).
+    unawaited(_discardNativeActions());
     // الكتم والمستخدم بتوع الحساب اللي خرج ما يفضلوش للحساب اللي بعده.
     _mutedChats = <String>{};
     _mutedLoaded = true;
