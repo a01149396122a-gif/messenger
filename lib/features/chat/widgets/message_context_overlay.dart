@@ -305,6 +305,11 @@ class _MessageContextOverlayPage extends StatelessWidget {
     final AppMotion motion = context.motion;
     final Size screen = MediaQuery.sizeOf(context);
     final EdgeInsets safe = MediaQuery.viewPaddingOf(context);
+    // شريط الحالة: القائمة بتحل مكان الهيدر، والهيدر بيقعد تحت شريط الحالة
+    // دايمًا. MediaQuery بترجّع صفر في وضع ملء الشاشة وفي الاختبارات،
+    // فبنحجز ارتفاع شريط الحالة القياسي كحد أدنى بدل ما الأيقونات تلزق في
+    // حرف الشاشة.
+    final double topInset = math.max(safe.top, Space.u24);
     final bool isRtl = Directionality.of(context) == TextDirection.rtl;
 
     // منحنى واحد للفتح والقفل: بيبدأ سريع ويقف بهدوء.
@@ -333,7 +338,7 @@ class _MessageContextOverlayPage extends StatelessWidget {
 
     const double barGap = Space.u8;
     final double headerHeight =
-        safe.top + MessageOverlayMetrics.selectionBarHeight;
+        topInset + MessageOverlayMetrics.selectionBarHeight;
 
     // عرض الشريط على قد محتواه مش على قد الفقاعة: ثمانية إيموجي و«+» مش
     // بيسعوا في عرض فقاعة قصيرة، وواتساب بيعرضهم بعرض أوسع من الفقاعة.
@@ -413,7 +418,7 @@ class _MessageContextOverlayPage extends StatelessWidget {
               opacity: eased,
               child: _SelectionActionBar(
                 height: headerHeight,
-                topInset: safe.top,
+                topInset: topInset,
                 inline: inlineActions,
                 overflow: overflowActions,
                 accentColor: accentColor,
