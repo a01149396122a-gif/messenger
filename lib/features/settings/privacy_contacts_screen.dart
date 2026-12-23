@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
@@ -45,12 +46,19 @@ class _PrivacyContactsScreenState extends State<PrivacyContactsScreen> {
       if (mounted) _refresh();
     } catch (error) {
       if (mounted) {
+        // نص السيرفر الخام مش بيتعرض: Postgres بيرجّع إنجليزي داخلي
+        // («duplicate key value violates…») في واجهة عربية، والباقي في
+        // الشاشة دي (زي _ContactsError) بيتحوّل لعربي. النص بيروح للوج
+        // في وضع التطوير بس عشان نلاقي الحالات الجديدة.
+        final raw =
+            error is PostgrestException ? error.message.trim() : '';
+        if (kDebugMode && raw.isNotEmpty) {
+          debugPrint('[contacts] رسالة سيرفر: $raw');
+        }
         // سببين مختلفين مايتخلطوش في رسالة واحدة.
         final message = error is TimeoutException
             ? 'السيرفر ماردش. جرّب تاني.'
-            : error is PostgrestException && error.message.trim().isNotEmpty
-                ? error.message
-                : 'التغيير متحفظش. اتأكد من الاتصال وجرّب تاني.';
+            : 'التغيير متحفظش. اتأكد من الاتصال وجرّب تاني.';
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
