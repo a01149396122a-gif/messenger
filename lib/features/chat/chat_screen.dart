@@ -24,6 +24,7 @@ import '../calls/call_history_screen.dart';
 import '../../data/builtin_stickers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/crash_reporting.dart';
+import '../../data/cache_save_guard.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
@@ -288,6 +289,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// والبلجن بيعيد كتابة ملف الإعدادات كله كل مرة. في محادثة نشطة ده كان
   /// كتابة كاملة مع كل رسالة واصلة.
   Timer? _cacheSaveTimer;
+
+  /// ترتيب الحفظ: الرسايل الأول، والـrevision بعدها وبنفس اللقطة.
+  final CacheSaveGuard _cacheSaveGuard = CacheSaveGuard();
   static const Duration _cacheSaveDebounce = Duration(seconds: 2); // design-lint: ok (مؤقت أو مهلة، مش حركة)
 
   /// لينكات موقّعة للمرفقات — المفتاح هو id الرسالة مش المسار.
@@ -709,7 +713,7 @@ class _ChatScreenState extends State<ChatScreen>
     _cacheSaveTimer?.cancel();
     _cacheSaveTimer = Timer(_cacheSaveDebounce, () {
       _cacheSaveTimer = null;
-      unawaited(_store.save(widget.chat.id, _visible()));
+      unawaited(_saveCacheSnapshot());
     });
   }
 
@@ -718,7 +722,23 @@ class _ChatScreenState extends State<ChatScreen>
     if (timer == null) return;
     timer.cancel();
     _cacheSaveTimer = null;
-    await _store.save(widget.chat.id, _visible());
+    await _saveCacheSnapshot();
+  }
+
+  /// حفظ لقطة واحدة من الرسايل، وبعدها الـrevision.
+  ///
+  /// قبل كده كان `save` بيتدبّس و`saveRevision` بيتنادى فورًا: لو التطبيق
+  /// اتقفل بينهم، الـrevision اتحفظ والرسايل لأ، والمزامنة بعدها بتفترض إن
+  /// كل اللي قبل الـrevision متخزّن — يعني رسايل بتتخطّى للأبد.
+  Future<void> _saveCacheSnapshot() async {
+    final revision = _cachedRevision;
+    final wrote = await _cacheSaveGuard.save(
+      saveMessages: () => _store.save(widget.chat.id, _visible()),
+      revision: revision,
+      saveRevision: (rev) => _store.saveRevision(widget.chat.id, rev),
+    );
+    // وصل revision أحدث وإحنا بنحفظ: اللقطة الجاية هي اللي تحمله.
+    if (wrote && _cachedRevision > revision) _scheduleCacheSave();
   }
 
   @override
@@ -1057,8 +1077,10 @@ class _ChatScreenState extends State<ChatScreen>
           if (m.revision > maxRev) maxRev = m.revision;
         }
         if (maxRev > _cachedRevision) {
+          // الذاكرة بتتحدّث فورًا، والقرص بياخد الـrevision جوه
+          // _saveCacheSnapshot بعد ما حفظ الرسايل ينجح — مش هنا.
           _cachedRevision = maxRev;
-          unawaited(_store.saveRevision(widget.chat.id, maxRev));
+          _scheduleCacheSave();
         }
         // بنعلّم مقروء بس لو الرسايل ظاهرة على الشاشة فعلاً.
         if (_atBottom) _scheduleRead();
