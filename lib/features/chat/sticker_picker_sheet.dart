@@ -283,12 +283,38 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                                     final pack = packs[index];
                                     final removable =
                                         pack.id != BuiltinStickers.packId;
+                                    final selected = _tab == index;
                                     final chip = ChoiceChip(
-                                      label: Text(
-                                        pack.name,
-                                        style: context.texts.labelSmall!,
+                                      // labelSmall لونه لون نص الشارة
+                                      // (unreadBadgeText) يعني أبيض على
+                                      // شيب أبيض: اسم الحزمة كان بيختفي
+                                      // في الوضع النهاري. بنختار اللون حسب
+                                      // حالة الشيب بدل ما نسيبه للتوكن ده.
+                                      // الاسم ممكن يوصل ٦٠ حرف، فبنحدّد
+                                      // أقصى عرض للشيب ونقصّ بـellipsis
+                                      // بدل ما الشيب يطلع برّه الشاشة
+                                      // على ٣٢٠.
+                                      label: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxWidth:
+                                              MediaQuery.sizeOf(context)
+                                                      .width *
+                                                  0.5,
+                                        ),
+                                        child: Text(
+                                          pack.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: context.texts.labelSmall!
+                                              .copyWith(
+                                            color: selected
+                                                ? context.colors.onPrimary
+                                                : context
+                                                    .colors.textSecondary,
+                                          ),
+                                        ),
                                       ),
-                                      selected: _tab == index,
+                                      selected: selected,
                                       onSelected: (_) =>
                                           setState(() => _tab = index),
                                     );

@@ -142,6 +142,28 @@ void main() {
       expect(find.text('حذف الحزمة؟'), findsNothing);
       expect(store.removed, isEmpty);
     });
+
+    testWidgets('اسم حزمة طويل بيتقصّ جوّه التاب على 320 من غير overflow',
+        (tester) async {
+      // ٦٠ حرف مسموحين في اسم الحزمة، فالشيب مش مسموح يطلع بره الشاشة.
+      const longName =
+          'ملصقاتي المفضلة جدًا واللي بحبها أكتر من أي حاجة تانية خالص';
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final store = _FakeStore(<StickerPack>[_pack('pack-a', longName)]);
+      await _pumpSheet(tester, store);
+
+      // أي RenderFlex overflow بيطلع كاستثناء في الاختبار.
+      expect(tester.takeException(), isNull);
+      final label = tester.widget<Text>(find.text(longName));
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
+      // أقصى عرض للشيب نص الشاشة + هامش الشيب (Spacing.xs من الناحيتين
+      // وpadding الشيب الداخلي).
+      final chipWidth = tester.getSize(find.widgetWithText(ChoiceChip, longName)).width;
+      expect(chipWidth, lessThanOrEqualTo(160 + 40));
+    });
   });
 
   group('StickerStore على السيرفر', () {
