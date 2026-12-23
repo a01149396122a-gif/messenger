@@ -5,6 +5,7 @@ import '../../design/app_motion.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/auth_service.dart';
+import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
@@ -392,6 +393,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     setState(() => _busy = true);
     try {
       await widget.repository.leaveChat(_chat.id);
+      // بعد الخروج مفيش صلاحية قراءة للمحادثة، فالكاش المحلي بتاعها بيتشال
+      // والمحادثة بتتشال من كاش القايمة — مش سجل السيرفر.
+      await purgeLeftChat(chatId: _chat.id, uid: widget.me.id);
       if (!mounted) return;
       // true = خرج، فشاشة المحادثة بتقفل نفسها.
       Navigator.of(context).pop(true);

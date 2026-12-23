@@ -195,12 +195,24 @@ class FakeRepository implements ChatRepository {
     required GalleryKind kind,
     int offset = 0,
     int limit = 60,
+    int? beforeSeq,
   }) async {
-    calls.add('loadGallery:${kind.name}:$offset');
+    if (beforeSeq != null) {
+      calls.add('loadGallery:${kind.name}:seq:$beforeSeq');
+    } else {
+      calls.add('loadGallery:${kind.name}:$offset');
+    }
     final all = <ChatMessage>[
       for (final message in _messages[chatId] ?? const <ChatMessage>[])
         if (!message.isDeleted && _inGallery(kind, message)) message,
     ]..sort((a, b) => b.seq.compareTo(a.seq));
+    if (beforeSeq != null) {
+      final older = all.where((m) => m.seq < beforeSeq).toList();
+      return GalleryPage(
+        items: older.take(limit).toList(growable: false),
+        total: all.length,
+      );
+    }
     return GalleryPage(
       items: all.skip(offset).take(limit).toList(growable: false),
       total: all.length,

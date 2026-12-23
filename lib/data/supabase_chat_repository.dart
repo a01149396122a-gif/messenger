@@ -2164,6 +2164,7 @@ class SupabaseChatRepository implements ChatRepository {
     required GalleryKind kind,
     int offset = 0,
     int limit = 60,
+    int? beforeSeq,
   }) async {
     try {
       return await _galleryPage(
@@ -2171,6 +2172,7 @@ class SupabaseChatRepository implements ChatRepository {
         kind: kind,
         offset: offset,
         limit: limit,
+        beforeSeq: beforeSeq,
         includeUnknownMime: true,
       );
     } catch (_) {
@@ -2183,6 +2185,7 @@ class SupabaseChatRepository implements ChatRepository {
         kind: kind,
         offset: offset,
         limit: limit,
+        beforeSeq: beforeSeq,
         includeUnknownMime: false,
       );
     }
@@ -2194,14 +2197,23 @@ class SupabaseChatRepository implements ChatRepository {
     required int offset,
     required int limit,
     required bool includeUnknownMime,
+    int? beforeSeq,
   }) async {
     // العدّاد استعلام لوحده (count فقط) والصفحة استعلام تاني — الاتنين
     // بيتنفذوا على السيرفر، فالعميل بيستلم [limit] صف بس مهما كان عدد
     // رسايل المحادثة.
     final counted = await _galleryTotal(chatId, kind, includeUnknownMime);
-    final rows = await _galleryQuery(chatId, kind, includeUnknownMime)
-        .order('seq', ascending: false)
-        .range(offset, offset + limit - 1);
+    // cursor: كل الصفحات اللي بعد أول واحدة بتتقرا «اللي قبل آخر seq
+    // شفناه» — مش «بعد أول N عنصر». العناصر الجديدة اللي بتوصل فوق بتفضل
+    // فوق ومش بتزح الصفحة الجاية.
+    final rows = beforeSeq == null
+        ? await _galleryQuery(chatId, kind, includeUnknownMime)
+            .order('seq', ascending: false)
+            .range(offset, offset + limit - 1)
+        : await _galleryQuery(chatId, kind, includeUnknownMime)
+            .lt('seq', beforeSeq)
+            .order('seq', ascending: false)
+            .limit(limit);
     final items = rows.map(ChatMessage.fromMap).toList(growable: false);
     final loadedTo = offset + items.length;
     // لو العدّاد رجع صفر (إصدار postgrest مختلف أو الرد مش رقم) منسيبش
