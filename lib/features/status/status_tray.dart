@@ -386,52 +386,68 @@ class StatusTrayState extends State<StatusTray> {
       );
     }
 
-    final children = <Widget>[
-      _MineTile(
-        me: widget.me,
-        avatarImage: widget.avatarImages?[widget.me.id],
-        mine: mine,
-        onOpen: () {
-          if (mine == null) {
-            unawaited(_openComposer());
-          } else {
-            unawaited(_openViewer(<StatusGroup>[mine], 0));
-          }
-        },
-        onAdd: () => unawaited(_openComposer()),
-      ),
-      for (final group in arranged.unread)
-        _PersonTile(
+    final unread = arranged.unread;
+    final seen = arranged.seen;
+    final muted = arranged.muted;
+    // فاصل رأسي قبل المكتومين، بس لو فيه مكتومين.
+    final hasMutedDivider = muted.isNotEmpty;
+
+    Widget personTile(StatusGroup group, StatusRingStyle style) => _PersonTile(
           group: group,
           avatarImage: widget.avatarImages?[group.author.id],
-          style: StatusRingStyle.unseen,
+          style: style,
           onTap: () => unawaited(_openViewer(all, all.indexOf(group))),
           onLongPress: () => unawaited(_showMiniSheet(group)),
-        ),
-      for (final group in arranged.seen)
-        _PersonTile(
-          group: group,
-          avatarImage: widget.avatarImages?[group.author.id],
-          style: StatusRingStyle.seen,
-          onTap: () => unawaited(_openViewer(all, all.indexOf(group))),
-          onLongPress: () => unawaited(_showMiniSheet(group)),
-        ),
-      if (arranged.muted.isNotEmpty)
-        Container(
-          width: sizes.borderWidth,
-          height: sizes.touchTargetMin,
-          margin: EdgeInsets.symmetric(horizontal: spacing.xs),
-          color: t.divider,
-        ),
-      for (final group in arranged.muted)
-        _PersonTile(
-          group: group,
-          avatarImage: widget.avatarImages?[group.author.id],
-          style: StatusRingStyle.muted,
-          onTap: () => unawaited(_openViewer(all, all.indexOf(group))),
-          onLongPress: () => unawaited(_showMiniSheet(group)),
-        ),
-    ];
+        );
+
+    // الخانات بتتبني في itemBuilder مش قبل الـListView: القايمة الأفقي
+    // بتأجّل الرسم بس، فبناء قايمة `children` كاملة كان بيعمل widget لكل
+    // حد عنده حالة مع كل إعادة بناء للشريط — واللي بيحصل مع كل تحديث
+    // لقايمة المحادثات اللي شايلاه.
+    final itemCount = 1 +
+        unread.length +
+        seen.length +
+        (hasMutedDivider ? 1 : 0) +
+        muted.length;
+
+    Widget tileAt(int index) {
+      if (index == 0) {
+        return _MineTile(
+          me: widget.me,
+          avatarImage: widget.avatarImages?[widget.me.id],
+          mine: mine,
+          onOpen: () {
+            if (mine == null) {
+              unawaited(_openComposer());
+            } else {
+              unawaited(_openViewer(<StatusGroup>[mine], 0));
+            }
+          },
+          onAdd: () => unawaited(_openComposer()),
+        );
+      }
+      var i = index - 1;
+      if (i < unread.length) {
+        return personTile(unread[i], StatusRingStyle.unseen);
+      }
+      i -= unread.length;
+      if (i < seen.length) {
+        return personTile(seen[i], StatusRingStyle.seen);
+      }
+      i -= seen.length;
+      if (hasMutedDivider) {
+        if (i == 0) {
+          return Container(
+            width: sizes.borderWidth,
+            height: sizes.touchTargetMin,
+            margin: EdgeInsets.symmetric(horizontal: spacing.xs),
+            color: t.divider,
+          );
+        }
+        i -= 1;
+      }
+      return personTile(muted[i], StatusRingStyle.muted);
+    }
 
     // ارتفاع الشريط من التوكنز: مسافة فوق + حلقة الحالة + فراغ + سطر
     //
@@ -450,9 +466,9 @@ class StatusTrayState extends State<StatusTray> {
           start: spacing.lg,
           end: spacing.lg,
         ),
-        itemCount: children.length,
+        itemCount: itemCount,
         separatorBuilder: (_, __) => SizedBox(width: spacing.md),
-        itemBuilder: (context, index) => children[index],
+        itemBuilder: (context, index) => tileAt(index),
       ),
     );
     return _withHeader(context, strip);

@@ -69,6 +69,10 @@ class ChatImageBubble extends StatelessWidget {
               CachedMediaImage(
                 path: path,
                 alwaysLoad: alwaysLoad,
+                // مفيش ارتفاع محجوز هنا، والصورة بتاخد عرضها الأصلي بسقف
+                // الـConstrainedBox اللي تحت. من غير السقف ده للفك صورة
+                // ١٢ ميجابكسل بتتفك كاملة (~٤٨ ميجا) عشان تتعرض في ٢٦٢dp.
+                decodeWidth: ChatMediaMetrics.maxWidth,
                 fit: BoxFit.contain,
                 onTap: onTap,
                 placeholder: const _MediaSkeleton(width: 200, height: 150),

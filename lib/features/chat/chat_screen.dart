@@ -334,11 +334,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// سقفا العلامات: آخر رسالة وصلت جهاز الطرف التاني (✓✓ رمادي)، وآخر
   /// رسالة قرأها (✓✓ أزرق). الاتنين بيتحركوا للأمام بس — أي إشارة متأخرة
   /// أو ناقصة ما ترجّعش العلامة لورا.
-  ReceiptCeilings _ceilings = const ReceiptCeilings();
-  /// آخر رقم وصل جهاز الطرف التاني (فردي) أو أضعف عضو (جروب).
-  int get _deliveredCeiling => _ceilings.delivered;
-  /// آخر رقم اتقرأ (فردي: الطرف التاني، جروب: أضعف عضو).
-  int get _readCeiling => _ceilings.read;
+  /// Notifier مش حقل عادي: السقف بيتحرك مع كل إشارة وصول أو قراءة،
+  /// والحقل العادي كان بياخد setState على الشاشة كلها عشان لون تكتين.
+  /// كده التكات هي اللي بتتبني، مش القايمة والهيدر والكومبوزر.
+  final ValueNotifier<ReceiptCeilings> _ceilings =
+      ValueNotifier<ReceiptCeilings>(const ReceiptCeilings());
   Timer? _tickTimer;
 
   /// مؤشر الكتابة: آخر إشارة وصلت من كل عضو + تنضيف القديم.
@@ -524,7 +524,10 @@ class _ChatScreenState extends State<ChatScreen>
 
   ChatPresence? _presence;
   StreamSubscription<Set<String>>? _presenceSub;
-  final Set<String> _liveOnline = <String>{};
+  /// Notifier مش Set عادي: الحضور بيغيّر سطر «متصل الآن» في العنوان بس،
+  /// وكان بياخد setState على الشاشة كلها مع كل عضو داخل أو خارج.
+  final ValueNotifier<Set<String>> _liveOnline =
+      ValueNotifier<Set<String>>(const <String>{});
 
   /// مؤقت بيحاول يفرّغ الطابور كل 10 ثواني — بيشتغل بس لما يكون فيه
   /// رسايل مستنية، عشان ما يفضلش يصحي الجهاز على الفاضي.
@@ -656,11 +659,7 @@ class _ChatScreenState extends State<ChatScreen>
     _presence = presence;
     _presenceSub = presence.online.listen((ids) {
       if (!mounted) return;
-      setState(() {
-        _liveOnline
-          ..clear()
-          ..addAll(ids);
-      });
+      _liveOnline.value = <String>{...ids};
     });
     unawaited(presence.open());
     _online.value = NetworkStatus.instance.isOnline;
@@ -891,12 +890,14 @@ class _ChatScreenState extends State<ChatScreen>
     _reactionRefresh?.cancel();
     unawaited(_typing.dispose());
     _sub?.cancel();
+    _ceilings.dispose();
     _scroll.dispose();
     _input.dispose();
     _online.dispose();
     _farFromBottom.dispose();
     _scrollUpFade.dispose();
     _topDay.dispose();
+    _liveOnline.dispose();
     _dayPillTimer?.cancel();
     _dayPillHeld.dispose();
     _composerFocused.dispose();
@@ -2598,9 +2599,9 @@ class _ChatScreenState extends State<ChatScreen>
   /// ودورة تأمين)، وأي واحدة ممكن توصل متأخرة — فمن غير القاعدة دي كان
   /// ممكن المستخدم يشوف ✓✓ أزرق بيرجع رمادي.
   void _applyCeilings({int? delivered, int? read}) {
-    final next = _ceilings.advancedBy(delivered: delivered, read: read);
-    if (next == _ceilings || !mounted) return;
-    setState(() => _ceilings = next);
+    final next = _ceilings.value.advancedBy(delivered: delivered, read: read);
+    if (next == _ceilings.value || !mounted) return;
+    _ceilings.value = next;
   }
 
   Future<void> _refreshCeilings() async {
@@ -5243,24 +5244,30 @@ class _ChatScreenState extends State<ChatScreen>
   /// وعلامة خطأ تدوس عليها تحاول تاني.
   Widget _tick(ChatMessage message) {
     final c = AppChatColors.of(context);
-    final state = deliveryStateOf(
-      localStatus: message.localStatus,
-      seq: message.seq,
-      deliveredCeiling: _deliveredCeiling,
-      readCeiling: _readCeiling,
-    );
-    final mark = _tickMark(message, state, c);
-    // التكات بتنبض مرة واحدة لما حالتها تتغير بس (صف ١١ و١٢):
-    // 0.8→1 في 120ms بـ popCurve، والقراءة بتاخد 200ms.
-    final read = state == DeliveryState.read;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey<DeliveryState>(state),
-      tween: Tween<double>(begin: 0.8, end: 1),
-      duration: read ? context.motion.normal : context.motion.fast,
-      curve: context.motion.popCurve,
-      builder: (context, scale, child) =>
-          Transform.scale(scale: scale, child: child),
-      child: mark,
+    // التكات هي اللي بتتبني مع تحرّك السقفين، مش الشاشة كلها.
+    return ValueListenableBuilder<ReceiptCeilings>(
+      valueListenable: _ceilings,
+      builder: (BuildContext context, ReceiptCeilings ceilings, Widget? _) {
+        final state = deliveryStateOf(
+          localStatus: message.localStatus,
+          seq: message.seq,
+          deliveredCeiling: ceilings.delivered,
+          readCeiling: ceilings.read,
+        );
+        final mark = _tickMark(message, state, c);
+        // التكات بتنبض مرة واحدة لما حالتها تتغير بس (صف ١١ و١٢):
+        // 0.8→1 في 120ms بـ popCurve، والقراءة بتاخد 200ms.
+        final read = state == DeliveryState.read;
+        return TweenAnimationBuilder<double>(
+          key: ValueKey<DeliveryState>(state),
+          tween: Tween<double>(begin: 0.8, end: 1),
+          duration: read ? context.motion.normal : context.motion.fast,
+          curve: context.motion.popCurve,
+          builder: (context, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: mark,
+        );
+      },
     );
   }
 
@@ -5310,7 +5317,7 @@ class _ChatScreenState extends State<ChatScreen>
   /// فاضي بدل نص مقطوع.
   String get _shortPresenceLabel {
     final uid = _otherUid;
-    if (uid != null && _liveOnline.contains(uid)) return 'متصل الآن';
+    if (uid != null && _liveOnline.value.contains(uid)) return 'متصل الآن';
     final presence = _otherPresence;
     if (!presence.known) return '';
     if (presence.online) return 'متصل الآن';
@@ -5687,7 +5694,7 @@ class _ChatScreenState extends State<ChatScreen>
               // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
               // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
               // المواصفة: نسبة 0.78 وبسقف bubbleMaxWidthWide 520 على الويب.
-              maxWidth: (MediaQuery.of(context).size.width *
+              maxWidth: (MediaQuery.sizeOf(context).width *
                       Sizes.messageMaxWidthFraction)
                   .clamp(0.0, Layout.bubbleMaxWidthWide),
             ),
@@ -6884,7 +6891,7 @@ class _ChatScreenState extends State<ChatScreen>
   bool get _headerOnline {
     if (widget.chat.isGroup) return false;
     final uid = _otherUid;
-    if (uid != null && _liveOnline.contains(uid)) return true;
+    if (uid != null && _liveOnline.value.contains(uid)) return true;
     return _otherPresence.online;
   }
 
@@ -6979,6 +6986,11 @@ class _ChatScreenState extends State<ChatScreen>
               return ValueListenableBuilder<bool>(
                 valueListenable: _dayPillHeld,
                 builder: (BuildContext context, bool held, Widget? ___) {
+              // الحضور بيغيّر سطر الحالة ونقطة «متصل» — الهيدر بس هو
+              // اللي بيتبني مع الحدث، مش القايمة والكومبوزر.
+              return ValueListenableBuilder<Set<String>>(
+                valueListenable: _liveOnline,
+                builder: (BuildContext context, Set<String> _live, Widget? ____) {
               final bool showDay = fade > 0 && held && day.isNotEmpty;
               return AppHeader(
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
@@ -7002,6 +7014,8 @@ class _ChatScreenState extends State<ChatScreen>
         // المواصفة: هيدر المحادثة 56.
         barHeight: ChatHeaderMetrics.barHeight,
         actions: selecting ? _selectionActions(c) : _conversationActions(c),
+              );
+                },
               );
                 },
               );

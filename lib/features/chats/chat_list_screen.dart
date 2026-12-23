@@ -109,6 +109,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// بحث في قايمة المحادثات — بالاسم أو بآخر رسالة.
   bool _searching = false;
   final TextEditingController _searchQuery = TextEditingController();
+
+  /// نص البحث زي ما القايمة بتقراه.
+  ///
+  /// Notifier مش قراءة مباشرة من الـcontroller: الـcontroller بيبلّغ
+  /// كمان لما المؤشر أو التحديد يتغيّر، وإحنا عايزين القايمة تتبني
+  /// لما النص يتغيّر بس. وقبل كده كان setState فاضي على الشاشة كلها
+  /// مع كل حرف.
+  final ValueNotifier<String> _searchText = ValueNotifier<String>('');
   String? _error;
   bool _loading = true;
   bool _busy = false;
@@ -292,6 +300,10 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final ids = _changedChatIds.toList(growable: false);
     final generation = _fullLoadGeneration;
     _changedChatIds.clear();
+    // الدفعة بتتجمع هنا وبتتنشر مرة واحدة في الآخر: قبل كده كل محادثة
+    // كانت بتعمل setState لوحدها مع ترتيب كامل للقايمة، فدفعة من عشرين
+    // محادثة كانت بتعيد بناء الشاشة وترتيب القايمة عشرين مرة.
+    final loaded = <String, ChatSummary?>{};
     try {
       for (final id in ids) {
         try {
@@ -301,13 +313,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             _changedChatIds.addAll(ids);
             return;
           }
-          final current = _chats;
-          if (current == null) return;
-          setState(() {
-            current.removeWhere((chat) => chat.id == id);
-            if (updated != null) current.add(updated);
-            _sortChats(current);
-          });
+          loaded[id] = updated;
         } catch (e, st) {
           // لو النت وقع، المزامنة عند رجوع الاتصال بتجيب الحالة الحالية.
           // أي حاجة تانية — وأهمها خطأ في ChatSummary.fromMap لمحادثة
@@ -315,6 +321,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           debugPrint('chat_list.applyChanges($id): $e\n$st');
         }
       }
+      if (loaded.isEmpty) return;
+      final current = _chats;
+      if (current == null) return;
+      setState(() {
+        for (final entry in loaded.entries) {
+          current.removeWhere((chat) => chat.id == entry.key);
+          final updated = entry.value;
+          if (updated != null) current.add(updated);
+        }
+        _sortChats(current);
+      });
     } finally {
       _applyingChanges = false;
       if (mounted && _appActive && _changedChatIds.isNotEmpty) _scheduleChatChanges();
@@ -372,6 +389,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       _searching = !_searching;
       if (!_searching) {
         _searchQuery.clear();
+        _searchText.value = '';
         _hits = <MessageSearchHit>[];
         _hitsQuery = '';
       }
@@ -820,7 +838,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // المطابقة على النص المطبَّع (نفس تطبيع البحث في الرسايل): «احمد» بيلاقي
     // «أحمد»، و«2024» بيلاقي «٢٠٢٤». قبل كده كانت `toLowerCase().contains`
     // خام، فأي شكل حرف مختلف كان بيخفي المحادثة من النتايج.
-    final q = _searchQuery.text.trim();
+    final q = _searchText.value.trim();
     if (!_searching || q.isEmpty) return visible;
     return visible.where((c) {
       return ArText.matches(c.titleFor(widget.me.id), q) ||
@@ -1173,21 +1191,33 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// المثبّت الأول، وبعد كده الأحدث. مستخدمة في التحميل الأول وفي
   /// ضم الصفحات الجديدة.
   void _sortChats(List<ChatSummary> chats) {
-    chats.sort((a, b) {
+    // المفاتيح بتتحسب مرة لكل محادثة قبل الترتيب، مش جوّه المقارنة:
+    // المقارنة بتتنادى n log n مرة، وكانت بتحسب SavedChat.isSaved لكل طرف
+    // فيها (ومعاها title.trim() اللي بيعمل نص جديد) وقريتين من _flags —
+    // وكله بيحصل جوّه setState.
+    final keyed = <({ChatSummary chat, bool saved, bool pinned, DateTime? at})>[
+      for (final chat in chats)
+        (
+          chat: chat,
+          saved: SavedChat.isSaved(chat, widget.me.id),
+          pinned: _flags[chat.id]?.pinned ?? false,
+          at: chat.lastMessageAt,
+        ),
+    ];
+    keyed.sort((a, b) {
       // المحفوظات فوق كل حاجة — مش محتاجة تثبيت من المستخدم.
-      final as = SavedChat.isSaved(a, widget.me.id);
-      final bs = SavedChat.isSaved(b, widget.me.id);
-      if (as != bs) return as ? -1 : 1;
-      final ap = _flags[a.id]?.pinned ?? false;
-      final bp = _flags[b.id]?.pinned ?? false;
-      if (ap != bp) return ap ? -1 : 1;
-      final at = a.lastMessageAt;
-      final bt = b.lastMessageAt;
+      if (a.saved != b.saved) return a.saved ? -1 : 1;
+      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+      final at = a.at;
+      final bt = b.at;
       if (at == null && bt == null) return 0;
       if (at == null) return 1;
       if (bt == null) return -1;
       return bt.compareTo(at);
     });
+    for (var i = 0; i < keyed.length; i++) {
+      chats[i] = keyed[i].chat;
+    }
   }
 
   /// هل الحساب مفعّل بكود الدعوة؟ `null` معناها «معرفناش» (شبكة أو فحص
@@ -2001,8 +2031,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 controller: _searchQuery,
                 onClose: _toggleSearch,
                 hintText: 'دوّر على محادثة أو رسالة',
-                onChanged: (_) {
-                  setState(() {});
+                onChanged: (String value) {
+                  _searchText.value = value;
                   _scheduleSearch();
                 },
               )
@@ -2125,7 +2155,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
           // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
           const OfflineStrip(),
-          Expanded(child: _buildBody(chats)),
+          // القايمة بس هي اللي بتتبني مع كل حرف في البحث، مش الهيدر
+          // والزر العائم.
+          Expanded(
+            child: ValueListenableBuilder<String>(
+              valueListenable: _searchText,
+              builder: (BuildContext context, String _, Widget? __) =>
+                  _buildBody(chats),
+            ),
+          ),
         ],
       ),
     );

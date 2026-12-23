@@ -81,13 +81,8 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
     final controller = _controller;
     _controller = null;
     if (controller != null) {
-      controller.removeListener(_onTick);
       unawaited(controller.dispose());
     }
-  }
-
-  void _onTick() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -140,7 +135,6 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         await controller.dispose();
         return;
       }
-      controller.addListener(_onTick);
       setState(() {
         _controller = controller;
         _loading = false;
@@ -222,13 +216,28 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
             end: 0,
             child: _topBar(context),
           ),
-          if (_controller != null) Center(child: _playPause()),
+          // زرار التشغيل وشريط التحكم هما اللي بيتبنوا مع نبضة المشغل،
+          // مش الحوار كله: قبل كده كان setState بيبني من الأول سطح الفيديو
+          // (وهو platform view على الويب) والشريط العلوي مع كل نبضة.
+          if (_controller != null)
+            Center(
+              child: ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: _controller!,
+                builder: (BuildContext context, _, Widget? __) => _playPause(),
+              ),
+            ),
           if (_controller != null)
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              child: SafeArea(top: false, child: _controls()),
+              child: SafeArea(
+                top: false,
+                child: ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: _controller!,
+                  builder: (BuildContext context, _, Widget? __) => _controls(),
+                ),
+              ),
             ),
         ],
       ),
