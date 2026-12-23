@@ -204,9 +204,10 @@ class AppChatColors extends ThemeExtension<AppChatColors> {
       incomingTime: c.bubbleIncomingMeta,
       outgoingTime: c.bubbleOutgoingMeta,
       // على الزمردي: تدرّج في السطوع بدل تغيير العائلة اللونية.
-      // على الفقاعة الخضرا التكات بيضا، زي واتساب.
-      statusSent: const Color(0xCCFFFFFF),
-      statusDelivered: const Color(0xE6FFFFFF),
+      // التكات من توكنز AppColors، مش أبيض شفاف: الأبيض ٨٠٪ على
+      // الفقاعة الفاتحة كان تباينه ١.١٢:١ (مش باين خالص).
+      statusSent: c.tickSent,
+      statusDelivered: c.tickDelivered,
       statusRead: c.tickRead,
       dateChipBg: isDark ? darkQuote : dateTint,
       dateChipText: isDark ? darkInk : ink,
