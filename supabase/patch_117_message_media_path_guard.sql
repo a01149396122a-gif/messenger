@@ -1,0 +1,121 @@
+-- patch_117_message_media_path_guard.sql
+--
+-- الثغرة: قراءة ميديا محادثة مش بتاعتك بمسار تعرفه.
+--
+-- patch_088 فتح قراءة أي أوبجكت في chat-media لأي عضو في محادثة **فيها رسالة
+-- حيّة** مسارها هو نفس المسار (ده اللي بيخلي التحويل يحفظ نفس الملف). الشرط
+-- كله بيتحقق من `messages.metadata ->> 'path'` — والـmetadata دي العميل بيكتبها
+-- بنفسه: `grant insert (…, metadata, …) on public.messages to authenticated`
+-- (patch_002)، وRLS بتاعة الإدخال بتتحقق من المرسل/العضوية/النوع بس، مش من
+-- المسار. يعني أي مستخدم مفعّل يقدر يبعت رسالة في أي محادثة هو عضو فيها،
+-- وmetadata.path فيها مسار ملف في محادثة تانية، وبعد كده يقرا الملف ده
+-- من الباكت (storage policy بتاعت patch_088 بقت شايفاه «مرجع شرعي»).
+--
+-- الشرط الوحيد على المهاجم إنه يعرف المسار بالظبط (chat/<chat_id>/<uid>/<file>).
+-- والمسار بيتسرّب بشكل طبيعي: الرسالة المحوّلة بتحمل مسار المحادثة الأصلية في
+-- metadata، وكل أعضاء المحادثة الجديدة بيشوفوها. يعني مسار من محادثة خاصة
+-- بيتعرض لمجموعة كاملة، وبعد كده أي حد في المجموعة يقدر يعمل «مرجع» لنفسه.
+-- الاعتماد على إن الاسم صعب التخمين مش تحويز: الشرط اللي في الـpolicy هو
+-- بيانات كتبها المستخدم، فهو بيزوّر التصريح بنفسه.
+--
+-- الإصلاح (منع عند المصدر): تريجر BEFORE INSERT على messages بيتحقق إن
+-- metadata.path / metadata.thumb لو كان مسار في chat-media فإما:
+--   (أ) صاحب المجلد هو المرسل نفسه (chat/…/<sender>/…)، أو
+--   (ب) فيه رسالة حيّة بالفعل في محادثة المرسل بتحمل نفس المسار (تحويل حقيقي).
+-- غير كده الإدراج بيترفض. النتيجة إن الـpolicy بترجع تشتغل على بيانات
+-- اتحققت في السيرفر وقت الكتابة، مش على تصريح من العميل.
+--
+-- وكمان الـpolicy نفسها: بقت بتحسب metadata.thumb (صور الفيديو المصغّرة كانت
+-- بتقع من التحويل)، وبقت بتشترط إن الرسالة المرجعية **لسه حيّة** (مش منتهية)
+-- — الرسالة اللي اختفت ما تفعّلش قراءة.
+--
+-- اللي ممكن يتأثر: تحويل ميديا من محادثة المستخدم خرج منها. لو الرسالة الأصلية
+-- اختفت أو اتمسحت قبل التحويل، الإدراج بيرجع 42501 والعميل بيعرض فشل إرسال
+-- (بدل ما يحفظ مرجع لميديا هو أصلًا مش قادر يقراها).
+--
+-- مفيش تعديل على metadata في UPDATE أصلًا: العميل عنده grant على
+-- (content, edited_at, deleted_at) بس، فالـINSERT هو الباب الوحيد.
+--
+-- آمن يتشغّل أكتر من مرة. التراجع: drop trigger messages_guard_media_path +
+-- إعادة سياسة patch_088 زي ما هي.
+
+begin;
+
+create or replace function public.tg_guard_message_media_path()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_refs text[];
+  v_ref  text;
+begin
+  -- الرسائل اللي بيحطها السيرفر (sender_id فاضي بعد حذف حساب) مش بتتحقق.
+  if new.sender_id is null then
+    return new;
+  end if;
+
+  v_refs := array[
+    nullif(btrim(coalesce(new.metadata ->> 'path', '')), ''),
+    nullif(btrim(coalesce(new.metadata ->> 'thumb', '')), '')
+  ];
+
+  foreach v_ref in array v_refs
+  loop
+    continue when v_ref is null;
+    continue when left(v_ref, 5) <> 'chat/';
+
+    -- مسار في مجلد المرسل نفسه: أوبجكت هو اللي رفعه.
+    continue when split_part(v_ref, '/', 3) = new.sender_id::text;
+
+    -- تحويل: لازم تكون فيه رسالة حيّة بنفس المسار في محادثة المرسل عضو فيها.
+    if exists (
+      select 1
+        from public.messages m
+        join public.chat_members cm
+          on cm.chat_id = m.chat_id
+         and cm.user_id = new.sender_id
+       where m.deleted_at is null
+         and (m.expires_at is null or m.expires_at > now())
+         and (m.metadata ->> 'path' = v_ref or m.metadata ->> 'thumb' = v_ref)
+    ) then
+      continue;
+    end if;
+
+    raise exception 'media path not allowed: %', v_ref using errcode = '42501';
+  end loop;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.tg_guard_message_media_path() from public, anon, authenticated;
+
+drop trigger if exists messages_guard_media_path on public.messages;
+create trigger messages_guard_media_path
+  before insert on public.messages
+  for each row execute function public.tg_guard_message_media_path();
+
+-- ============================================================
+-- نفس الشرط في الـpolicy: مرجع حيّ + صور مصغّرة + مسارات صحيحة
+-- ============================================================
+
+drop policy if exists chat_media_select_forwarded on storage.objects;
+create policy chat_media_select_forwarded on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and exists (
+      select 1
+        from public.messages m
+        join public.chat_members cm on cm.chat_id = m.chat_id
+       where cm.user_id = (select auth.uid())
+         and m.deleted_at is null
+         and (m.expires_at is null or m.expires_at > now())
+         and (m.metadata ->> 'path' = storage.objects.name
+              or m.metadata ->> 'thumb' = storage.objects.name)
+    )
+  );
+
+commit;
