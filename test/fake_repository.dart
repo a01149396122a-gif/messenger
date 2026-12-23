@@ -663,9 +663,15 @@ class FakeRepository implements ChatRepository {
     calls.add('setMemberRole:$uid:${role.name}');
   }
 
+  /// بوابة اختيارية: لو اتحطت، removeMember بيستنى لحد ما تتقفل. الاختبار
+  /// بيستخدمها عشان يمسك العملية وهي في الطريق.
+  Completer<void>? removeGate;
+
   @override
   Future<void> removeMember({required String chatId, required String uid}) async {
     calls.add('removeMember:$uid');
+    final gate = removeGate;
+    if (gate != null) await gate.future;
   }
 
   @override
@@ -801,8 +807,13 @@ class FakeRepository implements ChatRepository {
   @override
   Future<List<AppUser>> loadPrivacyContacts() async => List.of(privacyContacts);
 
+  /// لو اتحط، إضافة جهة اتصال بترمي بيه.
+  Object? addContactError;
+
   @override
   Future<void> addPrivacyContact(String username) async {
+    final err = addContactError;
+    if (err != null) throw err;
     calls.add('addPrivacyContact:$username');
     privacyContacts.add(AppUser(id: username, username: username, displayName: 'سارة'));
   }

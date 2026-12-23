@@ -42,30 +42,38 @@ class _ChatWallpaperSheetState extends State<ChatWallpaperSheet> {
   Future<void> _pickImage() async {
     if (_busy) return;
     setState(() => _busy = true);
+    String? sha;
     try {
+      // الـtry حوالين المعرض والحفظ بس: قبل كده كان بيغطي الـsetState
+      // كمان، فأي استثناء بعد الـawait (زي setState على State اتقفلت)
+      // كان بيتلقط هنا ويتحوّل لرسالة «مش قادر أفتح المعرض» — رسالة غلط
+      // على مشكلة تانية خالص.
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         maxWidth: activeDesign.value.images.wallpaperMaxWidth.toDouble(),
         imageQuality: activeDesign.value.images.wallpaperQuality,
       );
       if (picked == null) return;
-      final sha = await widget.store.saveCustomImage(File(picked.path));
-      if (sha == null) {
-        _toast('مش قادر أستخدم الصورة دي');
-        return;
-      }
-      setState(() {
-        _value = ChatWallpaper(
-          kind: WallpaperKind.customLocal,
-          sha256: sha,
-          dim: _value.dim,
-        );
-      });
+      sha = await widget.store.saveCustomImage(File(picked.path));
     } catch (_) {
       _toast('مش قادر أفتح المعرض');
+      return;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    // الحفظ بياخد وقت (نسخ + هاش)، والشيت ممكن يتقفل وهو شغال.
+    if (!mounted) return;
+    if (sha == null) {
+      _toast('مش قادر أستخدم الصورة دي');
+      return;
+    }
+    setState(() {
+      _value = ChatWallpaper(
+        kind: WallpaperKind.customLocal,
+        sha256: sha,
+        dim: _value.dim,
+      );
+    });
   }
 
   void _toast(String message) {

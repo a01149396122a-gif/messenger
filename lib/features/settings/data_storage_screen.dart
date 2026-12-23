@@ -174,6 +174,9 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
       ),
     );
     if (confirmed != true) return;
+    // الديالوج ممكن يقفل والشاشة تكون خرجت من الشجرة (رجوع/تبديل تبويب)
+    // وهو لسه بيسأل — من غير الفحص ده الـsetState بيرمي على State اتقفلت.
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       await MediaCache.instance.clear();

@@ -169,7 +169,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   textCapitalization: TextCapitalization.characters,
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
-                    LengthLimitingTextInputFormatter(8),
+                    // ١٦ زي خانة الكود في invite_code_dialog: أكواد الاختبارات
+                    // والتجارب أطول من ٨ (E2EANDROID)، والقص عند ٨ كان بيحوّلها
+                    // E2EANDRO فالمستخدم بيدخل كود صح ويتقاله إنه غلط.
+                    LengthLimitingTextInputFormatter(16),
                   ],
                   style: context.typography.body,
                   decoration: settingsFieldDecoration(

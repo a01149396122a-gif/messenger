@@ -172,6 +172,15 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
                       hasScrollBody: false,
                       child: Center(child: CircularProgressIndicator()),
                     )
+                  else if (snapshot.hasError)
+                    // قبل كده فشل الشبكة كان بيوصل هنا كـ«صفر مشاهدين»،
+                    // فصاحب الحالة كان بيقرأ «مفيش مشاهدات لسه» وهو عنده
+                    // مشاهدين — الرسالة الغلط دي بتخليه يفتكر إن الحالة
+                    // محدش شافها.
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _ErrorState(tokens: t),
+                    )
                   else if (viewers.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
@@ -193,6 +202,42 @@ class _StatusViewersSheetState extends State<StatusViewersSheet> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.tokens});
+
+  final StatusTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.u24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.cloud_off_outlined, size: Sizes.iconXl, color: tokens.textSecondary),
+            const SizedBox(height: Space.u12),
+            Text(
+              'مش قادر أجيب المشاهدين',
+              style: TextStyle(
+                fontSize: statusFont16,
+                fontWeight: FontWeight.w600,
+                color: tokens.textPrimary,
+              ),
+            ),
+            const SizedBox(height: Space.u6),
+            Text(
+              'الشبكة قطعت. اقفل الشيت وافتحه تاني.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: statusFont13, color: tokens.textSecondary),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

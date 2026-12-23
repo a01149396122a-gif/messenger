@@ -524,8 +524,21 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   }
 
   Future<void> _toggleMute() async {
-    final muted = await widget.repository.isAuthorMuted(_group.author.id);
-    await widget.repository.setAuthorMuted(_group.author.id, !muted);
+    final authorId = _group.author.id;
+    bool muted;
+    // قبل كده مفيش try هنا: لو الشبكة قطعت، الاستثناء كان بيطلع للسيرفس
+    // والمستخدم يشوف القائمة بتتقفل ومفيش أي حاجة حصلت — من غير رسالة
+    // ولا طريقة يعرف إن الكتم ماحصلش.
+    try {
+      muted = await widget.repository.isAuthorMuted(authorId);
+      await widget.repository.setAuthorMuted(authorId, !muted);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الكتم ماحصلش، جرّب تاني')),
+      );
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
