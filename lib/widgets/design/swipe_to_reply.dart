@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../design/app_design.dart' show activeMotion;
 import '../../theme/design_tokens.dart';
+import '../../core/haptics/app_haptics.dart';
 
 /// السحب على الرسالة للرد (جدول ٢ صف ٣٨).
 ///
@@ -98,7 +98,7 @@ class _SwipeToReplyState extends State<SwipeToReply>
     final double next = _rubber(_dragDx.value + details.delta.dx);
     final bool armed = next.abs() >= threshold;
     // نقرة لمسية خفيفة أول ما يعدّي الحد، مش مع كل حركة.
-    if (armed && !_armed) HapticFeedback.selectionClick();
+    if (armed && !_armed) AppHaptics.trigger(AppHaptic.selection);
     _armed = armed;
     _dragDx.value = next;
   }

@@ -5,9 +5,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
-import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -89,6 +89,7 @@ import '../profile/avatar_crop_screen.dart';
 import 'search_messages_sheet.dart';
 import 'group_info_screen.dart';
 import 'link_preview_card.dart';
+import '../../core/haptics/app_haptics.dart';
 
 /// شاشة محادثة واحدة.
 ///
@@ -346,6 +347,10 @@ class _ChatScreenState extends State<ChatScreen>
   final ValueNotifier<Map<String, DateTime>> _typers =
       ValueNotifier<Map<String, DateTime>>(<String, DateTime>{});
   StreamSubscription<TypingEvent>? _typingSub;
+
+  /// مفتاح الإدخال بيبعت؟ الويب ببيبعت بـEnter دايمًا، والموبايل بيتبع
+  /// `chat.enter_sends` من الإعدادات.
+  bool get _enterSends => enterSendsEnabled(webDefault: widget.enterSends);
   StreamSubscription<int>? _receiptSub;
   StreamSubscription<String>? _pinSub;
   StreamSubscription<int>? _deliverySub;
@@ -3457,7 +3462,7 @@ class _ChatScreenState extends State<ChatScreen>
     if (_actionsTooSoon()) return;
 
     // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
-    HapticFeedback.mediumImpact();
+    AppHaptics.trigger(AppHaptic.medium);
     // الرسالة المختارة بتفضل مظللة طول ما القائمة مفتوحة، عشان تعرف
     // بتعدّل أنهي رسالة وسط الشات. الضباب (BackdropFilter) مش مستخدم:
     // dim + تظليل الرسالة أرخص وأسرع في الفتح على الأجهزة الضعيفة.
@@ -6543,7 +6548,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// Enter على الويب = إرسال، Shift+Enter = سطر جديد.
   KeyEventResult _onComposerKey(FocusNode node, KeyEvent event) {
-    if (!widget.enterSends) return KeyEventResult.ignored;
+    if (!_enterSends) return KeyEventResult.ignored;
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final isEnter = key == LogicalKeyboardKey.enter ||
@@ -6643,7 +6648,7 @@ class _ChatScreenState extends State<ChatScreen>
       focusNode: _composerFocus,
       focused: focused,
       sideInset: _sideInset(context),
-      enterSends: widget.enterSends,
+      enterSends: _enterSends,
       sendingMedia: _sendingMedia,
       sendingText: _sendingText,
       sendingVoice: _sendingVoice,
@@ -6657,7 +6662,7 @@ class _ChatScreenState extends State<ChatScreen>
         // نشيله ونبعت بدل ما الفقاعة تبقى فاضية بسطر.
         if (_keepNewline) {
           _keepNewline = false;
-        } else if (widget.enterSends && value.endsWith('\n')) {
+        } else if (_enterSends && value.endsWith('\n')) {
           final text = value.substring(0, value.length - 1);
           _input.value = TextEditingValue(
             text: text,

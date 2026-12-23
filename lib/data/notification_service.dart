@@ -23,6 +23,7 @@ import 'profile_cache.dart';
 import '../design/numerals.dart';
 import '../features/chat/mention_text.dart';
 import 'tab_title.dart';
+import '../core/settings/app_settings_store.dart';
 import 'web_notifications_stub.dart'
     if (dart.library.html) 'web_notifications.dart' as web_notify;
 
@@ -666,6 +667,9 @@ class NotificationService with WidgetsBindingObserver {
     required bool isActiveChat,
     required bool locked,
   }) {
+    // الإشعارات الديناميكية مقفولة: مفيش كتم ذكي للشات المفتوح — كل رسالة
+    // بتعمل إشعار عادي زي أي تطبيق بسيط.
+    if (!AppSettingsStore.instance.dynamicNotifications.value) return false;
     return isActiveChat && !locked;
   }
 

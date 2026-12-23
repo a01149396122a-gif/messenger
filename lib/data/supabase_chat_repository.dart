@@ -22,6 +22,8 @@ import 'message_columns.dart';
 import 'models/privacy_settings.dart';
 import 'status_privacy_signal.dart';
 import 'models/profile_card.dart';
+import '../core/settings/app_settings_store.dart';
+import '../core/flags/feature_flags.dart';
 
 /// التنفيذ الحقيقي على Supabase.
 ///
@@ -153,7 +155,17 @@ class SupabaseChatRepository implements ChatRepository {
   /// بيتسجل مرة واحدة: شكل حمولة «بيكتب» لو وصلت بشكل غير متوقع.
   bool _typingShapeLogged = false;
 
+  /// هل «بيكتب…» شغال؟ مفتاح التشغيل العام وإعداد المستخدم، الاتنين لازم
+  /// يكونوا مفتوحين. دالة ساكنة عشان الاختبار يتحقق من القرار من غير شبكة.
+  @visibleForTesting
+  static bool typingBroadcastAllowed() =>
+      FeatureFlags.typingBroadcast &&
+      AppSettingsStore.instance.typingBroadcast.value;
+
   Future<void> sendTypingSignal(String chatId) async {
+    // «بيكتب…» مقفول من الإعدادات أو من مفتاح التشغيل: مفيش حدث بيتبعت
+    // خالص، مش بنبعته وبنسكته بعدين.
+    if (!typingBroadcastAllowed()) return;
     if (_db.auth.currentUser == null) return;
     try {
       // البث من الكلاينت مش بيعدّي على realtime.messages (السياسة بتشترط

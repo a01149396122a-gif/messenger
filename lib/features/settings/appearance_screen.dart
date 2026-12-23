@@ -5,6 +5,7 @@ import '../../data/theme_preset_service.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_theme.dart';
 import 'settings_widgets.dart';
+import '../../core/settings/app_settings_store.dart';
 
 /// المظهر: داكن (الافتراضي) / فاتح / حسب النظام.
 class AppearanceScreen extends StatelessWidget {
@@ -158,7 +159,8 @@ class AppearanceScreen extends StatelessWidget {
                         title: 'تقليل الحركة',
                         subtitle: 'بيقلل الأنيميشن في كل الشاشات',
                         value: !design.motionEnabled,
-                        onChanged: (reduce) => setMotionEnabled(!reduce),
+                        onChanged: (reduce) =>
+                            AppSettingsStore.instance.setReduceMotion(reduce),
                       ),
                     ],
                   ),

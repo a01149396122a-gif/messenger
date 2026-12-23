@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'chat_repository.dart';
+import '../core/settings/app_settings_store.dart';
 
 /// حضور لحظي («متصل الآن» / «خرج») على قناة `presence:<chat id>`.
 ///
@@ -48,6 +50,14 @@ class ChatPresenceChannel implements ChatPresence {
   /// «كام جهاز مفتوح».
   final String? key;
 
+  /// هل نعلن حضورنا ونعرض حضور غيرنا؟ (`privacy.presence_visible`)
+  ///
+  /// دالة ساكنة عشان الاختبار يتحقق من نفس القرار اللي القناة بتاخده من غير
+  /// ما يحتاج سيرفر Supabase.
+  @visibleForTesting
+  static bool presenceAnnounceAllowed() =>
+      AppSettingsStore.instance.presenceVisible.value;
+
   RealtimeChannel? _channel;
   final Set<String> _online = <String>{};
   final StreamController<Set<String>> _onlineController =
@@ -88,6 +98,8 @@ class ChatPresenceChannel implements ChatPresence {
   Future<void> _track() async {
     final channel = _channel;
     if (channel == null || _closed) return;
+    // «متصل الآن» مقفول من الإعدادات: مش بنعلن حضورنا.
+    if (!presenceAnnounceAllowed()) return;
     try {
       await channel.track(<String, dynamic>{
         'user_id': me,
@@ -101,6 +113,11 @@ class ChatPresenceChannel implements ChatPresence {
   void _publish() {
     final channel = _channel;
     if (channel == null || _closed) return;
+    // بقاعدة التماثل: اللي مخبّي حضوره مش بيشوف حضور غيره كمان.
+    if (!presenceAnnounceAllowed()) {
+      _publishEmpty();
+      return;
+    }
     final next = <String>{};
     for (final state in channel.presenceState()) {
       for (final presence in state.presences) {

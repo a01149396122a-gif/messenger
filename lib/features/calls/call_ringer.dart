@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import '../../core/haptics/app_haptics.dart';
 
 /// نغمة الرنين والاهتزاز وقت الرنين.
 ///
@@ -41,7 +41,7 @@ class CallRinger {
     // الاهتزاز على الموبايل بس: الويب مش بيدعمه بشكل موثوق.
     if (kIsWeb) return;
     _haptics = Timer.periodic(const Duration(milliseconds: 1500), (_) { // design-lint: ok (مؤقت أو مهلة، مش حركة)
-      unawaited(HapticFeedback.heavyImpact());
+      AppHaptics.trigger(AppHaptic.heavy);
     });
   }
 
