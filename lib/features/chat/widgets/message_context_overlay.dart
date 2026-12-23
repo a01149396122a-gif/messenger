@@ -355,12 +355,11 @@ class _MessageContextOverlayPage extends StatelessWidget {
     if (overflow > 0) shift -= overflow;
     if (barTop + shift < minTop) shift = minTop - barTop;
 
-    // عرض القائمة = عرض الفقاعة نفسها: البلوك كله بيبقى حرف واحد،
-    // ومفيش خطوة ناحية الشمال بين الفقاعة والقائمة.
-    final double menuWidth = math.min(
-      math.min(MessageOverlayMetrics.actionMenuWidth, screen.width - margin * 2),
-      visual.width,
-    );
+    // القائمة ليها عرضها الخاص ومش بتتقص على عرض الفقاعة: فقاعة قصيرة
+    // («تمام») كانت هتخلي القائمة أضيق من نصوصها. بتتحاذى مع حرف
+    // الفقاعة من ناحية البداية، والفرق بيبقى من الناحية التانية زي واتساب.
+    final double menuWidth =
+        math.min(MessageOverlayMetrics.actionMenuWidth, screen.width - margin * 2);
     // شريط الإيموجي مش بيعرض أكتر من عرض الفقاعة: لو طلع أوسع منها
     // بيبقى حرفين مش حرف واحد، والفرق بيبان كخطوة في البلوك.
     final double barWidth = math.min(
