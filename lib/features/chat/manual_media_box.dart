@@ -47,10 +47,16 @@ class ManualMediaBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool failed = failure != null;
     final bool downloading = progress != null;
+    // إعادة المحاولة مفيدة في النت والمجهول بس. «مش مسموح» و«الملف تلف»
+    // مابيتصلحوش بالدوس تاني، فوجود «حاول تاني» فيهم كان بيخلي المستخدم
+    // يدوس للأبد على سبب مش هيتغير.
+    final bool retryable = !failed ||
+        failure == VideoFailureReason.offline ||
+        failure == VideoFailureReason.unknown;
     return GestureDetector(
       // دوسة على المربع كله بتنزّل، مش الزرار بس — مساحة أكبر للإيد.
       // وقت التنزيل مفيش دوس: كان كل دوسة بتبدأ محاولة تانية فوق الشغالة.
-      onTap: downloading ? null : onDownload,
+      onTap: (downloading || !retryable) ? null : onDownload,
       child: Container(
         width: width,
         height: height,
@@ -90,14 +96,27 @@ class ManualMediaBox extends StatelessWidget {
                     : context.colors.textSecondary,
               ),
             ),
-            if (!downloading) ...<Widget>[
+            // فشل مش قابل للإعادة (مش مسموح/تلف): بابل واحد بنص السبب بس،
+            // من غير زرار.
+            if (!downloading && retryable) ...<Widget>[
               const SizedBox(height: Space.u4),
-              TextButton(
-                onPressed: onDownload,
-                style: TextButton.styleFrom(
-                  foregroundColor: context.colors.primary,
+              SizedBox(
+                height: Sizes.touchTargetMin,
+                child: TextButton(
+                  onPressed: onDownload,
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.colors.primary,
+                    // مساحة لمس ٤٨×٤٨ على الأقل — الزرار كان بارتفاع سطر.
+                    minimumSize: const Size(
+                      Sizes.touchTargetMin,
+                      Sizes.touchTargetMin,
+                    ),
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: Space.u16,
+                    ),
+                  ),
+                  child: Text(failed ? 'حاول تاني' : 'نزّل'),
                 ),
-                child: Text(failed ? 'حاول تاني' : 'نزّل'),
               ),
             ],
             if (downloading) ...<Widget>[

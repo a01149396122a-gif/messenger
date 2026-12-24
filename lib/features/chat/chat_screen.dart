@@ -936,6 +936,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    _voiceHintTimer?.cancel();
     // الماكينة قبل كل حاجة: بتقفل مؤقتاتها وبتلغي أي تسجيل شغال، وبعدها
     // بنحرر المسجل نفسه عشان نقطة المايك ما تفضلش شغالة.
     _voice?.dispose();
@@ -4136,6 +4137,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// وبعد «فهمت» ما يرجعش تاني. قبل كده كان بيبدأ `true` في كل مرة
   /// الشات بتتفتح، فكان بيقعد شريط دايم فوق الكومبوزر — وده مش واتساب.
   static const String _voiceHintSeenKey = 'voice_hint_seen_v1';
+
+  /// مؤقت قفل التلميح: التلميح مابيفضلش ماسك مساحة فوق شريط الكتابة
+  /// لحد ما المستخدم يدوس «فهمت» — كان بيقصّ آخر رسالة في القايمة.
+  Timer? _voiceHintTimer;
 
   /// مفتاح زر ⋮ في شريط الأكشن — قائمة ⋮ بتتفتح تحته بالظبط.
   final GlobalKey _overflowKey = GlobalKey();
@@ -7808,7 +7813,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// تلميح التسجيل — بانر جوه الكومبوزر مش SnackBar عايم.
   /// بيقفل التلميح نهائي على الجهاز.
   Future<void> _dismissVoiceHint() async {
+    _voiceHintTimer?.cancel();
+    _voiceHintTimer = null;
     if (_voiceHint) setState(() => _voiceHint = false);
+    _keepPinnedToBottom();
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_voiceHintSeenKey, true);
@@ -7829,7 +7837,36 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  /// التلميح بيقفل لوحده بعد ٨ ثواني: هو مساحة محجوزة فوق شريط الكتابة،
+  /// وحجزه للأبد معناه إن آخر رسالة تفضل مقصوصة لحد ما المستخدم يقفله.
+  void _armVoiceHintTimer() {
+    _voiceHintTimer?.cancel();
+    _voiceHintTimer = Timer(const Duration(seconds: 8), () {
+      if (!mounted || !_voiceHint) return;
+      unawaited(_dismissVoiceHint());
+    });
+  }
+
+  /// لو المستخدم واقف عند آخر رسالة، ارتفاع الكومبوزر اللي اتغير (تلميح
+  /// ظهر أو اتقفل) مايسيبش آخر فقاعة مقصوصة: بنرجّع القايمة للقاع.
+  /// القايمة معكوسة فالقاع = offset صفر.
+  void _keepPinnedToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      if (_farFromBottom.value) return;
+      _scroll.jumpTo(0);
+    });
+  }
+
   Widget _voiceHintBanner() {
+    // التلميح بيدخل نفسه بعد ٨ ثواني (أو لما المستخدم يقفل الشات).
+    if (_voiceHintTimer == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _voiceHint && _voiceHintTimer == null) {
+          _armVoiceHintTimer();
+        }
+      });
+    }
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         Space.u16,
