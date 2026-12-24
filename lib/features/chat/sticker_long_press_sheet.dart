@@ -38,12 +38,18 @@ Future<void> showStickerActions(
   required Future<void> Function() onDelete,
   bool canAddToPack = false,
   bool canEdit = false,
+  bool canReorderStickers = false,
+  bool sharedAcrossPacks = false,
   Future<void> Function()? onAddToPack,
   Future<void> Function()? onEdit,
+  Future<void> Function()? onReorderStickers,
 }) {
   return showAppSheet<void>(
     context: context,
     isScrollControlled: true,
+    // الشيت بقى فيه ٦ صفوف + معاينة الملصق، وعلى شاشة قصيرة بيتعدّى الشاشة.
+    // التمرير هنا أضمن من قص الصفوف.
+    scrollBody: true,
     builder: (sheetContext) => _StickerActionSheet(
       pack: pack,
       sticker: sticker,
@@ -53,12 +59,16 @@ Future<void> showStickerActions(
       canDelete: canDelete,
       canAddToPack: canAddToPack && onAddToPack != null,
       canEdit: canEdit && onEdit != null,
+      canReorderStickers:
+          canReorderStickers && onReorderStickers != null,
+      sharedAcrossPacks: sharedAcrossPacks,
       onToggleFavorite: onToggleFavorite,
       onOpenPack: onOpenPack,
       onMoveToTop: onMoveToTop,
       onDelete: onDelete,
       onAddToPack: onAddToPack,
       onEdit: onEdit,
+      onReorderStickers: onReorderStickers,
     ),
   );
 }
@@ -73,12 +83,15 @@ class _StickerActionSheet extends StatefulWidget {
     required this.canDelete,
     required this.canAddToPack,
     required this.canEdit,
+    required this.canReorderStickers,
+    required this.sharedAcrossPacks,
     required this.onToggleFavorite,
     required this.onOpenPack,
     required this.onMoveToTop,
     required this.onDelete,
     this.onAddToPack,
     this.onEdit,
+    this.onReorderStickers,
   });
 
   final StickerPack pack;
@@ -89,12 +102,19 @@ class _StickerActionSheet extends StatefulWidget {
   final bool canDelete;
   final bool canAddToPack;
   final bool canEdit;
+  final bool canReorderStickers;
+
+  /// الملصق موجود في أكتر من حزمة (نفس المسار). ساعتها «إزالة» بتشيله من
+  /// الحزمة دي بس، والحزم التانية بتفضل فيها — والرسالة لازم تقول كده.
+  final bool sharedAcrossPacks;
+
   final Future<void> Function() onToggleFavorite;
   final VoidCallback onOpenPack;
   final Future<void> Function() onMoveToTop;
   final Future<void> Function() onDelete;
   final Future<void> Function()? onAddToPack;
   final Future<void> Function()? onEdit;
+  final Future<void> Function()? onReorderStickers;
 
   @override
   State<_StickerActionSheet> createState() => _StickerActionSheetState();
@@ -172,6 +192,19 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                   await run();
                 },
               ),
+            if (widget.canReorderStickers)
+              _row(
+                key: const Key('sticker-action-reorder'),
+                icon: Icons.swap_vert,
+                label: 'ترتيب الملصقات',
+                onTap: () async {
+                  final Future<void> Function()? run =
+                      widget.onReorderStickers;
+                  if (run == null) return;
+                  Navigator.of(context).pop();
+                  await run();
+                },
+              ),
             _row(
               key: const Key('sticker-action-open-pack'),
               icon: Icons.grid_view_rounded,
@@ -198,12 +231,17 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                 label: 'إزالة',
                 color: context.colors.danger,
                 onTap: () async {
+                  final NavigatorState navigator = Navigator.of(context);
                   final sure = await showAppDialog<bool>(
                     context: context,
                     builder: (dialogContext) => AlertDialog(
                       title: const Text('تشيل الملصق؟'),
-                      content: const Text(
-                          'هيتشال من الحزمة، والرسايل اللي اتبعتت بيه مش هتتأثر.'),
+                      content: Text(
+                        widget.sharedAcrossPacks
+                            ? 'هيتشال من الحزمة دي بس. الحزم التانية اللي فيها '
+                                'نفس الملصق مش هتتأثر، ولا الرسايل اللي اتبعتت بيه.'
+                            : 'هيتشال من الحزمة، والرسايل اللي اتبعتت بيه مش هتتأثر.',
+                      ),
                       actions: <Widget>[
                         TextButton(
                           onPressed: () =>
@@ -218,7 +256,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                     ),
                   );
                   if (sure != true || !mounted) return;
-                  Navigator.of(context).pop();
+                  navigator.pop();
                   await widget.onDelete();
                 },
               ),

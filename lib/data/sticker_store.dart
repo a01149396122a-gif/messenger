@@ -41,6 +41,7 @@ class StickerCapabilities {
   const StickerCapabilities({
     required this.addToPack,
     required this.editSticker,
+    this.reorderStickers = false,
   });
 
   /// الدالة `add_sticker_to_pack` موجودة على السيرفر.
@@ -48,6 +49,11 @@ class StickerCapabilities {
 
   /// صلاحية تعديل `emojis`/`position` وسياستها موجودين.
   final bool editSticker;
+
+  /// دالة `reorder_pack_stickers` موجودة (patch_141).
+  ///
+  /// افتراضي false: عميل جديد مع سيرفر عليه patch_140 بس مش هيعرض ترتيب.
+  final bool reorderStickers;
 
   /// الباتش مش مطبَّق (أو مفيش اتصال): مفيش بنود.
   static const StickerCapabilities none = StickerCapabilities(
@@ -271,6 +277,7 @@ class StickerStore {
       return StickerCapabilities(
         addToPack: res['add_to_pack'] == true,
         editSticker: res['edit_sticker'] == true,
+        reorderStickers: res['reorder'] == true,
       );
     } catch (_) {
       return StickerCapabilities.none;
@@ -311,6 +318,26 @@ class StickerStore {
     await db.from('stickers').update(<String, dynamic>{
       'emojis': emojis,
     }).eq('id', stickerId);
+  }
+
+  /// ترتيب ملصقات حزمة واحدة. الحزمة لازم تكون بتاعتي (الدالة بتتحقق)،
+  /// والقايمة لازم تكون كل ملصقات الحزمة بترتيبها الجديد — السيرفر بيرفض
+  /// أي id مش في الحزمة بدل ما يكتب ترتيب ناقص.
+  ///
+  /// بيرمي لو العملية فشلت — الشاشة بترجع الترتيب القديم.
+  Future<void> reorderPackStickers({
+    required String packId,
+    required List<String> orderedStickerIds,
+  }) async {
+    final db = _db;
+    if (db == null || orderedStickerIds.isEmpty) return;
+    await db.rpc(
+      'reorder_pack_stickers',
+      params: <String, dynamic>{
+        'p_pack': packId,
+        'p_stickers': orderedStickerIds,
+      },
+    );
   }
 
   /// ترتيب حزم المستخدم. السيرفر بيرفض أي id مش بتاعه (الدالة بتحدّث صفوف

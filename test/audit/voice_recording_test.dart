@@ -17,7 +17,10 @@ class _FakeWatch implements Stopwatch {
   int _ms = 0;
   bool _running = false;
 
-  void advance(int ms) => _ms += ms;
+  // زي الساعة الحقيقية: الوقت مابيمشيش وهي واقفة.
+  void advance(int ms) {
+    if (_running) _ms += ms;
+  }
 
   @override
   Duration get elapsed => Duration(milliseconds: _ms);
@@ -312,19 +315,49 @@ void main() {
     _verdict('التخلص أثناء التسجيل', 'شغال', 'التايمرات اتلغت والميكروفون اتقفل');
   });
 
-  testWidgets('سقف المدة: مفيش سقف — التسجيل بيكمل', (tester) async {
+  testWidgets('سقف المدة: بيوقف لوحده عند ١٥ دقيقة وبيسيب القرار للمستخدم',
+      (tester) async {
     final h = _Harness();
     addTearDown(h.dispose);
     await _hold(tester, h);
-    // ١٠ دقايق تسجيل: مفيش توكن لسقف مدة في `VoiceTokens`، ولا شرط بيوقف
-    // التسجيل على مدة معيّنة في الماكينة.
-    await _second(tester, h, count: 600);
-    expect(h.controller.state, VoiceRecordState.holding,
-        reason: 'التسجيل وقف لوحده من غير سقف معروف');
-    expect(h.controller.elapsed.value, const Duration(minutes: 10));
-    expect(h.sent, isEmpty, reason: 'اتبعث من غير ما المستخدم يوقف');
-    _verdict('سقف المدة', 'ناقص',
-        'مفيش سقف مدة في الماكينة: بعد ١٠ دقايق لسه بيسجّل');
+    await _second(tester, h, count: VoiceTokens.maxRecordingMs ~/ 1000);
+
+    expect(h.controller.state, VoiceRecordState.limitReached,
+        reason: 'التسجيل ماوقفش لوحده عند السقف');
+    expect(h.controller.elapsed.value,
+        const Duration(milliseconds: VoiceTokens.maxRecordingMs),
+        reason: 'العدّاد ماثبتش على السقف');
+    expect(h.sent, isEmpty, reason: 'التسجيل اتبعت لوحده من غير قرار المستخدم');
+    expect(h.store.deleted, isEmpty, reason: 'الصوت اتمسح لوحده');
+
+    await _second(tester, h, count: 5);
+    expect(h.controller.elapsed.value,
+        const Duration(milliseconds: VoiceTokens.maxRecordingMs),
+        reason: 'العدّاد كمل بعد السقف');
+
+    await h.controller.sendRecording();
+    await tester.pump();
+    expect(h.sent, hasLength(1), reason: 'الإرسال بعد السقف ماشتغلش');
+    expect(h.sent.single.durationMs, VoiceTokens.maxRecordingMs,
+        reason: 'المدة المبعوتة مش مدة السقف');
+    _verdict('سقف المدة', 'شغال',
+        'بيقف عند ١٥ دقيقة، مفيش إرسال ولا مسح لوحده، والمستخدم بيبعت');
+  });
+
+  testWidgets('سقف المدة: المستخدم يقدر يلغي بدل ما يبعت', (tester) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _hold(tester, h);
+    await _second(tester, h, count: VoiceTokens.maxRecordingMs ~/ 1000);
+    expect(h.controller.state, VoiceRecordState.limitReached);
+
+    await h.controller.cancelRecording();
+    await tester.pump();
+    expect(h.controller.state, VoiceRecordState.idle,
+        reason: 'الإلغاء بعد السقف مارجّعش الحالة لـidle');
+    expect(h.sent, isEmpty, reason: 'الإلغاء بعد السقف بعت حاجة');
+    expect(h.store.deleted, isNotEmpty, reason: 'الملف ماتمسحش بعد الإلغاء');
+    _verdict('سقف المدة (إلغاء)', 'شغال', 'الإلغاء بعد السقف بيمسح ويرجّع idle');
   });
 
   testWidgets('تعارض الإيماءات: السحب على الشريط مش سكرول للّيست',
@@ -365,15 +398,11 @@ void main() {
     expect(h.controller.state, VoiceRecordState.locked,
         reason: 'السحب لأعلى على الشريط ماقفلش التسجيل');
 
-    // عيب مقاس: الشريط `Listener` خام، مش بيدخل الـgesture arena، فالسحب
-    // عليه بيوصل للّيست كمان. النتيجة: التسجيل بيتقفل **و**الليست بيتسكرول
-    // في نفس الحركة. السلوك الصح إن السحب على الشريط يتاكل هناك.
-    expect(scroll.offset, greaterThan(0),
-        reason: 'السلوك اتغيّر: الليست ماسكرولش، فالعيب ممكن يكون اتصلّح — '
-            'شيل التست ده وحوّله لتأكيد إن offset بيفضل صفر');
+    expect(scroll.offset, 0.0,
+        reason: 'السحب على الشريط اتحسب سكرول في الليست (offset=${scroll.offset})');
     await gesture.up();
     await tester.pump();
-    _verdict('تعارض الإيماءات', 'عيب',
-        'السحب على الشريط قفل التسجيل وحرّك الليست ٩٨px في نفس الحركة');
+    _verdict('تعارض الإيماءات', 'شغال',
+        'السحب على الشريط بيقفل التسجيل ومابيسكرولش الليست');
   });
 }

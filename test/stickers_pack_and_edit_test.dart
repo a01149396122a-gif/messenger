@@ -23,6 +23,8 @@ class _Store extends StickerStore {
 
   final List<String> added = <String>[];
   final List<String> edits = <String>[];
+  final List<String> reorders = <String>[];
+  final List<String> deleted = <String>[];
 
   @override
   String? get currentUserId => 'me';
@@ -52,6 +54,19 @@ class _Store extends StickerStore {
     required String emojis,
   }) async {
     edits.add('$stickerId:$emojis');
+  }
+
+  @override
+  Future<void> reorderPackStickers({
+    required String packId,
+    required List<String> orderedStickerIds,
+  }) async {
+    reorders.add('$packId:${orderedStickerIds.join(",")}');
+  }
+
+  @override
+  Future<void> deleteSticker(String stickerId) async {
+    deleted.add(stickerId);
   }
 }
 
@@ -236,5 +251,115 @@ void main() {
     await _settle(tester);
 
     expect(store.edits, <String>['pack-a-0:😀']);
+  });
+
+  testWidgets('اقتراح إيموجي: الضغط بيضيفه للحقل والبيتحفظ', (tester) async {
+    final store = _Store(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+    await tester.tap(find.byKey(const Key('sticker-action-edit')));
+    await _settle(tester);
+
+    await tester.tap(find.byKey(const Key('sticker-emoji-chip-😀')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('sticker-emoji-chip-🔥')));
+    await _settle(tester);
+
+    final TextField field = tester.widget<TextField>(
+      find.byKey(const Key('sticker-edit-emojis')),
+    );
+    expect(field.controller!.text, '😀 🔥');
+
+    await tester.tap(find.byKey(const Key('sticker-edit-save')));
+    await _settle(tester);
+    expect(store.edits, <String>['pack-a-0:😀 🔥']);
+  });
+
+  testWidgets('ترتيب الملصقات: سحب الصفوف بيحفظ position على السيرفر',
+      (tester) async {
+    final store = _Store(
+      <StickerPack>[_pack('pack-a', 'حزمة أ', count: 3)],
+      caps: const StickerCapabilities(
+        addToPack: true,
+        editSticker: true,
+        reorderStickers: true,
+      ),
+    );
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    await tester.tap(find.byKey(const Key('sticker-action-reorder')));
+    await _settle(tester);
+    expect(find.text('ترتيب الملصقات'), findsWidgets);
+    // السحب متاح (مقبض لكل صف) والزرارين كمان.
+    expect(
+      find.byKey(const ValueKey<String>('sticker-reorder-handle-pack-a-0')),
+      findsOneWidget,
+    );
+
+    // تنزيل أول صف خطوة واحدة.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('sticker-reorder-down-pack-a-0')),
+    );
+    await _settle(tester);
+
+    await tester.tap(find.byKey(const Key('sticker-reorder-save')));
+    await _settle(tester);
+
+    expect(store.reorders, <String>['pack-a:pack-a-1,pack-a-0,pack-a-2']);
+  });
+
+  testWidgets('ترتيب الملصقات مخفي لما الدالة مش موجودة', (tester) async {
+    final store = _Store(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    expect(find.text('ترتيب الملصقات'), findsNothing);
+    expect(find.byKey(const Key('sticker-action-reorder')), findsNothing);
+  });
+
+  testWidgets('إزالة ملصق في أكتر من حزمة: الرسالة بتقول «الحزمة دي بس»',
+      (tester) async {
+    // نفس الملف في الحزمتين: الملصق اتحاد لحزمة تانية قبل كده.
+    final _Store store = _Store(<StickerPack>[
+      _pack('pack-a', 'حزمة أ'),
+      const StickerPack(
+        id: 'pack-b',
+        name: 'حزمة ب',
+        ownerId: 'me',
+        stickers: <StickerItem>[
+          StickerItem(
+            id: 'copy-pack-a-0',
+            path: 'https://example.invalid/pack-a-0.webp',
+          ),
+        ],
+      ),
+    ]);
+
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+    await tester.tap(find.byKey(const Key('sticker-action-delete')));
+    await _settle(tester);
+
+    expect(find.textContaining('من الحزمة دي بس'), findsOneWidget);
+  });
+
+  testWidgets('إزالة ملصق في حزمة واحدة: الرسالة زي ما كانت', (tester) async {
+    final store = _Store(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+    await tester.tap(find.byKey(const Key('sticker-action-delete')));
+    await _settle(tester);
+
+    expect(find.textContaining('من الحزمة دي بس'), findsNothing);
+    expect(
+      find.text('هيتشال من الحزمة، والرسايل اللي اتبعتت بيه مش هتتأثر.'),
+      findsOneWidget,
+    );
   });
 }

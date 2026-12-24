@@ -459,8 +459,11 @@ class ChatComposerBar extends StatelessWidget {
     final bool canPause =
         FeatureFlags.voiceLockAndPause &&
         (state == VoiceRecordState.locked || paused);
+    // سقف المدة: الشريط بيقول للمستخدم إيه اللي حصل، ويسيبه يختار.
+    final bool atLimit = state == VoiceRecordState.limitReached;
     final bool showWave =
         FeatureFlags.liveEcgWaveform &&
+        !atLimit &&
         state != VoiceRecordState.finalizing &&
         state != VoiceRecordState.canceled;
     final bool finalizing = state == VoiceRecordState.finalizing;
@@ -557,7 +560,15 @@ class ChatComposerBar extends StatelessWidget {
               ),
               const SizedBox(width: Space.u10),
               Expanded(
-                child: showWave
+                child: atLimit
+                    ? Text(
+                        'وصلت للحد الأقصى (١٥ دقيقة) — ابعت أو الغِ',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.typography.meta
+                            .copyWith(color: context.colors.textSecondary),
+                      )
+                    : showWave
                     ? SizedBox(
                         height: 24, // design-lint: ok (داخل كبسولة 48)
                         child: LiveEcgWaveform(

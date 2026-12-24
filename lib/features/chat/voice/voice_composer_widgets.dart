@@ -43,7 +43,17 @@ class VoiceRecordHost extends StatelessWidget {
           controller.onPointerMove(event.position, direction: direction),
       onPointerUp: (_) => controller.onPointerUp(),
       onPointerCancel: (_) => controller.onPointerCancel(),
-      child: child,
+      // الشريط بيسحب لأعلى للقفل، وده سحب رأسي: من غير ما نمسك الـgesture
+      // arena، أي ليست حوالين الشريط بيتسكرول في نفس الحركة (اتقاس: ٩٨px
+      // والعداد بيسجل). الـ`Listener` بياخد المؤشر خام ومش بيمنع حد،
+      // فاللي بيمنع السكرول هو ده.
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: (_) {},
+        onVerticalDragUpdate: (_) {},
+        onVerticalDragEnd: (_) {},
+        child: child,
+      ),
     );
   }
 }

@@ -35,6 +35,22 @@ class StickerEditScreen extends StatefulWidget {
   /// للإيموجي/كلمة بحث مش لوصف.
   static const int maxEmojisLength = 60;
 
+  /// الاقتراحات اللي بتظهر كـchips تحت الحقل.
+  static const List<String> commonEmojis = <String>[
+    '😀',
+    '😂',
+    '😍',
+    '🥰',
+    '😎',
+    '😢',
+    '😡',
+    '👍',
+    '🙏',
+    '❤️',
+    '🔥',
+    '🎉',
+  ];
+
   @override
   State<StickerEditScreen> createState() => _StickerEditScreenState();
 }
@@ -51,6 +67,21 @@ class _StickerEditScreenState extends State<StickerEditScreen> {
 
   void _save() {
     Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  /// إضافة إيموجي من الاقتراحات للحقل: بتضيف على الآخر، ومش بتكرّر إيموجي
+  /// موجود خلاص. لو الحقل وصل السقف، الضغطة بتتساب من غير تغيير.
+  void _appendEmoji(String emoji) {
+    final String current = _controller.text;
+    if (current.contains(emoji)) return;
+    final String next = current.trim().isEmpty ? emoji : '$current $emoji';
+    if (next.length > StickerEditScreen.maxEmojisLength) return;
+    setState(() {
+      _controller.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
   }
 
   @override
@@ -92,6 +123,38 @@ class _StickerEditScreenState extends State<StickerEditScreen> {
                     color: c.onMediaDim,
                   ),
                 ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.u16,
+                Space.u8,
+                Space.u16,
+                0,
+              ),
+              child: Wrap(
+                spacing: Space.u8,
+                runSpacing: Space.u8,
+                children: <Widget>[
+                  for (final String emoji in StickerEditScreen.commonEmojis)
+                    InkWell(
+                      key: Key('sticker-emoji-chip-$emoji'),
+                      borderRadius: BorderRadius.circular(Radii.r12),
+                      onTap: () => _appendEmoji(emoji),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: Space.u8,
+                          vertical: Space.u4,
+                        ),
+                        child: Text(
+                          emoji,
+                          style: context.typography.body.copyWith(
+                            color: c.onMedia,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             Padding(

@@ -27,6 +27,9 @@ enum VoiceRecordState {
   /// التسجيل مثبّت وموقوف مؤقتًا.
   paused,
 
+  /// التسجيل وصل سقف المدة ووقف لوحده — مستني قرار المستخدم: يبعت أو يلغي.
+  limitReached,
+
   /// بنقفل الملف ونجهّزه للإرسال.
   finalizing,
 
@@ -74,6 +77,7 @@ class VoiceRecordController extends ChangeNotifier {
     required VoidCallback onQuickTapHint,
     required VoidCallback onPermissionDenied,
     required void Function(Object error) onRecorderError,
+    VoidCallback? onLimitReached,
     Stopwatch? elapsedWatch,
   })  : _recorder = recorder,
         _fileStore = fileStore,
@@ -84,6 +88,7 @@ class VoiceRecordController extends ChangeNotifier {
         _onQuickTapHint = onQuickTapHint,
         _onPermissionDenied = onPermissionDenied,
         _onRecorderError = onRecorderError,
+        _onLimitReached = onLimitReached,
         _elapsedWatch = elapsedWatch ?? Stopwatch();
 
   final AudioRecorderAdapter _recorder;
@@ -95,6 +100,7 @@ class VoiceRecordController extends ChangeNotifier {
   final VoidCallback _onQuickTapHint;
   final VoidCallback _onPermissionDenied;
   final void Function(Object error) _onRecorderError;
+  final VoidCallback? _onLimitReached;
 
   /// عدّاد المدة. بيتحقن في الاختبارات، وفي التطبيق [Stopwatch] عادي.
   final Stopwatch _elapsedWatch;
@@ -341,6 +347,11 @@ class VoiceRecordController extends ChangeNotifier {
       return;
     }
     elapsed.value = _elapsedWatch.elapsed;
+    // سقف المدة: بنوقف التسجيل ونسيب القرار للمستخدم.
+    if (_elapsedWatch.elapsedMilliseconds >= VoiceTokens.maxRecordingMs) {
+      await _reachLimit();
+      return;
+    }
     if (_samplingInFlight) return;
     _samplingInFlight = true;
     try {
@@ -355,6 +366,29 @@ class VoiceRecordController extends ChangeNotifier {
     } finally {
       _samplingInFlight = false;
     }
+  }
+
+  /// وصلنا سقف المدة: نوقف التسجيل ونستنى المستخدم يختار.
+  ///
+  /// مش بنبعت ومش بنلغي من عندنا: الصوت بتاع المستخدم، والقرار بتاعه.
+  Future<void> _reachLimit() async {
+    if (_disposed ||
+        (_state != VoiceRecordState.holding &&
+            _state != VoiceRecordState.locked)) {
+      return;
+    }
+    _sampleTimer?.cancel();
+    _elapsedWatch.stop();
+    elapsed.value = const Duration(milliseconds: VoiceTokens.maxRecordingMs);
+    try {
+      await _recorder.pause();
+    } catch (_) {
+      // وقف المكتبة فشل: الملف لسه على الجهاز، والمستخدم لسه قادر يبعت.
+    }
+    if (_disposed) return;
+    _hapticHeavy();
+    _setState(VoiceRecordState.limitReached);
+    _onLimitReached?.call();
   }
 
   void _lockRecording() {
@@ -411,7 +445,8 @@ class VoiceRecordController extends ChangeNotifier {
     if (_disposed ||
         (_state != VoiceRecordState.holding &&
             _state != VoiceRecordState.locked &&
-            _state != VoiceRecordState.paused)) {
+            _state != VoiceRecordState.paused &&
+            _state != VoiceRecordState.limitReached)) {
       return;
     }
 

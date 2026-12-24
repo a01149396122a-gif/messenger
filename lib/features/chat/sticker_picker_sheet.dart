@@ -16,6 +16,7 @@ import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
 import 'stickers/sticker_edit_screen.dart';
 import 'stickers/sticker_pack_picker_sheet.dart';
+import 'stickers/sticker_reorder_screen.dart';
 import 'widgets/message_actions_overlay.dart';
 import 'sticker_long_press_sheet.dart';
 import 'sticker_pack_preview_screen.dart';
@@ -819,6 +820,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final first = _firstServerIndex(packs);
     final bool onServer = pack.id != BuiltinStickers.packId &&
         !BuiltinStickers.isBuiltinPath(sticker.path);
+    final String? me = widget.store.currentUserId;
+    final bool mine = pack.ownerId == null || pack.ownerId == me;
     await showStickerActions(
       context,
       pack: pack,
@@ -830,6 +833,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       canDelete: onServer,
       canAddToPack: onServer && _caps.addToPack,
       canEdit: onServer && _caps.editSticker,
+      // الترتيب لصاحب الحزمة بس (السيرفر بيرفض غير كده).
+      canReorderStickers: onServer && mine && _caps.reorderStickers,
+      sharedAcrossPacks: _sharedAcrossPacks(pack, sticker),
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
         if (!mounted) return;
@@ -839,7 +845,68 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       onDelete: () => _deleteSticker(pack, sticker),
       onAddToPack: () => _addToPack(pack, sticker),
       onEdit: () => _editSticker(pack, sticker),
+      onReorderStickers: () => _reorderStickers(pack),
     );
+  }
+
+  /// هل نفس الملف (نفس المسار) موجود في حزمة تانية كمان؟
+  ///
+  /// الإضافة لحزمة بتعمل صف جديد بنفس المسار، فالسؤال بيتسأل على المسار مش
+  /// على الـid — الصفّين ليهم id مختلف ونفس الملف.
+  bool _sharedAcrossPacks(StickerPack pack, StickerItem sticker) {
+    for (final StickerPack other in _packs ?? const <StickerPack>[]) {
+      if (other.id == pack.id) continue;
+      for (final StickerItem item in other.stickers) {
+        if (item.path == sticker.path) return true;
+      }
+    }
+    return false;
+  }
+
+  /// ترتيب ملصقات الحزمة: شاشة سحب، وبعد الحفظ نداء واحد للسيرفر.
+  /// لو النداء فشل، القايمة المحلية بترجع زي ما كانت.
+  Future<void> _reorderStickers(StickerPack pack) async {
+    if (!mounted) return;
+    final List<StickerItem>? ordered = await showStickerReorderScreen(
+      context,
+      pack: pack,
+    );
+    if (ordered == null || !mounted) return;
+
+    final bool changed = ordered.length != pack.stickers.length ||
+        <int>[
+          for (var i = 0; i < ordered.length; i++)
+            if (ordered[i].id != pack.stickers[i].id) i,
+        ].isNotEmpty;
+    if (!changed) return;
+
+    try {
+      await widget.store.reorderPackStickers(
+        packId: pack.id,
+        orderedStickerIds: <String>[for (final s in ordered) s.id],
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'مش قادر أحفظ ترتيب الملصقات — جرّب تاني.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _packs = <StickerPack>[
+        for (final StickerPack item in _packs ?? const <StickerPack>[])
+          if (item.id != pack.id)
+            item
+          else
+            StickerPack(
+              id: item.id,
+              name: item.name,
+              trayPath: item.trayPath,
+              ownerId: item.ownerId,
+              stickers: ordered,
+            ),
+      ];
+    });
   }
 
   /// الحزم اللي ينفع الملصق يتضاف ليها: حزم السيرفر اللي **أملكها**، من غير

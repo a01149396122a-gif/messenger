@@ -69,6 +69,21 @@ class _FakeStickerStore implements StickerStore {
     editedEmojis.add((stickerId: stickerId, emojis: emojis));
   }
 
+  /// (الحزمة، الترتيب) لكل نداء ترتيب ملصقات داخل حزمة.
+  final List<({String packId, List<String> order})> packReorders =
+      <({String packId, List<String> order})>[];
+
+  @override
+  Future<void> reorderPackStickers({
+    required String packId,
+    required List<String> orderedStickerIds,
+  }) async {
+    packReorders.add((
+      packId: packId,
+      order: List<String>.from(orderedStickerIds),
+    ));
+  }
+
   @override
   Future<List<StickerPack>> installedPacks() async => packs;
 

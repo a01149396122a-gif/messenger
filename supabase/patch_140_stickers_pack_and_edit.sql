@@ -96,7 +96,7 @@ begin
            from pg_attribute a
           where a.attrelid = c.conrelid
             and a.attnum = any (c.conkey)
-       ) = array['pack_id', 'path']
+       ) = array['pack_id', 'path']::name[]
   ) then
     alter table public.stickers
       add constraint stickers_pack_id_path_key unique (pack_id, path);
