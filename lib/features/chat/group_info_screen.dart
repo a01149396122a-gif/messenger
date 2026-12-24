@@ -10,11 +10,14 @@ import '../../data/chat_exit_cleanup.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
+import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import 'group_photo.dart';
+import 'report_sheet.dart';
+import 'search_messages_sheet.dart';
 import 'media_gallery_screen.dart';
 import '../../design/numerals.dart';
 
@@ -303,6 +306,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   );
   bool _busy = false;
 
+  /// بحث محلي في الأعضاء (تاب الأعضاء).
+  bool _searching = false;
+  String _memberQuery = '';
+  final TextEditingController _memberSearch = TextEditingController();
+
+  /// مدة اختفاء الرسايل زي ما هي على المحادثة دلوقتي.
+  late int _disappearing = _chat.disappearingSeconds;
+
   /// وصف المجموعة زي ما جاي من السيرفر (null = مفيش).
   String? _description;
 
@@ -316,6 +327,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   static const int maxGroupMembers = 50;
 
   bool get _isFull => _members.length >= maxGroupMembers;
+
+  @override
+  void dispose() {
+    _memberSearch.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -624,83 +641,24 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         _members.any(
           (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
         ));
-    // نفس لغة الإعدادات: كروت بحدود خفيفة وعناوين أقسام، بدل صفوف
-    // مفرودة على الشاشة.
+    // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
-      appBar: const SettingsAppBar('معلومات المحادثة'),
-      body: DesktopSettingsBody(
-        child: SettingsScrollFade(
-          child: ListView(
-            padding: EdgeInsets.only(bottom: context.spacing.xxl),
+      appBar: const SettingsAppBar('معلومات المجموعة'),
+      body: DefaultTabController(
+        length: GroupTabsMetrics.tabCount,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, _) => <Widget>[
+            SliverToBoxAdapter(child: _profileHeader(title)),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _GroupTabStripDelegate(_tabStrip(context)),
+            ),
+          ],
+          body: TabBarView(
             children: <Widget>[
-              SizedBox(height: context.spacing.lg),
-              Center(
-                child: _photoHeader(title),
-              ),
-              SizedBox(height: context.spacing.md),
-              Center(
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: context.texts.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: context.colors.textPrimary,
-                  ),
-                ),
-              ),
-              SizedBox(height: context.spacing.xs),
-              Center(
-                child: Text(
-                  _chat.isGroup
-                      ? groupMembersLabel(_members.length)
-                      : atHandle(_members
-                          .firstWhere(
-                            (m) => m.userId != widget.me.id,
-                            orElse: () => _members.first,
-                          )
-                          .username),
-                  style: context.texts.bodySmall?.copyWith(
-                    color: context.colors.textSecondary,
-                  ),
-                ),
-              ),
-              SizedBox(height: context.spacing.lg),
-              if (_chat.isGroup)
-                GroupCard(children: <Widget>[
-                  GroupRow(
-                    icon: Icons.notes_rounded,
-                    title: 'وصف المجموعة',
-                    subtitle: _description ??
-                        (_isAdmin
-                            ? 'مفيش وصف — ضيف سطر يعرّف المجموعة'
-                            : 'مفيش وصف للمجموعة دي'),
-                    // العضو العادي بيقرا الوصف (زي واتساب)، والأدمن بيعدّله.
-                    // ولو مفيش وصف خالص، الصف بيتعرض للعضو من غير سهم ومن
-                    // غير ضغطة: السهم اللي مش بيعمل حاجة كان أسوأ من مفيش سهم.
-                    onTap: _isAdmin
-                        ? (_busy ? null : _editDescription)
-                        : (_hasDescription && !_busy ? _readDescription : null),
-                    showChevron: _isAdmin || _hasDescription,
-                  ),
-                ]),
-              if (_chat.isGroup) _actions(canLeave: canLeave),
-              _mediaCard(),
-              if (_chat.isGroup)
-                GroupSectionLabel('الأعضاء (${Ar.number(_members.length)})'),
-              GroupCard(
-                  children: <Widget>[
-                    for (final m in _members)
-                      GroupMemberRow(
-                        member: m,
-                        isMe: m.userId == widget.me.id,
-                        canManage: _canManage(m),
-                        canPromote: _isOwner,
-                        onAction: (action) => _memberAction(action, m),
-                      ),
-                  ]),
-              SizedBox(height: context.spacing.xl),
+              _membersTab(),
+              _mediaTab(),
+              _settingsTab(canLeave: canLeave),
             ],
           ),
         ),
@@ -708,56 +666,460 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// مدخل معرض الوسائط — صور، فيديو، ملفات، روابط، صوت.
-  Widget _mediaCard() {
-    return GroupCard(
-      children: <Widget>[
-        GroupRow(
-          icon: Icons.photo_library_outlined,
-          title: 'الوسائط والملفات',
-          subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
-          onTap: () => Navigator.of(context).push(
-            ChatMediaGalleryScreen.route(
-              repository: widget.repository,
-              chatId: _chat.id,
-              chatTitle: _chat.titleFor(widget.me.id),
+  /// شريط التابات: ٣ أقسام بعرض متساوي، النص ١٤sp، والمؤشر خط أخضر
+  /// ٢٨×٢ تحت النص المختار (`GroupTabsMetrics`).
+  Widget _tabStrip(BuildContext context) {
+    final base = context.typography.sectionHeader.copyWith(
+      fontSize: GroupTabsMetrics.tabLabelSize,
+    );
+    return ColoredBox(
+      color: context.colors.surface,
+      child: TabBar(
+        labelColor: context.colors.textPrimary,
+        unselectedLabelColor: context.colors.textSecondary,
+        labelStyle: base.copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelStyle: base,
+        labelPadding: EdgeInsets.zero,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: _FixedTabIndicator(color: context.colors.primary),
+        dividerColor: context.colors.border,
+        dividerHeight: Sizes.hairlineDivider,
+        splashBorderRadius: BorderRadius.zero,
+        tabs: const <Widget>[
+          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الأعضاء'),
+          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الوسائط'),
+          Tab(height: GroupTabsMetrics.tabBarHeight, text: 'الإعدادات'),
+        ],
+      ),
+    );
+  }
+
+  /// هيدر الشاشة: صورة ٨٦، الاسم ١٧sp، «مجموعة · ١٠ من الأعضاء» ١٤sp،
+  /// بعدها الوصف أو لينك «إضافة وصف للمجموعة» الأخضر، وبعدهم دواير
+  /// الوسائط/البحث ٤٤ بمسافة ٦٢ من مركز لمركز.
+  Widget _profileHeader(String title) {
+    final description = _description?.trim();
+    final hasDescription = (description ?? '').isNotEmpty;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        top: Space.u8,
+        bottom: Space.u8,
+        start: Space.u16,
+        end: Space.u16,
+      ),
+      child: Column(
+        children: <Widget>[
+          Center(child: _photoHeader(title)),
+          const SizedBox(height: Space.u8),
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: context.typography.listTitle.copyWith(
+              fontSize: GroupTabsMetrics.nameSize,
+              fontWeight: FontWeight.w600,
+              color: context.colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: Space.u4),
+          Text(
+            _chat.isGroup
+                ? 'مجموعة · ${Ar.number(_members.length)} من الأعضاء'
+                : atHandle(
+                    _members
+                        .firstWhere(
+                          (m) => m.userId != widget.me.id,
+                          orElse: () => _members.first,
+                        )
+                        .username,
+                  ),
+            textAlign: TextAlign.center,
+            style: context.typography.subtitle.copyWith(
+              fontSize: GroupTabsMetrics.subtitleSize,
+              color: context.colors.textSecondary,
+            ),
+          ),
+          if (_chat.isGroup) _descriptionLine(description, hasDescription),
+          const SizedBox(height: Space.u16),
+          _circles(),
+        ],
+      ),
+    );
+  }
+
+  /// سطر الوصف تحت الاسم. الأدمن بيعدّل، والعضو بيقرا في شيت للقراءة بس.
+  Widget _descriptionLine(String? description, bool hasDescription) {
+    if (hasDescription) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(top: Space.u8),
+        child: InkWell(
+          onTap: _isAdmin
+              ? (_busy ? null : _editDescription)
+              : (_busy ? null : _readDescription),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: Space.u2,
+              horizontal: Space.u8,
+            ),
+            child: Text(
+              description!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: context.typography.subtitle.copyWith(
+                fontSize: GroupTabsMetrics.linkSize,
+                color: context.colors.textSecondary,
+              ),
             ),
           ),
         ),
-      ],
+      );
+    }
+    // مفيش وصف: اللينك للأدمن بس — العضو مالوش حاجة يعملها هنا.
+    if (!_isAdmin) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: Space.u8),
+      child: InkWell(
+        onTap: _busy ? null : _editDescription,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: Space.u4,
+            horizontal: Space.u8,
+          ),
+          child: Text(
+            'إضافة وصف للمجموعة',
+            textAlign: TextAlign.center,
+            style: context.typography.listTitle.copyWith(
+              fontSize: GroupTabsMetrics.linkSize,
+              color: context.colors.primary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _actions({required bool canLeave}) {
-    return GroupCard(
+  /// دواير الهيدر. «اتصال» مش موجودة عن قصد: المكالمات في التطبيق فردية
+  /// بس (`CallService.startCall` بترفض calleeId فاضي/نفسي)، فدايرة اتصال
+  /// في مجموعة كانت هتبقى زرار ميّت.
+  Widget _circles() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
-        if (_isAdmin)
-          GroupRow(
-            icon: Icons.person_add_alt_1,
-            title: 'أضف عضو',
-            subtitle: _isFull
-                ? 'المجموعة وصلت الحد الأقصى ($maxGroupMembers عضو)'
-                : 'باسم المستخدم بتاعه',
-            onTap: _busy || _isFull ? null : _addMember,
-          ),
-        // المالك الوحيد: الصف بيتعرض معطّل وبيشرح السبب. كان بيختفي
-        // خالص، والمستخدم ما كانش يعرف ليه مفيش خروج ولا إيه اللي ناقص.
-        GroupRow(
-          icon: Icons.logout_rounded,
-          title: 'خروج من المجموعة',
-          subtitle: canLeave
-              ? 'هتفضل تقدر ترجع لو حد ضافك'
-              : 'انت الأدمن الوحيد — عيّن أدمن تاني الأول',
-          color: canLeave ? context.colors.danger : context.colors.textDisabled,
-          showChevron: false,
-          onTap: canLeave && !_busy ? _leaveGroup : null,
+        _CircleAction(
+          icon: Icons.photo_library_outlined,
+          label: 'الوسائط',
+          onTap: _openMedia,
+        ),
+        const SizedBox(width: GroupTabsMetrics.circleGap),
+        _CircleAction(
+          icon: Icons.search,
+          label: 'بحث',
+          onTap: _openSearch,
         ),
       ],
     );
   }
 
-  /// فيه وصف فعلي؟ (null و'' الاتنين = مفيش).
-  bool get _hasDescription => (_description ?? '').trim().isNotEmpty;
+  void _openMedia() {
+    Navigator.of(context).push(
+      ChatMediaGalleryScreen.route(
+        repository: widget.repository,
+        chatId: _chat.id,
+        chatTitle: _chat.titleFor(widget.me.id),
+      ),
+    );
+  }
+
+  /// بحث في رسايل المحادثة من هيدر معلومات المجموعة — نفس شيت البحث اللي
+  /// في الشات، عشان النتيجة تفتح مكانها.
+  Future<void> _openSearch() async {
+    await showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SearchMessagesSheet(
+        repository: widget.repository,
+        chatId: _chat.id,
+        localMessages: const <ChatMessage>[],
+        senderNameOf: _chat.nameOf,
+        myId: widget.me.id,
+      ),
+    );
+  }
+
+  /// تاب الأعضاء: بحث محلي في الأعضاء + «أضف عضو» + صفوف الأعضاء.
+  Widget _membersTab() {
+    final query = _memberQuery.trim().toLowerCase();
+    final visible = query.isEmpty
+        ? _members
+        : _members
+            .where(
+              (m) =>
+                  m.displayName.toLowerCase().contains(query) ||
+                  m.username.toLowerCase().contains(query),
+            )
+            .toList(growable: false);
+    return ListView(
+      padding: EdgeInsets.only(bottom: context.spacing.xxl),
+      children: <Widget>[
+        _membersSearchRow(),
+        if (_isAdmin)
+          GroupCard(children: <Widget>[
+            GroupRow(
+              icon: Icons.person_add_alt_1,
+              title: 'أضف عضو',
+              subtitle: _isFull
+                  ? 'المجموعة وصلت الحد الأقصى ($maxGroupMembers عضو)'
+                  : 'باسم المستخدم بتاعه',
+              onTap: _busy || _isFull ? null : _addMember,
+            ),
+          ]),
+        GroupCard(
+          children: <Widget>[
+            for (final m in visible)
+              GroupMemberRow(
+                member: m,
+                isMe: m.userId == widget.me.id,
+                canManage: _canManage(m),
+                canPromote: _isOwner,
+                onAction: (action) => _memberAction(action, m),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// صف فوق الأعضاء: عدّاد على اليمين وعدسة بحث على الشمال (زي الفريم).
+  Widget _membersSearchRow() {
+    if (_searching) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: Space.u16,
+          end: Space.u16,
+          top: Space.u8,
+          bottom: Space.u4,
+        ),
+        child: TextField(
+          controller: _memberSearch,
+          autofocus: true,
+          onChanged: (value) => setState(() => _memberQuery = value),
+          decoration: InputDecoration(
+            hintText: 'بحث في الأعضاء',
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: Sizes.iconSm),
+            suffixIcon: IconButton(
+              tooltip: 'قفل البحث',
+              icon: const Icon(Icons.close, size: Sizes.iconSm),
+              onPressed: () {
+                _memberSearch.clear();
+                setState(() {
+                  _searching = false;
+                  _memberQuery = '';
+                });
+              },
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: Space.u8,
+        end: Space.u16,
+        top: Space.u8,
+        bottom: Space.u4,
+      ),
+      child: Row(
+        children: <Widget>[
+          Text(
+            '${Ar.number(_members.length)} أعضاء',
+            style: context.typography.subtitle.copyWith(
+              fontSize: GroupInfoMetrics.secondarySize,
+              color: context.colors.textSecondary,
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'بحث في الأعضاء',
+            onPressed: () => setState(() => _searching = true),
+            icon: const Icon(Icons.search, size: Sizes.iconSm),
+            color: context.colors.textSecondary,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// تاب الوسائط: مدخل معرض الوسائط (صور/فيديو/ملفات/روابط/صوت).
+  Widget _mediaTab() {
+    return ListView(
+      padding: EdgeInsets.only(bottom: context.spacing.xxl),
+      children: <Widget>[
+        GroupCard(children: <Widget>[
+          GroupRow(
+            icon: Icons.photo_library_outlined,
+            title: 'وسائط وروابط ومستندات',
+            subtitle: 'صور وفيديو وملفات وروابط ورسايل صوتية',
+            onTap: _openMedia,
+          ),
+        ]),
+      ],
+    );
+  }
+
+  /// تاب الإعدادات. الصفوف اللي تحت كلها بتعمل حاجة فعلية على المحادثة؛
+  /// صفوف واتساب اللي مالهاش مقابل في التطبيق (قفل الدردشة، دردشة مقيدة،
+  /// ترجمة الرسائل، إنشاء مجموعة مشابهة، المفضلة/القائمة، نقل الدردشة،
+  /// إدارة التخزين) ما اترسمتش — زرار ميّت أسوأ من صف ناقص.
+  Widget _settingsTab({required bool canLeave}) {
+    return ListView(
+      padding: EdgeInsets.only(bottom: context.spacing.xxl),
+      children: <Widget>[
+        GroupCard(children: <Widget>[
+          GroupRow(
+            icon: Icons.timer_outlined,
+            title: 'الرسائل ذاتية الاختفاء',
+            subtitle: _disappearingLabel(_disappearing),
+            onTap: _busy ? null : _pickDisappearing,
+          ),
+          GroupRow(
+            icon: Icons.delete_outline,
+            title: 'مسح محتوى الدردشة',
+            subtitle: 'الرسايل هتختفي من عندك انت بس',
+            color: context.colors.danger,
+            onTap: _busy ? null : _clearChatContent,
+          ),
+          GroupRow(
+            icon: Icons.logout_rounded,
+            title: 'مغادرة المجموعة',
+            subtitle: canLeave
+                ? 'هتفضل تقدر ترجع لو حد ضافك'
+                : 'انت الأدمن الوحيد — عيّن أدمن تاني الأول',
+            color:
+                canLeave ? context.colors.danger : context.colors.textDisabled,
+            showChevron: false,
+            onTap: canLeave && !_busy ? _leaveGroup : null,
+          ),
+          GroupRow(
+            icon: Icons.flag_outlined,
+            title: 'إبلاغ عن المجموعة',
+            subtitle: 'بيتبعت لفريق المراجعة',
+            color: context.colors.danger,
+            onTap: _busy ? null : _reportGroup,
+          ),
+        ]),
+      ],
+    );
+  }
+
+  String _disappearingLabel(int seconds) => switch (seconds) {
+        86400 => '٢٤ ساعة',
+        604800 => '٧ أيام',
+        7776000 => '٩٠ يوم',
+        _ => 'مقفولة',
+      };
+
+  /// اختيار مدة اختفاء الرسائل — نفس الخيارات اللي في الشات، وبتتحفظ على
+  /// المحادثة (`setChatDisappearing`).
+  Future<void> _pickDisappearing() async {
+    const options = <int, String>{
+      0: 'مقفولة',
+      86400: '٢٤ ساعة',
+      604800: '٧ أيام',
+      7776000: '٩٠ يوم',
+    };
+    final picked = await showAppSheet<int>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final entry in options.entries)
+              ListTile(
+                leading: Icon(
+                  entry.key == _disappearing
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: entry.key == _disappearing
+                      ? sheetContext.colors.primary
+                      : sheetContext.colors.textSecondary,
+                ),
+                title: Text(entry.value),
+                onTap: () => Navigator.of(sheetContext).pop(entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _disappearing) return;
+    try {
+      await widget.repository.setChatDisappearing(_chat.id, picked);
+      if (!mounted) return;
+      setState(() => _disappearing = picked);
+      _toast(
+        picked == 0
+            ? 'الرسايل المختفية اتقفلت'
+            : 'الرسايل الجديدة هتختفي بعد ${_disappearingLabel(picked)}',
+      );
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// مسح محتوى الدردشة عندي أنا بس — نفس تأكيد قايمة المحادثات ونفس
+  /// النداء، عشان ما يبقاش فيه سلوكين مختلفين لنفس الزرار.
+  Future<void> _clearChatContent() async {
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تمسح المحادثة؟'),
+        content: const Text(
+            'الرسايل هتختفي من عندك انت بس. الطرف التاني هيفضل شايفها.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'امسح',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await widget.repository.clearChat(_chat.id);
+      if (mounted) _toast('اتمسحت');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// إبلاغ عن المجموعة: شيت الأسباب ثم تأكيد الإرسال.
+  Future<void> _reportGroup() async {
+    final String? reason = await showReportSheet(
+      context,
+      target: ReportTarget.chat,
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await widget.repository.reportContent(
+        kind: 'chat',
+        targetId: _chat.id,
+        chatId: _chat.id,
+        reason: reason,
+      );
+      if (!mounted) return;
+      await showReportSent(context, ReportTarget.chat);
+    } catch (e) {
+      if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
+    }
+  }
+
 
   /// قراءة الوصف للعضو العادي: شيت قراءة بس، مفيش أي وسيلة تعديل.
   Future<void> _readDescription() async {
@@ -791,7 +1153,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           isGroup: _chat.isGroup,
           name: title,
           path: _chat.photoUrl,
-          radius: context.sizes.avatarLg / 2,
+          radius: GroupTabsMetrics.avatar / 2,
           onTap: canEdit ? _changePhoto : null,
         ),
         if (canEdit)
@@ -957,4 +1319,151 @@ class GroupMemberRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// أرقام هيدر معلومات المجموعة و٣ تاباتها.
+///
+/// الأساس: فريم واتساب `g_022` على جهاز بعرض 360dp — بكسل الفريم = 1dp
+/// بالظبط، فالمقاسات المقاسة من الفريم نفسه مضبوطة. صفوف الأعضاء والكارت
+/// والدايرة 40dp سايبين على أرقام الـAPK اللي فوق (`0x7f0e0a6a`,
+/// `0x7f0e0aab`)؛ التابات والهيدر والداير بتاعة الأفعال مش ليهم layout id
+/// في نسخة الـAPK اللي كانت معانا، فمقاسهم من الفريم.
+abstract final class GroupTabsMetrics {
+  /// صورة المجموعة في الهيدر (86dp في الفريم: الدايرة ٨٤–٨٦).
+  static const double avatar = 86;
+
+  /// اسم المجموعة ١٧sp (نفس ستايل `0x7f1502e4` بتاع صف العضو).
+  static const double nameSize = 17;
+
+  /// «مجموعة · ١٠ من الأعضاء» ١٤sp.
+  static const double subtitleSize = 14;
+
+  /// لينك «إضافة وصف للمجموعة» ١٤sp.
+  static const double linkSize = 14;
+
+  /// دواير الأفعال: ٤٤dp، والمسافة بين المراكز ٦٢dp (يعني فاصل ١٨).
+  static const double circleSize = 44;
+  static const double circlePitch = 62;
+  static const double circleGap = circlePitch - circleSize;
+  static const double circleLabelSize = 12;
+
+  /// شريط التابات: ٣ تابات بعرض متساوي، نص ١٤sp، ارتفاع ٤٤dp.
+  static const int tabCount = 3;
+  static const double tabBarHeight = 44;
+  static const double tabLabelSize = 14;
+
+  /// المؤشر: خط أخضر ٢٨×٢ تحت نص التاب المختار (مقيس: x 219→245).
+  static const double indicatorWidth = 28;
+  static const double indicatorHeight = 2;
+}
+
+/// دايرة فعل في هيدر المجموعة: دايرة ٤٤ + ليبل ١٢sp تحتها.
+class _CircleAction extends StatelessWidget {
+  const _CircleAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Material(
+          // #24292C في الفريم — رمادي محايد، مش لون التحديد الأخضر.
+          color: context.colors.card,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: GroupTabsMetrics.circleSize,
+              height: GroupTabsMetrics.circleSize,
+              child: Icon(
+                icon,
+                size: Sizes.iconMd,
+                color: context.colors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: Space.u4),
+        Text(
+          label,
+          style: context.typography.subtitle.copyWith(
+            fontSize: GroupTabsMetrics.circleLabelSize,
+            color: context.colors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// مؤشر تاب بعرض ثابت ٢٨dp في نص التاب — الـTabBar الافتراضي بيرسم خط
+/// بعرض التاب كله، وواتساب بيرسم خط قصير في النص.
+class _FixedTabIndicator extends Decoration {
+  const _FixedTabIndicator({required this.color});
+
+  final Color color;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _FixedTabIndicatorPainter(color);
+}
+
+class _FixedTabIndicatorPainter extends BoxPainter {
+  _FixedTabIndicatorPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) return;
+    final rect = Rect.fromLTWH(
+      offset.dx + (size.width - GroupTabsMetrics.indicatorWidth) / 2,
+      offset.dy + size.height - GroupTabsMetrics.indicatorHeight,
+      GroupTabsMetrics.indicatorWidth,
+      GroupTabsMetrics.indicatorHeight,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect,
+        const Radius.circular(GroupTabsMetrics.indicatorHeight / 2),
+      ),
+      Paint()..color = color,
+    );
+  }
+}
+
+/// شريط التابات مثبّت فوق وهو بيتحرك مع السكرول (زي واتساب).
+class _GroupTabStripDelegate extends SliverPersistentHeaderDelegate {
+  const _GroupTabStripDelegate(this.child);
+
+  final Widget child;
+
+  @override
+  double get minExtent =>
+      GroupTabsMetrics.tabBarHeight + Sizes.hairlineDivider;
+
+  @override
+  double get maxExtent => minExtent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) =>
+      SizedBox(height: maxExtent, child: child);
+
+  @override
+  bool shouldRebuild(covariant _GroupTabStripDelegate oldDelegate) =>
+      oldDelegate.child != child;
 }

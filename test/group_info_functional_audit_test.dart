@@ -155,19 +155,11 @@ void main() {
     );
     expect(tester.getSize(addRow).height, 68);
 
-    // عنوان القسم: 14sp وحشو أعلى 16 وأسفل 12.
-    final label = find.byType(GroupSectionLabel).first;
-    final text = tester.widget<Text>(
-      find.descendant(of: label, matching: find.byType(Text)).first,
-    );
-    expect(text.style?.fontSize, 14,
-        reason: 'عنوان القسم 14sp (0x7f15025c)');
-    final padding = tester.widget<Padding>(
-      find.descendant(of: label, matching: find.byType(Padding)).first,
-    );
-    final insets = padding.padding as EdgeInsetsDirectional;
-    expect(insets.top, 16);
-    expect(insets.bottom, 12);
+    // عنوان القسم (14sp بحشو 16/12 — `0x7f15025c`) لسه في الأرقام، بس
+    // الشاشة بقت تابات فمفيش عنوان قسم بيتعرض في تاب الأعضاء.
+    expect(GroupInfoMetrics.sectionTitleSize, 14);
+    expect(GroupInfoMetrics.sectionTop, 16);
+    expect(GroupInfoMetrics.sectionBottom, 12);
   });
 
   // ------------------------------------------------------------ التدقيق الوظيفي
@@ -192,7 +184,7 @@ void main() {
 
   testWidgets('وصف المجموعة: الحفظ بينادي السيرفر', (tester) async {
     final repo = await open(tester);
-    await tester.tap(find.text('وصف المجموعة'));
+    await tester.tap(find.text('إضافة وصف للمجموعة'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'شغل المكتب');
     await tester.tap(find.text('حفظ'));
@@ -262,7 +254,13 @@ void main() {
 
   testWidgets('الخروج من المجموعة بينادي السيرفر', (tester) async {
     final repo = await open(tester);
-    await tester.tap(find.text('خروج من المجموعة'));
+    await tester.tap(find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('الإعدادات'),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('اخرج'));
     await tester.pumpAndSettle();
@@ -273,7 +271,13 @@ void main() {
 
   testWidgets('الوسائط والملفات بتفتح المعرض', (tester) async {
     await open(tester);
-    await tester.tap(find.text('الوسائط والملفات'));
+    await tester.tap(find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('الوسائط'),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('وسائط وروابط ومستندات'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ChatMediaGalleryScreen), findsOneWidget);

@@ -9,6 +9,8 @@ import 'package:messenger/data/auth_service.dart';
 import 'package:messenger/data/models/app_user.dart';
 import 'package:messenger/data/models/privacy_settings.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
+
 import 'package:messenger/features/profile/blocked_users_screen.dart';
 import 'package:messenger/features/settings/account_settings_screen.dart';
 import 'package:messenger/features/profile/delete_account_screen.dart';
@@ -100,6 +102,15 @@ Widget _chat(FakeRepository repo, {int disappearingSeconds = 0}) =>
     );
 
 Future<void> _tapMenuItem(WidgetTester tester, String label) async {
+  // القايمة بقت كبسولة سريعة + زرار «⋮» بيفتح باقي البنود، فلو البند مش
+  // ظاهر بنفتح الزيادة الأول.
+  if (find.text(label).evaluate().isEmpty) {
+    final Finder more = find.byIcon(Icons.more_vert);
+    if (more.evaluate().isNotEmpty) {
+      await tester.tap(more.last);
+      await tester.pumpAndSettle();
+    }
+  }
   final Finder item = find.text(label);
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
@@ -220,7 +231,7 @@ void main() {
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
 
-      expect(find.text('العربية'), findsOneWidget,
+      expect(find.text('العربية (لغة الجهاز)'), findsOneWidget,
           reason: 'الصف بيقول اللغة الحالية ومابيغيّرهاش');
     });
 
@@ -228,13 +239,47 @@ void main() {
       final repo = _repo();
       await _pump(tester, _settings(repo), height: 2400);
 
-      expect(find.text('العربية'), findsOneWidget,
-          reason: 'الصف بيقول اللغة الحالية من غير ما يوعد بتغيير');
+      expect(find.text('العربية (لغة الجهاز)'), findsOneWidget,
+          reason: 'صيغة واتساب: العربية (لغة الجهاز)');
       expect(find.textContaining('حاليًا'), findsNothing);
       final SettingsTile tile = tester
           .widget<SettingsTile>(find.widgetWithText(SettingsTile, 'اللغة'));
       expect(tile.showChevron, isFalse, reason: 'مفيش سهم = مش إجراء');
       expect(tile.onTap, isNull, reason: 'مفيش onTap = مفيش شاشة فاضية');
+    });
+  });
+
+  group('هيدر الإعدادات وخانة الاسم', () {
+    testWidgets('هيدر الإعدادات فيه سهم توسيع (غلاف + أفاتار)', (tester) async {
+      final repo = _repo();
+      await _pump(tester, _settings(repo), height: 2400);
+
+      expect(find.byIcon(Icons.expand_more_rounded), findsOneWidget,
+          reason: 'واتساب بيحط سهم يتوسّع تحت الاسم (فريم ١٠٤)');
+      expect(find.textContaining('@abdullah'), findsOneWidget,
+          reason: 'الاسم وتحته @username');
+    });
+
+    testWidgets('خانة الاسم: عدّاد «١/٢٥» وتحذير ظهور الاسم', (tester) async {
+      final repo = _repo();
+      await _pump(
+        tester,
+        AccountSettingsScreen(
+          repository: repo,
+          auth: AuthService(),
+          me: _me,
+          initialName: _me.displayName,
+        ),
+        height: 1400,
+      );
+
+      await tester.tap(find.text('الاسم'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('/٢٥'), findsWidgets,
+          reason: 'واتساب: الحد ٢٥ حرف والعدّاد «المكتوب/٢٥»');
+      expect(find.textContaining('هيظهر في ملفك'), findsOneWidget,
+          reason: 'سطر التحذير تحت الخانة');
     });
   });
 
@@ -290,7 +335,8 @@ void main() {
           ],
         },
       );
-      await _pump(tester, _chat(repo));
+      // شاشة أطول عشان قائمة الرسالة (١٠ بنود) تبان كاملة.
+      await _pump(tester, _chat(repo), height: 1400);
       await tester.longPress(find.textContaining('كلامه'));
       await tester.pumpAndSettle();
       await _tapMenuItem(tester, 'إبلاغ');

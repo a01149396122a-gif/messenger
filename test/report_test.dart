@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
+
 import 'package:messenger/features/chat/report_sheet.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +23,24 @@ Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
 
 /// بيضغط بند في قائمة الرسالة (الكارت بيتحرك مع نقطة الضغط، فبنظبّط المكان).
 Future<void> tapMenuItem(WidgetTester tester, String label) async {
+  // القايمة بقت كبسولة سريعة (أيقونات بتلميح = اسم البند) + زرار «⋮»
+  // بيفتح باقي البنود بأسمائها (8534a28). فبندور بالاسم في التلميح الأول،
+  // وبعدين في قايمة الزيادة.
+  final Finder byTooltip = find.byTooltip(label);
+  if (byTooltip.evaluate().isNotEmpty) {
+    await tester.tap(byTooltip.first);
+    await tester.pumpAndSettle();
+    return;
+  }
+  // زرار «⋮» بتاع الكبسولة نفسه (فيه واحد تاني في هيدر الشات).
+  final Finder more = find.descendant(
+    of: find.byType(MessageActionsOverlay),
+    matching: find.byIcon(Icons.more_vert),
+  );
+  if (more.evaluate().isNotEmpty) {
+    await tester.tap(more.first);
+    await tester.pumpAndSettle();
+  }
   final Finder item = find.text(label);
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
@@ -46,6 +66,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.longPress(find.textContaining('كلامه'));
+    await tester.pumpAndSettle();
+    // «إبلاغ» مش في الكبسولة السريعة، فهو في قايمة «⋮».
+    await tester.tap(find.descendant(
+      of: find.byType(MessageActionsOverlay),
+      matching: find.byIcon(Icons.more_vert),
+    ).first);
     await tester.pumpAndSettle();
 
     expect(find.text('إبلاغ'), findsOneWidget);

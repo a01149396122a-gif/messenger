@@ -12,6 +12,7 @@ import '../../data/ar_text.dart';
 import '../../data/models/app_user.dart';
 import '../../data/theme_mode_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/settings_header_tokens.dart';
 import '../../widgets/design/app_header.dart';
 import '../common/user_avatar.dart';
 import '../update/update_gate.dart';
@@ -23,6 +24,7 @@ import 'chats_settings_screen.dart';
 import 'data_storage_screen.dart';
 import 'notifications_settings_screen.dart';
 import 'privacy_settings_screen.dart';
+import 'settings_cover_backdrop.dart';
 import 'settings_widgets.dart';
 
 /// شاشة الإعدادات الكاملة — نفس ترتيب واتساب:
@@ -337,119 +339,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// هيدر الإعدادات زي واتساب (فريم ١٠٤): غلاف بنقشة ورق الحائط،
+  /// وأفاتار دائري متداخل في حرفه السفلي، والاسم و@username على الخلفية
+  /// العادية تحت الغلاف، وسهم يتوسّع.
+  ///
+  /// الغلاف والأفاتار مش في الـAPK (التصميم أحدث من البيلد اللي معانا)،
+  /// فالمقاسين مقيسين من الفريم وموجودين في `SettingsHeaderMetrics`.
   Widget _buildHeader(BuildContext context) {
-    final about = _about;
-    // كارت البروفايل: ٩٦ ارتفاع (أفاتار ٦٤ + حشو ١٦ فوق وتحت)، خلفية
-    // accentGoldSubtle وحد accentGoldBorder وظل الكارت العادي.
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        context.spacing.lg,
-        Space.u12,
-        context.spacing.lg,
-        Space.u16,
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: context.colors.accentGoldSubtle,
-          borderRadius: BorderRadius.circular(Radii.r16),
-          border: Border.all(
-            color: context.colors.accentGoldBorder,
-            width: Sizes.borderWidth,
-          ),
-          boxShadow: context.shadows.card,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(Radii.r16),
-          child: InkWell(
-            onTap: _openAccount,
-            borderRadius: BorderRadius.circular(Radii.r16),
-            child: Padding(
-              padding: const EdgeInsets.all(Space.u16),
-              child: Row(
+    final double avatar = SettingsHeaderMetrics.avatar;
+    final String? about = _about;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _openAccount,
+        child: Column(
+          children: <Widget>[
+            SizedBox(
+              height: SettingsHeaderMetrics.coverHeight,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.bottomCenter,
                 children: <Widget>[
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: <Widget>[
-                      UserAvatar(
+                  // الغلاف: نفس نقشة خلفية المحادثات، مش تدرّج.
+                  const Positioned.fill(
+                    child: SettingsCoverBackdrop(),
+                  ),
+                  Positioned(
+                    bottom: -avatar / 2,
+                    child: Container(
+                      width: avatar,
+                      height: avatar,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: context.colors.surface,
+                          width: SettingsHeaderMetrics.avatarBorder,
+                        ),
+                      ),
+                      child: UserAvatar(
                         uid: widget.me.id,
                         name: _displayName,
                         path: widget.me.avatarUrl,
-                        radius: Space.u32,
+                        radius: avatar / 2,
                       ),
-                      // شارة الكاميرا جوه الكارت نفسه: الضغط على الكارت بيفتح
-                      // الحساب، فمفيش عنصر ميت في النص.
-                      PositionedDirectional(
-                        bottom: -Space.u2,
-                        end: -Space.u2,
-                        child: Container(
-                          width: Sizes.iconMd,
-                          height: Sizes.iconMd,
-                          decoration: BoxDecoration(
-                            color: context.colors.card,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: context.colors.border,
-                              width: Sizes.borderWidth,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.photo_camera_outlined,
-                            size: Sizes.tickIconState,
-                            color: context.colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(width: context.spacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          _displayName,
-                          style: context.typography.pageTitle.copyWith(
-                            color: context.colors.textPrimary,
-                          ),
-                          // على التابلت الاسم الطويل بيلف سطرين بدل ما يتقص.
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        SizedBox(height: context.spacing.xs),
-                        Text(
-                          '@$_username',
-                          textDirection: TextDirection.ltr,
-                          style: context.typography.caption.copyWith(
-                            color: context.colors.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (about != null && about.isNotEmpty)
-                          Text(
-                            about,
-                            style: context.typography.subtitle.copyWith(
-                              color: context.colors.textSecondary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                      ],
                     ),
                   ),
-                  Icon(Icons.chevron_left,
-                      textDirection: TextDirection.ltr,
-                      size: Sizes.iconMd,
-                      color: context.colors.textDisabled),
                 ],
               ),
             ),
-          ),
+            SizedBox(height: avatar / 2 + SettingsHeaderMetrics.nameGap),
+            Text(
+              _displayName,
+              textAlign: TextAlign.center,
+              style: context.typography.pageTitle.copyWith(
+                color: context.colors.textPrimary,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: SettingsHeaderMetrics.usernameGap),
+            Text(
+              '@$_username',
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.center,
+              style: context.typography.caption.copyWith(
+                color: context.colors.textSecondary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (about != null && about.isNotEmpty) ...<Widget>[
+              const SizedBox(height: SettingsHeaderMetrics.usernameGap),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SettingsHeaderMetrics.aboutInset,
+                ),
+                child: Text(
+                  about,
+                  textAlign: TextAlign.center,
+                  style: context.typography.subtitle.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+            Icon(
+              Icons.expand_more_rounded,
+              size: SettingsHeaderMetrics.chevronSize,
+              color: context.colors.textDisabled,
+            ),
+            const SizedBox(height: SettingsHeaderMetrics.bottomGap),
+          ],
         ),
       ),
     );
   }
+
+
 
   /// بطاقة المطور: معتمدة من صاحب المشروع. خلفية وحد ذهبيين، ومحتوى
   /// ثابت (لقب ورقم) مش بيتغير مع الحساب.
@@ -623,7 +611,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SettingsTile(
               icon: Icons.language_rounded,
               title: 'اللغة',
-              subtitle: 'العربية',
+              // واتساب بيكتب مصدر اللغة كمان (فريم ١٠٤): «العربية (لغة الجهاز)».
+              subtitle: 'العربية (لغة الجهاز)',
               showChevron: false),
           SettingsTile(
               icon: Icons.system_update_alt_rounded,

@@ -3959,6 +3959,15 @@ class _ChatScreenState extends State<ChatScreen>
   /// موضع آخر ضغطة على الشات (global). الكبسولة بتطلع من النقطة دي.
   Offset? _pressAt;
 
+  /// شرائح المرفقات فوق مربع الكتابة (فريم ١٠٨) — بتتفتح من زر المرفقات
+  /// وبتقفل بعد أي اختيار، مش بوتوم شيت.
+  bool _attachChips = false;
+
+  /// تلميح «اضغط مع الاستمرار عشان تسجل». كان SnackBar عايم فوق الكومبوزر
+  /// وبياكل اللمس عن صف الشرائح. بقى بانر **جوه** الكومبوزر فوق الشرائح،
+  /// وبيختفي عند أول تفاعل مع أي كنترول في الكومبوزر.
+  bool _voiceHint = true;
+
   /// مفتاح زر ⋮ في شريط الأكشن — قائمة ⋮ بتتفتح تحته بالظبط.
   final GlobalKey _overflowKey = GlobalKey();
 
@@ -4055,7 +4064,10 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// ترتيب الشريط زي لقطة واتساب (RTL: أول عنصر = أقصى اليمين):
-  /// تحويل، تحديد، نجمة، حذف، نسخ، رد.
+  /// تحويل، نجمة، حذف، نسخ، رد، و⋮ في أقصى الشمال.
+  ///
+  /// «تحديد» مش في الشريط: واتساب بيحطها جوه ⋮ (والباقي اللي مش في الشريط
+  /// بيتحسب تلقائيًا في `_showMessageOverflow`).
   List<MessageContextAction> _barActions(List<MessageContextAction> all) {
     MessageContextAction? pick(List<String> ids) {
       for (final String id in ids) {
@@ -4068,7 +4080,6 @@ class _ChatScreenState extends State<ChatScreen>
 
     final List<MessageContextAction?> ordered = <MessageContextAction?>[
       pick(<String>[MessageContextAction.idForward]),
-      pick(<String>[MessageContextAction.idSelect]),
       pick(<String>[
         MessageContextAction.idStar,
         MessageContextAction.idUnstar,
@@ -6466,7 +6477,7 @@ class _ChatScreenState extends State<ChatScreen>
       isHighQuality: () =>
           AppSettingsStore.instance.bitrateMode.value == VoiceBitrateMode.high,
       onReadyToSend: _onVoiceReady,
-      onQuickTapHint: () => _toast('اضغط مع الاستمرار عشان تسجل'),
+      onQuickTapHint: () => setState(() => _voiceHint = true),
       onPermissionDenied: () => _toast('محتاج إذن الميكروفون عشان تسجل صوت'),
       onRecorderError: (_) => _toast('مش قادر أسجل دلوقتي — جرّب تاني'),
     );
@@ -7250,6 +7261,124 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// شريط الكتابة: الرسم كله في [ChatComposerBar]، وهنا بس الحالة والأفعال.
   Widget _composer({required bool focused}) {
+    final Widget bar = _composerBar(focused: focused);
+    final bool showHint = _voiceHint && !_sendingText;
+    if (!_attachChips && !showHint) return bar;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        // الترتيب من فوق: تلميح ← شرائح ← مربع الكتابة. مفيش تراكب.
+        if (showHint) _voiceHintBanner(),
+        if (_attachChips) _attachChipsRow(),
+        bar,
+      ],
+    );
+  }
+
+  /// تلميح التسجيل — بانر جوه الكومبوزر مش SnackBar عايم.
+  Widget _voiceHintBanner() {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u6,
+        Space.u16,
+        Space.u2,
+      ),
+      child: Container(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: Space.u12,
+          vertical: Space.u8,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.card,
+          borderRadius: BorderRadius.circular(Radii.r12),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.mic_none,
+                size: Sizes.iconSm, color: context.colors.textSecondary),
+            const SizedBox(width: Space.u8),
+            Expanded(
+              child: Text(
+                'اضغط مع الاستمرار عشان تسجل',
+                style: context.typography.meta,
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _voiceHint = false),
+              child: const Text('فهمت'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// شرائح المرفقات (فريم ١٠٨): صور / ملفات وصوت / كاميرا — شرائح أفقية
+  /// فوق مربع الكتابة، مش شيت من تحت.
+  Widget _attachChipsRow() {
+    Widget chip(IconData icon, String label, VoidCallback onTap) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: Space.u8),
+        child: Material(
+          color: AppChatColors.of(context).inputFieldBg,
+          borderRadius: BorderRadius.circular(Radii.r20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(Radii.r20),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: Space.u12,
+                vertical: Space.u8,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(icon, size: Sizes.iconSm,
+                      color: context.colors.textSecondary),
+                  const SizedBox(width: Space.u6),
+                  Text(label, style: context.typography.meta),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    void close() => setState(() => _attachChips = false);
+
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        Space.u16,
+        Space.u6,
+        Space.u16,
+        Space.u2,
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: <Widget>[
+            chip(Icons.image_outlined, 'صور', () {
+              close();
+              _pickAndSend(image: true);
+            }),
+            chip(Icons.folder_outlined, 'ملفات وصوت', () {
+              close();
+              _pickAndSend(image: false);
+            }),
+            chip(Icons.photo_camera_outlined, 'كاميرا', () {
+              close();
+              unawaited(_capturePhoto());
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _composerBar({required bool focused}) {
     return ChatComposerBar(
       canWrite: widget.chat.canWrite && !_otherBlocked,
       cannotWriteText: _otherBlocked
@@ -7293,8 +7422,14 @@ class _ChatScreenState extends State<ChatScreen>
       onCancelRecording: () => unawaited(_cancelRecording()),
       onFinishRecording: () => unawaited(_finishRecording()),
       onOpenStickers: _openStickerPicker,
-      onOpenAttachments: _showAttachSheet,
-      onOpenCamera: _capturePhoto,
+      onOpenAttachments: () => setState(() {
+        _voiceHint = false;
+        _attachChips = !_attachChips;
+      }),
+      onOpenCamera: () {
+        setState(() => _voiceHint = false);
+        unawaited(_capturePhoto());
+      },
       voice: FeatureFlags.voiceLockAndPause ? _voice : null,
     );
   }

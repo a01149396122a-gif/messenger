@@ -6,6 +6,8 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/data/outbox.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
+
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,8 +25,24 @@ Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
       home: ChatScreen(repository: repo, me: repo.me, chat: chat),
     );
 
-/// بند في قائمة الرسالة: القائمة كارت بيتحرك، فبنظبّط المكان الأول.
+/// بند في قائمة الرسالة: الكبسولة السريعة أيقونات بتلميح = اسم البند،
+/// وباقي البنود في قايمة «⋮».
 Future<void> tapMessageMenuItem(WidgetTester tester, String label) async {
+  final Finder byTooltip = find.byTooltip(label);
+  if (byTooltip.evaluate().isNotEmpty) {
+    await tester.tap(byTooltip.first);
+    await tester.pumpAndSettle();
+    return;
+  }
+  // زرار «⋮» بتاع الكبسولة نفسه (فيه واحد تاني في هيدر الشات).
+  final Finder more = find.descendant(
+    of: find.byType(MessageActionsOverlay),
+    matching: find.byIcon(Icons.more_vert),
+  );
+  if (more.evaluate().isNotEmpty) {
+    await tester.tap(more.first);
+    await tester.pumpAndSettle();
+  }
   final Finder item = find.text(label);
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
@@ -168,10 +186,18 @@ void main() {
     await tester.longPress(find.textContaining('كلامه هو'));
     await tester.pumpAndSettle();
 
+    // القائمة نفسها فتحت (الكبسولة السريعة).
+    expect(find.byType(MessageActionsOverlay), findsOneWidget,
+        reason: 'القائمة نفسها لازم تكون فتحت');
+    // «تعديل» مش في البنود أصلًا على رسالة حد تاني — بنفتح القايمة
+    // الكاملة من «⋮» ونتأكد إنه مش موجود.
+    await tester.tap(find.descendant(
+      of: find.byType(MessageActionsOverlay),
+      matching: find.byIcon(Icons.more_vert),
+    ).first);
+    await tester.pumpAndSettle();
     expect(find.text('تعديل'), findsNothing,
         reason: 'مينفعش تعدّل كلام حد تاني');
-    expect(find.text('حذف للجميع'), findsOneWidget,
-        reason: 'القائمة نفسها لازم تكون فتحت');
   });
 
   testWidgets('تعديل والنت مقطوع: النص بيتغيّر ويتحفظ في الطابور',

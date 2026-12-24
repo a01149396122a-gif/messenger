@@ -150,8 +150,12 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (_) => _SingleFieldDialog(
         title: 'الاسم',
         initialValue: _name,
-        maxLength: 40,
+        // واتساب بيقبل ٢٥ حرف في الاسم (فريم ١٢ من فيديو المرجع).
+        maxLength: 25,
         label: 'الاسم الظاهر',
+        // التحذير اللي واتساب بيكتبه تحت الخانة.
+        note: 'الاسم ده هيظهر في ملفك وفي المكالمات وفي المجموعات اللي فيها '
+            'ناس تعرفهم. مش هيقدروا يحفظوه إلا لو انت في جهات اتصالهم.',
         validator: (value) =>
             (value ?? '').trim().isEmpty ? 'اكتب اسمك' : null,
       ),
@@ -362,6 +366,7 @@ class _SingleFieldDialog extends StatefulWidget {
     this.maxLength,
     this.obscure = false,
     this.validator,
+    this.note,
   });
 
   final String title;
@@ -373,6 +378,9 @@ class _SingleFieldDialog extends StatefulWidget {
 
   final bool obscure;
   final FormFieldValidator<String>? validator;
+
+  /// سطر رمادي تحت الخانة (زي تحذير ظهور الاسم).
+  final String? note;
 
   @override
   State<_SingleFieldDialog> createState() => _SingleFieldDialogState();
@@ -411,12 +419,27 @@ class _SingleFieldDialogState extends State<_SingleFieldDialog> {
                 decoration: InputDecoration(labelText: widget.label),
                 onSubmitted: (_) => _submit(),
               )
-            : ArabicCountedField(
-                controller: _controller,
-                autofocus: true,
-                maxLength: maxLength,
-                labelText: widget.label,
-                validator: widget.validator,
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  ArabicCountedField(
+                    controller: _controller,
+                    autofocus: true,
+                    maxLength: maxLength,
+                    labelText: widget.label,
+                    validator: widget.validator,
+                  ),
+                  if (widget.note != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(top: Space.u8),
+                      child: Text(
+                        widget.note!,
+                        style: context.typography.caption
+                            .copyWith(color: context.colors.textSecondary),
+                      ),
+                    ),
+                ],
               ),
       ),
       actions: <Widget>[

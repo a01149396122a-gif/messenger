@@ -6,6 +6,8 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
+import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
+
 import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_repository.dart';
@@ -22,6 +24,24 @@ Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
 /// الاختبار القصيرة البنود اللي تحت بتتسحب جوه الكارت — فبنظبّط المكان
 /// الأول زي ما المستخدم بيعمل.
 Future<void> tapMessageMenuItem(WidgetTester tester, String label) async {
+  // القايمة بقت كبسولة سريعة (أيقونات بتلميح = اسم البند) + زرار «⋮»
+  // بيفتح باقي البنود بأسمائها (8534a28). فبندور بالاسم في التلميح الأول،
+  // وبعدين في قايمة الزيادة.
+  final Finder byTooltip = find.byTooltip(label);
+  if (byTooltip.evaluate().isNotEmpty) {
+    await tester.tap(byTooltip.first);
+    await tester.pumpAndSettle();
+    return;
+  }
+  // زرار «⋮» بتاع الكبسولة نفسه (فيه واحد تاني في هيدر الشات).
+  final Finder more = find.descendant(
+    of: find.byType(MessageActionsOverlay),
+    matching: find.byIcon(Icons.more_vert),
+  );
+  if (more.evaluate().isNotEmpty) {
+    await tester.tap(more.first);
+    await tester.pumpAndSettle();
+  }
   final Finder item = find.text(label);
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
@@ -85,9 +105,9 @@ void main() {
     await tester.longPress(find.textContaining('انسخني'));
     await tester.pumpAndSettle();
 
-    expect(find.text('انسخ النص'), findsOneWidget);
-    await tester.tap(find.text('انسخ النص'));
-    await tester.pumpAndSettle();
+    // البند بقى أيقونة بتلميح في الكبسولة.
+    expect(find.byTooltip('انسخ النص'), findsOneWidget);
+    await tapMessageMenuItem(tester, 'انسخ النص');
 
     expect(copied, contains('انسخني'));
   });

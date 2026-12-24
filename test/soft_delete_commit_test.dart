@@ -7,6 +7,7 @@ import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 
 import 'fake_repository.dart';
+import 'message_menu_test_utils.dart';
 
 /// الحذف الناعم بيدي 6 ثواني تراجع، والنداء للسيرفر بيتبعت بعدهم.
 ///
@@ -55,9 +56,8 @@ void main() {
     // زي ما المستخدم بيعمل.
     await tester.longPress(find.text('رسالة رقم 1'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('حذف للجميع'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف للجميع'));
+    await tapMessageMenuLabel(tester, 'حذف للجميع');
+    await confirmDeleteDialog(tester);
     // مش pumpAndSettle: بيقدّم الوقت وممكن يعدّي الست ثواني.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

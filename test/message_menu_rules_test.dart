@@ -14,6 +14,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'message_menu_test_utils.dart';
 
 Widget _app(FakeRepository repo, ChatSummary chat) => MaterialApp(
       theme: AppTheme.dark(),
@@ -72,12 +73,8 @@ Future<void> _openMenu(WidgetTester tester, String anchor) async {
 
 /// القائمة بتتسحب جواها لو البنود أطول من الشاشة.
 Future<void> _tapItem(WidgetTester tester, String label) async {
-  final Finder target = find.text(label);
-  expect(target, findsOneWidget, reason: 'البند «$label» لازم يكون في القائمة');
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
-  await tester.tap(target);
-  await tester.pumpAndSettle();
+  await tapMessageMenuLabel(tester, label);
+  await confirmDeleteDialog(tester);
 }
 
 void main() {
@@ -98,15 +95,13 @@ void main() {
     );
     await _openMenu(tester, 'photo-1.png');
 
-    expect(find.text('تعديل'), findsNothing,
-        reason: 'مفيش نص يتعدّل في رسالة صورة');
-    expect(find.text('انسخ النص'), findsNothing,
-        reason: 'النسخ كان بيحط مسار التخزين في الحافظة');
-    expect(find.text('مشاركة'), findsNothing);
+    await expectInMenu(tester, 'تعديل', present: false);
+    await expectInMenu(tester, 'انسخ النص', present: false);
+    await expectInMenu(tester, 'مشاركة', present: false);
     // الباقي زي ما هو.
-    expect(find.text('رد على الرسالة'), findsOneWidget);
-    expect(find.text('تحويل'), findsOneWidget);
-    expect(find.text('احفظ الرسالة'), findsOneWidget);
+    await expectInMenu(tester, 'رد على الرسالة');
+    await expectInMenu(tester, 'تحويل');
+    await expectInMenu(tester, 'احفظ الرسالة');
   });
 
   testWidgets('رسالة قديمة: مفيش تعديل، والحذف بقى «حذف عندي»',
@@ -117,11 +112,11 @@ void main() {
     );
     await _openMenu(tester, 'النص');
 
-    expect(find.text('تعديل'), findsNothing,
-        reason: 'نافذة التعديل ١٥ دقيقة والسيرفر بيرفض بعدها');
+    // نافذة التعديل ١٥ دقيقة والسيرفر بيرفض بعدها.
+    await expectInMenu(tester, 'تعديل', present: false);
     // بعد نافذة الساعة: الحذف للجميع بيختفي، والحذف عندي بيفضل.
-    expect(find.text('حذف للجميع'), findsNothing);
-    expect(find.text('حذف عندي'), findsOneWidget);
+    await expectInMenu(tester, 'حذف للجميع', present: false);
+    await expectInMenu(tester, 'حذف عندي');
 
     await _tapItem(tester, 'حذف عندي');
     // بعد مهلة التراجع، النداء لازم يروح للحذف عندي مش للحذف للجميع.
@@ -137,8 +132,8 @@ void main() {
     await _openMenu(tester, 'النص');
 
     // الرسالة الجديدة: البندين موجودين زي واتساب.
-    expect(find.text('حذف للجميع'), findsOneWidget);
-    expect(find.text('حذف عندي'), findsOneWidget);
+    await expectInMenu(tester, 'حذف للجميع');
+    await expectInMenu(tester, 'حذف عندي');
     await _tapItem(tester, 'حذف للجميع');
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
@@ -157,12 +152,12 @@ void main() {
     await _openMenu(tester, 'رسالة محذوفة');
 
     // واتساب مش بيعرض منيو على رسالة محذوفة — ولا تحديد ولا رد ولا أي بند.
-    expect(find.text('حذف للجميع'), findsNothing);
-    expect(find.text('حذف عندي'), findsNothing);
-    expect(find.text('تعديل'), findsNothing);
-    expect(find.text('احفظ الرسالة'), findsNothing);
-    expect(find.text('تحديد رسايل'), findsNothing);
-    expect(find.text('رد على الرسالة'), findsNothing);
+    await expectInMenu(tester, 'حذف للجميع', present: false);
+    await expectInMenu(tester, 'حذف عندي', present: false);
+    await expectInMenu(tester, 'تعديل', present: false);
+    await expectInMenu(tester, 'احفظ الرسالة', present: false);
+    await expectInMenu(tester, 'تحديد رسايل', present: false);
+    await expectInMenu(tester, 'رد على الرسالة', present: false);
     expect(find.byType(ListTile), findsNothing,
         reason: 'مفيش قائمة أصلًا على رسالة محذوفة');
   });

@@ -201,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // القايمة بتتقرا من السيرفر: العضو مش متكرر، والعدد زي ما هو.
-    expect(find.text('الأعضاء (٢)'), findsOneWidget);
+    expect(find.text('٢ أعضاء'), findsOneWidget);
     expect(find.textContaining('موجود بالفعل'), findsOneWidget);
   });
 }

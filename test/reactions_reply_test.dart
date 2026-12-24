@@ -9,6 +9,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'message_menu_test_utils.dart';
 
 /// بيبني شاشة الشات الحقيقية على ريبو في الذاكرة.
 Widget chatApp(FakeRepository repo, ChatSummary chat) => MaterialApp(
@@ -68,11 +69,16 @@ void main() {
 
       expect(find.text('❤️'), findsOneWidget);
       expect(find.text('🙏'), findsOneWidget);
-      // الشريط فوق باقي القائمة، مش في نصها.
-      expect(
-        tester.getTopLeft(find.text('❤️')).dy,
-        lessThan(tester.getTopLeft(find.text('انسخ النص')).dy),
-      );
+      // شريط الأكشن بقى فوق الشاشة (زي واتساب)، وكبسولة التفاعل عايمة
+      // فوق الرسالة نفسها: تحت الشريط وفوق الرسالة.
+      final double barBottom =
+          tester.getBottomLeft(messageMenuLabel('انسخ النص')).dy;
+      final double pillTop = tester.getTopLeft(find.text('❤️')).dy;
+      final double bubbleTop = tester.getTopLeft(find.text('أهلاً')).dy;
+      expect(pillTop, greaterThan(barBottom),
+          reason: 'الكبسولة تحت شريط الأكشن مش جواه');
+      expect(pillTop, lessThan(bubbleTop),
+          reason: 'الكبسولة فوق الرسالة اللي اتداس عليها');
     });
 
     testWidgets('اختيار إيموجي بيضيف التفاعل ويظهر بالعدد تحت الرسالة',
@@ -238,8 +244,7 @@ void main() {
 
       await tester.longPress(find.text('أهلاً بيك'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('رد على الرسالة'));
-      await tester.pumpAndSettle();
+      await tapMessageMenuLabel(tester, 'رد على الرسالة');
 
       // شريط الرد فوق خانة الكتابة.
       expect(find.text('رد على سارة'), findsOneWidget);

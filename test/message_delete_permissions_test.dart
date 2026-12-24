@@ -7,6 +7,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'message_menu_test_utils.dart';
 
 /// مين يقدر يحذف رسالة مين.
 ///
@@ -64,9 +65,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await openMenu(tester);
-    await tester.ensureVisible(find.text('حذف للجميع'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف للجميع'));
+    await tapMessageMenuLabel(tester, 'حذف للجميع');
+    await confirmDeleteDialog(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -107,9 +107,9 @@ void main() {
 
     await openMenu(tester);
 
-    expect(find.text('حذف للجميع'), findsNothing,
+    expect(messageMenuLabel('حذف للجميع'), findsNothing,
         reason: 'عضو عادي مينفعش يحذف كلام غيره');
-    expect(find.text('انسخ النص'), findsOneWidget,
+    expect(messageMenuLabel('انسخ النص'), findsWidgets,
         reason: 'القائمة نفسها لازم تكون فتحت');
   });
 
@@ -137,9 +137,8 @@ void main() {
 
     await tester.longPress(find.textContaining('كلامي أنا'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('حذف للجميع'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف للجميع'));
+    await tapMessageMenuLabel(tester, 'حذف للجميع');
+    await confirmDeleteDialog(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(seconds: 7));

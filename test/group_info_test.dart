@@ -28,14 +28,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(GroupInfoScreen), findsOneWidget);
-    expect(find.text('معلومات المحادثة'), findsOneWidget);
-    expect(find.text('الأعضاء (٢)'), findsOneWidget);
+    expect(find.text('معلومات المجموعة'), findsOneWidget);
+    // الشاشة بقت ٣ تابات، والعداد في تاب الأعضاء.
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.text('٢ أعضاء'), findsOneWidget);
     // الأدوار ظاهرة تحت كل عضو.
     expect(find.textContaining('مالك'), findsWidgets);
-    // أزرار الإدارة والخروج موجودة للأدمن.
+    // أزرار الإدارة موجودة للأدمن.
     expect(find.text('أضف عضو'), findsOneWidget);
-    // أنا المالك الوحيد في groupChat() → مينفعش أخرج (الداتابيز بترفض).
-    expect(find.text('خروج من المجموعة'), findsNothing);
+    // أنا المالك الوحيد في groupChat() → صف الخروج في الإعدادات معطّل
+    // ومفسّر (الداتابيز بترفض).
+    await tester.tap(find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('الإعدادات'),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('مغادرة المجموعة'), findsOneWidget);
+    expect(find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'), findsOneWidget);
   });
 
   testWidgets('عضو عادي: بيشوف الخروج ومش بيشوف أزرار الإدارة', (tester) async {
@@ -62,12 +72,21 @@ void main() {
     await tester.tap(find.text('الشلة'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('خروج من المجموعة'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('خروج من المجموعة'), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('الإعدادات'),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('مغادرة المجموعة'), findsOneWidget);
+    expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
+
+    await tester.tap(find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('الأعضاء'),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('أضف عضو'), findsNothing);
   });
 
@@ -98,7 +117,11 @@ void main() {
 
     // كارت وصف المجموعة زوّد طول الهيدر، فبنمرّر لحد صف عمر قبل ما
     // نفتح قائمته.
-    await tester.scrollUntilVisible(find.text('عمر'), 200);
+    await tester.scrollUntilVisible(
+      find.text('عمر'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
 
     // قائمة عمر → «شيله من المجموعة» → تأكيد.

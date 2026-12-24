@@ -306,7 +306,8 @@ class _ArabicCountedFieldState extends State<ArabicCountedField> {
         labelText: widget.labelText,
         hintText: widget.hintText,
         prefixText: widget.prefixText,
-        helperText: '${Ar.number(count)} من ${Ar.number(widget.maxLength)} حرف',
+        // الصيغة زي واتساب: «١/٢٥» — العدّاد جنب الحد الأقصى على طول.
+        helperText: '${Ar.number(count)}/${Ar.number(widget.maxLength)}',
       ),
     );
   }

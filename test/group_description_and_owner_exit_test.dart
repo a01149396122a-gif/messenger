@@ -75,24 +75,26 @@ void main() {
     return repo;
   }
 
-  Finder descriptionRow() => find.ancestor(
-        of: find.text('وصف المجموعة'),
-        matching: find.byType(GroupRow),
+  Finder tab(String label) => find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(label),
       );
+
+  /// تاب الإعدادات: الخروج انتقل هناك زي واتساب.
+  Future<void> openSettings(WidgetTester tester) async {
+    await tester.tap(tab('الإعدادات'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 
   testWidgets('عضو عادي + وصف موجود: بيقراه في حوار ومفيش تعديل',
       (tester) async {
     final repo = await open(tester, _group(), description: 'شغل المكتب');
 
-    final row = descriptionRow();
-    expect(row, findsOneWidget);
-    // السهم موجود لأنه بيفتح حاجة فعلًا.
-    expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
-      findsOneWidget,
-    );
+    // الوصف بقى تحت اسم المجموعة في الهيدر (زي واتساب)، مش صف في كارت.
+    expect(find.text('شغل المكتب'), findsOneWidget);
 
-    await tester.tap(find.text('وصف المجموعة'));
+    await tester.tap(find.text('شغل المكتب'));
     await tester.pumpAndSettle();
 
     // حوار قراءة: النص كامل، ومفيش حقل كتابة ولا زرار حفظ.
@@ -109,19 +111,10 @@ void main() {
   testWidgets('عضو عادي + مفيش وصف: مفيش سهم ومفيش ضغطة', (tester) async {
     final repo = await open(tester, _group());
 
-    final row = descriptionRow();
-    expect(row, findsOneWidget);
-    // السهم اتشال: الصف مش بيفتح حاجة.
-    expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
-      findsNothing,
-    );
-
-    final callsBefore = repo.calls.length;
-    await tester.tap(find.text('وصف المجموعة'));
-    await tester.pumpAndSettle();
+    // العضو مش بيشوف لينك «إضافة وصف للمجموعة» أصلًا.
+    expect(find.text('إضافة وصف للمجموعة'), findsNothing);
     expect(find.byType(AlertDialog), findsNothing);
-    expect(repo.calls.length, callsBefore);
+    expect(repo.calls.where((c) => c.startsWith('chatDescription')), isNotEmpty);
   });
 
   testWidgets('مالك وحيد: صف الخروج ظاهر معطّل ومفسّر', (tester) async {
@@ -133,11 +126,12 @@ void main() {
       ],
     );
     final repo = await open(tester, chat);
+    await openSettings(tester);
 
-    expect(find.text('خروج من المجموعة'), findsOneWidget);
+    expect(find.text('مغادرة المجموعة'), findsOneWidget);
     expect(find.text('انت الأدمن الوحيد — عيّن أدمن تاني الأول'), findsOneWidget);
 
-    await tester.tap(find.text('خروج من المجموعة'));
+    await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
     // معطّل: مفيش حوار تأكيد ومفيش نداء خروج.
     expect(find.byType(AlertDialog), findsNothing);
@@ -153,9 +147,10 @@ void main() {
       ],
     );
     final repo = await open(tester, chat);
+    await openSettings(tester);
 
     expect(find.text('هتفضل تقدر ترجع لو حد ضافك'), findsOneWidget);
-    await tester.tap(find.text('خروج من المجموعة'));
+    await tester.tap(find.text('مغادرة المجموعة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('اخرج'));
     await tester.pumpAndSettle();
