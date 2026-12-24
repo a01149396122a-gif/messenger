@@ -822,7 +822,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               )
                             : AvatarEditBadge(
                                 onTap: _avatarOptions,
-                                ringColor: context.colors.bg,
+                                ringColor: context.colors.surface,
                                 tooltip: 'تغيير الصورة',
                               ),
                       ),

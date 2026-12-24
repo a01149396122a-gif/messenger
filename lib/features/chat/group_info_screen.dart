@@ -1718,7 +1718,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             end: -Space.u2,
             child: AvatarEditBadge(
               onTap: _changePhoto,
-              ringColor: context.colors.bg,
+              ringColor: context.colors.surface,
               tooltip: 'تغيير صورة المجموعة',
             ),
           ),

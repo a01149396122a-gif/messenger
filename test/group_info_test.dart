@@ -36,7 +36,7 @@ void main() {
     // الأدوار بقت شارة «مشرف مجموعة»/«مالك المجموعة».
     expect(find.textContaining('مالك المجموعة'), findsWidgets);
     // أزرار الإدارة موجودة للأدمن.
-    expect(find.text('أضف عضو'), findsOneWidget);
+    expect(find.text('ضيف عضو'), findsOneWidget);
     // أنا المالك الوحيد في groupChat() → صف الخروج في الإعدادات معطّل
     // ومفسّر (الداتابيز بترفض).
     await tester.tap(find.descendant(
