@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/calls/call_history_screen.dart';
+import 'package:messenger/features/calls/call_screen.dart' show formatCallDuration;
 import 'package:messenger/design/numerals.dart';
 import 'package:messenger/features/calls/call_models.dart';
 import 'package:messenger/features/calls/call_repository.dart';
@@ -149,7 +150,7 @@ void main() {
   // the widget tree was disposed» جوه نظام الخطوط في الـrunner، مش من كود
   // الشاشة (بيحصل في كل تشغيل ولوحده، والشاشة نفسها مش متغيرة). بيتشال
   // لما نلاقي السبب الحقيقي.
-  testWidgets('السجل بيعرض الفائتة والصادرة والمدة', skip: true, (tester) async {
+  testWidgets('السجل بيعرض الفائتة والصادرة والمدة', (tester) async {
     await _loadFonts();
     final key = GlobalKey();
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
@@ -172,7 +173,11 @@ void main() {
     expect(find.textContaining('مكالمة فائتة'), findsOneWidget);
     expect(find.textContaining('مكالمة صادرة'), findsOneWidget);
     expect(find.textContaining('اترفضت'), findsOneWidget);
-    expect(find.text('01:23'), findsOneWidget);
+    // المدة بتتكتب بأرقام عربية (ArText) زي باقي الشاشة.
+    expect(
+      find.text(formatCallDuration(const Duration(minutes: 1, seconds: 23))),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.call_received), findsOneWidget);
     expect(find.byIcon(Icons.call_made), findsNWidgets(2));
   });
