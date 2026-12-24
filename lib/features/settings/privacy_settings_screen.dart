@@ -51,6 +51,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   bool _saving = false;
+
+  /// اختيار وصل أثناء الحفظ: بيتنفذ بعد ما الحفظ الحالي يخلص.
+  (PrivacySettings, String)? _queuedSave;
   int? _blockedCount;
 
   @override
@@ -97,7 +100,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   /// تسمية المدة الافتراضية في صف الخصوصية.
   String get _defaultDisappearingLabel =>
       kDefaultDisappearingChoices[_privacy.defaultDisappearingSeconds] ??
-      kDefaultDisappearingChoices[0]!;
+      'غير معروفة';
 
   /// اختيار المدة الافتراضية: بتتطبق على أي محادثة جديدة.
   Future<void> _pickDefaultDisappearing() async {
@@ -124,25 +127,29 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
               ),
             ),
             for (final entry in kDefaultDisappearingChoices.entries)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: DisappearingTokens.sheetPad,
-                  vertical: DisappearingTokens.optionPadV,
+              Semantics(
+                selected: entry.key == _privacy.defaultDisappearingSeconds,
+                inMutuallyExclusiveGroup: true,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: DisappearingTokens.sheetPad,
+                    vertical: DisappearingTokens.optionPadV,
+                  ),
+                  leading: Icon(
+                    entry.key == _privacy.defaultDisappearingSeconds
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: entry.key == _privacy.defaultDisappearingSeconds
+                        ? sheetContext.colors.primary
+                        : sheetContext.colors.textSecondary,
+                  ),
+                  title: Text(
+                    entry.value,
+                    style: sheetContext.typography.body
+                        .copyWith(fontSize: DisappearingTokens.optionSize),
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop(entry.key),
                 ),
-                leading: Icon(
-                  entry.key == _privacy.defaultDisappearingSeconds
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: entry.key == _privacy.defaultDisappearingSeconds
-                      ? sheetContext.colors.primary
-                      : sheetContext.colors.textSecondary,
-                ),
-                title: Text(
-                  entry.value,
-                  style: sheetContext.typography.body
-                      .copyWith(fontSize: DisappearingTokens.optionSize),
-                ),
-                onTap: () => Navigator.of(sheetContext).pop(entry.key),
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -188,24 +195,43 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     }
   }
 
+  /// الاختيار المفتكر — قراءة بس. المسح بيحصل بعد نجاح الحفظ في [_save]:
+  /// قبل كده كان بيتشال هنا، ولو الحفظ رمی كان الاختيار القديم بيضيع
+  /// خلاص، والمستخدم يلاقي آخر ظهور رجع «محدش» من غير ما يعرف ليه.
   Future<PrivacyScope?> _rememberedLastSeen() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_rememberKey);
       if (raw == null) return null;
-      await prefs.remove(_rememberKey);
       return privacyScopeFromDb(raw);
     } catch (_) {
       return null;
     }
   }
 
+  Future<void> _forgetRememberedLastSeen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_rememberKey);
+    } catch (_) {
+      // مفيش تخزين: مفيش حاجة تتشال.
+    }
+  }
+
   Future<void> _save(PrivacySettings next, String field) async {
-    if (!mounted || _saving) return;
+    if (!mounted) return;
+    // اختيار تاني والحفظ شغال: بيتحفظ كـ«اللي بعده» بدل ما يتشال في
+    // السكوت — قبل كده كان الـreturn الصامت ده بيخلي الاختيار الأخير يضيع.
+    if (_saving) {
+      _queuedSave = (next, field);
+      return;
+    }
     // واتساب بيربط الاتنين: أول ما تقفل علامات القراءة، آخر ظهور بيتقفل
     // كمان — إنت مابتشوفش آخر ظهور حد، وحد مابيشوف آخر ظهورك.
     var target = next;
     var fields = <String>{field};
+    // بيتحط صح لما نرجّع اختيار آخر ظهور المفتكر (تحت).
+    var restoreRemembered = false;
     if (field == 'read_receipts') {
       if (!next.readReceipts) {
         // بنفتكر اختيار آخر ظهور قبل ما نقفله، عشان نرجّعه لما القراءة
@@ -219,6 +245,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         if (remembered != null) {
           target = next.copyWith(lastSeen: remembered);
           fields = <String>{'read_receipts', 'last_seen'};
+          // المفتاح بيتشال بعد نجاح الحفظ بس (تحت)، مش قبل المحاولة.
+          restoreRemembered = true;
         }
       }
     }
@@ -227,6 +255,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       await widget.repository.savePrivacySettings(target, only: fields);
       next = target;
       if (mounted) setState(() => _privacy = next);
+      if (restoreRemembered) await _forgetRememberedLastSeen();
     } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -234,6 +263,10 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         );
     } finally {
       if (mounted) setState(() => _saving = false);
+      // اللي اتطلب أثناء الحفظ بيتنفذ دلوقتي — آخر اختيار هو اللي بيوصل.
+      final (PrivacySettings, String)? queued = _queuedSave;
+      _queuedSave = null;
+      if (queued != null) await _save(queued.$1, queued.$2);
     }
   }
 

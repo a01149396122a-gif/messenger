@@ -761,42 +761,46 @@ class SettingsRadioTile<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = value == groupValue;
-    return ListTile(
-      onTap: enabled ? () => onSelected(value) : null,
-      enabled: enabled,
-      // راديو: نفس حشو الصف العادي (24/16)، والمحدد بلون accentGold.
-      minTileHeight: Sizes.touchTargetMin,
-      minVerticalPadding: SettingsType.rowVerticalPadding,
-      contentPadding: const EdgeInsetsDirectional.symmetric(
-        horizontal: SettingsType.rowHorizontalPadding,
-      ),
-      title: Text(
-        title,
-        style: context.typography.listTitle.copyWith(
-          fontSize: SettingsType.rowTitleSize,
-          color: selected ? context.colors.accentGold : null,
-          fontWeight: selected ? FontWeight.w600 : null,
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: ListTile(
+        onTap: enabled ? () => onSelected(value) : null,
+        enabled: enabled,
+        // راديو: نفس حشو الصف العادي (24/16)، والمحدد بلون accentGold.
+        minTileHeight: Sizes.touchTargetMin,
+        minVerticalPadding: SettingsType.rowVerticalPadding,
+        contentPadding: const EdgeInsetsDirectional.symmetric(
+          horizontal: SettingsType.rowHorizontalPadding,
         ),
-      ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: context.typography.subtitle.copyWith(
-                color: context.colors.textSecondary,
-                height: (SettingsType.rowSubtitleSize +
-                        SettingsType.rowSubtitleLineSpacing) /
-                    SettingsType.rowSubtitleSize,
-                leadingDistribution: TextLeadingDistribution.even,
+        title: Text(
+          title,
+          style: context.typography.listTitle.copyWith(
+            fontSize: SettingsType.rowTitleSize,
+            color: selected ? context.colors.accentGold : null,
+            fontWeight: selected ? FontWeight.w600 : null,
+          ),
+        ),
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle!,
+                style: context.typography.subtitle.copyWith(
+                  color: context.colors.textSecondary,
+                  height: (SettingsType.rowSubtitleSize +
+                          SettingsType.rowSubtitleLineSpacing) /
+                      SettingsType.rowSubtitleSize,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
               ),
-            ),
-      // الدايرة جنب الليبل (leading) مش على الطرف التاني: كانت بتطلع
-      // منفصلة عن صفها بمسافة كبيرة في الشاشات العريضة.
-      leading: Icon(
-        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-        size: Sizes.iconLg,
-        color:
-            selected ? context.colors.accentGold : context.colors.textDisabled,
+        // الدايرة جنب الليبل (leading) مش على الطرف التاني: كانت بتطلع
+        // منفصلة عن صفها بمسافة كبيرة في الشاشات العريضة.
+        leading: Icon(
+          selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+          size: Sizes.iconLg,
+          color:
+              selected ? context.colors.accentGold : context.colors.textDisabled,
+        ),
       ),
     );
   }
@@ -842,21 +846,30 @@ Future<void> showScopeSheet({
               ),
             ),
             for (final option in options)
-              ListTile(
-                onTap: () async {
-                  Navigator.of(sheetContext).pop();
-                  await onPicked(option);
-                },
-                title:
-                    Text(labelOf(option), style: sheetContext.texts.bodyLarge),
-                subtitle: Text(
-                  descriptionOf(option),
-                  style: sheetContext.texts.bodySmall,
+              Semantics(
+                selected: option == current,
+                inMutuallyExclusiveGroup: true,
+                child: ListTile(
+                  onTap: () async {
+                    // الحفظ الأول وبعدين نقفل الشيت: القفل قبل النداء كان
+                    // بيخلي فشل الحفظ يبان في الشاشة اللي ورا الشيت،
+                    // والمستخدم مش شايف إن اختياره محصلش.
+                    await onPicked(option);
+                    if (sheetContext.mounted) {
+                      Navigator.of(sheetContext).pop();
+                    }
+                  },
+                  title:
+                      Text(labelOf(option), style: sheetContext.texts.bodyLarge),
+                  subtitle: Text(
+                    descriptionOf(option),
+                    style: sheetContext.texts.bodySmall,
+                  ),
+                  trailing: option == current
+                      ? Icon(Icons.check,
+                          size: 20, color: sheetContext.colors.primary)
+                      : null,
                 ),
-                trailing: option == current
-                    ? Icon(Icons.check,
-                        size: 20, color: sheetContext.colors.primary)
-                    : null,
               ),
             // «تم» صريح: الشيت كان بيتقفل بالاختيار بس، واللي عايز يخرج من
             // غير ما يغيّر حاجة كان بيدوّر على زرار ومش بيجيبه.

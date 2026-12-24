@@ -338,48 +338,52 @@ class SettingsKitRadio<T> extends StatelessWidget {
     final c = context.colors;
     final selected = value == groupValue;
     final subtitleText = subtitle;
-    return InkWell(
-      onTap: () => onSelected(value),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: _radioMinHeight),
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: SettingsType.rowHorizontalPadding,
-          vertical: SettingsType.rowVerticalPadding,
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_off_rounded,
-              size: Sizes.iconLg,
-              color: selected ? c.accentGold : c.textDisabled,
-            ),
-            const SizedBox(width: Space.u12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: context.typography.listTitle.copyWith(
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  if (subtitleText != null)
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        onTap: () => onSelected(value),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: _radioMinHeight),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: SettingsType.rowHorizontalPadding,
+            vertical: SettingsType.rowVerticalPadding,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: Sizes.iconLg,
+                color: selected ? c.accentGold : c.textDisabled,
+              ),
+              const SizedBox(width: Space.u12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
                     Text(
-                      subtitleText,
-                      style: context.typography.subtitle.copyWith(
-                        color: c.textSecondary,
-                        height: _subtitleLineHeight,
-                        leadingDistribution: TextLeadingDistribution.even,
+                      title,
+                      style: context.typography.listTitle.copyWith(
+                        color: c.textPrimary,
                       ),
                     ),
-                ],
+                    if (subtitleText != null)
+                      Text(
+                        subtitleText,
+                        style: context.typography.subtitle.copyWith(
+                          color: c.textSecondary,
+                          height: _subtitleLineHeight,
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

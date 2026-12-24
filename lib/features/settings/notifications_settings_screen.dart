@@ -234,23 +234,39 @@ class _NotificationsSettingsScreenState
     final NotificationAlert? picked = await showModalBottomSheet<NotificationAlert>(
       context: context,
       showDragHandle: true,
+      // أربع صفوف بعنوان وشرح: من غير سكرول وبحد أقصى للارتفاع، آخر صف كان
+      // بيتقطع على الشاشات القصيرة أو مع تكبير الخط.
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            for (final NotificationAlert option in NotificationAlert.values)
-              ListTile(
-                leading: Icon(
-                  option == current
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Text(option.label),
-                subtitle: Text(option.description),
-                onTap: () => Navigator.of(sheetContext).pop(option),
-              ),
-          ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8,
+          ),
+          // السكرول جوه الشيت: المحتوى أربع صفوف بعنوان وشرح، ومع تكبير
+          // الخط أو شاشة قصيرة آخر صف كان بيتقطع.
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final NotificationAlert option in NotificationAlert.values)
+                  Semantics(
+                    selected: option == current,
+                    inMutuallyExclusiveGroup: true,
+                    child: ListTile(
+                      leading: Icon(
+                        option == current
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                      ),
+                      title: Text(option.label),
+                      subtitle: Text(option.description),
+                      onTap: () => Navigator.of(sheetContext).pop(option),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
