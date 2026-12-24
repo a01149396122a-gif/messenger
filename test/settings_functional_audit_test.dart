@@ -17,6 +17,7 @@ import 'package:messenger/features/settings/account_settings_screen.dart';
 import 'package:messenger/features/settings/appearance_screen.dart';
 import 'package:messenger/features/settings/chats_settings_screen.dart';
 import 'package:messenger/features/settings/data_storage_screen.dart';
+import 'package:messenger/features/settings/help_screen.dart';
 import 'package:messenger/features/settings/notifications_settings_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/features/settings/settings_screen.dart';
@@ -293,4 +294,45 @@ void main() {
     expect(activeDesign.value.motionEnabled, !before,
         reason: 'السويتش لازم يقلب إعداد الحركة');
   });
+
+  testWidgets('زرار معاينة المحادثة بيفتح شيت', (tester) async {
+    await _pump(tester, ChatsSettingsScreen(repository: _repository()),
+        height: 2400);
+    final preview = find.text('معاينة');
+    expect(preview, findsWidgets);
+    await tester.ensureVisible(preview.first);
+    await tester.pumpAndSettle();
+    await tester.tap(preview.first);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet).evaluate(), isNotEmpty,
+        reason: 'المعاينة لازم تفتح شيت مش تبقى زرار ميت');
+  });
+
+  testWidgets('اختيار خلفية محادثة بيتحفظ في التخزين', (tester) async {
+    await _pump(tester, ChatsSettingsScreen(repository: _repository()),
+        height: 2400);
+    final swatches = find.descendant(
+        of: find.byType(Wrap).first, matching: find.byType(InkWell));
+    expect(swatches.evaluate().length, greaterThan(1),
+        reason: 'شبكة الخلفيات لازم يكون فيها سواتشات قابلة للضغط');
+    await tester.tap(swatches.at(1));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(
+        prefs
+            .getKeys()
+            .any((String k) => k.startsWith('wallpaper_default_v1_')),
+        isTrue,
+        reason: 'اختيار الخلفية لازم يتحفظ مش يفضل في الذاكرة');
+  });
+
+  testWidgets('سويتش البصمة مقفول بقصد لما القفل نفسه مقفول', (tester) async {
+    await _pump(tester, const AppLockSettingsScreen(), height: 1600);
+    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
+    expect(switches.length, greaterThan(1));
+    expect(switches[1].onChanged, isNull,
+        reason: 'البصمة بتشتغل بعد تفعيل القفل بس');
+  });
+
 }
