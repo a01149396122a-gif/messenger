@@ -137,6 +137,11 @@ class AppDesign {
   }
 }
 
+/// أيقونة التطبيق المركّبة: نفس أيقونة الـlauncher بالظبط (الميدالية على
+/// خلفية `ic_launcher_background`). بتتولّد من نفس ملف المصدر
+/// `assets/brand/logo.png` — الصور بتتولد في `android/app/src/main/res`.
+const String appIconAsset = 'assets/brand/app_icon.png';
+
 /// الهوية الافتراضية للتطبيق.
 const AppBranding appBranding = AppBranding(
   appName: 'رسايل',
@@ -243,15 +248,20 @@ class AppLogo extends StatelessWidget {
     this.size = 40,
     this.color,
     this.branding = appBranding,
+    this.asset,
   });
 
   final double size;
   final Color? color;
   final AppBranding branding;
 
+  /// بديل لمسار اللوجو الافتراضي: شاشة «حول» بتعرض [appIconAsset] (نفس
+  /// أيقونة التطبيق) بدل العلامة المجرّدة.
+  final String? asset;
+
   @override
   Widget build(BuildContext context) {
-    final asset = branding.logoAsset;
+    final asset = this.asset ?? branding.logoAsset;
     if (asset != null && asset.isNotEmpty) {
       // الأصل 1024×1024 وبيتعرض 26–64 بكسل: بنفكّه بحجم العرض الفعلي
       // (منطقي × كثافة الشاشة) بدل ما نفك الأصل كامل في الذاكرة لكل نسخة.

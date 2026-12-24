@@ -301,7 +301,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                const AppLogo(size: 56),
+                                // نفس أيقونة التطبيق (نفس اللي على الشاشة
+                                // الرئيسية)، مش العلامة المجرّدة.
+                                const AppLogo(size: 56, asset: appIconAsset),
                                 SizedBox(height: Space.u8),
                                 // LRI/PDI حوالين الرقم بدل Directionality على السطر كله: كده
                                 // الكلمة عربي والرقم بترتيبه اللاتيني من غير قلب.
