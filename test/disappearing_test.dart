@@ -174,6 +174,25 @@ void main() {
       expect(find.text('الرسايل بتختفي بعد ٧ أيام'), findsOneWidget);
     });
 
+    testWidgets('من الشريط: اختيار ٩٠ يوم بيوصل للسيرفر ويظهر في الشريط',
+        (tester) async {
+      final chat = directChat(disappearingSeconds: 86400);
+      final repo = FakeRepository(chats: [chat]);
+      await tester.pumpWidget(chatApp(repo, chat));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الرسايل بتختفي بعد ٢٤ ساعة'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('٩٠ يوم'), findsOneWidget);
+      await tester.tap(find.text('٩٠ يوم'));
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, contains('setChatDisappearing:chat-1:7776000'),
+          reason: '٩٠ يوم = ٧٧٧٦٠٠٠ ثانية لازم توصل للريبو');
+      expect(find.text('الرسايل بتختفي بعد ٩٠ يوم'), findsOneWidget);
+    });
+
     testWidgets('اختيار نفس القيمة الحالية مابيبعتش نداء', (tester) async {
       final chat = directChat(disappearingSeconds: 86400);
       final repo = FakeRepository(chats: [chat]);

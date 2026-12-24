@@ -2388,6 +2388,7 @@ class _ChatScreenState extends State<ChatScreen>
   String _disappearingLabel(int seconds) => switch (seconds) {
         86400 => '٢٤ ساعة',
         604800 => '٧ أيام',
+        7776000 => '٩٠ يوم',
         _ => '',
       };
 
@@ -2415,6 +2416,7 @@ class _ChatScreenState extends State<ChatScreen>
       0: 'مقفولة',
       86400: '٢٤ ساعة',
       604800: '٧ أيام',
+      7776000: '٩٠ يوم',
     };
     final picked = await showAppSheet<int>(
       context: context,

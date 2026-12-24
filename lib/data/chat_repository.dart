@@ -379,7 +379,7 @@ abstract class ChatRepository {
   /// أرشفة المحادثة أو رجوعها. شخصية: بتخفيها من قايمتي أنا بس.
   Future<void> setChatArchived(String chatId, bool archived);
 
-  /// تغيير مدة اختفاء الرسائل في المحادثة (0 / 86400 / 604800 ثانية).
+  /// تغيير مدة اختفاء الرسائل في المحادثة (0 / 86400 / 604800 / 7776000 ثانية).
   ///
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
