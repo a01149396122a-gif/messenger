@@ -94,7 +94,7 @@ void main() {
       expect(find.text('❤️ 1'), findsOneWidget);
     });
 
-    testWidgets('الدوس على شريط التفاعل بيشيل تفاعلي', (tester) async {
+    testWidgets('الدوس المطول على شريط التفاعل بيشيل تفاعلي', (tester) async {
       final repo = FakeRepository(
         chats: [directChat()],
         messages: {
@@ -110,14 +110,16 @@ void main() {
       );
       await openChat(tester, repo, directChat());
 
-      await tester.tap(find.text('❤️ 1'));
+      // السلوك زي واتساب: الدوس بيفتح «مين عمل التفاعل»، والتبديل السريع
+      // بقى على الدوس المطول.
+      await tester.longPress(find.text('❤️ 1'));
       await tester.pumpAndSettle();
 
       expect(repo.calls, contains('toggleReaction:m1:❤️'));
       expect(find.text('❤️ 1'), findsNothing);
     });
 
-    testWidgets('الدوس المطول على التفاعل بيوضح مين عمله', (tester) async {
+    testWidgets('الدوس على التفاعل بيوضح مين عمله', (tester) async {
       final repo = FakeRepository(
         chats: [directChat()],
         messages: {
@@ -132,13 +134,13 @@ void main() {
       );
       await openChat(tester, repo, directChat());
 
-      await tester.longPress(find.text('👍 2'));
+      await tester.tap(find.text('👍 2'));
       await tester.pumpAndSettle();
 
       // 'سارة' في عنوان الشات وفي شيت اللي عملوا التفاعل.
       expect(find.text('سارة'), findsNWidgets(2));
-      expect(find.text('انت'), findsOneWidget);
-      // الدوس المطول ما بيعملش تفاعل جديد.
+      expect(find.textContaining('انت'), findsOneWidget);
+      // الدوس ما بيعملش تفاعل جديد — بيفتح القايمة بس.
       expect(repo.calls.where((c) => c.startsWith('toggleReaction')), isEmpty);
     });
   });

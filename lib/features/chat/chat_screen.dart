@@ -3572,11 +3572,22 @@ class _ChatScreenState extends State<ChatScreen>
                       for (final uid in summary.reactorsFor(entry.key))
                         Padding(
                           padding: const EdgeInsets.only(top: Space.u2),
-                          child: Text(
-                            uid == widget.me.id
-                                ? 'انت'
-                                : widget.chat.nameOf(uid),
-                            style: context.typography.body,
+                          child: InkWell(
+                            // اسمي أنا في القايمة بيدوس عليه فيشيل تفاعلي —
+                            // ده المكان الطبيعي لإزالة التفاعل بعد ما الدوس
+                            // على الشريط بقى بيفتح القايمة.
+                            onTap: uid == widget.me.id
+                                ? () {
+                                    Navigator.of(sheetContext).pop();
+                                    unawaited(_react(message, entry.key));
+                                  }
+                                : null,
+                            child: Text(
+                              uid == widget.me.id
+                                  ? 'انت (دوس تشيل تفاعلك)'
+                                  : widget.chat.nameOf(uid),
+                              style: context.typography.body,
+                            ),
                           ),
                         ),
                     ],
@@ -6066,11 +6077,17 @@ class _ChatScreenState extends State<ChatScreen>
                     ),
                   ),
                 if (hasReactions)
+                  // الدوس على شريط التفاعل بيفتح «مين عمل التفاعل» —
+                  // ده سلوك واتساب (والمراجع المفتوحة بتعمله في
+                  // onReactionTap: Dexterfury/flutter_chat_reactions
+                  // reactions_summary_view.dart:32، وjacd007/chatx
+                  // chat_view.dart:1580). قبل كده الدوس كان بيشيل/يحط
+                  // تفاعلي والدوس المطول هو اللي بيفتح القايمة — مقلوب.
                   ChatReactionChips(
                     counts: _reactions[message.id]!.counts,
                     mine: _reactions[message.id]?.mine,
-                    onTap: (emoji) => _react(message, emoji),
-                    onLongPress: (emoji) => _showReactors(message, emoji),
+                    onTap: (emoji) => _showReactors(message, emoji),
+                    onLongPress: (emoji) => _react(message, emoji),
                   ),
                     ],
                   ),
