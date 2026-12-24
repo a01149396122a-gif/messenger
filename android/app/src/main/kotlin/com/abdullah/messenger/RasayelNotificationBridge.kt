@@ -64,6 +64,9 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     const val CHANNEL_VIBRATE = "messages_vibrate_v1"
     const val CHANNEL_SILENT = "messages_silent_v1"
 
+    /// «باهت»: بيوصل الدرج من غير نافذة فوق الشاشة (IMPORTANCE_LOW).
+    const val CHANNEL_QUIET = "messages_quiet_v1"
+
     // ===== الأكشنات والحمولات =====
     // مبنية على اسم الباكدج الفعلي: البث بييجي من برّه التطبيق (النظام)،
     // فالأكشن لازم يكون فريد على الجهاز.
@@ -235,6 +238,12 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 description = "إشعارات الرسائل بالاهتزاز من غير صوت"
                 setSound(null, null)
                 enableVibration(true)
+                setShowBadge(true)
+            },
+            NotificationChannel(CHANNEL_QUIET, "الرسائل (باهت)", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "بيوصل الدرج من غير نافذة فوق الشاشة"
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(true)
             },
             NotificationChannel(CHANNEL_SILENT, "الرسائل (صامت)", NotificationManager.IMPORTANCE_HIGH).apply {

@@ -26,6 +26,7 @@ import '../design/numerals.dart';
 import '../features/chat/mention_text.dart';
 import 'tab_title.dart';
 import '../core/settings/app_settings_store.dart';
+import '../core/settings/notification_alerts.dart';
 import 'web_notifications_stub.dart'
     if (dart.library.html) 'web_notifications.dart' as web_notify;
 
@@ -793,6 +794,74 @@ class NotificationService with WidgetsBindingObserver {
     return sender;
   }
 
+  /// معاينة فورية لشكل إشعار نوع معيّن — من غير عدّاد ولا سجل.
+  ///
+  /// بتستخدم نفس المسار الحقيقي (الجسر، وإلا المكتبة) بنفس شكل التنبيه
+  /// المختار، عشان اللي المستخدم يشوفه في المعاينة هو اللي هيوصله فعلًا.
+  Future<bool> previewAlert(NotificationKind kind) async {
+    await init();
+    final NotificationAlert alert = NotificationAlertStore.instance.valueOf(kind);
+    final String title = switch (kind) {
+      NotificationKind.message => 'نور حسن',
+      NotificationKind.group => 'فريق الشغل · نور',
+      NotificationKind.call => 'مكالمة صوتية من نور',
+      NotificationKind.status => 'حالة جديدة من نور',
+    };
+    final String body = switch (kind) {
+      NotificationKind.message => 'دي معاينة لشكل إشعار الرسايل',
+      NotificationKind.group => 'دي معاينة لشكل إشعار المجموعات',
+      NotificationKind.call => 'دي معاينة لشكل إشعار المكالمات',
+      NotificationKind.status => 'دي معاينة لشكل إشعار الحالات',
+    };
+    final bool sound = alert.playsSound && AppSettings.instance.notificationSound.value;
+    final bool vibrate = alert.vibrates && AppSettings.instance.notificationVibrate.value;
+    final String chatId = 'preview-${kind.name}';
+    final String messageId =
+        'preview-${kind.name}-${DateTime.now().microsecondsSinceEpoch}';
+
+    final bool bridged = await _nativeBridge.showMessage(
+      chatId: chatId,
+      messageId: messageId,
+      senderName: title,
+      chatTitle: title,
+      body: body,
+      isGroup: kind == NotificationKind.group,
+      playSound: sound,
+      vibrate: vibrate,
+      channelId: alert.androidChannel,
+    );
+    if (bridged) return true;
+    if (!_pluginReady) return false;
+    try {
+      await _plugin.show(
+        id: _chatNotificationId,
+        title: title,
+        body: body,
+        payload: '',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            alert.androidChannel ?? _channelIdFor(sound: sound, vibrate: vibrate),
+            'معاينة',
+            channelDescription: _channelDescription,
+            importance: alert == NotificationAlert.faded
+                ? Importance.low
+                : Importance.high,
+            priority: alert == NotificationAlert.faded
+                ? Priority.low
+                : Priority.high,
+            tag: 'preview-${kind.name}',
+            playSound: sound,
+            enableVibration: vibrate,
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// للمختبارات: نفس مسار العرض الحقيقي من غير حساب ولا شبكة.
   @visibleForTesting
   Future<bool> debugShow({
@@ -800,8 +869,15 @@ class NotificationService with WidgetsBindingObserver {
     String title = 'مرسل',
     String body = 'نص الرسالة',
     bool silent = false,
+    bool isGroup = false,
   }) {
-    return _show(chatId: chatId, title: title, body: body, silent: silent);
+    return _show(
+      chatId: chatId,
+      title: title,
+      body: body,
+      silent: silent,
+      isGroup: isGroup,
+    );
   }
 
   String _preview(String text) {
@@ -868,15 +944,24 @@ class NotificationService with WidgetsBindingObserver {
     final options = AppSettings.instance;
     // silent: الرسالة عدّت سقف الإشعارات في الدقيقة — بتتحدّث في نفس الإشعار
     // من غير صوت ولا اهتزاز، والعداد بيزيد. مفيش رسالة بتضيع.
-    final sound = silent ? false : options.notificationSound.value;
-    final vibrate = silent ? false : options.notificationVibrate.value;
+    // شكل التنبيه لنوع الإشعار (رسالة/مجموعة) بيحكم قبل إعدادات النغمة
+    // والاهتزاز العامة: «صامت» و«باهت» بيمنعوا الاتنين، و«صوت واهتزاز»
+    // بيسيب القرار لإعدادات الجهاز.
+    final NotificationAlert alert = NotificationAlertStore.instance
+        .valueOf(isGroup ? NotificationKind.group : NotificationKind.message);
+    final sound = silent
+        ? false
+        : (alert.playsSound && options.notificationSound.value);
+    final vibrate = silent
+        ? false
+        : (alert.vibrates && options.notificationVibrate.value);
     // نص الرسالة بيبان بس لو المستخدم فعّل المعاينة **والتطبيق مش مقفول**.
     final visible = visibleBody(
       body,
       previewEnabled: options.notificationPreview.value,
       locked: AppLockService.instance.isLocked,
     );
-    final channel = _channelIdFor(sound: sound, vibrate: vibrate);
+    final channel = alert.androidChannel ?? _channelIdFor(sound: sound, vibrate: vibrate);
     final displayBody = visible;
     // العدّاد من التخزين مش من الذاكرة: الإشعار بيفضل في الدرج بعد ما
     // العملية تتقفل، فلازم الرقم يفضل صح بعد الفتح كمان.
@@ -899,6 +984,7 @@ class NotificationService with WidgetsBindingObserver {
       isGroup: isGroup,
       playSound: sound,
       vibrate: vibrate,
+      channelId: alert.androidChannel,
     );
     if (bridged) return true;
 

@@ -4,6 +4,7 @@ import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
+import 'admin_repository.dart';
 import 'reports_repository.dart';
 import 'reports_review_screen.dart';
 
@@ -17,11 +18,15 @@ class AdminReportsTab extends StatelessWidget {
     super.key,
     required this.chat,
     this.reports,
+    this.admin,
   });
 
   final ChatRepository chat;
   /// لو مش محقون، الشاشة بتبني الريبو الحقيقي وقت الفتح.
   final ReportsRepository? reports;
+
+  /// عارض المحادثة — بيوصّل زر «افتح المحادثة» في شاشة المراجعة.
+  final AdminRepository? admin;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +59,7 @@ class AdminReportsTab extends StatelessWidget {
                   builder: (_) => ReportsReviewScreen(
                     reports: reports ?? SupabaseReportsRepository(),
                     chat: chat,
+                    admin: admin,
                   ),
                 ),
               ),

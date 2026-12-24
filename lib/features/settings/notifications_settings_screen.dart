@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/settings/notification_alerts.dart';
 import '../../data/app_settings.dart';
+import '../../data/notification_service.dart';
 import '../../data/permission_service.dart';
 import 'notifications_troubleshoot_screen.dart';
 import 'settings_kit.dart';
@@ -131,6 +133,21 @@ class _NotificationsSettingsScreenState
                   ),
                 ],
               ),
+              const SettingsKitLabel('شكل كل نوع'),
+              SettingsKitCard(
+                children: <Widget>[
+                  for (final NotificationKind kind in NotificationKind.values)
+                    ValueListenableBuilder<NotificationAlert>(
+                      valueListenable: NotificationAlertStore.instance.of(kind),
+                      builder: (context, alert, _) => SettingsKitTile(
+                        icon: _kindIcon(kind),
+                        title: _kindLabel(kind),
+                        subtitle: alert.label,
+                        onTap: () => _pickAlert(kind, alert),
+                      ),
+                    ),
+                ],
+              ),
               const SettingsKitLabel('الإشعارات في الخلفية'),
               SettingsKitCard(
                 children: <Widget>[
@@ -211,4 +228,49 @@ class _NotificationsSettingsScreenState
       ),
     );
   }
+
+  /// اختيار شكل الإشعار لنوع، ثم معاينة فورية بنفس الشكل.
+  Future<void> _pickAlert(NotificationKind kind, NotificationAlert current) async {
+    final NotificationAlert? picked = await showModalBottomSheet<NotificationAlert>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final NotificationAlert option in NotificationAlert.values)
+              ListTile(
+                leading: Icon(
+                  option == current
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                ),
+                title: Text(option.label),
+                subtitle: Text(option.description),
+                onTap: () => Navigator.of(sheetContext).pop(option),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == current) return;
+    await NotificationAlertStore.instance.set(kind, picked);
+    // المعاينة الفورية: نفس المسار الحقيقي بنفس شكل التنبيه.
+    unawaited(NotificationService.instance.previewAlert(kind));
+  }
 }
+
+String _kindLabel(NotificationKind kind) => switch (kind) {
+      NotificationKind.message => 'الرسايل',
+      NotificationKind.group => 'المجموعات',
+      NotificationKind.call => 'المكالمات',
+      NotificationKind.status => 'الحالات',
+    };
+
+IconData _kindIcon(NotificationKind kind) => switch (kind) {
+      NotificationKind.message => Icons.chat_bubble_outline,
+      NotificationKind.group => Icons.groups_outlined,
+      NotificationKind.call => Icons.call_outlined,
+      NotificationKind.status => Icons.trip_origin,
+    };

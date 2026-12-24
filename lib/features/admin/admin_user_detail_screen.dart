@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
+import 'admin_chats_tab.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
 
@@ -262,6 +263,25 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                                   ? AdminUserState.active
                                   : AdminUserState.suspended,
                             )),
+                  ),
+                  SettingsTile(
+                    icon: Icons.forum_outlined,
+                    title: 'شوف محادثاته',
+                    subtitle: 'بحث في المحادثات باسمه — قراءة فقط ومسجّلة',
+                    showChevron: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(
+                          backgroundColor:
+                              Theme.of(context).scaffoldBackgroundColor,
+                          appBar: const SettingsAppBar('محادثات المستخدم'),
+                          body: AdminChatsTab(
+                            admin: widget.admin,
+                            initialQuery: user.username,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                   SettingsTile(
                     icon: Icons.logout_rounded,

@@ -118,6 +118,22 @@ class _FakeAdmin implements AdminRepository {
   Future<String> myRole() async => admin ? 'owner' : '';
 
   @override
+  Future<List<AdminChatHit>> searchChats(String query, {int limit = 30}) async =>
+      const <AdminChatHit>[];
+
+  @override
+  Future<List<AdminChatMessage>> chatMessages(
+    String chatId, {
+    DateTime? before,
+    int limit = 50,
+  }) async =>
+      const <AdminChatMessage>[];
+
+  @override
+  Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
+      const <AdminAccessEntry>[];
+
+  @override
   Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async {
     calls.add('search:$query');
     if (failSearch) throw StateError('boom');

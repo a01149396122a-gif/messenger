@@ -24,6 +24,22 @@ class _RoleAdmin implements AdminRepository {
 
   @override
   Future<bool> isAdmin() async => true;
+
+  @override
+  Future<List<AdminChatHit>> searchChats(String query, {int limit = 30}) async =>
+      const <AdminChatHit>[];
+
+  @override
+  Future<List<AdminChatMessage>> chatMessages(
+    String chatId, {
+    DateTime? before,
+    int limit = 50,
+  }) async =>
+      const <AdminChatMessage>[];
+
+  @override
+  Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
+      const <AdminAccessEntry>[];
   @override
   Future<String> myRole() async => role;
   @override

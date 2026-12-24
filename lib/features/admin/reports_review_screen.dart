@@ -10,6 +10,8 @@ import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
+import 'admin_chat_viewer_screen.dart';
+import 'admin_repository.dart';
 import 'report_media_preview.dart';
 import 'reports_repository.dart';
 
@@ -23,12 +25,16 @@ class ReportsReviewScreen extends StatefulWidget {
     super.key,
     required this.reports,
     required this.chat,
+    this.admin,
   });
 
   final ReportsRepository reports;
 
   /// لتنفيذ الحظر الحقيقي (`blockUser`).
   final ChatRepository chat;
+
+  /// عارض المحادثة (patch_146) — بيظهر زر «افتح المحادثة» لو موجود.
+  final AdminRepository? admin;
 
   @override
   State<ReportsReviewScreen> createState() => _ReportsReviewScreenState();
@@ -280,6 +286,20 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
                     size: Sizes.iconSm),
                 label: const Text('تجاهل'),
               ),
+              if (widget.admin != null && (report.chatId ?? '').isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AdminChatViewerScreen(
+                        admin: widget.admin!,
+                        chatId: report.chatId!,
+                        title: 'محادثة البلاغ',
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.forum_outlined, size: Sizes.iconSm),
+                  label: const Text('افتح المحادثة'),
+                ),
               if (busy) ...<Widget>[
                 const SizedBox(width: Space.u12),
                 const SizedBox(

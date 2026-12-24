@@ -185,6 +185,169 @@ class AdminRemoteConfig {
   }
 }
 
+/// نتيجة بحث إداري في المحادثات (`admin_chat_search`، patch_146).
+class AdminChatHit {
+  const AdminChatHit({
+    required this.chatId,
+    required this.kind,
+    required this.title,
+    this.members = 0,
+    this.lastActivity,
+    this.reason = '',
+  });
+
+  final String chatId;
+
+  /// `direct` أو `group`.
+  final String kind;
+  final String title;
+  final int members;
+  final DateTime? lastActivity;
+
+  /// ليه ظهرت في النتيجة: اسم المحادثة / اسم عضو / رقم عضو.
+  final String reason;
+
+  bool get isGroup => kind == 'group';
+
+  static AdminChatHit? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final Object? id = raw['chat_id'];
+    if (id is! String || id.isEmpty) return null;
+    return AdminChatHit(
+      chatId: id,
+      kind: raw['kind'] is String ? raw['kind'] as String : 'direct',
+      title: _text(raw['title']),
+      members: _int(raw['members_count']),
+      lastActivity: _date(raw['last_activity']),
+      reason: _text(raw['reason']),
+    );
+  }
+}
+
+/// رسالة في عارض المراجعة (`admin_chat_messages`) — قراءة فقط.
+class AdminChatMessage {
+  const AdminChatMessage({
+    required this.id,
+    required this.createdAt,
+    this.senderId,
+    this.senderName = 'مستخدم',
+    this.senderUsername = '',
+    this.body = '',
+    this.type = 'text',
+    this.mediaPath,
+    this.mediaBucket,
+    this.mediaMime,
+    this.thumbPath,
+    this.durationMs,
+    this.deletedAt,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final String? senderId;
+  final String senderName;
+  final String senderUsername;
+  final String body;
+  final String type;
+  final String? mediaPath;
+  final String? mediaBucket;
+  final String? mediaMime;
+  final String? thumbPath;
+  final int? durationMs;
+  final DateTime? deletedAt;
+
+  bool get isSticker => type == 'sticker';
+  bool get isVoice => type == 'voice';
+  bool get isImage => type == 'image';
+  bool get isVideo =>
+      type == 'video' ||
+      (type == 'file' && (mediaMime ?? '').startsWith('video/'));
+  bool get isFile => type == 'file' && !isVideo;
+  bool get hasMedia => mediaPath != null && mediaPath!.isNotEmpty;
+  bool get isDeleted => deletedAt != null;
+
+  /// نوع الميديا بالعربي — بيتعرض كشارة جنب المسار في وضع المراجعة.
+  String get mediaLabel {
+    if (isSticker) return 'ملصق';
+    if (isVoice) return 'رسالة صوتية';
+    if (isImage) return 'صورة';
+    if (isVideo) return 'فيديو';
+    if (isFile) return 'ملف';
+    return '';
+  }
+
+  static AdminChatMessage? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final Object? id = raw['message_id'];
+    if (id is! String || id.isEmpty) return null;
+    final DateTime? at = _date(raw['created_at']);
+    if (at == null) return null;
+    return AdminChatMessage(
+      id: id,
+      createdAt: at,
+      senderId: raw['sender_id'] is String ? raw['sender_id'] as String : null,
+      senderName: _text(raw['sender_name']).isEmpty
+          ? 'مستخدم'
+          : _text(raw['sender_name']),
+      senderUsername: _text(raw['sender_username']),
+      body: _text(raw['body']),
+      type: raw['message_type'] is String
+          ? raw['message_type'] as String
+          : 'text',
+      mediaPath: _textOrNull(raw['media_path']),
+      mediaBucket: _textOrNull(raw['media_bucket']),
+      mediaMime: _textOrNull(raw['media_mime']),
+      thumbPath: _textOrNull(raw['thumb_path']),
+      durationMs: raw['duration_ms'] == null ? null : _int(raw['duration_ms']),
+      deletedAt: _date(raw['deleted_at']),
+    );
+  }
+}
+
+/// سطر في سجل الوصول (`admin_access_log_read`).
+class AdminAccessEntry {
+  const AdminAccessEntry({
+    required this.id,
+    required this.action,
+    required this.createdAt,
+    this.staffName = '—',
+    this.targetType = '',
+    this.targetLabel = '',
+    this.note = '',
+  });
+
+  final int id;
+  final String action;
+  final DateTime createdAt;
+  final String staffName;
+  final String targetType;
+  final String targetLabel;
+  final String note;
+
+  String get actionLabel => switch (action) {
+        'chat_search' => 'بحث في المحادثات',
+        'chat_open' => 'فتح محادثة',
+        _ => action,
+      };
+
+  static AdminAccessEntry? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final DateTime? at = _date(raw['created_at']);
+    if (at == null) return null;
+    return AdminAccessEntry(
+      id: _int(raw['id']),
+      action: _text(raw['action']),
+      createdAt: at,
+      staffName: _text(raw['staff_name']).isEmpty
+          ? '—'
+          : _text(raw['staff_name']),
+      targetType: _text(raw['target_type']),
+      targetLabel: _text(raw['target_label']),
+      note: _text(raw['note']),
+    );
+  }
+}
+
 String _text(Object? value) => value is String ? value : '';
 
 String? _textOrNull(Object? value) {

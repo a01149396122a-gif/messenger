@@ -6,6 +6,7 @@ import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
+import 'admin_chats_tab.dart';
 import 'admin_remote_config_tab.dart';
 import 'admin_reports_tab.dart';
 import 'admin_repository.dart';
@@ -91,7 +92,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
     if (!_allowed) return const SizedBox.shrink();
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: const SettingsAppBar('لوحة التحكم'),
@@ -114,6 +115,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                 Tab(text: 'المستخدمين'),
                 Tab(text: 'البلاغات'),
                 Tab(text: 'إعدادات عن بعد'),
+                Tab(text: 'المحادثات'),
                 Tab(text: 'إحصاءات'),
               ],
             ),
@@ -121,11 +123,19 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
               child: TabBarView(
                 children: <Widget>[
                   AdminUsersTab(admin: _admin),
-                  AdminReportsTab(chat: widget.chat, reports: _reports),
+                  AdminReportsTab(
+                    chat: widget.chat,
+                    reports: _reports,
+                    admin: _admin,
+                  ),
                   AdminRemoteConfigTab(
                     admin: _admin,
                     canWrite: _role == 'owner',
                     role: _role,
+                  ),
+                  AdminChatsTab(
+                    admin: _admin,
+                    showAccessLog: _role == 'owner',
                   ),
                   AdminStatsTab(admin: _admin),
                 ],

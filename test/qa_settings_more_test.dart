@@ -119,7 +119,10 @@ void main() {
     // صف «إشعارات النظام» هو اللي بيفتح إعدادات الجهاز (زرار
     // «افتح إعدادات الإشعارات» بيظهر بس لما الإذن يبقى مقفول).
     final Finder open = find.text('إشعارات النظام');
-    await tester.ensureVisible(open);
+    // الشاشة بقت أطول (كارت «شكل كل نوع» فوقه)، والقايمة بتتبني بالجزء
+    // الظاهر — فبنعمل سكرول لحد الصف بدل ما نفترض إنه مبني.
+    await tester.scrollUntilVisible(open, 200,
+        scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(open);
     await tester.pump(const Duration(seconds: 1));

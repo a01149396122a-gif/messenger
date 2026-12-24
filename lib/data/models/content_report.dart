@@ -14,6 +14,7 @@ class ContentReport {
     this.reviewedAt,
     this.reporterName = '',
     this.targetUserId,
+    this.chatId,
     this.targetPreview = '',
     this.messageType,
     this.mediaPath,
@@ -41,6 +42,10 @@ class ContentReport {
 
   /// صاحب المحتوى المبلَّغ عنه — ده اللي بيتحظر.
   final String? targetUserId;
+
+  /// المحادثة اللي البلاغ جواها (لو السيرفر رجّعها) — منها بيفتح المالك
+  /// عارض المحادثة.
+  final String? chatId;
 
   /// نص الرسالة أو اسم الشخص/المجموعة.
   final String targetPreview;
@@ -224,6 +229,7 @@ class ContentReport {
       targetUserId: raw['target_user_id'] is String
           ? raw['target_user_id'] as String
           : null,
+      chatId: raw['chat_id'] is String ? raw['chat_id'] as String : null,
       targetPreview: raw['target_preview'] is String
           ? raw['target_preview'] as String
           : '',

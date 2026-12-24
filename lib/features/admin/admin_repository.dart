@@ -40,6 +40,20 @@ abstract class AdminRepository {
 
   /// تعديل جزئي (`قسم.مفتاح`) وترجيع الحالة الرسمية بعد الحفظ.
   Future<AdminRemoteConfig> saveConfig(Map<String, Object?> patch);
+
+  /// بحث إداري في المحادثات (patch_146) — كل نداء بيتسجل على السيرفر.
+  Future<List<AdminChatHit>> searchChats(String query, {int limit = 30});
+
+  /// رسائل محادثة للمراجعة، الأحدث للأقدم. `before` = أقدم وقت في الصفحة
+  /// اللي فاتت (ترقيم).
+  Future<List<AdminChatMessage>> chatMessages(
+    String chatId, {
+    DateTime? before,
+    int limit = 50,
+  });
+
+  /// سجل الوصول — للمالك بس (السيرفر بيرفض غير المالك).
+  Future<List<AdminAccessEntry>> accessLog({int limit = 100});
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -145,5 +159,55 @@ class SupabaseAdminRepository implements AdminRepository {
     );
     // الحالة الرسمية بعد الحفظ: رقم النسخة اللي التطبيق هيقارنه.
     return loadConfig();
+  }
+
+  @override
+  Future<List<AdminChatHit>> searchChats(String query, {int limit = 30}) async {
+    final Object? rows = await _client.rpc(
+      'admin_chat_search',
+      params: <String, Object?>{
+        'p_query': query.trim().isEmpty ? null : query.trim(),
+        'p_limit': limit,
+      },
+    );
+    if (rows is! List) return const <AdminChatHit>[];
+    return rows
+        .map(AdminChatHit.fromJson)
+        .whereType<AdminChatHit>()
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<AdminChatMessage>> chatMessages(
+    String chatId, {
+    DateTime? before,
+    int limit = 50,
+  }) async {
+    final Object? rows = await _client.rpc(
+      'admin_chat_messages',
+      params: <String, Object?>{
+        'p_chat_id': chatId,
+        'p_before': before?.toUtc().toIso8601String(),
+        'p_limit': limit,
+      },
+    );
+    if (rows is! List) return const <AdminChatMessage>[];
+    return rows
+        .map(AdminChatMessage.fromJson)
+        .whereType<AdminChatMessage>()
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async {
+    final Object? rows = await _client.rpc(
+      'admin_access_log_read',
+      params: <String, Object?>{'p_limit': limit},
+    );
+    if (rows is! List) return const <AdminAccessEntry>[];
+    return rows
+        .map(AdminAccessEntry.fromJson)
+        .whereType<AdminAccessEntry>()
+        .toList(growable: false);
   }
 }
