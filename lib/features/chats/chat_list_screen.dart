@@ -24,6 +24,7 @@ import '../permissions/permission_prompt.dart';
 import '../chat/chat_snack.dart';
 import '../chat/sticker_import_sheet.dart';
 import '../chat/new_group_screen.dart';
+import '../settings/settings_screen.dart';
 import '../../design/app_design.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
@@ -1713,6 +1714,111 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// شيت «محادثة جديدة»: مقبض سحب مركزي 36×4، كل أيقونة في دايرة ناعمة
   /// 40×40، صفوف أضيق، وفواصل خفيفة بينهم.
   /// شيت «محادثة جديدة»: إطار الشيت الموحّد (مقبض ٣٦×٤ من
+  /// زر ⋮ في الهيدر (فريم ٠٠٢): قائمة منسدلة، مش شيت من تحت.
+  final GlobalKey _overflowKey = GlobalKey();
+
+  /// مستطيل زر ⋮ على الشاشة (global). لو مش متاح بنرجع لطرف الشريط.
+  ///
+  /// القائمة بتتفتح تحت الزر بالظبط زي واتساب؛ القياس من الزر نفسه مش من
+  /// رقم ثابت، عشان أي تغيير في ارتفاع الهيدر ما يزحلقش القائمة.
+  Rect _overflowRect() {
+    final RenderBox? box =
+        _overflowKey.currentContext?.findRenderObject() as RenderBox?;
+    final Size size = MediaQuery.sizeOf(context);
+    if (box == null || !box.hasSize) {
+      final double top = MediaQuery.paddingOf(context).top + 48.0;
+      return Rect.fromLTWH(Space.u8, top, 48.0, 1);
+    }
+    final Offset pos = box.localToGlobal(Offset.zero);
+    return Rect.fromLTWH(pos.dx, pos.dy + box.size.height, box.size.width, 1);
+  }
+
+  /// بنود قائمة ⋮ بترتيب فريم ٠٠٢.
+  static const List<String> _listMenuLabels = <String>[
+    'مجموعة جديدة',
+    'مميزة بنجمة',
+    'قراءة الكل',
+    'المكالمات',
+    'الإعدادات',
+  ];
+
+  /// قائمة ⋮ في قائمة المحادثات.
+  ///
+  /// صفوف نصّية بس (زي فريم ٠٠٢)، فاصل بين كل بند واللي بعده، والارتفاع
+  /// ٤٠ وده من الفريم نفسه (٨ صفوف في ٣٢٢px) مش من الـAPK.
+  Future<void> _openListMenu() async {
+    final Size size = MediaQuery.sizeOf(context);
+    final String? chosen = await showMenu<String>(
+      context: context,
+      color: context.p.surface,
+      elevation: 8,
+      position: RelativeRect.fromRect(_overflowRect(), Offset.zero & size),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r8),
+      ),
+      items: <PopupMenuEntry<String>>[
+        for (int i = 0; i < _listMenuLabels.length; i++) ...<PopupMenuEntry<String>>[
+          PopupMenuItem<String>(
+            value: _listMenuLabels[i],
+            height: 40, // design-lint: ok (فريم ٠٠٢: ٨ صفوف في ٣٢٢px)
+            padding: const EdgeInsets.symmetric(horizontal: Space.u16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(_listMenuLabels[i], style: context.typography.body),
+            ),
+          ),
+          if (i != _listMenuLabels.length - 1)
+            const PopupMenuDivider(height: 1),
+        ],
+      ],
+    );
+    if (!mounted || chosen == null) return;
+    switch (chosen) {
+      case 'مجموعة جديدة':
+        await _startGroup();
+      case 'مميزة بنجمة':
+        await Navigator.of(context).push(
+          AppPageRoute<void>(
+            builder: (_) =>
+                StarredScreen(repository: widget.repository, me: widget.me),
+          ),
+        );
+      case 'قراءة الكل':
+        await _markAllRead();
+      case 'المكالمات':
+        setState(() => _tab = 2);
+      case 'الإعدادات':
+        await Navigator.of(context).push(
+          AppPageRoute<void>(
+            builder: (_) => SettingsScreen(
+              repository: widget.repository,
+              auth: widget.auth,
+              me: widget.me,
+            ),
+          ),
+        );
+    }
+  }
+
+  /// «قراءة الكل»: بيعلّم كل محادثة فيها غير مقروء مقروءة.
+  ///
+  /// النداء لكل محادثة على حدة لأن الريبو مالوش علامة جماعية
+  /// (`markRead(chatId, seq)`)، والفشل على واحدة ما يوقفش الباقي.
+  Future<void> _markAllRead() async {
+    final List<ChatSummary> unread = (_chats ?? const <ChatSummary>[])
+        .where((ChatSummary c) => _unreadOf(c) > 0 && c.seq > 0)
+        .toList();
+    if (unread.isEmpty) return;
+    for (final ChatSummary chat in unread) {
+      try {
+        await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+      } on Object catch (e) {
+        debugPrint('markAllRead failed for ${chat.id}: $e');
+      }
+    }
+    if (mounted) await _load(silent: true);
+  }
+
   /// [Sizes.sheetHandleWidth]/[Sizes.sheetHandleHeight]، استدارة ٢٤، خلفية
   /// معتمة بتحترم الكيبورد) وصفوف مسطّحة بفاصل شعري واحد.
   void _showNewChatSheet() {
@@ -2177,11 +2283,39 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               onPressed: _toggleSearch,
             ),
           if (_tab == 0)
-            AppHeaderAction(
-              icon: Icons.more_vert,
-              tooltip: 'المزيد',
-              onPressed: _showOverflowMenu,
-            ),
+          AppHeaderAction(
+            icon: Icons.star_outline_rounded,
+            tooltip: 'المحفوظات',
+            onPressed: () {
+              Navigator.of(context).push(
+                AppPageRoute<void>(
+                  builder: (_) => StarredScreen(
+                      repository: widget.repository, me: widget.me),
+                ),
+              );
+            },
+          ),
+          AppHeaderAction(
+            key: _overflowKey,
+            icon: Icons.more_vert,
+            tooltip: 'خيارات',
+            onPressed: () => unawaited(_openListMenu()),
+          ),
+          AppHeaderAction(
+            icon: Icons.person_outline_rounded,
+            tooltip: 'بروفايلك',
+            onPressed: () {
+              Navigator.of(context).push(
+                AppPageRoute<void>(
+                  builder: (_) => ProfileScreen(
+                    repository: widget.repository,
+                    auth: widget.auth,
+                    me: widget.me,
+                  ),
+                ),
+              );
+            },
+          ),
         ],
       ),
       // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.

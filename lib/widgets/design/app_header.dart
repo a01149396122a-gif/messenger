@@ -8,6 +8,7 @@ import 'app_field.dart';
 @immutable
 class AppHeaderAction {
   const AppHeaderAction({
+    this.key,
     required this.icon,
     required this.onPressed,
     this.tooltip,
@@ -18,6 +19,10 @@ class AppHeaderAction {
   final VoidCallback onPressed;
   final String? tooltip;
   final Color? color;
+
+  /// مفتاح اختياري للزر نفسه: الشاشة اللي بتفتح قائمة منسدلة بتحتاجه عشان
+  /// تعرف مكان الزر على الشاشة وتفتح القائمة تحته.
+  final Key? key;
 }
 
 /// وضع البحث في الهيدر: الحقل بياخد الشريط كله لحد ما يتقفل.
@@ -341,6 +346,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                       ),
                       for (final action in actions)
                         _HeaderButton(
+                          key: action.key,
                           icon: action.icon,
                           onPressed: action.onPressed,
                           tooltip: action.tooltip,
@@ -436,6 +442,7 @@ class _HeaderAvatar extends StatelessWidget {
 /// زرار في الهيدر: مساحة لمس 48 وأيقونة 24.
 class _HeaderButton extends StatelessWidget {
   const _HeaderButton({
+    super.key,
     required this.icon,
     required this.onPressed,
     required this.color,
