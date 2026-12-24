@@ -52,9 +52,18 @@ class MessengerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // الوضع الافتراضي داكن، والفاتح/حسب النظام اختياري من الإعدادات.
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: ThemeModeService.instance.mode,
-      builder: (context, mode, _) => MaterialApp(
+    //
+    // السمة بتتبني من `activePreset` و`activeDesign` (شوف AppTheme.dark)،
+    // فلازم الماتيريال آب يعيد البناء لما يتغيّروا — غير كده اختيار
+    // «المظهر → الباليت» بيتحفظ ويبان في شاشة المظهر بس، وألوان التطبيق
+    // مابتتغيّرش غير بعد إعادة تشغيل.
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        ThemeModeService.instance.mode,
+        activePreset,
+        activeDesign,
+      ]),
+      builder: (context, _) => MaterialApp(
         title: appBranding.appName,
         // زر الرجوع الافتراضي يقول «رجوع» لقارئ الشاشة زي زر المحادثة.
         // التطبيق عربي بس: من غير locale صريح فلاتر بياخد لغة النظام، وعلى
@@ -75,7 +84,7 @@ class MessengerApp extends StatelessWidget {
         navigatorObservers: <NavigatorObserver>[appRouteObserver],
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode: mode,
+        themeMode: ThemeModeService.instance.mode.value,
         // تبديل الوضع/الباليت بيمشي على مدة الحركة (320ms) مش الافتراضي.
         themeAnimationDuration: activeDesign.value.effectiveMotion.slow,
         themeAnimationCurve: activeDesign.value.effectiveMotion.standardCurve,
