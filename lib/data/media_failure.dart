@@ -27,8 +27,16 @@ MediaFailureKind classifyMediaFailure(String? reason) {
   final String r = (reason ?? '').toLowerCase();
   if (r.isEmpty) return MediaFailureKind.unknown;
 
+  // التخزين بيبعت الأسباب بصيغتين تانيين غير `http_<code>`:
+  //   `download_<status>` و`read_url_<status>_<code>` (media_storage.dart).
+  // من غيرهم فشل 403 كان بيتصنّف «مجهول» فيطلع «مش قادر أحمّل الملف»
+  // بدل «مش مسموح» — وهو نفس العيب اللي المستخدم شكا منه.
   if (r.startsWith('http_403') ||
       r.startsWith('http_401') ||
+      r.startsWith('download_403') ||
+      r.startsWith('download_401') ||
+      r.startsWith('read_url_403') ||
+      r.startsWith('read_url_401') ||
       r.contains('forbidden') ||
       r.contains('unauthorized') ||
       r.contains('permission') ||
@@ -36,6 +44,8 @@ MediaFailureKind classifyMediaFailure(String? reason) {
     return MediaFailureKind.forbidden;
   }
   if (r.startsWith('http_404') ||
+      r.startsWith('download_404') ||
+      r.startsWith('read_url_404') ||
       r == 'not_found' ||
       r.contains('not found') ||
       r.contains('missing')) {
@@ -47,7 +57,9 @@ MediaFailureKind classifyMediaFailure(String? reason) {
       r.contains('invalid image')) {
     return MediaFailureKind.corrupt;
   }
-  if (r.contains('socket') ||
+  if (r.startsWith('download_') ||
+      r.startsWith('read_url_') ||
+      r.contains('socket') ||
       r.contains('timeout') ||
       r.contains('timed out') ||
       r.contains('network') ||
