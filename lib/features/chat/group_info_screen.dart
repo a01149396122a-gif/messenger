@@ -1196,7 +1196,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   Future<void> _pickMute() async {
     final now = DateTime.now();
     final options = <String, DateTime?>{
-      '٨ ساعات': now.add(const Duration(hours: 8)),
+      '٨ ساعات': now.add(const Duration(hours: 8)), // design-lint: ok (مدة كتم، مش حركة)
       'أسبوع': now.add(const Duration(days: 7)),
       'دائمًا': DateTime.utc(9999, 12, 31),
       if (_muted) 'إلغاء الكتم': null,

@@ -63,7 +63,6 @@ import '../status/status_tray.dart';
 import '../chat/camera_screen.dart';
 import '../contacts/contacts_screen.dart';
 import '../settings/lists_settings_screen.dart';
-import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
@@ -509,91 +508,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       ),
     );
     if (mounted) _load(silent: true);
-  }
-
-  /// ضغطة مطولة على صف محادثة: الوظايف اللي بتتطلب كل يوم من غير ما
-  /// المستخدم يفتح الشات ويرجع. نفس اللي جوه قايمة الشات، من مكانه.
-  /// قائمة ⋮: مجموعة جديدة، المميزة بنجمة، قراءة الكل، الإعدادات،
-  /// الأرشيف (شرطي)، والبروفايل.
-  ///
-  /// «الأجهزة المرتبطة» مش موجودة لأن مفيش شاشة ليها — عنصر بيفتح شاشة
-  /// فاضية أسوأ من عنصر مش موجود.
-  Future<void> _showOverflowMenu() async {
-    final String? action = await showAppSheet<String>(
-      context: context,
-      builder: (BuildContext sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              ListTile(
-                leading: const Icon(Icons.group_add_outlined),
-                title: const Text('مجموعة جديدة'),
-                onTap: () => Navigator.of(sheetContext).pop('group'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.star_outline_rounded),
-                title: const Text('المميزة بنجمة'),
-                onTap: () => Navigator.of(sheetContext).pop('starred'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.done_all_rounded),
-                title: const Text('قراءة الكل'),
-                onTap: () => Navigator.of(sheetContext).pop('readAll'),
-              ),
-              if (_archivedCount > 0 || _showArchived)
-                ListTile(
-                  leading: Icon(_showArchived
-                      ? Icons.unarchive_outlined
-                      : Icons.archive_outlined),
-                  title: Text(_showArchived ? 'رجوع للمحادثات' : 'الأرشيف'),
-                  onTap: () => Navigator.of(sheetContext).pop('archive'),
-                ),
-              ListTile(
-                leading: const Icon(Icons.person_outline_rounded),
-                title: const Text('بروفايلك'),
-                onTap: () => Navigator.of(sheetContext).pop('profile'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: const Text('الإعدادات'),
-                onTap: () => Navigator.of(sheetContext).pop('settings'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || action == null) return;
-    switch (action) {
-      case 'group':
-        _startGroup();
-      case 'starred':
-        Navigator.of(context).push(AppPageRoute<void>(
-          builder: (_) => StarredScreen(
-              repository: widget.repository, me: widget.me),
-        ));
-      case 'readAll':
-        await _markAllRead();
-      case 'archive':
-        setState(() => _showArchived = !_showArchived);
-      case 'profile':
-        Navigator.of(context).push(AppPageRoute<void>(
-          builder: (_) => ProfileScreen(
-            repository: widget.repository,
-            auth: widget.auth,
-            me: widget.me,
-          ),
-        ));
-      case 'settings':
-        Navigator.of(context).push(AppPageRoute<void>(
-          builder: (_) => SettingsScreen(
-            repository: widget.repository,
-            auth: widget.auth,
-            me: widget.me,
-          ),
-        ));
-    }
   }
 
   /// «قراءة الكل»: بيمشي على المحادثات اللي فيها غير مقروء ويعلّمها مقروءة.
@@ -1953,6 +1867,14 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// مدة الرسائل المختفية بالعربي — نفس قيم السيرفر (`disappearingSeconds`).
+  String _disappearingLabel(int seconds) => switch (seconds) {
+        86400 => '٢٤ ساعة',
+        604800 => '٧ أيام',
+        7776000 => '٩٠ يوم',
+        _ => 'مدة محددة',
+      };
+
   /// «٩٩+» زي واتساب لما يعدّي ٩٩.
   String _countLabel(int count) =>
       count > 99 ? '${Ar.number(99)}+' : Ar.number(count);
@@ -2478,8 +2400,41 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
-          Text(
-            _timeLabel(chat.lastMessageAt),
+          // سطر الوقت: أيقونة المؤقّت (لو المحادثة عليها رسايل مختفية)
+          // وأيقونة الكتم جنب الوقت — زي واتساب. الاتنين بيتحطوا **قبل**
+          // الوقت مش تحت بعض، عشان الصف ما يتزنقش لما يبقوا موجودين مع
+          // بعض (محادثة مكتومة وعليها مؤقّت).
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (chat.disappearingSeconds > 0)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: Space.u4),
+                  child: Tooltip(
+                    message:
+                        'الرسايل بتختفي بعد ${_disappearingLabel(chat.disappearingSeconds)}',
+                    child: Icon(
+                      Icons.timer_outlined,
+                      key: Key('chat-timer-${chat.id}'),
+                      size: Sizes.iconXs,
+                      color: unread > 0
+                          ? context.p.accent
+                          : context.colors.textSecondary,
+                    ),
+                  ),
+                ),
+              if (isMuted)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: Space.u4),
+                  child: Icon(
+                    Icons.volume_off_rounded,
+                    key: Key('chat-muted-${chat.id}'),
+                    size: Sizes.iconXs,
+                    color: context.colors.textDisabled,
+                  ),
+                ),
+              Text(
+                _timeLabel(chat.lastMessageAt),
           style: WaListRowText.time.copyWith(
             // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
             // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
@@ -2494,6 +2449,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               // العربية-هندية بحروف من مجموعة تانية في خط Cairo،
               // فالتوقيت بيطلع «IV:··» بدل «١٧:٠٠».
             ),
+          ),
+            ],
           ),
           const SizedBox(height: Space.u4),
           Row(

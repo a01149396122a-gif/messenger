@@ -93,9 +93,9 @@ class MediaViewer extends StatefulWidget {
   // أفعال الرسالة اللي العارض بيعرضها — الأرضية لأزرار واتساب في العارض.
   //
   // كل واحد بياخد الرسالة نفسها (من [MediaViewerItem.message]) وبيرجّع
-  // صح/غلط: true يعني الحالة اتغيّرت ونجمعة العارض تتحدّث. الأزرار
-  // نفسها لسه مش موجودة — بتركب هنا لما الفريم يوصل، والكول-باكات دي
-  // بتبقى جاهزة فمفيش أي منطق جديد يتكتب.
+  // صح/غلط: true يعني الحالة اتغيّرت ونجمعة العارض تتحدّث. الشات هو اللي
+  // بيمرّرها، والعارض بيرسم البند بس لما الكول-باك موجود — فمفيش بند
+  // بيفتح على الفاضي.
   final Future<bool> Function(ChatMessage message)? onStar;
   final Future<bool> Function(ChatMessage message)? onForward;
   final Future<bool> Function(ChatMessage message)? onDelete;
@@ -132,7 +132,7 @@ const double _kCanvasFade = 0.9;
 const double _dismissFling = 700;
 
 /// أفعال قائمة ⋮ في العارض.
-enum _ViewerAction { edit, share, star, viewInChat, createSticker, delete }
+enum _ViewerAction { edit, share, forward, star, viewInChat, createSticker, delete }
 
 class _MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
@@ -903,6 +903,13 @@ class _MediaViewerState extends State<MediaViewer>
       if (message != null && widget.onEdit != null)
         _menuItem(context, _ViewerAction.edit, 'تعديل', Icons.edit_outlined),
       _menuItem(context, _ViewerAction.share, 'مشاركة', Icons.share_outlined),
+      if (message != null && widget.onForward != null)
+        _menuItem(
+          context,
+          _ViewerAction.forward,
+          'تحويل',
+          Icons.forward_outlined,
+        ),
       if (message != null && widget.onStar != null)
         _menuItem(
           context,
@@ -970,6 +977,8 @@ class _MediaViewerState extends State<MediaViewer>
         unawaited(runMessageAction(widget.onEdit));
       case _ViewerAction.share:
         unawaited(_share());
+      case _ViewerAction.forward:
+        unawaited(runMessageAction(widget.onForward));
       case _ViewerAction.star:
         unawaited(_toggleStar());
       case _ViewerAction.viewInChat:

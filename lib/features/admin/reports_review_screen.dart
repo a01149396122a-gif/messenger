@@ -158,7 +158,7 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
                           : ListView.separated(
                               itemCount: items.length,
                               separatorBuilder: (_, __) =>
-                                  const Divider(height: 1),
+                                  const Divider(height: 1), // design-lint: ok (فاصل صف بلا مسافة زيادة، مش مسافة تصميم)
                               itemBuilder: (BuildContext context, int index) =>
                                   _row(context, items[index]),
                             ),
@@ -284,9 +284,9 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
               if (busy) ...<Widget>[
                 const SizedBox(width: Space.u12),
                 const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  width: Sizes.iconXs,
+                  height: Sizes.iconXs,
+                  child: CircularProgressIndicator(strokeWidth: Sizes.spinnerStroke),
                 ),
               ],
             ],
@@ -313,7 +313,7 @@ class _StatusBadge extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(
           Space.u8, Space.u2, Space.u8, Space.u2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
+        color: color.withValues(alpha: Opacities.a16),
         borderRadius: BorderRadius.circular(Radii.r8),
       ),
       child: Text(status.label,

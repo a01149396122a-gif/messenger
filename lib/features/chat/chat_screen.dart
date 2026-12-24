@@ -4648,6 +4648,12 @@ class _ChatScreenState extends State<ChatScreen>
             unawaited(_jumpToSeq(seq: m.seq, messageId: m.id));
             return true;
           },
+          onForward: (ChatMessage m) async {
+            // نفس مسار تحويل الفقاعة بالظبط: نفس قائمة اختيار المحادثة
+            // ونفس علامة isForwarded. مفيش مسار تاني للتحويل.
+            await _forwardMessage(m);
+            return true;
+          },
           onDelete: (ChatMessage m) async {
             await _deleteMessage(m);
             return true;

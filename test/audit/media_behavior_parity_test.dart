@@ -572,23 +572,55 @@ void main() {
         'شريط التسجيل بيفتح؛ الإرسال مش مقيس في تست الواجهة');
   });
 
-  testWidgets('توجيه من العارض: البند مش موجود (ناقص)', (tester) async {
-    await _openChat(tester, messages: <ChatMessage>[
-      _media(path: 'u/friend/photo-1.png', name: 'photo-1.png'),
-    ]);
+  testWidgets('توجيه من العارض: قائمة المحادثات وتتبعت للاختيار',
+      (tester) async {
+    final ChatSummary chat = directChat();
+    final FakeRepository repo = FakeRepository(
+      chats: <ChatSummary>[chat, directChat(id: 'chat-2')],
+      messages: <String, List<ChatMessage>>{
+        chat.id: <ChatMessage>[
+          _media(path: 'u/friend/photo-1.png', name: 'photo-1.png'),
+        ],
+      },
+    );
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: ChatScreen(repository: repo, me: repo.me, chat: chat),
+    ));
+    await _idle(tester, frames: 15);
+    await tester.pump(const Duration(seconds: 6));
+    await _idle(tester, frames: 5);
+
     await _openViewer(tester);
     await tester.tap(find.byTooltip('خيارات'));
     await _idle(tester, frames: 8);
-    // القائمة فتحت فعلًا (وإلا الاختبار ده بيمر من غير ما يقيس حاجة).
-    expect(find.text('عرض في الدردشة'), findsWidgets,
-        reason: 'قائمة «خيارات» في العارض مافتحتش');
-    final bool hasForward = find.text('تحويل').evaluate().isNotEmpty;
-    // ignore: avoid_print
-    print('A3M|توجيه من العارض|${hasForward ? 'شغال' : 'ناقص'}|'
-        'MediaViewer.onForward متعرّف في الـAPI (media_viewer.dart:99) '
-        'بس مفيش بند «تحويل» في القائمة');
-    expect(hasForward, isFalse,
-        reason: 'لو «تحويل» ظهر، احذف السطر ده من التقرير');
+    expect(find.text('تحويل'), findsWidgets,
+        reason: 'مفيش بند «تحويل» في قائمة «خيارات» العارض');
+    await tester.tap(find.text('تحويل').last);
+    await _idle(tester, frames: 10);
+
+    expect(find.text('تحويل لـ'), findsOneWidget,
+        reason: 'قائمة اختيار المحادثة مافتحتش من العارض');
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'سارة'));
+    await _idle(tester, frames: 6);
+    await tester.tap(find.text('حوّل (١)'));
+    await _idle(tester, frames: 12);
+
+    expect(repo.sent, hasLength(1), reason: 'التحويل من العارض مابعتش');
+    expect(repo.sent.single.chatId, 'chat-2', reason: 'التحويل راح لغلط');
+    expect(repo.sent.single.isForwarded, isTrue,
+        reason: 'الرسالة المحوّلة من العارض مش متعلّمة كتحويل');
+    expect(repo.sent.single.metadata?['path'], 'u/friend/photo-1.png',
+        reason: 'التحويل عمل مسار جديد بدل ما يعيد استخدام الملف');
+    _verdict('توجيه من العارض', 'شغال',
+        'نفس مسار التحويل + isForwarded + صفر رفع');
   });
 
   testWidgets('ملصق من الشات: يتبعت كرسالة ملصق', (tester) async {
