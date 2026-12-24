@@ -658,8 +658,31 @@ class _GalleryTabState extends State<_GalleryTab>
                   thumbPath: m.thumbnailPath,
                   width: (m.metadata?['width'] as num?)?.toDouble(),
                   height: (m.metadata?['height'] as num?)?.toDouble(),
+                  // مرجع الرسالة: من غيره العارض مش عارف هو بيعرض أنهي
+                  // رسالة، فميقدرش يعمل عليها نجمة/تحويل/حذف.
+                  message: m,
                 ),
             ],
+            // نجمة العارض موصّلة بالريبو من هنا. التحويل والحذف بيتركّبوا
+            // لما أزرار الفريم توصل (البند ٥) — نفس التوقيع.
+            // الرسالة نفسها مش شايلة علامة «محفوظة» (النجمة حالة في الريبو
+            // مش حقل في الرسالة)، فالتوجل بيقرأ الحالة من الريبو وقت
+            // الضغط: موجودة = نشيلها، مش موجودة = نحطها.
+            onStar: (ChatMessage m) async {
+              try {
+                final List<ChatMessage> saved =
+                    await widget.repository.myStarredMessages();
+                if (saved.any((ChatMessage s) => s.id == m.id)) {
+                  await widget.repository.unstarMessage(m.id);
+                } else {
+                  await widget.repository.starMessage(m.id);
+                }
+                return true;
+              } on Object catch (e) {
+                debugPrint('viewer star failed: $e');
+                return false;
+              }
+            },
           ),
         ),
       );

@@ -12,6 +12,8 @@ import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import 'sticker_long_press_sheet.dart';
+import 'sticker_pack_preview_screen.dart';
 import '../../theme/tokens.dart';
 
 /// سكيليتون شبكة الملصقات: بلاطات بلون [AppColors.skeletonBase] بنفس المقاس.
@@ -541,6 +543,71 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
+  /// الحزمة اللي فيها الملصق ده (لو موجودة في القايمة المحمّلة).
+  StickerPack? _packFor(StickerItem sticker) {
+    for (final pack in _packs ?? const <StickerPack>[]) {
+      for (final item in pack.stickers) {
+        if (item.id == sticker.id) return pack;
+      }
+    }
+    return null;
+  }
+
+  /// شيت الضغط المطوّل: مفضلة، عرض الحزمة، ونقل الحزمة للأعلى.
+  Future<void> _openStickerActions(StickerItem sticker) async {
+    final pack = _packFor(sticker);
+    if (pack == null) return;
+    final packs = _packs ?? const <StickerPack>[];
+    final index = packs.indexWhere((p) => p.id == pack.id);
+    final first = _firstServerIndex(packs);
+    await showStickerActions(
+      context,
+      pack: pack,
+      sticker: sticker,
+      isFavorite: _favoriteIds.contains(sticker.id),
+      canFavorite: !BuiltinStickers.isBuiltinPath(sticker.path),
+      canReorder: index > first,
+      onToggleFavorite: () => _toggleFavorite(sticker),
+      onOpenPack: () {
+        if (!mounted) return;
+        Navigator.of(context).push(StickerPackPreviewScreen.route(pack));
+      },
+      onMoveToTop: () => _movePackToTop(pack),
+    );
+  }
+
+  /// نقل حزمة لأول الترتيب — نفس نداء الترتيب بتاع الأسهم، والرجوع لو فشل.
+  Future<void> _movePackToTop(StickerPack pack) async {
+    final packs = _packs;
+    if (packs == null || _reordering || _removing != null) return;
+    final from = packs.indexWhere((p) => p.id == pack.id);
+    final first = _firstServerIndex(packs);
+    if (from < 0 || from == first) return;
+    final previous = List<StickerPack>.from(packs);
+    setState(() {
+      _reordering = true;
+      final moved = _packs!.removeAt(from);
+      _packs!.insert(first, moved);
+      _tab = first;
+      _error = null;
+    });
+    try {
+      await widget.store.reorderInstalledPacks(<String>[
+        for (final item in _packs!)
+          if (item.id != BuiltinStickers.packId) item.id,
+      ]);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _packs = previous;
+        _tab = from;
+        _error = 'مش قادر أحفظ الترتيب الجديد — جرّب تاني.';
+      });
+    } finally {
+      if (mounted) setState(() => _reordering = false);
+    }
+  }
+
   /// نجمة المفضلة على البلاطة. الملصقات المدمجة مالهاش صف في public.stickers
   /// فمالهاش نجمة: الجدول بيشترط مفتاح أجنبي على stickers(id).
   Widget _favoriteStar(StickerItem sticker) {
@@ -569,6 +636,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
           child: InkWell(
             key: ValueKey<String>('sticker_tile_${sticker.id}'),
             onTap: () => _pick(sticker),
+            // الضغط المطوّل بيفتح شيت إجراءات الملصق (فريم `g_305`).
+            onLongPress: () => _openStickerActions(sticker),
             borderRadius: BorderRadius.circular(Radii.r12),
             overlayColor: WidgetStatePropertyAll<Color>(
               context.colors.pressedOverlay,

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../../data/media_cache.dart';
+import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'media_io_stub.dart'
@@ -25,6 +26,7 @@ class MediaViewerItem {
     this.senderName = '',
     this.width,
     this.height,
+    this.message,
   });
 
   final String path;
@@ -35,6 +37,14 @@ class MediaViewerItem {
   final String senderName;
   final double? width;
   final double? height;
+
+  /// الرسالة اللي الصورة جزء منها.
+  ///
+  /// العارض بيعرض مسار ملف بس، فمن غير مرجع الرسالة ميقدرش يعمل عليها
+  /// أي فعل (نجمة/تحويل/حذف): مش عارف هي أنهي رسالة. مرجع اختياري —
+  /// الشاشات اللي بتفتح العارض على ملف مش رسالة (زي معاينة قبل الإرسال)
+  /// بتسيبه فاضي.
+  final ChatMessage? message;
 }
 
 /// عارض الصور: تمرير بين صور المحادثة، تكبير بإصبعين، ودبل تاب 1↔2.5.
@@ -51,6 +61,9 @@ class MediaViewer extends StatefulWidget {
     this.resolveFile,
     this.onSave,
     this.onShare,
+    this.onStar,
+    this.onForward,
+    this.onDelete,
   });
 
   final List<MediaViewerItem> items;
@@ -69,6 +82,16 @@ class MediaViewer extends StatefulWidget {
   /// خطّافات للاختبارات: بديل الحفظ/المشاركة من غير قناة النظام.
   final Future<bool> Function(File file, String fileName)? onSave;
   final Future<bool> Function(File file, String fileName)? onShare;
+
+  // أفعال الرسالة اللي العارض بيعرضها — الأرضية لأزرار واتساب في العارض.
+  //
+  // كل واحد بياخد الرسالة نفسها (من [MediaViewerItem.message]) وبيرجّع
+  // صح/غلط: true يعني الحالة اتغيّرت ونجمعة العارض تتحدّث. الأزرار
+  // نفسها لسه مش موجودة — بتركب هنا لما الفريم يوصل، والكول-باكات دي
+  // بتبقى جاهزة فمفيش أي منطق جديد يتكتب.
+  final Future<bool> Function(ChatMessage message)? onStar;
+  final Future<bool> Function(ChatMessage message)? onForward;
+  final Future<bool> Function(ChatMessage message)? onDelete;
 
   @override
   State<MediaViewer> createState() => _MediaViewerState();
@@ -159,6 +182,27 @@ class _MediaViewerState extends State<MediaViewer>
   }
 
   MediaViewerItem get _current => widget.items[_safeIndex];
+
+  /// الرسالة اللي العارض واقف عليها (null لو العنصر مش رسالة، زي معاينة
+  /// قبل الإرسال). أزرار النجمة/التحويل/الحذف بتقرا منها.
+  ChatMessage? get _currentMessage => _current.message;
+
+  /// بتنده على الكول-باك المناسب للرسالة الحالية، وبترجّع false لو
+  /// مفيش كول-باك أو مفيش رسالة (الزر يبقى معطّل في الحالة دي).
+  ///
+  /// دي نقطة الدخول الوحيدة لأزرار الرسالة في العارض (نجمة/تحويل/حذف):
+  /// الأزرار لسه مش مركّبة، وأول ما تتركب بتنادي
+  /// `runMessageAction(widget.onStar)` وهكذا — مفيش منطق جديد يتكتب.
+  /// عامة (مش خاصة) عشان تكون الـAPI بتاعت الشاشة مش دالة داخلية ميتة.
+  Future<bool> runMessageAction(
+    Future<bool> Function(ChatMessage message)? handler,
+  ) async {
+    final ChatMessage? message = _currentMessage;
+    if (message == null || handler == null) return false;
+    final bool changed = await handler(message);
+    if (changed && mounted) setState(() {});
+    return changed;
+  }
 
   /// الاتجاه: في RTL أول صورة على اليمين، فالتقدّم لقدام = شمال.
   bool get _rtl => Directionality.of(context) == TextDirection.rtl;

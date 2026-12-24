@@ -4570,6 +4570,8 @@ class _ChatScreenState extends State<ChatScreen>
               : widget.chat.nameOf(m.senderId),
           width: (m.metadata?['width'] as num?)?.toDouble(),
           height: (m.metadata?['height'] as num?)?.toDouble(),
+          // مرجع الرسالة: العارض بيحتاجه لأي فعل على الرسالة نفسها.
+          message: m,
         ),
     ];
     if (items.isEmpty) return;
