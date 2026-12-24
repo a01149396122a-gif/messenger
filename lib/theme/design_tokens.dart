@@ -989,7 +989,7 @@ abstract final class Sizes {
   /// شفافية النقشة على الوضع الداكن. كانت 0.02 فكانت بتختفي تماماً على
   /// #0B1014. مقاسة من لقطة المستخدم: الخلفية (13,18,22) وخط النقشة
   /// (33,41,44) → (33-11)/(255-11) ≈ 0.09.
-  static const double doodleAlphaDark = 0.06;
+  static const double doodleAlphaDark = 0.09;
   static const double doodleAlphaCustom = 0.065;
 
   /// أفاتار هيدر المحادثة.

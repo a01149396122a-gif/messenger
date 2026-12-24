@@ -4,10 +4,10 @@
 //
 //   الخلفية والهيدر   #0B1014
 //   فقاعة الوارد      #1F272A
-//   فقاعة الصادر      #144D37
+//   فقاعة الصادر      #134D37
 //   اقتباس جوه الأخضر #134333  (شفافية ١٣٪ أسود فوق الصادر)
 //   الأكسنت           #21C063  (زرار المايك)
-//   شفافية النقشة     0.06     أبيض خالص، بدون صبغة خضرا
+//   شفافية النقشة     0.09     (كانت 0.02 فكانت بتختفي)
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/features/chat/chat_document_card.dart';
@@ -27,9 +27,9 @@ void main() {
       expect(p.surface, const Color(0xFF0B1014));
     });
 
-    test('فقاعة الوارد #1F272A والصادر #144D37', () {
+    test('فقاعة الوارد #1F272A والصادر #134D37', () {
       expect(p.bubbleIn, const Color(0xFF1F272A));
-      expect(p.bubbleOut, const Color(0xFF144D37));
+      expect(p.bubbleOut, const Color(0xFF134D37));
       // الصادر أخضر فعلاً (G أعلى من R وB).
       expect(p.bubbleOut.g, greaterThan(p.bubbleOut.r));
       expect(p.bubbleOut.g, greaterThan(p.bubbleOut.b));
@@ -62,12 +62,12 @@ void main() {
       expect(Sizes.messageMaxWidthFraction, 0.80);
     });
 
-    test('شفافية النقشة على الداكن 0.06', () {
-      expect(Sizes.doodleAlphaDark, closeTo(0.06, 0.001));
+    test('شفافية النقشة على الداكن 0.09 (كانت 0.02 فكانت بتختفي)', () {
+      expect(Sizes.doodleAlphaDark, closeTo(0.09, 0.001));
     });
 
-    test('حجم الوقت 10.5sp ومقاس الرسالة 16', () {
-      expect(ChatTypography.timeSize, 10.5);
+    test('حجم الوقت 11sp ومقاس الرسالة 16', () {
+      expect(ChatTypography.timeSize, 11);
       expect(ChatTypography.messageSize, 16);
     });
   });

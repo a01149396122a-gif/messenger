@@ -198,7 +198,7 @@ FakeRepository _mixedRepo() {
 }
 
 Future<void> _pumpForShot(WidgetTester tester, GlobalKey boundary) async {
-  tester.view.physicalSize = const Size(412, 915);
+  tester.view.physicalSize = const Size(360, 800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -248,6 +248,6 @@ void main() {
     });
     expect(bytes, isNotNull);
     Directory('test/shots').createSync(recursive: true);
-    File('test/shots/bubble_meta_412.png').writeAsBytesSync(bytes!);
+    File('test/shots/bubble_meta_360.png').writeAsBytesSync(bytes!);
   });
 }

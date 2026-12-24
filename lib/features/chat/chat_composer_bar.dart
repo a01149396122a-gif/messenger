@@ -270,7 +270,7 @@ class ChatComposerBar extends StatelessWidget {
                                 MediaQuery.textScalerOf(context).scale(1) >
                                     Layout.textScaleCompactThreshold
                                 ? null
-                                : 'مراسلة',
+                                : 'اكتب رسالة…',
                             hintMaxLines: 1,
                             hintStyle: TextStyle(
                               fontSize:
@@ -309,8 +309,7 @@ class ChatComposerBar extends StatelessWidget {
                 ),
               ),
             ),
-            // 6dp بس بين الكبسولة ومايك الإرسال (مواصفة المستخدم).
-            const SizedBox(width: Space.u6),
+            const SizedBox(width: Space.u8),
             // المايك/الإرسال بره الكبسولة على الشمال، زي المرجع.
             _action(context, c, voice),
           ],

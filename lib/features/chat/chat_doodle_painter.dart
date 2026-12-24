@@ -19,7 +19,7 @@ class DoodleTile {
 
   /// مقاس البلاطة بالـdp. **360** من مواصفة المستخدم: التكرار لازم يبان
   /// منتظم على 360dp. (كان 560 — على 412 كان بيدّي دور أطول من اللازمة.)
-  static const double size = 360;
+  static const double size = 560;
 
   static final Map<String, Future<ui.Image>> _cache =
       <String, Future<ui.Image>>{};

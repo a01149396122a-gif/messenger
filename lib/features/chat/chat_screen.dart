@@ -6791,7 +6791,7 @@ class _ChatScreenState extends State<ChatScreen>
             // 12 / 15. والصف 8 فوق و4 تحت — الـ8 بتيجي فوق مع فجوة المجموعة
             // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
             // ignore: lines_longer_than_80_chars
-            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: hasReactions ? _reactionHang : 0), // design-lint: ok (مواصفة المستخدم: الفاصل 2.5/9 كله في الـtop — مفيش bottom)
+            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: hasReactions ? _reactionHang : 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15 + 27dp للتفاعل المعلّق)
             // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
             // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
             // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
@@ -6818,10 +6818,14 @@ class _ChatScreenState extends State<ChatScreen>
               painter: barePhoto
                   ? null
                   : _WhatsAppBubblePainter(
-                      // الوارد **مصمت** #1F272A من مواصفة المستخدم: قبل كده
-                      // كان 90/96% شفافية فوق الورق فكان بيطلع #1E2629 —
-                      // فرق ١ في كل قناة، ومش اللون اللي طلبه.
-                      color: mine ? c.outgoingBubble : c.incomingBubble,
+                      // الوارد في واتساب داكن مش مصمت: 90% شفافية، و96% لما
+                      // تكون آخر رسالة في المجموعة (من colors-night:
+                      // 0x7f06001e / 0x7f06062b). الصادر مصمت.
+                      color: mine
+                          ? c.outgoingBubble
+                          : c.incomingBubble.withValues(
+                              alpha: lastInGroup ? 0.96 : 0.90,
+                            ),
                     ),
               // الحشوة جوه الرسّام مش جوه الـContainer: الرسّام بيرسم
               // في صندوقه هو، فلو الحشوة كانت برّاه الفقاعة كانت بتترسم
@@ -6830,12 +6834,14 @@ class _ChatScreenState extends State<ChatScreen>
                 padding: (barePhoto || bareDoc)
                     ? EdgeInsets.zero
                     : EdgeInsetsDirectional.only( // design-lint: ok (حشوة النص من الـAPK)
-                        // مواصفة المستخدم: أفقي 10–12، رأسي 6–7.
-                        // (كان 8/0-4 أفقي و5 رأسي من الـAPK.)
-                        start: 12, // design-lint: ok (حشوة أفقية من المواصفة)
-                        end: 10, // design-lint: ok (حشوة أفقية من المواصفة)
-                        top: 6, // design-lint: ok (حشوة رأسية من المواصفة)
-                        bottom: 6, // design-lint: ok (حشوة رأسية من المواصفة)
+                        // من layout الرسالة في الـAPK: النص 8 بداية، 5 تحت،
+                        // و0/4 نهاية (الوارد 0 والصادر 4). مفيش مساحة
+                        // محجوزة للذيل — بيترسم بره الصندوق.
+                        start: 8, // design-lint: ok (padding_start من الـAPK)
+                        end: mine ? 4 : 0, // design-lint: ok (padding_end من الـAPK)
+                        // الحشوة الرأسية من لقطة ٢٠٢٦: (37.7 − 27.7) / 2 = 5dp.
+                        top: 5, // design-lint: ok (بدل paddingTop 8 للصف)
+                        bottom: 5, // design-lint: ok (حشوة تحت من اللقطة)
                       ),
                 child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -8351,10 +8357,6 @@ class _ChatScreenState extends State<ChatScreen>
         color: c.chatBackground,
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
-        // اسم المحادثة في الهيدر: 16.5sp وزن w500 (مواصفة المستخدم) —
-        // مش 17/w600 بتاع القايمة.
-        titleStyle: context.typography.chatTitle
-            .copyWith(fontSize: 16.5, fontWeight: FontWeight.w500),
         title: selecting ? '${Ar.number(_selection.length)} محدد' : title,
         // المحادثة المكتومة: جرس مشطوب صغير جنب الاسم، زي واتساب.
         titleIcon: !selecting && _flags.muted
