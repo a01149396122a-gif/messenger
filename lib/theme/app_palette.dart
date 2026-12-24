@@ -225,7 +225,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     badge: Color(0xFF00A884),
     link: Color(0xFF53BDEB),
     wallpaper: Color(0xFF0B141A),
-    doodleTint: Color(0x0AFFFFFF),
+    doodleTint: Color(0x00FFFFFF),
     extra: Color(0xFF161717),
   );
 
@@ -259,7 +259,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     badge: Color(0xFF21C063),
     link: Color(0xFF4CC9FF),
     wallpaper: Color(0xFF000000),
-    doodleTint: Color(0x0AFFFFFF),
+    doodleTint: Color(0x00FFFFFF),
     extra: Color(0xFF101418),
   );
 
@@ -290,7 +290,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     badge: Color(0xFF18D2A6),
     link: Color(0xFF28E0FF),
     wallpaper: Color(0xFF030306),
-    doodleTint: Color(0x0AFFFFFF),
+    doodleTint: Color(0x00FFFFFF),
     extra: Color(0xFF0E141A),
   );
 
@@ -333,7 +333,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     badge: Color(0xFFAE9140),
     link: Color(0xFFD4AF37),
     wallpaper: Color(0xFF0B141A),
-    doodleTint: Color(0x0AFFFFFF),
+    doodleTint: Color(0x00FFFFFF),
     extra: Color(0xFF1A1710),
   );
 
