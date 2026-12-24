@@ -133,8 +133,8 @@ void main() {
     ))));
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('قبول'), findsOneWidget);
-    expect(find.text('رفض'), findsOneWidget);
+    expect(find.byIcon(Icons.call_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
     expect(find.text('سارة'), findsOneWidget);
     await _shoot(tester, key, 'incoming');
   });
@@ -151,7 +151,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('بيرن…'), findsOneWidget);
-    expect(find.text('إلغاء'), findsOneWidget);
+    expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
     await _shoot(tester, key, 'outgoing');
   });
 
@@ -170,9 +170,9 @@ void main() {
     // الأرقام في الواجهة عربية-هندية (design/numerals)، فالمدة 83 ثانية
     // بتتعرض ٠١:٢٣ مش 01:23.
     expect(find.text('٠١:٢٣'), findsOneWidget);
-    expect(find.text('كتم'), findsOneWidget);
-    expect(find.text('مكبر الصوت'), findsOneWidget);
-    expect(find.text('إنهاء'), findsOneWidget);
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
     await _shoot(tester, key, 'active');
   });
 

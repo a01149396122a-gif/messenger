@@ -348,6 +348,13 @@ class CallView extends StatelessWidget {
                               .copyWith(color: CallTokens.callStatusText),
                         ),
                       ),
+                      // APK: `header_text` تحته 16dp وبعده `divider` 0.5dp
+                      // (`0x7f0e033a` → `0x7f0e0341`).
+                      const SizedBox(height: CallTokens.callHeaderPadV),
+                      Container(
+                        height: CallTokens.callHeaderDivider,
+                        color: CallTokens.callHeaderDividerColor,
+                      ),
                       if (isActive || (ended && state.duration > Duration.zero)) ...<Widget>[
                         const SizedBox(height: CallTokens.callTimerGap),
                         Text(
@@ -426,14 +433,20 @@ class CallView extends StatelessWidget {
                           onHangUp: onHangUp,
                         )
                       else
-                        _Buttons(
-                          state: state,
-                          showSpeaker: canToggleSpeaker,
-                          onAccept: onAccept,
-                          onDecline: onDecline,
-                          onHangUp: onHangUp,
-                          onMute: onMute,
-                          onSpeaker: onSpeaker,
+                        // APK: هوامش الزرار فوق/تحت 8dp (`0x7f0701d3`).
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            top: CallTokens.callRowMarginTop,
+                          ),
+                          child: _Buttons(
+                            state: state,
+                            showSpeaker: canToggleSpeaker,
+                            onAccept: onAccept,
+                            onDecline: onDecline,
+                            onHangUp: onHangUp,
+                            onMute: onMute,
+                            onSpeaker: onSpeaker,
+                          ),
                         ),
                       const SizedBox(height: CallTokens.callFooterGap),
                       Text(
@@ -978,18 +991,6 @@ class _CircleButton extends StatelessWidget {
             ),
           ),
         ),
-        ),
-        const SizedBox(height: Space.u8),
-        // النص تحت الدايرة للعين بس: الاسم الوظيفي على الزرار نفسه.
-        ExcludeSemantics(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: context.typography.meta
-                .copyWith(color: CallTokens.callTextDisabled),
-          ),
         ),
       ],
       ),

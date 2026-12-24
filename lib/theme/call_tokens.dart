@@ -47,13 +47,26 @@ abstract final class CallTokens {
   static const double callPillTopGap = 24;
 
   /// المسافات العمودية في كتلة بيانات المتصل.
-  static const double callInfoTopGap = 24;
+  static const double callInfoTopGap = 16;
   static const double callStatusGap = 6;
   static const double callTimerGap = 4;
 
   /// صف الأزرار والتذييل.
-  static const double callButtonsBottomGap = 28;
-  static const double callButtonsPadH = 16;
+  ///
+  /// من `layout/0x7f0e033a.xml`: كل زرار تحكم عنده `layout_marginTop/Bottom`
+  /// = `0x7f0701d3` = **8dp** و`Start/End` = `0x7f0701d2` = **0dp**، ومجموعة
+  /// الأزرار `button_group_stub` عندها `Start/End` = `0x7f0701d8` = **8dp**.
+  static const double callButtonsBottomGap = 8;
+  static const double callButtonsPadH = 8;
+
+  /// هوامش الهيدر: `header_text` فوق/تحت `0x7f0701e4`/`0x7f0701dc` = **16dp**،
+  /// والفاصل `divider` = `0x7f071365` = **0.5dp** (`0x7f0e033a`/`0x7f0e0341`).
+  static const double callHeaderPadV = 16;
+  static const double callRowMarginTop = 8;
+  static const double callHeaderDivider = 0.5;
+
+  /// لون الفاصل: مشتق من [callTextDisabled] بشفافية (لون الـAPK مش مستخرج).
+  static const Color callHeaderDividerColor = Color(0x33849994);
   static const double callFooterGap = 20;
   /// أيقونة أزرار المكالمة: الـAPK بيرسم `ic_voip_mute_filled_selector` /
   /// `ic_action_end_call_filled` / `ic_call_white` على **24dp**

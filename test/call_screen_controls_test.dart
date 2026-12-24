@@ -68,11 +68,11 @@ void main() {
           peerName: 'سارة',
           note: 'مكالمة صوتية واردة',
         ));
-    await tester.tap(find.text('قبول'));
+    await tester.tap(find.byIcon(Icons.call_rounded));
     await tester.pump();
     expect(h.accept, 1, reason: 'قبول لازم ينادي onAccept');
 
-    await tester.tap(find.text('رفض'));
+    await tester.tap(find.byIcon(Icons.call_end_rounded));
     await tester.pump();
     expect(h.decline, 1, reason: 'رفض لازم ينادي onDecline');
   });
@@ -85,15 +85,15 @@ void main() {
           peerName: 'سارة',
           note: 'بيرن…',
         ));
-    await tester.tap(find.text('كتم'));
+    await tester.tap(find.byIcon(Icons.mic_rounded));
     await tester.pump();
     expect(h.mute, 1);
 
-    await tester.tap(find.text('مكبر الصوت'));
+    await tester.tap(find.byIcon(Icons.volume_up_rounded));
     await tester.pump();
     expect(h.speaker, 1);
 
-    await tester.tap(find.text('إلغاء'));
+    await tester.tap(find.byIcon(Icons.call_end_rounded));
     await tester.pump();
     expect(h.hangUp, 1);
   });
@@ -107,15 +107,15 @@ void main() {
           note: '٠:١٢',
           duration: Duration(seconds: 12),
         ));
-    await tester.tap(find.text('كتم'));
+    await tester.tap(find.byIcon(Icons.mic_rounded));
     await tester.pump();
     expect(h.mute, 1);
 
-    await tester.tap(find.text('مكبر الصوت'));
+    await tester.tap(find.byIcon(Icons.volume_up_rounded));
     await tester.pump();
     expect(h.speaker, 1);
 
-    await tester.tap(find.text('إنهاء'));
+    await tester.tap(find.byIcon(Icons.call_end_rounded));
     await tester.pump();
     expect(h.hangUp, 1);
   });
@@ -128,8 +128,8 @@ void main() {
           peerName: 'سارة',
           muted: true,
         ));
-    expect(find.text('كتم'), findsNothing);
-    await tester.tap(find.text('إلغاء الكتم'));
+    expect(find.byIcon(Icons.mic_rounded), findsNothing);
+    await tester.tap(find.byIcon(Icons.mic_off_rounded));
     await tester.pump();
     expect(h.mute, 1);
   });
