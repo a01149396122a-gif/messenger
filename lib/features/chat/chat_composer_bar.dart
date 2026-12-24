@@ -463,16 +463,48 @@ class ChatComposerBar extends StatelessWidget {
         FeatureFlags.liveEcgWaveform &&
         state != VoiceRecordState.finalizing &&
         state != VoiceRecordState.canceled;
+    final bool finalizing = state == VoiceRecordState.finalizing;
+    final Color danger = context.colors.danger;
+    final double button = _scaled(context, Sizes.sendButton, maxFactor: 1.2);
 
+    // الكبسولة الحمرا (فريم ١١٢ في واتساب): خلفية حمرا خفيفة، نقطة وعدّاد
+    // أحمر، إيقاف = مربع أبيض جوه دايرة حمرا، وجنبه دايرة Pause.
+    //
+    // الحذف مش زرار ظاهر زي واتساب: السحب لبرّه بيلغي التسجيل
+    // (VoiceRecordController.onPointerMove)، فمفيش سلة بتاخد مكان.
     final Widget dot = Icon(
       Icons.fiber_manual_record,
       size: 10, // design-lint: ok (نقطة التسجيل جوه الكبسولة)
-      // الموقوف بيقف عن النبض: النقطة الثابتة الباهتة هي الفرق بين
-      // «بيسجل» و«واقف».
-      color: paused || !recording
-          ? context.colors.textSecondary
-          : context.colors.danger,
+      color: paused || !recording ? context.colors.textSecondary : danger,
     );
+
+    Widget circleButton({
+      required Color background,
+      required Widget child,
+      required String label,
+      VoidCallback? onTap,
+    }) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: Tooltip(
+          message: label,
+          child: Material(
+            color: background,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: button,
+                height: button,
+                child: Center(child: child),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       color: c.inputBarBg,
@@ -487,136 +519,110 @@ class ChatComposerBar extends StatelessWidget {
         // المسافة السفلية مقصودة: الشريط بيقعد على حافة الشاشة، ومن غيرها
         // بيتلزق في شريط النظام على الأجهزة اللي ليها gesture bar.
         bottom: true,
-        child: Row(
-          children: <Widget>[
-            // حذف التسجيل: سلة مش ×. الـ× في نفس الشاشة معناها «اقفل»،
-            // والسلة بتقول «امسح اللي سجلته» من أول نظرة.
-            IconButton(
-              tooltip: 'احذف التسجيل',
-              onPressed: () => unawaited(voice.cancelRecording()),
-              icon: const Icon(Icons.delete_outline),
-              color: context.colors.danger,
-            ),
-            Expanded(
-              child: Container(
-                // ارتفاع أدنى مش ثابت: مع خط النظام المكبّر الكبسولة بتطول
-                // بدل ما النص يتقص، وبتكبر مع نفس سقف زر الإرسال عشان ما
-                // تبقاش أقصر من الدايرة جنبها.
-                constraints: BoxConstraints(
-                  minHeight: _scaled(context, Sizes.sendButton, maxFactor: 1.2),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.u12,
-                  vertical: Space.u4,
-                ),
-                decoration: BoxDecoration(
-                  color: c.inputFieldBg,
-                  borderRadius: BorderRadius.circular(Radii.r24),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    if (recording) PulseDot(child: dot) else dot,
-                    const SizedBox(width: Space.u6),
-                    ValueListenableBuilder<Duration>(
-                      valueListenable: voice.elapsed,
-                      builder: (BuildContext context, Duration elapsed, _) {
-                        return Text(
-                          // أرقام عربية-هندية زي باقي الشاشة، والاتجاه ltr
-                          // عشان «١٢:٤٥» ما يتقلبش في سياق عربي.
-                          Ar.counter(elapsed),
-                          textDirection: TextDirection.ltr,
-                          maxLines: 1,
-                          style: context.typography.button.copyWith(
-                            color: context.colors.textPrimary,
-                            // أرقام بعرض ثابت: العداد بيتغيّر كل ثانية، ومن
-                            // غير tabularFigures الموجة بتترعش مع كل رقم.
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        );
-                      },
+        child: Container(
+          constraints: BoxConstraints(minHeight: button),
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u10,
+            Space.u4,
+            Space.u6,
+            Space.u4,
+          ),
+          decoration: BoxDecoration(
+            color: danger.withValues(alpha: Opacities.a12),
+            borderRadius: BorderRadius.circular(Radii.pill),
+          ),
+          child: Row(
+            children: <Widget>[
+              if (recording) PulseDot(child: dot) else dot,
+              const SizedBox(width: Space.u6),
+              ValueListenableBuilder<Duration>(
+                valueListenable: voice.elapsed,
+                builder: (BuildContext context, Duration elapsed, _) {
+                  return Text(
+                    // أرقام عربية-هندية زي باقي الشاشة، والاتجاه ltr عشان
+                    // «١٢:٤٥» ما يتقلبش في سياق عربي.
+                    Ar.counter(elapsed),
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    style: context.typography.button.copyWith(
+                      color: danger,
+                      // أرقام بعرض ثابت: العداد بيتغيّر كل ثانية، ومن غير
+                      // tabularFigures الكبسولة بتترعش مع كل رقم.
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
                     ),
-                    const SizedBox(width: Space.u10),
-                    Expanded(
-                      child: showWave
-                          ? SizedBox(
-                              height: 28, // design-lint: ok (داخل كبسولة 48)
-                              // الموجة من باليتة الشات: أبيض مطفي للصوت
-                              // ورمادي هادي للسكوت. مفيش أزرق في الشريط —
-                              // الأخضر والأحمر والنقطة بيكفوا.
-                              child: LiveEcgWaveform(
-                                samples: voice.waveform.liveSamples,
-                                color: context.colors.textPrimary,
-                                mutedColor: context.colors.textSecondary,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    if (state == VoiceRecordState.holding) ...<Widget>[
-                      const SizedBox(width: Space.u6),
-                      // إشارة سريعة إن فيه سحب لأعلى بيثبّت التسجيل: من
-                      // غيرها الإيماءة مخفية تمامًا.
-                      Tooltip(
-                        message: 'اسحب لأعلى للقفل',
-                        child: Icon(
-                          Icons.lock_outline,
-                          size: 16, // design-lint: ok (أيقونة تلميح صغيرة)
-                          color: context.colors.textSecondary,
-                        ),
-                      ),
-                    ],
-                    if (canPause) ...<Widget>[
-                      const SizedBox(width: Space.u4),
-                      // الإيقاف بيرجع تشغيل: الأيقونة بتتقلب play والعدّاد
-                      // بيقف، مش الزر بيفضل || على حالة متجمدة.
-                      IconButton(
-                        tooltip: paused ? 'استكمال التسجيل' : 'إيقاف مؤقت',
-                        onPressed: () => unawaited(voice.togglePauseResume()),
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 36, // design-lint: ok (زر صغير جوه الكبسولة)
-                          height: 36, // design-lint: ok
-                        ),
-                        icon: Icon(
-                          paused
-                              ? Icons.play_arrow_rounded
-                              : Icons.pause_rounded,
-                          size: 22, // design-lint: ok (نفس مقاس أيقونة الشريط)
-                        ),
-                        color: context.colors.textPrimary,
-                      ),
-                    ],
-                  ],
-                ),
+                  );
+                },
               ),
-            ),
-            const SizedBox(width: Space.u8),
-            // نفس زر المايك بالظبط: دايرة خضرا مصمتة وأيقونة سودا ونفس
-            // الحجم. قبل كده كان دايرة غامقة بحد رفيع وسهم أخضر.
-            ChatCircleAction(
-              onPressed: state == VoiceRecordState.finalizing
-                  ? null
-                  : () => unawaited(voice.sendRecording()),
-              semanticLabel: 'إرسال التسجيل',
-              child: state == VoiceRecordState.finalizing
-                  ? SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
-                        color: context.colors.onAccentGold,
+              const SizedBox(width: Space.u10),
+              Expanded(
+                child: showWave
+                    ? SizedBox(
+                        height: 24, // design-lint: ok (داخل كبسولة 48)
+                        child: LiveEcgWaveform(
+                          samples: voice.waveform.liveSamples,
+                          color: danger,
+                          mutedColor: context.colors.textSecondary,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              if (state == VoiceRecordState.holding) ...<Widget>[
+                const SizedBox(width: Space.u4),
+                // إشارة سريعة إن فيه سحب لأعلى بيثبّت التسجيل: من غيرها
+                // الإيماءة مخفية تمامًا.
+                Tooltip(
+                  message: 'اسحب لأعلى للقفل',
+                  child: Icon(
+                    Icons.lock_outline,
+                    size: 18, // design-lint: ok (أيقونة تلميح صغيرة)
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+              if (canPause) ...<Widget>[
+                const SizedBox(width: Space.u6),
+                circleButton(
+                  background: context.colors.card,
+                  label: paused ? 'استكمال التسجيل' : 'إيقاف مؤقت',
+                  onTap: () => unawaited(voice.togglePauseResume()),
+                  child: Icon(
+                    paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    size: 22, // design-lint: ok (نفس مقاس أيقونة الشريط)
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+              ],
+              const SizedBox(width: Space.u6),
+              // الإيقاف في واتساب هو نفسه «إرسال»: مربع أبيض جوه دايرة
+              // حمرا. الشكل الجديد بياخد نفس الأفعال القديمة بالظبط.
+              circleButton(
+                background: danger,
+                label: 'إرسال التسجيل',
+                onTap: finalizing
+                    ? null
+                    : () => unawaited(voice.sendRecording()),
+                child: finalizing
+                    ? SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2, // design-lint: ok (مؤشر صغير جوه الزر)
+                          color: context.colors.onMedia,
+                        ),
+                      )
+                    : Container(
+                        width: 14, // design-lint: ok (مربع الإيقاف جوه دايرة)
+                        height: 14, // design-lint: ok
+                        decoration: BoxDecoration(
+                          color: context.colors.onMedia,
+                          borderRadius: BorderRadius.circular(Radii.r2),
+                        ),
                       ),
-                    )
-                  : Icon(
-                      Icons.send_rounded,
-                      textDirection: TextDirection.rtl,
-                      size: _scaled(context, 22, maxFactor: 1.2),
-                      color: context.colors.onAccentGold,
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
