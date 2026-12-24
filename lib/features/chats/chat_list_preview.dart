@@ -48,6 +48,21 @@ String messagePreviewText({String? type, required String content}) {
   return '${collapsed.substring(0, previewLimit)}…';
 }
 
+/// بيشيل اسم المرسل من أول المعاينة لو السيرفر حطّه جوه النص أصلًا.
+///
+/// السيرفر بيكوّن معاينة المجموعة بـ«عمر: أنا جاي بعد شوية»، والقايمة
+/// بتحط اسم المرسل برضه، فكانت بتطلع «عمر: عمر: أنا جاي بعد شوية».
+String? _stripLeadingSender(String preview, String senderName) {
+  if (senderName.isEmpty) return null;
+  for (final String sep in <String>[': ', ':', '：']) {
+    final String prefix = '$senderName$sep';
+    if (!preview.startsWith(prefix)) continue;
+    final String rest = preview.substring(prefix.length).trim();
+    if (rest.isNotEmpty) return rest;
+  }
+  return null;
+}
+
 /// سطر المعاينة اللي تحت اسم المحادثة في القايمة.
 ///
 /// اتشال من `_buildTile` عشان يتّختبر لوحده: العيب اللي كان فيه
@@ -68,11 +83,17 @@ String chatListSubtitle({
   if (trimmedDraft.isNotEmpty) return 'مسودة: $trimmedDraft';
   if (preview.isEmpty) {
     if (saved) return 'ملاحظاتك ولينكاتك — بتتزامن على كل أجهزتك';
-    if (chat.isGroup) return '${Ar.number(chat.members.length)} أعضاء';
+    if (chat.isGroup) return Ar.membersLabel(chat.members.length);
     return 'ابدأ الكلام';
   }
-  final senderPrefix = mine
-      ? 'انت: '
-      : (chat.isGroup ? '${chat.nameOf(chat.lastSenderId ?? '')}: ' : '');
-  return '$senderPrefix$preview';
+  final String senderName =
+      chat.isGroup ? chat.nameOf(chat.lastSenderId ?? '') : '';
+  // في المجموعة: المعاينة ممكن تيجي وفيها اسم المرسل من السيرفر، فبنشيله
+  // عشان مايتكررش مرتين.
+  final String body = (!mine && senderName.isNotEmpty)
+      ? (_stripLeadingSender(preview, senderName) ?? preview)
+      : preview;
+  final senderPrefix =
+      mine ? 'أنت: ' : (chat.isGroup ? '$senderName: ' : '');
+  return '$senderPrefix$body';
 }

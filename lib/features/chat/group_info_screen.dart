@@ -15,6 +15,7 @@ import '../../theme/app_theme.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
+import '../../widgets/handle_meta_row.dart';
 import 'group_name_screen.dart';
 import 'group_invite_sheet.dart';
 import 'group_photo.dart';
@@ -889,7 +890,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     );
   }
 
-  /// هيدر الشاشة: صورة ٨٦، الاسم ١٧sp، «مجموعة · ١٠ من الأعضاء» ١٤sp،
+  /// هيدر الشاشة: صورة ٨٦، الاسم ١٧sp، «مجموعة · ١٠ أعضاء» ١٤sp،
   /// بعدها الوصف أو لينك «إضافة وصف للمجموعة» الأخضر، وبعدهم دواير
   /// الوسائط/البحث ٤٤ بمسافة ٦٢ من مركز لمركز.
   Widget _profileHeader(String title) {
@@ -920,7 +921,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           const SizedBox(height: Space.u4),
           Text(
             _chat.isGroup
-                ? 'مجموعة · ${Ar.number(_members.length)} من الأعضاء'
+                ? 'مجموعة · ${Ar.membersLabel(_members.length)}'
                 : atHandle(
                     _members
                         .firstWhere(
@@ -1143,7 +1144,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       child: Row(
         children: <Widget>[
           Text(
-            '${Ar.number(_members.length)} أعضاء',
+            Ar.membersLabel(_members.length),
             style: context.typography.subtitle.copyWith(
               fontSize: GroupInfoMetrics.secondarySize,
               color: context.colors.textSecondary,
@@ -1835,16 +1836,14 @@ class GroupMemberRow extends StatelessWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.only(top: Space.u2),
-                    child: Text(
-                      // الأدمن/المالك دورهم بيبان في الشارة، فالسطر بيفضل
-                      // اليوزرنيم (و«انت» لو أنا).
-                      _isAdminRole
-                          ? '${atHandle(member.username)}${isMe ? ' · انت' : ''}'
-                          : '${atHandle(member.username)} · '
-                              '${roleToArabic(member.role)}'
-                              '${isMe ? ' · انت' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    // الأدمن/المالك دورهم بيبان في الشارة، فالسطر بيفضل
+                    // اليوزرنيم (و«أنت» لو أنا).
+                    child: HandleMetaRow(
+                      handle: member.username,
+                      labels: <String>[
+                        if (!_isAdminRole) roleToArabic(member.role),
+                        if (isMe) 'أنت',
+                      ],
                       style: context.typography.subtitle.copyWith(
                         fontSize: GroupInfoMetrics.secondarySize,
                         color: context.colors.textSecondary,
@@ -1914,7 +1913,7 @@ abstract final class GroupTabsMetrics {
   /// اسم المجموعة ١٧sp (نفس ستايل `0x7f1502e4` بتاع صف العضو).
   static const double nameSize = 17;
 
-  /// «مجموعة · ١٠ من الأعضاء» ١٤sp.
+  /// «مجموعة · ١٠ أعضاء» ١٤sp.
   static const double subtitleSize = 14;
 
   /// لينك «إضافة وصف للمجموعة» ١٤sp.

@@ -178,12 +178,12 @@ void main() {
     expect(find.text('٥ عنصر'), findsOneWidget);
   });
 
-  testWidgets('الهيدر: صورة ٨٦ + الاسم + «مجموعة · ٣ من الأعضاء» + لينك الوصف',
+  testWidgets('الهيدر: صورة ٨٦ + الاسم + «مجموعة · ٣ أعضاء» + لينك الوصف',
       (tester) async {
     await open(tester);
 
     expect(find.text('شلة الشغل'), findsWidgets);
-    expect(find.text('مجموعة · ٣ من الأعضاء'), findsOneWidget);
+    expect(find.text('مجموعة · ٣ أعضاء'), findsOneWidget);
 
     // لينك الوصف الأخضر للأدمن لما مفيش وصف.
     expect(find.text('إضافة وصف للمجموعة'), findsOneWidget);

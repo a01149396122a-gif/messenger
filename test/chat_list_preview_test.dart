@@ -57,7 +57,7 @@ void main() {
         type: ChatType.group,
       );
       expect(subtitle(chat), contains('أعضاء'));
-      expect(subtitle(chat), isNot(contains('انت:')));
+      expect(subtitle(chat), isNot(contains('أنت:')));
     });
 
     test('محذوفة ومحفوظة: وصف المحفوظات', () {
@@ -73,7 +73,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'image',
       );
-      expect(subtitle(chat), 'انت: صورة');
+      expect(subtitle(chat), 'أنت: صورة');
     });
 
     test('صورة من غير تعليق والسيرفر خزّن نقطة بدل النص: مفيش «انت: .»', () {
@@ -82,7 +82,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'image',
       );
-      expect(subtitle(chat), 'انت: صورة');
+      expect(subtitle(chat), 'أنت: صورة');
       expect(subtitle(chat), isNot(contains('.')));
     });
 
@@ -92,7 +92,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'sticker',
       );
-      expect(subtitle(chat), 'انت: ملصق');
+      expect(subtitle(chat), 'أنت: ملصق');
     });
 
     test('رسالة صوتية من غير تعليق', () {
@@ -101,7 +101,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'voice',
       );
-      expect(subtitle(chat), 'انت: رسالة صوتية');
+      expect(subtitle(chat), 'أنت: رسالة صوتية');
     });
 
     test('ملف من غير تعليق', () {
@@ -110,7 +110,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'file',
       );
-      expect(subtitle(chat), 'انت: ملف');
+      expect(subtitle(chat), 'أنت: ملف');
     });
 
     test('مرفق من الطرف التاني: من غير «انت» ولا اسم معلّق', () {
@@ -129,7 +129,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'image',
       );
-      expect(subtitle(chat), 'انت: البحر النهاردة');
+      expect(subtitle(chat), 'أنت: البحر النهاردة');
     });
 
     test('ملف باسمه: الاسم بيفضل زي ما هو', () {
@@ -138,7 +138,7 @@ void main() {
         lastSenderId: me,
         lastMessageType: 'file',
       );
-      expect(subtitle(chat), 'انت: فاتورة_ديسمبر.pdf');
+      expect(subtitle(chat), 'أنت: فاتورة_ديسمبر.pdf');
     });
   });
 
@@ -158,13 +158,13 @@ void main() {
         lastMessageText: 'تمام\n\n\nبكرة الصبح',
         lastSenderId: me,
       );
-      expect(subtitle(chat), 'انت: تمام بكرة الصبح');
+      expect(subtitle(chat), 'أنت: تمام بكرة الصبح');
     });
 
     test('نقط بس (لو السيرفر خزّنها): مفيش «انت: .»', () {
       final chat = direct(lastMessageText: '.', lastSenderId: me);
       expect(subtitle(chat), 'ابدأ الكلام');
-      expect(subtitle(chat), isNot(contains('انت:')));
+      expect(subtitle(chat), isNot(contains('أنت:')));
     });
 
     test('نقط كتير أو شرطة أو علامة استفهام: نفس الحكم', () {
@@ -192,6 +192,23 @@ void main() {
         type: ChatType.group,
       );
       expect(subtitle(chat), 'خالد: اجتماع بكره');
+    });
+
+    test('جروب: اسم الكاتب مش بيتكرر لو السيرفر حطّه جوّا النص', () {
+      // اللي كان بيطلع في القايمة: «خالد: خالد: أنا جاي بعد شوية».
+      final chat = direct(
+        lastMessageText: 'خالد: أنا جاي بعد شوية',
+        type: ChatType.group,
+      );
+      expect(subtitle(chat), 'خالد: أنا جاي بعد شوية');
+    });
+
+    test('جروب: اسم عضو تاني في النص مايتشالش', () {
+      final chat = direct(
+        lastMessageText: 'سارة: خالد جاي؟',
+        type: ChatType.group,
+      );
+      expect(subtitle(chat), 'خالد: سارة: خالد جاي؟');
     });
   });
 }

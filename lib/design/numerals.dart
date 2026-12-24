@@ -34,6 +34,20 @@ abstract final class Ar {
   /// رقم صحيح أو عشري كـ«١٢» / «١٢.٥».
   static String number(num value) => digits(value.toString());
 
+  /// عدد الأعضاء بصيغة عربية سليمة: «عضو واحد»، «عضوين»، «٣ أعضاء»،
+  /// «١١ عضو».
+  ///
+  /// السبب: «٢ من الأعضاء» كانت بتترسم «٢٠ من الأعضاء» لأن الفاصل «·»
+  /// محايد جنب الرقم في سياق RTL، فالمستخدم شاف عددين متضاربين في نفس
+  /// الشاشة. المثنى «عضوين» بيشيل الرقم من أصله، والجمع بيتبني على
+  /// قاعدة ٣–١٠ / ١١+.
+  static String membersLabel(int count) {
+    if (count == 1) return 'عضو واحد';
+    if (count == 2) return 'عضوين';
+    if (count >= 3 && count <= 10) return '${number(count)} أعضاء';
+    return '${number(count)} عضو';
+  }
+
   /// ساعة:دقيقة بصفر بادئ — «١٠:٢٤».
   static String clock(DateTime at) {
     final local = at.toLocal();
