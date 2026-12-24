@@ -333,7 +333,6 @@ const Map<String, Map<String, int>> _ratchetBaseline = <String, Map<String, int>
   'lib/features/chat/sticker_import_sheet.dart': <String, int>{'constraints': 1},
   'lib/features/chat/sticker_picker_sheet.dart': <String, int>{'size': 1},
   'lib/features/chat/video_bubble.dart': <String, int>{'constraints': 4, 'container': 3, 'size': 6, 'sizedBox': 4, 'strokeWidth': 3},
-  'lib/features/chat/video_player_screen.dart': <String, int>{'size': 1, 'strokeWidth': 1},
   'lib/features/chat/voice_waveform.dart': <String, int>{'container': 1, 'sizedBox': 1, 'strokeWidth': 1},
   'lib/features/chats/chat_list_screen.dart': <String, int>{'constraints': 1, 'container': 2, 'size': 5},
   'lib/features/common/user_avatar.dart': <String, int>{'container': 2},

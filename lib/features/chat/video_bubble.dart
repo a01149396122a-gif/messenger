@@ -15,7 +15,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/platform_view_slot.dart';
 import '../../widgets/video_surface.dart';
 import 'cached_media_image.dart';
-import 'video_player_screen.dart';
+import 'video_viewer_launch.dart';
 import '../../design/numerals.dart';
 
 /// مشغل الفيديو النشط — واحد بس في الوقت نفسه.
@@ -136,6 +136,10 @@ class _VideoBubbleState extends State<VideoBubble>
   VideoPlayerController? _controller;
   bool _loading = false;
   bool _failed = false;
+
+  /// نسبة تنزيل الفيديو (٠‑١) وقت التحميل، أو null قبل أول بايت.
+  /// نسبة حقيقية مش سبينر: المستخدم عارف هو مستني إيه وقد إيه فاضل.
+  double? _progress;
 
   /// سبب الفشل — عشان الفقاعة تقول للمستخدم هو بيحصل إيه بدل «فشل» مبهمة.
   VideoFailureReason _failure = VideoFailureReason.unknown;
@@ -304,6 +308,7 @@ class _VideoBubbleState extends State<VideoBubble>
     setState(() {
       _loading = true;
       _failed = false;
+      _progress = null;
     });
     _watchLoading();
     try {
@@ -316,18 +321,26 @@ class _VideoBubbleState extends State<VideoBubble>
           setState(() {
             _loading = false;
             _failed = true;
+            _progress = null;
             _failure = VideoFailureReason.denied;
           });
           return;
         }
         controller = VideoPlayerController.networkUrl(Uri.parse(url));
       } else {
-        final file = await MediaCache.instance.getStreamed(path);
+        final file = await MediaCache.instance.getStreamed(
+          path,
+          onProgress: (double value) {
+            if (!mounted || !_loading) return;
+            setState(() => _progress = value);
+          },
+        );
         if (file == null || !await file.exists()) {
           if (!mounted) return;
           setState(() {
             _loading = false;
             _failed = true;
+            _progress = null;
             _failure = VideoFailureReason.offline;
           });
           return;
@@ -339,7 +352,7 @@ class _VideoBubbleState extends State<VideoBubble>
       // زرار تشغيل ولا صوت.
       final Duration total = controller.value.duration;
       final bool shortLoop = total > Duration.zero &&
-          total < const Duration(seconds: 6);
+          total < const Duration(seconds: 6); // design-lint: ok (حد الفيديو القصير اللي بيتشغّل لوب، مش حركة)
       await controller.setLooping(shortLoop);
       _muted = VideoPlayback.instance.muted.value || shortLoop;
       await controller.setVolume(_muted ? 0 : 1);
@@ -448,6 +461,9 @@ class _VideoBubbleState extends State<VideoBubble>
       // فوقهم — بدل ما المصغرة تختفي ويطلع نص.
       // passthrough مش expand: الفقاعة بتتبني جوه عمود بارتفاع غير محدود،
       // وexpand كان بيفرض ارتفاع لا نهائي على الطبقة اللي فوق المصغّرة.
+      // التحميل بنسبة حقيقية: قبل أول بايت سبينر (مفيش نسبة نقولها)، وبعد
+      // كده النسبة نفسها + شريط رفيع تحت الفريم — سبينر مالوش آخر مش
+      // بيقول للمستخدم هو مستني قد إيه.
       body = Stack(
         fit: StackFit.passthrough,
         children: <Widget>[
@@ -456,16 +472,48 @@ class _VideoBubbleState extends State<VideoBubble>
             child: Container(
               color: colors.mediaScrimSoft,
               alignment: Alignment.center,
-              child: SizedBox(
-                height: 26,
-                width: 26,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colors.onMedia,
-                ),
-              ),
+              child: _progress == null
+                  ? SizedBox(
+                      height: 26,
+                      width: 26,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.onMedia,
+                      ),
+                    )
+                  : Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Space.u10,
+                        vertical: Space.u4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.shadowColor.withValues(alpha: Opacities.a35),
+                        borderRadius: BorderRadius.circular(Radii.r10),
+                      ),
+                      child: Text(
+                        '${Ar.number((_progress! * 100).round())}٪',
+                        style: context.typography.meta.copyWith(
+                          color: colors.onMedia,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
             ),
           ),
+          if (_progress != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: LinearProgressIndicator(
+                value: _progress,
+                minHeight: 2, // design-lint: ok (شريط تقدم رفيع تحت الفريم)
+                backgroundColor: colors.mediaScrimSoft,
+                color: colors.onMedia,
+              ),
+            ),
         ],
       );
     } else if (_failed) {
@@ -600,6 +648,10 @@ class _VideoBubbleState extends State<VideoBubble>
               CachedMediaImage(
                 path: thumb!,
                 fit: BoxFit.cover,
+                // المصغّرة بتتنزّل عادي حتى لو التحميل التلقائي مقفول: هي
+                // اللي بتخلي الفقاعة تبان في القايمة، والملف الكامل هو اللي
+                // محتاج دوسة.
+                alwaysLoad: true,
                 // الصورة لسه بتتحمّل: نفس مؤشر التحميل، تحت شارة التشغيل
                 // بالظبط، بدل مستطيل مسطّح فيه المدة بس.
                 placeholder: Container(
@@ -812,7 +864,13 @@ class _VideoBubbleState extends State<VideoBubble>
       button: true,
       label: 'تكبير الفيديو',
       child: InkWell(
-        onTap: () => showVideoPlayer(context, _msg),
+        // نفس مشغّل المعرض الكامل، ومن نفس اللحظة اللي وقف عندها الفيديو
+        // هنا — مش مشغّل تاني بيبدأ من الأول.
+        onTap: () => unawaited(openVideoViewer(
+          context,
+          _msg,
+          position: _controller?.value.position,
+        )),
         borderRadius: BorderRadius.circular(Radii.r6),
         child: Container(
           padding: const EdgeInsets.all(Space.u4),

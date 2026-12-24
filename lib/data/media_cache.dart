@@ -333,7 +333,11 @@ class MediaCache {
   /// [get] بيقرا الملف كله في الذاكرة (بايتس) — ده تمام لصورة، ومش تمام
   /// لفيديو ٥٠ ميجا على جهاز بذاكرة صغيرة. هنا البايتات بتروح على ملف
   /// مؤقت وبعدين rename، فالكاش بيفضل ذرّي وبنفس المفاتيح والتنظيف.
-  Future<File?> getStreamed(String path, {String? bucketId}) async {
+  Future<File?> getStreamed(
+    String path, {
+    String? bucketId,
+    void Function(double progress)? onProgress,
+  }) async {
     if (path.isEmpty) return null;
     // نفس الباكت اللي التنزيل بيكتب بيه: قبل كده الـlookup كان بيدوّر
     // بمفتاح من غير الباكت والتنزيل بيكتب بمفتاح فيه الباكت، فالملف
@@ -349,7 +353,7 @@ class MediaCache {
     if (existing != null) return existing;
     _failures.remove(path);
 
-    final future = _downloadStreamed(path, effective);
+    final future = _downloadStreamed(path, effective, onProgress);
     _inFlight[key] = future;
     try {
       return await future;
@@ -392,13 +396,27 @@ class MediaCache {
   /// بيتفكّش أبدًا.
   static const Duration downloadStallTimeout = Duration(seconds: 45); // design-lint: ok (مهلة شبكة، مش حركة)
 
-  Future<File?> _downloadStreamed(String path, String bucketId) async {
+  /// مسار الملف الناقص: ثابت للمسار الواحد عشان التنزيل يكمّل من مكانه.
+  ///
+  /// [_tmpPath] الفريد كان معناه إن كل محاولة بتبدأ ملف جديد، فالاتصال لما
+  /// يقطع في النص الميجابايت اللي نزلت بتضيع والمستخدم يبدأ من الأول.
+  static File _partFor(File target) => File('${target.path}.part');
+
+  /// جزء ناقص قديم (تنزيل اتساب أسبوع) مش هيستخدمه حد: بيتشال عشان ما
+  /// يفضلش ياكل من مساحة الكاش للأبد.
+  static const Duration partialMaxAge = Duration(days: 7); // design-lint: ok (عمر ملف ناقص، مش حركة)
+
+  Future<File?> _downloadStreamed(
+    String path,
+    String bucketId,
+    void Function(double progress)? onProgress,
+  ) async {
     // محاولتين زي الصور: ٤٠٣ معناه اللينك مات، مش إن مفيش صلاحية.
     // وفشل الشبكة في النص بياخد المحاولة التانية كمان (مش صفر).
     final int epoch = _epoch;
     for (var attempt = 0; attempt < 2; attempt++) {
       final client = _sharedHttp;
-      File? tmp;
+      File? part;
       try {
         // مفيش سقف على الـhandshake لوحده: طلب اللينك الموقّع ممكن يقعد
         // معلّق، والـconnectionTimeout مش بيغطيه.
@@ -411,21 +429,89 @@ class MediaCache {
           continue;
         }
         final file = await _fileFor(path, bucketId);
-        tmp = File(_tmpPath(file));
+        part = _partFor(file);
+
+        // كم بايت عندنا خلاص؟ الاتصال اللي قطع في النص بيسيب الجزء ده،
+        // والطلب الجاي بيكمّل منه بدل ما يبدأ من الصفر.
+        int have = 0;
+        if (await part.exists()) {
+          final int age = DateTime.now().difference(
+            (await part.stat()).modified,
+          ).inHours;
+          if (age > partialMaxAge.inHours) {
+            try {
+              await part.delete();
+            } catch (_) {
+              // اتمسح خلاص
+            }
+          } else {
+            have = await part.length();
+          }
+        }
 
         final request = await client
             .getUrl(Uri.parse(url))
             .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
+        if (have > 0) {
+          request.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
+        }
         final response = await request.close()
             .timeout(const Duration(seconds: 20)); // design-lint: ok (مهلة شبكة، مش حركة)
+
+        // ٤١٦: النطاق المطلوب مش موجود (الملف اتغيّر أو الجزء بقى أكبر
+        // منه). بنمسح الجزء ونبدأ من الأول في المحاولة الجاية.
+        if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
+          await response.drain<void>();
+          try {
+            if (await part.exists()) await part.delete();
+          } catch (_) {
+            // اتمسح خلاص
+          }
+          _recordFailure(path, 'range_not_satisfiable');
+          continue;
+        }
         if (response.statusCode < 200 || response.statusCode >= 300) {
           await response.drain<void>();
           _recordFailure(path, 'http_${response.statusCode}');
           continue;
         }
-        final sink = tmp.openWrite();
+
+        // السيرفر كمّل من مكانه (206) ولا بعت الملف كله من الأول (200)؟
+        // 200 مع وجود جزء معناه إن السيرفر مابيدعمش النطاقات: بنكتب من
+        // الأول وإلا الملف بيطلع بايتات مكررة.
+        final bool resumed =
+            have > 0 && response.statusCode == HttpStatus.partialContent;
+        if (!resumed && have > 0) {
+          have = 0;
+          try {
+            if (await part.exists()) await part.delete();
+          } catch (_) {
+            // اتمسح خلاص
+          }
+        }
+
+        final sink = part.openWrite(
+          mode: resumed ? FileMode.append : FileMode.write,
+        );
+        // الطول الكلي: مع النطاق، الهيدر هو طول الباقي بس.
+        final int bodyLength = response.contentLength;
+        final int total = bodyLength > 0 ? have + bodyLength : -1;
         try {
-          await response.timeout(downloadStallTimeout).pipe(sink);
+          // بدل pipe: بنعدّ البايتات اللي بتوصل عشان التنزيل اليدوي يعرض
+          // نسبة حقيقية مش سبينر. contentLength هو طول الملف المضغوط لو
+          // فيه gzip، والنسبة تقريبية ساعتها — كفاية للمستخدم.
+          var received = have;
+          if (onProgress != null && total > 0) {
+            onProgress((received / total).clamp(0.0, 1.0));
+          }
+          await for (final List<int> chunk
+              in response.timeout(downloadStallTimeout)) {
+            sink.add(chunk);
+            received += chunk.length;
+            if (onProgress != null && total > 0) {
+              onProgress((received / total).clamp(0.0, 1.0));
+            }
+          }
         } finally {
           // pipe بيقفل الـsink لما الستريم يخلص، لكن لو الاتصال قطع في
           // النص أو المهلة ضربت الملف ممكن يفضل مفتوح والمسح بعد كده يفشل.
@@ -436,32 +522,38 @@ class MediaCache {
           }
         }
 
-        final length = await tmp.exists() ? await tmp.length() : 0;
+        final length = await part.exists() ? await part.length() : 0;
         // الحجم اللي السيرفر قاله هو الحكم: ملف ناقص (الاتصال قطع في النص
         // والسيرفر قفل الستريم بهدوء) كان بيتحفظ في الكاش ويتعرض تالف
         // للأبد. بنمسحه ونحاول تاني بدل ما نسلم ملف ناقص.
         // مع gzip الطول اللي في الهيدر هو المضغوط، والملف اللي بنكتبه هو
         // المفكوك — المقارنة بيه كانت بتطلع short_read على ملف سليم.
         final bool encoded = response.headers.value('content-encoding') != null;
-        final expected = encoded ? -1 : response.contentLength;
+        final int expected = encoded || total <= 0 ? -1 : total;
         if (length == 0 || (expected >= 0 && length != expected)) {
           _recordFailure(path, 'short_read');
-          try {
-            if (await tmp.exists()) await tmp.delete();
-          } catch (_) {
-            // اتمسح خلاص
+          // ملف أقصر من اللي السيرفر قاله = تنزيل اتقطع، والبايتات اللي
+          // وصلت سليمة: بنسيبها عشان المحاولة الجاية تكمّل منها. الملف
+          // النهائي مش بيتكتب غير لما الطول يطابق، فمفيش خطر ملف ناقص في
+          // الكاش. الأطول من المتوقع (أو صفر) مش قابل للاستكمال: بيتشال.
+          if (length == 0 || (expected >= 0 && length > expected)) {
+            try {
+              if (await part.exists()) await part.delete();
+            } catch (_) {
+              // اتمسح خلاص
+            }
           }
           continue;
         }
         if (epoch != _epoch) {
           try {
-            if (await tmp.exists()) await tmp.delete();
+            if (await part.exists()) await part.delete();
           } catch (_) {
             // اتمسح خلاص
           }
           return null;
         }
-        await tmp.rename(file.path);
+        await part.rename(file.path);
         _present[_keyFor(path, bucketId)] = file;
         // عدّاد استهلاك الشبكة اللي بيتعرض في الإعدادات
         try {
@@ -474,12 +566,8 @@ class MediaCache {
         return file;
       } catch (error) {
         _recordFailure(path, _reasonOf(error));
-        // فشل شبكة (أو وقفة): بنمسح الناقص ونحاول تاني مرة واحدة.
-        try {
-          if (tmp != null && await tmp.exists()) await tmp.delete();
-        } catch (_) {
-          // اتمسح خلاص
-        }
+        // فشل شبكة (أو وقفة): الجزء اللي نزل **بيفضل** عشان المحاولة
+        // الجاية تكمّل منه. قبل كده كان بيتمسح، فكل قطع نت معناه من الأول.
         continue;
       }
     }

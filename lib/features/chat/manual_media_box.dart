@@ -1,0 +1,120 @@
+import 'package:flutter/material.dart';
+
+import '../../design/numerals.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/tokens.dart';
+import 'video_bubble.dart' show VideoFailureReason, videoFailureText;
+
+/// مربع الميديا اللي لسه ما اتنزّلتش والتحميل التلقائي مقفول.
+///
+/// الحالات التلاتة مختلفة عن بعضها عن قصد:
+/// - **لسه ما نزّلناهوش**: نوع المحتوى وحجمه التقريبي وزرار «نزّل». مش
+///   خطأ، ومينفعش يبان زي الفشل.
+/// - **بيتنزّل**: نسبة حقيقية من بايتات التنزيل، والزرار بيختفي عشان
+///   مايتداسش مرتين.
+/// - **فشل**: السبب مصنّف (نت/صلاحية/تلف) وزرار «حاول تاني».
+class ManualMediaBox extends StatelessWidget {
+  const ManualMediaBox({
+    super.key,
+    required this.kindLabel,
+    required this.sizeLabel,
+    required this.onDownload,
+    this.progress,
+    this.failure,
+    this.width,
+    this.height,
+  });
+
+  /// «صورة» / «فيديو» / «رسالة صوتية».
+  final String kindLabel;
+
+  /// الحجم التقريبي جاهز (مثال: ` · ٢ م.ب`)، أو فاضي لو مش معروف.
+  final String sizeLabel;
+
+  /// نسبة التنزيل (٠‑١)، أو null لو مش بيتنزّل دلوقتي.
+  final double? progress;
+
+  /// سبب الفشل، أو null لو لسه ما فشلش.
+  final VideoFailureReason? failure;
+
+  /// التنزيل أو إعادة المحاولة.
+  final VoidCallback onDownload;
+
+  final double? width;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool failed = failure != null;
+    final bool downloading = progress != null;
+    return GestureDetector(
+      // دوسة على المربع كله بتنزّل، مش الزرار بس — مساحة أكبر للإيد.
+      // وقت التنزيل مفيش دوس: كان كل دوسة بتبدأ محاولة تانية فوق الشغالة.
+      onTap: downloading ? null : onDownload,
+      child: Container(
+        width: width,
+        height: height,
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.u12,
+          vertical: Space.u12,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.card,
+          borderRadius: BorderRadius.circular(context.radii.lg),
+          border: Border.all(color: context.colors.border),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              failed
+                  ? Icons.error_outline
+                  : (downloading
+                      ? Icons.downloading_rounded
+                      : Icons.download_rounded),
+              size: Sizes.iconMd,
+              color: failed ? context.colors.danger : context.colors.primary,
+            ),
+            const SizedBox(height: Space.u6),
+            Text(
+              failed
+                  ? videoFailureText(failure!)
+                  : (downloading
+                      ? 'بننزّل… ${Ar.number((progress! * 100).round())}٪'
+                      : '$kindLabel$sizeLabel'),
+              textAlign: TextAlign.center,
+              style: context.typography.meta.copyWith(
+                color: failed
+                    ? context.colors.danger
+                    : context.colors.textSecondary,
+              ),
+            ),
+            if (!downloading) ...<Widget>[
+              const SizedBox(height: Space.u4),
+              TextButton(
+                onPressed: onDownload,
+                style: TextButton.styleFrom(
+                  foregroundColor: context.colors.primary,
+                ),
+                child: Text(failed ? 'حاول تاني' : 'نزّل'),
+              ),
+            ],
+            if (downloading) ...<Widget>[
+              const SizedBox(height: Space.u6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.r2),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 3, // design-lint: ok (شريط تقدم صغير جوه المربع)
+                  backgroundColor: context.colors.border,
+                  color: context.colors.primary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

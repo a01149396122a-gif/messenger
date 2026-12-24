@@ -75,6 +75,7 @@ class MediaViewer extends StatefulWidget {
     super.key,
     required this.items,
     this.initialIndex = 0,
+    this.initialVideoPosition,
     this.resolveUrl,
     this.resolveFile,
     this.onSave,
@@ -92,6 +93,10 @@ class MediaViewer extends StatefulWidget {
 
   final List<MediaViewerItem> items;
   final int initialIndex;
+
+  /// موضع البداية للفيديو: الشات بيفتح الفيديو من نفس الثانية اللي وقف
+  /// عندها في الفقاعة، مش من الأول.
+  final Duration? initialVideoPosition;
 
   /// على الويب مفيش ملف على القرص: بنجيب لينك موقّع وقت الحاجة.
   final Future<String?> Function(String path)? resolveUrl;
@@ -1300,6 +1305,9 @@ class _MediaViewerState extends State<MediaViewer>
         path: item.path,
         thumbPath: item.thumbPath,
         resolve: _fileFor,
+        startAt: index == widget.initialIndex
+            ? widget.initialVideoPosition
+            : null,
         onDismiss: () => Navigator.of(context).maybePop(),
       );
     }
@@ -1831,10 +1839,14 @@ class ViewerVideoPane extends StatefulWidget {
     required this.resolve,
     required this.onDismiss,
     this.thumbPath,
+    this.startAt,
   });
 
   final String path;
   final String? thumbPath;
+
+  /// الثانية اللي التشغيل بيبدأ منها (استكمال من الفقاعة).
+  final Duration? startAt;
   final Future<File?> Function(String path) resolve;
   final VoidCallback onDismiss;
 
@@ -1873,6 +1885,10 @@ class _ViewerVideoPaneState extends State<ViewerVideoPane> {
         return;
       }
       controller.setLooping(false);
+      final Duration? startAt = widget.startAt;
+      if (startAt != null && startAt > Duration.zero) {
+        await controller.seekTo(startAt);
+      }
       await controller.play();
       setState(() => _controller = controller);
     } catch (_) {

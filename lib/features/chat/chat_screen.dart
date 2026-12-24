@@ -31,10 +31,13 @@ import '../../data/cache_save_guard.dart';
 import '../../data/chat_wallpaper_store.dart';
 import '../../data/delivery_marker.dart';
 import '../../data/draft_store.dart';
+import '../../data/auto_download_settings.dart';
 import '../../data/media_cache.dart';
+import '../../data/media_download_preferences.dart';
 import '../../data/models/chat_wallpaper.dart';
 import '../../data/media_service.dart';
 import 'camera_capture.dart';
+import 'manual_media_box.dart';
 import 'media_send_sheet.dart';
 import 'media_size_note.dart';
 import 'media_io_stub.dart'
@@ -4602,6 +4605,115 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+
+  // ---------------------------------------------------------------------
+  // ميديا مش متحمّلة (التحميل التلقائي مقفول): مربع «نزّل» بدل ما الفقاعة
+  // تفضل فاضية أو تبان كأنها فشلت.
+  // ---------------------------------------------------------------------
+
+  /// حالة كل ميديا اتسألنا عنها: مش متحمّلة / بتتنزّل بنسبة / فشلت بسبب.
+  final Map<String, _ManualMediaState> _manualMedia =
+      <String, _ManualMediaState>{};
+
+  /// المسارات اللي اتفحصت مرة واحدة (عشان ما نسألش الكاش كل بناء).
+  final Set<String> _mediaChecked = <String>{};
+
+  /// بنسأل الكاش مرة واحدة لكل ميديا: موجود؟ لو لأ، والتحميل التلقائي مش
+  /// مسموح، بنعرض مربع «نزّل». المصغّرات مش داخلة هنا — بتتنزّل عادي.
+  void _ensureMediaGate(ChatMessage message) {
+    if (_mediaChecked.contains(message.id)) return;
+    final String? path = message.attachmentPath;
+    if (path == null || path.isEmpty) return;
+    _mediaChecked.add(message.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      File? cached;
+      try {
+        cached = await MediaCache.instance.lookup(path);
+      } catch (_) {
+        // الكاش نفسه وقع (قرص مقفول/صلاحية): نتعامل كأن الملف مش موجود،
+        // مش نرمي في postFrame ونوقّع الشات كله.
+        cached = null;
+      }
+      if (cached != null || !mounted) return;
+      // الصوت مالهوش نوع في الإعدادات (صور/فيديو/حالات)، فبيمشي مع
+      // «الصور والملصقات» لحد ما يبقى له مفتاح لوحده.
+      bool allowed;
+      try {
+        allowed = await MediaDownloadPreferences.instance
+            .permits(message.isVideo ? MediaKind.video : MediaKind.images);
+      } catch (_) {
+        // سؤال الإعدادات نفسه فشل: ما نمنعش الميديا على المستخدم بسببه.
+        allowed = true;
+      }
+      if (allowed || !mounted) return;
+      setState(() => _manualMedia[message.id] = const _ManualMediaState());
+    });
+  }
+
+  Future<void> _downloadManual(ChatMessage message) async {
+    final String? path = message.attachmentPath;
+    if (path == null || path.isEmpty) {
+      setState(() => _manualMedia[message.id] = const _ManualMediaState(
+            failure: VideoFailureReason.broken,
+          ));
+      return;
+    }
+    // محاولة واحدة في الوقت الواحد: دوسة تانية أثناء التنزيل كانت بتبدأ
+    // تنزيل تاني فوق الأول.
+    if (_manualMedia[message.id]?.progress != null) return;
+    setState(() => _manualMedia[message.id] = const _ManualMediaState(progress: 0));
+    try {
+      final File? file = await MediaCache.instance.getStreamed(
+        path,
+        onProgress: (double value) {
+          if (!mounted) return;
+          setState(() =>
+              _manualMedia[message.id] = _ManualMediaState(progress: value));
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        if (file == null) {
+          _manualMedia[message.id] = const _ManualMediaState(
+            failure: VideoFailureReason.offline,
+          );
+        } else {
+          // بقى في الكاش: الفقاعة الحقيقية بترسمه من هنا ورايح.
+          _manualMedia.remove(message.id);
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _manualMedia[message.id] =
+          _ManualMediaState(failure: videoFailureReason(error)));
+    }
+  }
+
+  /// المربع اللي بيقوله «لسه ما نزّلناهوش» أو «بيتنزّل» أو «فشل».
+  ///
+  /// الرسم كله في [ManualMediaBox]؛ هنا بس التصنيف والحجم اللي بنعرفهم من
+  /// الرسالة نفسها.
+  Widget _manualMediaBox(
+    ChatMessage message,
+    _ManualMediaState state, {
+    required double width,
+    double? height,
+  }) {
+    final int size = message.attachmentSize;
+    return ManualMediaBox(
+      kindLabel: message.isImage
+          ? 'صورة'
+          : (message.isVideo ? 'فيديو' : 'رسالة صوتية'),
+      sizeLabel: size > 0 ? ' · ${_humanSize(size)}' : '',
+      progress: state.progress,
+      failure: state.failure,
+      onDownload: () => unawaited(_downloadManual(message)),
+      width: width,
+      height: height,
+    );
+  }
+
   Widget _imageBubble(ChatMessage message, {Widget? overlay}) {
     if (message.mediaExpired) {
       return _expiredMedia(
@@ -4613,6 +4725,13 @@ class _ChatScreenState extends State<ChatScreen>
     // فريم، فالصورة ما بتزقّش اللي تحتها لما تتحمّل.
     final box = chatImageBox(message);
     final path = message.attachmentPath;
+    // التحميل التلقائي مقفول والميديا مش على الجهاز: مربع «نزّل» بدل صورة
+    // هتفضل فاضية.
+    _ensureMediaGate(message);
+    final _ManualMediaState? manual = _manualMedia[message.id];
+    if (manual != null) {
+      return _manualMediaBox(message, manual, width: box.width, height: box.height);
+    }
     if (path == null) {
       // رسالة صورة من غير مسار: كانت بتترسم أيقونة غامقة على خلفية غامقة
       // فبتبان مربع فاضي. بنسجّل الحالة كمان عشان تبان في الكونسول.
@@ -7001,6 +7120,17 @@ class _ChatScreenState extends State<ChatScreen>
         Icons.volume_off_outlined,
       );
     }
+    // التحويل التلقائي مقفول والمقطع مش على الجهاز: مربع «نزّل» بالنوع
+    // والحجم، بدل فقاعة صوت بتدوّر على الشبكة من غير ما المستخدم يطلب.
+    _ensureMediaGate(message);
+    final _ManualMediaState? manual = _manualMedia[message.id];
+    if (manual != null) {
+      return _manualMediaBox(
+        message,
+        manual,
+        width: widthForSeconds(message.voiceSeconds),
+      );
+    }
     final c = AppChatColors.of(context);
     final playing = _playingVoiceUrl != null &&
         _playingVoiceUrl!.contains(path.split('/').last);
@@ -9013,4 +9143,15 @@ class _GifBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// حالة ميديا محتاجة تنزيل يدوي.
+class _ManualMediaState {
+  const _ManualMediaState({this.progress, this.failure});
+
+  /// نسبة التنزيل (٠‑١)، أو null لو مش بيتنزّل دلوقتي.
+  final double? progress;
+
+  /// سبب الفشل لو فشل.
+  final VideoFailureReason? failure;
 }

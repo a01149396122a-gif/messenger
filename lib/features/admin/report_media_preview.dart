@@ -15,7 +15,7 @@ import '../../theme/tokens.dart';
 import '../chat/cached_media_image.dart';
 import '../chat/chat_voice_bubble.dart' show formatVoiceDuration;
 import '../chat/media_viewer.dart';
-import '../chat/video_player_screen.dart';
+import '../chat/video_viewer_launch.dart';
 
 /// معاينة المحتوى المبلَّغ عنه في شاشة مراجعة البلاغات.
 ///
@@ -357,7 +357,7 @@ class _VideoPreview extends StatelessWidget {
           label: 'شغّل الفيديو',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => unawaited(showVideoPlayer(context, _message)),
+            onTap: () => unawaited(openVideoViewer(context, _message)),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(Radii.r8),
               child: SizedBox(

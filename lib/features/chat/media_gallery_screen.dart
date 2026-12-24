@@ -18,7 +18,7 @@ import 'media_io_stub.dart'
     if (dart.library.io) 'media_io_android.dart' as media_io;
 import 'cached_media_image.dart';
 import 'media_viewer.dart';
-import 'video_player_screen.dart';
+import 'video_viewer_launch.dart';
 
 /// أسماء الشهور العربية لعناوين مجموعات المعرض.
 const List<String> _galleryMonths = <String>[
@@ -906,7 +906,9 @@ class _GalleryTabState extends State<_GalleryTab>
       return;
     }
     if (message.isVideo) {
-      await showVideoPlayer(context, message);
+      // نفس مشغّل العارض اللي الصور بتفتحه — قبل كده كان فيديو المعرض
+      // بيفتح مشغّل تاني أبسط من اللي في العارض نفسه.
+      await openVideoViewer(context, message);
       return;
     }
     final path = message.attachmentPath;
