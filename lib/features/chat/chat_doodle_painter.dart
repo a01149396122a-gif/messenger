@@ -266,7 +266,7 @@ class DoodleTile {
       <double>[12, 18],
       <double>[6, 10],
     ];
-    const List<int> attempts = <int>[900, 2600, 9000, 22000];
+    const List<int> attempts = <int>[1600, 4500, 14000, 34000];
     final List<List<double>> placed = <List<double>>[]; // x, y, r
 
     /// مسافة دورية (toroidal) إقليدية: أقرب صورة للأيقونة على البلاطة
@@ -288,7 +288,7 @@ class DoodleTile {
         for (final List<double> q in placed) {
           final double dx = toro(x, q[0]);
           final double dy = toro(y, q[1]);
-          final double need = r + q[2] + 0.2;
+          final double need = r + q[2];
           if (dx * dx + dy * dy < need * need) {
             ok = false;
             break;

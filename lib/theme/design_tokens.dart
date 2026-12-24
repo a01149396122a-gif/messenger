@@ -967,7 +967,7 @@ abstract final class Sizes {
   /// أصغر حجم لرسمة في نقش خلفية المحادثة (الرسومات كبيرة ومقروءة).
   /// سُمك خط أيقونات النقشة بالـdp. مسارات Lucide بتقسّمه على معامل
   /// التكبير، فالأيقونة الكبيرة والصغيرة بيطلعوا بنفس السُمك البصري.
-  static const double doodleStroke = 2.4;
+  static const double doodleStroke = 1.0;
   static const double doodleGlyphMin = 26;
 
   /// مدى تغيّر حجم الرسمة (من الأصغر لفوق).
