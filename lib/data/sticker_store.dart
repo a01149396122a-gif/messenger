@@ -150,6 +150,19 @@ class StickerStore {
     );
   }
 
+  /// حذف ملصق واحد من حزمة.
+  ///
+  /// بيتمسح الصف من `stickers` بس (RLS بتمنع حذف ملصقات مش من عندي)،
+  /// وملف التخزين بيفضل مكانه: الملصقات اللي اتبعتت في رسايل بتقرا الملف
+  /// من مساره، فحذفه بيكسر الرسايل القديمة.
+  ///
+  /// بيرمي لو العملية فشلت — الشيت بيعرض الخطأ ويسيب الملصق مكانه.
+  Future<void> deleteSticker(String stickerId) async {
+    final db = _db;
+    if (db == null) throw StateError('not signed in');
+    await db.from('stickers').delete().eq('id', stickerId);
+  }
+
   /// IDs الملصقات المفضلة، الأحدث إضافةً الأول.
   ///
   /// مفيش فلتر user_id هنا عن قصد: RLS على sticker_favorites بيرجّع صفوف

@@ -27,9 +27,11 @@ Future<void> showStickerActions(
   required bool isFavorite,
   required bool canFavorite,
   required bool canReorder,
+  required bool canDelete,
   required Future<void> Function() onToggleFavorite,
   required VoidCallback onOpenPack,
   required Future<void> Function() onMoveToTop,
+  required Future<void> Function() onDelete,
 }) {
   return showAppSheet<void>(
     context: context,
@@ -40,9 +42,11 @@ Future<void> showStickerActions(
       isFavorite: isFavorite,
       canFavorite: canFavorite,
       canReorder: canReorder,
+      canDelete: canDelete,
       onToggleFavorite: onToggleFavorite,
       onOpenPack: onOpenPack,
       onMoveToTop: onMoveToTop,
+      onDelete: onDelete,
     ),
   );
 }
@@ -54,9 +58,11 @@ class _StickerActionSheet extends StatefulWidget {
     required this.isFavorite,
     required this.canFavorite,
     required this.canReorder,
+    required this.canDelete,
     required this.onToggleFavorite,
     required this.onOpenPack,
     required this.onMoveToTop,
+    required this.onDelete,
   });
 
   final StickerPack pack;
@@ -64,9 +70,11 @@ class _StickerActionSheet extends StatefulWidget {
   final bool isFavorite;
   final bool canFavorite;
   final bool canReorder;
+  final bool canDelete;
   final Future<void> Function() onToggleFavorite;
   final VoidCallback onOpenPack;
   final Future<void> Function() onMoveToTop;
+  final Future<void> Function() onDelete;
 
   @override
   State<_StickerActionSheet> createState() => _StickerActionSheetState();
@@ -137,6 +145,37 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                 onTap: () async {
                   Navigator.of(context).pop();
                   await widget.onMoveToTop();
+                },
+              ),
+            if (widget.canDelete)
+              _row(
+                key: const Key('sticker-action-delete'),
+                icon: Icons.delete_outline,
+                label: 'إزالة',
+                color: context.colors.danger,
+                onTap: () async {
+                  final sure = await showAppDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const Text('تشيل الملصق؟'),
+                      content: const Text(
+                          'هيتشال من الحزمة، والرسايل اللي اتبعتت بيه مش هتتأثر.'),
+                      actions: <Widget>[
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(false),
+                          child: const Text('لا'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(true),
+                          child: const Text('شيله'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (sure != true || !mounted) return;
+                  Navigator.of(context).pop();
+                  await widget.onDelete();
                 },
               ),
           ],

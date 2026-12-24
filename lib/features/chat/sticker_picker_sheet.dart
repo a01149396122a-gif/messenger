@@ -797,13 +797,48 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       isFavorite: _favoriteIds.contains(sticker.id),
       canFavorite: !BuiltinStickers.isBuiltinPath(sticker.path),
       canReorder: index > first,
+      // الإزالة للحزم اللي من عندنا بس (المدمجة مالها صف في stickers).
+      canDelete: pack.id != BuiltinStickers.packId &&
+          !BuiltinStickers.isBuiltinPath(sticker.path),
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
         if (!mounted) return;
         Navigator.of(context).push(StickerPackPreviewScreen.route(pack));
       },
       onMoveToTop: () => _movePackToTop(pack),
+      onDelete: () => _deleteSticker(pack, sticker),
     );
+  }
+
+  /// حذف ملصق واحد: بينادي السيرفر، وبعد النجاح بيشيله من القايمة
+  /// المحلية. لو فشل بنقول للمستخدم ومفيش حاجة بتتشال من الشاشة.
+  Future<void> _deleteSticker(StickerPack pack, StickerItem sticker) async {
+    try {
+      await widget.store.deleteSticker(sticker.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'مش قادر أشيل الملصق دلوقتي — جرّب تاني.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _packs = <StickerPack>[
+        for (final item in _packs ?? const <StickerPack>[])
+          if (item.id != pack.id)
+            item
+          else
+            StickerPack(
+              id: item.id,
+              name: item.name,
+              trayPath: item.trayPath,
+              stickers: <StickerItem>[
+                for (final s in item.stickers)
+                  if (s.id != sticker.id) s,
+              ],
+            ),
+      ];
+    });
   }
 
   /// نقل حزمة لأول الترتيب — نفس نداء الترتيب بتاع الأسهم، والرجوع لو فشل.

@@ -84,9 +84,10 @@ void main() {
     // الحزمة دي أول واحدة في الترتيب، فمفيش «نقل إلى الأعلى» — الصف
     // بيظهر بس لما تكون فيه حزمة قبلها.
     expect(find.text('نقل إلى الأعلى'), findsNothing);
-    // الصفوف اللي مالهاش API مش مرسومة.
+    // «إزالة» بقت موجودة (بتنادي السيرفر)، و«إضافة لحزمة»/«تعديل» لسه
+    // مالهاش API فمش مرسومة.
+    expect(find.text('إزالة'), findsOneWidget);
     expect(find.text('إضافة إلى حزمة الملصقات'), findsNothing);
-    expect(find.text('إزالة'), findsNothing);
     expect(find.text('تعديل'), findsNothing);
   });
 

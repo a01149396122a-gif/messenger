@@ -41,6 +41,9 @@ class _FakeStickerStore implements StickerStore {
   Future<List<String>> favoriteStickerIds() async => favorites;
 
   @override
+  Future<void> deleteSticker(String stickerId) async {}
+
+  @override
   Future<bool> toggleFavorite(String stickerId, {required bool isFavorite}) async {
     toggles.add((id: stickerId, wasFavorite: isFavorite));
     if (failToggle) throw StateError('الشبكة قطعت');
