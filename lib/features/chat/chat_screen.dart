@@ -5681,7 +5681,7 @@ class _ChatScreenState extends State<ChatScreen>
     return TextStyle(
       // الميتا بخط نص الرسالة نفسه (Naskh): أرقامه العربية-الهندية أكبر
       // وأوضح من Cairo على نفس المقاس، وده اللي واتساب أندرويد بيعمله.
-      fontFamily: AppFonts.chatNaskhOverride ?? AppFonts.chatNaskh, // design-lint: ok (خط المحادثة من التوكن)
+      fontFamily: AppFonts.chatFontOverride ?? AppFonts.chatFamily, // design-lint: ok (خط المحادثة من التوكن)
       // المقاس من التوكن، مش رقم متشعبط: كان 13 هنا والتوكن بيقول 11.5.
       fontSize: ChatTypography.timeSize,
       fontWeight: FontWeight.w600,

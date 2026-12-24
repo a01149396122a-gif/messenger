@@ -47,9 +47,9 @@ Future<void> _loadFonts() async {
         Future<ByteData>.value(ByteData.view(f.readAsBytesSync().buffer)));
   }
   await cairo.load();
-  final naskhFile = File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
+  final naskhFile = File('assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf');
   if (naskhFile.existsSync()) {
-    final n = FontLoader(AppFonts.chatNaskh);
+    final n = FontLoader(AppFonts.chatFamily);
     n.addFont(Future<ByteData>.value(
         ByteData.view(naskhFile.readAsBytesSync().buffer)));
     await n.load();
@@ -106,7 +106,7 @@ FakeRepository _mediaRepo() {
 Widget _app(FakeRepository repo) {
   final base = AppTheme.light();
   final theme = base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatNaskh),
+    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatFamily),
     extensions: <ThemeExtension<dynamic>>[AppChatColors.light],
   );
   return MaterialApp(

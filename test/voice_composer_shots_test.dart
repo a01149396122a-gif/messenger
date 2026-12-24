@@ -29,7 +29,7 @@ String get _sdkFonts {
 File get _arabicFallback {
   final tmp = File('/tmp/fonts/NotoSansArabic.ttf');
   if (tmp.existsSync()) return tmp;
-  return File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
+  return File('assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf');
 }
 
 bool get _fontsReady =>

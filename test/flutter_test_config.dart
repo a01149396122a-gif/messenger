@@ -29,6 +29,13 @@ Future<void> _loadAppFonts() async {
     'assets/fonts/cairo/Cairo-SemiBold.ttf',
     'assets/fonts/cairo/Cairo-Bold.ttf',
   ]);
+  // خط نص الرسايل في الشات (بعد اختيار المستخدم): ثلاث أوزان.
+  await _load('NotoSansArabic', <String>[
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf',
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Medium.ttf',
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Bold.ttf',
+  ]);
+  // الخط القديم (Naskh) لسه مشحون في assets للرجوع بس.
   await _load('NotoNaskhArabic', <String>[
     'assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf',
   ]);

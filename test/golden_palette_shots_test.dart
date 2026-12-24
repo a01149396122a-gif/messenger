@@ -44,7 +44,7 @@ Future<void> _fonts() async {
     await l.load();
   }
   await load('Cairo', <String>['assets/fonts/cairo/Cairo-Regular.ttf','assets/fonts/cairo/Cairo-Medium.ttf','assets/fonts/cairo/Cairo-SemiBold.ttf','assets/fonts/cairo/Cairo-Bold.ttf']);
-  await load('NotoNaskhArabic', <String>['assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf']);
+  await load('NotoSansArabic', <String>['assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf']);
   await load('Roboto', <String>['assets/fonts/cairo/Cairo-Regular.ttf']);
 }
 void main() {

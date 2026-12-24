@@ -39,13 +39,16 @@ String get _sdkFonts {
   return '$root/bin/cache/artifacts/material_fonts';
 }
 
-const String _chatFontFile =
-    'assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf';
+const List<String> _chatFontFiles = <String>[
+  'assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf',
+  'assets/fonts/noto_sans_arabic/NotoSansArabic-Medium.ttf',
+  'assets/fonts/noto_sans_arabic/NotoSansArabic-Bold.ttf',
+];
 
 bool get _fontsReady =>
     File('$_sdkFonts/Roboto-Regular.ttf').existsSync() &&
     File('/tmp/fonts/NotoSansArabic.ttf').existsSync() &&
-    File(_chatFontFile).existsSync();
+    File(_chatFontFiles.first).existsSync();
 
 Future<void> _loadAppFonts() async {
   final iconFile = File('$_sdkFonts/MaterialIcons-Regular.otf');
@@ -103,13 +106,15 @@ Future<void> _loadAppFonts() async {
 
   // خط المحادثة المشحون في التطبيق نفسه، بنفس اسم العائلة اللي الشاشة
   // بتستخدمه، فاللقطة بتورّي الخط الحقيقي مش خط بديل.
-  final chatFont = FontLoader(AppFonts.chatNaskh);
-  if (File(_chatFontFile).existsSync()) {
-    chatFont.addFont(
-      Future<ByteData>.value(
-        ByteData.view(File(_chatFontFile).readAsBytesSync().buffer),
-      ),
-    );
+  final chatFont = FontLoader(AppFonts.chatFamily);
+  if (File(_chatFontFiles.first).existsSync()) {
+    for (final String path in _chatFontFiles) {
+      chatFont.addFont(
+        Future<ByteData>.value(
+          ByteData.view(File(path).readAsBytesSync().buffer),
+        ),
+      );
+    }
     await chatFont.load();
   }
 
@@ -212,7 +217,7 @@ Widget _app({
   // التطبيق نفسه بياخد خط النظام (fontFamily = null). في بيئة الاختبار
   // مفيش خط نظام عربي، فبنرسم بخط عربي محمّل عشان اللقطة تبان زي الجهاز.
   final theme = base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatNaskh),
+    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatFamily),
     extensions: <ThemeExtension<dynamic>>[
       palette,
       if (colors != null) colors,
@@ -396,7 +401,7 @@ Widget _appFor({
 }) {
   final base = dark ? AppTheme.dark() : AppTheme.light();
   final theme = base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatNaskh),
+    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatFamily),
     extensions: <ThemeExtension<dynamic>>[palette],
   );
   return MaterialApp(
@@ -537,8 +542,8 @@ void main() {
   });
 
   testWidgets('لقطة نهاري بخط Cairo', skip: !_fontsReady, (tester) async {
-    AppFonts.chatNaskhOverride = AppFonts.family;
-    addTearDown(() => AppFonts.chatNaskhOverride = null);
+    AppFonts.chatFontOverride = AppFonts.family;
+    addTearDown(() => AppFonts.chatFontOverride = null);
     await shoot(tester, 'light_cairo', dark: false, palette: AppChatColors.light);
   });
 
@@ -607,7 +612,7 @@ void main() {
                 child: Text(
                   label,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, fontFamily: AppFonts.chatNaskh, color: Color(0xFF666666)),
+                  style: const TextStyle(fontSize: 12, fontFamily: AppFonts.chatFamily, color: Color(0xFF666666)),
                 ),
               ),
               Container(
@@ -646,7 +651,7 @@ void main() {
               children: <Widget>[
                 panel(AppFonts.family, 'Cairo (الخط الحالي)'),
                 const SizedBox(width: Space.u12),
-                panel(AppFonts.chatNaskh, 'Noto Naskh Arabic'),
+                panel(AppFonts.chatFamily, 'Noto Naskh Arabic'),
               ],
             ),
           ),

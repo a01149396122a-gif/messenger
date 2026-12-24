@@ -75,9 +75,9 @@ Future<void> _loadFonts() async {
   }
 
   // خط شاشة المحادثة المشحون: Noto Naskh Arabic.
-  final File naskh = File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
+  final File naskh = File('assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf');
   if (naskh.existsSync()) {
-    final FontLoader loader = FontLoader('NotoNaskhArabic');
+    final FontLoader loader = FontLoader('NotoSansArabic');
     loader.addFont(
       Future<ByteData>.value(ByteData.view(naskh.readAsBytesSync().buffer)),
     );
@@ -200,7 +200,7 @@ class _PreviewBubble extends StatelessWidget {
         text,
         textDirection: TextDirection.rtl,
         style: TextStyle(
-          fontFamily: 'NotoNaskhArabic',
+          fontFamily: 'NotoSansArabic',
           color: mine ? c.outgoingText : c.incomingText,
           fontSize: 16,
           height: 1.5,

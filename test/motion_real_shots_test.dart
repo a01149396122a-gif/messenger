@@ -45,7 +45,7 @@ Future<void> _loadFonts() async {
     await icons.load();
   }
 
-  final naskhFile = File('assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf');
+  final naskhFile = File('assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf');
   final naskhBytes = naskhFile.existsSync()
       ? ByteData.view(naskhFile.readAsBytesSync().buffer)
       : null;
@@ -74,7 +74,7 @@ Future<void> _loadFonts() async {
   await cairo.load();
 
   if (naskhBytes != null) {
-    final naskh = FontLoader('NotoNaskhArabic')
+    final naskh = FontLoader('NotoSansArabic')
       ..addFont(Future<ByteData>.value(naskhBytes));
     await naskh.load();
   }

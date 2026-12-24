@@ -116,8 +116,8 @@ Future<void> _loadFonts() async {
   // خط المحادثة الحقيقي في التطبيق: من غيره القياس بيرجع لمقاييس خط
   // بديل والوقت بيطلع مركّب على آخر كلمة (عيب في بيئة الاختبار مش في
   // الشاشة).
-  await load('NotoNaskhArabic', <String>[
-    'assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf',
+  await load('NotoSansArabic', <String>[
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf',
   ]);
 }
 

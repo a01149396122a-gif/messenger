@@ -26,7 +26,7 @@ enum ThemePreset {
 ThemeData chatTheme(BuildContext context) {
   final base = Theme.of(context);
   return base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatNaskh),
+    textTheme: base.textTheme.apply(fontFamily: AppFonts.chatFamily),
   );
 }
 

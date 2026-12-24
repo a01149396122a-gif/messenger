@@ -16,10 +16,14 @@ void main() {
     'assets/fonts/cairo/Cairo-SemiBold.ttf',
     'assets/fonts/cairo/Cairo-Bold.ttf',
   ];
-  const naskhFile = 'assets/fonts/noto_naskh/NotoNaskhArabic-Regular.ttf';
+  const chatFiles = <String>[
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Regular.ttf',
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Medium.ttf',
+    'assets/fonts/noto_sans_arabic/NotoSansArabic-Bold.ttf',
+  ];
 
   test('ملفات الخطوط موجودة في مكانها اللي في الريبو', () {
-    for (final path in <String>[...cairoFiles, naskhFile]) {
+    for (final path in <String>[...cairoFiles, ...chatFiles]) {
       expect(
         File(path).existsSync(),
         isTrue,
@@ -29,7 +33,7 @@ void main() {
     }
   });
 
-  test('Cairo وNotoNaskhArabic اتحمّلوا فعلًا (مقاساتهم مختلفة)', () {
+  test('Cairo وNotoSansArabic اتحمّلوا فعلًا (مقاساتهم مختلفة)', () {
     double widthOf(String family) {
       final painter = TextPainter(
         text: TextSpan(
@@ -42,14 +46,14 @@ void main() {
     }
 
     final cairo = widthOf('Cairo');
-    final naskh = widthOf('NotoNaskhArabic');
+    final chat = widthOf('NotoSansArabic');
 
     expect(cairo, greaterThan(0));
     // لو أي واحد منهم ما اتحمّلش، الاتنين بيرجعوا لنفس الخط الافتراضي
     // وبيبقى ليهم نفس العرض بالظبط.
     expect(
       cairo,
-      isNot(equals(naskh)),
+      isNot(equals(chat)),
       reason: 'العرضين متساويين: واحد من الخطين بيرجع للخط الافتراضي '
           '(مربعات) — راجع flutter_test_config.dart.',
     );

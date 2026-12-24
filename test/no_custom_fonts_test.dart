@@ -73,8 +73,8 @@ void main() {
     // ترسم الجليف، ودي مش عيلة نص.
     const anyPlaceFamilies = <String>{'AppFonts.iconFamily'};
     const chatOnlyFamilies = <String>{
-      'AppFonts.chatNaskh',
-      'AppFonts.chatNaskhOverride',
+      'AppFonts.chatFamily',
+      'AppFonts.chatFontOverride',
     };
 
     for (final entity in Directory('lib').listSync(recursive: true)) {

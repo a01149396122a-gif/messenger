@@ -35,9 +35,16 @@ abstract final class AppFonts {
   /// عيلة خط الواجهة (الافتراضي لكل نص في التطبيق).
   static const String family = 'Cairo';
 
-  /// خط شاشة المحادثة: Noto Naskh Arabic، نفس شكل العربي في واتساب على
-  /// أندرويد. مشحون في assets/fonts/noto_naskh، فالشكل واحد على كل جهاز.
-  static const String chatNaskh = 'NotoNaskhArabic';
+  /// خط نص الرسايل في الشات: Noto Sans Arabic (SIL OFL 1.1) — أقرب خط
+  /// عريض لـRoboto وبيغطي العربي، وده اختيار المستخدم بعد مقارنة الأعراض
+  /// (Cairo 196.8px مقابل Noto Sans Arabic 200.8px على نفس السطر).
+  /// مشحون في assets/fonts/noto_sans_arabic بثلاث أوزان، فالشكل واحد على
+  /// كل جهاز.
+  static const String chatFamily = 'NotoSansArabic';
+
+  /// الخط القديم لنص الشات (Noto Naskh Arabic) — سايبه مشحون في
+  /// assets/fonts/noto_naskh للرجوع بس، ومش مستخدم في الإنتاج.
+  static const String chatNaskhLegacy = 'NotoNaskhArabic';
 
   /// عيلة أيقونات ماتيريال: الرسم بالجليف محتاج العيلة صريحة، فبنجيبها من
   /// هنا بدل ما تتكتب في الرسّام.
@@ -45,12 +52,12 @@ abstract final class AppFonts {
 
   /// خط بديل لشاشة المحادثة — للقطات المقارنة بس (Naskh مقابل Cairo).
   /// الإنتاج بيسيبه null، فالشاشة بتستخدم [chatNaskh].
-  static String? chatNaskhOverride;
+  static String? chatFontOverride;
 
   /// نسخة من الثيم بخط المحادثة بدل خط النظام. الشاشات بتستخدم الدالة دي
   /// بدل ما تكتب اسم الخط بنفسها.
   static ThemeData withChatFont(ThemeData base) => base.copyWith(
-    textTheme: base.textTheme.apply(fontFamily: chatNaskhOverride ?? chatNaskh),
+    textTheme: base.textTheme.apply(fontFamily: chatFontOverride ?? chatFamily),
   );
 
   /// أسماء بديلة لو حرف مش موجود في Cairo (رموز نادرة أو حروف مش عربية
