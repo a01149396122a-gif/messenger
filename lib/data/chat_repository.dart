@@ -396,6 +396,10 @@ abstract class ChatRepository {
   /// بيتطبق على الرسائل الجديدة بس: السيرفر بيثبت `expires_at` وقت الإرسال.
   Future<void> setChatDisappearing(String chatId, int seconds);
 
+  /// مين يقدر يبعت رسايل في المجموعة: `all` (كل المشاركين) أو `admins`
+  /// (المشرفين بس) — patch_137. المشرف/المالك بس اللي يقدر يغيّرها.
+  Future<void> setChatSendPermission(String chatId, String mode);
+
   /// إبلاغ عن رسالة/شخص/جروب بسبب من قايمة [reportReasons].
   ///
   /// [kind] واحدة من `message` / `user` / `chat`؛ [targetId] الرسالة أو

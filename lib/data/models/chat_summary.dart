@@ -30,6 +30,19 @@ String roleToArabic(ChatRole role) {
   }
 }
 
+/// مين يقدر يبعت رسايل في المجموعة (`chats.send_permission`).
+///
+/// القيمتين دول بس اللي السيرفر بيقبلهم (patch_137)؛ أي نص تاني مش
+/// متوقع، وبنعامله كـ`all` عند القراءة عشان ما نقفلش الكتابة بالغلط.
+abstract final class ChatSendPermission {
+  static const String all = 'all';
+  static const String admins = 'admins';
+
+  /// النص العربي للإعداد زي ما واتساب بيعرضه.
+  static String label(String? value) =>
+      value == admins ? 'المشرفين فقط' : 'كل المشاركين';
+}
+
 /// عدد أعضاء الجروب بالعربي: «عضو واحد» / «عضوان» / «5 أعضاء».
 ///
 /// العربي مالوش «1 أعضاء»، والعدد ده في هيدر كل جروب وفي شاشة معلوماتها
@@ -107,6 +120,7 @@ class ChatSummary {
     this.unreadCount = 0,
     this.photoUrl,
     this.disappearingSeconds = 0,
+    this.sendPermission,
   });
 
   final String id;
@@ -137,6 +151,30 @@ class ChatSummary {
   /// إعداد الرسائل المختفية في المحادثة: 0 / 86400 / 604800 / 7776000.
   final int disappearingSeconds;
 
+  /// مين يقدر يبعت في المجموعة: `all` (كل المشاركين) أو `admins`
+  /// (المشرفين بس). جاي من `chats.send_permission` عن طريق عمود في
+  /// `chat_list` (patch_137).
+  ///
+  /// **null معناها إن العمود لسه مش على السيرفر** (الترحيل ما اتطبّقش)،
+  /// مش «كل المشاركين»: عشان كده صف «من يقدر يبعت» بيختفي خالص بدل ما
+  /// يعرض إعداد مش موجود أصلًا.
+  final String? sendPermission;
+
+  /// الإعداد ده متاح على السيرفر؟
+  bool get hasSendPermission => sendPermission != null;
+
+  /// المشرفين بس اللي بيبعتوا في المجموعة دي؟
+  bool get adminsOnlyMessages =>
+      isGroup && sendPermission == ChatSendPermission.admins;
+
+  /// أنا مشرف في المجموعة دي؟
+  bool get iAmGroupAdmin => isAdmin;
+
+  /// أقدر أبعت رسالة في المحادثة دي دلوقتي؟ (قارئ = لأ، ومجموعة
+  /// «المشرفين بس» وأنا مش مشرف = لأ)
+  bool get canSendHere =>
+      canWrite && !(adminsOnlyMessages && !isAdmin);
+
   /// الرسائل بتختفي في المحادثة دي؟
   bool get disappearing => disappearingSeconds > 0;
 
@@ -154,6 +192,7 @@ class ChatSummary {
     int? unreadCount,
     String? photoUrl,
     int? disappearingSeconds,
+    String? sendPermission,
   }) => ChatSummary(
         id: id,
         type: type,
@@ -169,6 +208,7 @@ class ChatSummary {
         unreadCount: unreadCount ?? this.unreadCount,
         photoUrl: photoUrl ?? this.photoUrl,
         disappearingSeconds: disappearingSeconds ?? this.disappearingSeconds,
+        sendPermission: sendPermission ?? this.sendPermission,
       );
 
   bool get canWrite => myRole != ChatRole.reader;
@@ -245,6 +285,7 @@ class ChatSummary {
         'disappearing_seconds': disappearingSeconds,
         'unread_count': unreadCount,
         if (photoUrl != null) 'photo_url': photoUrl,
+        if (sendPermission != null) 'send_permission': sendPermission,
       };
 
   factory ChatSummary.fromMap(Map<String, dynamic> map) {
@@ -273,6 +314,7 @@ class ChatSummary {
       photoUrl: map['photo_url'] as String?,
       lastSenderId: map['last_sender_id'] as String?,
       disappearingSeconds: (map['disappearing_seconds'] as num?)?.toInt() ?? 0,
+      sendPermission: map['send_permission'] as String?,
     );
   }
 }

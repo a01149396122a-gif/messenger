@@ -599,6 +599,22 @@ class FakeRepository implements ChatRepository {
     );
   }
 
+  /// مين يقدر يبعت في المجموعة (patch_137). بيسجّل النداء وبيحدّث
+  /// المحادثة في القايمة، زي السيرفر.
+  @override
+  Future<void> setChatSendPermission(String chatId, String mode) async {
+    calls.add('setChatSendPermission:$chatId:$mode');
+    final Exception Function()? fail = sendPermissionFailure;
+    if (fail != null) throw fail();
+    sendPermission[chatId] = mode;
+  }
+
+  /// قيمة `send_permission` اللي الريبو الوهمي بيرجّعها لكل محادثة.
+  final Map<String, String> sendPermission = <String, String>{};
+
+  /// لو اتحط، نداء الحفظ بيرمي الاستثناء ده (محاكاة السيرفر القديم).
+  Exception Function()? sendPermissionFailure;
+
   @override
   Future<void> setChatPin(String chatId, bool pinned) async {
     calls.add('setChatPin:$chatId:$pinned');

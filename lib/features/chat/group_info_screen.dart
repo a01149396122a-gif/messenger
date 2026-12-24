@@ -1141,6 +1141,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             subtitle: _muteLabel,
             onTap: _busy ? null : _pickMute,
           ),
+          // «من يقدر يبعت» — إعداد على مستوى المجموعة (patch_137).
+          // بيرسم بس لو العمود موجود على السيرفر **و** أنا مشرف: الصف
+          // بيعرض قيمة قابلة للتغيير، وقيمة مش قادر أغيرها مش إعداد.
+          if (_chat.isGroup && _chat.hasSendPermission && _isAdmin)
+            GroupRow(
+              key: const ValueKey<String>('group_send_permission_row'),
+              icon: Icons.forum_outlined,
+              title: 'من يقدر يبعت',
+              subtitle: ChatSendPermission.label(_chat.sendPermission),
+              onTap: _busy ? null : _pickSendPermission,
+            ),
           GroupRow(
             icon: Icons.timer_outlined,
             title: 'الرسائل ذاتية الاختفاء',
@@ -1189,6 +1200,46 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (left.inHours <= 8) return 'مكتومة ٨ ساعات';
     if (left.inDays <= 7) return 'مكتومة أسبوع';
     return 'مكتومة';
+  }
+
+  /// شيت «من يقدر يبعت»: كل المشاركين / المشرفين فقط.
+  ///
+  /// الحفظ بيروح لـ`set_chat_send_permission` (patch_137). لو الدالة مش
+  /// موجودة على السيرفر (الترحيل ما اتطبّقش) النداء بيرجع خطأ والسيرفر
+  /// مش بيغيّر حاجة — بنقول للمستخدم إنها ما اتحفظتش بدل ما نظهر علامة
+  /// صح على إعداد ما اتحفظش.
+  Future<void> _pickSendPermission() async {
+    final current = _chat.sendPermission;
+    final picked = await showAppSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final String mode in <String>[
+              ChatSendPermission.all,
+              ChatSendPermission.admins,
+            ])
+              ListTile(
+                key: ValueKey<String>('send_permission_$mode'),
+                title: Text(ChatSendPermission.label(mode)),
+                trailing: mode == current
+                    ? Icon(Icons.check_rounded, color: context.colors.primary)
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(mode),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted || picked == current) return;
+    try {
+      await widget.repository.setChatSendPermission(_chat.id, picked);
+      if (!mounted) return;
+      setState(() => _chat = _chat.copyWith(sendPermission: picked));
+    } catch (error) {
+      _toast(_errorText(error));
+    }
   }
 
   /// اختيار مدة الكتم — نفس خيارات قايمة المحادثات، وبيتحفظ على السيرفر
