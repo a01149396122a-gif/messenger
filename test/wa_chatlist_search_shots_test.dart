@@ -130,7 +130,7 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('دوّر'));
+    await tester.tap(find.byKey(const Key('chat_search_bar')));
     await tester.pumpAndSettle();
     if (query != null) {
       await tester.enterText(find.byType(TextField).first, query);
