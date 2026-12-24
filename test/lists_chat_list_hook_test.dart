@@ -45,14 +45,14 @@ void main() {
     );
     await tester.pumpWidget(_chatList(repo));
     await tester.pumpAndSettle();
-    expect(find.text('المجموعات'), findsWidgets, reason: 'ظاهرة قبل الإخفاء');
+    expect(find.textContaining('المجموعات'), findsWidgets, reason: 'ظاهرة قبل الإخفاء');
 
     // من الشاشة نفسها: قفل «المجموعات».
     await tester.pumpWidget(_listsScreen());
     await tester.pumpAndSettle();
     final Finder groupsSwitch = find.descendant(
       of: find.ancestor(
-        of: find.text('المجموعات').first,
+        of: find.textContaining('المجموعات').first,
         matching: find.byType(MergeSemantics),
       ),
       matching: find.byType(Switch),
@@ -60,14 +60,15 @@ void main() {
     await tester.tap(groupsSwitch.first);
     await tester.pumpAndSettle();
     expect(ChatListsPrefs.instance.chips.value,
-        <ChatListChip>[ChatListChip.unread]);
+        isNot(contains(ChatListChip.groups)));
+    expect(ChatListsPrefs.instance.chips.value, contains(ChatListChip.unread));
 
     // القايمة تاني: الشريحة اختفت.
     await tester.pumpWidget(_chatList(repo));
     await tester.pumpAndSettle();
-    expect(find.text('المجموعات'), findsNothing,
+    expect(find.textContaining('المجموعات'), findsNothing,
         reason: 'الشريحة اتشالت من فوق القايمة');
-    expect(find.text('غير مقروءة'), findsWidgets,
+    expect(find.textContaining('غير مقروءة'), findsWidgets,
         reason: '«غير مقروءة» لسه مفتوحة');
   });
 
@@ -85,12 +86,16 @@ void main() {
 
     // RTL: أول شريحة = أقصى اليمين (dx أكبر). الافتراضي: غير مقروءة الأول.
     expect(
-      tester.getCenter(find.text('غير مقروءة').first).dx,
-      greaterThan(tester.getCenter(find.text('المجموعات').first).dx),
+      tester.getCenter(find.textContaining('غير مقروءة').first).dx,
+      greaterThan(tester.getCenter(find.textContaining('المجموعات').first).dx),
       reason: 'الترتيب الافتراضي: غير مقروءة ثم المجموعات',
     );
 
-    // من الإعدادات: «المجموعات» تطلع فوق.
+    // من الإعدادات: الشريحة اللي في المركز التاني تطلع فوق (أي شريحة،
+    // مش بالاسم — عشان التست يفضل صح لما تتضاف شرائح جديدة).
+    final List<ChatListChip> before =
+        List<ChatListChip>.of(ChatListsPrefs.instance.chips.value);
+    final ChatListChip moving = before[1];
     await tester.pumpWidget(_listsScreen());
     await tester.pumpAndSettle();
     final Finder up = find.descendant(
@@ -99,14 +104,13 @@ void main() {
     );
     await tester.tap(up.first);
     await tester.pumpAndSettle();
-    expect(ChatListsPrefs.instance.chips.value,
-        <ChatListChip>[ChatListChip.groups, ChatListChip.unread]);
+    expect(ChatListsPrefs.instance.chips.value[0], moving);
 
     await tester.pumpWidget(_chatList(repo));
     await tester.pumpAndSettle();
     expect(
-      tester.getCenter(find.text('المجموعات').first).dx,
-      greaterThan(tester.getCenter(find.text('غير مقروءة').first).dx),
+      tester.getCenter(find.text(moving.label).first).dx,
+      greaterThan(tester.getCenter(find.text(before[0].label).first).dx),
       reason: 'الترتيب الجديد بان في القايمة',
     );
   });
@@ -124,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // نوقف القايمة على «المجموعات»: المحادثة الفردية تختفي.
-    await tester.tap(find.text('المجموعات').first);
+    await tester.tap(find.textContaining('المجموعات').first);
     await tester.pumpAndSettle();
     expect(find.text('آخر رسالة'), findsNothing,
         reason: 'فلتر المجموعات بيخفي المحادثة الفردية (معاينة آخر رسالة)');
@@ -135,7 +139,7 @@ void main() {
     await ChatListsPrefs.instance.setVisible(ChatListChip.groups, false);
     await tester.pumpAndSettle();
 
-    expect(find.text('المجموعات'), findsNothing, reason: 'الشريحة اتشالت');
+    expect(find.textContaining('المجموعات'), findsNothing, reason: 'الشريحة اتشالت');
     expect(find.text('آخر رسالة'), findsWidgets,
         reason: 'القايمة رجعت لـ«الكل» بدل ما تفضل فاضية');
   });

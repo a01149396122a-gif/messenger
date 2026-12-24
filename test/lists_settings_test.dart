@@ -50,10 +50,9 @@ void main() {
     await tester.pumpWidget(_app(const ListsSettingsScreen()));
     await tester.pumpAndSettle();
 
-    expect(ChatListsPrefs.instance.chips.value,
-        <ChatListChip>[ChatListChip.unread, ChatListChip.groups]);
+    expect(ChatListsPrefs.instance.chips.value, contains(ChatListChip.groups));
+    expect(ChatListsPrefs.instance.chips.value, contains(ChatListChip.unread));
 
-    // السويتش بتاع «المجموعات» هو التاني بعد «غير مقروءة» (و«الكل» الأول).
     final Finder groupsSwitch = find.descendant(
       of: find.ancestor(
         of: find.text('المجموعات').first,
@@ -64,11 +63,18 @@ void main() {
     await tester.tap(groupsSwitch.first);
     await tester.pumpAndSettle();
 
-    expect(ChatListsPrefs.instance.chips.value,
-        <ChatListChip>[ChatListChip.unread]);
+    // النية: الشريحة اتشالت، والباقي فضل زي ما هو، واللي في الذاكرة هو
+    // اللي في التخزين. مابنفترضش عدد الشرائح (شرائح جديدة بتتضاف).
+    expect(ChatListsPrefs.instance.chips.value, isNot(contains(ChatListChip.groups)));
+    expect(ChatListsPrefs.instance.chips.value, contains(ChatListChip.unread));
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('chat.list_chips'), 'unread',
-        reason: 'القايمة بتقرا من المفتاح ده بعد إعادة التشغيل');
+    expect(
+      prefs.getString('chat.list_chips'),
+      ChatListsPrefs.instance.chips.value
+          .map((ChatListChip c) => c.name)
+          .join(','),
+      reason: 'القايمة بتقرا من المفتاح ده بعد إعادة التشغيل',
+    );
     expect(find.text('مخفية من القايمة'), findsOneWidget);
   });
 
@@ -77,7 +83,15 @@ void main() {
     await tester.pumpWidget(_app(const ListsSettingsScreen()));
     await tester.pumpAndSettle();
 
-    // سهم «اطلع فوق» بتاع «المجموعات» (الصف التاني في الترتيب).
+    // بناخد الشريحة اللي في المركز التاني في الترتيب — أي شريحة تكون،
+    // مش «المجموعات» بالاسم — ونطلعها فوق. كده التست بيفضل صح لو اتضافت
+    // شرائح جديدة.
+    final List<ChatListChip> before = List<ChatListChip>.of(
+        ChatListsPrefs.instance.chips.value);
+    expect(before.length, greaterThanOrEqualTo(2),
+        reason: 'الترتيب بيظهر لما فيه شريحتين على الأقل');
+    final ChatListChip moving = before[1];
+
     final Finder up = find.descendant(
       of: find.ancestor(
         of: find.text('2.'),
@@ -88,10 +102,18 @@ void main() {
     await tester.tap(up.first);
     await tester.pumpAndSettle();
 
-    expect(ChatListsPrefs.instance.chips.value,
-        <ChatListChip>[ChatListChip.groups, ChatListChip.unread]);
+    expect(ChatListsPrefs.instance.chips.value[0], moving,
+        reason: 'الشريحة التانية بقت الأولى');
+    expect(ChatListsPrefs.instance.chips.value[1], before[0],
+        reason: 'والأولى نزلت مكانها');
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('chat.list_chips'), 'groups,unread');
+    expect(
+      prefs.getString('chat.list_chips'),
+      ChatListsPrefs.instance.chips.value
+          .map((ChatListChip c) => c.name)
+          .join(','),
+      reason: 'الترتيب الجديد اتحفظ بالنص',
+    );
   });
 
   testWidgets('مفيش «قريبًا» في الشاشة', (tester) async {
