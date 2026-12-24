@@ -2452,9 +2452,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // (سكرين شوت المستخدم: الشارة دايرة خضرا بالأرقام تحت الوقت).
       trailing: Column(
         mainAxisSize: MainAxisSize.min,
-        // التاريخ تحت الوقت بنفس محاذاته. كان end يعني أقصى الشمال في RTL،
-        // فكان «أمس» بيتلزق في حرف الشاشة بعيد عن الوقت والاسم.
-        crossAxisAlignment: CrossAxisAlignment.start,
+        // في واتساب العربي الصف من اليمين للشمال والوقت/التاريخ على أقصى
+        // الشمال (end في RTL) — ده السلوك المطابق، مش عيب. اللي بيخليه
+        // يبان بعيد هو إن القايمة بتتمط لعرض المتصفح كله على الشاشات
+        // العريضة. (رجّعت end بعد ما جرّبت start بناءً على تشخيص غلط.)
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           // سطر الوقت: أيقونة المؤقّت (لو المحادثة عليها رسايل مختفية)
           // وأيقونة الكتم جنب الوقت — زي واتساب. الاتنين بيتحطوا **قبل**
