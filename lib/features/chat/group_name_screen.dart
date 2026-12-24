@@ -4,6 +4,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../design/numerals.dart';
+import 'widgets/message_actions_overlay.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import '../../design/app_motion.dart';
@@ -25,9 +26,10 @@ class GroupNameScreen extends StatefulWidget {
   final String chatId;
   final String currentName;
 
-  /// أقصى طول لاسم المجموعة. واتساب بيقفل عند ٢٥ (فريم `g_074`)، والعدّاد
-  /// بيعرض «الحالي/٢٥» بأرقام عربية. الاسم الأطول بيترفض مش بيتقص.
-  static const int maxLength = 25;
+  /// أقصى طول لاسم المجموعة عند واتساب = ١٠٠ حرف. العدّاد في الفريم
+  /// (`g_074`) رقم واحد «٦٩» = **المتبقي** من ١٠٠، مش الطول. (٢٥ دي حد
+  /// اسم البروفايل، مش اسم المجموعة.)
+  static const int maxLength = 100;
 
   static Route<String?> route({
     required ChatRepository repository,
@@ -61,14 +63,17 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
 
   bool get _tooLong => _controller.text.trim().length > GroupNameScreen.maxLength;
 
+  /// المتبقي من ١٠٠ — اللي الفريم بيعرضه.
+  int get _remaining => GroupNameScreen.maxLength - _controller.text.length;
+
   Future<void> _save() async {
     final name = _controller.text.trim();
     if (name.isEmpty || _busy) return;
-    // أطول من ٢٥: بنرفض ونقول السبب — مش بنقص الاسم من غير ما المستخدم يعرف.
+    // أطول من ١٠٠: بنرفض ونقول السبب — مش بنقص الاسم من غير ما المستخدم يعرف.
     if (_tooLong) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('اسم المجموعة أقصى حاجة ٢٥ حرف'),
+          content: Text('اسم المجموعة أقصى حاجة ١٠٠ حرف'),
         ),
       );
       return;
@@ -89,6 +94,28 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
         SnackBar(content: Text(AuthService.arabicError(e))),
       );
     }
+  }
+
+  /// إيموجي في الاسم — من نفس منتقي الإيموجي اللي في التطبيق.
+  Future<void> _pickEmoji() async {
+    final emoji = await showReactionEmojiPicker(context);
+    if (emoji == null || !mounted) return;
+    final text = _controller.text;
+    final selection = _controller.selection;
+    final at = selection.isValid ? selection.start : text.length;
+    final next = text.replaceRange(
+      at < 0 ? text.length : at,
+      selection.isValid ? selection.end : text.length,
+      emoji,
+    );
+    if (next.length > GroupNameScreen.maxLength) return;
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(
+        offset: (at < 0 ? text.length : at) + emoji.length,
+      ),
+    );
+    setState(() {});
   }
 
   @override
@@ -136,11 +163,21 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
                   ),
                 ),
                 const SizedBox(width: Space.u8),
-                // العدّاد برة الحقل على الشمال، زي الفريم.
+                // العدّاد والإيموجي برة الحقل على الشمال، زي الفريم.
                 Text(
-                  '${Ar.number(_controller.text.length)}/${Ar.number(GroupNameScreen.maxLength)}',
+                  Ar.number(_remaining),
                   style: context.typography.subtitle.copyWith(
                     fontSize: 13,
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: Space.u4),
+                IconButton(
+                  tooltip: 'إيموجي',
+                  onPressed: _pickEmoji,
+                  icon: Icon(
+                    Icons.emoji_emotions_outlined,
+                    size: Sizes.iconMd,
                     color: context.colors.textSecondary,
                   ),
                 ),
@@ -157,6 +194,7 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
             top: false,
             child: Row(
               children: <Widget>[
+                // «إلغاء» على اليمين و«موافق» على الشمال، زي الفريم.
                 Expanded(
                   child: TextButton(
                     onPressed: () => Navigator.of(context).pop(),

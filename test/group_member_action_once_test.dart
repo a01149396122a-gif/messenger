@@ -69,9 +69,13 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    final rowMenu = find.descendant(
+      of: find.byType(GroupMemberRow),
+      matching: find.byIcon(Icons.more_vert),
+    );
 
     // سارة: منيو ← شيله من المجموعة ← تأكيد.
-    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.tap(rowMenu.first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('شيله من المجموعة'));
     await tester.pumpAndSettle();
@@ -86,7 +90,7 @@ void main() {
 
     // واحنا لسه مستنيين: مفيش منيو تاني يتفتح على عضو تاني.
     expect(
-      find.byIcon(Icons.more_vert),
+      rowMenu,
       findsNothing,
       reason: 'منيو الأعضاء بيتقفل وانت في نص عملية',
     );
@@ -101,7 +105,7 @@ void main() {
     );
     // وبعد ما خلصت، المنوهات رجعت.
     // عمر بس اللي باقي بمنيو (انا مالك، مفيش منيو).
-    expect(find.byIcon(Icons.more_vert), findsOneWidget);
+    expect(rowMenu, findsOneWidget);
     expect(find.text('سارة'), findsNothing);
   });
 }

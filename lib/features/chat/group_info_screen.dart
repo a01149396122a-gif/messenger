@@ -1248,8 +1248,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     return PopupMenuButton<String>(
       key: const Key('group-info-more'),
       tooltip: 'المزيد',
-      // القايمة بتفتح تحت الزرار (زي الفريم)، مش فوقه على الهيدر.
+      // القايمة بتفتح تحت الزرار (زي الفريم)، مش فوقه على الهيدر، وبعيد
+      // شوية عن حرف الشاشة وبزوايا مدوّرة وظل.
       position: PopupMenuPosition.under,
+      offset: const Offset(0, Space.u16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.r12),
+      ),
+      elevation: 8,
       icon: Icon(Icons.more_vert, color: context.colors.textPrimary),
       onSelected: (value) {
         switch (value) {

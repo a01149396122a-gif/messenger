@@ -291,7 +291,14 @@ void main() {
 
     expect(find.byIcon(Icons.photo_camera), findsNothing);
     expect(find.text('أضف عضو'), findsNothing);
-    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    // دايرة «إضافة» في الهيدر للأدمن بس — العضو مش بيشوفها.
+    expect(find.text('إضافة'), findsNothing);
+    // العضو عنده ⋮ بس فيها «إنشاء مجموعة مشابهة» بس — مفيش تعديل اسم/وصف.
+    await tester.tap(find.byKey(const Key('group-info-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('إنشاء مجموعة مشابهة'), findsOneWidget);
+    expect(find.text('تعديل الاسم'), findsNothing);
+    expect(find.text('تعديل الوصف'), findsNothing);
     verdict('group_info', 'شاشة عضو عادي', 'شغال',
         'مفيش كاميرا ولا إضافة ولا منيو — الشاشة ما بتعرضش حاجة السيرفر هيرفضها');
   });
