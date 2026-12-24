@@ -1,0 +1,240 @@
+// ignore_for_file: deprecated_member_use
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/data/sticker_store.dart';
+import 'package:messenger/features/chat/sticker_picker_sheet.dart';
+
+/// «إضافة إلى حزمة الملصقات» و«تعديل» (patch_140).
+///
+/// القاعدة اللي التستات دي بتحرسها: البند بيظهر بس لما السيرفر عنده الدالة
+/// والصلاحية. الباتش مش مطبَّق = البند مش موجود خالص، مفيش بند بيفشل.
+
+class _Store extends StickerStore {
+  _Store(
+    this._packs, {
+    this.caps = const StickerCapabilities(addToPack: true, editSticker: true),
+    this.refuseAdd = false,
+  });
+
+  final List<StickerPack> _packs;
+  final StickerCapabilities caps;
+  final bool refuseAdd;
+
+  final List<String> added = <String>[];
+  final List<String> edits = <String>[];
+
+  @override
+  String? get currentUserId => 'me';
+
+  @override
+  Future<StickerCapabilities> stickerCapabilities() async => caps;
+
+  @override
+  Future<List<StickerPack>> installedPacks() async => _packs;
+
+  @override
+  Future<List<String>> favoriteStickerIds() async => <String>[];
+
+  @override
+  Future<String> addStickerToPack({
+    required String stickerId,
+    required String packId,
+  }) async {
+    added.add('$stickerId->$packId');
+    if (refuseAdd) throw StateError('42501');
+    return 'copy-$stickerId';
+  }
+
+  @override
+  Future<void> updateStickerEmojis({
+    required String stickerId,
+    required String emojis,
+  }) async {
+    edits.add('$stickerId:$emojis');
+  }
+}
+
+StickerPack _pack(
+  String id,
+  String name, {
+  String? ownerId = 'me',
+  int count = 2,
+}) =>
+    StickerPack(
+      id: id,
+      name: name,
+      ownerId: ownerId,
+      stickers: <StickerItem>[
+        for (var i = 0; i < count; i++)
+          StickerItem(id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
+      ],
+    );
+
+Future<void> _pump(WidgetTester tester, StickerStore store) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(body: StickerPickerSheet(store: store)),
+      ),
+    ),
+  );
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _openPackTab(WidgetTester tester, String packId) async {
+  await tester.tap(find.byKey(ValueKey<String>('pack_tab_$packId')));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _longPressSticker(WidgetTester tester, String stickerId) async {
+  await tester.longPress(
+      find.byKey(ValueKey<String>('sticker_tile_$stickerId')));
+  // صور الشبكة مش بتخلص تحميل، فبنعدّد pumps بدل pumpAndSettle.
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  testWidgets('الباتش مطبَّق: البندين بيظهروا في شيت الضغط المطوّل',
+      (tester) async {
+    final store = _Store(<StickerPack>[
+      _pack('pack-a', 'حزمة أ'),
+      _pack('pack-b', 'حزمة ب'),
+    ]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    expect(find.text('إضافة إلى حزمة الملصقات'), findsOneWidget);
+    expect(find.text('تعديل'), findsOneWidget);
+  });
+
+  testWidgets('الباتش مش مطبَّق: البندين مش موجودين خالص', (tester) async {
+    final store = _Store(
+      <StickerPack>[_pack('pack-a', 'حزمة أ'), _pack('pack-b', 'حزمة ب')],
+      caps: StickerCapabilities.none,
+    );
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    expect(find.text('إضافة إلى حزمة الملصقات'), findsNothing);
+    expect(find.text('تعديل'), findsNothing);
+    expect(find.byKey(const Key('sticker-action-add-to-pack')), findsNothing);
+    expect(find.byKey(const Key('sticker-action-edit')), findsNothing);
+    // الشيت نفسه شغال: الصفوف اللي مالهاش علاقة بالباتش زي ما هي.
+    expect(find.text('عرض حزمة الملصقات'), findsOneWidget);
+    expect(find.text('إزالة'), findsOneWidget);
+  });
+
+  testWidgets('إضافة ملصق لحزمة تانية: بيظهر فيها بنفس المسار',
+      (tester) async {
+    final store = _Store(<StickerPack>[
+      _pack('pack-a', 'حزمة أ'),
+      _pack('pack-b', 'حزمة ب'),
+      _pack('pack-c', 'حزمة حد تاني', ownerId: 'other'),
+    ]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    await tester.tap(find.byKey(const Key('sticker-action-add-to-pack')));
+    await _settle(tester);
+
+    // شيت اختيار الحزمة: حزمتي أنا بس، والحزمة اللي فيها الملصق مش معروضة.
+    expect(find.text('ضيف الملصق لحزمة'), findsOneWidget);
+    expect(find.byKey(const Key('sticker-target-pack-b')), findsOneWidget);
+    expect(find.byKey(const Key('sticker-target-pack-a')), findsNothing);
+    expect(find.byKey(const Key('sticker-target-pack-c')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('sticker-target-pack-b')));
+    await _settle(tester);
+
+    expect(store.added, <String>['pack-a-0->pack-b']);
+
+    // الملصق بقى في الحزمة التانية، وبنفس مسار الملف (مفيش نسخة).
+    await _openPackTab(tester, 'pack-b');
+    expect(find.byKey(const ValueKey<String>('sticker_tile_copy-pack-a-0')),
+        findsOneWidget);
+  });
+
+  testWidgets('حزمة حد تاني مش بتعرض كهدف — مفيش إضافة لحزمة مش بتاعتي',
+      (tester) async {
+    final store = _Store(
+      <StickerPack>[
+        _pack('pack-a', 'حزمة أ'),
+        _pack('pack-c', 'حزمة حد تاني', ownerId: 'other'),
+      ],
+    );
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    await tester.tap(find.byKey(const Key('sticker-action-add-to-pack')));
+    await _settle(tester);
+
+    // مفيش حزمة تانية بتاعتي، فالشيت بيقول كده بدل ما يفتح على الفاضي.
+    expect(find.byKey(const Key('sticker-target-empty')), findsOneWidget);
+    expect(find.byKey(const Key('sticker-target-pack-c')), findsNothing);
+    expect(store.added, isEmpty);
+  });
+
+  testWidgets('السيرفر رفض الإضافة (42501): مفيش إضافة والسبب بيبان',
+      (tester) async {
+    final store = _Store(
+      <StickerPack>[_pack('pack-a', 'حزمة أ'), _pack('pack-b', 'حزمة ب')],
+      refuseAdd: true,
+    );
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    await tester.tap(find.byKey(const Key('sticker-action-add-to-pack')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('sticker-target-pack-b')));
+    await _settle(tester);
+
+    expect(store.added, <String>['pack-a-0->pack-b']);
+    expect(find.textContaining('مش قادر أضيف الملصق'), findsOneWidget);
+
+    // الحزمة التانية ما اتغيّرتش.
+    await _openPackTab(tester, 'pack-b');
+    expect(find.byKey(const ValueKey<String>('sticker_tile_copy-pack-a-0')),
+        findsNothing);
+    expect(find.byKey(const ValueKey<String>('sticker_tile_pack-b-0')),
+        findsOneWidget);
+  });
+
+  testWidgets('تعديل الملصق: الإيموجي بيتحفظ على السيرفر', (tester) async {
+    final store = _Store(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
+    await _pump(tester, store);
+    await _openPackTab(tester, 'pack-a');
+    await _longPressSticker(tester, 'pack-a-0');
+
+    await tester.tap(find.byKey(const Key('sticker-action-edit')));
+    await _settle(tester);
+
+    expect(find.text('تعديل الملصق'), findsOneWidget);
+    expect(find.text('الصورة نفسها ما بتتغيّرش من هنا.'), findsOneWidget);
+
+    await tester.enterText(
+        find.byKey(const Key('sticker-edit-emojis')), '😀');
+    await tester.tap(find.byKey(const Key('sticker-edit-save')));
+    await _settle(tester);
+
+    expect(store.edits, <String>['pack-a-0:😀']);
+  });
+}

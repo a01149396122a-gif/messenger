@@ -14,12 +14,16 @@ import 'cached_media_image.dart';
 ///
 /// الصفوف اللي اتعملت هي اللي ليها فعل حقيقي عندنا:
 /// - المفضلة (`StickerStore.toggleFavorite`).
+/// - «إضافة إلى حزمة الملصقات» (`StickerStore.addStickerToPack`، patch_140).
+/// - «تعديل» (`StickerStore.updateStickerEmojis`، patch_140).
 /// - عرض حزمة الملصقات (شاشة الحزمة).
 /// - نقل الحزمة إلى الأعلى (`StickerStore.reorderInstalledPacks`).
+/// - «إزالة» (`StickerStore.deleteSticker`).
 ///
-/// «إضافة إلى حزمة الملصقات» و«تعديل» و«إزالة» مش مرسومين: مفيش في
-/// `StickerStore` ولا في `StickerPackSink` دالة بتضيف ملصق لحزمة تانية،
-/// أو بتعدّل ملصق، أو بتحذف ملصق واحد. زرار ميّت أسوأ من صف ناقص.
+/// البندين بتوع patch_140 بيظهروا بس لو الشيت عرف إن الدالة والصلاحية
+/// موجودين على السيرفر (`StickerCapabilities`). لو الباتش مش مطبَّق، أو
+/// الملصق مدمج (مالوش صف في `stickers`)، البند ما بيتـرسمش خالص: زرار
+/// بيفتح على الفاضي أو بيفشل أسوأ من صف ناقص.
 Future<void> showStickerActions(
   BuildContext context, {
   required StickerPack pack,
@@ -32,6 +36,10 @@ Future<void> showStickerActions(
   required VoidCallback onOpenPack,
   required Future<void> Function() onMoveToTop,
   required Future<void> Function() onDelete,
+  bool canAddToPack = false,
+  bool canEdit = false,
+  Future<void> Function()? onAddToPack,
+  Future<void> Function()? onEdit,
 }) {
   return showAppSheet<void>(
     context: context,
@@ -43,10 +51,14 @@ Future<void> showStickerActions(
       canFavorite: canFavorite,
       canReorder: canReorder,
       canDelete: canDelete,
+      canAddToPack: canAddToPack && onAddToPack != null,
+      canEdit: canEdit && onEdit != null,
       onToggleFavorite: onToggleFavorite,
       onOpenPack: onOpenPack,
       onMoveToTop: onMoveToTop,
       onDelete: onDelete,
+      onAddToPack: onAddToPack,
+      onEdit: onEdit,
     ),
   );
 }
@@ -59,10 +71,14 @@ class _StickerActionSheet extends StatefulWidget {
     required this.canFavorite,
     required this.canReorder,
     required this.canDelete,
+    required this.canAddToPack,
+    required this.canEdit,
     required this.onToggleFavorite,
     required this.onOpenPack,
     required this.onMoveToTop,
     required this.onDelete,
+    this.onAddToPack,
+    this.onEdit,
   });
 
   final StickerPack pack;
@@ -71,10 +87,14 @@ class _StickerActionSheet extends StatefulWidget {
   final bool canFavorite;
   final bool canReorder;
   final bool canDelete;
+  final bool canAddToPack;
+  final bool canEdit;
   final Future<void> Function() onToggleFavorite;
   final VoidCallback onOpenPack;
   final Future<void> Function() onMoveToTop;
   final Future<void> Function() onDelete;
+  final Future<void> Function()? onAddToPack;
+  final Future<void> Function()? onEdit;
 
   @override
   State<_StickerActionSheet> createState() => _StickerActionSheetState();
@@ -126,6 +146,30 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                   await widget.onToggleFavorite();
                   if (!mounted) return;
                   setState(() => _favorite = !_favorite);
+                },
+              ),
+            if (widget.canAddToPack)
+              _row(
+                key: const Key('sticker-action-add-to-pack'),
+                icon: Icons.add_box_outlined,
+                label: 'إضافة إلى حزمة الملصقات',
+                onTap: () async {
+                  final Future<void> Function()? run = widget.onAddToPack;
+                  if (run == null) return;
+                  Navigator.of(context).pop();
+                  await run();
+                },
+              ),
+            if (widget.canEdit)
+              _row(
+                key: const Key('sticker-action-edit'),
+                icon: Icons.edit_outlined,
+                label: 'تعديل',
+                onTap: () async {
+                  final Future<void> Function()? run = widget.onEdit;
+                  if (run == null) return;
+                  Navigator.of(context).pop();
+                  await run();
                 },
               ),
             _row(

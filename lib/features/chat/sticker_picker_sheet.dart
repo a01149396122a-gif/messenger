@@ -14,6 +14,8 @@ import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
 import 'cached_media_image.dart';
 import 'sticker_import_sheet.dart';
+import 'stickers/sticker_edit_screen.dart';
+import 'stickers/sticker_pack_picker_sheet.dart';
 import 'widgets/message_actions_overlay.dart';
 import 'sticker_long_press_sheet.dart';
 import 'sticker_pack_preview_screen.dart';
@@ -116,6 +118,12 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// منع ضغطتين متتاليتين على نفس الحزمة أثناء نداء الترتيب.
   bool _reordering = false;
 
+  /// إمكانيات patch_140 (إضافة لحزمة / تعديل ملصق) كما يقراها السيرفر.
+  ///
+  /// الافتراضي «مفيش»: البنود ما بتظهرش لحد ما السيرفر يقول إنها موجودة.
+  /// الشيت بيشتغل عادي قبل الباتش — بنقص صفّين بس، مش شاشة.
+  StickerCapabilities _caps = StickerCapabilities.none;
+
   late final RecentStickersStore _recents =
       widget.recentStore ?? RecentStickersStore();
 
@@ -124,6 +132,20 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     super.initState();
     _load();
     _loadPersonal();
+    _loadCapabilities();
+  }
+
+  /// بنسأل مرة واحدة عند فتح الشيت. أي فشل (الباتش مش مطبَّق، مفيش نت)
+  /// معناه مفيش إمكانيات، والبنود بتفضل مخفية.
+  Future<void> _loadCapabilities() async {
+    StickerCapabilities caps;
+    try {
+      caps = await widget.store.stickerCapabilities();
+    } catch (_) {
+      caps = StickerCapabilities.none;
+    }
+    if (!mounted) return;
+    setState(() => _caps = caps);
   }
 
   Future<void> _load() async {
@@ -783,13 +805,20 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     return null;
   }
 
-  /// شيت الضغط المطوّل: مفضلة، عرض الحزمة، ونقل الحزمة للأعلى.
+  /// شيت الضغط المطوّل: مفضلة، إضافة لحزمة، تعديل، عرض الحزمة، ونقل الحزمة
+  /// للأعلى.
+  ///
+  /// بندي «إضافة إلى حزمة الملصقات» و«تعديل» بيتـرسموا بس لو السيرفر عنده
+  /// دالة patch_140 وصلاحية التعديل، وبس للملصقات اللي ليها صف في
+  /// `public.stickers` (المدمجة مالهاش).
   Future<void> _openStickerActions(StickerItem sticker) async {
     final pack = _packFor(sticker);
     if (pack == null) return;
     final packs = _packs ?? const <StickerPack>[];
     final index = packs.indexWhere((p) => p.id == pack.id);
     final first = _firstServerIndex(packs);
+    final bool onServer = pack.id != BuiltinStickers.packId &&
+        !BuiltinStickers.isBuiltinPath(sticker.path);
     await showStickerActions(
       context,
       pack: pack,
@@ -798,8 +827,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       canFavorite: !BuiltinStickers.isBuiltinPath(sticker.path),
       canReorder: index > first,
       // الإزالة للحزم اللي من عندنا بس (المدمجة مالها صف في stickers).
-      canDelete: pack.id != BuiltinStickers.packId &&
-          !BuiltinStickers.isBuiltinPath(sticker.path),
+      canDelete: onServer,
+      canAddToPack: onServer && _caps.addToPack,
+      canEdit: onServer && _caps.editSticker,
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
         if (!mounted) return;
@@ -807,7 +837,120 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       },
       onMoveToTop: () => _movePackToTop(pack),
       onDelete: () => _deleteSticker(pack, sticker),
+      onAddToPack: () => _addToPack(pack, sticker),
+      onEdit: () => _editSticker(pack, sticker),
     );
+  }
+
+  /// الحزم اللي ينفع الملصق يتضاف ليها: حزم السيرفر اللي **أملكها**، من غير
+  /// الحزمة اللي الملصق فيها أصلاً.
+  ///
+  /// المالك مش معروف للحزم المدمجة ولا للقايمة اللي جاية من سيرفر أقدم،
+  /// فبنسيبها تظهر والسيرفر هو اللي بيرفض في الآخر (رسالة واضحة للمستخدم).
+  List<StickerPack> _addTargets(StickerPack source) {
+    final String? me = widget.store.currentUserId;
+    return <StickerPack>[
+      for (final StickerPack pack in _packs ?? const <StickerPack>[])
+        if (pack.id != source.id && pack.id != BuiltinStickers.packId)
+          if (me == null || pack.ownerId == null || pack.ownerId == me) pack,
+    ];
+  }
+
+  /// إضافة الملصق لحزمة تانية (نفس الملف، صف جديد).
+  ///
+  /// بعد النجاح بنحدّث القايمة المحلية على طول بالـid اللي رجع من السيرفر،
+  /// فالملصق بيبان في الحزمة التانية من غير ما نعيد قراءة كل حاجة.
+  Future<void> _addToPack(StickerPack from, StickerItem sticker) async {
+    if (!mounted) return;
+    final StickerPack? target = await showStickerPackTargetSheet(
+      context,
+      packs: _addTargets(from),
+    );
+    if (target == null || !mounted) return;
+
+    final String id;
+    try {
+      id = await widget.store.addStickerToPack(
+        stickerId: sticker.id,
+        packId: target.id,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error =
+          'مش قادر أضيف الملصق للحزمة دي — الحزمة لازم تكون بتاعتك.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _packs = <StickerPack>[
+        for (final StickerPack item in _packs ?? const <StickerPack>[])
+          if (item.id != target.id)
+            item
+          else if (item.stickers.any((s) => s.path == sticker.path))
+            item
+          else
+            StickerPack(
+              id: item.id,
+              name: item.name,
+              trayPath: item.trayPath,
+              ownerId: item.ownerId,
+              stickers: <StickerItem>[
+                ...item.stickers,
+                StickerItem(
+                  id: id,
+                  path: sticker.path,
+                  emojis: sticker.emojis,
+                ),
+              ],
+            ),
+      ];
+    });
+  }
+
+  /// تعديل إيموجي/وسوم ملصق. الصورة ما بتتغيّرش.
+  Future<void> _editSticker(StickerPack pack, StickerItem sticker) async {
+    if (!mounted) return;
+    final String? emojis = await showStickerEditScreen(
+      context,
+      sticker: sticker,
+    );
+    if (emojis == null || !mounted) return;
+    if (emojis == sticker.emojis) return;
+
+    try {
+      await widget.store.updateStickerEmojis(
+        stickerId: sticker.id,
+        emojis: emojis,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'مش قادر أحفظ تعديل الملصق — جرّب تاني.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _packs = <StickerPack>[
+        for (final StickerPack item in _packs ?? const <StickerPack>[])
+          if (item.id != pack.id)
+            item
+          else
+            StickerPack(
+              id: item.id,
+              name: item.name,
+              trayPath: item.trayPath,
+              ownerId: item.ownerId,
+              stickers: <StickerItem>[
+                for (final StickerItem s in item.stickers)
+                  if (s.id != sticker.id)
+                    s
+                  else
+                    StickerItem(id: s.id, path: s.path, emojis: emojis),
+              ],
+            ),
+      ];
+    });
   }
 
   /// حذف ملصق واحد: بينادي السيرفر، وبعد النجاح بيشيله من القايمة
@@ -832,6 +975,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               id: item.id,
               name: item.name,
               trayPath: item.trayPath,
+              ownerId: item.ownerId,
               stickers: <StickerItem>[
                 for (final s in item.stickers)
                   if (s.id != sticker.id) s,

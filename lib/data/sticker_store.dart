@@ -15,13 +15,45 @@ class StickerPack {
     required this.id,
     required this.name,
     this.trayPath,
+    this.ownerId,
     this.stickers = const <StickerItem>[],
   });
 
   final String id;
   final String name;
   final String? trayPath;
+
+  /// صاحب الحزمة (`sticker_packs.owner_id`).
+  ///
+  /// الحزم المدمجة (الأصول) مالهاش صاحب، والقايمة اللي جاية من سيرفر
+  /// أقدم من patch_140 ممكن ترجع null. الشيت بيعتبر null «مش معروف»
+  /// وبيسيب الحزمة تظهر، والسيرفر هو اللي بيرفض في الآخر.
+  final String? ownerId;
+
   final List<StickerItem> stickers;
+}
+
+/// إمكانيات تحرير الملصقات على السيرفر (patch_140).
+///
+/// الشيت بيقراها قبل ما يرسم بنود «إضافة إلى حزمة الملصقات» و«تعديل».
+/// أي واحدة مش موجودة = بندها ما بيظهرش خالص: مفيش بند بيفتح على الفاضي.
+class StickerCapabilities {
+  const StickerCapabilities({
+    required this.addToPack,
+    required this.editSticker,
+  });
+
+  /// الدالة `add_sticker_to_pack` موجودة على السيرفر.
+  final bool addToPack;
+
+  /// صلاحية تعديل `emojis`/`position` وسياستها موجودين.
+  final bool editSticker;
+
+  /// الباتش مش مطبَّق (أو مفيش اتصال): مفيش بنود.
+  static const StickerCapabilities none = StickerCapabilities(
+    addToPack: false,
+    editSticker: false,
+  );
 }
 
 /// قراءة الباكتات المثبتة والملصقات من الجداول اللي patch_023 عملها.
@@ -40,6 +72,15 @@ class StickerStore {
     if (injected != null) return injected;
     try {
       return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// المستخدم الحالي، أو null لو مفيش جلسة.
+  String? get currentUserId {
+    try {
+      return _db?.auth.currentUser?.id;
     } catch (_) {
       return null;
     }
@@ -75,7 +116,7 @@ class StickerStore {
       // ٢) الحزم نفسها، من غير المحذوف.
       final packRows = await db
           .from('sticker_packs')
-          .select('id, name, tray_path, deleted_at')
+          .select('id, name, tray_path, owner_id, deleted_at')
           .inFilter('id', orderedIds)
           .isFilter('deleted_at', null);
       final byId = <String, StickerPack>{};
@@ -90,6 +131,7 @@ class StickerStore {
           id: id,
           name: (row['name'] as String?) ?? 'حزمة',
           trayPath: row['tray_path'] as String?,
+          ownerId: row['owner_id'] as String?,
         );
       }
 
@@ -124,6 +166,7 @@ class StickerStore {
             id: pack.id,
             name: pack.name,
             trayPath: pack.trayPath,
+            ownerId: pack.ownerId,
             stickers: byPack[pack.id] ?? const <StickerItem>[],
           ),
       ];
@@ -212,6 +255,62 @@ class StickerStore {
       ignoreDuplicates: true,
     );
     return true;
+  }
+
+  /// إمكانيات التحرير زي ما السيرفر نفسه شايفها (patch_140).
+  ///
+  /// ليه دالة على السيرفر مش استنتاج من نص الخطأ: البند اللي بيظهر وبيفشل
+  /// أسوأ من بند مش موجود، والسؤال بيتسأل مرة واحدة قبل الرسم. أي فشل
+  /// (الباتش مش مطبَّق، مفيش نت، مفيش تسجيل دخول) معناه «مفيش إمكانيات».
+  Future<StickerCapabilities> stickerCapabilities() async {
+    final db = _db;
+    if (db == null) return StickerCapabilities.none;
+    try {
+      final res = await db.rpc('sticker_edit_capabilities');
+      if (res is! Map) return StickerCapabilities.none;
+      return StickerCapabilities(
+        addToPack: res['add_to_pack'] == true,
+        editSticker: res['edit_sticker'] == true,
+      );
+    } catch (_) {
+      return StickerCapabilities.none;
+    }
+  }
+
+  /// إضافة ملصق موجود لحزمة تانية: صف جديد بنفس المسار، من غير نسخ للملف.
+  ///
+  /// بيرجّع id الصف في الحزمة الهدف — وهو نفسه id الملصق لو كان موجود فيها
+  /// خلاص (السيرفر بيرجّع الموجود بدل ما يكرّره).
+  ///
+  /// بيرمي لو العملية فشلت — الشيت بيعرض السبب ويسيب كل حاجة مكانها.
+  /// الحزمة الهدف لازم تكون بتاعة المستخدم (الدالة بتتحقق).
+  Future<String> addStickerToPack({
+    required String stickerId,
+    required String packId,
+  }) async {
+    final db = _db;
+    if (db == null) throw StateError('مفيش اتصال بالسيرفر');
+    final res = await db.rpc(
+      'add_sticker_to_pack',
+      params: <String, dynamic>{'p_sticker': stickerId, 'p_pack': packId},
+    );
+    if (res is String && res.isNotEmpty) return res;
+    throw StateError('السيرفر رجّع رد مش متوقع');
+  }
+
+  /// تعديل إيموجي/وسوم ملصق. الصورة والمسار ما بيتغيّروش (الصلاحية على
+  /// العمودين دول بس).
+  ///
+  /// بيرمي لو السيرفر رفض — الشيت بيعرض الخطأ ويسيب النص القديم.
+  Future<void> updateStickerEmojis({
+    required String stickerId,
+    required String emojis,
+  }) async {
+    final db = _db;
+    if (db == null) throw StateError('مفيش اتصال بالسيرفر');
+    await db.from('stickers').update(<String, dynamic>{
+      'emojis': emojis,
+    }).eq('id', stickerId);
   }
 
   /// ترتيب حزم المستخدم. السيرفر بيرفض أي id مش بتاعه (الدالة بتحدّث صفوف
