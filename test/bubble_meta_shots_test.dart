@@ -149,6 +149,51 @@ Rect _glyphRect(WidgetTester tester, Finder text) {
 }
 
 
+
+FakeRepository _mixedRepo() {
+  final DateTime at = DateTime(2026, 12, 23, 9, 20);
+  return FakeRepository(
+    me: _me,
+    chats: <ChatSummary>[_chat()],
+    messages: <String, List<ChatMessage>>{
+      'chat-1': <ChatMessage>[
+        ChatMessage(
+          id: 'm1',
+          chatId: 'chat-1',
+          seq: 1,
+          senderId: 'friend',
+          content: 'الحمد لله، خلصت الحاجة اللي كنت شغال عليها امبارح',
+          createdAt: at.subtract(const Duration(minutes: 4)),
+        ),
+        ChatMessage(
+          id: 'm2',
+          chatId: 'chat-1',
+          seq: 2,
+          senderId: 'me',
+          content: 'تمام',
+          createdAt: at.subtract(const Duration(minutes: 3)),
+        ),
+        ChatMessage(
+          id: 'm3',
+          chatId: 'chat-1',
+          seq: 3,
+          senderId: 'me',
+          content: 'هتيجي القعدة النهاردة؟',
+          createdAt: at.subtract(const Duration(minutes: 2)),
+        ),
+        ChatMessage(
+          id: 'm4',
+          chatId: 'chat-1',
+          seq: 4,
+          senderId: 'friend',
+          content: 'أيوه، هاجي بعد الشغل على طول',
+          createdAt: at,
+        ),
+      ],
+    },
+  );
+}
+
 Future<void> _pumpForShot(WidgetTester tester, GlobalKey boundary) async {
   tester.view.physicalSize = const Size(412, 915);
   tester.view.devicePixelRatio = 1.0;
@@ -166,7 +211,7 @@ Future<void> _pumpForShot(WidgetTester tester, GlobalKey boundary) async {
             child: child ?? const SizedBox.shrink(),
           ),
         ),
-        home: ChatScreen(repository: _repo(), me: _me, chat: _chat()),
+        home: ChatScreen(repository: _mixedRepo(), me: _me, chat: _chat()),
       ),
     ),
   );
