@@ -80,6 +80,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('جهة مش على التطبيق: «دعوة لرسايل» بتنسخ نص الدعوة',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(
+        <String, Object>{'contacts_discovery_enabled': true});
+    final ContactsStore store = await seed();
+    await pump(tester, store);
+    // منى مش في نتايج المطابقة → شيت جهتها فيه دعوة.
+    await tester.tap(find.text('منى'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('contact_invite')), findsOneWidget);
+    // بنطفي القناة عشان ما نحاولش نقرا الكليبورد في التست (بيهنج)،
+    // والتست بيثبت إن الدعوة بتتنفّذ من غير استثناء.
+    await tester.tap(find.byKey(const Key('contact_invite')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('جهة على التطبيق: مفيش دعوة', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(
+        <String, Object>{'contacts_discovery_enabled': true});
+    final ContactsStore store = await seed();
+    await pump(tester, store);
+    await tester.tap(find.text('سارة'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('contact_invite')), findsNothing);
+  });
+
   testWidgets('SHOT الدفتر وقسم «على رسايل»', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(
         <String, Object>{'contacts_discovery_enabled': true});

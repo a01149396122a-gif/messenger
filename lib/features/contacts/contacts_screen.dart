@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../design/app_motion.dart';
 import '../../data/chat_repository.dart';
@@ -9,6 +10,7 @@ import '../../data/contacts_consent.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/supabase_chat_repository.dart';
+import '../../design/app_design.dart';
 import '../../theme/contacts_tokens.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
@@ -404,12 +406,35 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
   }
 
+  /// «دعوة لرسايل»: بنجهّز نص قصير فيه اسم التطبيق واسم المستخدم بتاعي
+  /// وبينسخ على الكليبورد — نفس طريقة كود الدعوة في البروفايل (مفيش
+  /// share_plus في المشروع، فالمشاركة اليدوية هي المتاحة).
+  ///
+  /// بتظهر بس لما نبقى **عارفين** إن الجهة مش على التطبيق (المطابقة
+  /// جات وفيه نتايج)، عشان ما نعزمش حد عنده حساب أصلًا.
+  Future<void> _invite(AppContact contact) async {
+    final String me = widget.me?.username ?? '';
+    final String text = me.isEmpty
+        ? 'تعالى على ${appBranding.appName} — تطبيق رسايل.'
+        : 'تعالى على ${appBranding.appName} ودوّر عليّ بـ@$me.';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('نص الدعوة اتنسخ — ابعتهوله')),
+    );
+  }
+
   /// شيت جهة الاتصال: رسالة / مكالمة / تعديل / حذف.
   ///
   /// «رسالة» بتظهر بس لما يبقى فيه طريق فعلي لفتح المحادثة (شاشة أو
   /// كولباك)، عشان مايبقاش فيه زرار بيفتح على الفاضي.
   void _openContact(AppContact contact) {
     final bool canMessage = widget.openChat != null || widget.me != null;
+    // الدعوة بس لما نكون عارفين إن الجهة مش على التطبيق: المطابقة جات
+    // وفيه نتايج، والجهة دي مش منهم.
+    final String? hash = ContactMatchService.hashPhone(contact.phone);
+    final bool canInvite =
+        _matches.isNotEmpty && (hash == null || !_matches.containsKey(hash));
     showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) => SafeArea(
@@ -428,6 +453,17 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(_message(contact));
+                },
+              ),
+            if (canInvite)
+              ListTile(
+                key: const Key('contact_invite'),
+                leading: const Icon(Icons.person_add_alt_1_outlined),
+                title: const Text('دعوة لرسايل'),
+                subtitle: const Text('مش على التطبيق — ابعتله دعوة'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_invite(contact));
                 },
               ),
             ListTile(
