@@ -137,6 +137,29 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     @Volatile
     private var appContext: Context? = null
 
+    /// راية الباك-إند + لقطة ترحيل القناة (SharedPreferences الأصلية).
+    @Volatile
+    private var flagStore: NotificationFlagStore? = null
+
+    /// قنوات الرسائل: الإنشاء الكسول والترحيل من messages_channel_v2.
+    @Volatile
+    private var messageChannels: RasayelNotificationChannels? = null
+
+    private fun flags(context: Context): NotificationFlagStore {
+        return flagStore ?: synchronized(this) {
+            flagStore ?: NotificationFlagStore(context.applicationContext).also { flagStore = it }
+        }
+    }
+
+    private fun channels(context: Context): RasayelNotificationChannels {
+        return messageChannels ?: synchronized(this) {
+            messageChannels ?: RasayelNotificationChannels(
+                context.applicationContext,
+                flags(context),
+            ).also { messageChannels = it }
+        }
+    }
+
     /// ربط الجسر بعملية التطبيق.
     ///
     /// `applicationContext` بس — مفيش Activity هنا: البلجن بيتوصل بمحرّك
@@ -162,12 +185,14 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     ///
     /// لو المستدعي بعت قناة صريحة (مكالمات/تفاعلات/رفع) بنحترمها زي ما هي.
     fun channelFor(playSound: Boolean, vibrate: Boolean, requested: String?): String {
-        if (requested != null &&
-            requested != CHANNEL_DIRECT &&
-            requested != CHANNEL_GROUPS
-        ) {
-            return requested
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return requested ?: CHANNEL_SOUND_VIBRATE
         }
+        val resolved = channels(appContext ?: return requested ?: CHANNEL_SOUND_VIBRATE)
+            .resolveAndEnsureMessageChannel(requested, playSound, vibrate)
+        if (resolved != null) return resolved
+        // مكتوم على مستوى النظام: الاسم بيرجع زي ما هو، والإشعار بيتعرض على
+        // قناة مكتومة (النظام بيبلعه) — نفس السلوك اللي كان قبل الترحيل.
         return when {
             playSound && vibrate -> CHANNEL_SOUND_VIBRATE
             playSound -> CHANNEL_SOUND
@@ -181,91 +206,13 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     /// `createNotificationChannels` بيعدّي على الموجود من غير ما يغيّر
     /// إعداداته، بس بنسأل الأول عشان نضمن إننا **عمرنا** ما بنلمس قناة
     /// موجودة (المستخدم ممكن يكون غيّر صوتها بنفسه من إعدادات النظام).
+    ///
+    /// قنوات الرسائل نفسها (`messages_*_v1`) مابقتش تتعمل هنا: أندرويد
+    /// بيثبّت إعدادات القناة أول ما تتعمل، فكل قناة زيادة بتفضل في شاشة
+    /// إعدادات النظام للأبد. بتتعمل كسولة في [RasayelNotificationChannels]
+    /// عند أول رسالة محتاجة القناة دي بالظبط.
     fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val accent = accentColor(context)
-        val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val ringtoneAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-
-        val wanted = listOf(
-            NotificationChannel(CHANNEL_DIRECT, "الرسائل الخاصة", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "إشعارات المحادثات الفردية مع الرد المباشر"
-                enableVibration(true)
-                enableLights(true)
-                lightColor = accent
-                setShowBadge(true)
-            },
-            NotificationChannel(CHANNEL_GROUPS, "رسائل المجموعات", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "إشعارات المجموعات"
-                enableVibration(true)
-                setShowBadge(true)
-            },
-            NotificationChannel(CHANNEL_CALLS, "المكالمات الواردة", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "تنبيهات المكالمات الصوتية والمرئية"
-                setSound(ringtone, ringtoneAttrs)
-                enableVibration(true)
-                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-            },
-            NotificationChannel(CHANNEL_REACTIONS, "التفاعلات", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "تفاعلات الإيموجي على رسائلك"
-                enableVibration(false)
-                setSound(null, null)
-                setShowBadge(false)
-            },
-            NotificationChannel(CHANNEL_ANNOUNCEMENTS, "تحديثات وإعلانات رسايل", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "إشعارات الإدارة والصيانة والتحديثات"
-                setShowBadge(false)
-            },
-            NotificationChannel(CHANNEL_UPLOAD, "رفع الوسائط", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "تقدم رفع الصور والفيديوهات والصوتيات"
-                enableVibration(false)
-                setSound(null, null)
-                setShowBadge(false)
-            },
-            // مصفوفة الصوت/الاهتزاز الأربعة (نفس مصفوفة الإعدادات في
-            // `NotificationService`): أندرويد ٨+ بياخد الصوت والاهتزاز من
-            // القناة نفسها، مش من الإشعار.
-            NotificationChannel(CHANNEL_SOUND_VIBRATE, "الرسائل (صوت واهتزاز)", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "إشعارات الرسائل بالصوت والاهتزاز"
-                enableVibration(true)
-                enableLights(true)
-                lightColor = accent
-                setShowBadge(true)
-            },
-            NotificationChannel(CHANNEL_SOUND, "الرسائل (صوت)", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "إشعارات الرسائل بالصوت من غير اهتزاز"
-                enableVibration(false)
-                setShowBadge(true)
-            },
-            NotificationChannel(CHANNEL_VIBRATE, "الرسائل (اهتزاز)", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "إشعارات الرسائل بالاهتزاز من غير صوت"
-                setSound(null, null)
-                enableVibration(true)
-                setShowBadge(true)
-            },
-            NotificationChannel(CHANNEL_QUIET, "الرسائل (باهت)", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "بيوصل الدرج من غير نافذة فوق الشاشة"
-                setSound(null, null)
-                enableVibration(false)
-                setShowBadge(true)
-            },
-            NotificationChannel(CHANNEL_SILENT, "الرسائل (صامت)", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "إشعارات الرسائل من غير صوت ولا اهتزاز"
-                setSound(null, null)
-                enableVibration(false)
-                setShowBadge(true)
-            },
-        )
-
-        for (wantedChannel in wanted) {
-            if (manager.getNotificationChannel(wantedChannel.id) == null) {
-                manager.createNotificationChannel(wantedChannel)
-            }
-        }
+        channels(context).ensureBaseChannels()
     }
 
     // ================= قناة الطريقة =================
