@@ -26,11 +26,14 @@ FakeRepository _repo() {
       id: id, chatId: 'chat-1', seq: seq, senderId: s, content: t, createdAt: at.add(Duration(minutes: min)), replyTo: reply);
   return FakeRepository(me: _me, chats: <ChatSummary>[_chat()], messages: <String, List<ChatMessage>>{
     'chat-1': <ChatMessage>[
-      m('m1', 1, 'الحمد لله، خلصت الحاجة اللي كنت شغال عليها امبارح'),
-      m('m2', 2, 'تمام', reply: 'm1', min: 1),
-      m('m3', 3, 'هتيجي القعدة النهاردة؟', min: 2),
-      m('m4', 4, 'الساعة ٧ في القهوة', min: 2),
-      m('m5', 5, 'صباح الخير', s: 'me', min: 3),
+      // مزيج واضح: صادرين، واردين، ورد على صادر — عشان ألوان الفقاعات
+      // تتقاس بالناحية مش بالعين.
+      m('m1', 1, 'إزيك يا عبدالله، أخبار الشغل إيه؟'),
+      m('m2', 2, 'الحمد لله، خلصت الحاجة اللي كنت شغال عليها امبارح', s: 'me', min: 1),
+      m('m3', 3, 'جامد والله، ألف مبروك', reply: 'm2', min: 2),
+      m('m4', 4, 'ربنا يكرمك', s: 'me', min: 3),
+      m('m5', 5, 'هتيجي القعدة النهاردة؟', min: 4),
+      m('m6', 6, 'الساعة ٧ في القهوة', min: 4),
     ],
   });
 }

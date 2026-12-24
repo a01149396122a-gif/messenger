@@ -37,6 +37,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     this.metaIn,
     this.dateChip,
     this.bubbleOutText,
+    this.bar,
+    this.field,
   });
 
   /// اسم البريست اللي بيتخزن في التفضيلات.
@@ -78,19 +80,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// `null` = نفس [textPrimary].
   final Color? bubbleOutText;
 
+  /// سطح بارات الشات (الهيدر والكومبوزر). `null` = [surface].
+  /// الباليت اللي عايزة البارات تتلوّن معاها تحطّه.
+  final Color? bar;
+
+  /// حقل الكتابة جوه الكومبوزر. `null` = [elevated].
+  final Color? field;
+
   /// صندوق الاقتباس: أسود ٢٠٪ فوق الفقاعة نفسها، مش لون مصمت — عشان
   /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
   static const Color _quoteOverlay = Color(0x33000000);
 
-  /// سطح بارات الشات (الهيدر والكومبوزر): #202C33 — نفس درجة الفقاعة
-  /// الواردة، فالرمادي بقى لون واحد و#0B141A هو الأسود الوحيد.
-  ///
-  /// توكن خاص بالشات، مش [surface]: الـsurface بيغذّي الكروت وصفوف
-  /// القوايم في شاشات تانية، وتغييره كان هيغيّر التطبيق كله.
-  static const Color _chatBarSurface = Color(0xFF202C33);
-
-  /// حقل الكتابة جوه الكومبوزر: #2A3942 (درجة أفتح من البار عشان يبان).
-  static const Color _chatFieldSurface = Color(0xFF2A3942);
 
   /// نقش رموز باهت على خلفية الشات.
   ///
@@ -124,6 +124,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     metaOut: Color(0xFFA6C4BE),
     metaIn: Color(0xFF8696A0),
     dateChip: Color(0xFF182229),
+    bar: Color(0xFF202C33),
+    field: Color(0xFF2A3942),
   );
 
   /// واتساب OLED — أسود صافي للشاشات اللي بتوفر طاقة.
@@ -204,6 +206,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     metaIn: Color(0xFF8696A0),
     dateChip: Color(0xFF182229),
     bubbleOutText: Color(0xFF1A1508),
+    // بارات ذهبية: مشتق من الحاوية 50421B بدرجة أغمق عشان الهيدر ما يبقاش
+    // أفتح من الفقاعات.
+    bar: Color(0xFF241E0E),
+    field: Color(0xFF322A15),
   );
 
   /// كل البريستات المتاحة، بترتيب العرض.
@@ -255,10 +261,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
       reactionSelectedBg: accentSoft,
       reactionSelectedBorder: accent,
       reactionSelectedText: accent,
-      topBarBg: _chatBarSurface,
-      inputBarBg: _chatBarSurface,
+      topBarBg: bar ?? surface,
+      inputBarBg: bar ?? surface,
       barDivider: divider,
-      inputFieldBg: _chatFieldSurface,
+      inputFieldBg: field ?? elevated,
       inputFieldBorder: divider,
       inputIcon: textSecondary,
       sendBtnBg: accent,
