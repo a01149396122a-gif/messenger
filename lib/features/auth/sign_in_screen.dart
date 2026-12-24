@@ -38,7 +38,6 @@ class _SignInScreenState extends State<SignInScreen> {
   final _username = TextEditingController();
 
   bool _busy = false;
-  bool _googleBusy = false;
 
   /// التحقق التلقائي بيتفتح بعد أول محاولة إرسال بس: قبل كده الفورم ساكت،
   /// وبعد كده الخطأ بيختفي أول ما الحقل يبقى صالح بدل ما يفضل معلّق تحته.
@@ -82,26 +81,6 @@ class _SignInScreenState extends State<SignInScreen> {
     _displayName.dispose();
     _username.dispose();
     super.dispose();
-  }
-
-  Future<void> _google() async {
-    if (_googleBusy) return;
-    setState(() {
-      _googleBusy = true;
-      _error = null;
-      _info = null;
-    });
-    try {
-      final res = await widget.auth.signInWithGoogle();
-      if (res == null) {
-        // المستخدم قفل نافذة جوجل — مفيش خطأ نعرضه
-        return;
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = AuthService.googleError(e));
-    } finally {
-      if (mounted) setState(() => _googleBusy = false);
-    }
   }
 
   Future<void> _submit() async {
@@ -370,47 +349,6 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                     const SizedBox(height: Space.u24),
-                    OutlinedButton.icon(
-                      onPressed: _googleBusy || _busy ? null : _google,
-                      icon: _googleBusy
-                          ? SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: context.colors.primary,
-                              ),
-                            )
-                          : const Icon(Icons.account_circle_outlined, size: 22),
-                      label: Text(
-                        googleSignInConfigured
-                            ? 'الدخول بجوجل'
-                            : 'الدخول بجوجل (هيتظبط قريب)',
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        foregroundColor: context.colors.primary,
-                        side: BorderSide(color: context.colors.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(context.radii.md),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: Space.u20),
-                    Row(
-                      children: [
-                        Expanded(child: Divider(color: context.colors.border)),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: context.spacing.md),
-                          child: Text('أو بالإيميل',
-                              style: context.texts.bodySmall),
-                        ),
-                        Expanded(child: Divider(color: context.colors.border)),
-                      ],
-                    ),
-                    const SizedBox(height: Space.u24),
-
                     // كارت النموذج: card + r16 + حد ذهبي + ظل card.
                     Container(
                       padding: const EdgeInsets.all(Space.u16),
