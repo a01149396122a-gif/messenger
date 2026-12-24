@@ -6718,10 +6718,9 @@ class _ChatScreenState extends State<ChatScreen>
       alignment: (mine == _ChatBubbleSide.outgoingAtStart)
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
-      // widthFactor: الفقاعة تاخد عرضها هي — الشريحة المعلّقة والزر العائم
-      // بيتحسبوا من صندوقها، ولو الـAlign اتفرّد للعرض كله كانوا طلعوا
-      // على حرف الشاشة مش على حرف الفقاعة.
-      widthFactor: 1,
+      // من غير widthFactor: الـAlign لازم ياخد العرض كله عشان يقدر
+      // يحاذي الفقاعة على حرف الشات. وجوده كان بيخلّيه يتقلّص لعرض ابنه،
+      // فالفقاعة كانت بتتمركز في نص الشاشة بدل ما تلزق على الحرف.
       child: BubbleEnter(
         key: ValueKey<String>('enter-${message.id}'),
         fresh: _fresh.containsKey(message.id),
