@@ -105,6 +105,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// التبويب الحالي: ٠ دردشات، ١ تحديثات، ٢ مكالمات (شريط سفلي زي واتساب).
   int _tab = 0;
 
+  /// فلتر القايمة: الكل / غير مقروءة / المجموعات (شرائح فوق القايمة).
+  ChatListFilter _listFilter = ChatListFilter.all;
+
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
 
@@ -950,7 +953,17 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         if (id != widget.me.id && _blocked.contains(id)) return false;
       }
       return true;
-    }).toList();
+    }).toList()
+      ..removeWhere((ChatSummary c) {
+        switch (_listFilter) {
+          case ChatListFilter.all:
+            return false;
+          case ChatListFilter.unread:
+            return _unreadOf(c) <= 0;
+          case ChatListFilter.groups:
+            return !c.isGroup;
+        }
+      });
 
     // المطابقة على النص المطبَّع (نفس تطبيع البحث في الرسايل): «احمد» بيلاقي
     // «أحمد»، و«2024» بيلاقي «٢٠٢٤». قبل كده كانت `toLowerCase().contains`
@@ -2260,6 +2273,32 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
           // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
           const OfflineStrip(),
+          // شرائح الفلتر: الكل / غير مقروءة / المجموعات.
+          if (!_searching && !_showArchived)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+              child: Wrap(
+                spacing: context.spacing.sm,
+                runSpacing: context.spacing.xs,
+                children: <Widget>[
+                  _hitChip(context,
+                      label: 'الكل',
+                      selected: _listFilter == ChatListFilter.all,
+                      onTap: () =>
+                          setState(() => _listFilter = ChatListFilter.all)),
+                  _hitChip(context,
+                      label: 'غير مقروءة',
+                      selected: _listFilter == ChatListFilter.unread,
+                      onTap: () =>
+                          setState(() => _listFilter = ChatListFilter.unread)),
+                  _hitChip(context,
+                      label: 'المجموعات',
+                      selected: _listFilter == ChatListFilter.groups,
+                      onTap: () =>
+                          setState(() => _listFilter = ChatListFilter.groups)),
+                ],
+              ),
+            ),
           // القايمة بس هي اللي بتتبني مع كل حرف في البحث، مش الهيدر
           // والزر العائم.
           Expanded(
@@ -2651,3 +2690,6 @@ class _UnreadPill extends StatelessWidget {
     );
   }
 }
+
+/// فلتر قائمة المحادثات (الشرائح فوق القايمة).
+enum ChatListFilter { all, unread, groups }
