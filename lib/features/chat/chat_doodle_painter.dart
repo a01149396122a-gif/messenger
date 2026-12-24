@@ -20,7 +20,7 @@ class DoodleTile {
   /// مقاس البلاطة بالـdp. 480: على 340 كان التكرار بيبان كشبكة ضيقة على
   /// 412 (الخلفية بتتقرأ كـwallpaper مش كنسيج)، وواتساب بيكرر على مساحة
   /// أوسع من كده بكتير.
-  static const double size = 480;
+  static const double size = 560;
 
   static final Map<String, Future<ui.Image>> _cache =
       <String, Future<ui.Image>>{};

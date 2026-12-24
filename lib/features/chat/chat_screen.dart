@@ -5873,16 +5873,6 @@ class _ChatScreenState extends State<ChatScreen>
             // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
             // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
             // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
-            padding: barePhoto
-                ? EdgeInsets.zero
-                : const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
-                    // مفيش مساحة محجوزة للذيل: الذيل بيترسم بره الصندوق،
-                    // فالنص بياخد عرض الفقاعة كامل.
-                    start: 4, // design-lint: ok (حشوة الفقاعة 4)
-                    end: 4, // design-lint: ok (حشوة الفقاعة 4)
-                    top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
-                    bottom: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
-                  ),
             constraints: BoxConstraints(
               // نسبة من العرض بسقف مطلق: على 1280 كانت النسبة بتطلع فقاعة
               // 1010px لصورة 220px، يعني ~780px فراغ أخضر.
@@ -5910,7 +5900,21 @@ class _ChatScreenState extends State<ChatScreen>
                       hasTail: firstInGroup,
                       tailAtStart: tailAtStart,
                     ),
-              child: Column(
+              // الحشوة جوه الرسّام مش جوه الـContainer: الرسّام بيرسم
+              // في صندوقه هو، فلو الحشوة كانت برّاه الفقاعة كانت بتترسم
+              // على قد النص بالظبط (24px) والنص كان بيلزق في الحرف.
+              child: Padding(
+                padding: barePhoto
+                    ? EdgeInsets.zero
+                    : const EdgeInsetsDirectional.only( // design-lint: ok (حشوة الفقاعة 4dp)
+                        // مفيش مساحة محجوزة للذيل: الذيل بيترسم بره الصندوق،
+                        // فالنص بياخد عرض الفقاعة كامل.
+                        start: 4, // design-lint: ok (حشوة الفقاعة 4)
+                        end: 4, // design-lint: ok (حشوة الفقاعة 4)
+                        top: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+                        bottom: 6, // design-lint: ok (حشوة الفقاعة الرأسية)
+                      ),
+                child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -6024,6 +6028,7 @@ class _ChatScreenState extends State<ChatScreen>
                   ),
                 ),
               ],
+            ),
             ),
             ),
           ),
