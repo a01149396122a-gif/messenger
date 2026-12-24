@@ -816,8 +816,14 @@ class _MediaViewerState extends State<MediaViewer>
                       if (widget.items.length > 1)
                         Text(
                           '${Ar.number(_safeIndex + 1)} من ${Ar.number(widget.items.length)}',
-                          style: context.typography.meta
-                              .copyWith(color: c.onMediaDim),
+                          // خط الشات مش خط الواجهة: Cairo بيرسم «٢»
+                          // كزاوية حادة، وعلى 12.5 بتتقري مربع. Noto Sans
+                          // Arabic بيرسمها رقم واضح (نفس الخط اللي
+                          // بيستخدمه نص الرسايل).
+                          style: context.typography.meta.copyWith(
+                            color: c.onMediaDim,
+                            fontFamily: AppFonts.chatFamily,
+                          ),
                         ),
                     ],
                   ),
