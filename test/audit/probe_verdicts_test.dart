@@ -17,6 +17,8 @@ import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/stickers/sticker_edit_screen.dart';
 import 'package:messenger/features/chat/stickers/sticker_pack_picker_sheet.dart';
 
+import 'package:messenger/features/chat/chat_screen.dart';
+
 import '../fake_repository.dart';
 import '../fake_status_repository.dart';
 
@@ -46,6 +48,11 @@ List<String> _texts(WidgetTester tester) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  late SemanticsHandle semantics;
+  setUp(() => semantics = TestWidgetsFlutterBinding.ensureInitialized()
+      .ensureSemantics());
+  tearDown(() => semantics.dispose());
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -257,5 +264,144 @@ void main() {
     // ignore: avoid_print
     print('PROBE|sticker-edit|${opened && prefilled ? "PASS" : "FAIL"}'
         '|opened=$opened|prefilled=$prefilled|result=$result');
+  });
+
+  // ============ الشات الجديد: البحث والتحديد والتلميح ============
+
+  Future<void> pumpChat(WidgetTester t, FakeRepository r) async {
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl, child: child!),
+      home: ChatScreen(repository: r, me: r.me, chat: directChat()),
+    ));
+    await _settle(t);
+  }
+
+  /// بيفتح شريط أكشن الرسالة بالضغط المطوّل على أول فقاعة.
+  Future<bool> openMessageBar(WidgetTester t) async {
+    final bubble = find.text('رسالة');
+    if (bubble.evaluate().isEmpty) return false;
+    await t.longPress(bubble.first, warnIfMissed: false);
+    await _settle(t);
+    return find.bySemanticsLabel('المزيد').evaluate().isNotEmpty ||
+        find.byIcon(Icons.more_vert).evaluate().isNotEmpty;
+  }
+
+  /// ⋮ بتاع شريط الأكشن (مش ⋮ بتاع الهيدر).
+  Future<void> tapOverflow(WidgetTester t) async {
+    final overflow = find.bySemanticsLabel('المزيد');
+    final target = overflow.evaluate().isNotEmpty
+        ? overflow.first
+        : find.byIcon(Icons.more_vert).last;
+    await t.tap(target, warnIfMissed: false);
+    await _settle(t);
+  }
+
+  testWidgets('probe: البحث بقى من ⋮ وبيفتح شريط البحث', (t) async {
+    final r = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await pumpChat(t, r);
+    final searchIconInHeader = find.byIcon(Icons.search).evaluate().length;
+    final headerMenu = find.byTooltip('خيارات المحادثة');
+    var menuHasSearch = false;
+    var searchBarOpened = false;
+    if (headerMenu.evaluate().isNotEmpty) {
+      await t.tap(headerMenu.first, warnIfMissed: false);
+      await _settle(t);
+      menuHasSearch = find.text('بحث في المحادثة').evaluate().isNotEmpty;
+      if (menuHasSearch) {
+        await t.tap(find.text('بحث في المحادثة').last, warnIfMissed: false);
+        await _settle(t);
+        searchBarOpened = find.byType(TextField).evaluate().isNotEmpty;
+        final shown = <String>[
+          for (final e in find.byType(Text).evaluate())
+            (e.widget as Text).data ?? ''
+        ].where((s) => s.trim().isNotEmpty).take(10).join(' ~ ');
+        // ignore: avoid_print
+        print('PROBE|chat-search-after|texts=$shown'
+            '|fields=${find.byType(TextField).evaluate().length}');
+      }
+    }
+    // ignore: avoid_print
+    print('PROBE|chat-search|'
+        '${searchIconInHeader == 0 && menuHasSearch && searchBarOpened ? "PASS" : "FAIL"}'
+        '|headerIcon=$searchIconInHeader|menu=$menuHasSearch|bar=$searchBarOpened');
+  });
+
+  testWidgets('probe: «تحديد رسايل» من ⋮ بيفتح وضع التحديد', (t) async {
+    final r = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await pumpChat(t, r);
+    final headerMenu = find.byTooltip('خيارات المحادثة');
+    var inMenu = false;
+    var selectionMode = false;
+    if (headerMenu.evaluate().isNotEmpty) {
+      await t.tap(headerMenu.first, warnIfMissed: false);
+      await _settle(t);
+      inMenu = find.text('تحديد رسايل').evaluate().isNotEmpty;
+      if (inMenu) {
+        await t.tap(find.text('تحديد رسايل').last, warnIfMissed: false);
+        await _settle(t);
+        // وضع التحديد: هيدر التحديد فيه «إلغاء التحديد» وعدّاد.
+        selectionMode =
+            find.bySemanticsLabel('إلغاء التحديد').evaluate().isNotEmpty ||
+                find.text('اختر رسايل').evaluate().isNotEmpty ||
+                find.textContaining('محدد').evaluate().isNotEmpty;
+        final shown = <String>[
+          for (final e in find.byType(Text).evaluate())
+            (e.widget as Text).data ?? ''
+        ].where((s) => s.trim().isNotEmpty).take(10).join(' ~ ');
+        // ignore: avoid_print
+        print('PROBE|chat-select-after|texts=$shown');
+      }
+    }
+    // ignore: avoid_print
+    print('PROBE|chat-select|${inMenu && selectionMode ? "PASS" : "FAIL"}'
+        '|في-القائمة=$inMenu|الوضع=$selectionMode');
+  });
+
+  testWidgets('probe: تلميح التسجيل بيظهر مرة وبيتخزن', (t) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final r = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await pumpChat(t, r);
+    final first = find.text('اضغط مع الاستمرار عشان تسجل').evaluate().isNotEmpty;
+    final understand = find.text('فهمت');
+    if (understand.evaluate().isNotEmpty) {
+      await t.tap(understand.first, warnIfMissed: false);
+      await _settle(t);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getBool('voice_hint_seen_v1');
+    // إعادة فتح الشات بعد «فهمت»: التلميح ما يرجعش.
+    final r2 = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await pumpChat(t, r2);
+    final second = find.text('اضغط مع الاستمرار عشان تسجل').evaluate().isNotEmpty;
+    // ignore: avoid_print
+    print('PROBE|voice-hint|'
+        '${first && stored == true && !second ? "PASS" : "FAIL"}'
+        '|أول-فتح=$first|محفوظ=$stored|تاني-فتح=$second');
+  });
+
+  testWidgets('probe: شريحة الكاميرا بتسأل صورة ولا فيديو', (t) async {
+    final r = FakeRepository(chats: <ChatSummary>[directChat(), groupChat()]);
+    await pumpChat(t, r);
+    // الشرائح مش ظاهرة غير لما شريحة المرفقات تتفتح.
+    final before = find.text('كاميرا').evaluate().isNotEmpty;
+    final attach = find.byIcon(Icons.attach_file_rounded);
+    if (attach.evaluate().isNotEmpty) {
+      await t.tap(attach.first, warnIfMissed: false);
+      await _settle(t);
+    }
+    final chip = find.text('كاميرا');
+    final present = chip.evaluate().isNotEmpty;
+    var asked = false;
+    if (present) {
+      await t.tap(chip.first, warnIfMissed: false);
+      await _settle(t);
+      asked = find.text('صورة').evaluate().isNotEmpty &&
+          find.text('فيديو').evaluate().isNotEmpty;
+    }
+    // ignore: avoid_print
+    print('PROBE|chat-camera|${present && asked ? "PASS" : "FAIL"}'
+        '|قبل-الفتح=$before|شريحة=$present|سأل=$asked');
   });
 }

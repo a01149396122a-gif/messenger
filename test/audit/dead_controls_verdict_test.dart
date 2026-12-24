@@ -519,7 +519,12 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // التلميح بيتخزن في `voice_hint_seen_v1`: لو مش محطوط، أول بناء بيعرض
+    // البانر واللي بعده لأ، فقايمة العناصر بتختلف بين البومبتين والنتيجة
+    // تطلع UNSTABLE. التلميح نفسه ليه بروب مخصوص في probe_verdicts.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'voice_hint_seen_v1': true,
+    });
   });
 
   final auth = AuthService();
