@@ -7,6 +7,9 @@ import '../../theme/design_tokens.dart';
 enum RsAvatarSize {
   sm(Sizes.avatarSm),
   md(Sizes.avatarMd),
+
+  /// صف قائمة المحادثات (48dp من الـAPK).
+  list(Sizes.listAvatar),
   lg(Sizes.avatarLg);
 
   const RsAvatarSize(this.diameter);

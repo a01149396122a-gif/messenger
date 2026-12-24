@@ -894,6 +894,10 @@ abstract final class Sizes {
   static const double avatarSm = 40;
   static const double avatarMd = 52;
   static const double avatarLg = 64;
+
+  /// أفاتار صف قائمة المحادثات: عمود الأفاتار في الـAPK عرضه ٨٠dp
+  /// (16 + 48 + 16) والـWDSProfilePhoto مقاس medium = 48dp.
+  static const double listAvatar = 48;
   static const double listTileMinHeight = 76;
 
   /// قطر أفاتار المكالمة (شاشة ١٢ في المواصفة).
@@ -1212,6 +1216,33 @@ abstract final class Layout {
 
 /// Strict 4/8/12/16/24/32 spacing scale.
 @immutable
+/// نصوص صف قائمة المحادثات — الأرقام من APK واتساب 2.26.49.1.
+///
+/// الاسم `style 0x7f1502e4` = 17sp، والمعاينة `0x7f1502e0` (نمط
+/// `single_msg_tv`) = 15sp، والوقت `0x7f150643` = 12sp. مفيش `lineHeight`
+/// في أي ستايل من التلاتة، فـ`height: null` هنا مقصود: السطر بياخد
+/// مقاييس الخط نفسه زي أندرويد.
+/// عنوان هيدر القائمة — من `layout/0x7f0e0bac` (`toolbar_logo_text`):
+/// 23.5sp، لزقان تحت بـ`paddingBottom` 13dp في بار 56dp.
+abstract final class WaHeaderText {
+  static const double size = 23.5;
+  static const double bottomPadding = 13;
+
+  static const TextStyle title =
+      TextStyle(fontSize: size, fontWeight: FontWeight.w700);
+}
+
+abstract final class WaListRowText {
+  static const TextStyle title =
+      TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+
+  static const TextStyle subtitle =
+      TextStyle(fontSize: 15, fontWeight: FontWeight.w400);
+
+  static const TextStyle time =
+      TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
+}
+
 class AppSpacing extends ThemeExtension<AppSpacing> {
   const AppSpacing({
     required this.xs,

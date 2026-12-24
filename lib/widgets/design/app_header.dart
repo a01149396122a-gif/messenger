@@ -75,6 +75,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.animateTitle = false,
     this.titleWidget,
     this.color,
+    this.backgroundColor,
+    this.titleBottomPadding,
   });
 
   final String title;
@@ -118,6 +120,14 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   /// بتكبر الهيدر بتمرّره، وبتحسب بيه preferredSize بتاعها كمان.
   final double scale;
 
+  /// لو مش null، العنوان بيتحاذى تحت بمسافة [titleBottomPadding] بدل ما
+  /// يتوسّط. هيدر الرئيسية في واتساب كده (`gravity=bottom` + 13dp).
+  final double? titleBottomPadding;
+
+  /// لون خلفية البار. null = لون البار من الثيم ([AppChatColors.topBarBg]).
+  /// قائمة المحادثات بتمرر خلفية الثيم نفسها (#0B141A) زي home في واتساب.
+  final Color? backgroundColor;
+
   /// صورة الأفاتار؛ لو null بنرسم الحروف الأولى.
   final ImageProvider? avatar;
 
@@ -160,7 +170,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
         // حقل البحث أطول من الشريط العادي: من غير المساحة الزيادة دي
         // الحقل كان بيفيض ٢px جوه الـColumn بتاعه (overflow في الـlayout
         // وحدود الحقل بتتقص). الشريط العادي بيفضل ٥٦ زي المواصفة.
-        search != null ? barHeight + Space.u4 : barHeight,
+        search != null ? barHeight + Space.u8 : barHeight,
       );
 
   @override
@@ -173,7 +183,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final search = this.search;
 
     return Material(
-      color: color ?? chat.topBarBg,
+      // الشاشات اللي خلفيتها هي خلفية الثيم (زي قائمة الشات في
+      // واتساب) بتمرر اللون هنا؛ الافتراضي هو لون البار المعتاد.
+      color: backgroundColor ?? color ?? chat.topBarBg,
       child: SafeArea(
         bottom: false,
         child: Container(
@@ -255,10 +267,24 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: onTitleTap,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: Space.u8),
+                          // عنوان الرئيسية في واتساب كلمة علامة ثابتة الحجم:
+                          // مش بتكبر مع تكبير نص النظام، والبار ٥٦ مقفول.
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor:
+                                titleBottomPadding == null ? double.infinity : 1.0,
+                            child: SizedBox(
+                            height: titleBottomPadding == null
+                                ? null
+                                : barHeight * scale,
+                            child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: Space.u8,
+                              end: Space.u8,
+                              bottom: titleBottomPadding ?? 0,
+                            ),
                             child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.end,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Row(
@@ -308,6 +334,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                   ),
                               ],
                             ),
+                          ),
+                          ),
                           ),
                         ),
                       ),
@@ -482,6 +510,8 @@ class _SearchBar extends StatelessWidget {
             controller: search.controller,
             hintText: search.hintText,
             leadingIcon: Icons.search,
+            // حقل البحث في واتساب مالهوش حلقة تركيز سميكة.
+            focusRing: false,
             autofocus: search.autofocus,
             onChanged: search.onChanged,
             onSubmitted: search.onSubmitted,

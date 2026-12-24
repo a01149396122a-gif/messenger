@@ -24,6 +24,7 @@ import '../permissions/permission_prompt.dart';
 import '../chat/chat_snack.dart';
 import '../chat/sticker_import_sheet.dart';
 import '../../design/app_design.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../data/app_update.dart';
 import '../../data/update_notice.dart';
@@ -1862,7 +1863,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
           trailing: Text(
             _timeLabel(hit.createdAt),
-            style: texts.labelSmall?.copyWith(
+            style: WaListRowText.time.copyWith(
               color: context.colors.textSecondary,
             ),
           ),
@@ -1897,12 +1898,28 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     required bool selected,
     required VoidCallback onTap,
   }) {
+    // شكل واتساب: pill بحدود هادية، والمختار بيتعبّى بلمسة أكسنت خفيفة
+    // بدل التعبئة الكاملة وعلامة الصح.
+    final accent = context.p.accent;
     return ChoiceChip(
+      showCheckmark: false,
+      side: BorderSide(
+        color: selected ? accent : context.colors.border,
+        width: Sizes.borderWidth,
+      ),
+      backgroundColor: Colors.transparent,
+      selectedColor: accent.withValues(alpha: Opacities.a16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.circular(context.radii.pill),
+      ),
       label: Text(
         label,
         maxLines: 1,
         softWrap: false,
-        style: context.texts.labelMedium,
+        style: context.texts.labelMedium?.copyWith(
+          color: selected ? accent : context.colors.textSecondary,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        ),
       ),
       labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
       selected: selected,
@@ -1937,7 +1954,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // الشكل ما يتغيرش.
     final Widget leading = saved
         ? RsAvatar.child(
-            size: RsAvatarSize.md,
+            size: RsAvatarSize.list,
             name: title,
             customChild: ColoredBox(
               color: scheme.primary.withValues(alpha: 0.12), // design-lint: ok — شفافية خلفية أيقونة محفوظة، مش حركة
@@ -1956,7 +1973,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             // مالوش لازمة يسمعها مرتين.
             child: ExcludeSemantics(
               child: RsAvatar.child(
-                size: RsAvatarSize.md,
+                size: RsAvatarSize.list,
                 customChild: UserAvatar(
                   uid: chat.isGroup ? null : chat.otherUid(widget.me.id),
                   chatId: chat.isGroup ? chat.id : null,
@@ -1980,7 +1997,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ? context.colors.unreadHighlightBg
           : null,
       leading: leading,
-      gap: context.spacing.md,
+      gap: Space.u16,
       // المواصفة: fromSTEB(16,10,16,10) وارتفاع 76 على الأقل.
       padding: const EdgeInsetsDirectional.fromSTEB(
         Space.u16,
@@ -1992,9 +2009,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // النص الكبير ما يتقصّش: السقف بيتشال في صف المحادثة.
       maxHeight: double.infinity,
       title: title,
-      titleStyle: texts.titleMedium,
+      titleStyle: WaListRowText.title.copyWith(color: texts.titleMedium?.color),
       subtitle: subtitle,
-      subtitleStyle: texts.bodyMedium,
+      subtitleStyle: WaListRowText.subtitle,
       subtitleColor: unread > 0
           ? context.colors.textPrimary
           : context.colors.textSecondary,
@@ -2028,7 +2045,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             builder: (context, scale, child) =>
                 Transform.scale(scale: scale, child: child),
             child: Container(
-              margin: EdgeInsetsDirectional.only(start: context.spacing.sm),
+              margin: const EdgeInsetsDirectional.only(start: Space.u4),
               padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
               constraints: BoxConstraints(
                 minWidth: context.sizes.unreadBadgeMin,
@@ -2039,7 +2056,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 // المحادثة المكتومة شارة أهدى: نفس المقاس بلون مختلف.
                 color: isMuted
                     ? context.colors.unreadBadgeMutedBg
-                    : context.colors.unreadBadgeBg,
+                    : context.p.badge,
                 borderRadius: BorderRadius.circular(context.radii.pill),
               ),
               child: Text(
@@ -2057,12 +2074,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
         SizedBox(width: context.spacing.sm),
         Text(
           _timeLabel(chat.lastMessageAt),
-          style: texts.labelSmall?.copyWith(
+          style: WaListRowText.time.copyWith(
             // طابع الوقت للمحادثة المقروءة كان رمادي فاتح (تباين 1.76:1
             // في الوضع الفاتح). الرمادي الغامق ده بيوصل 4.5+ على
             // الخلفية الفاتحة، وغير المقروء بيفضل بلون العلامة.
             color: unread > 0
-                ? scheme.primary
+                ? context.p.accent
                 : (Theme.of(context).brightness == Brightness.dark
                     ? context.colors.textSecondary
                     : const Color(0xFF5F6B66)), // design-lint: ok (لون إجراء مقصود (هدّام أو ثمب) مش من الباليت)
@@ -2079,10 +2096,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final chats = _chats;
+    // خلفية القائمة = خلفية الثيم (#0B141A) زي home في واتساب
+    // (`root_view` في `0x7f0e0ba0` بياخد `?0x7f0409d8`).
+    final palette = context.p;
     return Scaffold(
+      backgroundColor: palette.bg,
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
       appBar: AppHeader(
+        backgroundColor: palette.bg,
         title: _showArchived ? 'المؤرشفة' : appBranding.appName,
+        // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
+        titleStyle: WaHeaderText.title.copyWith(color: context.colors.textPrimary),
+        titleBottomPadding: WaHeaderText.bottomPadding,
         titleLogo: _showArchived ? null : const AppLogo(size: 26),
         search: _searching
             ? AppHeaderSearch(

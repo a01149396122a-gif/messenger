@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/app_palette.dart';
 import '../../theme/design_tokens.dart';
 
 /// حقل الإدخال الواحد في التطبيق: كبسولة ارتفاعها 52، أيقونة اختيارية،
@@ -12,6 +13,7 @@ class AppField extends StatefulWidget {
     this.hintText,
     this.leadingIcon,
     this.trailing,
+    this.focusRing = false,
     this.onChanged,
     this.onSubmitted,
     this.keyboardType,
@@ -38,6 +40,11 @@ class AppField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final bool obscureText;
   final bool enabled;
+
+  /// حلقة التركيز: خط أكسنت سميك وقت الكتابة. حقول البحث في واتساب مالهاش
+  /// حلقة — بتبقى حدود رفيعة بلون الأكسنت. الشاشات اللي عايزة السلوك
+  /// القديم تسيبها true.
+  final bool focusRing;
   final bool autofocus;
 
   /// رسالة خطأ تحت الحقل؛ وجودها بيغيّر لون الحد.
@@ -88,9 +95,13 @@ class _AppFieldState extends State<AppField> {
     final borderColor = hasError
         ? tokens.danger
         : _focused
-            ? tokens.primary.withValues(alpha: Opacities.a40)
+            ? (widget.focusRing
+                ? tokens.primary
+                : tokens.primary.withValues(alpha: Opacities.a40))
             : tokens.border;
-    final borderWidth = hasError
+    // الحلقة السميكة اختيارية: الافتراضي حد رفيع بلون أهدى، و[focusRing]
+    // بيرجّع الحلقة القديمة للحقول اللي عايزة تنبيه أقوى.
+    final borderWidth = (hasError || (_focused && widget.focusRing))
         ? Sizes.borderWidth + Sizes.borderWidth
         : Sizes.borderWidth;
 
