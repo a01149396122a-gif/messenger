@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show SchedulerPhase;
 
 import '../../data/media_cache.dart';
 import '../../theme/tokens.dart';
+import 'doodle_detail.dart';
 import 'doodle_icons.g.dart';
 
 /// نقش خلفية المحادثة على طريقة واتساب.
@@ -175,9 +176,14 @@ class DoodleTile {
   /// الأيقونات مسارات حقيقية مش خط أيقونات، فسُمك الخط بيتحكم فيه رقم واحد
   /// ([strokeDp]) وبيقسم على معامل التكبير عشان الأيقونة الكبيرة والصغيرة
   /// يطلعوا بنفس السُمك البصري — ده اللي Material Icons مكانش بيسمح بيه.
+  /// الأيقونات بعد إضافة طبقة التفاصيل الداخلية — بتتبني مرة واحدة.
+  static final List<DoodleIcon> _enhancedIcons = <DoodleIcon>[
+    for (final Path p in kDoodleIconPaths) const DoodleDetailBuilder().build(p),
+  ];
+
   static void _glyph(
     Canvas canvas,
-    Path path,
+    DoodleIcon icon,
     double x,
     double y,
     double sizeDp,
@@ -198,7 +204,18 @@ class DoodleTile {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
-    canvas.drawPath(path, p);
+    canvas.drawPath(icon.base, p);
+    // التفاصيل بتختفي تحت ١٦dp: في الأحجام الصغيرة بتتلخبط وتبقى بقعة.
+    if (sizeDp >= 16) {
+      final Paint d = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (strokeDp * 0.68) / scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..isAntiAlias = true;
+      canvas.drawPath(icon.detail, d);
+    }
     canvas.restore();
   }
 
@@ -255,7 +272,7 @@ class DoodleTile {
       ..strokeJoin = StrokeJoin.round;
     final Paint solid = Paint()..color = color;
 
-    final List<Path> motifs = kDoodleIconPaths;
+    final List<DoodleIcon> motifs = _enhancedIcons;
 
     // تكديس عضوي متعدد الأحجام بدل الشبكة المنتظمة (زي واتساب): طبقات
     // كبيرة ثم متوسطة ثم صغيرة تملأ الجيوب، بمسافة أمان بين كل أيقونة
@@ -298,7 +315,7 @@ class DoodleTile {
         placed.add(<double>[x, y, r]);
         final double sizeDp = r * 2;
         final double angle = (_hash(seed + 31) - 0.5) * 1.32; // ±38°
-        final Path icon =
+        final DoodleIcon icon =
             motifs[(_hash(seed + 47) * motifs.length).floor() % motifs.length];
         for (final Offset shift in <Offset>[
           Offset.zero,
