@@ -56,6 +56,14 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     const val CHANNEL_UPLOAD = "media_upload_v1"
     const val CHANNEL_ANNOUNCEMENTS = "announcements_v1"
 
+    // مصفوفة الصوت/الاهتزاز: القناة هي اللي بتحدد الصوت والاهتزاز في
+    // أندرويد ٨+، فكل تركيبة ليها قناة. الأسماء فيها v1 لنفس سبب الباقي:
+    // إعدادات القناة بتتثبّت أول ما تتعمل.
+    const val CHANNEL_SOUND_VIBRATE = "messages_sound_vibrate_v1"
+    const val CHANNEL_SOUND = "messages_sound_v1"
+    const val CHANNEL_VIBRATE = "messages_vibrate_v1"
+    const val CHANNEL_SILENT = "messages_silent_v1"
+
     // ===== الأكشنات والحمولات =====
     // مبنية على اسم الباكدج الفعلي: البث بييجي من برّه التطبيق (النظام)،
     // فالأكشن لازم يكون فريد على الجهاز.
@@ -140,6 +148,24 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
 
     // ================= القنوات =================
 
+    /// القناة المناسبة لتركيبة الصوت/الاهتزاز.
+    ///
+    /// لو المستدعي بعت قناة صريحة (مكالمات/تفاعلات/رفع) بنحترمها زي ما هي.
+    fun channelFor(playSound: Boolean, vibrate: Boolean, requested: String?): String {
+        if (requested != null &&
+            requested != CHANNEL_DIRECT &&
+            requested != CHANNEL_GROUPS
+        ) {
+            return requested
+        }
+        return when {
+            playSound && vibrate -> CHANNEL_SOUND_VIBRATE
+            playSound -> CHANNEL_SOUND
+            vibrate -> CHANNEL_VIBRATE
+            else -> CHANNEL_SILENT
+        }
+    }
+
     /// بتنشئ القنوات الناقصة بس.
     ///
     /// `createNotificationChannels` بيعدّي على الموجود من غير ما يغيّر
@@ -190,6 +216,33 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 setSound(null, null)
                 setShowBadge(false)
             },
+            // مصفوفة الصوت/الاهتزاز الأربعة (نفس مصفوفة الإعدادات في
+            // `NotificationService`): أندرويد ٨+ بياخد الصوت والاهتزاز من
+            // القناة نفسها، مش من الإشعار.
+            NotificationChannel(CHANNEL_SOUND_VIBRATE, "الرسائل (صوت واهتزاز)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "إشعارات الرسائل بالصوت والاهتزاز"
+                enableVibration(true)
+                enableLights(true)
+                lightColor = accent
+                setShowBadge(true)
+            },
+            NotificationChannel(CHANNEL_SOUND, "الرسائل (صوت)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "إشعارات الرسائل بالصوت من غير اهتزاز"
+                enableVibration(false)
+                setShowBadge(true)
+            },
+            NotificationChannel(CHANNEL_VIBRATE, "الرسائل (اهتزاز)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "إشعارات الرسائل بالاهتزاز من غير صوت"
+                setSound(null, null)
+                enableVibration(true)
+                setShowBadge(true)
+            },
+            NotificationChannel(CHANNEL_SILENT, "الرسائل (صامت)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "إشعارات الرسائل من غير صوت ولا اهتزاز"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(true)
+            },
         )
 
         for (wantedChannel in wanted) {
@@ -216,6 +269,8 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     return
                 }
                 val senderName = call.argument<String>("senderName").orEmpty()
+                val playSound = call.argument<Boolean>("playSound") ?: true
+                val vibrate = call.argument<Boolean>("vibrate") ?: true
                 showMessagingNotification(
                     context = context,
                     chatId = chatId,
@@ -223,9 +278,11 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     senderName = senderName,
                     messageId = messageId,
                     body = call.argument<String>("body").orEmpty(),
-                    channelId = call.argument<String>("channelId") ?: CHANNEL_DIRECT,
+                    // القناة بتتحدد من مصفوفة الصوت/الاهتزاز، إلا لو
+                    // المستدعي بعت قناة مش من قنوات الرسائل.
+                    channelId = channelFor(playSound, vibrate, call.argument<String>("channelId")),
                     isGroup = call.argument<Boolean>("isGroup") ?: false,
-                    playSound = call.argument<Boolean>("playSound") ?: true,
+                    playSound = playSound,
                     timestampMs = call.argument<Number>("timestampMs")?.toLong()
                         ?: System.currentTimeMillis(),
                     avatarBytes = call.argument<ByteArray>("avatarBytes"),
@@ -507,13 +564,8 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             .setColor(accentColor(context))
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(
-                if (channelId == CHANNEL_DIRECT) {
-                    NotificationCompat.PRIORITY_HIGH
-                } else {
-                    NotificationCompat.PRIORITY_DEFAULT
-                },
-            )
+            // كل قنوات الرسائل IMPORTANCE_HIGH، فالأولوية عالية دايمًا.
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setGroup(GROUP_MESSAGES)
             .setAutoCancel(true)
             .setOnlyAlertOnce(!playSound)
@@ -522,6 +574,20 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             .addAction(readAction)
             .addAction(muteAction)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            // نسخة شاشة القفل: من غيرها أندرويد بيعرض «محتويات مخفية» —
+            // يعني المستخدم مش شايف حتى مين كلّمه. نفس سلوك مسار
+            // `NotificationPrivacy.addPublicVersion` في الدارت.
+            .setPublicVersion(
+                NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(smallIcon)
+                    .setColor(accentColor(context))
+                    .setContentTitle(chatTitle)
+                    .setContentText("رسالة جديدة")
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setOnlyAlertOnce(true)
+                    .setSilent(true)
+                    .build(),
+            )
 
         if (!playSound) builder.setSilent(true)
 

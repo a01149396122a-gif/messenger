@@ -62,9 +62,11 @@ class NativePendingAction {
 
 /// الطرف الـDart من جسر الإشعارات الأصلي (`RasayelNotificationBridge.kt`).
 ///
-/// المسؤوليات هنا أربعة بس: قراءة طابور الأفعال وتأكيدها، مسح إشعار رسالة
-/// اتشالت، وطلب تبديل أيقونة التطبيق. عرض الإشعار نفسه لسه على
-/// `flutter_local_notifications` — الجسر مش بديل ليه في النسخة دي.
+/// المسؤوليات: عرض كارت المحادثة ([showMessage])، قراءة طابور الأفعال
+/// وتأكيدها، مسح إشعار رسالة اتشالت، وطلب تبديل أيقونة التطبيق.
+///
+/// العرض بقى على الجسر الأصلي (`RasayelNotificationBridge.kt`): كارت
+/// `MessagingStyle` بسجل آخر رسائل المحادثة ورد مباشر من شاشة القفل.
 ///
 /// كل نداء بيتحوّل لـ«مفيش» على غير أندرويد وفي الاختبارات (مفيش قناة
 /// أصلية هناك)، فالمستدعي مش محتاج يتحقق من المنصة.
@@ -110,6 +112,50 @@ class NativeNotificationBridge {
     if (call.method != _onPendingAction) return;
     final action = NativePendingAction.fromMap(call.arguments);
     if (action != null) _onAction?.call(action);
+  }
+
+  /// بيعرض/بيحدّث كارت إشعار المحادثة على الجسر الأصلي.
+  ///
+  /// نفس النداء لنفس المحادثة بيحدّث الكارت بدل ما يعمل واحد جديد (الجسر
+  /// بيحتفظ بسجل الرسائل لكل محادثة). بيرجّع `false` لو المنصة مش أندرويد
+  /// أو النداء فشل، عشان المستدعي يعرف يستخدم المسار البديل.
+  Future<bool> showMessage({
+    required String chatId,
+    required String messageId,
+    required String senderName,
+    required String body,
+    String? chatTitle,
+    String? channelId,
+    bool isGroup = false,
+    bool playSound = true,
+    bool vibrate = true,
+    DateTime? timestamp,
+    Uint8List? avatarBytes,
+  }) async {
+    if (!_supported) return false;
+    if (chatId.isEmpty || messageId.isEmpty) return false;
+    try {
+      final bool? ok = await _channel.invokeMethod<bool>(
+        'showMessageNotification',
+        <String, Object?>{
+          'chatId': chatId,
+          'messageId': messageId,
+          'senderName': senderName,
+          'chatTitle': chatTitle ?? senderName,
+          'body': body,
+          if (channelId != null) 'channelId': channelId,
+          'isGroup': isGroup,
+          'playSound': playSound,
+          'vibrate': vibrate,
+          'timestampMs':
+              (timestamp ?? DateTime.now()).millisecondsSinceEpoch,
+          if (avatarBytes != null) 'avatarBytes': avatarBytes,
+        },
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// الأفعال المستنية في طابور Kotlin (الأقدم الأول).
