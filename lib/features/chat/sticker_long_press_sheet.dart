@@ -38,11 +38,9 @@ Future<void> showStickerActions(
   required Future<void> Function() onDelete,
   bool canAddToPack = false,
   bool canEdit = false,
-  bool canReorderStickers = false,
   bool sharedAcrossPacks = false,
   Future<void> Function()? onAddToPack,
   Future<void> Function()? onEdit,
-  Future<void> Function()? onReorderStickers,
 }) {
   return showAppSheet<void>(
     context: context,
@@ -59,8 +57,6 @@ Future<void> showStickerActions(
       canDelete: canDelete,
       canAddToPack: canAddToPack && onAddToPack != null,
       canEdit: canEdit && onEdit != null,
-      canReorderStickers:
-          canReorderStickers && onReorderStickers != null,
       sharedAcrossPacks: sharedAcrossPacks,
       onToggleFavorite: onToggleFavorite,
       onOpenPack: onOpenPack,
@@ -68,7 +64,6 @@ Future<void> showStickerActions(
       onDelete: onDelete,
       onAddToPack: onAddToPack,
       onEdit: onEdit,
-      onReorderStickers: onReorderStickers,
     ),
   );
 }
@@ -83,7 +78,6 @@ class _StickerActionSheet extends StatefulWidget {
     required this.canDelete,
     required this.canAddToPack,
     required this.canEdit,
-    required this.canReorderStickers,
     required this.sharedAcrossPacks,
     required this.onToggleFavorite,
     required this.onOpenPack,
@@ -91,7 +85,6 @@ class _StickerActionSheet extends StatefulWidget {
     required this.onDelete,
     this.onAddToPack,
     this.onEdit,
-    this.onReorderStickers,
   });
 
   final StickerPack pack;
@@ -102,7 +95,6 @@ class _StickerActionSheet extends StatefulWidget {
   final bool canDelete;
   final bool canAddToPack;
   final bool canEdit;
-  final bool canReorderStickers;
 
   /// الملصق موجود في أكتر من حزمة (نفس المسار). ساعتها «إزالة» بتشيله من
   /// الحزمة دي بس، والحزم التانية بتفضل فيها — والرسالة لازم تقول كده.
@@ -114,7 +106,6 @@ class _StickerActionSheet extends StatefulWidget {
   final Future<void> Function() onDelete;
   final Future<void> Function()? onAddToPack;
   final Future<void> Function()? onEdit;
-  final Future<void> Function()? onReorderStickers;
 
   @override
   State<_StickerActionSheet> createState() => _StickerActionSheetState();
@@ -187,19 +178,6 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                 label: 'تعديل',
                 onTap: () async {
                   final Future<void> Function()? run = widget.onEdit;
-                  if (run == null) return;
-                  Navigator.of(context).pop();
-                  await run();
-                },
-              ),
-            if (widget.canReorderStickers)
-              _row(
-                key: const Key('sticker-action-reorder'),
-                icon: Icons.swap_vert,
-                label: 'ترتيب الملصقات',
-                onTap: () async {
-                  final Future<void> Function()? run =
-                      widget.onReorderStickers;
                   if (run == null) return;
                   Navigator.of(context).pop();
                   await run();

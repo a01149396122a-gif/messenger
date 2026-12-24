@@ -42,6 +42,7 @@ class StickerCapabilities {
     required this.addToPack,
     required this.editSticker,
     this.reorderStickers = false,
+    this.editAllPacks = false,
   });
 
   /// الدالة `add_sticker_to_pack` موجودة على السيرفر.
@@ -54,6 +55,10 @@ class StickerCapabilities {
   ///
   /// افتراضي false: عميل جديد مع سيرفر عليه patch_140 بس مش هيعرض ترتيب.
   final bool reorderStickers;
+
+  /// دالة `set_sticker_emojis` موجودة (patch_148): التعديل بيمشي على كل
+  /// صفوف نفس الملف في حزم المستخدم، مش على صف الحزمة دي بس.
+  final bool editAllPacks;
 
   /// الباتش مش مطبَّق (أو مفيش اتصال): مفيش بنود.
   static const StickerCapabilities none = StickerCapabilities(
@@ -278,6 +283,7 @@ class StickerStore {
         addToPack: res['add_to_pack'] == true,
         editSticker: res['edit_sticker'] == true,
         reorderStickers: res['reorder'] == true,
+        editAllPacks: res['edit_all_packs'] == true,
       );
     } catch (_) {
       return StickerCapabilities.none;
@@ -318,6 +324,26 @@ class StickerStore {
     await db.from('stickers').update(<String, dynamic>{
       'emojis': emojis,
     }).eq('id', stickerId);
+  }
+
+  /// تعديل الإيموجي/الوسوم على كل صفوف نفس الملف في حزم المستخدم.
+  ///
+  /// الإيموجي صفة الملف مش صفة الصف: نفس الملصق ممكن يكون في كذا حزمة
+  /// بصفوف مختلفة ونفس المسار، فالتحديث الصف-بصف كان بيسيب نسخة الحزمة
+  /// التانية بنص قديم. بيرمي لو السيرفر رفض.
+  Future<void> setStickerEmojisEverywhere({
+    required String stickerId,
+    required String emojis,
+  }) async {
+    final db = _db;
+    if (db == null) throw StateError('مفيش اتصال بالسيرفر');
+    await db.rpc(
+      'set_sticker_emojis',
+      params: <String, dynamic>{
+        'p_sticker': stickerId,
+        'p_emojis': emojis,
+      },
+    );
   }
 
   /// ترتيب ملصقات حزمة واحدة. الحزمة لازم تكون بتاعتي (الدالة بتتحقق)،

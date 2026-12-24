@@ -85,6 +85,14 @@ class _FakeStickerStore implements StickerStore {
   }
 
   @override
+  Future<void> setStickerEmojisEverywhere({
+    required String stickerId,
+    required String emojis,
+  }) async {
+    editedEmojis.add((stickerId: stickerId, emojis: emojis));
+  }
+
+  @override
   Future<List<StickerPack>> installedPacks() async => packs;
 
   @override

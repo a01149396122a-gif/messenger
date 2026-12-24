@@ -18,18 +18,26 @@ import '../cached_media_image.dart';
 Future<String?> showStickerEditScreen(
   BuildContext context, {
   required StickerItem sticker,
+  String? scopeNote,
 }) {
   return Navigator.of(context).push<String>(
     AppPageRoute<String>(
-      builder: (_) => StickerEditScreen(sticker: sticker),
+      builder: (_) => StickerEditScreen(sticker: sticker, scopeNote: scopeNote),
     ),
   );
 }
 
 class StickerEditScreen extends StatefulWidget {
-  const StickerEditScreen({super.key, required this.sticker});
+  const StickerEditScreen({
+    super.key,
+    required this.sticker,
+    this.scopeNote,
+  });
 
   final StickerItem sticker;
+
+  /// مدى التعديل زي ما السيرفر بيعمله فعلًا (صف واحد أو كل الحزم).
+  final String? scopeNote;
 
   /// أقصى طول للنص. عمود `emojis` مش عليه قيد في السيرفر، بس الحقل ده
   /// للإيموجي/كلمة بحث مش لوصف.
@@ -161,6 +169,22 @@ class _StickerEditScreenState extends State<StickerEditScreen> {
               padding: const EdgeInsetsDirectional.fromSTEB(
                 Space.u16,
                 Space.u8,
+                Space.u16,
+                0,
+              ),
+              child: Text(
+                widget.scopeNote ?? 'الصورة نفسها ما بتتغيّرش من هنا.',
+                key: const Key('sticker-edit-scope'),
+                style: context.typography.subtitle.copyWith(
+                  fontSize: TypeSizes.s14,
+                  color: c.onMediaDim,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.u16,
+                Space.u4,
                 Space.u16,
                 0,
               ),

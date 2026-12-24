@@ -1,4 +1,4 @@
--- patch_148_stickers_reorder_ROLLBACK.sql
+-- patch_140_stickers_reorder_ROLLBACK.sql
 -- تراجع patch_148_stickers_reorder.sql.
 --
 -- بيشيل reorder_pack_stickers ويرجّع sticker_edit_capabilities لنسخة
@@ -6,6 +6,8 @@
 -- مكانه: `position` عمود عادي، والتراجع مش بيلغيه.
 
 begin;
+
+drop function if exists public.set_sticker_emojis(uuid, text);
 
 drop function if exists public.reorder_pack_stickers(uuid, uuid[]);
 
@@ -47,3 +49,5 @@ commit;
 --   -- المتوقع: ERROR: function does not exist
 --   select public.sticker_edit_capabilities();
 --   -- المتوقع: {"add_to_pack": ..., "edit_sticker": ...} من غير reorder
+--   select public.set_sticker_emojis('<sticker>'::uuid, '');
+--   -- المتوقع: ERROR: function does not exist

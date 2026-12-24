@@ -92,6 +92,67 @@ $$;
 revoke all on function public.reorder_pack_stickers(uuid, uuid[]) from public, anon;
 grant execute on function public.reorder_pack_stickers(uuid, uuid[]) to authenticated;
 
+-- ------------------------------------------------------------
+-- تعديل الإيموجي في كل حزم المستخدم
+-- ------------------------------------------------------------
+-- الإيموجي صفة الملف مش صفة الصف: الملصق الواحد ممكن يكون في كذا حزمة
+-- بصفوف مختلفة ونفس المسار. التحديث الصف-بصف كان بيخلي نسخة الحزمة دي
+-- تتغير والباقي لأ — والبحث في الملصقات بيلاقي نتيجة مختلفة حسب التاب.
+-- الدالة دي بتكتب النص على كل صفوف نفس المسار في حزم المستخدم، وبرضه
+-- بترفض لو الملصق مش من حزمه.
+create or replace function public.set_sticker_emojis(
+  p_sticker uuid,
+  p_emojis text
+)
+returns int
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me     uuid := (select auth.uid());
+  v_path   text;
+  v_len    int;
+  v_count  int;
+begin
+  if v_me is null then
+    raise exception 'unauthorized' using errcode = '42501';
+  end if;
+
+  if p_sticker is null then
+    raise exception 'sticker required' using errcode = '22023';
+  end if;
+
+  v_len := coalesce(char_length(btrim(coalesce(p_emojis, ''))), 0);
+  if v_len > 60 then
+    raise exception 'emojis too long' using errcode = '22023';
+  end if;
+
+  -- الملصق لازم يكون في حزمة بتاعتي.
+  select s.path into v_path
+    from public.stickers s
+    join public.sticker_packs p on p.id = s.pack_id
+   where s.id = p_sticker
+     and p.owner_id = v_me;
+  if v_path is null then
+    raise exception 'sticker not yours' using errcode = '42501';
+  end if;
+
+  update public.stickers s
+     set emojis = btrim(coalesce(p_emojis, ''))
+    from public.sticker_packs p
+   where p.id = s.pack_id
+     and p.owner_id = v_me
+     and s.path = v_path;
+
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.set_sticker_emojis(uuid, text) from public, anon;
+grant execute on function public.set_sticker_emojis(uuid, text) to authenticated;
+
 -- نفس دالة patch_140، بزيادة مفتاح reorder.
 create or replace function public.sticker_edit_capabilities()
 returns jsonb
@@ -124,6 +185,13 @@ as $$
         join pg_namespace n on n.oid = pr.pronamespace
        where n.nspname = 'public'
          and pr.proname = 'reorder_pack_stickers'
+    ),
+    'edit_all_packs', exists (
+      select 1
+        from pg_proc pr
+        join pg_namespace n on n.oid = pr.pronamespace
+       where n.nspname = 'public'
+         and pr.proname = 'set_sticker_emojis'
     )
   );
 $$;
@@ -135,7 +203,7 @@ commit;
 
 -- التحقق بعد التطبيق:
 --   select public.sticker_edit_capabilities();
---   -- المتوقع: {"add_to_pack": true, "edit_sticker": true, "reorder": true}
+--   -- المتوقع: {"add_to_pack": true, "edit_sticker": true, "reorder": true, "edit_all_packs": true}
 --
 --   -- كعميل authenticated على حزمة بتاعتي:
 --   select public.reorder_pack_stickers('<pack>', array['<s2>','<s1>']::uuid[]);

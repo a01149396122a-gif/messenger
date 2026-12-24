@@ -436,7 +436,34 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     );
   }
 
+  /// الحزمة المعروضة دلوقتي (تاب حزمة، مش المفضلة/الأخيرة).
+  StickerPack? _currentPack() {
+    final packs = _packs;
+    final tab = _tab;
+    if (packs == null || tab < 0 || tab >= packs.length) return null;
+    return packs[tab];
+  }
+
+  /// زرار «ترتيب الملصقات» في هيدر الحزمة: لصاحب الحزمة، ولو السيرفر عنده
+  /// دالة الترتيب. غير كده مش بيرسم خالص.
+  Widget? _reorderAction() {
+    final pack = _currentPack();
+    if (pack == null) return null;
+    if (pack.id == BuiltinStickers.packId) return null;
+    if (!_caps.reorderStickers) return null;
+    final me = widget.store.currentUserId;
+    if (pack.ownerId != null && pack.ownerId != me) return null;
+    return IconButton(
+      key: const ValueKey<String>('sticker_pack_reorder_button'),
+      tooltip: 'ترتيب ملصقات الحزمة',
+      onPressed: () => _reorderStickers(pack),
+      icon: const Icon(Icons.swap_vert, size: Sizes.iconSm),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
   Widget _header() {
+    final Widget? reorder = _reorderAction();
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
           context.spacing.lg, context.spacing.sm, context.spacing.sm, Space.u0),
@@ -505,6 +532,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               ],
             ),
           ),
+          if (reorder != null) reorder,
           IconButton(
             key: const ValueKey<String>('sticker_search_button'),
             tooltip: 'بحث في الملصقات',
@@ -820,8 +848,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     final first = _firstServerIndex(packs);
     final bool onServer = pack.id != BuiltinStickers.packId &&
         !BuiltinStickers.isBuiltinPath(sticker.path);
-    final String? me = widget.store.currentUserId;
-    final bool mine = pack.ownerId == null || pack.ownerId == me;
     await showStickerActions(
       context,
       pack: pack,
@@ -833,8 +859,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       canDelete: onServer,
       canAddToPack: onServer && _caps.addToPack,
       canEdit: onServer && _caps.editSticker,
-      // الترتيب لصاحب الحزمة بس (السيرفر بيرفض غير كده).
-      canReorderStickers: onServer && mine && _caps.reorderStickers,
       sharedAcrossPacks: _sharedAcrossPacks(pack, sticker),
       onToggleFavorite: () => _toggleFavorite(sticker),
       onOpenPack: () {
@@ -845,7 +869,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       onDelete: () => _deleteSticker(pack, sticker),
       onAddToPack: () => _addToPack(pack, sticker),
       onEdit: () => _editSticker(pack, sticker),
-      onReorderStickers: () => _reorderStickers(pack),
     );
   }
 
@@ -976,20 +999,35 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   }
 
   /// تعديل إيموجي/وسوم ملصق. الصورة ما بتتغيّرش.
+  ///
+  /// المدى بيتحدد بالسيرفر: مع patch_148 النص بيتكتب على كل صفوف نفس الملف
+  /// في حزمي (الإيموجي صفة الملف)، وقبل كده على صف الحزمة دي بس — والشاشة
+  /// بتقول للمستخدم أي واحد فيهم بيحصل.
   Future<void> _editSticker(StickerPack pack, StickerItem sticker) async {
     if (!mounted) return;
+    final bool everywhere = _caps.editAllPacks;
     final String? emojis = await showStickerEditScreen(
       context,
       sticker: sticker,
+      scopeNote: everywhere
+          ? 'التعديل بيمشي على الملصق في كل حزمك.'
+          : 'التعديل بيمشي على الملصق في الحزمة دي بس.',
     );
     if (emojis == null || !mounted) return;
     if (emojis == sticker.emojis) return;
 
     try {
-      await widget.store.updateStickerEmojis(
-        stickerId: sticker.id,
-        emojis: emojis,
-      );
+      if (everywhere) {
+        await widget.store.setStickerEmojisEverywhere(
+          stickerId: sticker.id,
+          emojis: emojis,
+        );
+      } else {
+        await widget.store.updateStickerEmojis(
+          stickerId: sticker.id,
+          emojis: emojis,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'مش قادر أحفظ تعديل الملصق — جرّب تاني.');
@@ -1000,7 +1038,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
       _error = null;
       _packs = <StickerPack>[
         for (final StickerPack item in _packs ?? const <StickerPack>[])
-          if (item.id != pack.id)
+          if (!everywhere && item.id != pack.id)
             item
           else
             StickerPack(
@@ -1010,7 +1048,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               ownerId: item.ownerId,
               stickers: <StickerItem>[
                 for (final StickerItem s in item.stickers)
-                  if (s.id != sticker.id)
+                  if (!everywhere && s.id != sticker.id)
+                    s
+                  else if (everywhere && s.path != sticker.path)
                     s
                   else
                     StickerItem(id: s.id, path: s.path, emojis: emojis),
