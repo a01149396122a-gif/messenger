@@ -435,7 +435,9 @@ abstract final class ChatTypography {
 
   /// الوقت جوه الفقاعة — أرقام بعرض متساوٍ عشان الفقاعة ماتتغيرش بين
   /// 10:11 و10:48.
-  static const double timeSize = 11.5;
+  /// مقاس من سكرين شوت المستخدم: ارتفاع سطر الوقت ٣٣px على كثافة ٣x
+  /// = ١١dp شاملة الصاعد والنازل. كان 11.5.
+  static const double timeSize = 11;
   static const FontFeature tabular = FontFeature.tabularFigures();
 
   /// شيب التاريخ.

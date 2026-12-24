@@ -230,6 +230,8 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'battery_exemption_prompt_v1': true,
+      // المستخدم ضغط «فهمت» قبل كده: تلميح التسجيل مابيرجعش تاني.
+      'voice_hint_seen_v1': true,
     });
   });
 

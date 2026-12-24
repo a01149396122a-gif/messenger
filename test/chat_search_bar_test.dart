@@ -69,7 +69,10 @@ Future<FakeRepository> _open(WidgetTester tester) async {
     home: ChatScreen(repository: repo, me: repo.me, chat: chat),
   ));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('دوّر في المحادثة'));
+  // البحث بقى في قائمة ⋮ زي واتساب (ماكانش أيقونة في الهيدر).
+  await tester.tap(find.byTooltip('خيارات المحادثة'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث في المحادثة'));
   await tester.pumpAndSettle();
   return repo;
 }

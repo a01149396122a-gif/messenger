@@ -171,7 +171,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// صندوق الاقتباس: أسود ٢٠٪ فوق الفقاعة نفسها، مش لون مصمت — عشان
   /// يبان بنفس الدرجة على الفقاعة الصادرة والواردة زي واتساب.
-  static const Color _quoteOverlay = Color(0x33000000);
+  /// خلفية صندوق الاقتباس: أسود بشفافية ١٣٪ فوق الفقاعة.
+  /// مقاس من لقطة المستخدم: الفقاعة #134D37 والاقتباس جواها #134333 —
+  /// نسبة القناة الخضرا 67/77 = 0.87، يعني شفافية ~0.13. كان 0x33 (٢٠٪).
+  static const Color _quoteOverlay = Color(0x22000000);
 
 
   /// نقش رموز باهت على خلفية الشات.
@@ -186,15 +189,18 @@ class AppPalette extends ThemeExtension<AppPalette> {
   static const AppPalette waDark = AppPalette(
     name: 'waDark',
     brightness: Brightness.dark,
-    bg: Color(0xFF0B141A),
-    surface: Color(0xFF121B22),
-    elevated: Color(0xFF1F2C34),
-    // #005C4B هو أخضر الفقاعة الصادرة في واتساب الداكن. اتقاس من لقطة
-    // المستخدم على جهازه: (0,87,71) بعد ضغط JPEG — أقرب قيمة لـ#005C4B.
-    // اللي كان قبل كده (#134433) محسوب من #144D37 بشفافية 0.85، وده أغمق
-    // من اللي واتساب بيعرضه فعلًا.
-    bubbleOut: Color(0xFF005C4B),
-    bubbleIn: Color(0xFF202C33),
+    // الثيم الداكن الجديد لواتساب (٢٠٢٦): فحمي محايد، مش أخضر مسوّد.
+    // الأرقام دي مقاسة من لقطتين للمستخدم على واتساب الحقيقي (1080x2400):
+    // الخلفية والهيدر #0B1014، الوارد #1F272A، الصادر #134D37.
+    //
+    // قبل كده كنا على #0B141A و#005C4B — وده كان صح على لقطة **قديمة**
+    // (واتساب غيّر الباليت)، وده اللي كان بيخلّي الشكل «أخضر مسوّد» مش
+    // زي اللي على جهازه.
+    bg: Color(0xFF0B1014),
+    surface: Color(0xFF0B1014),
+    elevated: Color(0xFF1F272A),
+    bubbleOut: Color(0xFF134D37),
+    bubbleIn: Color(0xFF1F272A),
     accent: Color(0xFF00A884),
     accentSoft: Color(0x2800A884),
     gold: Color(0xFFD4AF37),
@@ -206,10 +212,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textMuted: Color(0xFF667781),
     reactionBg: Color(0xFF1F2C34),
     tickRead: Color(0xFF53BDEB),
-    tickSent: Color(0xFFA6C4BE),
+    tickSent: Color(0xFF8FAEA2),
     scrim: Color(0x99000000),
     doodle: true,
-    metaOut: Color(0xFFA6C4BE),
+    // الوقت فوق الأخضر: مقاس من سكرين شوت المستخدم = #85B6B3 بعد ضغط
+    // JPEG (الحد الحاد بيغمّق)، فالقيمة النضيفة أقرب لـ#8FAEA2. قبل كده
+    // كان #A6C4BE — أفتح وأخضر من اللي واتساب بيرسمه.
+    metaOut: Color(0xFF8FAEA2),
     metaIn: Color(0xFF8696A0),
     dateChip: Color(0xFF182229),
     bar: Color(0xFF202C33),
@@ -218,7 +227,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     field: Color(0x1AFFFFFF),
     badge: Color(0xFF00A884),
     link: Color(0xFF53BDEB),
-    wallpaper: Color(0xFF0B141A),
+    wallpaper: Color(0xFF0B1014),
     doodleTint: Color(0x0AFFFFFF),
     extra: Color(0xFF161717),
   );

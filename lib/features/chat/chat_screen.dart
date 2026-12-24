@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
@@ -673,6 +674,7 @@ class _ChatScreenState extends State<ChatScreen>
         VoiceService.instance.positionStream.listen(_onVoicePosition);
     WidgetsBinding.instance.addObserver(this);
     _initVoiceRecorder();
+    unawaited(_loadVoiceHintSeen());
     _scroll.addListener(_onScroll);
     _scroll.addListener(_scheduleAutoplay);
     // المحادثة المفتوحة مش بنبعت إشعارات عنها
@@ -2506,7 +2508,10 @@ class _ChatScreenState extends State<ChatScreen>
     try {
       switch (action) {
         case 'search':
-          _openSearch();
+          // شريط البحث في الهيدر، مش الشيت القديم: كان فيه اتنين بحث،
+          // واحد في أيقونة الهيدر وواحد في القائمة — والقائمة كانت بتفتح
+          // الشيت القديم. دلوقتي الاتنين بيوصلوا لنفس الشريط.
+          _enterSearchMode();
         case 'call':
           _startVoiceCall();
         case 'callHistory':
@@ -4104,6 +4109,11 @@ class _ChatScreenState extends State<ChatScreen>
   /// وبياكل اللمس عن صف الشرائح. بقى بانر **جوه** الكومبوزر فوق الشرائح،
   /// وبيختفي عند أول تفاعل مع أي كنترول في الكومبوزر.
   bool _voiceHint = true;
+
+  /// تلميح «اضغط مع الاستمرار عشان تسجل» بيظهر **مرة واحدة في العمر**،
+  /// وبعد «فهمت» ما يرجعش تاني. قبل كده كان بيبدأ `true` في كل مرة
+  /// الشات بتتفتح، فكان بيقعد شريط دايم فوق الكومبوزر — وده مش واتساب.
+  static const String _voiceHintSeenKey = 'voice_hint_seen_v1';
 
   /// مفتاح زر ⋮ في شريط الأكشن — قائمة ⋮ بتتفتح تحته بالظبط.
   final GlobalKey _overflowKey = GlobalKey();
@@ -7682,6 +7692,29 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// تلميح التسجيل — بانر جوه الكومبوزر مش SnackBar عايم.
+  /// بيقفل التلميح نهائي على الجهاز.
+  Future<void> _dismissVoiceHint() async {
+    if (_voiceHint) setState(() => _voiceHint = false);
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_voiceHintSeenKey, true);
+    } catch (_) {
+      // مفيش تخزين (اختبار/منصة غريبة): التلميح بيتقفل للجلسة دي بس.
+    }
+  }
+
+  /// لو المستخدم قال «فهمت» قبل كده، التلميح مايظهرش.
+  Future<void> _loadVoiceHintSeen() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final bool seen = prefs.getBool(_voiceHintSeenKey) ?? false;
+      if (!mounted || !seen) return;
+      setState(() => _voiceHint = false);
+    } catch (_) {
+      // مفيش تخزين: نسيب التلميح زي ما هو.
+    }
+  }
+
   Widget _voiceHintBanner() {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -7715,7 +7748,7 @@ class _ChatScreenState extends State<ChatScreen>
             // مختلفين بيرمي assertion في الاختبارات. InkWell بنص صريح
             // بيعمل نفس الحاجة من غير أي حركة على الستايل.
             InkWell(
-              onTap: () => setState(() => _voiceHint = false),
+              onTap: () => unawaited(_dismissVoiceHint()),
               borderRadius: BorderRadius.circular(Radii.r8),
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
@@ -7841,7 +7874,7 @@ class _ChatScreenState extends State<ChatScreen>
           return;
         }
         // أول حرف = تفاعل: التلميح بيمشي (زي أي كنترول تاني في الكومبوزر).
-        if (_voiceHint) setState(() => _voiceHint = false);
+        if (_voiceHint) unawaited(_dismissVoiceHint());
         _signalTyping();
         _saveDraftSoon();
         unawaited(_maybeOpenMentionPicker(value));
@@ -7851,12 +7884,12 @@ class _ChatScreenState extends State<ChatScreen>
       onCancelRecording: () => unawaited(_cancelRecording()),
       onFinishRecording: () => unawaited(_finishRecording()),
       onOpenStickers: _openStickerPicker,
-      onOpenAttachments: () => setState(() {
-        _voiceHint = false;
-        _attachChips = !_attachChips;
-      }),
+      onOpenAttachments: () {
+        unawaited(_dismissVoiceHint());
+        setState(() => _attachChips = !_attachChips);
+      },
       onOpenCamera: () {
-        setState(() => _voiceHint = false);
+        unawaited(_dismissVoiceHint());
         unawaited(_capturePhoto());
       },
       voice: FeatureFlags.voiceLockAndPause ? _voice : null,
@@ -7925,7 +7958,12 @@ class _ChatScreenState extends State<ChatScreen>
           .scale(value)
           .clamp(value, value * maxFactor);
 
-  Widget _headerAvatar(AppChatColors c, {required bool online}) {
+  /// أفاتار الهيدر — **بدون** نقطة الحضور.
+  ///
+  /// واتساب بيرسم نقطة «متصل» في قايمة المحادثات بس، مش في هيدر الشات.
+  /// قبل كده كانت النقطة بتطلع جنب دايرة فاضية لما مفيش صورة، فتبان
+  /// نقطة خضرا طايرة لوحدها.
+  Widget _headerAvatar(AppChatColors c) {
     final uid = widget.chat.otherUid(widget.me.id);
     // الجروب: صورة الجروب (ومعاها التغيير المحلي). الفردية: صورة الطرف التاني.
     final path = widget.chat.isGroup
@@ -7944,7 +7982,7 @@ class _ChatScreenState extends State<ChatScreen>
           name: widget.chat.titleFor(widget.me.id),
           path: path,
           radius: ChatHeaderMetrics.avatar / 2,
-          online: online,
+          online: false,
           onlineColor: c.online,
           onlineBorderColor: c.topBarBg,
         ),
@@ -8103,12 +8141,8 @@ class _ChatScreenState extends State<ChatScreen>
           tooltip: 'مكالمة صوتية',
           onPressed: _startVoiceCall,
         ),
-      if (!compact)
-        AppHeaderAction(
-          icon: Icons.search,
-          tooltip: 'دوّر في المحادثة',
-          onPressed: _enterSearchMode,
-        ),
+      // البحث مش في الهيدر: واتساب بيحطّه في قائمة ⋮ (وهي موجودة تحت)،
+      // وأيقونة زيادة في الهيدر كانت بتزحم من غير داعي.
       // زرار القائمة بيفضل ⋮ مهما كانت حالة الكتم. قبل كده كان بيتحول
       // لجرس مكتوم، فكان بيوعد بحاجة تانية غير اللي بيعملها — واتساب
       // بيسيب ⋮ وبتحط الجرس المشطوب جنب الاسم.
@@ -8216,7 +8250,7 @@ class _ChatScreenState extends State<ChatScreen>
         subtitle: selecting || (showDay && fade > 0.5) ? null : _headerSubtitle,
         isOnline: selecting ? false : _headerOnline,
         onBack: () => Navigator.of(context).maybePop(),
-        avatarWidget: selecting ? null : _headerAvatar(c, online: _headerOnline),
+        avatarWidget: selecting ? null : _headerAvatar(c),
         initials: widget.chat.titleFor(widget.me.id),
         leading: selecting ? _cancelSelectionButton(c) : null,
         onTitleTap: selecting
