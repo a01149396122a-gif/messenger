@@ -97,7 +97,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repo.calls, contains('toggleReaction:m1:❤️'));
-      expect(find.text('❤️ 1'), findsOneWidget);
+      expect(find.text('❤️'), findsOneWidget);
     });
 
     testWidgets('الدوس المطول على شريط التفاعل بيشيل تفاعلي', (tester) async {
@@ -118,11 +118,11 @@ void main() {
 
       // السلوك زي واتساب: الدوس بيفتح «مين عمل التفاعل»، والتبديل السريع
       // بقى على الدوس المطول.
-      await tester.longPress(find.text('❤️ 1'));
+      await tester.longPress(find.text('❤️'));
       await tester.pumpAndSettle();
 
       expect(repo.calls, contains('toggleReaction:m1:❤️'));
-      expect(find.text('❤️ 1'), findsNothing);
+      expect(find.text('❤️'), findsNothing);
     });
 
     testWidgets('الدوس على التفاعل بيوضح مين عمله', (tester) async {
@@ -140,7 +140,7 @@ void main() {
       );
       await openChat(tester, repo, directChat());
 
-      await tester.tap(find.text('👍 2'));
+      await tester.tap(find.text('👍 ٢'));
       await tester.pumpAndSettle();
 
       // 'سارة' في عنوان الشات وفي شيت اللي عملوا التفاعل.
