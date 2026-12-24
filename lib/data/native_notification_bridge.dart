@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, immutable, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, immutable, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 
 /// فعل واحد عمله المستخدم من إشعار النظام والتطبيق مقفول (أو في الخلفية).
@@ -16,6 +16,9 @@ class NativePendingAction {
     required this.type,
     required this.chatId,
     this.text = '',
+    this.messageId,
+    this.payloadJson,
+    this.createdAtMs = 0,
   });
 
   /// رد مكتوب من الإشعار.
@@ -38,6 +41,15 @@ class NativePendingAction {
   /// نص الرد (فاضي لأي فعل تاني).
   final String text;
 
+  /// الرسالة اللي الفعل اتعمل عليها (لو الفعل مرتبط برسالة).
+  final String? messageId;
+
+  /// حمولة إضافية جاية من Kotlin (JSON خام) — بتتفك في مكان التنفيذ.
+  final String? payloadJson;
+
+  /// وقت تسجيل الفعل (ملي ثانية). بيفرق بين دوسة جديدة ودوسة قديمة عالقة.
+  final int createdAtMs;
+
   bool get isReply => type == reply;
 
   /// من حمولة قناة الطريقة. بيرجّع null لو الحمولة ناقصة أو مش معروفة —
@@ -51,11 +63,17 @@ class NativePendingAction {
     if (type is! String || type.isEmpty) return null;
     if (chatId is! String || chatId.isEmpty) return null;
     final text = raw['text'];
+    final messageId = raw['messageId'];
+    final payloadJson = raw['payloadJson'];
+    final createdAtMs = raw['createdAtMs'];
     return NativePendingAction(
       actionId: actionId,
       type: type,
       chatId: chatId,
       text: text is String ? text : '',
+      messageId: messageId is String && messageId.isNotEmpty ? messageId : null,
+      payloadJson: payloadJson is String && payloadJson.isNotEmpty ? payloadJson : null,
+      createdAtMs: createdAtMs is num ? createdAtMs.toInt() : 0,
     );
   }
 }
@@ -132,10 +150,46 @@ class NativeNotificationBridge {
     DateTime? timestamp,
     Uint8List? avatarBytes,
   }) async {
-    if (!_supported) return false;
-    if (chatId.isEmpty || messageId.isEmpty) return false;
+    final Map<String, Object?> status = await showMessageWithStatus(
+      chatId: chatId,
+      messageId: messageId,
+      senderName: senderName,
+      body: body,
+      chatTitle: chatTitle,
+      channelId: channelId,
+      isGroup: isGroup,
+      playSound: playSound,
+      vibrate: vibrate,
+      timestamp: timestamp,
+      avatarBytes: avatarBytes,
+    );
+    return _displayedStatuses.contains(status['status']);
+  }
+
+  /// نفس النداء بس بيرجّع الحالة زي ما Kotlin بيبعتها.
+  ///
+  /// الحالة هي اللي بتحدد هل ينفع نرجع للمكتبة: `failed_no_display` معناها
+  /// مضمون إن `NotificationManager.notify` ماتناداش، وأي حاجة تانية معناها
+  /// إن الإشعار ممكن يكون ظهر — والرجوع ساعتها بيعمل إشعارين.
+  Future<Map<String, Object?>> showMessageWithStatus({
+    required String chatId,
+    required String messageId,
+    required String senderName,
+    required String body,
+    String? chatTitle,
+    String? channelId,
+    bool isGroup = false,
+    bool playSound = true,
+    bool vibrate = true,
+    DateTime? timestamp,
+    Uint8List? avatarBytes,
+  }) async {
+    if (!_supported) return const <String, Object?>{'status': 'unsupported'};
+    if (chatId.isEmpty || messageId.isEmpty) {
+      return const <String, Object?>{'status': 'invalid_args'};
+    }
     try {
-      final bool? ok = await _channel.invokeMethod<bool>(
+      final Object? raw = await _channel.invokeMethod<Object?>(
         'showMessageNotification',
         <String, Object?>{
           'chatId': chatId,
@@ -152,9 +206,120 @@ class NativeNotificationBridge {
           if (avatarBytes != null) 'avatarBytes': avatarBytes,
         },
       );
-      return ok ?? false;
+      return normalizeStatus(raw);
+    } catch (e) {
+      // النداء نفسه رمى: ممكن يكون الكود اتنفّذ في Kotlin والرد ضاع.
+      return <String, Object?>{'status': 'failed_ambiguous', 'reason': '$e'};
+    }
+  }
+
+  /// الحالات اللي معناها «فيه إشعار ظاهر» (أو هيتعرض، ومش محتاج بديل).
+  static const Set<Object?> _displayedStatuses = <Object?>{
+    'posted',
+    'suppressed_duplicate',
+    'suppressed_muted',
+  };
+
+  /// توحيد شكل الرد: النسخ القديمة كانت بترجّع `bool`، والجديدة بترجّع خريطة.
+  @visibleForTesting
+  static Map<String, Object?> normalizeStatus(Object? raw) {
+    if (raw is Map) {
+      return raw.map<String, Object?>(
+        (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
+      );
+    }
+    if (raw is bool) {
+      return <String, Object?>{
+        'status': raw ? 'posted' : 'failed_no_display',
+      };
+    }
+    return const <String, Object?>{
+      'status': 'failed_ambiguous',
+      'reason': 'unexpected_reply',
+    };
+  }
+
+  /// راية الباك-إند الحيّة (من SharedPreferences الأصلية في Kotlin).
+  Future<String> getNotificationBackend() async {
+    if (!_supported) return 'legacy';
+    try {
+      final String? backend =
+          await _channel.invokeMethod<String>('getNotificationBackend');
+      return backend == 'native' ? 'native' : 'legacy';
+    } catch (_) {
+      // القناة مش متاحة: نفشل مقفولين على المسار القديم (مفيش إشعارين).
+      return 'legacy';
+    }
+  }
+
+  /// بتغيّر الراية. بيرجّع false لو Kotlin ماقدرش يكتب القيمة.
+  Future<bool> setNotificationBackend(String backend) async {
+    if (!_supported) return false;
+    try {
+      final bool? changed = await _channel.invokeMethod<bool>(
+        'setNotificationBackend',
+        <String, Object?>{'backend': backend},
+      );
+      return changed ?? false;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// بيحجز مفتاح الإشعار في سجل Kotlin (SQLite) قبل العرض.
+  ///
+  /// `status`: `acquired` (ومعاها `claimToken`) أو `already_posted` أو
+  /// `in_flight`.
+  Future<Map<String, Object?>> claimNotification({
+    required String dedupeKey,
+    required String chatId,
+    String? messageId,
+    required String backend,
+  }) async {
+    if (!_supported) return const <String, Object?>{'status': 'unsupported'};
+    try {
+      final Object? raw = await _channel.invokeMethod<Object?>(
+        'claimNotification',
+        <String, Object?>{
+          'dedupeKey': dedupeKey,
+          'chatId': chatId,
+          'messageId': messageId,
+          'backend': backend,
+        },
+      );
+      return normalizeStatus(raw);
+    } catch (e) {
+      return <String, Object?>{'status': 'unavailable', 'reason': '$e'};
+    }
+  }
+
+  Future<void> markNotificationPosted({
+    required String dedupeKey,
+    required String claimToken,
+  }) async {
+    if (!_supported || claimToken.isEmpty) return;
+    try {
+      await _channel.invokeMethod<bool>('markNotificationPosted', <String, Object?>{
+        'dedupeKey': dedupeKey,
+        'claimToken': claimToken,
+      });
+    } catch (_) {
+      // الحجز هينتهي بالـlease، والفحص على الدرج بيمنع التكرار بعدها
+    }
+  }
+
+  Future<void> releaseNotificationClaim({
+    required String dedupeKey,
+    required String claimToken,
+  }) async {
+    if (!_supported || claimToken.isEmpty) return;
+    try {
+      await _channel.invokeMethod<bool>('releaseNotificationClaim', <String, Object?>{
+        'dedupeKey': dedupeKey,
+        'claimToken': claimToken,
+      });
+    } catch (_) {
+      // نفس الكلام: الـlease بينتهي لوحده
     }
   }
 

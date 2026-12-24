@@ -110,11 +110,8 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
 
     // ===== التخزين =====
     private const val PREF_HISTORY = "rasayel_notif_history"
-    private const val PREF_PENDING = "rasayel_pending_actions"
     private const val PREF_LAUNCHER = "rasayel_launcher"
-    private const val KEY_PENDING_LIST = "pending_list"
     private const val KEY_PENDING_ALIAS = "pending_icon_alias"
-    private const val EMPTY_LIST = "[]"
 
     // ===== الأيقونة البديلة =====
     /// أسماء الأيقونات المسموح التبديل بينها. كل اسم هنا لازم يكون
@@ -129,10 +126,6 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     private val ALLOWED_ICON_ALIASES: Map<String, String> = mapOf(
         "default" to "IconDefault",
     )
-
-    /// قفل على طابور التسليم: البث (onReceive) وقناة الطريقة بيتنادوا من
-    /// خيوط مختلفة، وقراءة-تعديل-كتابة من غير قفل بتضيّع عناصر.
-    private val pendingLock = Any()
 
     @Volatile
     private var appContext: Context? = null
@@ -253,28 +246,26 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     val senderName = call.argument<String>("senderName").orEmpty()
                     val playSound = call.argument<Boolean>("playSound") ?: true
                     val vibrate = call.argument<Boolean>("vibrate") ?: true
-                    showMessagingNotification(
-                        context = context,
-                        chatId = chatId,
-                        chatTitle = call.argument<String>("chatTitle").orEmpty()
-                            .ifEmpty { senderName },
-                        senderName = senderName,
-                        messageId = messageId,
-                        body = call.argument<String>("body").orEmpty(),
-                        // القناة بتتحدد من مصفوفة الصوت/الاهتزاز، إلا لو
-                        // المستدعي بعت قناة مش من قنوات الرسائل.
-                        channelId = channelFor(
-                            playSound,
-                            vibrate,
-                            call.argument<String>("channelId"),
+                    // بيرجّع حالة صريحة مش `true`: الدارت محتاج يعرف الفرق
+                    // بين «اتعرض» و«اتسكّت لتكرار» و«فشل من غير ما يتعرض».
+                    ok(
+                        showMessagingNotification(
+                            context = context,
+                            chatId = chatId,
+                            chatTitle = call.argument<String>("chatTitle").orEmpty()
+                                .ifEmpty { senderName },
+                            senderName = senderName,
+                            messageId = messageId,
+                            body = call.argument<String>("body").orEmpty(),
+                            requestedChannelId = call.argument<String>("channelId"),
+                            isGroup = call.argument<Boolean>("isGroup") ?: false,
+                            playSound = playSound,
+                            vibrate = vibrate,
+                            timestampMs = call.argument<Number>("timestampMs")?.toLong()
+                                ?: System.currentTimeMillis(),
+                            avatarBytes = call.argument<ByteArray>("avatarBytes"),
                         ),
-                        isGroup = call.argument<Boolean>("isGroup") ?: false,
-                        playSound = playSound,
-                        timestampMs = call.argument<Number>("timestampMs")?.toLong()
-                            ?: System.currentTimeMillis(),
-                        avatarBytes = call.argument<ByteArray>("avatarBytes"),
                     )
-                    ok(true)
                 }
                 "cancelChatNotification" -> {
                     val chatId = call.argument<String>("chatId").orEmpty()
@@ -311,6 +302,47 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                     if (actionId.isNotEmpty()) removePendingAction(context, actionId)
                     ok(true)
                 }
+                "getNotificationBackend" -> ok(flags(context).getBackend())
+                "setNotificationBackend" -> {
+                    val backend = call.argument<String>("backend") ?: ""
+                    val changed = flags(context).setBackend(backend)
+                    // أول ما نلتزم بالأصلي، القناة القديمة والقنوات اللي
+                    // مابنستخدمهاش بتتشال: قناتين للرسائل في إعدادات
+                    // النظام معناها المستخدم مش عارف يظبط أنهي واحدة.
+                    if (changed && backend == NotificationFlagStore.BACKEND_NATIVE) {
+                        channels(context).deleteLegacyAndUnusedMessageChannels()
+                    }
+                    ok(changed)
+                }
+                "claimNotification" -> {
+                    val dedupeKey = call.argument<String>("dedupeKey").orEmpty()
+                    val chatId = call.argument<String>("chatId").orEmpty()
+                    if (dedupeKey.isEmpty() || chatId.isEmpty()) {
+                        fail("INVALID_ARGS", "dedupeKey and chatId are required")
+                        return
+                    }
+                    ok(
+                        claim(
+                            context = context,
+                            dedupeKey = dedupeKey,
+                            chatId = chatId,
+                            messageId = call.argument<String>("messageId"),
+                            backend = call.argument<String>("backend") ?: "legacy",
+                        ),
+                    )
+                }
+                "markNotificationPosted" -> ok(
+                    RasayelNotifDb.get(context).markPosted(
+                        call.argument<String>("dedupeKey").orEmpty(),
+                        call.argument<String>("claimToken").orEmpty(),
+                    ),
+                )
+                "releaseNotificationClaim" -> ok(
+                    RasayelNotifDb.get(context).releaseClaim(
+                        call.argument<String>("dedupeKey").orEmpty(),
+                        call.argument<String>("claimToken").orEmpty(),
+                    ),
+                )
                 "scheduleLauncherIcon" -> {
                     val aliasKey = call.argument<String>("alias") ?: "default"
                     if (!ALLOWED_ICON_ALIASES.containsKey(aliasKey)) {
@@ -393,6 +425,17 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
 
     // ================= عرض الإشعار =================
 
+    /// بيعرض/بيحدّث كارت المحادثة ويرجّع حالة صريحة.
+    ///
+    /// الحالة (`status`) هي اللي بتقرر الدارت يعمل إيه:
+    ///  * `posted` — الكارت اتعرض واتسجّل في السجل.
+    ///  * `suppressed_duplicate` — الرسالة دي اتعرضت خلاص (أو حد تاني بيعرضها
+    ///    دلوقتي). مفيش نداء تاني لـnotify.
+    ///  * `suppressed_muted` — المستخدم كتم الرسائل على مستوى النظام.
+    ///  * `failed_no_display` — فشل **قبل** notify: مضمون إن مفيش إشعار
+    ///    اتعرض، فالمسار البديل يقدر يعرض من غير تكرار.
+    ///  * `failed_ambiguous` — فشل بعد/أثناء notify: المسار البديل ممنوع،
+    ///    وإلا ممكن يطلع إشعارين لنفس الرسالة.
     fun showMessagingNotification(
         context: Context,
         chatId: String,
@@ -400,26 +443,104 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         senderName: String,
         messageId: String,
         body: String,
-        channelId: String,
+        requestedChannelId: String?,
         isGroup: Boolean,
         playSound: Boolean,
+        vibrate: Boolean,
         timestampMs: Long,
         avatarBytes: ByteArray? = null,
-    ) {
-        ensureChannels(context)
-        val entry = appendToHistory(
-            context = context,
+    ): Map<String, Any?> {
+        // الحجز قبل أي بناء أو عرض: لو رسالة تانية بنفس المفتاح جاية من
+        // isolate تاني، الخسران بيرجع هنا ومابيعملش notify خالص.
+        val ledger = RasayelNotifDb.get(context)
+        val dedupeKey = messageDedupeKey(chatId, messageId)
+        val claim = ledger.claimNotification(
+            dedupeKey = dedupeKey,
             chatId = chatId,
             messageId = messageId,
-            senderName = senderName,
-            body = body,
-            timestampMs = timestampMs,
-            isSelf = false,
-            chatTitle = chatTitle,
-            channelId = channelId,
-            isGroup = isGroup,
+            backend = NotificationFlagStore.BACKEND_NATIVE,
         )
-        postFromHistory(context, chatId, entry, playSound, avatarBytes)
+        val token = when (claim) {
+            is ClaimResult.AlreadyPosted ->
+                return mapOf("status" to "suppressed_duplicate", "reason" to "already_posted")
+            is ClaimResult.InFlight ->
+                return mapOf("status" to "suppressed_duplicate", "reason" to "in_flight")
+            is ClaimResult.Acquired -> claim.claimToken
+        }
+
+        val channelId = channels(context)
+            .resolveAndEnsureMessageChannel(requestedChannelId, playSound, vibrate)
+        if (channelId == null) {
+            ledger.releaseClaim(dedupeKey, token)
+            return mapOf("status" to "suppressed_muted", "reason" to "os_channel_blocked")
+        }
+
+        val entry = try {
+            ensureChannels(context)
+            appendToHistory(
+                context = context,
+                chatId = chatId,
+                messageId = messageId,
+                senderName = senderName,
+                body = body,
+                timestampMs = timestampMs,
+                isSelf = false,
+                chatTitle = chatTitle,
+                channelId = channelId,
+                isGroup = isGroup,
+            )
+        } catch (t: Throwable) {
+            // لسه مفيش notify: الحجز بيترجع والمسار البديل مسموح.
+            ledger.releaseClaim(dedupeKey, token)
+            return mapOf(
+                "status" to "failed_no_display",
+                "reason" to (t.message ?: "build_failed"),
+            )
+        }
+
+        return try {
+            val posted = postFromHistory(context, chatId, entry, playSound, avatarBytes)
+            if (!posted) {
+                ledger.releaseClaim(dedupeKey, token)
+                mapOf("status" to "failed_no_display", "reason" to "permission_denied")
+            } else {
+                // markPosted **قبل** الرد على القناة: لو الرد ضاع، السجل
+                // بيقول «اتعرضت» والدوسة التانية بتتسكّت بدل ما تكرر.
+                ledger.markPosted(dedupeKey, token)
+                mapOf("status" to "posted")
+            }
+        } catch (t: Throwable) {
+            // بعد notify: الحجز بيفضل (بينتهي بالـlease) عشان أي مسار
+            // تاني مايعرضش نفس الرسالة.
+            mapOf(
+                "status" to "failed_ambiguous",
+                "reason" to (t.message ?: "notify_error"),
+            )
+        }
+    }
+
+    /// مفتاح منع التكرار لرسالة واحدة.
+    fun messageDedupeKey(chatId: String, messageId: String): String = "msg:$chatId:$messageId"
+
+    /// حجز مفتاح إشعار لصالح الدارت (المسار القديم بيستخدمه قبل ما يعرض).
+    fun claim(
+        context: Context,
+        dedupeKey: String,
+        chatId: String,
+        messageId: String?,
+        backend: String,
+    ): Map<String, Any?> {
+        val ledger = RasayelNotifDb.get(context)
+        return when (
+            val claim = ledger.claimNotification(dedupeKey, chatId, messageId, backend)
+        ) {
+            is ClaimResult.AlreadyPosted -> mapOf("status" to "already_posted")
+            is ClaimResult.InFlight -> mapOf("status" to "in_flight")
+            is ClaimResult.Acquired -> mapOf(
+                "status" to "acquired",
+                "claimToken" to claim.claimToken,
+            )
+        }
     }
 
     /// بتضيف رد المستخدم نفسه للسجل وتعيد رسم الكارت بهدوء.
@@ -450,17 +571,19 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
         postFromHistory(context, chatId, entry, playSound = false, avatarBytes = null)
     }
 
+    /// بيعرض الكارت من السجل. بيرجّع `false` لما النظام يرفض العرض
+    /// (إذن POST_NOTIFICATIONS مرفوض) — يعني مضمون إن الإشعار ماظهرش.
     private fun postFromHistory(
         context: Context,
         chatId: String,
         entry: JSONObject,
         playSound: Boolean,
         avatarBytes: ByteArray?,
-    ) {
-        val messages = entry.optJSONArray("messages") ?: return
+    ): Boolean {
+        val messages = entry.optJSONArray("messages") ?: return false
         if (messages.length() == 0) {
             cancelChat(context, chatId)
-            return
+            return true
         }
 
         val chatTitle = entry.optString("chatTitle", APP_LABEL)
@@ -613,12 +736,25 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             createCircularAvatar(bytes)?.let { builder.setLargeIcon(it) }
         }
 
-        try {
+        // هوية الرسالة في extras: السجل بيبص على الدرج بيها بعد ما العملية
+        // تتقتل بين notify و markPosted، عشان مايعرضش نفس الرسالة تاني.
+        val latestId = messages.optJSONObject(messages.length() - 1)?.optString("id")
+        val extras = android.os.Bundle().apply {
+            putString(RasayelNotifDb.EXTRA_CHAT_ID, chatId)
+            if (!latestId.isNullOrEmpty()) {
+                putString(RasayelNotifDb.EXTRA_MESSAGE_ID, latestId)
+            }
+        }
+        builder.addExtras(extras)
+
+        return try {
             NotificationManagerCompat.from(context).notify(stableId("chat:$chatId"), builder.build())
             updateSummaryNotification(context, smallIcon)
+            true
         } catch (_: SecurityException) {
             // إذن POST_NOTIFICATIONS مرفوض على أندرويد ١٣+: مفيش إشعار،
             // ومفيش حاجة تانية نقدر نعملها من هنا.
+            false
         }
     }
 
@@ -797,23 +933,23 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
     ///
     /// من غير الطابور ده، الرد اللي بيتكتب والتطبيق مقفول (أو النت قاطع)
     /// كان بيضيع: أندرويد بيعتبره «اتسلّم» أول ما البث يخلص.
-    fun enqueuePendingAction(context: Context, type: String, chatId: String, text: String = "") {
-        val actionId = UUID.randomUUID().toString()
-        synchronized(pendingLock) {
-            val prefs = context.getSharedPreferences(PREF_PENDING, Context.MODE_PRIVATE)
-            val list = JSONArray(prefs.getString(KEY_PENDING_LIST, EMPTY_LIST))
-            list.put(
-                JSONObject()
-                    .put("actionId", actionId)
-                    .put("type", type)
-                    .put("chatId", chatId)
-                    .put("text", text)
-                    .put("createdAtMs", System.currentTimeMillis()),
-            )
-            // commit مش apply: لازم العنصر يبقى على القرص قبل ما البث يخلص،
-            // وإلا العملية تتقتل والعنصر يضيع.
-            prefs.edit().putString(KEY_PENDING_LIST, list.toString()).commit()
-        }
+    fun enqueuePendingAction(
+        context: Context,
+        type: String,
+        chatId: String,
+        text: String = "",
+        messageId: String? = null,
+        payloadJson: String? = null,
+    ) {
+        // commit داخل معاملة SQLite: العنصر على القرص قبل ما البث يخلص،
+        // وإلا العملية تتقتل والعنصر يضيع.
+        val actionId = RasayelNotifDb.get(context).enqueueAction(
+            type = type,
+            chatId = chatId,
+            messageId = messageId,
+            text = text,
+            payloadJson = payloadJson,
+        )
 
         // لو محرّك Flutter صاحي، نبلّغه فورًا بدل ما يستنى فتح التطبيق.
         RasayelBridgeHost.notifyPendingAction(
@@ -822,42 +958,29 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
                 "type" to type,
                 "chatId" to chatId,
                 "text" to text,
+                "messageId" to messageId,
+                "payloadJson" to payloadJson,
+                "createdAtMs" to System.currentTimeMillis(),
             ),
         )
     }
 
-    fun peekPendingActions(context: Context): List<Map<String, Any>> {
-        val prefs = context.getSharedPreferences(PREF_PENDING, Context.MODE_PRIVATE)
-        val list = synchronized(pendingLock) {
-            JSONArray(prefs.getString(KEY_PENDING_LIST, EMPTY_LIST))
-        }
-        val actions = mutableListOf<Map<String, Any>>()
-        for (index in 0 until list.length()) {
-            val item = list.optJSONObject(index) ?: continue
-            actions.add(
-                mapOf(
-                    "actionId" to item.optString("actionId"),
-                    "type" to item.optString("type"),
-                    "chatId" to item.optString("chatId"),
-                    "text" to item.optString("text"),
-                    "createdAtMs" to item.optLong("createdAtMs"),
-                ),
+    fun peekPendingActions(context: Context): List<Map<String, Any?>> {
+        return RasayelNotifDb.get(context).peekActions().map { row ->
+            mapOf(
+                "actionId" to row.id,
+                "type" to row.type,
+                "chatId" to row.chatId,
+                "text" to row.text,
+                "messageId" to row.messageId,
+                "payloadJson" to row.payloadJson,
+                "createdAtMs" to row.createdAtMs,
             )
         }
-        return actions
     }
 
     fun removePendingAction(context: Context, actionId: String) {
-        synchronized(pendingLock) {
-            val prefs = context.getSharedPreferences(PREF_PENDING, Context.MODE_PRIVATE)
-            val list = JSONArray(prefs.getString(KEY_PENDING_LIST, EMPTY_LIST))
-            val next = JSONArray()
-            for (index in 0 until list.length()) {
-                val item = list.optJSONObject(index) ?: continue
-                if (item.optString("actionId") != actionId) next.put(item)
-            }
-            prefs.edit().putString(KEY_PENDING_LIST, next.toString()).commit()
-        }
+        RasayelNotifDb.get(context).ackAction(actionId)
     }
 
     // ================= مساعدات =================
