@@ -31,6 +31,10 @@ class AccountSettingsScreen extends StatefulWidget {
 
   static const int aboutMaxLength = 139;
 
+  /// أقصى طول للاسم الظاهر: واتساب بيقبل ٢٥ حرف (فريم ١٢ من فيديو المرجع).
+  /// شاشة البروفايل بتستورد الرقم ده بدل ما تحط حد تاني لنفس الحقل.
+  static const int displayNameMaxLength = 25;
+
   @override
   State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
 }
@@ -67,7 +71,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final at = _usernameChangedAt;
     if (at == null) return null;
     final left = at.add(kUsernameChangeCooldown).difference(DateTime.now());
-    if (left.isNegative || left.inHours < 24) return null;
+    if (left.isNegative) return null;
+    // آخر يوم: العدّاد بالساعات. قبل كده كان بيرجع null لما يفضل أقل من
+    // ٢٤ ساعة، فالمستخدم كان بيحاول ويترفض من السيرفر من غير تحذير.
+    if (left.inHours < 24) {
+      final int hours = left.inHours < 1 ? 1 : left.inHours;
+      return 'باقي ${Ar.number(hours)} ساعة وتقدر تغيّره';
+    }
     return 'باقي ${Ar.number(left.inDays)} يوم وتقدر تغيّره';
   }
 
@@ -132,7 +142,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             ),
             FilledButton(
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: code));
+                // النسخ ممكن يرمي (متصفح منع الـclipboard): الحوار كان
+                // بيفضل مفتوح من غير أي رسالة، والمستخدم مش عارف حصل إيه.
+                try {
+                  await Clipboard.setData(ClipboardData(text: code));
+                } catch (_) {
+                  if (dialogContext.mounted) _toast('مش قادر أنسخ الكود');
+                  return;
+                }
                 if (!dialogContext.mounted) return;
                 Navigator.of(dialogContext).pop();
                 _toast('الكود اتنسخ');
@@ -156,7 +173,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       ),
     );
     if (!mounted || result == null || result.isEmpty) return;
-    if (result.length < 6) {
+    if (result.length < AuthService.minPasswordLength) {
       _toast('كلمة السر قصيرة');
       return;
     }
@@ -198,8 +215,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (_) => _SingleFieldDialog(
         title: 'الاسم',
         initialValue: _name,
-        // واتساب بيقبل ٢٥ حرف في الاسم (فريم ١٢ من فيديو المرجع).
-        maxLength: 25,
+        maxLength: AccountSettingsScreen.displayNameMaxLength,
         label: 'الاسم الظاهر',
         // التحذير اللي واتساب بيكتبه تحت الخانة.
         note: 'الاسم ده هيظهر في ملفك وفي المكالمات وفي المجموعات اللي فيها '

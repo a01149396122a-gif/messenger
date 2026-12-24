@@ -61,6 +61,9 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
 
   bool get _changed => _controller.text.trim() != widget.currentName.trim();
 
+  /// اسم فاضي مش تعديل: الزرار بيتقفل بدل ما يدوس ويحصل ولا حاجة.
+  bool get _empty => _controller.text.trim().isEmpty;
+
   bool get _tooLong => _controller.text.trim().length > GroupNameScreen.maxLength;
 
   /// المتبقي من ١٠٠ — اللي الفريم بيعرضه.
@@ -68,7 +71,18 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
 
   Future<void> _save() async {
     final name = _controller.text.trim();
-    if (name.isEmpty || _busy) return;
+    if (_busy) return;
+    // الاسم الفاضي مش تعديل. الزرار بيتقفل في الحالة دي، بس زرار «تم» في
+    // الكيبورد لسه بينادي _save — فالرجوع الصامت هنا كان بيخلّي المستخدم
+    // يدوس وما يحصلش أي حاجة ولا يعرف ليه.
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('اسم المجموعة مش ممكن يكون فاضي'),
+        ),
+      );
+      return;
+    }
     // أطول من ١٠٠: بنرفض ونقول السبب — مش بنقص الاسم من غير ما المستخدم يعرف.
     if (_tooLong) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -209,12 +223,13 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
                 ),
                 Expanded(
                   child: TextButton(
-                    onPressed: _busy || !_changed || _tooLong ? null : _save,
+                    onPressed:
+                        _busy || _empty || !_changed || _tooLong ? null : _save,
                     child: Text(
                       'موافق',
                       style: context.typography.listTitle.copyWith(
                         fontSize: TypeSizes.s15,
-                        color: _busy || !_changed || _tooLong
+                        color: _busy || _empty || !_changed || _tooLong
                             ? context.colors.textDisabled
                             : context.colors.primary,
                       ),

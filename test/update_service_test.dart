@@ -109,6 +109,21 @@ void main() {
     expect(check.verificationError, isNotNull);
   });
 
+  test('حجم من غير بصمة مبيسمحش بالتنزيل', () async {
+    final client = MockClient((request) async => http.Response('nope', 404));
+    final service = UpdateService(
+      httpClient: client,
+      buildLoader: () async => 100,
+      configLoader: () async => _config(url: 'https://example.com/app.apk', size: 1234),
+    );
+
+    final check = await service.check();
+    expect(check.update, isNotNull);
+    expect(check.update!.verifiable, isFalse);
+    expect(check.verificationError, isNotNull,
+        reason: 'الحجم لوحده مش تحقق — مفيش تنزيل من غير بصمة');
+  });
+
   test('نسخة أقل من min_supported تبقى إجبارية', () async {
     final service = UpdateService(
       httpClient: MockClient((request) async => http.Response('', 500)),

@@ -106,85 +106,85 @@ class StickerStore {
   /// الفلتر على عمود `sticker_packs.deleted_at` في الاستعلام نفسه، مش في
   /// سياسة RLS على `sticker_packs`: شاشة تفاصيل ملصق قديم لازم تلاقي اسم
   /// الحزمة وناشرها حتى لو المالك حذفها.
+  ///
+  /// بيرمي لو القراءة فشلت (الشبكة قطعت، أو صلاحية مش موجودة): الشيت بيعرض
+  /// رسالة وزرار إعادة محاولة، ومحرر الملصقات بيكمّل بحزمة جديدة. كان هنا
+  /// `catch` بيرجّع قايمة فاضية، ففشل الشبكة كان بيبان كأن المستخدم معندهوش
+  /// ملصقات، وفرع الخطأ في الشيت عمره ما اشتغل.
   Future<List<StickerPack>> installedPacks() async {
     final db = _db;
     if (db == null) return <StickerPack>[];
-    try {
-      // ١) اللي أنا مركّبه، بترتيبي أنا. استعلام عادي على عمودين، من غير
-      //    فلتر جوّه العلاقة — عشان ما نعتمدش على شكل خاص لفلتر الموارد
-      //    المدمجة.
-      final installedRows = await db
-          .from('user_sticker_packs')
-          .select('pack_id, sort_order')
-          .order('sort_order', ascending: true)
-          .order('installed_at', ascending: false);
-      final orderedIds = <String>[
-        for (final row in installedRows as List)
-          if (row is Map && row['pack_id'] is String) row['pack_id'] as String,
-      ];
-      if (orderedIds.isEmpty) return <StickerPack>[];
+    // ١) اللي أنا مركّبه، بترتيبي أنا. استعلام عادي على عمودين، من غير
+    //    فلتر جوّه العلاقة — عشان ما نعتمدش على شكل خاص لفلتر الموارد
+    //    المدمجة.
+    final installedRows = await db
+        .from('user_sticker_packs')
+        .select('pack_id, sort_order')
+        .order('sort_order', ascending: true)
+        .order('installed_at', ascending: false);
+    final orderedIds = <String>[
+      for (final row in installedRows as List)
+        if (row is Map && row['pack_id'] is String) row['pack_id'] as String,
+    ];
+    if (orderedIds.isEmpty) return <StickerPack>[];
 
-      // ٢) الحزم نفسها، من غير المحذوف.
-      final packRows = await db
-          .from('sticker_packs')
-          .select('id, name, tray_path, owner_id, deleted_at')
-          .inFilter('id', orderedIds)
-          .isFilter('deleted_at', null);
-      final byId = <String, StickerPack>{};
-      for (final row in packRows as List) {
-        if (row is! Map) continue;
-        final id = row['id'];
-        if (id is! String) continue;
-        // حزام أمان تاني لو السيرفر رجّع صف محذوف (نسخة أقدم مثلاً):
-        // الحزمة ما تدخلش القايمة بأي حال.
-        if (row['deleted_at'] != null) continue;
-        byId[id] = StickerPack(
-          id: id,
-          name: (row['name'] as String?) ?? 'حزمة',
-          trayPath: row['tray_path'] as String?,
-          ownerId: row['owner_id'] as String?,
-        );
-      }
-
-      // الترتيب بيتحدد بقايمة التركيب (sort_order) مش بترتيب رد السيرفر،
-      // فالحزمة اللي مش موجودة أو الممسوحة بتتشال والترتيب بيفضل صح.
-      final packs = <StickerPack>[
-        for (final id in orderedIds)
-          if (byId[id] != null) byId[id]!,
-      ];
-      if (packs.isEmpty) return packs;
-
-      final ids = packs.map((p) => p.id).toList();
-      final stickerRows = await db
-          .from('stickers')
-          .select('id, pack_id, path, emojis, position')
-          .inFilter('pack_id', ids)
-          .order('position');
-      final byPack = <String, List<StickerItem>>{};
-      for (final row in stickerRows as List) {
-        if (row is! Map) continue;
-        final packId = row['pack_id'] as String?;
-        if (packId == null) continue;
-        (byPack[packId] ??= <StickerItem>[]).add(StickerItem(
-          id: row['id'] as String,
-          path: (row['path'] as String?) ?? '',
-          emojis: (row['emojis'] as String?) ?? '',
-        ));
-      }
-      return <StickerPack>[
-        for (final pack in packs)
-          StickerPack(
-            id: pack.id,
-            name: pack.name,
-            trayPath: pack.trayPath,
-            ownerId: pack.ownerId,
-            stickers: byPack[pack.id] ?? const <StickerItem>[],
-          ),
-      ];
-    } catch (_) {
-      // الجداول موجودة من patch_023، بس لو حصل أي خطأ الشات شغال عادي
-      return <StickerPack>[];
+    // ٢) الحزم نفسها، من غير المحذوف.
+    final packRows = await db
+        .from('sticker_packs')
+        .select('id, name, tray_path, owner_id, deleted_at')
+        .inFilter('id', orderedIds)
+        .isFilter('deleted_at', null);
+    final byId = <String, StickerPack>{};
+    for (final row in packRows as List) {
+      if (row is! Map) continue;
+      final id = row['id'];
+      if (id is! String) continue;
+      // حزام أمان تاني لو السيرفر رجّع صف محذوف (نسخة أقدم مثلاً):
+      // الحزمة ما تدخلش القايمة بأي حال.
+      if (row['deleted_at'] != null) continue;
+      byId[id] = StickerPack(
+        id: id,
+        name: (row['name'] as String?) ?? 'حزمة',
+        trayPath: row['tray_path'] as String?,
+        ownerId: row['owner_id'] as String?,
+      );
     }
+
+    // الترتيب بيتحدد بقايمة التركيب (sort_order) مش بترتيب رد السيرفر،
+    // فالحزمة اللي مش موجودة أو الممسوحة بتتشال والترتيب بيفضل صح.
+    final packs = <StickerPack>[
+      for (final id in orderedIds)
+        if (byId[id] != null) byId[id]!,
+    ];
+    if (packs.isEmpty) return packs;
+
+    final ids = packs.map((p) => p.id).toList();
+    final stickerRows = await db
+        .from('stickers')
+        .select('id, pack_id, path, emojis, position')
+        .inFilter('pack_id', ids)
+        .order('position');
+    final byPack = <String, List<StickerItem>>{};
+    for (final row in stickerRows as List) {
+      if (row is! Map) continue;
+      final packId = row['pack_id'] as String?;
+      if (packId == null) continue;
+      (byPack[packId] ??= <StickerItem>[]).add(StickerItem(
+        id: row['id'] as String,
+        path: (row['path'] as String?) ?? '',
+        emojis: (row['emojis'] as String?) ?? '',
+      ));
+    }
+    return <StickerPack>[
+      for (final pack in packs)
+        StickerPack(
+          id: pack.id,
+          name: pack.name,
+          trayPath: pack.trayPath,
+          ownerId: pack.ownerId,
+          stickers: byPack[pack.id] ?? const <StickerItem>[],
+        ),
+    ];
   }
 
   /// حذف حزمة من عندي أنا.

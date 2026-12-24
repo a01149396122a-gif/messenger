@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../data/auth_service.dart';
+import '../../data/avatar_store.dart';
 import '../../data/chat_repository.dart';
 import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
@@ -13,6 +14,7 @@ import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
 import 'group_info_screen.dart' show atHandle;
+import 'group_name_screen.dart' show GroupNameScreen;
 import 'group_photo.dart';
 
 /// أرقام شاشة «مجموعة جديدة» — كلها من layouts الـAPK.
@@ -256,7 +258,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
         return;
       }
       if (user.id == widget.me.id) {
-        setState(() => _error = 'انت عضو في المجموعة أصلًا');
+        setState(() => _error = 'مش ممكن تضيف نفسك');
         return;
       }
       if (_isPicked(user.id)) {
@@ -292,6 +294,13 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       setState(() => _error = 'اكتب اسم للمجموعة');
       return;
     }
+    // مجموعة من غير أعضاء مش مجموعة. خطوة الأعضاء بتمنع «التالي» من غير
+    // مختار، بس في خطوة الاسم المستخدم يقدر يشيل الكل — فالشرط بيتكرر
+    // هنا عشان ما تتعملش مجموعة لوحدي.
+    if (_picked.isEmpty) {
+      setState(() => _error = 'اختار عضو واحد على الأقل');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -320,6 +329,10 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
           id: chatId,
           type: ChatType.group,
           title: title,
+          // الصورة اترفعت فوق وحفظت على المحادثة وفي المتجر: القايمة اللي
+          // بترجع لازم تاخدها، وإلا المجموعة بتفتح من غير صورتها
+          // (chat_list_screen بيفتح بالـChatSummary دي على طول).
+          photoUrl: AvatarStore.instance.chatPath(chatId),
           myRole: ChatRole.owner,
           seq: 0,
           members: <ChatMemberInfo>[
@@ -668,7 +681,10 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             // الاسم اتقفل على السيرفر وقت الإنشاء؛ تعديله هنا بعد كده
             // بيدّي عنوان مش مطابق للمجموعة اللي اتفتحت.
             enabled: !_locked,
-            maxLength: 25,
+            // نفس حد شاشة تعديل الاسم (`GroupNameScreen.maxLength`)، من
+            // نفس المصدر: كان هنا ٢٥ وهناك ١٠٠، فنفس الاسم يتقبل عند
+            // الإنشاء ويتقطع عند التعديل.
+            maxLength: GroupNameScreen.maxLength,
             onChanged: (_) => setState(() => _error = null),
             decoration: const InputDecoration(
               labelText: 'اسم المجموعة',
@@ -723,7 +739,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
             width: double.infinity,
             height: Sizes.touchTargetMin,
             child: FilledButton(
-              onPressed: _busy ? null : _create,
+              onPressed: _busy || _picked.isEmpty ? null : _create,
               child: _busy
                   ? const SizedBox(
                       width: Space.u20,

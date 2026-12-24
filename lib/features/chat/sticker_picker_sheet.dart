@@ -103,6 +103,11 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// فشل قراءة الباكتات: بيتعرض سطر أحمر تحت الشبكة بدل شيت فاضي ساكت.
   String? _error;
 
+  /// القراءة نفسها فشلت (مش عملية تانية زي حذف أو ترتيب): بيبان في مكان
+  /// القايمة زرار «جرّب تاني» بدل ما الشيت يقول «مفيش ملصقات لسه» وهو مش
+  /// عارف أصلًا.
+  bool _loadFailed = false;
+
   /// بحث محلي في الملصقات المحمّلة: بيطابق إيموجي الملصق أو اسم حزمته.
   bool _searching = false;
   String _query = '';
@@ -161,8 +166,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _packs = _packs ?? const <StickerPack>[];
-          _error = 'مش قادر أجيب الملصقات دلوقتي — جرّب تاني.';
+          _packs = const <StickerPack>[];
+          _loadFailed = true;
+          _error = 'مش قادر أجيب الملصقات دلوقتي، جرّب تاني.';
         });
       }
       return;
@@ -174,9 +180,22 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
     ];
     setState(() {
       _packs = packs;
+      _loadFailed = false;
       _error = null;
       if (_tab >= packs.length) _tab = 0;
     });
+  }
+
+  /// إعادة القراءة بعد فشل: الهيكل العظمي بيرجع يبان لحد ما الرد يوصل،
+  /// عشان المستخدم يشوف إن الضغطة اشتغلت.
+  Future<void> _retryLoad() async {
+    if (!mounted) return;
+    setState(() {
+      _packs = null;
+      _loadFailed = false;
+      _error = null;
+    });
+    await _load();
   }
 
   /// الأخيرة محلية فبتظهر فورًا؛ المفضلة محتاجة نت، ولو فشلت الشيت بيفضل
@@ -353,39 +372,6 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
   /// تحريك حزمة خطوة واحدة. الترتيب بيتحفظ بـ RPC بيكتب صفوف المستخدم
   /// الحالي بس؛ ولو فشل بنرجّع الترتيب القديم عشان الشاشة ما تكذبش على
   /// المستخدم بترتيب مش محفوظ.
-  // ignore: unused_element
-  Future<void> _movePack(List<StickerPack> packs, int index, int delta) async {
-    if (_reordering || _removing != null) return;
-    final target = index + delta;
-    final first = _firstServerIndex(packs);
-    if (index < first || target < first || target >= packs.length) return;
-
-    final previous = List<StickerPack>.from(packs);
-    setState(() {
-      _reordering = true;
-      final moved = _packs!.removeAt(index);
-      _packs!.insert(target, moved);
-      _tab = target;
-      _error = null;
-    });
-
-    try {
-      await widget.store.reorderInstalledPacks(<String>[
-        for (final pack in _packs!)
-          if (pack.id != BuiltinStickers.packId) pack.id,
-      ]);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _packs = previous;
-        _tab = index;
-        _error = 'مش قادر أحفظ الترتيب الجديد — جرّب تاني.';
-      });
-    } finally {
-      if (mounted) setState(() => _reordering = false);
-    }
-  }
-
   /// عناصر التاب الحالي. المفضلة بتتحوّل لملصقات من الحزم المحمّلة، فأي
   /// ملصق حزمته اتشالت مش هيبان (والصف بيفضل في الجدول لو رجعت).
   List<StickerItem> _itemsForTab(List<StickerPack> packs) {
@@ -1270,15 +1256,26 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     child: packs == null
                         ? const _StickerSkeletonGrid()
                         : packs.isEmpty
-                            ? AppEmptyState(
-                                icon: Icons.emoji_emotions_outlined,
-                                title: 'مفيش ملصقات لسه',
-                                description:
-                                    'اضغط «استيراد» وهات الملصقات اللي عندك من '
-                                    'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
-                                actionLabel: 'استيراد ملصقات',
-                                onAction: _importing ? null : _import,
-                              )
+                            ? (_loadFailed
+                                ? AppEmptyState(
+                                    icon: Icons.cloud_off_rounded,
+                                    isError: true,
+                                    title: 'مش قادر أجيب الملصقات',
+                                    description:
+                                        'مفيش نت أو السيرفر مردّش. جرّب تاني، '
+                                        'وملصقاتك اللي على السيرفر زي ما هي.',
+                                    actionLabel: 'جرّب تاني',
+                                    onAction: _retryLoad,
+                                  )
+                                : AppEmptyState(
+                                    icon: Icons.emoji_emotions_outlined,
+                                    title: 'مفيش ملصقات لسه',
+                                    description:
+                                        'اضغط «استيراد» وهات الملصقات اللي عندك من '
+                                        'الصور على جهازك، وبتفضل معاك في كل الأجهزة.',
+                                    actionLabel: 'استيراد ملصقات',
+                                    onAction: _importing ? null : _import,
+                                  ))
                             : _buildPacksBody(packs),
                   ),
                 ],

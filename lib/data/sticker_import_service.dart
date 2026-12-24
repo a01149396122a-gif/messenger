@@ -55,6 +55,24 @@ class StickerImportProgress {
       );
 }
 
+/// الكتابة على مؤشر التقدّم.
+///
+/// المؤشر ملك الحوار اللي فتح الاستيراد، والحوار ممكن يتقفل قبل ما الاستيراد
+/// يخلص (زر رجوع، أو الشاشة كلها اتقفلت). الكتابة على ValueNotifier متمسوح
+/// بترمي، والاستثناء ده كان بيوقف الاستيراد في نصه والنتيجة تضيع. هنا بنكتب
+/// بأمان: لو المؤشر مات، الاستيراد بيكمّل ومحدش بيتفرج بس.
+void _writeProgress(
+  ValueNotifier<StickerImportProgress>? progress,
+  StickerImportProgress Function(StickerImportProgress current) update,
+) {
+  if (progress == null) return;
+  try {
+    progress.value = update(progress.value);
+  } catch (_) {
+    // المؤشر متمسوح: مفيش حاجة نعملها.
+  }
+}
+
 /// زرار الإلغاء بيكتب هنا، والاستيراد بيقف عند أول ملف بعده.
 class StickerImportCancel {
   bool _requested = false;
@@ -251,7 +269,10 @@ class StickerImportService {
 
     if (valid.isEmpty) {
       final rejected = reasons.values.fold<int>(0, (a, b) => a + b);
-      progress?.value = StickerImportProgress(rejected: rejected);
+      _writeProgress(
+        progress,
+        (_) => StickerImportProgress(rejected: rejected),
+      );
       return StickerImportResult(rejected: rejected, reasons: reasons);
     }
 
@@ -259,7 +280,7 @@ class StickerImportService {
     valid.sort((a, b) => naturalCompare(a.candidate.name, b.candidate.name));
     final fileNames = stickerFileNames(valid.map((v) => v.candidate.name));
 
-    progress?.value = StickerImportProgress(total: valid.length);
+    _writeProgress(progress, (_) => StickerImportProgress(total: valid.length));
 
     // ٣) صف الباكت الأول: سياسة التخزين بتتحقق إن الباكت موجود وملك
     //    المستخدم قبل ما تسمح بأي رفع.
@@ -293,10 +314,13 @@ class StickerImportService {
       final item = valid[i];
       final fileName = fileNames[i];
       final path = stickerPath(uid: uid, packId: packId, fileName: fileName);
-      progress?.value = progress.value.copyWith(
-        total: valid.length,
-        done: done,
-        current: item.candidate.name,
+      _writeProgress(
+        progress,
+        (current) => current.copyWith(
+          total: valid.length,
+          done: done,
+          current: item.candidate.name,
+        ),
       );
       try {
         await db.storage.from(bucket).upload(
@@ -318,10 +342,13 @@ class StickerImportService {
       } catch (_) {
         reject(StickerRejectReason.uploadFailed);
       }
-      progress?.value = progress.value.copyWith(
-        total: valid.length,
-        done: done,
-        current: item.candidate.name,
+      _writeProgress(
+        progress,
+        (current) => current.copyWith(
+          total: valid.length,
+          done: done,
+          current: item.candidate.name,
+        ),
       );
     }
 
@@ -363,7 +390,32 @@ class StickerImportService {
         'pack_id': packId,
       });
     } catch (_) {
-      // لو الصف موجود أصلاً (تكرار) مش مشكلة؛ الباكت موجود وملصقاته.
+      // الصف موجود أصلًا (نفس الباكت اتستورد قبل كده) مش خطأ. أي سبب تاني
+      // معناه إن الباكت وملصقاته موجودين بس مش هيظهروا في شيت الملصقات —
+      // كان الـcatch الفاضي بيرجّع نجاح على حزمة المستخدم مش شايفها.
+      final linked = await _isPackLinked(db, uid: uid, packId: packId);
+      if (linked == false) {
+        // مفيش ربط ومفيش ظهور: بنرجّع اللي اترفع زي ما كان بدل ما نسيب
+        // حزمة يتيمة المستخدم مش شايفها ومش عارف يعيد استيرادها.
+        await _rollback(db, packId, uploadedPaths);
+        return StickerImportResult(
+          rejected: reasons.values.fold<int>(0, (a, b) => a + b),
+          reasons: reasons,
+          error: 'الملصقات اترفعت بس مش اتضافت لملصقاتك. جرّب تاني.',
+        );
+      }
+      if (linked == null) {
+        // مقدرناش نتأكد (الشبكة قطعت وسط الفحص): مفيش مسح عشان ما نضيّعش
+        // شغل مرفوع، والمستخدم بيعرف إن النتيجة مش مؤكدة.
+        return StickerImportResult(
+          packId: packId,
+          added: rows.length,
+          rejected: reasons.values.fold<int>(0, (a, b) => a + b),
+          reasons: reasons,
+          error: 'الملصقات اترفعت، بس مقدرناش نتأكد إنها ظهرت في شيت '
+              'الملصقات. افتح الشيت وشوف.',
+        );
+      }
     }
 
     return StickerImportResult(
@@ -372,6 +424,26 @@ class StickerImportService {
       rejected: reasons.values.fold<int>(0, (a, b) => a + b),
       reasons: reasons,
     );
+  }
+
+  /// هل الحزمة مربوطة بالمستخدم؟ `null` = الفحص نفسه فشل (مفيش نت مثلًا)،
+  /// وده مش زي «مش مربوطة».
+  Future<bool?> _isPackLinked(
+    SupabaseClient db, {
+    required String uid,
+    required String packId,
+  }) async {
+    try {
+      final row = await db
+          .from('user_sticker_packs')
+          .select('pack_id')
+          .eq('user_id', uid)
+          .eq('pack_id', packId)
+          .maybeSingle();
+      return row != null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// بيمسح اللي اترفع والباكت — عشان الإلغاء ما يسيبش نص باكت.

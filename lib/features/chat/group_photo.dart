@@ -57,7 +57,9 @@ abstract final class GroupPhoto {
     final raw = await picked.file.readAsBytes();
     if (!context.mounted) return null;
     final cropped = await Navigator.of(context).push<Uint8List>(
-      appVerticalPageRoute<Uint8List>((_) => AvatarCropScreen(bytes: raw)),
+      appVerticalPageRoute<Uint8List>(
+        (_) => AvatarCropScreen(bytes: raw, title: 'صورة المجموعة'),
+      ),
     );
     if (cropped == null) return null;
     try {

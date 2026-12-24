@@ -56,16 +56,46 @@ class UpdateDownloader {
     http.Client? client,
     Future<Directory> Function()? directory,
     this.maxAttempts = 3,
+    bool allowInsecureUrl = false,
   })  : _client = client ?? http.Client(),
-        _directory = directory;
+        _directory = directory,
+        _allowInsecureUrl = allowInsecureUrl;
 
   final http.Client _client;
   final Future<Directory> Function()? _directory;
   final int maxAttempts;
 
+  /// استثناء للاختبارات بس: سيرفر الاختبار محلي على loopback وبيشتغل http
+  /// من غير شهادة. التطبيق بيبني الـdownloader من غير المعامل ده خالص،
+  /// ورابط التحديث نفسه جاي من `update_service` اللي بيرفض غير https.
+  final bool _allowInsecureUrl;
+
   bool _cancelled = false;
 
   void cancel() => _cancelled = true;
+
+  /// التنزيل من https بس: الملف ده بيتفتح ويتثبّت على جهاز المستخدم، ورابط
+  /// http معناه إن أي حد على الشبكة يقدر يبدّل البايتات في الطريق.
+  void _requireSecureUrl(AppUpdate update) {
+    final Uri url = update.downloadUrl;
+    if (url.host.isEmpty) {
+      throw const UpdateDownloadException('رابط التحديث مش صالح.');
+    }
+    if (url.scheme == 'https') return;
+    if (_allowInsecureUrl && url.scheme == 'http') return;
+    throw const UpdateDownloadException(
+      'رابط التحديث لازم يكون https — مش هننزّل ملف من رابط غير مؤمّن.',
+    );
+  }
+
+  /// مفيش تنزيل من غير بصمة منشورة: الحجم لوحده مش تحقق (بايتات غلط بنفس
+  /// الطول بتعدّي)، والملف بيتثبّت في الآخر على جهاز المستخدم.
+  void _requirePublishedHash(AppUpdate update) {
+    if (update.verifiable) return;
+    throw const UpdateVerificationException(
+      'مفيش بصمة SHA-256 منشورة للتحديث، فمش هننزّل ملف مش متحقق منه.',
+    );
+  }
 
   Future<Directory> _updatesDir() async {
     if (_directory != null) return _directory();
@@ -94,6 +124,10 @@ class UpdateDownloader {
     required void Function(int received, int? total) onProgress,
   }) async {
     _cancelled = false;
+    // التحقق قبل أي لمسة على الملفات: مفيش تنزيل من رابط غير https ومن
+    // غير بصمة منشورة نتأكد بيها إن اللي نزل هو اللي اتنشر فعلًا.
+    _requireSecureUrl(update);
+    _requirePublishedHash(update);
     final part = await partFile(update);
     final meta = await _metaFile(update);
 
@@ -175,6 +209,9 @@ class UpdateDownloader {
       return;
     }
 
+    // نفس الفحص تاني قبل الطلب نفسه: أي مسار بيبني الطلب ده لازم يعدّي
+    // من https، حتى لو `download()` اتخطّى.
+    _requireSecureUrl(update);
     final request = http.Request('GET', update.downloadUrl);
     if (start > 0) {
       request.headers['Range'] = 'bytes=$start-';
@@ -271,13 +308,19 @@ class UpdateDownloader {
       );
     }
     final expectedHash = update.verification.sha256;
-    if (expectedHash != null) {
-      final digest = await compute(_sha256OfFile, part.path);
-      if (digest.toLowerCase() != expectedHash.toLowerCase()) {
-        throw const UpdateVerificationException(
-          'بصمة الملف مش مطابقة للنسخة المنشورة.',
-        );
-      }
+    // التحقق إلزامي: بصمة مش منشورة (أو ناقصة) معناها إن مفيش حاجة تثبت
+    // إن الملف هو اللي اتنشر، فمش بنسلّمه للمثبّت. قبل كده كان الشرط
+    // `if (expectedHash != null)` — ملف من غير بصمة كان بيعدّي كإنه متحقق.
+    if (expectedHash == null || expectedHash.length != 64) {
+      throw const UpdateVerificationException(
+        'مفيش بصمة SHA-256 منشورة للملف، فمش هنسلّمه للمثبّت.',
+      );
+    }
+    final digest = await compute(_sha256OfFile, part.path);
+    if (digest.toLowerCase() != expectedHash.toLowerCase()) {
+      throw const UpdateVerificationException(
+        'بصمة الملف مش مطابقة للنسخة المنشورة.',
+      );
     }
     final finalFile = File(part.path.replaceFirst(RegExp(r'\.part$'), ''));
     if (await finalFile.exists()) await finalFile.delete();

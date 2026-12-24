@@ -135,7 +135,11 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                     builder: (context, on, _) => SettingsTile(
                       icon: Icons.pin_outlined,
                       title: 'الرقم السري',
-                      subtitle: 'غيّر الرقم السري',
+                      // القفل مقفول = الصف بيقول السبب بدل ما يبقى صف ميت
+                      // من غير زرار ولا تفسير.
+                      subtitle: on
+                          ? 'غيّر الرقم السري'
+                          : 'فعّل قفل التطبيق الأول عشان تحدد رقم سري',
                       showChevron: on,
                       onTap: on ? _changePin : null,
                     ),

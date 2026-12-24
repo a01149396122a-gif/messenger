@@ -22,6 +22,7 @@ import 'message_sync_state.dart';
 import 'sync_limits.dart';
 import 'models/message.dart';
 import 'message_columns.dart';
+import 'message_limits.dart';
 import 'models/privacy_settings.dart';
 import 'status_privacy_signal.dart';
 import 'models/profile_card.dart';
@@ -1518,6 +1519,17 @@ class SupabaseChatRepository implements ChatRepository {
     String? replyTo,
   }) async {
     final content = text.trim();
+    // النوع لازم يكون واحد من أنواع العميل المسموحة. 'system' مش منها:
+    // الرسايل النظامية بتتكتب من السيرفر بس، وبتترسم كإعلان موثوق، فقبولها
+    // من هنا معناه إن أي عضو يقدر ينتحل إعلان نظام لكل أعضاء المحادثة.
+    // الحماية الحقيقية في الداتابيز (تريجر + RLS)؛ ده حاجز تاني قبلها.
+    if (!kClientMessageTypes.contains(type)) {
+      throw ArgumentError.value(
+        type,
+        'type',
+        'نوع الرسالة مش مسموح من العميل',
+      );
+    }
     // الملصق والفويس والوسائط محتواها في المسار/الميتاداتا مش في النص.
     // الفاضي مسموح ليهم؛ غير كده الإرسال بيرجع null من غير أي خطأ
     // والمستخدم فاكر إنه بعت (ده اللي كان بيحصل مع الملصقات).
@@ -1526,16 +1538,43 @@ class SupabaseChatRepository implements ChatRepository {
     const mediaTypes = <String>{'sticker', 'voice', 'image', 'file'};
     if (content.isEmpty && !mediaTypes.contains(type)) return null;
 
+    // سقف الحجم قبل أي نداء: الرسالة بتتخزن وتتنزّل وتترسم عند كل عضو،
+    // فرسالة واحدة بنص ضخم بتتقابل مع كل الأجهزة. النص والـmetadata
+    // الاتنين، والرفض بيقول السبب بدل ما السيرفر يرجّع 23514 مبهم.
+    // runes مش length: السيرفر بيقيس الحروف (char_length) مش وحدات
+    // الـUTF-16، والإيموجي في Dart بياخد وحدتين — من غير كده رسالة كلها
+    // إيموجي كانت هتترفض هنا وهي مسموحة على السيرفر.
+    if (content.runes.length > kMaxMessageLength) {
+      throw const MessageRejected(
+        'الرسالة أطول من الحد — ٤٠٠٠ حرف بالكتير.',
+      );
+    }
+    if (!metadataWithinLimit(metadata)) {
+      throw const MessageRejected(
+        'بيانات المرفق أكبر من الحد — مش هتتبعت.',
+      );
+    }
+
     // نفس الـ id في كل محاولة: لو النت قطع بعد ما السيرفر خزّن الرسالة،
     // إعادة المحاولة بترجع 23505 على الفهرس الفريد، وساعتها بنعتبرها
     // "اتبعتت خلاص" وبنرجّع الرسالة اللي متخزنة.
     final clientId = clientMsgId ?? newClientMessageId();
 
+    // المرسل بيتحدد من الجلسة مش من المعامل: المعامل جاي من الشاشة، وأي
+    // مسار يبعت رسالة باسم حد تاني لازم يقف هنا، مش على RLS بس. RLS
+    // بترفض sender_id غير صاحبه، بس الرفض بيوصل للمستخدم كخطأ شبكة غامض
+    // بعد محاولة كاملة، ورسالة باسم حد تاني مش حاجة نتساهل فيها أصلًا.
+    final String? me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('not signed in');
+    if (senderId != me) {
+      throw StateError('sender_id مش بتاع المستخدم الحالي');
+    }
+
     // الـpayload اللي إحنا بعتاه: بيرجع ندمجه مع الأعمدة المولّدة بدل ما
     // نستلم المحتوى والميتاداتا تاني — هم معانا هنا أصلًا.
     final payload = <String, dynamic>{
       'chat_id': chatId,
-      'sender_id': senderId,
+      'sender_id': me,
       'content': content,
       'type': type,
       'client_msg_id': clientId,
@@ -1572,7 +1611,7 @@ class SupabaseChatRepository implements ChatRepository {
           .from('messages')
           .select(kMessageColumns)
           .eq('chat_id', chatId)
-          .eq('sender_id', senderId)
+          .eq('sender_id', me)
           .eq('client_msg_id', clientId)
           .maybeSingle();
       if (existing == null) rethrow;

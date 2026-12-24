@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/flags/feature_flags.dart';
+import '../../data/message_limits.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
@@ -255,6 +257,14 @@ class ChatComposerBar extends StatelessWidget {
                               controller: controller,
                               focusNode: focusNode,
                               onChanged: onChanged,
+                              // سقف النص في الحقل نفسه، بنفس حد السيرفر:
+                              // من غير السقف ده رسالة واحدة طويلة بتتخزن
+                              // وتتنزّل وتترسم عند كل عضو في المحادثة.
+                              inputFormatters: <TextInputFormatter>[
+                                LengthLimitingTextInputFormatter(
+                                  kMaxMessageLength,
+                                ),
+                              ],
                               minLines: 1,
                               // المواصفة: الحقل بيطول لحد u140 وبعدها بيتزحلق
                               // جوّه بدل ما الكومبوزر ياكل الشاشة.

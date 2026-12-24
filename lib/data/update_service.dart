@@ -91,13 +91,17 @@ class UpdateService {
       verification: verification,
     );
 
-    if (!verification.usable) {
+    // البصمة هي التحقق: الحجم لوحده مش كفاية (ملف غلط بنفس الطول بيعدّي)،
+    // ومفيش تنزيل من غير ما نقدر نتأكد إن اللي نزل هو اللي اتنشر.
+    if (!verification.hasHash) {
       return UpdateCheck(
         installedBuild: installed,
         config: config,
         update: update,
-        verificationError:
-            'الملف المنشور مالوش حجم أو بصمة، فمش هنزّله من غير ما نتأكد منه.',
+        verificationError: verification.hasSize
+            ? 'الملف المنشور مالوش بصمة SHA-256 (فيه حجم بس)، فمش هنزّله من '
+                'غير ما نتأكد منه.'
+            : 'الملف المنشور مالوش حجم أو بصمة، فمش هنزّله من غير ما نتأكد منه.',
       );
     }
     return UpdateCheck(
@@ -120,18 +124,24 @@ class UpdateService {
     final cached = _verificationCache[uri.toString()];
     if (cached != null) return cached;
 
+    // البصمة الأول: مصدر فيه حجم بس مش تحقق، فمش بنوقف عليه لو المصدر
+    // اللي بعده معاه بصمة (أصول قديمة على GitHub من غير digest).
     final fromGithub = await _fromGithub(uri);
-    if (fromGithub.usable) {
+    if (fromGithub.hasHash) {
       _verificationCache[uri.toString()] = fromGithub;
       return fromGithub;
     }
 
     final fromManifest = await _fromManifest(uri);
-    if (fromManifest.usable) {
+    if (fromManifest.hasHash) {
       _verificationCache[uri.toString()] = fromManifest;
       return fromManifest;
     }
 
+    // مفيش بصمة في أي مصدر: بنرجّع اللي فيه حجم (لو فيه) عشان سبب المنع
+    // اللي بيتعرض للمستخدم يبقى أدق، والتنزيل نفسه بيقف على البصمة.
+    if (fromGithub.usable) return fromGithub;
+    if (fromManifest.usable) return fromManifest;
     return const UpdateVerification.none();
   }
 

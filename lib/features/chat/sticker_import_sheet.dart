@@ -160,11 +160,17 @@ Future<bool> startStickerImport(
   final result = await showAppDialog<StickerImportResult>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _ImportProgressDialog(
-      service: importService,
-      uid: uid,
-      packName: name,
-      candidates: picked,
+    // الإلغاء ليه زرره: من غير PopScope ده زر الرجوع كان بيقفل الحوار
+    // والاستيراد بيكمّل في الخلفية من غير مؤشر، والنتيجة بتضيع. الضغط
+    // بره الحوار متقفل أصلًا من barrierDismissible.
+    builder: (_) => PopScope(
+      canPop: false,
+      child: _ImportProgressDialog(
+        service: importService,
+        uid: uid,
+        packName: name,
+        candidates: picked,
+      ),
     ),
   );
   if (!context.mounted) return false;
@@ -279,6 +285,9 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
   final StickerImportCancel _cancel = StickerImportCancel();
   bool _closing = false;
 
+  /// الاستيراد ردّ نتيجة (نجاح أو إلغاء أو خطأ) وخلص.
+  bool _finished = false;
+
   @override
   void initState() {
     super.initState();
@@ -293,6 +302,7 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
       progress: _progress,
       cancel: _cancel,
     );
+    _finished = true;
     if (!mounted) return;
     _closing = true;
     Navigator.of(context).pop(result);
@@ -300,7 +310,11 @@ class _ImportProgressDialogState extends State<_ImportProgressDialog> {
 
   @override
   void dispose() {
-    _progress.dispose();
+    // الاستيراد ممكن يكون لسه شغال (الحوار اتقفل بالرجوع مثلًا): تمسيح
+    // المؤشر هنا كان بيخلي الخدمة تكتب على ValueNotifier متمسوح — استثناء
+    // جوه الاستيراد، والنتيجة بتضيع. بنسيبه حي في الحالة دي، وبيتجمع مع
+    // الجاربيج كوليكتور بعد ما الاستيراد يخلص.
+    if (_finished) _progress.dispose();
     super.dispose();
   }
 

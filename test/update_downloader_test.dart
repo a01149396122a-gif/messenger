@@ -123,7 +123,10 @@ void main() {
     final bytes = List<int>.generate(300 * 1024, (i) => i % 251);
     final server = _FakeServer(bytes);
     final url = await server.start();
-    final downloader = UpdateDownloader(directory: () async => dir);
+    final downloader = UpdateDownloader(
+      directory: () async => dir,
+      allowInsecureUrl: true,
+    );
 
     final progress = <int>[];
     final file = await downloader.download(
@@ -146,6 +149,7 @@ void main() {
     final downloader = UpdateDownloader(
       directory: () async => dir,
       maxAttempts: 2,
+      allowInsecureUrl: true,
     );
 
     final file = await downloader.download(
@@ -164,7 +168,10 @@ void main() {
     final bytes = List<int>.generate(64 * 1024, (i) => i % 199);
     final server = _FakeServer(bytes);
     final url = await server.start();
-    final downloader = UpdateDownloader(directory: () async => dir);
+    final downloader = UpdateDownloader(
+      directory: () async => dir,
+      allowInsecureUrl: true,
+    );
 
     await expectLater(
       downloader.download(
@@ -186,7 +193,10 @@ void main() {
     final bytes = List<int>.generate(32 * 1024, (i) => i % 97);
     final server = _FakeServer(bytes);
     final url = await server.start();
-    final downloader = UpdateDownloader(directory: () async => dir);
+    final downloader = UpdateDownloader(
+      directory: () async => dir,
+      allowInsecureUrl: true,
+    );
 
     await expectLater(
       downloader.download(
@@ -203,7 +213,10 @@ void main() {
     final server = _FakeServer(bytes);
     final url = await server.start();
     server.chunkSize = 32 * 1024;
-    final downloader = UpdateDownloader(directory: () async => dir);
+    final downloader = UpdateDownloader(
+      directory: () async => dir,
+      allowInsecureUrl: true,
+    );
 
     final future = downloader.download(
       _update(url, size: bytes.length, sha: server.sha),
@@ -224,7 +237,10 @@ void main() {
     final server = _FakeServer(bytes);
     final url = await server.start();
     server.forcedStatus = 400;
-    final downloader = UpdateDownloader(directory: () async => dir);
+    final downloader = UpdateDownloader(
+      directory: () async => dir,
+      allowInsecureUrl: true,
+    );
 
     await expectLater(
       downloader.download(
@@ -240,6 +256,46 @@ void main() {
     final part = await downloader.partFile(_update(url));
     expect(await part.exists(), isFalse,
         reason: 'ملف جزئي من طلب مرفوض ما يفضلش على الجهاز');
+    await server.stop();
+  });
+
+  test('رابط http مرفوض: مفيش تنزيل على غير https', () async {
+    final bytes = List<int>.generate(8 * 1024, (i) => i % 199);
+    final server = _FakeServer(bytes);
+    final url = await server.start();
+    // من غير allowInsecureUrl (زي التطبيق بالظبط): السيرفر المحلي http.
+    final downloader = UpdateDownloader(directory: () async => dir);
+
+    await expectLater(
+      downloader.download(
+        _update(url, size: bytes.length, sha: server.sha),
+        onProgress: (_, __) {},
+      ),
+      throwsA(isA<UpdateDownloadException>()),
+    );
+    expect(server.requests, 0,
+        reason: 'مفيش طلب اتبعت أصلًا على رابط غير مؤمّن');
+    await server.stop();
+  });
+
+  test('من غير بصمة منشورة مفيش تنزيل ولا تثبيت', () async {
+    final bytes = List<int>.generate(8 * 1024, (i) => i % 199);
+    final server = _FakeServer(bytes);
+    final url = await server.start();
+    final downloader = UpdateDownloader(
+      directory: () async => dir,
+      allowInsecureUrl: true,
+    );
+
+    await expectLater(
+      downloader.download(
+        _update(url, size: bytes.length),
+        onProgress: (_, __) {},
+      ),
+      throwsA(isA<UpdateVerificationException>()),
+    );
+    expect(server.requests, 0,
+        reason: 'ملف من غير بصمة مش بيتنزّل أصلًا');
     await server.stop();
   });
 }

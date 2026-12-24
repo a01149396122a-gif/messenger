@@ -71,9 +71,18 @@ Future<Uint8List> renderSquareCrop(
 /// شاشة قص مربع: الصورة بتتغطّي المربع، والمستخدم بيكبّر ويسحب،
 /// واللي جوه المربع هو اللي بيتقص. بترجّع PNG مربع ٥١٢×٥١٢.
 class AvatarCropScreen extends StatefulWidget {
-  const AvatarCropScreen({super.key, required this.bytes});
+  const AvatarCropScreen({
+    super.key,
+    required this.bytes,
+    this.title = 'صورة البروفايل',
+  });
 
   final Uint8List bytes;
+
+  /// عنوان الشاشة. نفس الشاشة بتستخدم لصورة البروفايل وصورة المجموعة،
+  /// فالعنوان بيتحدد من اللي فاتحها — كان ثابت «صورة البروفايل» حتى لما
+  /// تتفتح من صورة مجموعة.
+  final String title;
 
   @override
   State<AvatarCropScreen> createState() => _AvatarCropScreenState();
@@ -163,7 +172,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
         foregroundColor: context.colors.onMedia,
         elevation: 0,
         title: Text(
-          'صورة البروفايل',
+          widget.title,
           style: context.typography.pageTitle.copyWith(
             color: context.colors.onMedia,
           ),
@@ -275,7 +284,10 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              'كبّر أو اسحب لحد ما الصورة تبان جوه المربع',
+              // الإطار المعروض دايرة (ClipOval + CircleBorder)، فالإرشاد
+              // بيقول «الدايرة» مش «المربع» — المربع هو المساحة اللي الصورة
+              // بتتقص منها، ومش اللي المستخدم شايفه.
+              'كبّر أو اسحب لحد ما الصورة تبان جوه الدايرة',
               textAlign: TextAlign.center,
               style: context.typography.subtitle.copyWith(
                 color: context.colors.onMediaDim,

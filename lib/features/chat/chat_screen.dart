@@ -4310,8 +4310,10 @@ class _ChatScreenState extends State<ChatScreen>
     final Offset? at = _pressAt;
     _pressAt = null;
     // رسايل النظام (إضافة عضو، خروج، تغيير دور، مكالمة) مالهاش قائمة
-    // رسالة، والمتحذوفة كمان — زي واتساب.
-    if (message.type == 'system') return;
+    // الرسالة الكاملة — مفيش رد ولا تحويل ولا تحديد، لأنها مش رسالة حد.
+    // بس ليها قائمة مصغّرة: قبل كده الضغط المطوّل كان بيرجع من غير أي
+    // قائمة خالص، فالإعلان كان بيفضل على الشاشة ومفيش طريقة المستخدم
+    // يشيله من قدامه ولا يبلّغ عنه لو كان مزوّر.
     if (message.isDeleted) return;
     if (_actionsTooSoon()) return;
 
@@ -4322,7 +4324,11 @@ class _ChatScreenState extends State<ChatScreen>
     final Size size = MediaQuery.sizeOf(context);
     final Offset anchor = at ?? size.center(Offset.zero);
 
-    final List<MessageContextAction> all = _messageActionsFor(message);
+    final List<MessageContextAction> all = message.type == 'system'
+        ? _systemMessageActions(message)
+        : _messageActionsFor(message);
+    // رسالة النظام: الشريط بياخد «حذف عندي» بس (أهم بند)، و«معلومات
+    // الرسالة» و«إبلاغ» في قائمة ⋮ زي باقي البنود القليلة الاستخدام.
     final List<MessageContextAction> bar = _barActions(all);
 
     await showGeneralDialog<void>(
@@ -4390,6 +4396,30 @@ class _ChatScreenState extends State<ChatScreen>
       canDeleteOther: canDeleteOther,
       canReplyPrivately: !mine && widget.chat.isGroup && !message.isDeleted,
     );
+  }
+
+  /// البنود المسموحة على رسالة نظام: معلومات الرسالة، حذف عندي، وإبلاغ
+  /// (لو مش من عندي). مفيش رد/تحويل/تحديد/نجمة: الرسالة دي مش رسالة حد
+  /// ومحتواها بيتكتب من السيرفر.
+  List<MessageContextAction> _systemMessageActions(ChatMessage message) {
+    return <MessageContextAction>[
+      const MessageContextAction(
+        id: MessageContextAction.idInfo,
+        label: 'معلومات الرسالة',
+        icon: Icons.info_outline_rounded,
+      ),
+      const MessageContextAction(
+        id: MessageContextAction.idDeleteForMe,
+        label: 'حذف عندي',
+        icon: Icons.delete_outline,
+      ),
+      if (message.senderId != widget.me.id)
+        const MessageContextAction(
+          id: MessageContextAction.idReport,
+          label: 'إبلاغ',
+          icon: Icons.flag_outlined,
+        ),
+    ];
   }
 
   /// ترتيب الشريط زي لقطة واتساب (RTL: أول عنصر = أقصى اليمين):
@@ -6926,26 +6956,40 @@ class _ChatScreenState extends State<ChatScreen>
     return Padding(
       padding: EdgeInsets.symmetric(vertical: Space.u4),
       child: Center(
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.8,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.md,
-            vertical: Space.u6,
-          ),
-          decoration: BoxDecoration(
-            color: c.inputBarBg,
-            // استدارة كبسولة الرسالة النظامية — مش من التوكن لأنها شكل
-            // خاص بنوع الرسالة ده وحده.
-            borderRadius: BorderRadius.circular(8), // design-lint: ok (استدارة كبسولة نظامية)
-          ),
-          child: Text(
-            message.content,
-            textAlign: TextAlign.center,
-            style: context.typography.meta.copyWith(
-              color: c.secondaryText,
-              fontSize: ChatTypography.timeSize + 1.5,
+        // الكبسولة دي مالهاش الفقاعة العادية، فكانت من غير أي مستمع لمس
+        // خالص: الضغط المطوّل عليها مكانش بيوصل لأي حاجة، والمستخدم مكانش
+        // قادر يشيل الإعلان من قدامه ولا يبلّغ عنه. من هنا بتفتح قائمتها
+        // المصغّرة (حذف عندي / معلومات الرسالة / إبلاغ).
+        child: GestureDetector(
+          onLongPressStart: (LongPressStartDetails details) {
+            _pressAt = details.globalPosition;
+            unawaited(_openMessageMenu(message));
+          },
+          onSecondaryTapDown: (TapDownDetails details) {
+            _pressAt = details.globalPosition;
+            unawaited(_openMessageMenu(message));
+          },
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.8,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.md,
+              vertical: Space.u6,
+            ),
+            decoration: BoxDecoration(
+              color: c.inputBarBg,
+              // استدارة كبسولة الرسالة النظامية — مش من التوكن لأنها شكل
+              // خاص بنوع الرسالة ده وحده.
+              borderRadius: BorderRadius.circular(8), // design-lint: ok (استدارة كبسولة نظامية)
+            ),
+            child: Text(
+              message.content,
+              textAlign: TextAlign.center,
+              style: context.typography.meta.copyWith(
+                color: c.secondaryText,
+                fontSize: ChatTypography.timeSize + 1.5,
+              ),
             ),
           ),
         ),

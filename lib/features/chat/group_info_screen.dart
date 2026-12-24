@@ -14,11 +14,13 @@ import '../../data/models/app_user.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/message.dart';
 import '../../theme/app_theme.dart';
+import 'chat_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/tokens.dart';
 import '../common/user_avatar.dart';
 import '../../widgets/handle_meta_row.dart';
 import '../../widgets/design/avatar_edit_badge.dart';
+import 'cached_media_image.dart';
 import 'group_name_screen.dart';
 import 'group_invite_sheet.dart';
 import 'group_photo.dart';
@@ -43,7 +45,9 @@ String groupActionErrorText(Object error) {
     if (raw.isNotEmpty) {
       final lower = raw.toLowerCase();
       if (lower.contains('groups only')) return 'ده مش جروب.';
-      if (lower.contains('admins only')) return 'الأدمن بس اللي يقدر يعمل ده.';
+      if (lower.contains('admins only')) {
+        return 'المشرفين بس اللي يقدروا يعملوا ده.';
+      }
       if (lower.contains('cannot remove an owner')) {
         return 'مينفعش تشيل مالك المجموعة.';
       }
@@ -504,35 +508,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   /// تعديل الوصف — الأدمن/المالك بس، والسيرفر بيرفض غيرهم.
   Future<void> _editDescription() async {
-    final controller = TextEditingController(text: _description ?? '');
     final result = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('وصف المجموعة'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 4,
-          maxLength: 512,
-          decoration: InputDecoration(
-            hintText: settingsHintText(
-              context,
-              'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
-            ),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+      builder: (_) => _DescriptionDialog(initial: _description ?? ''),
     );
     if (result == null || !mounted) return;
     setState(() => _busy = true);
@@ -561,36 +539,26 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// هاندل الطرف التاني في محادثة فردية.
+  ///
+  /// `_members` ممكن تكون فاضية (قبل ما الأعضاء تتحمّل، أو محادثة فردية
+  /// من غير صفوف أعضاء): `_members.first` في `orElse` كان بيرمي StateError
+  /// ويكسر الهيدر. بنلف على الأعضاء بنفسنا وبنرجع سطر فاضي بدل ما نقع.
+  String _otherMemberHandle() {
+    for (final member in _members) {
+      if (member.userId != widget.me.id) return atHandle(member.username);
+    }
+    if (_members.isNotEmpty) return atHandle(_members.first.username);
+    return '';
+  }
+
   String _nameOf(ChatMemberInfo m) =>
       m.displayName.isEmpty ? m.username : m.displayName;
 
   Future<void> _addMember() async {
-    final controller = TextEditingController();
     final username = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('ضيف عضو'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textDirection: TextDirection.ltr,
-          decoration:
-              const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
-          onSubmitted: (value) =>
-              Navigator.of(dialogContext).pop(value.trim().toLowerCase()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(controller.text.trim().toLowerCase()),
-            child: const Text('ضيف'),
-          ),
-        ],
-      ),
+      builder: (_) => const _AddMemberDialog(),
     );
     if (username == null || username.isEmpty) return;
     if (!mounted) return;
@@ -852,12 +820,16 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   @override
   Widget build(BuildContext context) {
     final title = _chat.titleFor(widget.me.id);
-    // المالك الوحيد مش يقدر يخرج — القاعدة في الداتابيز بترفض.
+    // المالك الوحيد مش يقدر يخرج — القاعدة في الداتابيز بترفض. قبل ما
+    // الأعضاء تتحمّل، `_members` فاضية وعدد المالكين صفر، فـcanLeave كانت
+    // بتطلع true: المالك الوحيد يدوس «مغادرة» وياخد رفض من السيرفر.
+    final membersLoaded = _members.isNotEmpty;
     final owners = _members.where((m) => m.role == ChatRole.owner).length;
-    final canLeave = !(owners == 1 &&
-        _members.any(
-          (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
-        ));
+    final canLeave = membersLoaded &&
+        !(owners == 1 &&
+            _members.any(
+              (m) => m.userId == widget.me.id && m.role == ChatRole.owner,
+            ));
     // زي واتساب: هيدر بيتحرك فوق + شريط ٣ تابات مثبّت + محتوى تابع للتاب.
     return Scaffold(
       appBar: SettingsAppBar(
@@ -946,14 +918,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           Text(
             _chat.isGroup
                 ? 'مجموعة · ${Ar.membersLabel(_members.length)}'
-                : atHandle(
-                    _members
-                        .firstWhere(
-                          (m) => m.userId != widget.me.id,
-                          orElse: () => _members.first,
-                        )
-                        .username,
-                  ),
+                : _otherMemberHandle(),
             textAlign: TextAlign.center,
             style: context.typography.subtitle.copyWith(
               fontSize: GroupTabsMetrics.subtitleSize,
@@ -1252,26 +1217,36 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ),
         itemBuilder: (context, index) {
           final item = _mediaItems[index];
-          final url = item.thumbnailPath ?? item.attachmentPath;
+          // `thumbnailPath`/`attachmentPath` مسارات جوه باكت `chat-media`،
+          // مش لينكات: `Image.network` عليهم كان بيفشل دايًا ويطلع أيقونة
+          // بدل الصورة. نفس اللي بيستخدمه المعرض (`CachedMediaImage`).
+          final path = item.thumbnailPath ?? item.attachmentPath;
           return InkWell(
             onTap: _openMedia,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(Radii.r4),
               child: ColoredBox(
                 color: context.colors.card,
-                child: url == null
+                child: path == null
                     ? Icon(
                         Icons.image_outlined,
                         size: Sizes.iconMd,
                         color: context.colors.textSecondary,
                       )
-                    : Image.network(
-                        url,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Icon(
-                          Icons.image_outlined,
-                          size: Sizes.iconMd,
-                          color: context.colors.textSecondary,
+                    : LayoutBuilder(
+                        builder: (context, tile) => CachedMediaImage(
+                          path: path,
+                          width: tile.maxWidth,
+                          height: tile.maxHeight,
+                          fit: BoxFit.cover,
+                          // المصغّرة الحقيقية بس هي اللي بتتنزّل من غير
+                          // دوس؛ لو البلاطة هي الأصل، بتستنى الدوس.
+                          alwaysLoad: item.thumbnailPath != null,
+                          errorWidget: Icon(
+                            Icons.image_outlined,
+                            size: Sizes.iconMd,
+                            color: context.colors.textSecondary,
+                          ),
                         ),
                       ),
               ),
@@ -1708,12 +1683,26 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// إنشاء مجموعة مشابهة: نفس الأعضاء بيبدأوا مختارين في شاشة المجموعة
   /// الجديدة، والمستخدم بيغيّر الاسم/الأعضاء زي ما يحب.
   Future<void> _createSimilarGroup() async {
-    await Navigator.of(context).push<ChatSummary>(
+    final created = await Navigator.of(context).push<ChatSummary>(
       appVerticalPageRoute<ChatSummary>(
         (_) => NewGroupScreen(
           repository: widget.repository,
           me: widget.me,
           initialMembers: _members,
+        ),
+      ),
+    );
+    if (created == null || !mounted) return;
+    // المجموعة اتعملت: بنستبدل شاشة المعلومات القديمة بالمحادثة الجديدة.
+    // قبل كده النتيجة كانت بتترمي، والمستخدم يفضل واقف في معلومات المجموعة
+    // القديمة كأن مفيش حاجة حصلت. pushReplacement عشان الرجوع من المحادثة
+    // الجديدة يروح للشات القديم، مش لمعلومات المجموعة القديمة.
+    Navigator.of(context).pushReplacement<void, bool>(
+      AppPageRoute<void>(
+        builder: (_) => ChatScreen(
+          repository: widget.repository,
+          me: widget.me,
+          chat: created,
         ),
       ),
     );
@@ -1881,7 +1870,7 @@ class GroupMemberRow extends StatelessWidget {
                   if (canPromote && member.role != ChatRole.admin)
                     const PopupMenuItem<String>(
                       value: 'admin',
-                      child: Text('خليه أدمن'),
+                      child: Text('خليه مشرف'),
                     ),
                   if (member.role != ChatRole.member)
                     const PopupMenuItem<String>(
@@ -2057,4 +2046,104 @@ class _GroupTabStripDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _GroupTabStripDelegate oldDelegate) =>
       oldDelegate.child != child;
+}
+
+/// حوار وصف المجموعة: بيملك الـcontroller بتاعه وبينضّفه معاه.
+///
+/// الكنترولر كان بيتعمل جوه `_editDescription` وعمره ما بيتعمله dispose،
+/// يعني تسريب لكل مرة الحوار بيتفتح. ومش ينفع ننضّفه بعد ما `showAppDialog`
+/// ترجع: النص بيتعاد بناؤه خلال أنيميشن الخروج، وساعتها الكنترولر يبقى
+/// متمسوح.
+class _DescriptionDialog extends StatefulWidget {
+  const _DescriptionDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_DescriptionDialog> createState() => _DescriptionDialogState();
+}
+
+class _DescriptionDialogState extends State<_DescriptionDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('وصف المجموعة'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 4,
+        maxLength: 512,
+        decoration: InputDecoration(
+          hintText: settingsHintText(
+            context,
+            'المجموعة دي عن إيه؟ الأعضاء الجداد بيقروا ده الأول.',
+          ),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}
+
+/// حوار «ضيف عضو»: نفس السبب — الكنترولر ملك الحوار، مش ملك الدالة.
+class _AddMemberDialog extends StatefulWidget {
+  const _AddMemberDialog();
+
+  @override
+  State<_AddMemberDialog> createState() => _AddMemberDialogState();
+}
+
+class _AddMemberDialogState extends State<_AddMemberDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('ضيف عضو'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textDirection: TextDirection.ltr,
+        decoration:
+            const InputDecoration(labelText: 'اسم المستخدم', prefixText: '@'),
+        onSubmitted: (value) =>
+            Navigator.of(context).pop(value.trim().toLowerCase()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_controller.text.trim().toLowerCase()),
+          child: const Text('ضيف'),
+        ),
+      ],
+    );
+  }
 }

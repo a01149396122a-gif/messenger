@@ -163,8 +163,17 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
 
   void _onReplyFocus() {
     if (!mounted) return;
-    setState(() => _paused = _replyFocus.hasFocus || _paused);
-    if (_replyFocus.hasFocus) _progress.stop();
+    if (_replyFocus.hasFocus) {
+      _setPaused(true);
+      return;
+    }
+    // فقدان الفوكس معناه الكيبورد اتقفل: بنرجّع التشغيل. قبل كده الـpause
+    // كان بيتحسب كـ(hasFocus أو _paused)، فالحالة كانت بتفضل واقفة للأبد
+    // بعد ما المستخدم يقفل الكيبورد.
+    //
+    // استثناء: لو فيه حوار/شيت مفتوح فوقنا (isCurrent = false)، اللي فتحه
+    // هو المسؤول عن التشغيل لما يقفل — مش فقدان الفوكس.
+    if (ModalRoute.of(context)?.isCurrent ?? true) _setPaused(false);
   }
 
   @override
@@ -196,10 +205,23 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   /// آخر صاحب حالة اتقرا حالته — عشان نقلب على مجموعة تانية نقرا كتمها.
   String? _muteLoadedFor;
 
+  /// الشخص اللي بيتقرا كتمه دلوقتي: بيمنع نداءين متزامنين لنفس الشخص.
+  String? _muteLoadingFor;
+
   Future<void> _loadMuteState() async {
     if (_groups.isEmpty) return;
     final authorId = _group.author.id;
-    final muted = await widget.repository.isAuthorMuted(authorId);
+    bool muted;
+    try {
+      muted = await widget.repository.isAuthorMuted(authorId);
+    } catch (_) {
+      // فشل القراءة مش إجابة: ما بنسجّلش إننا قريا الشخص ده، فالنقلة
+      // الجاية بتحاول تاني بدل ما حالة الكتم الغلط تفضل معروضة للأبد.
+      return;
+    } finally {
+      if (_muteLoadingFor == authorId) _muteLoadingFor = null;
+    }
+    _muteLoadedFor = authorId;
     if (mounted && authorId == _group.author.id) {
       setState(() => _authorMuted = muted);
     }
@@ -211,8 +233,8 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   void _refreshMuteState() {
     if (_groups.isEmpty) return;
     final authorId = _group.author.id;
-    if (_muteLoadedFor == authorId) return;
-    _muteLoadedFor = authorId;
+    if (_muteLoadedFor == authorId || _muteLoadingFor == authorId) return;
+    _muteLoadingFor = authorId;
     unawaited(_loadMuteState());
   }
 

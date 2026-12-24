@@ -43,6 +43,9 @@ void main() {
 
     expect(find.text('رد على الرسالة'), findsNothing);
     expect(find.text('تحديد رسايل'), findsNothing);
+    // بس القائمة المصغّرة موجودة: «حذف عندي» في الشريط (و«معلومات
+    // الرسالة»/«إبلاغ» في ⋮) — قبل كده الضغط المطوّل مكانش بيفتح أي حاجة.
+    expect(find.byTooltip('حذف عندي'), findsOneWidget);
   });
 
   testWidgets('رسالة عادية بيفتح لها القائمة عادي', (tester) async {

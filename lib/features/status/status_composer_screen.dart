@@ -357,13 +357,19 @@ class _StatusComposerScreenState extends State<StatusComposerScreen> {
       if (!mounted) return;
       _uploadAbort = null;
       if (!visible) {
-        setState(() {
-          _publishing = false;
-          _error = 'الحالة اتحفظت بس مش ظاهرة في قائمتك — '
-              'اضغط تحديث القايمة أو جرّب تنشر تاني';
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_error!)),
+        // الحفظ نجح: الحالة موجودة على السيرفر، القايمة بس لسه مش شايفاها.
+        // الشاشة كانت بتفضل مفتوحة والنص زي ما هو وبتقول «جرّب تنشر تاني»،
+        // فالضغطة التانية كانت بتنشر نسخة تانية. بنقفل ونرجّع true عشان
+        // القايمة تحدّث نفسها، والرسالة مش بتدعي لإعادة النشر.
+        final messenger = ScaffoldMessenger.of(context);
+        _releaseTextInput(clear: true);
+        Navigator.of(context).pop(true);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'الحالة اتنشرت. لو لسه مش ظاهرة في قائمتك، اسحب القايمة تحت عشان تحدّث.',
+            ),
+          ),
         );
         return;
       }

@@ -9,6 +9,7 @@ import '../config/oauth.dart';
 import '../design/numerals.dart';
 import 'avatar_service.dart';
 import 'media_cache.dart';
+import 'message_limits.dart';
 import 'offline_error.dart';
 
 /// تسجيل الدخول: إيميل + باسورد بس. مفيش SMS ولا أرقام موبايل.
@@ -334,6 +335,12 @@ class AuthService {
   /// مش في [arabicError] عمدًا: `unexpected_failure` و`smtp` أكواد عامة
   /// بتطلع في التسجيل وتأكيد الإيميل كمان، ومش عايزين نقول لحد بيسجل
   /// «سيرفر الإيميل رفض يبعت الكود».
+  /// أقل طول لكلمة السر — نفس رقم سياسة السيرفر.
+  ///
+  /// رقم واحد في مكان واحد: كان مكتوب 6 في شاشة الحساب و«٦» في نص الرسالة
+  /// هنا، فأي تغيير في السياسة كان بيتعدل في مكان وينسى التاني.
+  static const int minPasswordLength = 6;
+
   static const String recoveryEmailError =
       'سيرفر الإيميل رفض يبعت الكود دلوقتي. جرّب كمان شوية أو اطلب الدعم.';
 
@@ -381,6 +388,9 @@ class AuthService {
     if (isOfflineError(error)) {
       return 'مفيش نت — جرّب تاني لما الشبكة ترجع.';
     }
+    // رسالة اترفضت قبل الإرسال (نص أو مرفق أكبر من الحد): السبب جاهز
+    // بالعربي من مكان الرفض، فبنعرضه زي ما هو.
+    if (error is MessageRejected) return error.message;
     if (error is GoogleNotConfigured) {
       return 'الدخول بجوجل لسه مش متظبط. ادخل بالإيميل دلوقتي، وهيتظبط قريب.';
     }
@@ -445,7 +455,9 @@ class AuthService {
       if (msg.contains('already registered') || msg.contains('already been registered')) {
         return 'الإيميل ده متسجل قبل كده.';
       }
-      if (msg.contains('password should be at least')) return 'كلمة السر قصيرة، خليها ٦ حروف على الأقل.';
+      if (msg.contains('password should be at least')) {
+        return 'كلمة السر قصيرة، خليها $minPasswordLength حروف على الأقل.';
+      }
       if (msg.contains('invalid format') || msg.contains('unable to validate email')) {
         return 'صيغة الإيميل مش صحيحة.';
       }

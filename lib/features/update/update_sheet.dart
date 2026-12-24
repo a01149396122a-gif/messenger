@@ -135,6 +135,16 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
   }
 
   Future<void> _start() async {
+    // التحقق شرط للتنزيل مش خطوة بعده: من غير بصمة منشورة مفيش حاجة تثبت
+    // إن اللي هينزل هو اللي اتنشر، فمش بنبدأ تنزيل أصلًا.
+    if (!widget.update.verifiable) {
+      setState(() {
+        _phase = _Phase.failed;
+        _error = 'النسخة المنشورة مالهاش بصمة SHA-256، فمش هننزّل ملف '
+            'مش متحقق منه.';
+      });
+      return;
+    }
     setState(() {
       _phase = _Phase.downloading;
       _error = null;
@@ -189,6 +199,17 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
   Future<void> _install() async {
     final file = _file;
     if (file == null) return;
+    // البوابة الأخيرة قبل المثبّت: نفس الشرط اللي `_start` بيفحصه، لأن
+    // `_install` بتتنادى كمان من رجوع التطبيق من الإعدادات ومن زر
+    // «سمحت؟ كمّل التثبيت».
+    if (!widget.update.verifiable) {
+      if (!mounted) return;
+      setState(() {
+        _phase = _Phase.failed;
+        _error = 'الملف مش متحقق منه (مفيش بصمة منشورة) — التثبيت اتوقف.';
+      });
+      return;
+    }
     if (!await _installer.canInstall()) {
       debugPrint('UPDATE_BLOCKED_INSTALL');
       if (!mounted) return;

@@ -229,7 +229,24 @@ class StatusTrayState extends State<StatusTray> {
 
   Future<void> _toggleMute(StatusGroup group) async {
     final nowMuted = !_muted.contains(group.author.id);
-    await widget.repository.setAuthorMuted(group.author.id, nowMuted);
+    // النداء شبكة: من غير الـtry كان الاستثناء بيطلع من زرار القايمة غير
+    // معالج، والمستخدم ما يشوفش أي رسالة ولا يعرف إن الكتم ماحصلش.
+    try {
+      await widget.repository.setAuthorMuted(group.author.id, nowMuted);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: statusDur3s,
+          content: Text(
+            nowMuted
+                ? 'الكتم ماحصلش، جرّب تاني'
+                : 'إلغاء الكتم ماحصلش، جرّب تاني',
+          ),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     setState(() {
       if (nowMuted) {

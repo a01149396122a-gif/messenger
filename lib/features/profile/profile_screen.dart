@@ -28,6 +28,7 @@ import '../common/user_avatar.dart';
 import '../permissions/permission_prompt.dart';
 import '../permissions/permissions_screen.dart';
 import '../settings/settings_screen.dart';
+import '../settings/account_settings_screen.dart' show AccountSettingsScreen;
 import '../settings/settings_widgets.dart';
 import 'avatar_crop_screen.dart';
 import 'change_username_dialog.dart';
@@ -1142,10 +1143,12 @@ class _EditNameDialogState extends State<_EditNameDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        // نفس حد الاسم في شاشة الحساب (40). من غير الحد ده كان ممكن
-        // اسم 500 حرف يتسجل ويقصّ في قوايم المحادثات.
+        // نفس حد الاسم في شاشة الحساب، ومن نفس المصدر (25). كان هنا 40
+        // وحد تاني هناك، فنفس الاسم كان بيتقبل في مكان وبيتقطع في التاني.
         inputFormatters: <TextInputFormatter>[
-          LengthLimitingTextInputFormatter(40),
+          LengthLimitingTextInputFormatter(
+            AccountSettingsScreen.displayNameMaxLength,
+          ),
         ],
         decoration: const InputDecoration(labelText: 'الاسم الظاهر'),
       ),

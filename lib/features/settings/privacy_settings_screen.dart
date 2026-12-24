@@ -314,7 +314,13 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                           onPressed: _load,
                           child: const Text('الخصوصية محمّلتش. جرّب تاني')))
                   : ListView(
-                      padding: const EdgeInsets.only(bottom: Space.u24),
+                      // آخر صف كان بيلزق في حافة الشاشة: المسافة الثابتة
+                      // مش عارفة عن شريط الجستشر ولا الناڤ بار. بنضيف حشو
+                      // النظام لآخر القايمة.
+                      padding: EdgeInsets.only(
+                        bottom: Space.u24 +
+                            MediaQuery.viewPaddingOf(context).bottom,
+                      ),
                       children: <Widget>[
                         // «الكل» كانت كلمة من غير تعريف، وكل بند افتراضيًا
                         // عليها من غير ما حد يقول للمستخدم.
