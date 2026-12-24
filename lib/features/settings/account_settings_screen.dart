@@ -83,18 +83,66 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     await _loadUsernameCooldown();
   }
 
-  /// كود دعوة لصاحب: بيتعمل من السيرفر وبيتنسخ فورًا.
+  /// كود دعوة لصاحب: بيتعمل من السيرفر وبيتعرض.
+  ///
+  /// قبل كده كان بيتنسخ على الكليبورد ويطلع توست «الكود اتنسخ» بس — من غير
+  /// ما الكود يظهر في أي مكان، فالمستخدم مش عارف هو نسخ إيه، ولو النسخ فشل
+  /// (بيحصل على الويب) مفيش أي طريقة يوصله.
   Future<void> _createInvite() async {
     setState(() => _inviting = true);
+    String code;
     try {
-      final code = await widget.repository.createInvite();
-      await Clipboard.setData(ClipboardData(text: code));
-      _toast('الكود اتنسخ');
+      code = await widget.repository.createInvite();
     } catch (_) {
       _toast('مش قادر أعمل كود دلوقتي، جرّب تاني.');
-    } finally {
       if (mounted) setState(() => _inviting = false);
+      return;
     }
+    if (mounted) setState(() => _inviting = false);
+    if (!mounted) return;
+    await _showInviteCode(code);
+  }
+
+  Future<void> _showInviteCode(String code) async {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('كود الدعوة'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              SelectableText(
+                code,
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'ابعت الكود ده لصاحبك. الكود بيشتغل مرة واحدة.',
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('تمام'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: code));
+                if (!dialogContext.mounted) return;
+                Navigator.of(dialogContext).pop();
+                _toast('الكود اتنسخ');
+              },
+              child: const Text('انسخ'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   /// تغيير كلمة السر من غير ما تسيب الشاشة (نفس مسار الاسترجاع).
