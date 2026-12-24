@@ -315,6 +315,34 @@ class _ChatScreenState extends State<ChatScreen>
   /// هل أنا حاظر الطرف التاني في محادثة فردية.
   bool _otherBlocked = false;
 
+  /// مين يقدر يبعت في المجموعة زي ما السيرفر قال (`patch_137`).
+  ///
+  /// `null` = العمود لسه مش على السيرفر، فمفيش قفل ولا سطر توضيحي — نفس
+  /// قاعدة صف «من يقدر يبعت» في معلومات المجموعة. القيمة بتتحدّث لما
+  /// أرجع من معلومات المجموعة، ولما توصل رسالة نظام (التغيير بيتبعت
+  /// كرسالة نظام، فالعضو التاني بيعرف من غير ما يقفل الشات).
+  String? _sendPermission;
+
+  /// المشرفين بس اللي بيبعتوا في المجموعة دي وأنا مش منهم؟
+  bool get _adminsOnlyForMe =>
+      widget.chat.isGroup &&
+      _sendPermission == ChatSendPermission.admins &&
+      !widget.chat.isAdmin;
+
+  /// بيقرا إعداد «من يقدر يبعت» من السيرفر. الفشل مش بيقفل ولا بيفتح:
+  /// بنسيب القيمة اللي معانا بدل ما نمنع عضو من الكتابة بالغلط.
+  Future<void> _refreshSendPermission() async {
+    if (!widget.chat.isGroup) return;
+    try {
+      final fresh = await widget.repository.loadChat(widget.chat.id);
+      final value = fresh?.sendPermission;
+      if (!mounted || value == null || value == _sendPermission) return;
+      setState(() => _sendPermission = value);
+    } catch (_) {
+      // الشبكة وقعت — القيمة القديمة هي اللي بتتحكم.
+    }
+  }
+
   /// اللي أنا حاظرهم — بنستخدمه عشان ما نعرضش "بيكتب" من حد حاظره.
   final Set<String> _blockedIds = <String>{};
 
@@ -676,6 +704,7 @@ class _ChatScreenState extends State<ChatScreen>
     // الرسايل المختفية: الإعداد الحالي + متابعة تغيّره من أي عضو، ومؤقت
     // بيطابق اللي على الشاشة مع الوقت الحقيقي (مش بس وقت التحميل).
     _disappearingSeconds = widget.chat.disappearingSeconds;
+    _sendPermission = widget.chat.sendPermission;
     _expiryTimer = Timer.periodic(const Duration(seconds: 15), (_) { // design-lint: ok (تطابق مع الوقت الحقيقي)
       _pruneExpired();
     });
@@ -1220,6 +1249,11 @@ class _ChatScreenState extends State<ChatScreen>
           _trimHeld();
           _error = null;
         });
+        // رسالة نظام = حاجة في المجموعة اتغيّرت (عضو، دور، أو إعداد
+        // «من يقدر يبعت»). بنقرا الإعداد تاني بدل ما نستنى إعادة فتح الشات.
+        if (incoming.any((m) => m.type == 'system')) {
+          unawaited(_refreshSendPermission());
+        }
         _repairMissingMedia(incoming);
         _scheduleCacheSave();
         _loadReactionsSoon();
@@ -3295,6 +3329,11 @@ class _ChatScreenState extends State<ChatScreen>
 
     if (!widget.chat.canWrite) {
       _toast('انت قارئ في المجموعة دي — مش مسموح تبعت رسايل.');
+      return;
+    }
+
+    if (_adminsOnlyForMe) {
+      _toast('المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.');
       return;
     }
 
@@ -7447,10 +7486,12 @@ class _ChatScreenState extends State<ChatScreen>
 
   Widget _composerBar({required bool focused}) {
     return ChatComposerBar(
-      canWrite: widget.chat.canWrite && !_otherBlocked,
+      canWrite: widget.chat.canWrite && !_otherBlocked && !_adminsOnlyForMe,
       cannotWriteText: _otherBlocked
           ? 'مش هتقدر تبعت رسالة لحد حظرته — الغِ الحظر الأول.'
-          : null,
+          : _adminsOnlyForMe
+              ? 'المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.'
+              : null,
       recording: _recording,
       startingRecording: _startingRecording,
       controller: _input,
@@ -7539,7 +7580,13 @@ class _ChatScreenState extends State<ChatScreen>
         ),
       ),
     );
-    if (left == true && mounted) Navigator.of(context).maybePop();
+    if (!mounted) return;
+    if (left == true) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    // رجعت من معلومات المجموعة: يمكن الإعداد اتغيّر من هناك.
+    unawaited(_refreshSendPermission());
   }
 
   /// قياس بيكبر مع إعداد «حجم الخط» زي باقي الشات.
