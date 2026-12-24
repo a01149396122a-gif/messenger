@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -735,31 +736,40 @@ class MediaCache {
   /// الحساب والتنظيف لازم يمشوا على نفس المجموعة، وإلا الرقم اللي المستخدم
   /// شايفه في الإعدادات مش هو اللي بيتظبط، وملفات .tmp بتفضل تتزايد من
   /// غير ما حد يشوفها.
-  Future<({List<_CacheEntry> bins, List<_CacheEntry> tmps, int total})>
-      _collect() async {
+  Future<({
+    List<_CacheEntry> bins,
+    List<_CacheEntry> tmps,
+    List<_CacheEntry> parts,
+    int total,
+  })> _collect() async {
     final dir = await _ensureDir();
     final bins = <_CacheEntry>[];
     final tmps = <_CacheEntry>[];
+    final parts = <_CacheEntry>[];
     var total = 0;
     await for (final entity in dir.list()) {
       if (entity is! File) continue;
       final path = entity.path;
       final isTmp = path.endsWith('.tmp');
-      if (!isTmp && !path.endsWith('.bin')) continue;
+      // الأجزاء الناقصة (`.part`) بتنزّل بايتات حقيقية على القرص، فلازم
+      // تتعدّ في الحجم وتتنضّف — قبل كده كانت خارج المسح خالص.
+      final isPart = path.endsWith('.part');
+      if (!isTmp && !isPart && !path.endsWith('.bin')) continue;
       try {
         final stat = await entity.stat();
         total += stat.size;
         // وقت التعديل بيتقرا هنا مرة واحدة. قبل كده كان بيتقرا بـstatSync
         // جوه comparator الـsort، وأي ملف يتشال في نفس اللحظة كان بيرمي
         // هناك ويقطع التنظيف كله.
-        (isTmp ? tmps : bins).add(
-          _CacheEntry(entity, stat.modified, stat.size),
-        );
+        (isTmp
+                ? tmps
+                : (isPart ? parts : bins))
+            .add(_CacheEntry(entity, stat.modified, stat.size));
       } catch (_) {
         continue;
       }
     }
-    return (bins: bins, tmps: tmps, total: total);
+    return (bins: bins, tmps: tmps, parts: parts, total: total);
   }
 
   /// مسح شغّال دلوقتي، أو خلص.
@@ -786,6 +796,11 @@ class MediaCache {
     _evicting = future;
     return future;
   }
+
+  /// خطّاف للاختبارات: بيشغّل نفس المسح الدوري من غير ما نستنى تنزيل
+  /// ناجح. الإنتاج بيعدّي من [_evictIfNeeded] بعد كل كتابة.
+  @visibleForTesting
+  Future<void> sweepNow() => _evictIfNeeded();
 
   Future<void> _evictLoop() async {
     try {
@@ -814,6 +829,19 @@ class MediaCache {
         try {
           await tmp.file.delete();
           total -= tmp.size;
+        } catch (_) {
+          // اتمسح في نفس اللحظة
+        }
+      }
+      // نفس الحكاية للأجزاء الناقصة: تنزيل اتساب أسبوع مش هيكمّل، وبيفضل
+      // ياكل من مساحة الكاش للأبد. الحد هو نفسه اللي في [_downloadStreamed]
+      // (٧ أيام)، فمفيش جزء بيتشال من هنا قبل ما فرصة استكماله تخلص.
+      final DateTime partCutoff = DateTime.now().subtract(partialMaxAge);
+      for (final part in snapshot.parts) {
+        if (part.modified.isAfter(partCutoff)) continue;
+        try {
+          await part.file.delete();
+          total -= part.size;
         } catch (_) {
           // اتمسح في نفس اللحظة
         }

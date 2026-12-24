@@ -564,6 +564,11 @@ class _GalleryTabState extends State<_GalleryTab>
     final thumbPath = message.isVideo
         ? (message.thumbnailPath ?? message.attachmentPath)
         : message.attachmentPath;
+    // المصغّرة الحقيقية بس هي اللي بتتنزّل من غير دوس (بضعة كيلوبايت).
+    // الفيديو عنده ملف مصغّرة منفصل، فده استثناء مقصود. الصورة مالهاش
+    // مصغّرة في التطبيق، فمسار البلاطة هو الملف الأصلي (٢ ميجا مثلًا) —
+    // تنزيله من غير دوس يخالف القاعدة، فبيفضل مستني الدوس.
+    final bool realThumb = thumbPath != message.attachmentPath;
     return GestureDetector(
       key: ValueKey<String>('media-tile-${message.id}'),
       behavior: HitTestBehavior.opaque,
@@ -591,6 +596,7 @@ class _GalleryTabState extends State<_GalleryTab>
                   width: tile.maxWidth,
                   height: tile.maxHeight,
                   fit: BoxFit.cover,
+                  alwaysLoad: realThumb,
                 ),
               ),
             if (message.isVideo) ...<Widget>[
