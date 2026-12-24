@@ -74,9 +74,15 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.showDivider = false,
     this.animateTitle = false,
     this.titleWidget,
+    this.color,
   });
 
   final String title;
+
+  /// خلفية الشريط. null = [AppChatColors.topBarBg] (الافتراضي في التطبيق).
+  /// شاشة المحادثة بتمرّر لون ورق الشات، لأن الـAPK بيحل خلفية الهيدر
+  /// هناك على `?0x7f0409bc` — نفس لون الخلفية بالظبط.
+  final Color? color;
 
   /// بديل الودجت للعنوان: لو متبعت، بيرسم بدل النص العادي (نفس المكان
   /// ونفس المساحة). الشات بيستخدمه يعمل cross-fade بين اسم المحادثة
@@ -167,7 +173,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final search = this.search;
 
     return Material(
-      color: chat.topBarBg,
+      color: color ?? chat.topBarBg,
       child: SafeArea(
         bottom: false,
         child: Container(

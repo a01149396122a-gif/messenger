@@ -7270,6 +7270,9 @@ class _ChatScreenState extends State<ChatScreen>
                 builder: (BuildContext context, Set<String> _live, Widget? ____) {
               final bool showDay = fade > 0 && held && day.isNotEmpty;
               return AppHeader(
+        // خلفية الهيدر = ورق الشات نفسه (من الـAPK: ?0x7f0409bc)، عشان
+        // الشريط يبان جزء من الورق مش طبقة فوقه.
+        color: c.chatBackground,
         // العنوان والحالة بيدخلوا بحركة أول ما المحادثة تفتح (صف ٦).
         animateTitle: true,
         title: selecting ? '${Ar.number(_selection.length)} محدد' : title,
