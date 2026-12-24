@@ -8,7 +8,9 @@ import '../../design/app_motion.dart';
 import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
+import '../common/user_avatar.dart';
 import '../settings/settings_widgets.dart';
+import 'report_media_preview.dart';
 import 'reports_repository.dart';
 
 /// مراجعة البلاغات — للمالك/الفريق بس.
@@ -157,8 +159,9 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
                             )
                           : ListView.separated(
                               itemCount: items.length,
-                              separatorBuilder: (_, __) =>
-                                  const Divider(height: 1), // design-lint: ok (فاصل صف بلا مسافة زيادة، مش مسافة تصميم)
+                              separatorBuilder: (_, __) => const Divider(
+                                  height:
+                                      1), // design-lint: ok (فاصل صف بلا مسافة زيادة، مش مسافة تصميم)
                               itemBuilder: (BuildContext context, int index) =>
                                   _row(context, items[index]),
                             ),
@@ -246,13 +249,12 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
             ],
           ),
           const SizedBox(height: Space.u4),
-          if (report.targetPreview.isNotEmpty)
-            Text(
-              '«${report.targetPreview}»',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.bodyMedium,
-            ),
+          // المحتوى المبلَّغ عنه بنوعه الحقيقي: نص/صورة/فيديو/صوت/ملصق،
+          // و«المحتوى مش متاح» لو الرسالة أو الميديا مش موجودة.
+          if (report.targetKind == 'message')
+            ReportMediaPreview(report: report, onNotice: _toast)
+          else
+            _identityRow(context, report),
           const SizedBox(height: Space.u4),
           Text(
             'بلّغ عنه: ${report.reporterName.isEmpty ? 'مستخدم' : report.reporterName} · $stamp',
@@ -267,16 +269,13 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
                     ? null
                     : () => unawaited(_block(report)),
                 icon: const Icon(Icons.block_rounded, size: Sizes.iconSm),
-                label: Text(report.targetKind == 'chat'
-                    ? 'حظر المنشئ'
-                    : 'حظر'),
+                label: Text(report.targetKind == 'chat' ? 'حظر المنشئ' : 'حظر'),
               ),
               const SizedBox(width: Space.u8),
               TextButton.icon(
-                onPressed:
-                    busy || report.status != ReportStatus.pending
-                        ? null
-                        : () => unawaited(_dismiss(report)),
+                onPressed: busy || report.status != ReportStatus.pending
+                    ? null
+                    : () => unawaited(_dismiss(report)),
                 icon: const Icon(Icons.visibility_off_outlined,
                     size: Sizes.iconSm),
                 label: const Text('تجاهل'),
@@ -286,7 +285,8 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
                 const SizedBox(
                   width: Sizes.iconXs,
                   height: Sizes.iconXs,
-                  child: CircularProgressIndicator(strokeWidth: Sizes.spinnerStroke),
+                  child: CircularProgressIndicator(
+                      strokeWidth: Sizes.spinnerStroke),
                 ),
               ],
             ],
@@ -295,6 +295,30 @@ class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
       ),
     );
   }
+}
+
+/// بلاغ عن شخص/مجموعة: صورة الجهة واسمها — من غير محتوى رسالة.
+Widget _identityRow(BuildContext context, ContentReport report) {
+  return Row(
+    children: <Widget>[
+      UserAvatar(
+        name: report.displayName,
+        uid: report.targetKind == 'user' ? report.targetUserId : null,
+        path: report.targetAvatarPath,
+        isGroup: report.targetKind == 'chat',
+        radius: Space.u20,
+      ),
+      const SizedBox(width: Space.u12),
+      Expanded(
+        child: Text(
+          report.displayName.isEmpty ? 'من غير اسم' : report.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.texts.titleSmall,
+        ),
+      ),
+    ],
+  );
 }
 
 class _StatusBadge extends StatelessWidget {
