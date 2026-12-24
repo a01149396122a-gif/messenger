@@ -11,6 +11,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
+import 'message_menu_test_utils.dart';
 
 /// التعديل لازم يوصل للكاش المحلي، مش للشاشة بس.
 ///
@@ -65,6 +66,9 @@ void main() {
             seq: 1,
             senderId: 'me',
             content: 'قبل التعديل',
+            // الرسالة لازم تكون جوه نافذة التعديل (١٥ دقيقة)؛ التاريخ
+            // الافتراضي في fake_repository ثابت فبقى قديم.
+            createdAt: DateTime.now(),
           ),
         ],
       },
@@ -86,10 +90,8 @@ void main() {
 
     await tester.longPress(find.textContaining('قبل التعديل'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('تعديل'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('تعديل'));
-    await tester.pumpAndSettle();
+    // «تعديل» بقى في قايمة «⋮» بتاعة شريط الأكشن.
+    await tapMessageMenuLabel(tester, 'تعديل');
     await tester.enterText(
       find.descendant(
         of: find.byType(AlertDialog),

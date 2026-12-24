@@ -235,6 +235,28 @@ void main() {
           reason: 'الصف بيقول اللغة الحالية ومابيغيّرهاش');
     });
 
+    testWidgets('صف اللغة مش بيتفاعل بصريًا: مفيش InkWell ولا highlight',
+        (tester) async {
+      final repo = _repo();
+      await _pump(tester, _settings(repo), height: 2400);
+
+      // صف المعلومات لازم يبان معلومة: ListTile من غير onTap مابيبنيش
+      // InkWell، فمفيش splash ولا highlight لما المستخدم يدوس عليه.
+      final Finder row = find.widgetWithText(SettingsTile, 'اللغة');
+      expect(row, findsOneWidget);
+      for (final InkWell ink in tester.widgetList<InkWell>(
+          find.descendant(of: row, matching: find.byType(InkWell)))) {
+        expect(ink.onTap, isNull,
+            reason: 'InkWell من غير onTap = مفيش splash ولا highlight');
+      }
+      await tester.tap(row);
+      await tester.pump();
+      for (final InkWell ink in tester.widgetList<InkWell>(
+          find.descendant(of: row, matching: find.byType(InkWell)))) {
+        expect(ink.onTap, isNull, reason: 'الدوس مابيطلعش splash');
+      }
+    });
+
     testWidgets('صف اللغة معلومات بس: مكتوب «العربية» ومفيش سهم', (tester) async {
       final repo = _repo();
       await _pump(tester, _settings(repo), height: 2400);

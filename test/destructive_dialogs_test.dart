@@ -106,7 +106,13 @@ void main() {
     // الخروج من شاشة الإعدادات، والديالوج نفسه في البروفايل.
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    // الهيدر الجديد (غلاف + أفاتار) بقى أطول، فالسحب الثابت مش مضمون
+    // يوصّل لصف الخروج على كل مقاس — بنسحب لحد ما الصف يبان.
+    await tester.scrollUntilVisible(
+      find.text('تسجيل الخروج'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();

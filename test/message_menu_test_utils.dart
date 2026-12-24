@@ -57,7 +57,7 @@ Future<void> tapMessageMenuLabel(WidgetTester tester, String label) async {
   Finder target = messageMenuLabel(label);
   if (target.evaluate().isEmpty) {
     await openMessageOverflow(tester);
-    target = find.text(label);
+    target = messageMenuLabel(label);
   }
   await tester.ensureVisible(target.first);
   await tester.pumpAndSettle();
