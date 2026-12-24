@@ -120,7 +120,8 @@ void main() {
     await openGallery(tester, repository);
     expect(repository.calls.where((c) => c.startsWith('loadGallery:image')).length, 1);
 
-    await tester.drag(find.byType(GridView), const Offset(0, -4000));
+    // الشبكة بقت CustomScrollView (مجموعات باليوم) بدل GridView واحد.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
 

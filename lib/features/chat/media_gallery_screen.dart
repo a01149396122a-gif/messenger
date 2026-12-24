@@ -280,64 +280,93 @@ class _GalleryTabState extends State<_GalleryTab>
 
   Widget _buildGrid(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= Layout.webBreakpointWide;
-    return GridView.builder(
+    final columns = wide ? 5 : 3;
+    // تجميع باليوم زي واتساب: الشبكة مش صف واحد طويل — كل يوم بعنوانه.
+    // `_items` مرتبة من الأحدث، فالمجموعات بتطلع بالترتيب من غير فرز تاني.
+    final groups = <String, List<int>>{};
+    for (var index = 0; index < _items.length; index++) {
+      final label = Ar.dayLabel(_items[index].createdAt.toLocal());
+      groups.putIfAbsent(label, () => <int>[]).add(index);
+    }
+    return CustomScrollView(
       controller: _scroll,
-      padding: const EdgeInsets.all(Space.u2),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: wide ? 5 : 3,
-        mainAxisSpacing: Space.u2,
-        crossAxisSpacing: Space.u2,
+      slivers: <Widget>[
+        for (final entry in groups.entries) ...<Widget>[
+          SliverToBoxAdapter(child: _DayHeader(label: entry.key)),
+          SliverPadding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.u2,
+              0,
+              Space.u2,
+              Space.u2,
+            ),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisSpacing: Space.u2,
+                crossAxisSpacing: Space.u2,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, position) => _tile(context, entry.value[position]),
+                childCount: entry.value.length,
+              ),
+            ),
+          ),
+        ],
+        if (_loading)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(Space.u16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// بلاطة واحدة في الشبكة. فُصلت عن الـbuilder عشان مجموعات اليوم تقدر
+  /// تنده عليها بفهرسها العام (الـprefetch بيعتمد على الفهرس في القايمة كلها).
+  Widget _tile(BuildContext context, int index) {
+    _prefetchFromIndex(index);
+    final message = _items[index];
+    final thumbPath = message.isVideo
+        ? (message.thumbnailPath ?? message.attachmentPath)
+        : message.attachmentPath;
+    return GestureDetector(
+      onTap: () => _open(context, message, _imagesWithPath()),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Radii.r4),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (thumbPath == null)
+              ColoredBox(
+                color: context.colors.card,
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  color: context.colors.textDisabled,
+                ),
+              )
+            else
+              LayoutBuilder(
+                builder: (context, tile) => CachedMediaImage(
+                  path: thumbPath,
+                  width: tile.maxWidth,
+                  height: tile.maxHeight,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            if (message.isVideo)
+              Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.u4),
+                  child: _VideoBadge(seconds: message.videoSeconds),
+                ),
+              ),
+          ],
+        ),
       ),
-      itemCount: _items.length + (_loading ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index >= _items.length) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        _prefetchFromIndex(index);
-        final message = _items[index];
-        final thumbPath = message.isVideo
-            ? (message.thumbnailPath ?? message.attachmentPath)
-            : message.attachmentPath;
-        return GestureDetector(
-          onTap: () => _open(context, message, _imagesWithPath()),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(Radii.r4),
-            child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              if (thumbPath == null)
-                ColoredBox(
-                  color: context.colors.card,
-                  child: Icon(
-                    Icons.broken_image_outlined,
-                    color: context.colors.textDisabled,
-                  ),
-                )
-              else
-                // المقاس بيتبعت للفك: من غيره الصورة بتتفك بأبعادها
-                // الأصلية (صورة 12 ميجابكسل = 48 ميجا) عشان تتعرض في
-                // خانة ~120dp جوه الشبكة.
-                LayoutBuilder(
-                  builder: (context, tile) => CachedMediaImage(
-                    path: thumbPath,
-                    width: tile.maxWidth,
-                    height: tile.maxHeight,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              if (message.isVideo)
-                Align(
-                  alignment: AlignmentDirectional.bottomStart,
-                  child: Padding(
-                    padding: const EdgeInsets.all(Space.u4),
-                    child: _VideoBadge(seconds: message.videoSeconds),
-                  ),
-                ),
-            ],
-          ),
-          ),
-        );
-      },
     );
   }
 
@@ -504,6 +533,31 @@ class _GalleryTabState extends State<_GalleryTab>
 }
 
 /// شارة مدة الفيديو على المصغّرة.
+/// عنوان اليوم فوق مجموعته في شبكة الوسائط.
+class _DayHeader extends StatelessWidget {
+  const _DayHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u12,
+        Space.u12,
+        Space.u12,
+        Space.u4,
+      ),
+      child: Text(
+        label,
+        style: context.typography.meta.copyWith(
+          color: context.colors.textSecondary,
+        ),
+      ),
+    );
+  }
+}
+
 class _VideoBadge extends StatelessWidget {
   const _VideoBadge({required this.seconds});
 
