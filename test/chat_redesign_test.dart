@@ -53,19 +53,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
-      expect(find.byIcon(Icons.search), findsOneWidget);
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
       expect(find.text('سارة'), findsOneWidget);
       expect(find.text('متصل الآن'), findsOneWidget);
+      // البحث مش في الهيدر: واتساب بيحطّه في قائمة ⋮ (والبحث نفسه
+      // متغطي في chat_search_bar_test من القائمة).
+      expect(find.byIcon(Icons.search), findsNothing);
 
-      // الترتيب: الرجوع أقصى اليمين، والبحث/القائمة على الشمال.
+      // الترتيب: الرجوع أقصى اليمين، والاسم، والقائمة على الشمال.
       final back = tester.getCenter(find.byIcon(Icons.arrow_back));
       final name = tester.getCenter(find.text('سارة'));
-      final search = tester.getCenter(find.byIcon(Icons.search));
       final more = tester.getCenter(find.byIcon(Icons.more_vert));
       expect(back.dx, greaterThan(name.dx));
-      expect(name.dx, greaterThan(search.dx));
-      expect(search.dx, greaterThan(more.dx));
+      expect(name.dx, greaterThan(more.dx));
     });
 
     testWidgets('حالة «متصل الآن» بالأخضر', (tester) async {
@@ -309,13 +309,11 @@ void main() {
               p.painter.runtimeType.toString().contains('WhatsAppBubblePainter'),
         ),
         isTrue,
-        reason: 'الفقاعة لازم تترسم بمسار واتساب الواحد (فقاعة + ذيل)',
+        reason: 'الفقاعة لازم تترسم بالمسار المخصص مش decoration',
       );
-      // التوكنز اللي المسار بيقراها: 8 استدارة للفقاعة (r12 فضل للأسطح
-      // التانية)، وذيل 8×13، وعرض 80%.
-      expect(Radii.bubble, 8);
-      expect(Sizes.bubbleTailWidth, 8);
-      expect(Sizes.bubbleTailHeight, 13);
+      // واتساب ٢٠٢٦: مفيش ذيل خالص، والفقاعة مستطيل مستدير بـ12dp،
+      // والعرض 80% من الشاشة. (كان 8dp + ذيل 8×13 قبل كده.)
+      expect(Radii.bubble, 12);
       expect(Sizes.messageMaxWidthFraction, 0.80);
       expect(
         bubble.constraints?.maxWidth,

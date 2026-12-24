@@ -27,7 +27,8 @@ import 'fake_status_repository.dart';
 ///   الـlayouts هو `0x7f07005e` = 48dp.
 /// - خلفية شاشة القائمة والبار: `?attr 0x7f0409d8` = خلفية الثيم =
 ///   `@color 0x7f060264` = #0B141A.
-/// - الأكسنت (شارة غير المقروء + وقت المحادثة غير المقروءة) = #00A884.
+/// - الأكسنت (شارة غير المقروء + وقت المحادثة غير المقروءة) = #21C063
+///   (واتساب ٢٠٢٦؛ كان #00A884 في الثيم القديم).
 
 const AppUser _me = AppUser(
   id: 'me',
@@ -178,8 +179,8 @@ void main() {
       (WidgetTester tester) async {
     await _pump(tester);
 
-    expect(AppPalette.waDark.badge, const Color(0xFF00A884),
-        reason: 'الأكسنت في الـAPK = #00A884');
+    expect(AppPalette.waDark.badge, const Color(0xFF21C063),
+        reason: 'الأكسنت = #21C063 (واتساب ٢٠٢٦)');
 
     // شارة «٢» جوه صف سارة.
     final badge = find.text('٢');
@@ -188,7 +189,7 @@ void main() {
       find.ancestor(of: badge, matching: find.byType(Container)).first,
     );
     final BoxDecoration? deco = container.decoration as BoxDecoration?;
-    expect(deco?.color, const Color(0xFF00A884),
+    expect(deco?.color, const Color(0xFF21C063),
         reason: 'شارة غير المقروء بلون الأكسنت، مش primary');
     final EdgeInsetsGeometry? margin = container.margin;
     expect(margin, isNotNull);
@@ -199,15 +200,17 @@ void main() {
   testWidgets('وقت المحادثة غير المقروءة بلون الأكسنت', (WidgetTester tester) async {
     await _pump(tester);
     final time = _timeStyle(tester);
-    expect(time?.color, const Color(0xFF00A884),
-        reason: 'APK: وقت غير المقروء = الأكسنت #00A884');
+    expect(time?.color, const Color(0xFF21C063),
+        reason: 'وقت غير المقروء = الأكسنت #21C063');
   });
 
-  testWidgets('خلفية القائمة والبار = #0B141A', (WidgetTester tester) async {
+  testWidgets('خلفية القائمة والبار = #0B1014', (WidgetTester tester) async {
     await _pump(tester);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.backgroundColor ?? AppTheme.dark().scaffoldBackgroundColor,
-        const Color(0xFF0B141A),
-        reason: 'APK: خلفية الشاشة = خلفية الثيم #0B141A');
+        const Color(0xFF0B1014),
+        // ثيم واتساب الداكن ٢٠٢٦: #0B1014 (كان #0B141A في الثيم القديم).
+        // مقاس من لقطات المستخدم على واتساب الحقيقي.
+        reason: 'خلفية الشاشة = خلفية الثيم #0B1014');
   });
 }

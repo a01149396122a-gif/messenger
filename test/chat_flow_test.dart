@@ -140,7 +140,10 @@ void main() {
     await tester.pumpWidget(chatApp(repo, directChat()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.search));
+    // البحث بقى في قائمة ⋮ زي واتساب.
+    await tester.tap(find.byTooltip('خيارات المحادثة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'بحث في المحادثة'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'كلمة');
