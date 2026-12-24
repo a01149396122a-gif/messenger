@@ -60,11 +60,26 @@ class _HelpScreenState extends State<HelpScreen> {
       <AppPermission, PermissionState?>{};
   bool _loading = true;
 
+  /// مؤقت واحد لمهلة قراءة الأذونات، بنقفله مع الشاشة.
+  ///
+  /// قبل كده كانت المهلة `.timeout(5s)` على كل إذن لوحده. الـ`.timeout`
+  /// بيعمل مؤقت جوه نفسه ومفيش طريقة نقفله، فلو المستخدم قفل الشاشة قبل
+  /// ما الخمس ثواني تخلص، الأربع مؤقتات بيفضلوا شغالين بعد ما الشاشة
+  /// اتمسحت (تسريب حقيقي، مش عيب تست بس).
+  Timer? _permissionTimeout;
+
   @override
   void initState() {
     super.initState();
     unawaited(_loadVersion());
     unawaited(_loadPermissions());
+  }
+
+  @override
+  void dispose() {
+    _permissionTimeout?.cancel();
+    _permissionTimeout = null;
+    super.dispose();
   }
 
   Future<void> _loadVersion() async {
@@ -74,12 +89,18 @@ class _HelpScreenState extends State<HelpScreen> {
 
   Future<void> _loadPermissions() async {
     final states = <AppPermission, PermissionState?>{};
+    // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
+    // مؤقت واحد للشاشة كلها، وبيتقفل في dispose.
+    _permissionTimeout ??= Timer(
+        const Duration(seconds: 5), // design-lint: ok (مهلة، مش حركة)
+        () {
+      if (mounted && _loading) setState(() => _loading = false);
+    });
     for (final permission in _order) {
-      // القناة ممكن ما تردش (منصة مش مدعومة) — بنقفل الحالة بدل سبينر أبدي.
-      states[permission] = await _service.status(permission).timeout(
-          const Duration(seconds: 5), // design-lint: ok (مهلة، مش حركة)
-          onTimeout: () => null);
+      states[permission] = await _service.status(permission);
     }
+    _permissionTimeout?.cancel();
+    _permissionTimeout = null;
     if (!mounted) return;
     setState(() {
       _states

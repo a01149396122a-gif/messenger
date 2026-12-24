@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,11 +11,13 @@ import 'package:messenger/data/theme_mode_service.dart';
 import 'package:messenger/features/settings/app_lock_settings_screen.dart';
 import 'package:messenger/features/settings/chats_settings_screen.dart';
 import 'package:messenger/features/settings/data_storage_screen.dart';
+import 'package:messenger/features/settings/help_screen.dart';
 import 'package:messenger/features/settings/notifications_settings_screen.dart';
 import 'package:messenger/features/settings/privacy_contacts_screen.dart';
 import 'package:messenger/features/settings/privacy_settings_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:messenger/data/permission_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_repository.dart';
@@ -63,6 +66,14 @@ Future<void> _pump(WidgetTester tester, Widget screen,
   await tester.pumpAndSettle();
 }
 
+
+/// خدمة أذونات بترد أبدًا: بتحاكي منصة مش مدعومة (القناة ما بتردش).
+class _HangingService extends PermissionService {
+  @override
+  Future<PermissionState?> status(AppPermission permission) =>
+      Completer<PermissionState?>().future;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
@@ -83,6 +94,7 @@ void main() {
     'البيانات والتخزين': (r) => DataStorageScreen(repository: r),
     'المحادثات': (r) => ChatsSettingsScreen(repository: r),
     'قفل التطبيق': (r) => const AppLockSettingsScreen(),
+    'المساعدة': (r) => const HelpScreen(),
   };
 
   for (final entry in screens.entries) {
@@ -102,5 +114,13 @@ void main() {
         width: 390, scale: 1.0);
     expect(find.textContaining('مفيش'), findsWidgets,
         reason: 'القايمة الفاضية لازم تقول للمستخدم إنها فاضية');
+  });
+
+  testWidgets('شاشة المساعدة ما بتسيبش مؤقت شغال بعد ما تتقفل', (tester) async {
+    await _pump(tester, HelpScreen(service: _HangingService()),
+        width: 390, scale: 1.0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }
