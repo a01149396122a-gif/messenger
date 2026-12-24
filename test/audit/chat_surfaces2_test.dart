@@ -1,7 +1,12 @@
 // أداة تدقيق: الأسطح اللي بتفتح بعد لمسة — شريط التفاعل، وضع التحديد،
-// قائمة خيارات المحادثة، شيت الإرفاق، والكومبوزر.
+// قائمة خيارات المحادثة، شرائح المرفقات، والكومبوزر.
 //
 // نفس صيغة الملف التاني: A3|<case>|<item>|<token>|<detail>
+//
+// **الأداة بتفشل لو العنصر اللي بتقيسه مش موجود**: البند اللي المفروض يبقى
+// في الواجهة وبيطلع ABSENT معناه إن الأداة بتقيس حاجة مش موجودة، وده فشل
+// مش سطر في اللوج. ABSENT مسموح بس للبنود اللي بنقول صريح إنها مش متوقعة
+// (زي «تعديل» على رسالة صورة).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,12 +17,16 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fake_repository.dart';
+import '../message_menu_test_utils.dart';
 
 class _Obs extends NavigatorObserver {
   int pushes = 0;
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previous) => pushes++;
 }
+
+/// آخر نص اتكتب في الحافظة (من الـmock).
+String? _clipboard;
 
 String _snap(WidgetTester tester, FakeRepository repo, _Obs obs) {
   final texts = <String>[];
@@ -129,16 +138,50 @@ Future<void> _tapAndReport(
       detail);
 }
 
+/// حالة سطح التسجيل زي ما بيبان للمستخدم.
+String _recordingShown(WidgetTester tester) {
+  if (find.byIcon(Icons.fiber_manual_record).evaluate().isNotEmpty ||
+      find.textContaining('جاري التسجيل').evaluate().isNotEmpty) {
+    return 'شريط التسجيل ظاهر';
+  }
+  if (find.byIcon(Icons.stop).evaluate().isNotEmpty ||
+      find.byIcon(Icons.delete).evaluate().isNotEmpty) {
+    return 'أزرار التسجيل ظاهرة';
+  }
+  return 'مفيش شريط تسجيل';
+}
+
+/// بيدخل وضع التحديد من مكانه الحقيقي: ضغط مطول ← «⋮» ← «تحديد رسايل».
+Future<void> _enterSelection(WidgetTester tester) async {
+  await tester.longPress(find.text('أهلاً بيك'));
+  await _settle(tester);
+  await tester.pumpAndSettle();
+  await tapMessageMenuLabel(tester, 'تحديد رسايل');
+  await _settle(tester);
+  await tester.pumpAndSettle();
+}
+
+/// بيفتح شرائح المرفقات. السنيك-بار «مفيش نت» بيقعد فوق الكومبوزر ويغطي
+/// الشرائح، فبنستناه يمشي الأول.
+Future<void> _openChips(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 6));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('مرفقات'));
+  await _settle(tester);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    _clipboard = null;
   });
 
   testWidgets('شريط التفاعل السريع', (tester) async {
     final obs = _Obs();
-    final repo = await _openChat(tester, obs: obs);
+    await _openChat(tester, obs: obs);
     await tester.longPress(find.text('أهلاً بيك'));
     await _settle(tester);
     await tester.pumpAndSettle();
@@ -150,6 +193,8 @@ void main() {
       await _settle(tester);
       await tester.pumpAndSettle();
       final target = find.text(emoji);
+      expect(target, findsWidgets,
+          reason: 'الإيموجي «$emoji» مش في كبسولة التفاعل');
       if (target.evaluate().isEmpty) {
         _line('reaction-bar', emoji, 'ABSENT', 'مش في الشريط');
         continue;
@@ -160,38 +205,50 @@ void main() {
   });
 
   testWidgets('وضع التحديد وشريط أوامره', (tester) async {
+    // الحافظة: من غير mock، نداء Clipboard.setData مابيرجعش في التست،
+    // فزرار «نسخ» بيبان كأنه ماعملش حاجة.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          _clipboard =
+              (call.arguments as Map<dynamic, dynamic>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
     final obs = _Obs();
-    final repo = await _openChat(tester, obs: obs);
-    await tester.longPress(find.text('أهلاً بيك'));
-    await _settle(tester);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('تحديد رسايل'));
-    await _settle(tester);
-    await tester.pumpAndSettle();
+    await _openChat(tester, obs: obs);
+    // «تحديد رسايل» بقت في قايمة «⋮» بتاعة شريط الأكشن، مش في الشريط.
+    await _enterSelection(tester);
+    final hasTitle = find.textContaining('محدد').evaluate().isNotEmpty;
     _line('selection', '(العنوان)', 'STATE',
-        find.textContaining('محدد').evaluate().isEmpty ? 'مفيش عنوان' : 'عنوان محدد');
+        hasTitle ? 'عنوان محدد' : 'مفيش عنوان');
+    expect(hasTitle, isTrue, reason: 'وضع التحديد مفتحش من «تحديد رسايل»');
     for (final tip in <String>['نسخ', 'حفظ', 'حذف']) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       final r2 = await _openChat(tester, obs: obs);
-      await tester.longPress(find.text('أهلاً بيك'));
-      await _settle(tester);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديد رسايل'));
-      await _settle(tester);
-      await tester.pumpAndSettle();
+      await _enterSelection(tester);
       final t = find.byTooltip(tip);
+      expect(t, findsWidgets, reason: 'الزرار «$tip» مش في هيدر التحديد');
       if (t.evaluate().isEmpty) {
         _line('selection', tip, 'ABSENT', 'الزرار مش في الهيدر');
         continue;
       }
       await _tapAndReport(tester, r2, obs, 'selection', tip, t.first);
+      if (tip == 'نسخ') {
+        _line('selection', 'نسخ (الحافظة)', 'STATE', _clipboard ?? 'فاضية');
+        expect(_clipboard, isNotNull, reason: '«نسخ» ماحطش حاجة في الحافظة');
+      }
     }
   });
 
   testWidgets('قائمة خيارات المحادثة', (tester) async {
     final obs = _Obs();
-    final repo = await _openChat(tester, obs: obs);
+    await _openChat(tester, obs: obs);
     await tester.tap(find.byTooltip('خيارات المحادثة'));
     await _settle(tester);
     await tester.pumpAndSettle();
@@ -201,6 +258,7 @@ void main() {
       if (child is Text && (child.data ?? '').isNotEmpty) items.add(child.data!);
     }
     _line('chat-menu', '(البنود)', 'LIST', items.join(' / '));
+    expect(items, isNotEmpty, reason: 'قايمة «خيارات المحادثة» فتحت فاضية');
     for (final label in items) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -213,38 +271,31 @@ void main() {
     }
   });
 
-  testWidgets('شيت الإرفاق', (tester) async {
+  testWidgets('شرائح المرفقات', (tester) async {
     final obs = _Obs();
-    final repo = await _openChat(tester, obs: obs);
-    await tester.tap(find.byTooltip('مرفقات'));
-    await _settle(tester);
-    await tester.pumpAndSettle();
+    await _openChat(tester, obs: obs);
+    await _openChips(tester);
     final labels = <String>[];
     for (final t in find.byType(Text).evaluate()) {
       final d = (t.widget as Text).data;
       if (d != null && d.trim().isNotEmpty) labels.add(d.trim());
     }
-    _line('attach-sheet', '(البنود)', 'LIST', labels.join(' / '));
-    for (final label in <String>[
-      'صورة من المعرض',
-      'التقاط صورة',
-      'فيديو من المعرض',
-      'تصوير فيديو',
-      'ملف',
-      'ملصق',
-    ]) {
+    _line('attach-chips', '(البنود)', 'LIST', labels.join(' / '));
+    // الشيت القديم («إرفاق» + صفوفه الستة) مش موجود في الواجهة خلاص.
+    expect(find.text('إرفاق'), findsNothing,
+        reason: 'في شيت مرفقات قديم لسه بيرسم');
+    for (final label in <String>['صور', 'ملفات وصوت', 'كاميرا']) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       final r2 = await _openChat(tester, obs: obs);
-      await tester.tap(find.byTooltip('مرفقات'));
-      await _settle(tester);
-      await tester.pumpAndSettle();
+      await _openChips(tester);
       final f = find.text(label);
+      expect(f, findsWidgets, reason: 'شريحة «$label» مش موجودة');
       if (f.evaluate().isEmpty) {
-        _line('attach-sheet', label, 'ABSENT', 'مش في الشيت');
+        _line('attach-chips', label, 'ABSENT', 'مش في الشرائح');
         continue;
       }
-      await _tapAndReport(tester, r2, obs, 'attach-sheet', label, f.last);
+      await _tapAndReport(tester, r2, obs, 'attach-chips', label, f.last);
     }
   });
 
@@ -258,18 +309,27 @@ void main() {
     // المايك
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    final r2 = await _openChat(tester, obs: obs);
+    await _openChat(tester, obs: obs);
     _line('composer', '(قبل المايك)', 'STATE',
         find.byIcon(Icons.mic_rounded).evaluate().isNotEmpty ? 'المايك ظاهر' : 'المايك مش ظاهر');
     final mic = find.byIcon(Icons.mic_rounded);
+    expect(mic, findsWidgets, reason: 'زر المايك مش ظاهر');
     if (mic.evaluate().isNotEmpty) {
-      await _tapAndReport(tester, r2, obs, 'composer', 'المايك', mic.first);
-      _line('composer', '(بعد المايك)', 'STATE',
-          find.textContaining('جاري التسجيل').evaluate().isNotEmpty ||
-                  find.byIcon(Icons.stop).evaluate().isNotEmpty ||
-                  find.byIcon(Icons.delete).evaluate().isNotEmpty
-              ? 'شريط التسجيل ظهر'
-              : 'مفيش شريط تسجيل');
+      // المايك مش زرار نقرة: الكنترولر بيبدأ التسجيل على الضغط المستمر
+      // (VoiceRecordHost بيسمع النزول على الشريط كله)، فبنقيس الإيماءة
+      // الحقيقية — نزول، استنى، رفع.
+      final gesture = await tester.startGesture(tester.getCenter(mic.first));
+      await tester.pump(const Duration(milliseconds: 600));
+      final holding = _recordingShown(tester);
+      _line('composer', '(المايك مضغوط)', 'STATE', holding);
+      await gesture.up();
+      await _settle(tester);
+      _line('composer', '(بعد ما سبت المايك)', 'STATE', _recordingShown(tester));
+      _line('composer', 'المايك',
+          holding == 'مفيش شريط تسجيل' ? 'NO-EFFECT' : 'EFFECT', holding);
+      expect(holding, isNot('مفيش شريط تسجيل'),
+          reason: 'الضغط المستمر على المايك مافتحش شريط تسجيل');
+      expect(tester.takeException(), isNull);
     }
   });
 
@@ -280,6 +340,7 @@ void main() {
       await tester.pump();
       final repo = await _openChat(tester, obs: obs);
       final t = find.byTooltip(tip);
+      expect(t, findsWidgets, reason: 'الزرار «$tip» مش موجود في الكومبوزر');
       if (t.evaluate().isEmpty) {
         _line('composer-icons', tip, 'ABSENT', 'الزرار مش موجود');
         continue;
@@ -296,4 +357,3 @@ void main() {
   });
 }
 
-FakeRepository? _lastRepo;

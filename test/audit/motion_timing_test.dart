@@ -1,5 +1,8 @@
 // قياس حركة الأسطح: عدد الفريمات والزمن الفعلي لفتح قائمة الرسالة وشيت
 // الإرفاق وقفلها. الأرقام من التشغيل، مش من قراءة الكود.
+//
+// القائمة بقت شريط أيقونات (تلميح كل أيقونة = اسم البند) + «⋮» للباقي،
+// والمرفقات بقت شرائح جوه الكومبوزر مش بوتوم شيت.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/models/chat_summary.dart';
@@ -9,6 +12,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fake_repository.dart';
+import '../message_menu_test_utils.dart';
 
 Future<FakeRepository> _open(WidgetTester tester) async {
   final chat = directChat();
@@ -38,6 +42,9 @@ Future<FakeRepository> _open(WidgetTester tester) async {
   ));
   await tester.pumpAndSettle();
   await tester.pump(const Duration(milliseconds: 350));
+  await tester.pumpAndSettle();
+  // سنيك-بار «مفيش نت» بيقعد فوق الكومبوزر ويغطي الشرائح — بنستناه يمشي.
+  await tester.pump(const Duration(seconds: 6));
   await tester.pumpAndSettle();
   return repo;
 }
@@ -73,9 +80,11 @@ void main() {
     print('MT|menu-open|frames=$openFrames|ms=${openFrames * 16}|hold=$holdFrames');
     // ignore: avoid_print
     print('MT|menu-open|pill=${find.text('❤️').evaluate().length}');
+    expect(find.text('❤️'), findsWidgets, reason: 'كبسولة التفاعل مظهرتش');
 
-    // ٢) شيت الإرفاق.
-    await tester.tap(find.text('رد على الرسالة'));
+    // ٢) شيت الإرفاق. «رد على الرسالة» أيقونة في الشريط — بتقفل القائمة
+    // وتدخل وضع الرد، زي ما البند القديم كان بيعمل.
+    await tapMessageMenuLabel(tester, 'رد على الرسالة');
     await tester.pumpAndSettle();
     final attachBefore = tester.binding.hasScheduledFrame;
     await tester.tap(find.byTooltip('مرفقات'));
@@ -83,12 +92,17 @@ void main() {
     // ignore: avoid_print
     print('MT|sheet-open|frames=$sheetFrames|ms=${sheetFrames * 16}|pre=$attachBefore');
     // ignore: avoid_print
-    print('MT|sheet-open|visible=${find.text('إرفاق').evaluate().length}');
+    print('MT|sheet-open|visible=${find.text('صور').evaluate().length}');
+    expect(find.text('صور'), findsOneWidget, reason: 'شرائح المرفقات مظهرتش');
 
     // ٣) قفل الشيت (اختيار ملف).
-    await tester.tap(find.text('ملف'));
+    await tester.tap(find.text('ملفات وصوت'));
     final closeFrames = await _framesToSettle(tester);
     // ignore: avoid_print
     print('MT|sheet-close|frames=$closeFrames|ms=${closeFrames * 16}');
+    expect(find.text('صور'), findsNothing, reason: 'الشرائح فضلت مفتوحة');
+    // نسيب توست المنتقي (مفيش بلاجن في التست) ينتهي قبل ما التست يقفل.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }

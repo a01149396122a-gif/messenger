@@ -9,6 +9,7 @@ import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fake_repository.dart';
+import '../message_menu_test_utils.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 8; i++) {
@@ -102,7 +103,8 @@ void main() {
     await tester.longPress(find.text('أهلاً بيك'));
     await _settle(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تحديد رسايل'));
+    // «تحديد رسايل» مش في شريط الأيقونات — هي في قايمة «⋮».
+    await tapMessageMenuLabel(tester, 'تحديد رسايل');
     await _settle(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('نسخ').first, warnIfMissed: false);
