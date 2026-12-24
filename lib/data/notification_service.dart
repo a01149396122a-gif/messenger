@@ -18,6 +18,10 @@ import 'models/message.dart';
 import 'notification_counts.dart';
 import 'notified_log.dart';
 import 'native_notification_bridge.dart';
+import 'notifications/legacy_fl_notification_presenter.dart';
+import 'notifications/native_notification_presenter.dart';
+import 'notifications/notification_presenter.dart';
+import 'notifications/notification_presenter_selector.dart';
 import 'outbox.dart';
 import 'app_lock_service.dart';
 import 'app_settings.dart';
@@ -70,6 +74,25 @@ class NotificationService with WidgetsBindingObserver {
   /// إشعار رسالة اتشالت، وطلب تبديل الأيقونة. عرض الإشعار نفسه لسه على
   /// البلجن فوق — الجسر مش بديل ليه في النسخة دي.
   final NativeNotificationBridge _nativeBridge = NativeNotificationBridge.instance;
+
+  /// اختيار الباك-إند مرة واحدة لكل عرض + ضمانة «إشعار واحد».
+  ///
+  /// lazy لأن المسار القديم بيرجّع لـ`_showLegacyMessage` وهي method على
+  /// نفس الكلاس؛ الحلقة مقصودة ومحدودة (المسار القديم مابيندهش على
+  /// الـselector تاني).
+  late final NotificationPresenterSelector _presenter =
+      NotificationPresenterSelector(
+    native: NativeNotificationPresenter(_nativeBridge),
+    legacy: LegacyFlNotificationPresenter(
+      ledgerBridge: _nativeBridge,
+      plugin: _plugin,
+      showMessageImpl: _showLegacyMessage,
+      showDigestImpl: _showLegacyDigest,
+      cancelChatImpl: _cancelLegacyChat,
+      revokeMessageImpl: _cancelLegacyChat,
+    ),
+    bridge: _nativeBridge,
+  );
   final Map<String, ChatSummary> _chats = <String, ChatSummary>{};
   /// قناة المستخدم الواحدة — جاهزة لبث السيرفر على `user:<uid>`.
   StreamSubscription<Map<String, dynamic>>? _messageSub;
@@ -136,7 +159,8 @@ class NotificationService with WidgetsBindingObserver {
   Future<void> clearForChat(String chatId) async {
     if (chatId.isEmpty) return;
     await NotificationCounts.instance.clearFor(chatId);
-    await _cancel(id: _chatNotificationId, tag: _chatTag(chatId));
+    // المسح من المسارين: كارت المكتبة وكارت الجسر ليهم tag/id مختلفين.
+    await _cancelChatCards(chatId);
     await _syncSummary();
   }
 
@@ -819,47 +843,21 @@ class NotificationService with WidgetsBindingObserver {
     final String messageId =
         'preview-${kind.name}-${DateTime.now().microsecondsSinceEpoch}';
 
-    final bool bridged = await _nativeBridge.showMessage(
-      chatId: chatId,
-      messageId: messageId,
-      senderName: title,
-      chatTitle: title,
-      body: body,
-      isGroup: kind == NotificationKind.group,
-      playSound: sound,
-      vibrate: vibrate,
-      channelId: alert.androidChannel,
-    );
-    if (bridged) return true;
-    if (!_pluginReady) return false;
-    try {
-      await _plugin.show(
-        id: _chatNotificationId,
-        title: title,
+    final PresentOutcome outcome = await _presenter.presentMessage(
+      MessageNotificationPayload(
+        chatId: chatId,
+        messageId: messageId,
+        senderName: title,
+        chatTitle: title,
         body: body,
-        payload: '',
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            alert.androidChannel ?? _channelIdFor(sound: sound, vibrate: vibrate),
-            'معاينة',
-            channelDescription: _channelDescription,
-            importance: alert == NotificationAlert.faded
-                ? Importance.low
-                : Importance.high,
-            priority: alert == NotificationAlert.faded
-                ? Priority.low
-                : Priority.high,
-            tag: 'preview-${kind.name}',
-            playSound: sound,
-            enableVibration: vibrate,
-            styleInformation: BigTextStyleInformation(body),
-          ),
-        ),
-      );
-      return true;
-    } catch (_) {
-      return false;
-    }
+        isGroup: kind == NotificationKind.group,
+        playSound: sound,
+        vibrate: vibrate,
+        timestampMs: DateTime.now().millisecondsSinceEpoch,
+        channelId: alert.androidChannel,
+      ),
+    );
+    return outcome.isSettled;
   }
 
   /// للمختبارات: نفس مسار العرض الحقيقي من غير حساب ولا شبكة.
@@ -961,33 +959,56 @@ class NotificationService with WidgetsBindingObserver {
       previewEnabled: options.notificationPreview.value,
       locked: AppLockService.instance.isLocked,
     );
-    final channel = alert.androidChannel ?? _channelIdFor(sound: sound, vibrate: vibrate);
-    final displayBody = visible;
     // العدّاد من التخزين مش من الذاكرة: الإشعار بيفضل في الدرج بعد ما
     // العملية تتقفل، فلازم الرقم يفضل صح بعد الفتح كمان.
     final unread = await NotificationCounts.instance.bump(chatId);
 
-    // المسار الأساسي: الجسر الأصلي (كارت MessagingStyle بسجل المحادثة +
-    // رد مباشر من شاشة القفل + ملخص مجمّع + نسخة عامة لشاشة القفل).
-    // بيرجّع false لو المنصة مش أندرويد أو النداء فشل، وبعدها بنكمل على
-    // flutter_local_notifications بنفس السلوك القديم.
-    final bool bridged = await _nativeBridge.showMessage(
-      chatId: chatId,
-      messageId: (messageId != null && messageId.isNotEmpty)
-          ? messageId
-          : 'rt-$chatId-${DateTime.now().microsecondsSinceEpoch}',
-      senderName: (senderName != null && senderName.isNotEmpty)
-          ? senderName
-          : title,
-      chatTitle: (chatTitle != null && chatTitle.isNotEmpty) ? chatTitle : title,
-      body: visible,
-      isGroup: isGroup,
-      playSound: sound,
-      vibrate: vibrate,
-      channelId: alert.androidChannel,
+    // عرض واحد، وباك-إند واحد: الـselector بيقرا الراية مرة واحدة وبيختار
+    // المسار. الرجوع للمكتبة بيحصل بس لو الأصلي قال إنه ماعرضش حاجة.
+    final PresentOutcome outcome = await _presenter.presentMessage(
+      MessageNotificationPayload(
+        chatId: chatId,
+        messageId: (messageId != null && messageId.isNotEmpty)
+            ? messageId
+            : 'rt-$chatId-${DateTime.now().microsecondsSinceEpoch}',
+        senderName: (senderName != null && senderName.isNotEmpty)
+            ? senderName
+            : title,
+        chatTitle: (chatTitle != null && chatTitle.isNotEmpty) ? chatTitle : title,
+        body: visible,
+        isGroup: isGroup,
+        playSound: sound,
+        vibrate: vibrate,
+        timestampMs: DateTime.now().millisecondsSinceEpoch,
+        channelId: alert.androidChannel,
+        unreadCount: unread,
+        silent: silent,
+      ),
     );
-    if (bridged) return true;
+    // «مكتوم على مستوى النظام» و«اتعرض قبل كده» مش فشل: مفيش حاجة نعملها،
+    // والعدّاد لازم يفضل زي ما هو (الإشعار موجود أصلًا أو المستخدم كاتم).
+    if (outcome.isSettled) return true;
 
+    // العرض فشل من غير ما يتعرض: بنرجّع العدّاد زي ما كان، وإلا الرقم بيكبر
+    // من غير إشعار.
+    await NotificationCounts.instance.undoBump(chatId);
+    return false;
+  }
+
+  /// عرض رسالة على المسار القديم (flutter_local_notifications).
+  ///
+  /// الكود ده هو نفسه اللي كان في `_show` بالحرف: نفس الـtag ونفس المعرّف
+  /// ونفس مجموعة الإشعارات، عشان مفيش تغيير في الشكل لما الراية تفضل
+  /// `legacy`.
+  Future<bool> _showLegacyMessage(MessageNotificationPayload payload) async {
+    if (!_pluginReady) return false;
+    final String title = notificationTitle(
+      senderName: payload.senderName,
+      chatTitle: payload.chatTitle,
+      isGroup: payload.isGroup,
+    );
+    final String channel = payload.channelId ??
+        _channelIdFor(sound: payload.playSound, vibrate: payload.vibrate);
     try {
       await _plugin.show(
         // id ثابت + tag لكل محادثة: إشعارين لنفس المحادثة بيستبدلوا بعض
@@ -997,26 +1018,26 @@ class NotificationService with WidgetsBindingObserver {
         // العنوان دايمًا اسم المرسل (أو اسم الجروب · المرسل): اسم واحد
         // مش محتوى، وهو اللي بيخلي المستخدم يعرف مين كلّم من غير ما يفتح.
         title: title,
-        body: displayBody,
-        payload: chatId,
+        body: payload.body,
+        payload: payload.chatId,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             channel,
-            _channelTitle(sound: sound, vibrate: vibrate),
+            _channelTitle(sound: payload.playSound, vibrate: payload.vibrate),
             channelDescription: _channelDescription,
             importance: Importance.high,
             priority: Priority.high,
-            tag: _chatTag(chatId),
+            tag: _chatTag(payload.chatId),
             // التجميع: كل المحادثات في مجموعة واحدة وملخّص واحد
             groupKey: _groupKey,
             groupAlertBehavior: GroupAlertBehavior.children,
             // رقم غير المقروء على الأيقونة
-            number: unread,
-            playSound: sound,
-            enableVibration: vibrate,
+            number: payload.unreadCount,
+            playSound: payload.playSound,
+            enableVibration: payload.vibrate,
             // إشعار متحدّث (silent) مايعملش رنّة تانية
-            onlyAlertOnce: silent,
-            styleInformation: BigTextStyleInformation(displayBody),
+            onlyAlertOnce: payload.silent,
+            styleInformation: BigTextStyleInformation(payload.body),
           ),
         ),
       );
@@ -1028,36 +1049,80 @@ class NotificationService with WidgetsBindingObserver {
       // مقفولة): الجسم أصلًا «رسالة جديدة»، فالشرط القديم كان بيمنع النسخة
       // العامة، والنتيجة عكس المطلوب بالظبط.
       unawaited(NotificationPrivacy.addPublicVersion(
-        tag: _chatTag(chatId),
+        tag: _chatTag(payload.chatId),
         id: _chatNotificationId,
         title: title,
-        body: visible,
+        body: payload.body,
       ));
       // الملخّص: مصدر عدّ واحد. بنسجّل الرسالة عند الجسر (اللي بيحسب
       // الملخّص من سجله هو)، وبنسيب ملخّص الدارت بس لو الجسر مش متاح
       // (منصة تانية) — وإلا كان هيبقى عندنا ملخّصين لنفس الحاجة.
       final bool recorded = await _nativeBridge.recordMessageForSummary(
-        chatId: chatId,
-        messageId: (messageId != null && messageId.isNotEmpty)
-            ? messageId
-            : 'rt-$chatId-${DateTime.now().microsecondsSinceEpoch}',
-        senderName: (senderName != null && senderName.isNotEmpty)
-            ? senderName
-            : title,
-        chatTitle:
-            (chatTitle != null && chatTitle.isNotEmpty) ? chatTitle : title,
-        isGroup: isGroup,
-        body: visible,
+        chatId: payload.chatId,
+        messageId: payload.messageId,
+        senderName: payload.senderName,
+        chatTitle: payload.chatTitle,
+        isGroup: payload.isGroup,
+        body: payload.body,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(payload.timestampMs),
       );
       if (!recorded) {
-        await _syncSummary(sound: sound, vibrate: vibrate);
+        await _syncSummary(sound: payload.playSound, vibrate: payload.vibrate);
       }
       return true;
     } catch (_) {
-      // العرض فشل: بنرجّع العدّاد زي ما كان، وإلا الرقم بيكبر من غير إشعار
-      await NotificationCounts.instance.undoBump(chatId);
       return false;
     }
+  }
+
+  /// ملخّص المحادثات على المسار القديم (إشعار واحد بيجمعهم).
+  Future<bool> _showLegacyDigest(DigestSummaryPayload payload) async {
+    if (!_pluginReady) return false;
+    try {
+      await _plugin.show(
+        id: _summaryNotificationId,
+        title: payload.title,
+        body: payload.body,
+        payload: '',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelIdFor(sound: payload.playSound, vibrate: payload.vibrate),
+            _channelTitle(sound: payload.playSound, vibrate: payload.vibrate),
+            channelDescription: _channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            tag: _summaryTag,
+            groupKey: _groupKey,
+            setAsGroupSummary: true,
+            groupAlertBehavior: GroupAlertBehavior.children,
+            number: payload.messages,
+            // الملخّص مالوش صاحب، فبدل صورة المرسل بياخد الشعار الملوّن
+            // كامل الألوان. الإشعار الواحد بيفضل بصورته/حروفه الأولى.
+            largeIcon: const DrawableResourceAndroidBitmap('ic_notif_large'),
+            playSound: false,
+            enableVibration: false,
+            onlyAlertOnce: true,
+          ),
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// مسح كارت المحادثة من المسار القديم.
+  Future<void> _cancelLegacyChat(String chatId) =>
+      _cancel(id: _chatNotificationId, tag: _chatTag(chatId));
+
+  /// مسح كارت المحادثة من **المسارين**.
+  ///
+  /// الكارتين ليهم tag/id مختلفين، وواحد ممكن يفضل من قبل تبديل الراية أو
+  /// من عرض قديم. المسح في الاتنين رخيص ومضمون، وبيسد باب إشعار بيفضل في
+  /// الدرج بعد ما المحادثة تتقرا.
+  Future<void> _cancelChatCards(String chatId) async {
+    await _cancelLegacyChat(chatId);
+    await _nativeBridge.cancelChatNotification(chatId);
   }
 
   /// سقف الرنّات في الدقيقة للمحادثة الواحدة — نفس رقم السيرفر بالحرف
@@ -1148,36 +1213,19 @@ class NotificationService with WidgetsBindingObserver {
       await _cancel(id: _summaryNotificationId, tag: _summaryTag);
       return;
     }
-    try {
-      await _plugin.show(
-        id: _summaryNotificationId,
+    // الملخّص بيمر بنفس الاختيار: على المسار الأصلي الجسر بيعمل الملخّص
+    // من سجله هو، والدارت مابيعرضش ملخّص تاني (وإلا بقى عندنا ملخّصين على
+    // قناتين مختلفتين).
+    await _presenter.presentDigest(
+      DigestSummaryPayload(
         title: 'رسايل',
         body: summaryText(chats: chats, messages: total),
-        payload: '',
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channelIdFor(sound: sound, vibrate: vibrate),
-            _channelTitle(sound: sound, vibrate: vibrate),
-            channelDescription: _channelDescription,
-            importance: Importance.high,
-            priority: Priority.high,
-            tag: _summaryTag,
-            groupKey: _groupKey,
-            setAsGroupSummary: true,
-            groupAlertBehavior: GroupAlertBehavior.children,
-            number: total,
-            // الملخّص مالوش صاحب، فبدل صورة المرسل بياخد الشعار الملوّن
-            // كامل الألوان. الإشعار الواحد بيفضل بصورته/حروفه الأولى.
-            largeIcon: const DrawableResourceAndroidBitmap('ic_notif_large'),
-            playSound: false,
-            enableVibration: false,
-            onlyAlertOnce: true,
-          ),
-        ),
-      );
-    } catch (_) {
-      // الملخّص تحسين، مش شرط
-    }
+        chats: chats,
+        messages: total,
+        playSound: sound,
+        vibrate: vibrate,
+      ),
+    );
   }
 
   /// أرقام الدرج دلوقتي: من التخزين، بعد ما نشيل أي محادثة إشعارها بقى مش

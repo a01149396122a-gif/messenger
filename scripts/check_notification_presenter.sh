@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+#
+# بوابة على مسار عرض الإشعارات.
+#
+# ليه: لما أكتر من مكان بيعرض إشعار، واحد بيتحوّل للجسر والتاني بيفضل على
+# المكتبة — والنتيجة إشعارين لنفس الرسالة (كارت من هنا وكارت من هناك)، أو
+# إشعار بيفضل في الدرج بعد ما الرسالة تتشال. الاختيار لازم يبقى في مكان
+# واحد: NotificationPresenterSelector.
+#
+# المسموح:
+#   * `_plugin.show(` في lib/data/notification_service.dart بس — جوه
+#     _showLegacyMessage / _showLegacyDigest (تنفيذ المسار القديم).
+#   * `showMessageNotification` من lib/data/notifications/native_notification_presenter.dart
+#     بس (عن طريق الجسر)، أو من native_notification_bridge.dart نفسه.
+#
+set -euo pipefail
+
+fail=0
+
+report() {
+  echo "✗ $1"
+  fail=1
+}
+
+# 1) مفيش _plugin.show( برّه تنفيذ المسار القديم.
+bad_plugin_show=$(grep -rn --include='*.dart' '_plugin\.show(' lib/ \
+  | grep -v '^lib/data/notification_service\.dart:' || true)
+if [ -n "$bad_plugin_show" ]; then
+  report "نداء مباشر على flutter_local_notifications برّه المسار القديم:"
+  echo "$bad_plugin_show"
+fi
+
+# 2) النداء الأصلي لعرض رسالة بيتنادى من الـpresenter بس.
+bad_native=$(grep -rn --include='*.dart' "invokeMethod<Object?>(\s*$\|'showMessageNotification'" lib/ \
+  | grep -v '^lib/data/native_notification_bridge\.dart:' || true)
+if [ -n "$bad_native" ]; then
+  report "نداء مباشر على showMessageNotification برّه الجسر:"
+  echo "$bad_native"
+fi
+
+# 3) مفيش مسار تاني بيستخدم الجسر لعرض رسالة بدل الـpresenter.
+bad_bridge_show=$(grep -rn --include='*.dart' 'showMessageWithStatus(' lib/ \
+  | grep -v '^lib/data/native_notification_bridge\.dart:' \
+  | grep -v '^lib/data/notifications/native_notification_presenter\.dart:' || true)
+if [ -n "$bad_bridge_show" ]; then
+  report "عرض رسالة عن طريق الجسر من برّه NativeNotificationPresenter:"
+  echo "$bad_bridge_show"
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo
+  echo "كل عرض لازم يمر على NotificationPresenterSelector (lib/data/notifications/)."
+  exit 1
+fi
+
+echo "✓ مسار الإشعارات نضيف: كل عرض بيمر على الـpresenter."

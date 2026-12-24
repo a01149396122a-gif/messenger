@@ -8,7 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// الجسر الأصلي: النداء اللي بيروح لـKotlin لازم يبقى بالشكل اللي
 /// `RasayelNotificationBridge` بيقراه بالحرف، والمسار في
-/// `NotificationService._show` لازم يجرّب الجسر قبل المكتبة.
+/// `NotificationService._show` لازم يختار باك-إند واحد لكل عرض (راية)،
+/// ومايرجعش للمكتبة غير لما الجسر يقول إنه ماعرضش حاجة.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -19,19 +20,36 @@ void main() {
 
   final List<MethodCall> bridgeCalls = <MethodCall>[];
   final List<MethodCall> pluginCalls = <MethodCall>[];
-  Object? bridgeResult = true;
+
+  /// رد `showMessageNotification`. الحالة هي اللي بتحدد هل المكتبة تعرض.
+  Map<String, Object?> showReply = <String, Object?>{'status': 'posted'};
+
+  /// راية الباك-إند اللي الجسر بيرجّعها.
+  String backend = 'legacy';
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     bridgeCalls.clear();
     pluginCalls.clear();
-    bridgeResult = true;
+    showReply = <String, Object?>{'status': 'posted'};
+    backend = 'legacy';
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(bridgeChannel, (MethodCall call) async {
       bridgeCalls.add(call);
-      return bridgeResult;
+      switch (call.method) {
+        case 'getNotificationBackend':
+          return backend;
+        case 'showMessageNotification':
+          return showReply;
+        case 'claimNotification':
+          return <String, Object?>{'status': 'acquired', 'claimToken': 't-1'};
+        case 'recordMessageForSummary':
+          return true;
+        default:
+          return true;
+      }
     });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pluginChannel, (MethodCall call) async {
@@ -47,6 +65,10 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pluginChannel, null);
   });
+
+  List<MethodCall> pluginShows() => pluginCalls
+      .where((MethodCall c) => c.method == 'show')
+      .toList(growable: false);
 
   test('showMessage بيبعت كل الحقول اللي الكارت محتاجها', () async {
     final NativeNotificationBridge bridge = NativeNotificationBridge();
@@ -91,7 +113,7 @@ void main() {
   });
 
   test('فشل الجسر بيرجع false (المستدعي يستخدم المسار البديل)', () async {
-    bridgeResult = false;
+    showReply = <String, Object?>{'status': 'failed_no_display'};
     final NativeNotificationBridge bridge = NativeNotificationBridge();
     expect(
         await bridge.showMessage(
@@ -99,7 +121,37 @@ void main() {
         isFalse);
   });
 
-  test('الجسر بينده قبل المكتبة، والمكتبة مش بتتعرض', () async {
+  test('رد قديم (bool) بيتفسّر زي الحالة', () {
+    expect(NativeNotificationBridge.normalizeStatus(true)['status'], 'posted');
+    expect(
+      NativeNotificationBridge.normalizeStatus(false)['status'],
+      'failed_no_display',
+    );
+    expect(
+      NativeNotificationBridge.normalizeStatus(null)['status'],
+      'failed_ambiguous',
+    );
+  });
+
+  test('الراية legacy: الجسر مابيعرضش، والمكتبة هي اللي بتعرض', () async {
+    await NotificationService.instance.init();
+    pluginCalls.clear();
+    bridgeCalls.clear();
+
+    final bool shown = await NotificationService.instance
+        .debugShow(chatId: 'c-1', title: 'نور', body: 'إزيك');
+
+    expect(shown, isTrue);
+    expect(
+      bridgeCalls.map((MethodCall c) => c.method),
+      isNot(contains('showMessageNotification')),
+      reason: 'الراية legacy: مسار العرض الأصلي مش بيتنادى خالص',
+    );
+    expect(pluginShows(), hasLength(1));
+  });
+
+  test('الراية native: الجسر بيعرض، والمكتبة مش بتتعرض', () async {
+    backend = 'native';
     await NotificationService.instance.init();
     pluginCalls.clear();
 
@@ -109,14 +161,55 @@ void main() {
     expect(shown, isTrue);
     expect(bridgeCalls.map((MethodCall c) => c.method),
         contains('showMessageNotification'));
-    expect(pluginCalls.where((MethodCall c) => c.method == 'show'), isEmpty,
-        reason: 'لو الجسر نجح مفيش إشعار تاني من المكتبة');
+    expect(pluginShows(), isEmpty,
+        reason: 'لو الجسر عرض، مفيش إشعار تاني من المكتبة');
+  });
+
+  test('الراية native + failed_no_display: المكتبة بتعرض مرة واحدة', () async {
+    backend = 'native';
+    showReply = <String, Object?>{'status': 'failed_no_display'};
+    await NotificationService.instance.init();
+    pluginCalls.clear();
+
+    final bool shown = await NotificationService.instance
+        .debugShow(chatId: 'c-2', title: 'نور', body: 'إزيك');
+
+    expect(shown, isTrue);
+    expect(pluginShows(), hasLength(1), reason: 'البديل لازم يعرض فعلاً');
+  });
+
+  test('الراية native + failed_ambiguous: مفيش رجوع للمكتبة (مفيش تكرار)',
+      () async {
+    backend = 'native';
+    showReply = <String, Object?>{'status': 'failed_ambiguous'};
+    await NotificationService.instance.init();
+    pluginCalls.clear();
+
+    final bool shown = await NotificationService.instance
+        .debugShow(chatId: 'c-2', title: 'نور', body: 'إزيك');
+
+    expect(shown, isFalse);
+    expect(pluginShows(), isEmpty,
+        reason: 'الجسر ممكن يكون عرض: الرجوع هنا بيعمل إشعارين');
+  });
+
+  test('الراية native + suppressed_duplicate: مفيش عرض تاني', () async {
+    backend = 'native';
+    showReply = <String, Object?>{'status': 'suppressed_duplicate'};
+    await NotificationService.instance.init();
+    pluginCalls.clear();
+
+    final bool shown = await NotificationService.instance
+        .debugShow(chatId: 'c-2', title: 'نور', body: 'إزيك');
+
+    expect(shown, isTrue, reason: 'الإشعار موجود أصلًا — مش فشل');
+    expect(pluginShows(), isEmpty);
   });
 
   test('لما المكتبة تعرض، الملخّص بيتحدّث من نفس عدّاد الجسر', () async {
-    // الجسر مش بيعرض الكارت (فشل)، فالمكتبة بتعرضه. بس الملخّص بتاع الجسر
-    // بيعدّ من سجله، فلازم نسجّل الرسالة عنده — وإلا كان عندنا عدّادين.
-    bridgeResult = false;
+    // الجسر مش بيعرض الكارت (الراية legacy)، فالمكتبة بتعرضه. بس الملخّص
+    // بتاع الجسر بيعدّ من سجله، فلازم نسجّل الرسالة عنده — وإلا كان عندنا
+    // عدّادين.
     await NotificationService.instance.init();
     pluginCalls.clear();
     bridgeCalls.clear();
@@ -127,25 +220,7 @@ void main() {
     expect(bridgeCalls.map((MethodCall c) => c.method),
         contains('recordMessageForSummary'),
         reason: 'الملخّص لازم يعرف بالرسالة اللي المكتبة عرضتها');
-    final List<MethodCall> shows = pluginCalls
-        .where((MethodCall c) => c.method == 'show')
-        .toList(growable: false);
-    expect(shows, hasLength(1),
+    expect(pluginShows(), hasLength(1),
         reason: 'إشعار واحد بس من المكتبة — مفيش ملخّص تاني من الدارت');
-  });
-
-  test('لو الجسر فشل بنرجع للمكتبة', () async {
-    bridgeResult = false;
-    await NotificationService.instance.init();
-    pluginCalls.clear();
-
-    final bool shown = await NotificationService.instance
-        .debugShow(chatId: 'c-2', title: 'نور', body: 'إزيك');
-
-    expect(shown, isTrue);
-    expect(bridgeCalls.map((MethodCall c) => c.method),
-        contains('showMessageNotification'));
-    expect(pluginCalls.where((MethodCall c) => c.method == 'show'), isNotEmpty,
-        reason: 'الـfallback لازم يعرض فعلاً');
   });
 }

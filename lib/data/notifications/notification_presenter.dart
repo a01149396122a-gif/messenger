@@ -57,6 +57,8 @@ final class MessageNotificationPayload {
     required this.timestampMs,
     this.channelId,
     this.avatarBytes,
+    this.unreadCount = 1,
+    this.silent = false,
   });
 
   final String chatId;
@@ -70,6 +72,8 @@ final class MessageNotificationPayload {
   final int timestampMs;
   final String? channelId;
   final Uint8List? avatarBytes;
+  final int unreadCount;
+  final bool silent;
 
   /// مفتاح منع التكرار. نفس الشكل في المسارين، فالقفل واحد.
   String get dedupeKey => 'msg:$chatId:$messageId';
