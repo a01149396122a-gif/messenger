@@ -71,9 +71,12 @@ class ChatTextBubble extends StatelessWidget {
     // مقاسات نص الرسالة محليًا لحد ما التوكنز تتحدّث من صاحبها:
     // Naskh 16 / 1.5، وtracking صفر (أي tracking بيقطع الوصل العربي).
     final style = TextStyle(
-      fontSize: 16, // design-lint: ok (نص الرسالة 16sp محلي لحد ما التوكنز تتحدّث)
+      // المقاس من التوكنز، مش رقم مكتوب هنا: قبل كده كان 16/1.5 مثبّت
+      // في الودجت والتوكن بيقول 17/1.37، فأي حد يغيّر التوكن ما كانش
+      // بيحصل حاجة.
+      fontSize: ChatTypography.messageSize,
       fontWeight: ChatTypography.messageWeight,
-      height: 1.5, // design-lint: ok (ارتفاع السطر 1.5 للنص العربي)
+      height: ChatTypography.messageHeight,
       letterSpacing: 0,
       leadingDistribution: TextLeadingDistribution.even,
       // المواصفة: الرسالة المحذوفة نص مائل بلون معطّل.

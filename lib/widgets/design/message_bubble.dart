@@ -142,7 +142,7 @@ class MessageBubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: background,
             borderRadius: bubbleRadius,
-            boxShadow: chat.bubbleShadow,
+            // فقاعات الشات بدون ظل: واتساب بيفصل باللون بس.
           ),
           padding: const EdgeInsets.symmetric(
             horizontal: Space.u12,
