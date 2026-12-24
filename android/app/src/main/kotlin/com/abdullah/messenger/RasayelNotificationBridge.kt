@@ -260,67 +260,97 @@ object RasayelNotificationBridge : MethodChannel.MethodCallHandler {
             result.error("NO_CONTEXT", "Android context is not attached", null)
             return
         }
-        when (call.method) {
-            "showMessageNotification" -> {
-                val chatId = call.argument<String>("chatId").orEmpty()
-                val messageId = call.argument<String>("messageId").orEmpty()
-                if (chatId.isEmpty() || messageId.isEmpty()) {
-                    result.error("INVALID_ARGS", "chatId and messageId are required", null)
-                    return
+
+        // رد واحد بس لكل نداء: لو أي حاجة رمت بعد ما ردينا، الرد التاني
+        // بيكسر القناة (IllegalStateException في المحرك).
+        var replied = false
+        fun ok(value: Any?) {
+            if (replied) return
+            replied = true
+            result.success(value)
+        }
+        fun fail(code: String, message: String, detail: Any? = null) {
+            if (replied) return
+            replied = true
+            result.error(code, message, detail)
+        }
+
+        // أي استثناء من الجسر (موديول مش موجود، إذن مرفوض، JSON بايظ،
+        // صورة مش قابلة للفك) بيرجع فشل واضح لـDart — اللي بيستخدم
+        // `flutter_local_notifications` كمسار بديل. مفيش crash من هنا.
+        try {
+            when (call.method) {
+                "showMessageNotification" -> {
+                    val chatId = call.argument<String>("chatId").orEmpty()
+                    val messageId = call.argument<String>("messageId").orEmpty()
+                    if (chatId.isEmpty() || messageId.isEmpty()) {
+                        fail("INVALID_ARGS", "chatId and messageId are required")
+                        return
+                    }
+                    val senderName = call.argument<String>("senderName").orEmpty()
+                    val playSound = call.argument<Boolean>("playSound") ?: true
+                    val vibrate = call.argument<Boolean>("vibrate") ?: true
+                    showMessagingNotification(
+                        context = context,
+                        chatId = chatId,
+                        chatTitle = call.argument<String>("chatTitle").orEmpty()
+                            .ifEmpty { senderName },
+                        senderName = senderName,
+                        messageId = messageId,
+                        body = call.argument<String>("body").orEmpty(),
+                        // القناة بتتحدد من مصفوفة الصوت/الاهتزاز، إلا لو
+                        // المستدعي بعت قناة مش من قنوات الرسائل.
+                        channelId = channelFor(
+                            playSound,
+                            vibrate,
+                            call.argument<String>("channelId"),
+                        ),
+                        isGroup = call.argument<Boolean>("isGroup") ?: false,
+                        playSound = playSound,
+                        timestampMs = call.argument<Number>("timestampMs")?.toLong()
+                            ?: System.currentTimeMillis(),
+                        avatarBytes = call.argument<ByteArray>("avatarBytes"),
+                    )
+                    ok(true)
                 }
-                val senderName = call.argument<String>("senderName").orEmpty()
-                val playSound = call.argument<Boolean>("playSound") ?: true
-                val vibrate = call.argument<Boolean>("vibrate") ?: true
-                showMessagingNotification(
-                    context = context,
-                    chatId = chatId,
-                    chatTitle = call.argument<String>("chatTitle").orEmpty().ifEmpty { senderName },
-                    senderName = senderName,
-                    messageId = messageId,
-                    body = call.argument<String>("body").orEmpty(),
-                    // القناة بتتحدد من مصفوفة الصوت/الاهتزاز، إلا لو
-                    // المستدعي بعت قناة مش من قنوات الرسائل.
-                    channelId = channelFor(playSound, vibrate, call.argument<String>("channelId")),
-                    isGroup = call.argument<Boolean>("isGroup") ?: false,
-                    playSound = playSound,
-                    timestampMs = call.argument<Number>("timestampMs")?.toLong()
-                        ?: System.currentTimeMillis(),
-                    avatarBytes = call.argument<ByteArray>("avatarBytes"),
-                )
-                result.success(true)
-            }
-            "cancelChatNotification" -> {
-                val chatId = call.argument<String>("chatId").orEmpty()
-                if (chatId.isNotEmpty()) cancelChat(context, chatId)
-                result.success(true)
-            }
-            "revokeMessageNotification" -> {
-                val chatId = call.argument<String>("chatId").orEmpty()
-                val messageId = call.argument<String>("messageId").orEmpty()
-                if (chatId.isNotEmpty() && messageId.isNotEmpty()) {
-                    revokeMessage(context, chatId, messageId)
+                "cancelChatNotification" -> {
+                    val chatId = call.argument<String>("chatId").orEmpty()
+                    if (chatId.isNotEmpty()) cancelChat(context, chatId)
+                    ok(true)
                 }
-                result.success(true)
-            }
-            "peekPendingActions" -> result.success(peekPendingActions(context))
-            "ackPendingAction" -> {
-                val actionId = call.argument<String>("actionId").orEmpty()
-                if (actionId.isNotEmpty()) removePendingAction(context, actionId)
-                result.success(true)
-            }
-            "scheduleLauncherIcon" -> {
-                val aliasKey = call.argument<String>("alias") ?: "default"
-                if (!ALLOWED_ICON_ALIASES.containsKey(aliasKey)) {
-                    result.error("UNKNOWN_ALIAS", "Alias not in the allow-list", null)
-                    return
+                "revokeMessageNotification" -> {
+                    val chatId = call.argument<String>("chatId").orEmpty()
+                    val messageId = call.argument<String>("messageId").orEmpty()
+                    if (chatId.isNotEmpty() && messageId.isNotEmpty()) {
+                        revokeMessage(context, chatId, messageId)
+                    }
+                    ok(true)
                 }
-                context.getSharedPreferences(PREF_LAUNCHER, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_PENDING_ALIAS, aliasKey)
-                    .apply()
-                result.success(true)
+                "peekPendingActions" -> ok(peekPendingActions(context))
+                "ackPendingAction" -> {
+                    val actionId = call.argument<String>("actionId").orEmpty()
+                    if (actionId.isNotEmpty()) removePendingAction(context, actionId)
+                    ok(true)
+                }
+                "scheduleLauncherIcon" -> {
+                    val aliasKey = call.argument<String>("alias") ?: "default"
+                    if (!ALLOWED_ICON_ALIASES.containsKey(aliasKey)) {
+                        fail("UNKNOWN_ALIAS", "Alias not in the allow-list")
+                        return
+                    }
+                    context.getSharedPreferences(PREF_LAUNCHER, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_PENDING_ALIAS, aliasKey)
+                        .apply()
+                    ok(true)
+                }
+                else -> {
+                    replied = true
+                    result.notImplemented()
+                }
             }
-            else -> result.notImplemented()
+        } catch (t: Throwable) {
+            fail("BRIDGE_FAILED", t.message ?: t.javaClass.simpleName)
         }
     }
 
