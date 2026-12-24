@@ -54,8 +54,8 @@ Future<void> _pump(WidgetTester tester, StickerStore store) async {
   }
 }
 
-Future<void> _openPackTab(WidgetTester tester, String name) async {
-  await tester.tap(find.widgetWithText(ChoiceChip, name));
+Future<void> _openPackTab(WidgetTester tester, String packId) async {
+  await tester.tap(find.byKey(ValueKey<String>('pack_tab_$packId')));
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
@@ -69,7 +69,7 @@ void main() {
       _pack('pack-b', 'حزمة ب', 2),
     ]);
     await _pump(tester, store);
-    await _openPackTab(tester, 'حزمة أ');
+    await _openPackTab(tester, 'pack-a');
 
     await tester.longPress(
         find.byKey(const ValueKey<String>('sticker_tile_pack-a-0')));
@@ -93,7 +93,7 @@ void main() {
   testWidgets('المفضلة من الشيت بتنادي المخزن', (tester) async {
     final store = _FakeStore(<StickerPack>[_pack('pack-a', 'حزمة أ', 2)]);
     await _pump(tester, store);
-    await _openPackTab(tester, 'حزمة أ');
+    await _openPackTab(tester, 'pack-a');
 
     await tester.longPress(
         find.byKey(const ValueKey<String>('sticker_tile_pack-a-0')));
@@ -112,7 +112,7 @@ void main() {
   testWidgets('عرض الحزمة بيفتح شاشة الحزمة بكل ملصقاتها', (tester) async {
     final store = _FakeStore(<StickerPack>[_pack('pack-a', 'حزمة أ', 3)]);
     await _pump(tester, store);
-    await _openPackTab(tester, 'حزمة أ');
+    await _openPackTab(tester, 'pack-a');
 
     await tester.longPress(
         find.byKey(const ValueKey<String>('sticker_tile_pack-a-0')));
@@ -135,7 +135,7 @@ void main() {
       _pack('pack-b', 'حزمة ب', 1),
     ]);
     await _pump(tester, store);
-    await _openPackTab(tester, 'حزمة ب');
+    await _openPackTab(tester, 'pack-b');
 
     await tester.longPress(
         find.byKey(const ValueKey<String>('sticker_tile_pack-b-0')));

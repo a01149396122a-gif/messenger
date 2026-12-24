@@ -112,7 +112,10 @@ void main() {
     await tester.pumpWidget(_app(Scaffold(
       body: StickerPickerSheet(store: store, recentStore: recents),
     )));
-    await tester.pumpAndSettle();
+    // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     return (store, recents);
   }
 
@@ -127,11 +130,12 @@ void main() {
         reason: 'ارتفاع لوحة الملصقات 230dp من الـAPK');
 
     // شريط التابات: `footer_toolbar_cont` = 44dp (0x7f070d6e).
-    final chipsRow = find.ancestor(
-      of: find.text('المفضلة'),
-      matching: find.byType(SingleChildScrollView),
+    // شريط الحزم بقى أيقونات تحت (فريم g_296)، وارتفاعه 44dp زي الـAPK.
+    final strip = find.ancestor(
+      of: find.byKey(const ValueKey<String>('sticker_tab_favorites')),
+      matching: find.byType(SizedBox),
     );
-    expect(tester.getSize(chipsRow.first).height, 44,
+    expect(tester.getSize(strip.first).height, 44,
         reason: 'شريط التابات 44dp من الـAPK');
   });
 
@@ -139,7 +143,7 @@ void main() {
 
   testWidgets('تاب المفضلة بيعرض الملصقات المفضلة', (tester) async {
     await open(tester, favorites: <String>['s2']);
-    await tester.tap(find.text('المفضلة'));
+    await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_favorites')));
     await tester.pump(const Duration(milliseconds: 300));
 
     // المفضلة فيها s2 بس: الحالة الفاضية مش ظاهرة، والشبكة فيها بلاطة.
@@ -150,8 +154,11 @@ void main() {
 
   testWidgets('تاب الأخيرة فاضي بيشرح نفسه', (tester) async {
     await open(tester);
-    await tester.tap(find.text('الأخيرة'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_recents')));
+    // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.text('لسه مفيش ملصقات أخيرة'), findsOneWidget);
     verdict('تاب الأخيرة (فاضي)', 'شغال', 'رسالة شرح بدل شبكة فاضية');
@@ -161,7 +168,7 @@ void main() {
     final (store, _) = await open(tester);
     expect(store.calls, contains('installedPacks'));
 
-    await tester.tap(find.text('حزمة ب'));
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-b')));
     await tester.pump(const Duration(milliseconds: 300));
     // حزمة ب فيها ملصق واحد — التبديل اشتغل من غير أي نداء زيادة.
     verdict('تاب الحزمة', 'شغال', 'التبديل بين الحزم من غير نداء شبكة');
@@ -170,11 +177,12 @@ void main() {
   testWidgets('النجمة بتضيف للمفضلة عبر الستور', (tester) async {
     final (store, _) = await open(tester);
     // النجمة على ملصقات الحزم بس (المدمجة مالهاش صف في السيرفر).
-    await tester.tap(find.text('حزمة أ'));
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
     await tester.pump(const Duration(milliseconds: 300));
-    final star = find.byIcon(Icons.star_border);
-    expect(star, findsWidgets);
-    await tester.tap(star.first);
+    // نجمة البلاطة (نجمة الشريط تحت مش هي المقصودة).
+    final star = find.byKey(const ValueKey<String>('favorite_star_s1'));
+    expect(star, findsOneWidget);
+    await tester.tap(star);
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(store.calls.where((c) => c.startsWith('toggleFavorite')), isNotEmpty);
@@ -184,11 +192,15 @@ void main() {
 
   testWidgets('الضغط المطوّل على الحزمة بيحذفها بعد تأكيد', (tester) async {
     final (store, _) = await open(tester);
-    await tester.longPress(find.text('حزمة أ'));
-    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('حذف الحزمة؟'), findsOneWidget);
     await tester.tap(find.text('حذف'));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(store.calls, contains('removePack:pack-a'));
     verdict('حذف حزمة (ضغط مطوّل)', 'شغال', 'removePack:pack-a');
@@ -196,13 +208,19 @@ void main() {
 
   testWidgets('أسهم الترتيب بتحفظ الترتيب الجديد', (tester) async {
     final (store, _) = await open(tester);
-    await tester.tap(find.text('حزمة أ'));
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-b')));
     await tester.pump(const Duration(milliseconds: 300));
-    // «أخّر الحزمة» بيظهر للحزمة المختارة لما يكون فيه أكتر من حزمة.
-    final down = find.byTooltip('أخّر الحزمة');
-    expect(down, findsOneWidget);
-    await tester.tap(down);
-    await tester.pump(const Duration(milliseconds: 300));
+    // الأسهم اتشالت من الشريط (فريم g_296)؛ الترتيب بقى من شيت الضغط
+    // المطوّل على ملصق.
+    await tester.longPress(
+        find.byKey(const ValueKey<String>('sticker_tile_s3')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byKey(const Key('sticker-action-move-top')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(store.calls.where((c) => c.startsWith('reorder:')), isNotEmpty);
     verdict('أسهم الترتيب', 'شغال',
@@ -239,9 +257,9 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-    expect(find.text('حزمة أ'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('pack_tab_pack-a')), findsOneWidget);
 
-    await tester.tap(find.text('حزمة أ'));
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
     await tester.pump(const Duration(milliseconds: 300));
     // أول بلاطة ملصق في الحزمة.
     await tester.tap(find.byKey(const ValueKey<String>('sticker_tile_s1')));

@@ -86,12 +86,13 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('H2 ⋮ فيها خمس بنود كلها بشاشات',
+  testWidgets('H2 ⋮ فيها ست بنود كلها بشاشات',
       (WidgetTester tester) async {
     await _pump(tester);
     await tester.tap(find.byTooltip('خيارات'));
     await tester.pumpAndSettle();
     for (final String item in <String>[
+      'جهات الاتصال',
       'مجموعة جديدة',
       'مميزة بنجمة',
       'قراءة الكل',

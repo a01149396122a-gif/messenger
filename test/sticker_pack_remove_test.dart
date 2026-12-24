@@ -53,8 +53,18 @@ Future<void> _pumpSheet(WidgetTester tester, StickerStore store) async {
   }
 }
 
-ChoiceChip _chip(WidgetTester tester, String label) =>
-    tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label));
+Finder _packFinder(String packId) =>
+    find.byKey(ValueKey<String>('pack_tab_$packId'));
+
+/// الحزمة بقت أيقونة في شريط تحت (فريم `g_296`) مش شيب، فالحالة
+/// المختارة بتتقري من الإطار الأخضر حوالين الأيقونة.
+bool _packSelected(WidgetTester tester, String packId) {
+  final box = tester.widget<Container>(
+    find.byKey(ValueKey<String>('pack_tab_$packId')),
+  );
+  final decoration = box.decoration! as BoxDecoration;
+  return decoration.border != null;
+}
 
 void main() {
   group('حذف حزمة من شيت الملصقات', () {
@@ -66,30 +76,40 @@ void main() {
       ]);
       await _pumpSheet(tester, store);
 
-      expect(find.text('حزمة أ'), findsOneWidget);
-      await tester.longPress(find.text('حزمة أ'));
-      await tester.pumpAndSettle();
+      expect(_packFinder('pack-a'), findsOneWidget);
+      await tester.longPress(_packFinder('pack-a'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(find.text('حذف الحزمة؟'), findsOneWidget);
 
       await tester.tap(find.text('حذف'));
-      await tester.pumpAndSettle();
+      // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
       expect(store.removed, <String>['pack-a']);
-      expect(find.text('حزمة أ'), findsNothing);
-      expect(find.text('حزمة ب'), findsOneWidget);
+      expect(_packFinder('pack-a'), findsNothing);
+      expect(_packFinder('pack-b'), findsOneWidget);
     });
 
     testWidgets('إلغاء التأكيد ما بيعملش أي نداء', (tester) async {
       final store = _FakeStore(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
       await _pumpSheet(tester, store);
 
-      await tester.longPress(find.text('حزمة أ'));
-      await tester.pumpAndSettle();
+      await tester.longPress(_packFinder('pack-a'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.tap(find.text('إلغاء'));
-      await tester.pumpAndSettle();
+      // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
       expect(store.removed, isEmpty);
-      expect(find.text('حزمة أ'), findsOneWidget);
+      expect(_packFinder('pack-a'), findsOneWidget);
     });
 
     testWidgets('حذف آخر حزمة بيرجّع التاب لأول حزمة من غير RangeError',
@@ -101,19 +121,27 @@ void main() {
       await _pumpSheet(tester, store);
 
       // آخر تاب هو «حزمة ب» — ده اللي بيكسر الفهرس لو اتشال.
-      await tester.tap(find.text('حزمة ب'));
-      await tester.pumpAndSettle();
-      expect(_chip(tester, 'حزمة ب').selected, isTrue);
+      await tester.tap(_packFinder('pack-b'));
+      // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+      expect(_packSelected(tester, 'pack-b'), isTrue);
 
-      await tester.longPress(find.text('حزمة ب'));
-      await tester.pumpAndSettle();
+      await tester.longPress(_packFinder('pack-b'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.tap(find.text('حذف'));
-      await tester.pumpAndSettle();
+      // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
       expect(tester.takeException(), isNull);
-      expect(find.text('حزمة ب'), findsNothing);
+      expect(_packFinder('pack-b'), findsNothing);
       // أول حزمة في القايمة هي المدمجة (Fluent).
-      expect(_chip(tester, BuiltinStickers.packName).selected, isTrue);
+      expect(_packSelected(tester, BuiltinStickers.packId), isTrue);
       expect(find.byType(GridView), findsOneWidget);
     });
 
@@ -122,13 +150,18 @@ void main() {
           _FakeStore(<StickerPack>[_pack('pack-a', 'حزمة أ')], fail: true);
       await _pumpSheet(tester, store);
 
-      await tester.longPress(find.text('حزمة أ'));
-      await tester.pumpAndSettle();
+      await tester.longPress(_packFinder('pack-a'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.tap(find.text('حذف'));
-      await tester.pumpAndSettle();
+      // أيقونات الحزم بتحمّل صور، فـpumpAndSettle مش بيرجع.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
       expect(store.removed, <String>['pack-a']);
-      expect(find.text('حزمة أ'), findsOneWidget);
+      expect(_packFinder('pack-a'), findsOneWidget);
       expect(find.textContaining('مش قادرين نحذف الحزمة'), findsOneWidget);
     });
 
@@ -136,8 +169,11 @@ void main() {
       final store = _FakeStore(<StickerPack>[_pack('pack-a', 'حزمة أ')]);
       await _pumpSheet(tester, store);
 
-      await tester.longPress(find.text(BuiltinStickers.packName));
-      await tester.pumpAndSettle();
+      await tester.longPress(
+          find.byKey(ValueKey<String>('pack_tab_${BuiltinStickers.packId}')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       expect(find.text('حذف الحزمة؟'), findsNothing);
       expect(store.removed, isEmpty);
@@ -145,7 +181,8 @@ void main() {
 
     testWidgets('اسم حزمة طويل بيتقصّ جوّه التاب على 320 من غير overflow',
         (tester) async {
-      // ٦٠ حرف مسموحين في اسم الحزمة، فالشيب مش مسموح يطلع بره الشاشة.
+      // ٦٠ حرف مسموحين في اسم الحزمة، فالشريط مش مسموح يطلع بره الشاشة.
+      // الاسم بقى في tooltip الأيقونة (فريم g_296: أيقونات مش شيباب).
       const longName =
           'ملصقاتي المفضلة جدًا واللي بحبها أكتر من أي حاجة تانية خالص';
       tester.view.physicalSize = const Size(320, 640);
@@ -156,13 +193,19 @@ void main() {
 
       // أي RenderFlex overflow بيطلع كاستثناء في الاختبار.
       expect(tester.takeException(), isNull);
-      final label = tester.widget<Text>(find.text(longName));
-      expect(label.maxLines, 1);
-      expect(label.overflow, TextOverflow.ellipsis);
+      final tip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.byKey(const ValueKey<String>('pack_tab_pack-a')),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(tip.message, longName);
       // أقصى عرض للشيب نص الشاشة + هامش الشيب (Spacing.xs من الناحيتين
       // وpadding الشيب الداخلي).
-      final chipWidth = tester.getSize(find.widgetWithText(ChoiceChip, longName)).width;
-      expect(chipWidth, lessThanOrEqualTo(160 + 40));
+      final iconWidth = tester
+          .getSize(find.byKey(const ValueKey<String>('pack_tab_pack-a')))
+          .width;
+      expect(iconWidth, lessThanOrEqualTo(40));
     });
   });
 

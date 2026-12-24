@@ -90,6 +90,13 @@ void main() {
     await _shot(tester, 'list');
   });
 
+  testWidgets('shot: قائمة ⋮', (WidgetTester tester) async {
+    await _pump(tester);
+    await tester.tap(find.byTooltip('خيارات'));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'list_menu');
+  });
+
   testWidgets('shot: الكاميرا', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(412, 915);

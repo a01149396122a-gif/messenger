@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/recent_stickers_store.dart';
+import 'package:messenger/data/builtin_stickers.dart';
 import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/features/chat/sticker_picker_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -140,8 +141,10 @@ void main() {
     testWidgets('تابين المفضلة والأخيرة موجودين قبل الحزم', (tester) async {
       await _pumpSheet(tester, store: _FakeStickerStore());
 
-      expect(find.text('المفضلة'), findsOneWidget);
-      expect(find.text('الأخيرة'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('sticker_tab_favorites')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('sticker_tab_recents')),
+          findsOneWidget);
     });
 
     testWidgets('تاب المفضلة بيعرض الملصقات المفضلة بس', (tester) async {
@@ -153,12 +156,17 @@ void main() {
       );
       await _pumpSheet(tester, store: store);
 
-      await tester.tap(find.text('المفضلة'));
+      await tester.tap(find.byKey(const ValueKey<String>('sticker_tab_favorites')));
       await tester.pump();
 
-      // ملصق واحد بس في التاب، وهو المفضل => نجمة مليانة واحدة.
-      expect(find.byIcon(Icons.star), findsOneWidget);
-      expect(find.byIcon(Icons.star_border), findsNothing);
+      // ملصق واحد بس في التاب، وهو المفضل => نجمة مليانة على البلاطة
+      // (نجمة الشريط تحت بقت مليانة كمان لأن تاب المفضلة مختار).
+      final tileStar = tester.widget<Icon>(find.descendant(
+        of: find.byKey(const ValueKey<String>('favorite_star_s2')),
+        matching: find.byType(Icon),
+      ));
+      expect(tileStar.icon, Icons.star);
+      expect(find.byKey(const ValueKey<String>('favorite_star_s1')), findsNothing);
     });
 
     testWidgets('النجمة بتضيف الملصق للمفضلة', (tester) async {
@@ -169,10 +177,10 @@ void main() {
       );
       await _pumpSheet(tester, store: store);
 
-      await tester.tap(find.text('حزمة أ'));
+      await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.star_border));
+      await tester.tap(find.byKey(const ValueKey<String>('favorite_star_s1')));
       await tester.pump();
 
       expect(store.toggles.length, 1);
@@ -190,13 +198,18 @@ void main() {
       )..failToggle = true;
       await _pumpSheet(tester, store: store);
 
-      await tester.tap(find.text('حزمة أ'));
+      await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.star_border));
+      await tester.tap(find.byKey(const ValueKey<String>('favorite_star_s1')));
       await tester.pump();
 
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
-      expect(find.textContaining('المفضلة'), findsWidgets);
+      final star = tester.widget<Icon>(find.descendant(
+        of: find.byKey(const ValueKey<String>('favorite_star_s1')),
+        matching: find.byType(Icon),
+      ));
+      expect(star.icon, Icons.star_border);
+      // النداء راح للسيرفر ورجع فاشل، والواجهة رجّعت النجمة.
+      expect(store.toggles.length, 1);
     });
 
     testWidgets('سهم الترتيب بيبعت ترتيب الحزم للسيرفر', (tester) async {
@@ -208,11 +221,19 @@ void main() {
       );
       await _pumpSheet(tester, store: store);
 
-      await tester.tap(find.text('حزمة أ'));
+      await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-b')));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.chevron_left));
-      await tester.pump();
+      // الأسهم اتشالت من الشريط؛ الترتيب بقى من شيت الضغط المطوّل.
+      await tester.longPress(
+          find.byKey(const ValueKey<String>('sticker_tile_s2')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.byKey(const Key('sticker-action-move-top')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       expect(store.reorders.length, 1);
       // الحزمة المدمجة مش في user_sticker_packs فمش بتتبعت.
@@ -228,9 +249,11 @@ void main() {
       );
       await _pumpSheet(tester, store: store);
 
-      // التاب الافتراضي هو الحزمة المدمجة (أول تاب حزمة) — مفيش أسهم.
-      expect(find.byIcon(Icons.chevron_left), findsNothing);
-      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      // الحزمة المدمجة مش بتتحذف: ضغط مطوّل على أيقونتها مش بيسأل.
+      await tester.longPress(
+          find.byKey(ValueKey<String>('pack_tab_${BuiltinStickers.packId}')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('حذف الحزمة؟'), findsNothing);
       expect(store.reorders, isEmpty);
     });
 
@@ -264,12 +287,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
-      await tester.tap(find.text('حزمة أ'));
+      await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.star_border));
+      await tester.tap(find.byKey(const ValueKey<String>('favorite_star_s1')));
       await tester.pump();
       // الدوس على البلاطة نفسها (مش النجمة) بيرجّع الملصق.
-      await tester.tap(find.byType(InkWell).last);
+      await tester.tap(find.byKey(const ValueKey<String>('sticker_tile_s1')));
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }

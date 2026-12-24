@@ -59,6 +59,7 @@ import '../chat/chat_screen.dart';
 import '../status/status_page.dart';
 import '../status/status_tray.dart';
 import '../chat/camera_screen.dart';
+import '../contacts/contacts_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -1735,6 +1736,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// بنود قائمة ⋮ بترتيب فريم ٠٠٢.
   static const List<String> _listMenuLabels = <String>[
+    'جهات الاتصال',
     'مجموعة جديدة',
     'مميزة بنجمة',
     'قراءة الكل',
@@ -1774,6 +1776,15 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
     if (!mounted || chosen == null) return;
     switch (chosen) {
+      case 'جهات الاتصال':
+        await Navigator.of(context).push(
+          AppPageRoute<void>(
+            builder: (_) => ContactsScreen(
+              repository: widget.repository,
+              me: widget.me,
+            ),
+          ),
+        );
       case 'مجموعة جديدة':
         await _startGroup();
       case 'مميزة بنجمة':
@@ -1832,6 +1843,22 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _startFromContacts();
+                  },
+                ),
+                RsListTile(
+                  leading: const _SheetRowIcon(icon: Icons.contacts_outlined),
+                  title: 'جهات الاتصال',
+                  subtitle: 'دفتر جهاتك',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(Navigator.of(context).push(
+                      AppPageRoute<void>(
+                        builder: (_) => ContactsScreen(
+                          repository: widget.repository,
+                          me: widget.me,
+                        ),
+                      ),
+                    ));
                   },
                 ),
                 RsListTile(
@@ -2317,14 +2344,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 ? 'التحديثات'
                 : _tab == 2
                     ? 'المكالمات'
-                    : 'رسائلي',
+                    : 'رسايل',
         // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
         // البار بيكبر مع تكبير نص النظام (نفس اللي شاشات تانية بتعمله)،
         // وإلا حقل البحث على ٣٢٠×١.٣ بيفيض ٤px في الفريم الانتقالي.
         scale: MediaQuery.textScalerOf(context).scale(1),
         titleStyle: WaHeaderText.title.copyWith(color: context.colors.textPrimary),
         titleBottomPadding: WaHeaderText.bottomPadding,
-        titleLogo: (_showArchived || _tab != 0) ? null : const AppLogo(size: 26),
         search: _searching
             ? AppHeaderSearch(
                 controller: _searchQuery,

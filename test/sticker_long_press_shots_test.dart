@@ -111,7 +111,7 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    await tester.tap(find.widgetWithText(ChoiceChip, 'حزمة الملصقات الجديدة'));
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-b')));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
