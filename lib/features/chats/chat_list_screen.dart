@@ -42,6 +42,7 @@ import '../../data/contact_match_service.dart';
 import '../../data/contacts_consent.dart';
 import '../../data/draft_store.dart';
 import '../../data/incoming_intent.dart';
+import '../chat/group_invite_sheet.dart';
 import '../../data/web_links_stub.dart'
     if (dart.library.html) '../../data/web_links.dart' as web_links;
 import '../chat/share_target_picker.dart';
@@ -159,6 +160,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   /// وإلا محتوى المشاركة يبان فوق شاشة القفل.
   IncomingIntent? _lockedPendingIntent;
   StreamSubscription<IncomingIntent>? _incomingSub;
+  StreamSubscription<String>? _webInvitesSub;
   StreamSubscription<String>? _webLinksSub;
   Timer? _outboxTimer;
 
@@ -253,6 +255,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     _webLinksSub = web_links.WebLinks.instance.opens.listen(
       (String chatId) => unawaited(_openFromPush(chatId)),
     );
+    // دعوة مجموعة على الويب: /#/join/<code> — نفس مسار اللينك الجاي
+    // من أندرويد.
+    _webInvitesSub = web_links.WebLinks.instance.inviteOpens.listen(
+      (String code) => unawaited(_joinFromInvite(code)),
+    );
     web_links.WebLinks.instance.start();
     AppLockService.instance.locked.addListener(_onLockChanged);
     // إشعار اتفتح والتطبيق كان مقفول خالص: الحدث بييجي قبل ما الشاشة
@@ -303,6 +310,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     unawaited(_reconnections?.cancel());
     unawaited(_pushOpenSub?.cancel());
     unawaited(_incomingSub?.cancel());
+    unawaited(_webInvitesSub?.cancel());
     unawaited(_webLinksSub?.cancel());
     AppLockService.instance.locked.removeListener(_onLockChanged);
     ChatFavouritesStore.instance.ids.removeListener(_onFavouritesChanged);
@@ -943,6 +951,19 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     }
   }
 
+  /// انضمام لمجموعة من كود دعوة (patch_142). الشيت والحوار والفتح كلهم
+  /// في [joinGroupByInvite]، وهنا بس بنحدّث القايمة بعد ما ينضم.
+  Future<void> _joinFromInvite(String code) async {
+    if (!mounted) return;
+    final bool joined = await joinGroupByInvite(
+      context,
+      repository: widget.repository,
+      me: widget.me,
+      code: code,
+    );
+    if (joined && mounted) await _load(silent: true);
+  }
+
   /// حاجة جاية من بره التطبيق: لينك محادثة، أو مشاركة من تطبيق تاني.
   Future<void> _handleIncoming(IncomingIntent intent) async {
     if (!mounted) return;
@@ -969,6 +990,12 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       }
       final added = await importWastickersFile(context, File(path));
       if (added && mounted) await _load(silent: true);
+      return;
+    }
+    // دعوة مجموعة: `messenger://join/<code>` أو رابط ويب `#/join/<code>`.
+    final String? inviteCode = intent.inviteCode;
+    if (inviteCode != null && inviteCode.isNotEmpty) {
+      await _joinFromInvite(inviteCode);
       return;
     }
     if (intent.kind == IncomingIntent.linkKind) {
