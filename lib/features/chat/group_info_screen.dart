@@ -18,7 +18,7 @@ import '../common/user_avatar.dart';
 import 'group_name_screen.dart';
 import 'group_photo.dart';
 import 'new_group_screen.dart';
-import 'report_sheet.dart';
+import '../report/report_screen.dart';
 import 'search_messages_sheet.dart';
 import 'media_gallery_screen.dart';
 import '../../design/numerals.dart';
@@ -1236,25 +1236,19 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
-  /// إبلاغ عن المجموعة: شيت الأسباب ثم تأكيد الإرسال.
+  /// إبلاغ عن المجموعة: شاشة الإبلاغ الكاملة (أسباب + كتابة + إرسال حقيقي)،
+  /// وبعدها خيار مغادرة المجموعة — نفس ترتيب واتساب.
   Future<void> _reportGroup() async {
-    final String? reason = await showReportSheet(
-      context,
-      target: ReportTarget.chat,
-    );
-    if (reason == null || !mounted) return;
-    try {
-      await widget.repository.reportContent(
-        kind: 'chat',
-        targetId: _chat.id,
+    await Navigator.of(context).push(AppPageRoute<void>(
+      builder: (_) => ReportScreen(
+        repository: widget.repository,
+        subject: ReportSubject.chat,
+        subjectId: _chat.id,
         chatId: _chat.id,
-        reason: reason,
-      );
-      if (!mounted) return;
-      await showReportSent(context, ReportTarget.chat);
-    } catch (e) {
-      if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
-    }
+        subjectName: _chat.title,
+        canLeave: true,
+      ),
+    ));
   }
 
 

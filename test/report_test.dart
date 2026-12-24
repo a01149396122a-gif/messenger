@@ -4,7 +4,7 @@ import 'package:messenger/data/models/chat_summary.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/widgets/message_actions_overlay.dart';
 
-import 'package:messenger/features/chat/report_sheet.dart';
+import 'package:messenger/features/report/report_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,6 +45,17 @@ Future<void> tapMenuItem(WidgetTester tester, String label) async {
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
   await tester.tap(item);
+  await tester.pumpAndSettle();
+}
+
+/// بيضغط «إبلاغ» في الشاشة، وبعدها «إبلاغ» في حوار التأكيد.
+Future<void> submitReport(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.text('إبلاغ'),
+  ));
   await tester.pumpAndSettle();
 }
 
@@ -118,7 +129,7 @@ void main() {
     await tapMenuItem(tester, 'إبلاغ');
 
     expect(find.text('الإبلاغ عن رسالة'), findsOneWidget);
-    for (final reason in reportReasons) {
+    for (final reason in <String>[...reportReasons, 'سبب آخر']) {
       expect(find.text(reason), findsOneWidget, reason: 'السبب «$reason» لازم يظهر');
     }
     // مفيش اختيار بعد: الزرار مقفول.
@@ -144,25 +155,24 @@ void main() {
     await tester.pumpAndSettle();
     await tapMenuItem(tester, 'إبلاغ');
 
-    await tester.tap(find.text('احتيال أو رسائل مزعجة'));
+    await tester.tap(find.text('احتيال أو نصب'));
     await tester.pumpAndSettle();
 
     final FilledButton submit =
         tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'إبلاغ'));
     expect(submit.onPressed, isNotNull);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
-    await tester.pumpAndSettle();
+    await submitReport(tester);
 
     expect(
       repo.calls,
-      contains('reportContent:message:m1:chat-1:احتيال أو رسائل مزعجة'),
+      contains('reportContent:message:m1:chat-1:احتيال أو نصب'),
       reason: 'السبب اللي اتختار هو اللي يتبعت',
     );
-    expect(find.text('شكرًا، وصلنا بلاغك'), findsOneWidget);
+    expect(find.text('تم إرسال البلاغ'), findsOneWidget);
   });
 
-  testWidgets('قفل الشيت من غير اختيار مابيبعتش حاجة', (tester) async {
+  testWidgets('الخروج من غير اختيار مابيبعتش حاجة', (tester) async {
     final repo = FakeRepository(
       chats: [directChat()],
       messages: {
@@ -178,7 +188,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapMenuItem(tester, 'إبلاغ');
 
-    // الرجوع بالـNavigator نفسه (مفيش زرار back في الشيت).
+    // الرجوع بالـNavigator نفسه.
     final NavigatorState nav = tester.state<NavigatorState>(find.byType(Navigator).last);
     nav.pop();
     await tester.pumpAndSettle();
@@ -198,17 +208,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('الإبلاغ عن شخص'), findsOneWidget);
-    await tester.tap(find.text('محتوى غير لائق'));
+    await tester.tap(find.text('إساءة أو كراهية'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
-    await tester.pumpAndSettle();
+    await submitReport(tester);
 
     expect(
       repo.calls,
-      contains('reportContent:user:friend:chat-1:محتوى غير لائق'),
+      contains('reportContent:user:friend:chat-1:إساءة أو كراهية'),
       reason: 'الفردية: اللي بيتبلّغ عنه هو الطرف التاني',
     );
-    expect(find.text('شكرًا، وصلنا بلاغك'), findsOneWidget);
+    expect(find.text('تم إرسال البلاغ'), findsOneWidget);
   });
 
   testWidgets('من قائمة المجموعة: «إبلاغ عن المجموعة» بيبعت نوع chat', (tester) async {
@@ -225,12 +234,20 @@ void main() {
     expect(find.text('الإبلاغ عن مجموعة'), findsOneWidget);
     await tester.tap(find.text('سبب آخر'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
+    // «سبب آخر» محتاجة نص — من غيره الزرار مقفول.
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'إبلاغ'))
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(find.byType(TextField), 'محتوى مكرر');
     await tester.pumpAndSettle();
+    await submitReport(tester);
 
     expect(
       repo.calls,
-      contains('reportContent:chat:group-1:group-1:سبب آخر'),
+      contains('reportContent:chat:group-1:group-1:محتوى مكرر'),
     );
   });
 }

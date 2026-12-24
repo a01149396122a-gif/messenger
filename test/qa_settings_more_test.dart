@@ -95,10 +95,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('سبب آخر'));
     await tester.pumpAndSettle();
+    // «سبب آخر» بقى لازمه نص — الزرار مقفول على خانة فاضية.
+    await tester.enterText(find.byType(TextField), 'محتوى مكرر');
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
     await tester.pumpAndSettle();
+    // حوار تأكيد قبل الإرسال (زي واتساب) — البلاغ مابيتشالش غير بعد «إبلاغ».
+    expect(find.text('تبعت البلاغ؟'), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('إبلاغ'),
+    ));
+    await tester.pumpAndSettle();
 
-    expect(repo.calls, contains('reportContent:chat:group-1:group-1:سبب آخر'));
+    expect(repo.calls, contains('reportContent:chat:group-1:group-1:محتوى مكرر'));
   });
 
   testWidgets('«افتح إعدادات الإشعارات» مابيعلّقش لما قناة النظام مش موجودة',

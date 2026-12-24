@@ -343,6 +343,7 @@ const Map<String, Map<String, int>> _ratchetBaseline = <String, Map<String, int>
   'lib/features/profile/change_username_dialog.dart': <String, int>{'sizedBox': 2, 'strokeWidth': 2},
   'lib/features/profile/delete_account_screen.dart': <String, int>{'size': 1, 'strokeWidth': 1},
   'lib/features/profile/profile_screen.dart': <String, int>{'size': 11, 'strokeWidth': 1},
+  'lib/features/report/report_screen.dart': <String, int>{'strokeWidth': 1},
   'lib/features/settings/account_settings_screen.dart': <String, int>{'sizedBox': 2},
   'lib/features/settings/chats_settings_screen.dart': <String, int>{'size': 2},
   'lib/features/settings/help_screen.dart': <String, int>{'size': 1},

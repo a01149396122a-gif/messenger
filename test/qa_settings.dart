@@ -362,14 +362,20 @@ void main() {
       await tester.longPress(find.textContaining('كلامه'));
       await tester.pumpAndSettle();
       await _tapMenuItem(tester, 'إبلاغ');
-      await tester.tap(find.text('احتيال أو رسائل مزعجة'));
+      await tester.tap(find.text('احتيال أو نصب'));
       await tester.pumpAndSettle();
+      // شاشة الإبلاغ: «إبلاغ» ثم تأكيد الحوار.
       await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('إبلاغ'),
+      ));
       await tester.pumpAndSettle();
 
       expect(repo.calls,
-          contains('reportContent:message:m1:chat-1:احتيال أو رسائل مزعجة'));
-      expect(find.text('شكرًا، وصلنا بلاغك'), findsOneWidget);
+          contains('reportContent:message:m1:chat-1:احتيال أو نصب'));
+      expect(find.text('تم إرسال البلاغ'), findsOneWidget);
     });
 
     testWidgets('بعد الإبلاغ عن شخص بيسأل «تحب تحظر كمان؟» والحظر بينفّذ',
@@ -380,19 +386,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('إبلاغ عن الشخص'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('محتوى غير لائق'));
+      await tester.tap(find.text('إساءة أو كراهية'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'تم'));
+      await tester.tap(find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('إبلاغ'),
+      ));
       await tester.pumpAndSettle();
 
-      expect(find.text('تحب تحظر سارة كمان؟'), findsOneWidget);
-      await tester.tap(find.text('احظر'));
+      // بعد الإرسال: الحظر خيار جوه الشاشة نفسها (مش حوار منفصل).
+      expect(find.text('احظر سارة'), findsOneWidget);
+      await tester.tap(find.text('احظر سارة'));
       await tester.pumpAndSettle();
 
       expect(repo.calls, contains('blockUser:friend'));
-      expect(find.text('انت حظرت سارة'), findsOneWidget);
+      expect(find.text('الشخص اتحظر'), findsOneWidget);
     });
   });
 

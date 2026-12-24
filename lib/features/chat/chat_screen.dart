@@ -76,7 +76,7 @@ import '../../theme/tokens.dart';
 import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
-import 'report_sheet.dart';
+import '../report/report_screen.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
@@ -2408,100 +2408,37 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  /// إبلاغ عن رسالة: شيت الأسباب، وبعد ما يتبعت بيتأكد للمستخدم.
-  ///
-  /// الفشل بيقول للمستخدم إن البلاغ مابعتش — السكوت هنا معناه إنه فاكر إن
-  /// البلاغ وصل وهو ما وصلش.
+  /// إبلاغ عن رسالة: شاشة الإبلاغ الكاملة (أسباب + كتابة + إرسال حقيقي).
   Future<void> _reportMessage(ChatMessage message) async {
-    final String? reason = await showReportSheet(
-      context,
-      target: ReportTarget.message,
-    );
-    if (reason == null || !mounted) return;
-    try {
-      await widget.repository.reportContent(
-        kind: 'message',
-        targetId: message.id,
+    await Navigator.of(context).push(AppPageRoute<void>(
+      builder: (_) => ReportScreen(
+        repository: widget.repository,
+        subject: ReportSubject.message,
+        subjectId: message.id,
         chatId: widget.chat.id,
-        reason: reason,
-      );
-      if (!mounted) return;
-      await showReportSent(context, ReportTarget.message);
-    } catch (e) {
-      if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
-    }
+      ),
+    ));
   }
 
-  /// إبلاغ عن الشخص في الفردية أو عن المجموعة.
+  /// إبلاغ عن الشخص في الفردية أو عن المجموعة — من نفس شاشة الإبلاغ،
+  /// وبعد الإرسال الشاشة بتعرض الحظر (فردية) أو المغادرة (مجموعة).
   Future<void> _reportChat() async {
-    final ReportTarget target =
-        widget.chat.isGroup ? ReportTarget.chat : ReportTarget.user;
-    final String? reason = await showReportSheet(context, target: target);
-    if (reason == null || !mounted) return;
+    final bool isGroup = widget.chat.isGroup;
     // الفردية: اللي بيتبلّغ عنه هو الطرف التاني. المجموعة: المحادثة نفسها.
-    final String targetId = widget.chat.isGroup
+    final String targetId = isGroup
         ? widget.chat.id
         : (widget.chat.otherUid(widget.me.id) ?? widget.chat.id);
-    try {
-      await widget.repository.reportContent(
-        kind: widget.chat.isGroup ? 'chat' : 'user',
-        targetId: targetId,
+    await Navigator.of(context).push(AppPageRoute<void>(
+      builder: (_) => ReportScreen(
+        repository: widget.repository,
+        subject: isGroup ? ReportSubject.chat : ReportSubject.user,
+        subjectId: targetId,
         chatId: widget.chat.id,
-        reason: reason,
-      );
-      if (!mounted) return;
-      await showReportSent(context, target);
-      if (!mounted) return;
-      await _askBlockAfterReport(target);
-    } catch (e) {
-      if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
-    }
-  }
-
-  /// بعد البلاغ: واتساب بيربط لحظة البلاغ بالحظر («تحب تحظر كمان؟»).
-  ///
-  /// الجروب مالوش حظر في نموذجنا (الحظر على الحسابات)، فالسؤال هناك بيبقى
-  /// «تحب تخرج من المجموعة؟» — نفس الفكرة: إجراء فوري على اللي بلّغت عنه.
-  Future<void> _askBlockAfterReport(ReportTarget target) async {
-    final bool isPerson = target == ReportTarget.user;
-    if (isPerson && _otherBlocked) return;
-    if (!isPerson &&
-        (widget.chat.myRole == ChatRole.owner || _isSavedChat)) {
-      return;
-    }
-    final String name = widget.chat.titleFor(widget.me.id);
-    final bool? ok = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          isPerson ? 'تحب تحظر $name كمان؟' : 'تحب تخرج من المجموعة كمان؟',
-        ),
-        content: Text(
-          isPerson
-              ? 'مش هيقدر يبعتلك رسايل، والمحادثة هتختفي من القايمة.'
-              : 'مش هتشوف رسايل المجموعة دي تاني.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('لا'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: context.colors.danger,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(isPerson ? 'احظر' : 'اخرج'),
-          ),
-        ],
+        subjectName: widget.chat.titleFor(widget.me.id),
+        canBlock: !isGroup,
+        canLeave: isGroup,
       ),
-    );
-    if (ok != true || !mounted) return;
-    if (isPerson) {
-      await _blockNow();
-    } else {
-      await _leaveGroup();
-    }
+    ));
   }
 
   /// حظر مباشر بعد تأكيد المستخدم (من غير حوار تأكيد تاني).

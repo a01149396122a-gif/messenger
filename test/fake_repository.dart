@@ -154,6 +154,9 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  /// لو اتحط، `reportContent` بترمي — لاختبار الفشل والبلاغ المكرر.
+  Object? reportFailure;
+
   Future<void> reportContent({
     required String kind,
     required String targetId,
@@ -161,6 +164,8 @@ class FakeRepository implements ChatRepository {
     required String reason,
   }) async {
     calls.add('reportContent:$kind:$targetId:$chatId:$reason');
+    final Object? failure = reportFailure;
+    if (failure != null) throw failure;
   }
 
   @override
