@@ -32,6 +32,7 @@ class ChatVoiceBubble extends StatelessWidget {
     required this.meta,
     required this.style,
     required this.speed,
+    this.waveform,
     required this.onToggle,
     required this.onSeek,
     required this.onCycleSpeed,
@@ -40,6 +41,12 @@ class ChatVoiceBubble extends StatelessWidget {
 
   /// مسار المرفق في التخزين — منه بنجيب الملف المحلي اللي بيترسم منه الموجة.
   final String path;
+
+  /// الموجة المحفوظة مع الرسالة (٤٨ قيمة ٠..١٠٠).
+  ///
+  /// من غيرها الفقاعة كانت بتفضل شريط فاضي لحد ما الملف ينزل — وده اللي
+  /// المستخدم شافه كرسالة صوتية فاضية. دلوقتي بترسم من الأرقام على طول.
+  final List<int>? waveform;
 
   /// الرسالة دي هي اللي بتتشغّل دلوقتي؟
   final bool playing;
@@ -329,6 +336,7 @@ class ChatVoiceBubble extends StatelessWidget {
     if (playing && playingPath != null) {
       return VoiceWaveform(
         path: playingPath!,
+        stored: waveform,
         position: at,
         total: total,
         onSeek: onSeek,
@@ -343,6 +351,18 @@ class ChatVoiceBubble extends StatelessWidget {
       builder: (BuildContext context, AsyncSnapshot<File?> snapshot) {
         final file = snapshot.data;
         if (file == null) {
+          // الملف لسه ما نزلش: الموجة المحفوظة بتغطي المكان بدل شريط فاضي.
+          if (waveform != null && waveform!.isNotEmpty) {
+            return VoiceWaveform(
+              path: '',
+              stored: waveform,
+              position: Duration.zero,
+              total: total,
+              onSeek: (Duration target) => onToggle(),
+              width: waveWidth,
+              height: Sizes.voiceWaveHeight,
+            );
+          }
           return SizedBox(
             width: waveWidth,
             height: Sizes.voiceWaveHeight,
@@ -351,6 +371,7 @@ class ChatVoiceBubble extends StatelessWidget {
         }
         return VoiceWaveform(
           path: file.path,
+          stored: waveform,
           position: Duration.zero,
           total: total,
           // الدوس على الموجة والرسالة واقفة بيشغّلها (زي زرار التشغيل).

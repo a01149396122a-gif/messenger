@@ -18,12 +18,20 @@ class VoiceWaveform extends StatefulWidget {
     required this.position,
     required this.total,
     required this.onSeek,
+    this.stored,
     this.width = 120,
     this.height = 26,
   });
 
   /// مسار الملف المحلي (من الكاش).
   final String path;
+
+  /// الموجة المحفوظة مع الرسالة نفسها (٤٨ قيمة ٠..١٠٠).
+  ///
+  /// بترسم **قبل** ما الملف ينزل: كانت الفقاعة بتفضل شريط فاضي لحد ما
+  /// الصوت يتحمّل، وده اللي المستخدم شافه كرسالة صوتية فاضية. لو موجودة
+  /// مش بنستخرج حاجة من الملف أصلاً.
+  final List<int>? stored;
   final Duration position;
   final Duration total;
   final ValueChanged<Duration> onSeek;
@@ -109,10 +117,22 @@ class _VoiceWaveformState extends State<VoiceWaveform> {
   @override
   void didUpdateWidget(VoiceWaveform oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.path != widget.path) _load();
+    if (oldWidget.path != widget.path ||
+        oldWidget.stored != widget.stored) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
+    final stored = widget.stored;
+    if (stored != null && stored.length >= VoiceWaveform._minBars) {
+      setState(() {
+        _samples = <double>[
+          for (final int v in stored) (v.clamp(0, 100)) / 100.0,
+        ];
+      });
+      return;
+    }
     VoiceWaveform._registerClearOnce();
     // المسار وقت البدء: لو الودجت اتغيّر وهو بينتظر، البيانات دي بتاعة
     // المسار القديم ومش لازم تتحفظ باسم الجديد.

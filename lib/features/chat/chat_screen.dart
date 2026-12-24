@@ -7382,6 +7382,7 @@ class _ChatScreenState extends State<ChatScreen>
 
     return ChatVoiceBubble(
       path: path,
+      waveform: message.voiceWaveform,
       playing: playing,
       playingPath: playing ? _playingVoiceUrl : null,
       position: _voicePosition,
