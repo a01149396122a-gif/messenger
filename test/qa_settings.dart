@@ -220,24 +220,22 @@ void main() {
       await tester.tap(find.text('اللغة'));
       await tester.pumpAndSettle();
 
-      expect(find.text('العربية فقط حاليًا'), findsOneWidget,
-          reason: 'الصف بيقول إن اللغة عربي بس ومابيغيّرهاش');
+      expect(find.text('العربية'), findsOneWidget,
+          reason: 'الصف بيقول اللغة الحالية ومابيغيّرهاش');
     });
 
-    testWidgets(
-      'مخالف لواتساب: مفيش تغيير لغة الواجهة من الإعدادات',
-      (tester) async {
-        final repo = _repo();
-        await _pump(tester, _settings(repo), height: 2400);
-        await tester.tap(find.text('اللغة'));
-        await tester.pumpAndSettle();
+    testWidgets('صف اللغة معلومات بس: مكتوب «العربية» ومفيش سهم', (tester) async {
+      final repo = _repo();
+      await _pump(tester, _settings(repo), height: 2400);
 
-        // واتساب بيديك اختيار لغة الواجهة (عربي/إنجليزي...). إحنا بنقول
-        // «العربية فقط حاليًا» والصف مابيوديش لأي مكان.
-        expect(find.text('إنجليزي'), findsWidgets);
-      },
-      skip: true,
-    );
+      expect(find.text('العربية'), findsOneWidget,
+          reason: 'الصف بيقول اللغة الحالية من غير ما يوعد بتغيير');
+      expect(find.textContaining('حاليًا'), findsNothing);
+      final SettingsTile tile = tester
+          .widget<SettingsTile>(find.widgetWithText(SettingsTile, 'اللغة'));
+      expect(tile.showChevron, isFalse, reason: 'مفيش سهم = مش إجراء');
+      expect(tile.onTap, isNull, reason: 'مفيش onTap = مفيش شاشة فاضية');
+    });
   });
 
   group('الرسايل المختفية', () {
@@ -268,25 +266,18 @@ void main() {
       expect(find.text('الرسايل بتختفي بعد ٩٠ يوم'), findsOneWidget);
     });
 
-    testWidgets(
-      'مخالف لواتساب: التغيير مابيسيبش رسالة نظامية في المحادثة',
-      (tester) async {
-        final repo = FakeRepository(
-          chats: [directChat(disappearingSeconds: 86400)],
-        );
-        await _pump(tester, _chat(repo));
-        await tester.tap(find.text('الرسايل بتختفي بعد ٢٤ ساعة'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('٩٠ يوم'));
-        await tester.pumpAndSettle();
+    testWidgets('التغيير بيسيب بابل نظامية في المحادثة فورًا', (tester) async {
+      final repo = FakeRepository(
+        chats: [directChat(disappearingSeconds: 86400)],
+      );
+      await _pump(tester, _chat(repo, disappearingSeconds: 86400));
+      await tester.tap(find.text('الرسايل بتختفي بعد ٢٤ ساعة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('٩٠ يوم'));
+      await tester.pumpAndSettle();
 
-        // واتساب بيحط بابل في نص المحادثة: «أنت غيّرت مدة الرسائل المختفية
-        // إلى ٩٠ يوم». إحنا بنسيب الرسالة للسيرفر ومابنعرضهاش في نفس
-        // الجلسة، فالمستخدم بيدوس ومابيشوفش أي أثر جوه المحادثة.
-        expect(find.textContaining('غيّرت مدة'), findsWidgets);
-      },
-      skip: true,
-    );
+      expect(find.text('غيّرت مدة الرسائل المختفية إلى ٩٠ يوم'), findsOneWidget);
+    });
   });
 
   group('الإبلاغ', () {
@@ -313,31 +304,28 @@ void main() {
       expect(find.text('شكرًا، وصلنا بلاغك'), findsOneWidget);
     });
 
-    testWidgets(
-      'مخالف لواتساب: مفيش عرض حظر بعد الإبلاغ',
-      (tester) async {
-        final repo = FakeRepository(
-          chats: [directChat()],
-          messages: {
-            'chat-1': [
-              message(id: 'm1', chatId: 'chat-1', seq: 1, content: 'كلامه'),
-            ],
-          },
-        );
-        await _pump(tester, _chat(repo));
-        await tester.longPress(find.textContaining('كلامه'));
-        await tester.pumpAndSettle();
-        await _tapMenuItem(tester, 'إبلاغ');
-        await tester.tap(find.text('محتوى غير لائق'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
-        await tester.pumpAndSettle();
+    testWidgets('بعد الإبلاغ عن شخص بيسأل «تحب تحظر كمان؟» والحظر بينفّذ',
+        (tester) async {
+      final repo = FakeRepository(chats: [directChat()]);
+      await _pump(tester, _chat(repo));
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إبلاغ عن الشخص'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('محتوى غير لائق'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'إبلاغ'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'تم'));
+      await tester.pumpAndSettle();
 
-        // واتساب بيسأل بعد البلاغ: «تحظر سارة كمان؟» ويقفل الشات.
-        expect(find.textContaining('حظر'), findsWidgets);
-      },
-      skip: true,
-    );
+      expect(find.text('تحب تحظر سارة كمان؟'), findsOneWidget);
+      await tester.tap(find.text('احظر'));
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, contains('blockUser:friend'));
+      expect(find.text('انت حظرت سارة'), findsOneWidget);
+    });
   });
 
   group('الحظر', () {
@@ -381,25 +369,23 @@ void main() {
       expect(repo.calls, contains('blockUser:friend'));
     });
 
-    testWidgets(
-      'مخالف لواتساب: بعد الحظر بنخرج من الشات بدل ما نعرض شريط «محظور»',
-      (tester) async {
-        final repo = FakeRepository(chats: [directChat()]);
-        await _pump(tester, _chat(repo));
-        await tester.tap(find.byIcon(Icons.more_vert).first);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('حظر'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('احظر'));
-        await tester.pumpAndSettle();
+    testWidgets('بعد الحظر: الشات بيفضل مفتوح بشريط وكتابة مقفولة',
+        (tester) async {
+      final repo = FakeRepository(chats: [directChat()]);
+      await _pump(tester, _chat(repo));
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حظر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('احظر'));
+      await tester.pumpAndSettle();
 
-        // واتساب بيسيب المحادثة مفتوحة وبيكتب فيها «لقد حظرت جهة الاتصال
-        // دي» وبيقفل مربع الكتابة. إحنا بنعمل pop للشات كله.
-        expect(find.byType(ChatScreen), findsOneWidget);
-        expect(find.textContaining('حظرت'), findsWidgets);
-      },
-      skip: true,
-    );
+      expect(find.byType(ChatScreen), findsOneWidget,
+          reason: 'واتساب بيسيب المحادثة مفتوحة بعد الحظر');
+      expect(find.text('انت حظرت سارة'), findsOneWidget);
+      expect(find.textContaining('مش هتقدر تبعت رسالة'), findsOneWidget,
+          reason: 'مربع الكتابة مقفول وبيقول السبب');
+    });
 
     testWidgets('إلغاء الحظر من قايمة المحظورين بينادي الريبو', (tester) async {
       final repo = _repo();
@@ -455,32 +441,35 @@ void main() {
       expect(find.text('جهات الاتصال'), findsWidgets);
     });
 
-    testWidgets('ناقص عن واتساب: مفيش مدة اختفاء افتراضية في الخصوصية',
-        (tester) async {
+    testWidgets('المدة الافتراضية للاختفاء موجودة وبتتحفظ', (tester) async {
       final repo = _repo();
       await _pump(tester, PrivacySettingsScreen(repository: repo), height: 1600);
 
-      // واتساب: الخصوصية → «الرسائل المختفية الافتراضية» بتحدد مدة لكل
-      // محادثة جديدة. إحنا المدة بتتحدد من جوه كل محادثة بس.
-      expect(find.textContaining('الافتراضية'), findsOneWidget);
-    }, skip: true);
+      await tester.ensureVisible(find.text('الرسائل المختفية الافتراضية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الرسائل المختفية الافتراضية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('٧ أيام'));
+      await tester.pumpAndSettle();
 
-    testWidgets(
-      'مخالف لواتساب: إطفاء علامات القراءة مابيغيّرش آخر ظهور',
-      (tester) async {
-        final repo = _repo();
-        await _pump(
-            tester, PrivacySettingsScreen(repository: repo), height: 1400);
+      expect(repo.privacy.defaultDisappearingSeconds, 604800,
+          reason: 'المدة الافتراضية لازم تتحفظ على السيرفر');
+      expect(repo.calls, contains('savePrivacySettings'));
+    });
 
-        await tester.tap(find.text('علامات القراءة'));
-        await tester.pumpAndSettle();
+    testWidgets('إطفاء علامات القراءة بيقفل آخر ظهور كمان', (tester) async {
+      final repo = _repo();
+      await _pump(tester, PrivacySettingsScreen(repository: repo), height: 1400);
 
-        // واتساب: أول ما تقفل القراءة، آخر ظهور بيتقفل على «انت بس»
-        // ومابتقدرش تشوف آخر ظهور حد تاني. إحنا الإعدادين مستقلين.
-        expect(repo.privacy.lastSeen, PrivacyScope.nobody);
-      },
-      skip: true,
-    );
+      await tester.tap(find.text('علامات القراءة'));
+      await tester.pumpAndSettle();
+
+      expect(repo.privacy.readReceipts, isFalse);
+      expect(repo.privacy.lastSeen, PrivacyScope.nobody,
+          reason: 'واتساب بيقفل آخر ظهور لما القراءة تتقفل');
+      expect(find.textContaining('آخر ظهورك مقفول'), findsOneWidget,
+          reason: 'الشرح لازم يقول الربط صريح');
+    });
   });
 
   group('الإشعارات', () {

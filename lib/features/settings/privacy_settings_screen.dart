@@ -7,6 +7,7 @@ import '../../data/auth_service.dart';
 import '../../data/chat_repository.dart';
 import '../../data/models/privacy_settings.dart';
 import '../profile/blocked_users_screen.dart';
+import '../../theme/disappearing_tokens.dart';
 import 'settings_kit.dart';
 import 'settings_widgets.dart';
 import '../../theme/tokens.dart';
@@ -75,11 +76,106 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     }
   }
 
+  /// تسمية المدة الافتراضية في صف الخصوصية.
+  String get _defaultDisappearingLabel => switch (
+          _privacy.defaultDisappearingSeconds) {
+        86400 => '٢٤ ساعة',
+        604800 => '٧ أيام',
+        7776000 => '٩٠ يوم',
+        _ => 'مقفولة',
+      };
+
+  /// اختيار المدة الافتراضية: بتتطبق على أي محادثة جديدة.
+  Future<void> _pickDefaultDisappearing() async {
+    if (_saving) return;
+    final int? picked = await showAppSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.titleGap,
+              ),
+              child: Text(
+                'الرسائل المختفية الافتراضية',
+                style: sheetContext.typography.listTitle
+                    .copyWith(fontSize: DisappearingTokens.titleSize),
+              ),
+            ),
+            for (final entry in const <int, String>{
+              0: 'مقفولة',
+              86400: '٢٤ ساعة',
+              604800: '٧ أيام',
+              7776000: '٩٠ يوم',
+            }.entries)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: DisappearingTokens.sheetPad,
+                  vertical: DisappearingTokens.optionPadV,
+                ),
+                leading: Icon(
+                  entry.key == _privacy.defaultDisappearingSeconds
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: entry.key == _privacy.defaultDisappearingSeconds
+                      ? sheetContext.colors.primary
+                      : sheetContext.colors.textSecondary,
+                ),
+                title: Text(
+                  entry.value,
+                  style: sheetContext.typography.body
+                      .copyWith(fontSize: DisappearingTokens.optionSize),
+                ),
+                onTap: () => Navigator.of(sheetContext).pop(entry.key),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.bodyGapTop,
+                DisappearingTokens.sheetPad,
+                DisappearingTokens.sheetPad,
+              ),
+              child: Text(
+                'بتتطبق على أي محادثة جديدة تبدأها من بعد كده. '
+                'المحادثات الموجودة بتفضل على إعدادها.',
+                style: sheetContext.typography.body.copyWith(
+                  fontSize: DisappearingTokens.bodySize,
+                  color: sheetContext.colors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _privacy.defaultDisappearingSeconds) return;
+    await _save(
+      _privacy.copyWith(defaultDisappearingSeconds: picked),
+      'default_disappearing_seconds',
+    );
+  }
+
   Future<void> _save(PrivacySettings next, String field) async {
     if (!mounted || _saving) return;
+    // واتساب بيربط الاتنين: أول ما تقفل علامات القراءة، آخر ظهور بيتقفل
+    // كمان — إنت مابتشوفش آخر ظهور حد، وحد مابيشوف آخر ظهورك.
+    var target = next;
+    var fields = <String>{field};
+    if (field == 'read_receipts' && !next.readReceipts) {
+      target = next.copyWith(lastSeen: PrivacyScope.nobody);
+      fields = <String>{'read_receipts', 'last_seen'};
+    }
     setState(() => _saving = true);
     try {
-      await widget.repository.savePrivacySettings(next, only: {field});
+      await widget.repository.savePrivacySettings(target, only: fields);
+      next = target;
       if (mounted) setState(() => _privacy = next);
     } catch (error) {
       if (mounted)
@@ -221,9 +317,12 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                             SettingsKitSwitch(
                               icon: Icons.done_all_rounded,
                               title: 'علامات القراءة',
+                              // الشرح بيقول الربط صريح: إطفاء القراءة بيقفل
+                              // آخر ظهور كمان، مش إعداد تاني مخفي.
                               subtitle: _privacy.readReceipts
                                   ? 'لما تقرا رسالة، الطرف التاني بيعرف'
-                                  : 'القراءات الجديدة مش بتتبعت لحد',
+                                  : 'القراءات مش بتتبعت لحد، وآخر ظهورك مقفول '
+                                      'وانت كمان مش شايف آخر ظهور حد',
                               value: _privacy.readReceipts,
                               onChanged: _saving
                                   ? null
@@ -232,6 +331,12 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                                             readReceipts: value),
                                         'read_receipts',
                                       ),
+                            ),
+                            SettingsKitTile(
+                              icon: Icons.timer_outlined,
+                              title: 'الرسائل المختفية الافتراضية',
+                              subtitle: _defaultDisappearingLabel,
+                              onTap: _saving ? null : _pickDefaultDisappearing,
                             ),
                             SettingsKitTile(
                               icon: Icons.person_add_alt_outlined,

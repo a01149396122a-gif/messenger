@@ -77,6 +77,7 @@ class PrivacySettings {
     this.about = PrivacyScope.everyone,
     this.status = PrivacyScope.everyone,
     this.readReceipts = true,
+    this.defaultDisappearingSeconds = 0,
     this.mediaAutoDownload = const <MediaNetwork>{...MediaNetwork.values},
   });
 
@@ -90,6 +91,12 @@ class PrivacySettings {
 
   /// false = علامة "تمت القراءة" مش بتتبعت للطرف التاني.
   final bool readReceipts;
+
+  /// مدة اختفاء الرسايل الافتراضية للمحادثات الجديدة.
+  ///
+  /// 0 = مقفولة. القيم المقبولة في السيرفر: 0 / 86400 / 604800 / 7776000.
+  /// بتتطبق وقت إنشاء المحادثة، والمحادثات الموجودة مابتتأثرش.
+  final int defaultDisappearingSeconds;
 
   /// الشبكات اللي الميديا بتتنزّل عليها لوحدها.
   final Set<MediaNetwork> mediaAutoDownload;
@@ -109,6 +116,8 @@ class PrivacySettings {
       about: privacyScopeFromDb(map['about']),
       status: privacyScopeFromDb(map['status']),
       readReceipts: (map['read_receipts'] as bool?) ?? true,
+      defaultDisappearingSeconds:
+          (map['default_disappearing_seconds'] as num?)?.toInt() ?? 0,
       mediaAutoDownload: rawNetworks == null
           ? const <MediaNetwork>{...MediaNetwork.values}
           : networks,
@@ -121,6 +130,7 @@ class PrivacySettings {
         'about': privacyScopeToDb(about),
         'status': privacyScopeToDb(status),
         'read_receipts': readReceipts,
+        'default_disappearing_seconds': defaultDisappearingSeconds,
         'media_auto_download':
             mediaAutoDownload.map((network) => network.name).toList()..sort(),
       };
@@ -131,6 +141,7 @@ class PrivacySettings {
     PrivacyScope? about,
     PrivacyScope? status,
     bool? readReceipts,
+    int? defaultDisappearingSeconds,
     Set<MediaNetwork>? mediaAutoDownload,
   }) =>
       PrivacySettings(
@@ -139,6 +150,8 @@ class PrivacySettings {
         about: about ?? this.about,
         status: status ?? this.status,
         readReceipts: readReceipts ?? this.readReceipts,
+        defaultDisappearingSeconds:
+            defaultDisappearingSeconds ?? this.defaultDisappearingSeconds,
         mediaAutoDownload: mediaAutoDownload ?? this.mediaAutoDownload,
       );
 

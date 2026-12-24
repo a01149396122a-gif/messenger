@@ -26,6 +26,7 @@ class ChatComposerBar extends StatelessWidget {
   const ChatComposerBar({
     super.key,
     required this.canWrite,
+    this.cannotWriteText,
     required this.recording,
     required this.startingRecording,
     required this.controller,
@@ -53,6 +54,9 @@ class ChatComposerBar extends StatelessWidget {
 
   /// المستخدم قارئ في الجروب: مفيش كتابة خالص.
   final bool canWrite;
+
+  /// سبب قفل الكتابة لما يختلف عن «قارئ في الجروب» (مثلًا: محظور).
+  final String? cannotWriteText;
 
   /// شريط التسجيل ظاهر؟
   final bool recording;
@@ -146,7 +150,7 @@ class ChatComposerBar extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Text(
-            'انت قارئ في المجموعة دي — تقدر تقرأ بس.',
+            cannotWriteText ?? 'انت قارئ في المجموعة دي — تقرأ بس.',
             textAlign: TextAlign.center,
             style: context.typography.meta.copyWith(color: c.secondaryText),
           ),

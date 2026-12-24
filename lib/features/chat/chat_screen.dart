@@ -2415,9 +2415,94 @@ class _ChatScreenState extends State<ChatScreen>
       );
       if (!mounted) return;
       await showReportSent(context, target);
+      if (!mounted) return;
+      await _askBlockAfterReport(target);
     } catch (e) {
       if (mounted) _toast('البلاغ مابعتش، جرّب تاني');
     }
+  }
+
+  /// بعد البلاغ: واتساب بيربط لحظة البلاغ بالحظر («تحب تحظر كمان؟»).
+  ///
+  /// الجروب مالوش حظر في نموذجنا (الحظر على الحسابات)، فالسؤال هناك بيبقى
+  /// «تحب تخرج من المجموعة؟» — نفس الفكرة: إجراء فوري على اللي بلّغت عنه.
+  Future<void> _askBlockAfterReport(ReportTarget target) async {
+    final bool isPerson = target == ReportTarget.user;
+    if (isPerson && _otherBlocked) return;
+    if (!isPerson &&
+        (widget.chat.myRole == ChatRole.owner || _isSavedChat)) {
+      return;
+    }
+    final String name = widget.chat.titleFor(widget.me.id);
+    final bool? ok = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          isPerson ? 'تحب تحظر $name كمان؟' : 'تحب تخرج من المجموعة كمان؟',
+        ),
+        content: Text(
+          isPerson
+              ? 'مش هيقدر يبعتلك رسايل، والمحادثة هتختفي من القايمة.'
+              : 'مش هتشوف رسايل المجموعة دي تاني.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: context.colors.danger,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(isPerson ? 'احظر' : 'اخرج'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (isPerson) {
+      await _blockNow();
+    } else {
+      await _leaveGroup();
+    }
+  }
+
+  /// حظر مباشر بعد تأكيد المستخدم (من غير حوار تأكيد تاني).
+  Future<void> _blockNow() async {
+    final String? other = _otherMemberId;
+    if (other == null || _otherBlocked) return;
+    HapticFeedback.heavyImpact();
+    try {
+      await widget.repository.blockUser(other);
+      if (!mounted) return;
+      setState(() {
+        _blockedIds.add(other);
+        _otherBlocked = true;
+      });
+      _toast('اتحظر — المحادثة هتختفي من القايمة');
+    } catch (e) {
+      if (mounted) _toast(AuthService.arabicError(e));
+    }
+  }
+
+  /// بابل نظامية محلية (تغيير مدة الاختفاء).
+  void _appendSystemNote(String text) {
+    if (!mounted) return;
+    final int nextSeq = _bySeq.isEmpty
+        ? 1
+        : _bySeq.keys.reduce((int a, int b) => a > b ? a : b) + 1;
+    setState(() {
+      _bySeq[nextSeq] = ChatMessage(
+        id: 'local-system-$nextSeq',
+        chatId: widget.chat.id,
+        seq: nextSeq,
+        senderId: widget.me.id,
+        content: text,
+        type: 'system',
+        createdAt: WallClock.now(),
+      );
+    });
   }
 
   Future<void> _loadPinned() async {
@@ -2688,6 +2773,14 @@ class _ChatScreenState extends State<ChatScreen>
       await widget.repository.setChatDisappearing(widget.chat.id, picked);
       if (!mounted) return;
       setState(() => _disappearingSeconds = picked);
+      // بابل نظامية في المحادثة في نفس اللحظة: السيرفر بيكتب واحدة بنفس
+      // النص، بس المستخدم مش لازم يستنى دورة الشبكة عشان يشوف إن التغيير
+      // حصل. أول ما رسالة السيرفر توصل بتاخد نفس الـseq فمفيش تكرار.
+      _appendSystemNote(
+        picked == 0
+            ? 'قفلت مدة الرسائل المختفية'
+            : 'غيّرت مدة الرسائل المختفية إلى ${_disappearingLabel(picked)}',
+      );
       _toast(
         picked == 0
             ? 'الرسايل المختفية اتقفلت'
@@ -2696,6 +2789,46 @@ class _ChatScreenState extends State<ChatScreen>
     } catch (e) {
       if (mounted) _toast(AuthService.arabicError(e));
     }
+  }
+
+  /// شريط «انت حظرت الشخص ده» فوق الرسايل.
+  ///
+  /// المحادثة بتفضل مفتوحة للقراءة، والكتابة مقفولة (سببها مكتوب في
+  /// مربع الكتابة)، وفيه طريق مباشر لإلغاء الحظر.
+  Widget _blockedBar() {
+    if (!_otherBlocked) return const SizedBox.shrink();
+    final c = AppChatColors.of(context);
+    final String name = widget.chat.titleFor(widget.me.id);
+    return Material(
+      color: c.inputBarBg,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.lg,
+          vertical: context.spacing.sm,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.barDivider)),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.block, size: Sizes.iconSm, color: context.colors.danger),
+            SizedBox(width: context.spacing.sm),
+            Expanded(
+              child: Text(
+                'انت حظرت $name',
+                style: context.typography.meta
+                    .copyWith(color: c.secondaryText),
+              ),
+            ),
+            TextButton(
+              onPressed: _toggleBlock,
+              child: const Text('إلغاء الحظر'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// شريط ثابت تحت الهيدر بيقول إن الاختفاء مفعّل، وبيوصل لنفس الشيت.
@@ -2897,8 +3030,10 @@ class _ChatScreenState extends State<ChatScreen>
           _blockedIds.add(other);
           _otherBlocked = true;
         });
+        // الحظر مابيقفلش المحادثة: بتفضل مفتوحة للقراءة، وشريط فوق
+        // بيقول إنك حظرته، ومربع الكتابة مقفول. ده اللي واتساب بيعمله —
+        // الخروج من الشات بيسيب المستخدم مش فاهم حصل إيه.
         _toast('اتحظر — المحادثة هتختفي من القايمة');
-        Navigator.of(context).maybePop();
       } else {
         await widget.repository.unblockUser(other);
         if (!mounted) return;
@@ -5988,6 +6123,39 @@ class _ChatScreenState extends State<ChatScreen>
 
   /// الفقاعة: مفيش حدود خالص — الفصل بيحصل باللون والظل الخفيف، والزاوية
   /// اللي عليها «الذيل» (4) هي العليا من ناحية المرسل، والباقي 16.
+  /// كبسولة رسالة نظامية في نص المحادثة.
+  Widget _systemBubble(ChatMessage message) {
+    final c = AppChatColors.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: Space.u4),
+      child: Center(
+        child: Container(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.8,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.md,
+            vertical: Space.u6,
+          ),
+          decoration: BoxDecoration(
+            color: c.inputBarBg,
+            // استدارة كبسولة الرسالة النظامية — مش من التوكن لأنها شكل
+            // خاص بنوع الرسالة ده وحده.
+            borderRadius: BorderRadius.circular(8), // design-lint: ok (استدارة كبسولة نظامية)
+          ),
+          child: Text(
+            message.content,
+            textAlign: TextAlign.center,
+            style: context.typography.meta.copyWith(
+              color: c.secondaryText,
+              fontSize: ChatTypography.timeSize + 1.5,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _bubble(
     ChatMessage message, {
     bool firstInGroup = true,
@@ -5995,6 +6163,9 @@ class _ChatScreenState extends State<ChatScreen>
     bool sameSenderGap = false,
   }) {
     final c = AppChatColors.of(context);
+    // رسالة نظامية (تغيير مدة الاختفاء مثلًا): مش رسالة حد، فمالهاش فقاعة
+    // ولا تكات ولا قائمة — كبسولة رمادية في نص المحادثة، زي واتساب.
+    if (message.type == 'system') return _systemBubble(message);
     final mine = message.senderId == widget.me.id;
     // ناحية الذيل = ناحية الفقاعة نفسها: الصادر عند end (شمال في RTL)
     // والوارد عند start. نفس التعبير اللي الـAlign بيستخدم تحت.
@@ -7111,7 +7282,10 @@ class _ChatScreenState extends State<ChatScreen>
   /// شريط الكتابة: الرسم كله في [ChatComposerBar]، وهنا بس الحالة والأفعال.
   Widget _composer({required bool focused}) {
     return ChatComposerBar(
-      canWrite: widget.chat.canWrite,
+      canWrite: widget.chat.canWrite && !_otherBlocked,
+      cannotWriteText: _otherBlocked
+          ? 'مش هتقدر تبعت رسالة لحد حظرته — الغِ الحظر الأول.'
+          : null,
       recording: _recording,
       startingRecording: _startingRecording,
       controller: _input,
@@ -7696,6 +7870,7 @@ class _ChatScreenState extends State<ChatScreen>
             ),
           _pinnedBar(),
           _disappearingBar(),
+          _blockedBar(),
           Expanded(
             // الشات كله بيتأثر بحالتين بس من السكرول (زر «انزل تحت»
             // وحشوته). البناء ده بيعيد بناء الجسم لما الحالة تتغيّر، مش

@@ -617,10 +617,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // بيقول الحقيقة في سطر مكانه.
           // الصف معلومة مش إجراء: مفيش لغات تانية تختارها، فمفيش
           // onTap ومفيش سنيكبار مفاجئ بيوعد بحاجة مش موجودة.
+          // صف معلومات مش إجراء: مفيش لغات تانية، فمفيش سهم ومفيش onTap
+          // ومفيش كلمة «حاليًا» اللي بتوعد بتغيير مش موجود.
           const SettingsTile(
               icon: Icons.language_rounded,
               title: 'اللغة',
-              subtitle: 'العربية فقط حاليًا',
+              subtitle: 'العربية',
               showChevron: false),
           SettingsTile(
               icon: Icons.system_update_alt_rounded,
