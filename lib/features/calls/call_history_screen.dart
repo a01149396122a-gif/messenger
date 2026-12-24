@@ -269,10 +269,10 @@ class _CallRow extends StatelessWidget {
           minHeight: CallTokens.historyRowMinHeight,
         ),
         padding: const EdgeInsetsDirectional.fromSTEB(
-          Space.u16,
-          Space.u10,
-          Space.u16,
-          Space.u10,
+          CallTokens.historyRowMarginH,
+          0,
+          CallTokens.historyRowMarginH,
+          0,
         ),
         child: Row(
           children: <Widget>[
@@ -281,7 +281,8 @@ class _CallRow extends StatelessWidget {
               uid: call.peerOf(mine),
               radius: CallTokens.historyAvatar / 2,
             ),
-            const SizedBox(width: Space.u12),
+            // APK: `call_info` paddingStart = `0x7f071420` = 8dp.
+            const SizedBox(width: Space.u8),
             Icon(
               outgoing ? Icons.call_made : Icons.call_received,
               size: CallTokens.historyIconSize,
@@ -302,7 +303,7 @@ class _CallRow extends StatelessWidget {
                     maxLines: 2,
                     softWrap: true,
                     overflow: TextOverflow.ellipsis,
-                    style: context.typography.chatTitle.copyWith(
+                    style: CallTokens.historyTitle.copyWith(
                       color: missed
                           ? context.colors.danger
                           : context.colors.textPrimary,
@@ -315,7 +316,7 @@ class _CallRow extends StatelessWidget {
                     maxLines: 2,
                     softWrap: true,
                     overflow: TextOverflow.ellipsis,
-                    style: context.typography.meta.copyWith(
+                    style: CallTokens.historySubtitle.copyWith(
                       color: context.colors.textSecondary,
                     ),
                   ),

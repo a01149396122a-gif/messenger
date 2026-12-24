@@ -58,9 +58,20 @@ abstract final class CallTokens {
   static const double callIconSize = 28;
 
   /// صف سجل المكالمات.
-  static const double historyRowMinHeight = 76;
-  static const double historyAvatar = 52;
-  static const double historyIconSize = 16;
+  // من `layout/0x7f0e03a9`: صف تاب المكالمات WDSListItem ارتفاعه الأدنى
+  // `?0x7f040406` → `0x7f0703bd` = 66dp، وحاوية الأفاتار `0x7f070906` = 54dp،
+  // وهوامش الصف `0x7f070907` = 8dp. أيقونة الاتجاه 24dp (`vec_ic_call_received`).
+  static const double historyRowMinHeight = 66;
+  static const double historyAvatar = 54;
+  static const double historyIconSize = 24;
+  static const double historyRowMarginH = 8;
+
+  /// نصوص صف المكالمة: الاسم 17sp وسطر الوقت/النوع 15sp، من غير lineHeight
+  /// (الـAPK بيحط `textSize` صريح ومفيش `lineHeight` في الصف).
+  static const TextStyle historyTitle =
+      TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+  static const TextStyle historySubtitle =
+      TextStyle(fontSize: 15, fontWeight: FontWeight.w400);
   static const double historyDividerThickness = 0.8;
   static const double historyDividerIndent = 80;
 }
