@@ -672,10 +672,12 @@ class SettingsSwitchTile extends StatelessWidget {
     return MergeSemantics(
       child: ListTile(
         onTap: onChanged == null ? null : () => onChanged!(!value),
+        // نفس أرقام الصف العادي: 24/16 حشو، أيقونة 24 بلون الشرح،
+        // عنوان 16sp، شرح 14sp + 3dp.
         minTileHeight: Space.u64,
-        contentPadding: EdgeInsetsDirectional.only(
-          start: context.spacing.lg,
-          end: context.spacing.md,
+        minVerticalPadding: SettingsType.rowVerticalPadding,
+        contentPadding: const EdgeInsetsDirectional.symmetric(
+          horizontal: SettingsType.rowHorizontalPadding,
         ),
         leading: Container(
           width: Sizes.avatarChatHeader,
@@ -684,15 +686,23 @@ class SettingsSwitchTile extends StatelessWidget {
             color: context.colors.selectedRowBg,
             borderRadius: BorderRadius.circular(Radii.r10),
           ),
-          child: Icon(icon, size: Sizes.iconMd, color: context.colors.primary),
+          child: Icon(icon, size: Sizes.iconLg, color: context.colors.textSecondary),
         ),
-        title: Text(title, style: context.typography.listTitle),
+        title: Text(
+          title,
+          style: context.typography.listTitle
+              .copyWith(fontSize: SettingsType.rowTitleSize),
+        ),
         subtitle: subtitle == null
             ? null
             : Text(
                 subtitle!,
-                style: context.typography.caption.copyWith(
+                style: context.typography.subtitle.copyWith(
                   color: context.colors.textSecondary,
+                  height: (SettingsType.rowSubtitleSize +
+                          SettingsType.rowSubtitleLineSpacing) /
+                      SettingsType.rowSubtitleSize,
+                  leadingDistribution: TextLeadingDistribution.even,
                 ),
               ),
         trailing: Switch(
@@ -728,6 +738,7 @@ class SettingsRadioTile<T> extends StatelessWidget {
     required this.title,
     required this.onSelected,
     this.subtitle,
+    this.enabled = true,
   });
 
   final T value;
@@ -736,20 +747,26 @@ class SettingsRadioTile<T> extends StatelessWidget {
   final String? subtitle;
   final ValueChanged<T> onSelected;
 
+  /// خيار ظاهر بس مش قابل للاختيار (زي وضع فاتح لسه مش جاهز): الصف بيفضل
+  /// بنفس شكله، والضغط عليه مبيعملش حاجة.
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final selected = value == groupValue;
     return ListTile(
-      onTap: () => onSelected(value),
-      // راديو: ارتفاع أدنى 56، والمحدد بلون accentGold.
-      minTileHeight: Sizes.touchTargetMin + Space.u8,
-      contentPadding: EdgeInsetsDirectional.only(
-        start: context.spacing.lg,
-        end: context.spacing.md,
+      onTap: enabled ? () => onSelected(value) : null,
+      enabled: enabled,
+      // راديو: نفس حشو الصف العادي (24/16)، والمحدد بلون accentGold.
+      minTileHeight: Sizes.touchTargetMin,
+      minVerticalPadding: SettingsType.rowVerticalPadding,
+      contentPadding: const EdgeInsetsDirectional.symmetric(
+        horizontal: SettingsType.rowHorizontalPadding,
       ),
       title: Text(
         title,
         style: context.typography.listTitle.copyWith(
+          fontSize: SettingsType.rowTitleSize,
           color: selected ? context.colors.accentGold : null,
           fontWeight: selected ? FontWeight.w600 : null,
         ),
@@ -758,15 +775,19 @@ class SettingsRadioTile<T> extends StatelessWidget {
           ? null
           : Text(
               subtitle!,
-              style: context.typography.caption.copyWith(
+              style: context.typography.subtitle.copyWith(
                 color: context.colors.textSecondary,
+                height: (SettingsType.rowSubtitleSize +
+                        SettingsType.rowSubtitleLineSpacing) /
+                    SettingsType.rowSubtitleSize,
+                leadingDistribution: TextLeadingDistribution.even,
               ),
             ),
       // الدايرة جنب الليبل (leading) مش على الطرف التاني: كانت بتطلع
       // منفصلة عن صفها بمسافة كبيرة في الشاشات العريضة.
       leading: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-        size: Sizes.iconMd,
+        size: Sizes.iconLg,
         color:
             selected ? context.colors.accentGold : context.colors.textDisabled,
       ),

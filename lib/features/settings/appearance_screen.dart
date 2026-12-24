@@ -138,9 +138,12 @@ class AppearanceScreen extends StatelessWidget {
                         value: option,
                         groupValue: mode,
                         title: ThemeModeService.label(option),
+                        // الوضع الفاتح مش جاهز: بيظهر كخيار مقفول ومكتوب
+                        // تحته «سيتوفر قريبًا»، وضغطه مبيعملش حاجة.
+                        enabled: option != ThemeMode.light,
                         subtitle: switch (option) {
                           ThemeMode.dark => 'الافتراضي — أريح للعين بالليل',
-                          ThemeMode.light => 'خلفية بيضاء',
+                          ThemeMode.light => 'سيتوفر قريبًا',
                           ThemeMode.system => 'بيتبع إعداد الموبايل',
                         },
                         onSelected: (value) =>
