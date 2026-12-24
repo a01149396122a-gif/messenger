@@ -58,6 +58,7 @@ import '../chat/chat_screen.dart';
 import '../status/status_page.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
+import '../settings/settings_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../../theme/design_tokens.dart';
 import '../../design/numerals.dart';
@@ -492,6 +493,108 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// ضغطة مطولة على صف محادثة: الوظايف اللي بتتطلب كل يوم من غير ما
   /// المستخدم يفتح الشات ويرجع. نفس اللي جوه قايمة الشات، من مكانه.
+  /// قائمة ⋮: مجموعة جديدة، المميزة بنجمة، قراءة الكل، الإعدادات،
+  /// الأرشيف (شرطي)، والبروفايل.
+  ///
+  /// «الأجهزة المرتبطة» مش موجودة لأن مفيش شاشة ليها — عنصر بيفتح شاشة
+  /// فاضية أسوأ من عنصر مش موجود.
+  Future<void> _showOverflowMenu() async {
+    final String? action = await showAppSheet<String>(
+      context: context,
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.group_add_outlined),
+                title: const Text('مجموعة جديدة'),
+                onTap: () => Navigator.of(sheetContext).pop('group'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.star_outline_rounded),
+                title: const Text('المميزة بنجمة'),
+                onTap: () => Navigator.of(sheetContext).pop('starred'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.done_all_rounded),
+                title: const Text('قراءة الكل'),
+                onTap: () => Navigator.of(sheetContext).pop('readAll'),
+              ),
+              if (_archivedCount > 0 || _showArchived)
+                ListTile(
+                  leading: Icon(_showArchived
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined),
+                  title: Text(_showArchived ? 'رجوع للمحادثات' : 'الأرشيف'),
+                  onTap: () => Navigator.of(sheetContext).pop('archive'),
+                ),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded),
+                title: const Text('بروفايلك'),
+                onTap: () => Navigator.of(sheetContext).pop('profile'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('الإعدادات'),
+                onTap: () => Navigator.of(sheetContext).pop('settings'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'group':
+        _startGroup();
+      case 'starred':
+        Navigator.of(context).push(AppPageRoute<void>(
+          builder: (_) => StarredScreen(
+              repository: widget.repository, me: widget.me),
+        ));
+      case 'readAll':
+        await _markAllRead();
+      case 'archive':
+        setState(() => _showArchived = !_showArchived);
+      case 'profile':
+        Navigator.of(context).push(AppPageRoute<void>(
+          builder: (_) => ProfileScreen(
+            repository: widget.repository,
+            auth: widget.auth,
+            me: widget.me,
+          ),
+        ));
+      case 'settings':
+        Navigator.of(context).push(AppPageRoute<void>(
+          builder: (_) => SettingsScreen(
+            repository: widget.repository,
+            auth: widget.auth,
+            me: widget.me,
+          ),
+        ));
+    }
+  }
+
+  /// «قراءة الكل»: بيمشي على المحادثات اللي فيها غير مقروء ويعلّمها مقروءة.
+  Future<void> _markAllRead() async {
+    final list = _chats;
+    if (list == null) return;
+    int done = 0;
+    for (final chat in list) {
+      if (_unreadOf(chat) <= 0) continue;
+      try {
+        await widget.repository.markRead(chatId: chat.id, seq: chat.seq);
+        done++;
+      } catch (_) {
+        // محادثة فشلت ما توقفش الباقي.
+      }
+    }
+    if (!mounted) return;
+    _toast(done == 0 ? 'مفيش حاجة غير مقروءة' : 'اتعلّمت مقروءة');
+    await _load(silent: true);
+  }
+
   Future<void> _showChatActions(ChatSummary chat) async {
     final accent = context.colors.primary;
     final flags = _flags[chat.id] ?? const ChatFlags();
@@ -2052,16 +2155,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
                 },
               )
             : null,
+        // الهيدر: بحث + ⋮ بس. الباقي جوّه القايمة.
         actions: <AppHeaderAction>[
-          // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
-          if (_tab == 0 && (_showArchived || _archivedCount > 0))
-            AppHeaderAction(
-              icon: _showArchived
-                  ? Icons.unarchive_outlined
-                  : Icons.archive_outlined,
-              tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
-              onPressed: () => setState(() => _showArchived = !_showArchived),
-            ),
           if (!_searching && _tab == 0)
             AppHeaderAction(
               icon: Icons.search_rounded,
@@ -2069,33 +2164,11 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               onPressed: _toggleSearch,
             ),
           if (_tab == 0)
-          AppHeaderAction(
-            icon: Icons.star_outline_rounded,
-            tooltip: 'المحفوظات',
-            onPressed: () {
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  builder: (_) => StarredScreen(
-                      repository: widget.repository, me: widget.me),
-                ),
-              );
-            },
-          ),
-          AppHeaderAction(
-            icon: Icons.person_outline_rounded,
-            tooltip: 'بروفايلك',
-            onPressed: () {
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  builder: (_) => ProfileScreen(
-                    repository: widget.repository,
-                    auth: widget.auth,
-                    me: widget.me,
-                  ),
-                ),
-              );
-            },
-          ),
+            AppHeaderAction(
+              icon: Icons.more_vert,
+              tooltip: 'المزيد',
+              onPressed: _showOverflowMenu,
+            ),
         ],
       ),
       // المواصفة: FAB 56 بحواف r16 ولون primary/onPrimary.

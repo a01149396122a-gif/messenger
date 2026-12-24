@@ -105,25 +105,29 @@ Future<FakeRepository> _pump(WidgetTester tester, {FakeRepository? repo}) async 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('أيقونة البروفايل بتفتح شاشة البروفايل', (t) async {
+  testWidgets('البروفايل من ⋮ بيفتح شاشة البروفايل', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('بروفايلك'));
+    await t.tap(find.byTooltip('المزيد'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('بروفايلك'));
     await t.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('أيقونة المحفوظات بتفتح شاشة المحفوظات', (t) async {
+  testWidgets('المحفوظات من ⋮ بتفتح شاشة المحفوظات', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('المحفوظات'));
+    await t.tap(find.byTooltip('المزيد'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('المميزة بنجمة'));
     await t.pumpAndSettle();
     expect(find.byType(StarredScreen), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('أيقونة المكالمات بتفتح سجل المكالمات', (t) async {
+  testWidgets('المكالمات من التبويب السفلي', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('المكالمات'));
+    await t.tap(find.text('المكالمات'));
     await t.pumpAndSettle();
     expect(find.byType(CallHistoryScreen), findsOneWidget);
     expect(t.takeException(), isNull);
