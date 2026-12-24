@@ -185,7 +185,7 @@ void main() {
   });
 
   group('كارت الاقتباس', () {
-    testWidgets('شريط 3 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
+    testWidgets('شريط 4 على اليمين ونص سطر واحد بيتقصّر', (tester) async {
       final repo = FakeRepository(
         chats: <ChatSummary>[directChat()],
         messages: <String, List<ChatMessage>>{
@@ -203,13 +203,14 @@ void main() {
       await tester.pumpWidget(chatApp(repo, directChat()));
       await tester.pumpAndSettle();
 
-      // العرض من التوكن Space.u3 (3dp)، واللون من الباليت المختارة.
+      // العرض من التوكن Space.u4 (4dp) — مقاس من لقطة المستخدم:
+      // الشريط 11px على 1080 = 4.2dp. كان 3dp.
       final quoteColor = tester
           .element(find.textContaining('جامد'))
           .colors
           .accentGold;
       final quoteCard = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r10),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
       );
       final bar = find.descendant(
         of: quoteCard,
@@ -224,11 +225,11 @@ void main() {
           tester.widget<Container>(bar).decoration! as BoxDecoration;
       expect(barDecoration.color, quoteColor);
       expect(barDecoration.borderRadius, BorderRadius.circular(Radii.r2));
-      expect(tester.getSize(bar).width, Space.u3);
+      expect(tester.getSize(bar).width, Space.u4);
 
-      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 10 من التوكنز.
+      // الكارت نفسه مقصوص بـ ClipRRect بنصف قطر 8 (مقاس من اللقطة).
       final clipped = tester.widgetList<ClipRRect>(find.byType(ClipRRect)).any(
-            (c) => c.borderRadius == BorderRadius.circular(Radii.r10),
+            (c) => c.borderRadius == BorderRadius.circular(Radii.r8),
           );
       expect(clipped, isTrue);
 
@@ -255,7 +256,7 @@ void main() {
 
       // الشريط على يمين الكارت (أول عنصر في RTL).
       final card = find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r10),
+        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(Radii.r8),
       );
       expect(tester.getCenter(bar).dx, greaterThan(tester.getCenter(card).dx));
     });

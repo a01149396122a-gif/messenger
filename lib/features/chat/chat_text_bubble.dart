@@ -233,7 +233,7 @@ class ChatReplyQuote extends StatelessWidget {
         child: ClipRRect(
           // استدارة 4 زي واتساب، والبلوك نفسه على 4dp من حرف الفقاعة
           // (شوف حشوة الفقاعة في _bubble).
-          borderRadius: BorderRadius.circular(Radii.r10),
+          borderRadius: BorderRadius.circular(Radii.r8),
           child: ColoredBox(
             color: mine ? c.quoteOutBg : c.quoteInBg,
             child: IntrinsicHeight(
@@ -242,14 +242,16 @@ class ChatReplyQuote extends StatelessWidget {
                 children: <Widget>[
                   // الشريط جوه الصبغة نفسها وبحشوة حواليه، فمش بيلمس
                   // الحواف المستديرة ولا بيبان كبسولة بره البلوك.
+                  // الشريط 4dp وملزوق بحرف البطاقة (قياس من اللقطة:
+                  // 11px = 4.2dp، وبينه وبين حرف الفقاعة 9px = 3.4dp).
                   Padding(
                     padding: const EdgeInsetsDirectional.only(
-                      start: Space.u6,
-                      top: Space.u3,
-                      bottom: Space.u3,
+                      start: Space.u4,
+                      top: Space.u4,
+                      bottom: Space.u4,
                     ),
                     child: Container(
-                      width: Space.u3,
+                      width: Space.u4,
                       decoration: BoxDecoration(
                         // نفس لون الاسم بالظبط، زي واتساب: الشريط الرأسي
                         // والاسم بياخدوا لون التمييز (أخضر لرسايلك).
@@ -263,10 +265,10 @@ class ChatReplyQuote extends StatelessWidget {
                       // نفس حشوة البداية للاسم والنص: النص مش لازق في
                       // الشريط.
                       padding: const EdgeInsetsDirectional.fromSTEB(
+                        Space.u4,
+                        Space.u4,
                         Space.u8,
-                        Space.u6,
-                        Space.u10,
-                        Space.u8,
+                        Space.u4,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

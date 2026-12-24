@@ -8570,8 +8570,13 @@ class _ChatScreenState extends State<ChatScreen>
                         padding: EdgeInsets.only(
                           top: Space.u12,
                           bottom: Space.u12 + (farFromBottom ? _fabSpace : 0),
-                          left: Space.u12 + _sideInset(context),
-                          right: Space.u12 + _sideInset(context),
+                          // هامش الفقاعة من حرف الشاشة: مقاس من لقطة
+                          // المستخدم = 46px على 1080 = 17.5dp، والفاصل
+                          // بين الفقاعتين المتتاليتين هو اللي بياخد
+                          // الباقي. كان 12 + 12 = 24dp فكان أوسع من
+                          // واتساب بـ6.5dp.
+                          left: Space.u6 + _sideInset(context),
+                          right: Space.u6 + _sideInset(context),
                         ),
                         itemCount: reversed.length,
                         findChildIndexCallback: (key) {
