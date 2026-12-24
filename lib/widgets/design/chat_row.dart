@@ -79,6 +79,12 @@ class ChatRow extends StatelessWidget {
           child: Row(
             children: <Widget>[
               _Avatar(avatar: avatar, initials: initials, name: name),
+              // شارة غير المقروء جنب الأفاتار (بداية الصف في RTL) — مش تحت
+              // الوقت على الطرف التاني.
+              if (unreadCount > 0) ...<Widget>[
+                const SizedBox(width: Space.u8),
+                _UnreadBadge(count: unreadCount, muted: isMuted),
+              ],
               const SizedBox(width: Space.u12),
               Expanded(
                 child: Column(
@@ -146,11 +152,8 @@ class ChatRow extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: Space.u4),
-                  if (unreadCount > 0)
-                    _UnreadBadge(count: unreadCount, muted: isMuted)
-                  else
-                    const SizedBox(height: Sizes.unreadBadgeMin),
+                  // المسافة دي بتفضل عشان الصف ما يتحركش لما الشارة تختفي.
+                  const SizedBox(height: Sizes.unreadBadgeMin),
                 ],
               ),
             ],

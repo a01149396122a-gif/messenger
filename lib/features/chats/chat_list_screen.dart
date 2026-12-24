@@ -55,6 +55,7 @@ import 'add_person_sheet.dart';
 import 'starred_screen.dart';
 import '../calls/call_history_screen.dart';
 import '../chat/chat_screen.dart';
+import '../status/status_page.dart';
 import '../status/status_tray.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_widgets.dart';
@@ -99,6 +100,9 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
 
   /// بنعرض المحادثات المؤرشفة بس؟ (زرار الأرشيف في الهيدر بيقلبها)
   bool _showArchived = false;
+
+  /// التبويب الحالي: ٠ دردشات، ١ تحديثات، ٢ مكالمات (شريط سفلي زي واتساب).
+  int _tab = 0;
 
   /// اللي أنا حاظرهم — محادثاتهم الفردية مش بتظهر في القايمة.
   Set<String> _blocked = <String>{};
@@ -1941,7 +1945,18 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       backgroundColor: _flashChatIds.contains(chat.id)
           ? context.colors.unreadHighlightBg
           : null,
-      leading: leading,
+      // شارة غير المقروء جنب الأفاتار (بداية الصف في RTL) زي واتساب،
+      // مش على الطرف التاني تحت الوقت.
+      leading: unread > 0
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                leading,
+                const SizedBox(width: Space.u6),
+                _UnreadPill(unread: unread, muted: isMuted),
+              ],
+            )
+          : leading,
       gap: Space.u16,
       // المواصفة: fromSTEB(16,10,16,10) وارتفاع 76 على الأقل.
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -1979,43 +1994,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               color: context.colors.accentGold,
             ),
           ),
-        if (unread > 0)
-          // شارة غير المقروء: بتظهر من 0.6 لـ1، وبتنبض لما العدد يزيد
-          // (صف ٢١ و٢٢). المفتاح على العدد، فالتغيير بس هو اللي بيلعب.
-          TweenAnimationBuilder<double>(
-            key: ValueKey<int>(unread),
-            tween: Tween<double>(begin: 0.6, end: 1),
-            duration: context.motion.fast,
-            curve: context.motion.popCurve,
-            builder: (context, scale, child) =>
-                Transform.scale(scale: scale, child: child),
-            child: Container(
-              margin: const EdgeInsetsDirectional.only(start: Space.u4),
-              padding: EdgeInsets.symmetric(horizontal: context.spacing.sm),
-              constraints: BoxConstraints(
-                minWidth: context.sizes.unreadBadgeMin,
-                minHeight: context.sizes.unreadBadgeMin,
-              ),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                // المحادثة المكتومة شارة أهدى: نفس المقاس بلون مختلف.
-                color: isMuted
-                    ? context.colors.unreadBadgeMutedBg
-                    : context.p.badge,
-                borderRadius: BorderRadius.circular(context.radii.pill),
-              ),
-              child: Text(
-                unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
-                textAlign: TextAlign.center,
-                style: texts.labelSmall?.copyWith(
-                  color: isMuted
-                      ? context.colors.unreadBadgeMutedText
-                      : context.colors.unreadBadgeText,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
         SizedBox(width: context.spacing.sm),
         Text(
           _timeLabel(chat.lastMessageAt),
@@ -2049,14 +2027,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // هيدر التطبيق الواحد بدل AppBar خاص: نفس الشكل في كل الشاشات.
       appBar: AppHeader(
         backgroundColor: palette.bg,
-        title: _showArchived ? 'المؤرشفة' : appBranding.appName,
+        title: _showArchived
+            ? 'المؤرشفة'
+            : _tab == 1
+                ? 'التحديثات'
+                : _tab == 2
+                    ? 'المكالمات'
+                    : appBranding.appName,
         // العنوان بنفس مقاس `toolbar_logo_text` في الـAPK (23.5sp).
         // البار بيكبر مع تكبير نص النظام (نفس اللي شاشات تانية بتعمله)،
         // وإلا حقل البحث على ٣٢٠×١.٣ بيفيض ٤px في الفريم الانتقالي.
         scale: MediaQuery.textScalerOf(context).scale(1),
         titleStyle: WaHeaderText.title.copyWith(color: context.colors.textPrimary),
         titleBottomPadding: WaHeaderText.bottomPadding,
-        titleLogo: _showArchived ? null : const AppLogo(size: 26),
+        titleLogo: (_showArchived || _tab != 0) ? null : const AppLogo(size: 26),
         search: _searching
             ? AppHeaderSearch(
                 controller: _searchQuery,
@@ -2070,7 +2054,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             : null,
         actions: <AppHeaderAction>[
           // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
-          if (_showArchived || _archivedCount > 0)
+          if (_tab == 0 && (_showArchived || _archivedCount > 0))
             AppHeaderAction(
               icon: _showArchived
                   ? Icons.unarchive_outlined
@@ -2078,29 +2062,13 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
               onPressed: () => setState(() => _showArchived = !_showArchived),
             ),
-          if (!_searching)
+          if (!_searching && _tab == 0)
             AppHeaderAction(
               icon: Icons.search_rounded,
               tooltip: 'دوّر',
               onPressed: _toggleSearch,
             ),
-          // مدخل سجل المكالمات من الرئيسية: قبل كده كان متاح بس من منيو
-          // المحادثة ومن البروفايل، فمكانش فيه مدخل واضح من القايمة.
-          AppHeaderAction(
-            icon: Icons.call_outlined,
-            tooltip: 'المكالمات',
-            onPressed: () {
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  // BlockSemantics زي المحفوظات والبروفايل: القايمة اللي تحت
-                  // بتفضل في شجرة الـsemantics فقارئ الشاشة بيقول الاسم مرتين.
-                  builder: (_) => const BlockSemantics(
-                    child: CallHistoryScreen(),
-                  ),
-                ),
-              );
-            },
-          ),
+          if (_tab == 0)
           AppHeaderAction(
             icon: Icons.star_outline_rounded,
             tooltip: 'المحفوظات',
@@ -2135,7 +2103,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // تاني: لا صفوف ولا فقاعات).
       // المواصفة: FAB 56 بحواف r16، خلفية card، حد ذهبي رفيع، أيقونة
       // ذهبية، وتوهج ذهبي.
-      floatingActionButton: Tooltip(
+      floatingActionButton: _tab != 0 ? null : Tooltip(
         message: 'محادثة جديدة',
         child: Semantics(
           button: true,
@@ -2173,7 +2141,40 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           ),
         ),
       ),
-      body: Column(
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (int i) => setState(() {
+          _tab = i;
+          _showArchived = false;
+          if (_searching) _toggleSearch();
+        }),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline),
+            selectedIcon: Icon(Icons.chat_bubble),
+            label: 'الدردشات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.donut_large_outlined),
+            selectedIcon: Icon(Icons.donut_large),
+            label: 'التحديثات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.call_outlined),
+            selectedIcon: Icon(Icons.call),
+            label: 'المكالمات',
+          ),
+        ],
+      ),
+      body: _tab == 1
+          ? StatusPage(
+              repository: _statuses,
+              me: widget.me,
+              refreshTick: _statusTick,
+            )
+          : _tab == 2
+              ? const CallHistoryScreen()
+              : Column(
         children: <Widget>[
           // شريط التحديث الهادي: بيظهر بس لو فيه نسخة أحدث، ومش بيمنع
           // استخدام التطبيق.
@@ -2444,7 +2445,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     // شريط الحالات بيقعد فوق القايمة. بيختفي وقت البحث عشان النتائج
     // تبدأ من أول الشاشة.
     // شريط الحالات مش جزء من الأرشيف: شاشة المؤرشفة بتعرض المحادثات بس.
-    final trayCount = (_searching || _showArchived) ? 0 : 1;
+    // الحالات بقت تبويب «التحديثات» — مفيش شريط فوق القايمة خلاص.
+    const int trayCount = 0;
     // صف «المؤرشفة» تحت شريط الحالات: بيظهر بس لو فيه محادثات مؤرشفة
     // وانت مش في وضع الأرشيف ولا بتدوّر.
     final archiveCount =
@@ -2537,6 +2539,42 @@ class _SheetRowIcon extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Icon(icon, size: Sizes.iconMd, color: context.colors.accentGold),
+    );
+  }
+}
+
+/// شارة غير المقروء: دايرة خضرا بالرقم (أو ٩٩+)، جنب أفاتار المحادثة.
+class _UnreadPill extends StatelessWidget {
+  const _UnreadPill({required this.unread, required this.muted});
+
+  final int unread;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.texts;
+    return Container(
+      constraints: BoxConstraints(
+        minWidth: context.sizes.unreadBadgeMin,
+        minHeight: context.sizes.unreadBadgeMin,
+      ),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: muted
+            ? context.colors.unreadBadgeMutedBg
+            : context.p.badge,
+        borderRadius: BorderRadius.circular(context.radii.pill),
+      ),
+      child: Text(
+        unread > 99 ? '${Ar.number(99)}+' : Ar.number(unread),
+        textAlign: TextAlign.center,
+        style: texts.labelSmall?.copyWith(
+          color: muted
+              ? context.colors.unreadBadgeMutedText
+              : context.colors.unreadBadgeText,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
