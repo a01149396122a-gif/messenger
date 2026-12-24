@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/chat_repository.dart';
+import '../../data/media_cache.dart';
 import '../../data/media_service.dart';
 import '../../data/models/message.dart';
 import '../../design/numerals.dart';
@@ -9,6 +12,10 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../settings/settings_widgets.dart';
 import '../../widgets/app_empty_state.dart';
+import '../../widgets/design/app_header.dart';
+import 'media_io_stub.dart'
+    if (dart.library.html) 'media_io_web.dart'
+    if (dart.library.io) 'media_io_android.dart' as media_io;
 import 'cached_media_image.dart';
 import 'media_viewer.dart';
 import 'video_player_screen.dart';
@@ -63,6 +70,85 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   /// عدد كل تبويب لما يوصف من أول تحميل — بيظهر جنب اسم التبويب.
   final Map<GalleryKind, int> _counts = <GalleryKind, int>{};
 
+  /// وضع التحديد مملوك للشاشة الأم: الشريط العلوي هو اللي بيتحول، والتبويب
+  /// بيقرأ منه ويعرض العلامات. لو التبويب كان مالك الحالة، الشريط كان لازم
+  /// يسمع له — وده اللي بيكسر لما المستخدم يتنقل بين التبويبات.
+  final Set<String> _selected = <String>{};
+
+  /// العناصر المحمّلة في كل تبويب (بترفعها التبويبات) — المشاركة محتاجة
+  /// مسار الملف، والمسار مش موجود في الـid.
+  final Map<GalleryKind, List<ChatMessage>> _loaded =
+      <GalleryKind, List<ChatMessage>>{};
+
+  /// بيزيد لما الحذف يخلص: كل تبويب بيعيد القراءة.
+  int _reloadToken = 0;
+
+  bool get _selecting => _selected.isNotEmpty;
+
+  void _clearSelection() => setState(_selected.clear);
+
+  void _toggleSelected(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
+
+  ChatMessage? get _firstSelected {
+    for (final entry in _loaded.entries) {
+      for (final message in entry.value) {
+        if (_selected.contains(message.id)) return message;
+      }
+    }
+    return null;
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _shareSelected() async {
+    final path = _firstSelected?.attachmentPath;
+    if (path == null) {
+      _toast('مش قادر أجهّز الملف — اتأكد إنه اتحمّل وجرّب تاني');
+      return;
+    }
+    final file = await MediaCache.instance.get(path);
+    if (!mounted) return;
+    if (file == null) {
+      _toast('مش قادر أجهّز الملف — اتأكد إنه اتحمّل وجرّب تاني');
+      return;
+    }
+    final ok = await media_io.shareMedia(
+      url: null,
+      filePath: file.path,
+      fileName: path.split('/').last,
+    );
+    if (!mounted || ok) return;
+    _toast('مش قادر أشارك الملف');
+  }
+
+  Future<void> _deleteSelected() async {
+    final ids = _selected.toList(growable: false);
+    if (ids.isEmpty) return;
+    try {
+      for (final id in ids) {
+        await widget.repository
+            .deleteMessage(chatId: widget.chatId, messageId: id);
+      }
+    } catch (_) {
+      if (mounted) _toast('مش قادر أحذف — جرّب تاني');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _selected.clear();
+      _reloadToken++;
+    });
+    _toast('اتحذف');
+  }
+
   @override
   void dispose() {
     _tabsController.dispose();
@@ -77,7 +163,30 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SettingsAppBar('الوسائط والملفات'),
+      // وضع التحديد بيحوّل نفس الشريط العلوي: قفل + عدّاد + مشاركة/حذف،
+      // بدل عنوان الشاشة — زي واتساب، مش شريط تاني جوه التبويب.
+      appBar: _selecting
+          ? AppHeader(
+              title: Ar.number(_selected.length),
+              leading: IconButton(
+                tooltip: 'إلغاء التحديد',
+                icon: const Icon(Icons.close),
+                onPressed: _clearSelection,
+              ),
+              actions: <AppHeaderAction>[
+                AppHeaderAction(
+                  icon: Icons.share_outlined,
+                  tooltip: 'مشاركة',
+                  onPressed: () => unawaited(_shareSelected()),
+                ),
+                AppHeaderAction(
+                  icon: Icons.delete_outline,
+                  tooltip: 'حذف',
+                  onPressed: () => unawaited(_deleteSelected()),
+                ),
+              ],
+            )
+          : const SettingsAppBar('الوسائط والملفات'),
       body: Column(
         children: <Widget>[
           Material(
@@ -129,6 +238,11 @@ class _ChatMediaGalleryScreenState extends State<ChatMediaGalleryScreen>
                     chatId: widget.chatId,
                     kind: spec.kind,
                     onTotal: (total) => _onTotal(spec.kind, total),
+                    onItems: (items) => _loaded[spec.kind] = items,
+                    selecting: _selecting,
+                    selectedIds: _selected,
+                    onToggleSelected: _toggleSelected,
+                    reloadToken: _reloadToken,
                   ),
               ],
             ),
@@ -155,12 +269,24 @@ class _GalleryTab extends StatefulWidget {
     required this.chatId,
     required this.kind,
     required this.onTotal,
+    this.onItems,
+    this.selecting = false,
+    this.selectedIds = const <String>{},
+    this.onToggleSelected,
+    this.reloadToken = 0,
   });
 
   final ChatRepository repository;
   final String chatId;
   final GalleryKind kind;
   final ValueChanged<int> onTotal;
+
+  /// آخر عناصر محمّلة — الشاشة الأم بتستخدمها للمشاركة/الحذف.
+  final ValueChanged<List<ChatMessage>>? onItems;
+  final bool selecting;
+  final Set<String> selectedIds;
+  final ValueChanged<String>? onToggleSelected;
+  final int reloadToken;
 
   @override
   State<_GalleryTab> createState() => _GalleryTabState();
@@ -194,6 +320,14 @@ class _GalleryTabState extends State<_GalleryTab>
     super.initState();
     _scroll.addListener(_maybeLoadMore);
     _load(reset: true);
+  }
+
+  @override
+  void didUpdateWidget(_GalleryTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reloadToken != oldWidget.reloadToken) {
+      _load(reset: true);
+    }
   }
 
   @override
@@ -253,6 +387,7 @@ class _GalleryTabState extends State<_GalleryTab>
         _firstLoad = false;
       });
       widget.onTotal(page.total);
+      widget.onItems?.call(List<ChatMessage>.unmodifiable(_items));
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -329,11 +464,17 @@ class _GalleryTabState extends State<_GalleryTab>
   Widget _tile(BuildContext context, int index) {
     _prefetchFromIndex(index);
     final message = _items[index];
+    final selected = widget.selectedIds.contains(message.id);
     final thumbPath = message.isVideo
         ? (message.thumbnailPath ?? message.attachmentPath)
         : message.attachmentPath;
     return GestureDetector(
-      onTap: () => _open(context, message, _imagesWithPath()),
+      key: ValueKey<String>('media-tile-${message.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.selecting
+          ? () => widget.onToggleSelected?.call(message.id)
+          : () => _open(context, message, _imagesWithPath()),
+      onLongPress: () => widget.onToggleSelected?.call(message.id),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Radii.r4),
         child: Stack(
@@ -364,6 +505,24 @@ class _GalleryTabState extends State<_GalleryTab>
                   child: _VideoBadge(seconds: message.videoSeconds),
                 ),
               ),
+            if (widget.selecting) ...<Widget>[
+              ColoredBox(
+                color: selected
+                    ? context.colors.mediaScrim
+                    : context.colors.mediaScrim.withValues(alpha: 0.35),
+              ),
+              if (selected)
+                Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.u4),
+                    child: Icon(
+                      Icons.check_circle,
+                      color: context.colors.accentGold,
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),
@@ -568,11 +727,13 @@ class _VideoBadge extends StatelessWidget {
     if (seconds <= 0) return const SizedBox.shrink();
     final minutes = seconds ~/ 60;
     final rest = (seconds % 60).toString().padLeft(2, '0');
+    // ارتفاع الشارة من الـAPK: أوفرلاي البلاطة `@dimen 0x7f070f24 = 32dp`
+    // (res/layout/APKTOOL_RENAMED_0x7f0e16c7.xml). كانت ≈20dp بحشوة 2+2.
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.xs,
-        vertical: Space.u2,
-      ),
+      key: const ValueKey<String>('video-badge'),
+      height: Space.u32,
+      alignment: Alignment.center,
+      padding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
       decoration: BoxDecoration(
         color: context.colors.mediaScrim,
         borderRadius: BorderRadius.circular(context.radii.xs),
