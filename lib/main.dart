@@ -19,6 +19,7 @@ import 'data/push_service.dart';
 import 'firebase_options.dart';
 import 'supabase_config.dart';
 import 'theme/app_theme.dart';
+import 'theme/palette_store.dart';
 import 'theme/arabic_material_localizations.dart';
 import 'core/settings/app_settings_store.dart';
 
@@ -94,6 +95,8 @@ Future<void> main() async {
   );
 
   await ThemeModeService.instance.load();
+  // الباليت المختارة: من غير السطر ده التطبيق بيرجع للافتراضي كل تشغيل.
+  await PaletteStore.load();
   // إعدادات الجهاز (نغمة/اهتزاز/معاينة/حجم خط/عدّاد الشبكة) قبل أول إطار،
   // عشان الشاشة ما تفتحش بحجم خط افتراضي وبعدين تنط.
   await AppSettingsStore.instance.load();

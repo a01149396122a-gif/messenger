@@ -44,6 +44,7 @@ import 'features/update/update_gate.dart';
 import 'design/app_design.dart';
 import 'design/app_text_scale.dart';
 import 'theme/app_theme.dart';
+import 'theme/palette_store.dart';
 import 'theme/arabic_material_localizations.dart';
 
 class MessengerApp extends StatelessWidget {
@@ -53,14 +54,14 @@ class MessengerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // الوضع الافتراضي داكن، والفاتح/حسب النظام اختياري من الإعدادات.
     //
-    // السمة بتتبني من `activePreset` و`activeDesign` (شوف AppTheme.dark)،
-    // فلازم الماتيريال آب يعيد البناء لما يتغيّروا — غير كده اختيار
-    // «المظهر → الباليت» بيتحفظ ويبان في شاشة المظهر بس، وألوان التطبيق
+    // السمة بتتبني من `PaletteStore.current` و`activeDesign` (شوف
+    // AppTheme.dark)، فلازم الماتيريال آب يعيد البناء لما يتغيّروا — غير
+    // كده اختيار الباليت بيتحفظ ويبان في شاشة المظهر بس، وألوان التطبيق
     // مابتتغيّرش غير بعد إعادة تشغيل.
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
         ThemeModeService.instance.mode,
-        activePreset,
+        PaletteStore.current,
         activeDesign,
       ]),
       builder: (context, _) => MaterialApp(
