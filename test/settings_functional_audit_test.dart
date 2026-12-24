@@ -133,7 +133,11 @@ void main() {
 
   testWidgets('شرح صف المظهر بيقول الوضع الحالي مش نص ثابت', (tester) async {
     ThemeModeService.instance.mode.value = ThemeMode.system;
+    // الشاشة بقت أطول من ٨٤٤، وListView بيبني الظاهر بس — لازم تمرير
+    // لصف «المظهر» قبل ما نتوقع شرحه.
     await _pump(tester, _main());
+    await tester.scrollUntilVisible(find.text('المظهر'), 200);
+    await tester.pumpAndSettle();
     expect(find.text('حسب النظام'), findsOneWidget,
         reason: 'شرح صف المظهر لازم يعكس الوضع المختار');
   });
