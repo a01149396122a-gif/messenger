@@ -86,6 +86,7 @@ import 'voice/audio_recorder_adapter.dart';
 import 'voice/record_package_adapter.dart';
 import 'voice/voice_record_controller.dart';
 import 'voice/voice_temp_file_store_io.dart';
+import 'chat_info_screen.dart';
 import 'chat_voice_bubble.dart';
 import 'media_preview_screen.dart';
 import 'forward_picker.dart';
@@ -7706,11 +7707,18 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   /// سطر الحالة تحت الاسم في الهيدر.
-  String get _headerSubtitle => widget.chat.isGroup
-      // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
-      // لفوق، والاتنين «عضوان».
-      ? groupMembersLabel(widget.chat.members.length)
-      : _shortPresenceLabel;
+  String get _headerSubtitle {
+    // الرسائل المختفية فعّالة: الشريط بيقولها بدل آخر ظهور — نفس اللي
+    // واتساب بيعمله.
+    if (_disappearingSeconds > 0) {
+      return 'الرسائل تختفي بعد ${disappearingLabel(_disappearingSeconds)}';
+    }
+    return widget.chat.isGroup
+        // العربي مالوش «1 أعضاء»: واحد بياخد صيغة المفرد، والجمع من 3
+        // لفوق، والاتنين «عضوان».
+        ? groupMembersLabel(widget.chat.members.length)
+        : _shortPresenceLabel;
+  }
 
   /// أزرار الناحية التانية من الهيدر، بترتيب RTL: فيديو، تليفون، بحث، قائمة.
   List<AppHeaderAction> _conversationActions(AppChatColors c) {
