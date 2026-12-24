@@ -1724,7 +1724,6 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
   Rect _overflowRect() {
     final RenderBox? box =
         _overflowKey.currentContext?.findRenderObject() as RenderBox?;
-    final Size size = MediaQuery.sizeOf(context);
     if (box == null || !box.hasSize) {
       final double top = MediaQuery.paddingOf(context).top + 48.0;
       return Rect.fromLTWH(Space.u8, top, 48.0, 1);
@@ -2219,6 +2218,53 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     );
   }
 
+  /// شريط البحث اللي تحت الهيدر (فريم ٠٠٢): كبسولة بلون حقل الكتابة،
+  /// أيقونة بحث على البداية ونص «ابحث». دوسة واحدة بتفتح وضع البحث
+  /// الموجود (نفس `_toggleSearch`)، فالشريط ده مدخل مش حقل تاني.
+  Widget _searchBarRow() {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.u12,
+        0,
+        Space.u12,
+        Space.u8,
+      ),
+      child: Semantics(
+        button: true,
+        label: 'ابحث',
+        child: Material(
+          color: context.colors.card,
+          borderRadius: BorderRadius.circular(Radii.pill),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const Key('chat_search_bar'),
+            onTap: _toggleSearch,
+            child: SizedBox(
+              height: 40, // design-lint: ok (فريم ٠٠٢: شريط البحث ~40)
+              child: Row(
+                children: <Widget>[
+                  const SizedBox(width: Space.u12),
+                  Icon(
+                    Icons.search_rounded,
+                    size: Sizes.iconSm,
+                    color: context.colors.textSecondary,
+                  ),
+                  const SizedBox(width: Space.u8),
+                  Text(
+                    'ابحث',
+                    style: context.typography.body.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final chats = _chats;
@@ -2257,45 +2303,20 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
             : null,
         // الهيدر: بحث + ⋮ بس. الباقي جوّه القايمة.
         actions: <AppHeaderAction>[
-          if (!_searching && _tab == 0)
+          // زرار الأرشيف بيظهر بس لما يكون فيه حاجة مؤرشفة (أو انت جواه).
+          if (_tab == 0 && (_showArchived || _archivedCount > 0))
             AppHeaderAction(
-              icon: Icons.search_rounded,
-              tooltip: 'دوّر',
-              onPressed: _toggleSearch,
+              icon: _showArchived
+                  ? Icons.unarchive_outlined
+                  : Icons.archive_outlined,
+              tooltip: _showArchived ? 'رجوع للمحادثات' : 'المؤرشفة',
+              onPressed: () => setState(() => _showArchived = !_showArchived),
             ),
-          if (_tab == 0)
-          AppHeaderAction(
-            icon: Icons.star_outline_rounded,
-            tooltip: 'المحفوظات',
-            onPressed: () {
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  builder: (_) => StarredScreen(
-                      repository: widget.repository, me: widget.me),
-                ),
-              );
-            },
-          ),
           AppHeaderAction(
             key: _overflowKey,
             icon: Icons.more_vert,
             tooltip: 'خيارات',
             onPressed: () => unawaited(_openListMenu()),
-          ),
-          AppHeaderAction(
-            icon: Icons.person_outline_rounded,
-            tooltip: 'بروفايلك',
-            onPressed: () {
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  builder: (_) => ProfileScreen(
-                    repository: widget.repository,
-                    auth: widget.auth,
-                    me: widget.me,
-                  ),
-                ),
-              );
-            },
           ),
         ],
       ),
@@ -2386,6 +2407,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
               UpdateNotice.clear();
             },
           ),
+          // فريم ٠٠٢: البحث شريط تحت الهيدر، مش أيقونة في الهيدر.
+          if (!_searching && !_showArchived) _searchBarRow(),
           // شريط «مفيش نت» الرفيع تحت الهيدر (صف ٤١).
           const OfflineStrip(),
           // شرائح الفلتر: الكل / غير مقروءة / المجموعات.

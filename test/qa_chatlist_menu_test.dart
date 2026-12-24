@@ -188,6 +188,12 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('SHOT هيدر القايمة + شريط البحث', (WidgetTester t) async {
+    await _pump(t);
+    await expectLater(find.byType(MaterialApp),
+        matchesGoldenFile('shots/qa/chatlist_header.png'));
+  });
+
   testWidgets('SHOT قائمة ⋮ في الدردشات', (WidgetTester t) async {
     await _pump(t);
     await t.tap(find.byTooltip('خيارات'));

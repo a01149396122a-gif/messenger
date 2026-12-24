@@ -105,23 +105,33 @@ Future<FakeRepository> _pump(WidgetTester tester, {FakeRepository? repo}) async 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('البروفايل من ⋮ بيفتح شاشة البروفايل', (t) async {
+  // فريم ٠٠٢: الهيدر «واتساب» + كاميرا + ⋮ بس. البروفايل والمحفوظات
+  // اتشالوا من الهيدر: المحفوظات في ⋮، والبروفايل من الإعدادات.
+  testWidgets('مفيش أيقونة بروفايل ولا محفوظات في الهيدر', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('المزيد'));
+    expect(find.byTooltip('بروفايلك'), findsNothing);
+    expect(find.byTooltip('المحفوظات'), findsNothing);
+    expect(find.byTooltip('دوّر'), findsNothing,
+        reason: 'البحث شريط تحت الهيدر مش أيقونة');
+    expect(find.byTooltip('خيارات'), findsOneWidget);
+  });
+
+  testWidgets('«مميزة بنجمة» في ⋮ بتفتح شاشة المحفوظات', (t) async {
+    await _pump(t);
+    await t.tap(find.byTooltip('خيارات'));
     await t.pumpAndSettle();
-    await t.tap(find.text('بروفايلك'));
+    await t.tap(find.widgetWithText(PopupMenuItem<String>, 'مميزة بنجمة'));
     await t.pumpAndSettle();
-    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.byType(StarredScreen), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('المحفوظات من ⋮ بتفتح شاشة المحفوظات', (t) async {
+  testWidgets('شريط البحث تحت الهيدر بيفتح البحث', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('المزيد'));
+    expect(find.byType(TextField), findsNothing);
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
-    await t.tap(find.text('المميزة بنجمة'));
-    await t.pumpAndSettle();
-    expect(find.byType(StarredScreen), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -137,7 +147,7 @@ void main() {
       (t) async {
     await _pump(t);
     expect(find.byType(TextField), findsNothing);
-    await t.tap(find.byTooltip('دوّر'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     await t.enterText(find.byType(TextField), 'سارة');
@@ -152,7 +162,7 @@ void main() {
 
   testWidgets('الكتابة بتفلتر بالتطبيع العربي (ة/ه)', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('دوّر'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     // «ساره» بالهاء لازم تلاقي «سارة» بالتاء المربوطة.
     await t.enterText(find.byType(TextField), 'ساره');
@@ -164,7 +174,7 @@ void main() {
 
   testWidgets('الحالة الفاضية بتظهر بس لما مفيش نتايج', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('دوّر'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
@@ -176,7 +186,7 @@ void main() {
 
   testWidgets('زر مسح النص بيرجّع القايمة كاملة', (t) async {
     await _pump(t);
-    await t.tap(find.byTooltip('دوّر'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'سارة');
     await t.pumpAndSettle();
@@ -234,7 +244,7 @@ void main() {
       'c2': <ChatMessage>[m],
     });
     await _pump(t, repo: repo);
-    await t.tap(find.byTooltip('دوّر'));
+    await t.tap(find.byKey(const Key('chat_search_bar')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'الفاتورة');
     await t.pumpAndSettle(const Duration(milliseconds: 600));
