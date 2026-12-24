@@ -10,6 +10,8 @@
 //   شفافية النقشة     0.06     أبيض خالص، بدون صبغة خضرا
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/features/chat/chat_document_card.dart';
+import 'package:messenger/features/chat/chat_text_bubble.dart';
 import 'package:messenger/theme/app_palette.dart';
 import 'package:messenger/theme/chat_colors.dart';
 import 'package:messenger/theme/design_tokens.dart';
@@ -67,6 +69,26 @@ void main() {
     test('حجم الوقت 10.5sp ومقاس الرسالة 16', () {
       expect(ChatTypography.timeSize, 10.5);
       expect(ChatTypography.messageSize, 16);
+    });
+  });
+
+  // البطاقات اللي اتضافت من نفس اللقطتين (1080×2400، dp = px × 412/1080):
+  // بطاقة المستند، شريحة التفاعل المعلّقة، وزر التحويل.
+  group('بطاقة المستند والتفاعل المعلّق', () {
+    test('عرض البطاقة 254dp ونسبة المعاينة 3.01', () {
+      // 666px عرض، 221px ارتفاع.
+      expect(DocCardMetrics.width, 254);
+      expect(DocCardMetrics.previewAspect, closeTo(3.01, 0.01));
+    });
+
+    test('استدارة المعاينة 16 = استدارة الفقاعة 12 + الحشوة 4', () {
+      expect(DocCardMetrics.previewRadius, Radii.bubble + DocCardMetrics.inset);
+    });
+
+    test('شريحة التفاعل 29dp بحلقة 2.5dp', () {
+      // 76px قطر، 6px حلقة.
+      expect(ChatReactionChips.diameter, 29);
+      expect(ChatReactionChips.ring, 2.5);
     });
   });
 }

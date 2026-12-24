@@ -83,6 +83,7 @@ import '../permissions/permission_prompt.dart';
 import 'cached_media_image.dart';
 import 'chat_snack.dart';
 import '../report/report_screen.dart';
+import 'chat_document_card.dart';
 import 'chat_media_bubble.dart';
 import 'chat_text_bubble.dart';
 import 'chat_composer_bar.dart';
@@ -172,6 +173,11 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen>
     with WidgetsBindingObserver, RouteAware {
+  /// شريحة التفاعل المعلّقة: بتتدلّى 27dp تحت حرف الفقاعة (70px × 412/1080
+  /// مقاسة من لقطة المستخدم)، وبتبعد 8dp جوه الحرف (21px).
+  static const double _reactionHang = 27;
+  static const double _reactionChipInset = 8;
+
   final LocalMessageStore _store = LocalMessageStore();
 
   /// الرسايل اللي جرّبنا نصلّح مسارها مرة واحدة (ما نكررش النداء).
@@ -4944,17 +4950,19 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  /// فقاعة الملف: الرسم في [ChatFileBubble]، وهنا فتح اللينك بس.
-  Widget _fileBubble(ChatMessage message, {Widget? meta}) {
+  /// فقاعة الملف: بطاقة المستند في [ChatDocumentCard]، وهنا فتح اللينك بس.
+  Widget _fileBubble(ChatMessage message, {Widget? meta, bool flush = false}) {
     if (message.mediaExpired) {
       return _expiredMedia(
         'الملف ده اتشال لتوفير المساحة',
         Icons.insert_drive_file_outlined,
       );
     }
-    return ChatFileBubble(
+    return ChatDocumentCard(
       meta: meta,
+      flush: flush,
       path: message.attachmentPath,
+      mime: message.attachmentMime,
       name: message.attachmentName ?? 'ملف',
       sizeLabel: _humanSize(message.attachmentSize),
       mine: message.senderId == widget.me.id,
@@ -6555,7 +6563,101 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
+  /// الفقاعة + زر التحويل العائم + شريحة التفاعل المعلّقة على طرفها.
+  ///
+  /// زر التحويل بيتحط **بره** الفقاعة على الناحية اللي في نص الشات، زي
+  /// اللقطتين: الأيقونة 51×35px = 19.5×13.4dp (فمقاسها 20dp)، ومتوسّطة
+  /// رأسيًا على الفقاعة. المسافة 38–39px = 15dp بين حرف الفقاعة والأيقونة
+  /// بتطلع من هامش الفقاعة نفسه (15dp للصادر و12dp للوارد) — فمفيش فاصل
+  /// زيادة في الـRow.
   Widget _bubble(
+    ChatMessage message, {
+    bool firstInGroup = true,
+    bool lastInGroup = true,
+    bool sameSenderGap = false,
+  }) {
+    final Widget core = _bubbleCore(
+      message,
+      firstInGroup: firstInGroup,
+      lastInGroup: lastInGroup,
+      sameSenderGap: sameSenderGap,
+    );
+    final bool mine = message.senderId == widget.me.id;
+    final bool hasReactions = _reactions[message.id]?.counts.isNotEmpty ?? false;
+    // زر التحويل لبطاقات الوسائط والملفات والملصقات بس — مش لكل رسالة.
+    final bool canForward = !message.isDeleted &&
+        message.type != 'system' &&
+        (message.isImage ||
+            message.isVideo ||
+            message.isFile ||
+            message.isSticker ||
+            message.stickerPackId != null);
+    if (!hasReactions && !canForward) return core;
+
+    final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
+    final Widget bubbleStack = Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        core,
+        if (hasReactions)
+          PositionedDirectional(
+            // الشريحة بتتدلّى 27dp تحت حرف الفقاعة (70px مقاسة) و8dp جوه
+            // حرفها (21px)، وهامش الفقاعة السفلي بقى 27dp عشان ما تداخلش
+            // الرسالة اللي بعدها.
+            bottom: 0,
+            end: _reactionChipInset + (mine ? 15 : 12),
+            child: ChatReactionChips(
+              counts: _reactions[message.id]!.counts,
+              mine: _reactions[message.id]?.mine,
+              onTap: (String emoji) => _showReactors(message, emoji),
+              onLongPress: (String emoji) => _react(message, emoji),
+            ),
+          ),
+      ],
+    );
+    final Widget? forward =
+        canForward ? _forwardBubbleButton(message) : null;
+    return Align(
+      alignment: atStart
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          // الزر على ناحية نص الشات: بعد الفقاعة لو الفقاعة عند البداية،
+          // وقبلها لو الفقاعة عند النهاية.
+          if (!atStart && forward != null) forward,
+          Flexible(child: bubbleStack),
+          if (atStart && forward != null) forward,
+        ],
+      ),
+    );
+  }
+
+  /// زر التحويل العائم: أيقونة بيضا على الخلفية من غير دايرة وراها (اللقطة
+  /// فيها الرمز لوحده)، والضغطة بتمشي على نفس `_forwardMessage` بتاعة القائمة.
+  Widget _forwardBubbleButton(ChatMessage message) {
+    final bool mine = message.senderId == widget.me.id;
+    final AppChatColors c = AppChatColors.of(context);
+    return Padding(
+      // 2dp حوالين الرمز عشان مساحة اللمس تبقى 24dp مش 20.
+      padding: const EdgeInsets.all(2),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _forwardMessage(message),
+        child: Icon(
+          Icons.forward_rounded,
+          // الرمز في اللقطة بيشاور يمين حتى في واجهة عربية: بنثبّت اتجاهه.
+          textDirection: TextDirection.ltr,
+          size: Sizes.iconMd,
+          color: mine ? c.outgoingText : c.incomingText,
+        ),
+      ),
+    );
+  }
+
+  Widget _bubbleCore(
     ChatMessage message, {
     bool firstInGroup = true,
     bool lastInGroup = true,
@@ -6584,7 +6686,9 @@ class _ChatScreenState extends State<ChatScreen>
     // اسم مرسل) بترجّع الفقاعة العادية عشان تفضل مقروءة.
     // ملف من غير نص ولا رد: الوقت بيقعد في آخر الصف مع الاسم والحجم،
     // فما بندورش عليه تحت الفقاعة في سطر لوحده.
-    final bool inlineFileMeta = message.isFile &&
+    // ملف لوحده من غير نص ولا رد: الفقاعة من غير حشوة والبطاقة بتحط
+    // حشوتها بنفسها (4dp زي اللقطة)، والوقت بيقعد جوه البطاقة تحت اللوح.
+    final bool bareDoc = message.isFile &&
         !message.isVideo &&
         !message.isDeleted &&
         message.content.trim().isEmpty &&
@@ -6614,6 +6718,10 @@ class _ChatScreenState extends State<ChatScreen>
       alignment: (mine == _ChatBubbleSide.outgoingAtStart)
           ? AlignmentDirectional.centerStart
           : AlignmentDirectional.centerEnd,
+      // widthFactor: الفقاعة تاخد عرضها هي — الشريحة المعلّقة والزر العائم
+      // بيتحسبوا من صندوقها، ولو الـAlign اتفرّد للعرض كله كانوا طلعوا
+      // على حرف الشاشة مش على حرف الفقاعة.
+      widthFactor: 1,
       child: BubbleEnter(
         key: ValueKey<String>('enter-${message.id}'),
         fresh: _fresh.containsKey(message.id),
@@ -6683,7 +6791,7 @@ class _ChatScreenState extends State<ChatScreen>
             // 12 / 15. والصف 8 فوق و4 تحت — الـ8 بتيجي فوق مع فجوة المجموعة
             // (12 بين مرسلين مختلفين)، والـ4 تحت بتفصل الرسالة عن اللي بعدها.
             // ignore: lines_longer_than_80_chars
-            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15)
+            margin: EdgeInsetsDirectional.only(start: mine ? 12 : 19, end: mine ? 15 : 12, top: sameSenderGap ? 2.5 : 9, bottom: hasReactions ? _reactionHang : 4), // design-lint: ok (هوامش الفقاعة من الـAPK: وارد 19/12، صادر 12/15 + 27dp للتفاعل المعلّق)
             // حشوة الفقاعة 4، وناحية الذيل بتاخد 8 كمان عشان الذيل جزء من
             // مسار الفقاعة نفسه (شوف _WhatsAppBubblePainter) والنص ما يقعدش
             // تحته. النص جوه بياخد 5 كمان، فالمجموع 9 زي المواصفة.
@@ -6719,7 +6827,7 @@ class _ChatScreenState extends State<ChatScreen>
               // في صندوقه هو، فلو الحشوة كانت برّاه الفقاعة كانت بتترسم
               // على قد النص بالظبط (24px) والنص كان بيلزق في الحرف.
               child: Padding(
-                padding: barePhoto
+                padding: (barePhoto || bareDoc)
                     ? EdgeInsets.zero
                     : EdgeInsetsDirectional.only( // design-lint: ok (حشوة النص من الـAPK)
                         // مواصفة المستخدم: أفقي 10–12، رأسي 6–7.
@@ -6771,7 +6879,7 @@ class _ChatScreenState extends State<ChatScreen>
                     ),
                   ),
                 Padding(
-                  padding: barePhoto
+                  padding: (barePhoto || bareDoc)
                       ? EdgeInsets.zero
                       : const EdgeInsetsDirectional.symmetric(horizontal: 5), // design-lint: ok (حشوة النص 5 + 4 = 9)
                   child: Column(
@@ -6804,7 +6912,8 @@ class _ChatScreenState extends State<ChatScreen>
                 if (message.isFile && !message.isVideo)
                   _fileBubble(
                     message,
-                    meta: inlineFileMeta ? _meta(message, mine: mine) : null,
+                    flush: bareDoc,
+                    meta: bareDoc ? _meta(message, mine: mine) : null,
                   ),
                 if (message.isVoice) _voiceBubble(message, mine: mine),
                 // الفيديو من غير تعليق: محتواه هو اسم الملف، وكان بيترسم
@@ -6820,7 +6929,7 @@ class _ChatScreenState extends State<ChatScreen>
                 // محفوظين في ميتاداتا الرسالة لو احتجناهم في شاشة تشخيص.
                 // الرسالة الصوتية بتحط وقتها وتكاتها جوه صفها الرفيع، فممنوع
                 // يتكرروا هنا بره الفقاعة.
-                if (isMedia && !message.isVoice && !barePhoto && !inlineFileMeta)
+                if (isMedia && !message.isVoice && !barePhoto && !bareDoc)
                   Padding(
                     // 12: الوقت كان ملزوق في حرف الصورة من تحت.
                     padding: const EdgeInsets.only(top: Space.u12),
@@ -6831,19 +6940,6 @@ class _ChatScreenState extends State<ChatScreen>
                       widthFactor: 1,
                       child: _meta(message, mine: mine),
                     ),
-                  ),
-                if (hasReactions)
-                  // الدوس على شريط التفاعل بيفتح «مين عمل التفاعل» —
-                  // ده سلوك واتساب (والمراجع المفتوحة بتعمله في
-                  // onReactionTap: Dexterfury/flutter_chat_reactions
-                  // reactions_summary_view.dart:32، وjacd007/chatx
-                  // chat_view.dart:1580). قبل كده الدوس كان بيشيل/يحط
-                  // تفاعلي والدوس المطول هو اللي بيفتح القايمة — مقلوب.
-                  ChatReactionChips(
-                    counts: _reactions[message.id]!.counts,
-                    mine: _reactions[message.id]?.mine,
-                    onTap: (emoji) => _showReactors(message, emoji),
-                    onLongPress: (emoji) => _react(message, emoji),
                   ),
                     ],
                   ),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../data/models/message.dart';
+import '../../design/numerals.dart';
 import '../../theme/tokens.dart';
 
 /// فقاعة النص.
@@ -314,7 +315,13 @@ class ChatReplyQuote extends StatelessWidget {
   }
 }
 
-/// شرائح التفاعلات تحت الفقاعة.
+/// شرائح التفاعلات المعلّقة على طرف الفقاعة.
+///
+/// الشكل والموضع مقاسين من لقطة المستخدم (1080×2400):
+///   القطر 76px = 29dp، والحلقة حواليها 6px = 2.5dp بلون خلفية الشات
+///   (#0B1014) — هي اللي بتفصل الشريحة عن الفقاعة لما تتركب على حرفها.
+///   الشريحة بتقعد على الزاوية السفلية عند نهاية الفقاعة، متداخلة معاها
+///   ~2dp، والمسافة من حرف الفقاعة 21px = 8dp.
 ///
 /// ودجت عرض بس: الأعداد والتفاعل بتاعي بيوصلوا جاهزين من الشات، والضغط
 /// بيرجع للشات يعمل اللي هو عارفه.
@@ -327,74 +334,92 @@ class ChatReactionChips extends StatelessWidget {
     required this.onLongPress,
   });
 
+  /// قطر الشريحة (76px × 412/1080).
+  static const double diameter = 29;
+
+  /// حلقة بلون خلفية الشات حوالين الشريحة (6px).
+  static const double ring = 2.5;
+
+  /// المسافة بين شرايح متعددة.
+  static const double gap = 4;
+
   /// الإيموجي وعدد اللي عملوه.
   final Map<String, int> counts;
 
   /// التفاعل بتاعي أنا، لو فيه.
   final String? mine;
 
-  /// دوسة عادية: احط/شيل تفاعلي.
+  /// دوسة عادية: مين عمل التفاعل ده (زي واتساب).
   final ValueChanged<String> onTap;
 
-  /// دوسة مطولة: مين عمل التفاعل ده.
+  /// دوسة مطولة: احط/شيل تفاعلي.
   final ValueChanged<String> onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final c = AppChatColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.u4),
-      child: Wrap(
-        spacing: 4,
-        children: counts.entries.map((e) {
-          final selected = mine == e.key;
-          // الشريحة بتنبض لما تظهر أو يتغير عددها (popCurve).
-          // الـGestureDetector بره الأنيميشن المشغول بـkey: لو المفتاح
-          // اتغيّر فوقه (تفاعل جديد وصل والصباع على الشريحة) الودجت كانت
-          // بتتبني من جديد والضغطة بتتلغي.
-          return GestureDetector(
-            onTap: () => onTap(e.key),
-            onLongPress: () => onLongPress(e.key),
-            child: TweenAnimationBuilder<double>(
-              key: ValueKey<String>('reaction-${e.key}-${e.value}-$selected'),
-              tween: Tween<double>(begin: 0.6, end: 1),
-              duration: context.motion.normal,
-              curve: context.motion.popCurve,
-              builder: (context, scale, child) => Transform.scale(
-                scale: scale,
-                child: child,
-              ),
-              child: Container(
-                // المواصفة: شارة التفاعلات 24 على الأقل.
-                constraints: const BoxConstraints(
-                  minHeight: Space.u24,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.u8,
-                  vertical: Space.u1,
-                ),
-                decoration: BoxDecoration(
-                  color: selected ? c.reactionSelectedBg : c.reactionBg,
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(
-                    color: selected
-                        ? context.colors.accentGold
-                        : context.colors.accentGoldBorder,
-                  ),
-                ),
-                child: Text(
-                  '${e.key} ${e.value}',
-                  style: TextStyle(
-                    fontSize: 12, // design-lint: ok (حجم ثابت مقصود لعنصر صغير جوه المكوّن)
-                    fontWeight: FontWeight.w600,
-                    height: 1.1,
-                    color: selected ? c.reactionSelectedText : c.reactionText,
-                  ),
-                ),
-              ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (final MapEntry<String, int> e in counts.entries)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: gap),
+            child: _chip(context, c, e.key, e.value),
+          ),
+      ],
+    );
+  }
+
+  Widget _chip(
+    BuildContext context,
+    AppChatColors c,
+    String emoji,
+    int count,
+  ) {
+    final bool selected = mine == emoji;
+    // الرقم بيتعرض من ٢ وطالع بس: واتساب مابيحطش «١» جنب الإيموجي.
+    final bool withCount = count > 1;
+    // الـGestureDetector بره الأنيميشن المشغول بـkey: لو المفتاح اتغيّر
+    // فوقه (تفاعل جديد وصل والصباع على الشريحة) الودجت كانت بتتبني من
+    // جديد والضغطة بتتلغي.
+    return GestureDetector(
+      onTap: () => onTap(emoji),
+      onLongPress: () => onLongPress(emoji),
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey<String>('reaction-$emoji-$count-$selected'),
+        tween: Tween<double>(begin: 0.6, end: 1),
+        duration: context.motion.normal,
+        curve: context.motion.popCurve,
+        builder: (BuildContext ctx, double scale, Widget? child) =>
+            Transform.scale(scale: scale, child: child),
+        child: Container(
+          constraints: const BoxConstraints(minWidth: diameter, minHeight: diameter),
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: withCount ? Space.u6 : 0,
+          ),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            // لون شريحة واتساب المقاس من اللقطة: #1F272A (نفس الوارد).
+            color: selected ? c.reactionSelectedBg : c.incomingBubble,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            border: Border.all(
+              // الحلقة بلون خلفية الشات في الحالتين — دي اللي بتفصل
+              // الشريحة عن الفقاعة، زي اللقطة بالظبط. تفاعلي أنا بيتعلّم
+              // بلون الشريحة نفسها مش بحلقة ملوّنة.
+              color: c.chatBackground,
+              width: ring,
             ),
-          );
-        }).toList(),
+          ),
+          child: Text(
+            withCount ? '$emoji ${Ar.number(count)}' : emoji,
+            style: TextStyle(
+              fontSize: withCount ? 11 : 16, // design-lint: ok (مقاس من اللقطة)
+              fontWeight: FontWeight.w600,
+              height: 1.0,
+              color: c.reactionText,
+            ),
+          ),
+        ),
       ),
     );
   }
