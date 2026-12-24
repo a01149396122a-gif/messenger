@@ -353,10 +353,25 @@ class AuthService {
         msg.contains('5.7.9');
   }
 
+  /// رد مسار الاسترجاع لما الإيميل مش متسجل.
+  ///
+  /// نفس صيغة «لو … يبقى …»: مفيش فرق بين «الإيميل متسجل» و«مش متسجل»،
+  /// فمحدش يقدر يجرّب إيميلات ويعرف المسجل منها.
+  static const String recoveryNeutral =
+      'لو الإيميل ده متسجل عندنا، هيوصلك كود لإعادة تعيين كلمة السر.';
+
+  /// السيرفر بيقول «user not found» لما الإيميل مش متسجل.
+  static bool isUserNotFound(Object error) =>
+      error is AuthException &&
+      error.message.toLowerCase().contains('user not found');
+
   /// زي [arabicError] بس لمسار استرجاع كلمة السر: بيعرف فشل إرسال كود
-  /// الاسترجاع ويقول للمستخدم السبب بدل «حصل خطأ غير متوقع».
+  /// الاسترجاع ويقول للمستخدم السبب بدل «حصل خطأ غير متوقع»، ومش بيقول
+  /// إن الإيميل متسجل ولا لأ — «مفيش حساب بالإيميل ده» كانت بتسمح لأي حد
+  /// يعرف الإيميلات المسجلة واحد ورا التاني.
   static String recoveryError(Object error) {
     if (isRecoveryEmailFailure(error)) return recoveryEmailError;
+    if (isUserNotFound(error)) return recoveryNeutral;
     return arabicError(error);
   }
 

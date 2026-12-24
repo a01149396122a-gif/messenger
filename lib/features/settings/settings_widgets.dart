@@ -79,6 +79,10 @@ Widget settingsPrimaryButton(
   required String label,
   VoidCallback? onPressed,
   bool loading = false,
+  // `false` جوه حوارات (`AlertDialog.actions`): `Size.fromHeight` معناها
+  // عرض لانهائي، فـOverflowBar كان بيمدّد الزرار على عرض الحوار ويقص
+  // اللي جنبه («إلغاء»). الشيتات والشاشات بتسيبها `true` زي ما هي.
+  bool expand = true,
 }) {
   final enabled = onPressed != null && !loading;
   return Pressable(
@@ -87,7 +91,9 @@ Widget settingsPrimaryButton(
     child: FilledButton(
       onPressed: enabled ? onPressed : null,
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(Sizes.touchTargetMin),
+        minimumSize: expand
+            ? const Size.fromHeight(Sizes.touchTargetMin)
+            : const Size(Sizes.touchTargetMin, Sizes.touchTargetMin),
         backgroundColor: context.colors.accentGold,
         foregroundColor: context.colors.onAccentGold,
         disabledBackgroundColor: context.colors.card,

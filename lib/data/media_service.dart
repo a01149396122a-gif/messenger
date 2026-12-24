@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
@@ -52,7 +53,7 @@ class ImageFormatUnsupported implements Exception {
   final String name;
 
   String get message =>
-      'الصورة دي بصيغة مش مدعومة — حوّلها JPG وابعت تاني';
+      'الصورة دي مش بتتفتح — يمكن تكون تالفة أو بصيغة مش مدعومة. جرّب صورة تانية';
 }
 
 /// إذن الكاميرا مرفوض (أو مقفول نهائيًا) فالكاميرا مش هتفتح.
@@ -387,6 +388,38 @@ class MediaService {
     final File? file = media.localFile;
     if (file == null) return null;
     return ImageThumbnail.dimensionsOf(file);
+  }
+
+  /// هل البيانات دي بتتفك كصورة فعلًا؟
+  ///
+  /// الامتداد والتوقيع مش دليل على صورة سليمة: ملف `.jpg` اتقطع في النص
+  /// بيعدّي الاتنين، ويتحسب `isImage`، ويترفع — والطرف التاني بيشوف مربع
+  /// مكسور. بنقرا هيدر الصورة بس ([ui.ImageDescriptor])، رخيص ومش بيفك
+  /// البكسلات كلها.
+  static Future<bool> imageDecodes(PickedMedia media) async {
+    final File? file = media.localFile;
+    if (file != null) {
+      final ({int width, int height})? dims =
+          await ImageThumbnail.dimensionsOf(file);
+      return dims != null && dims.width > 0 && dims.height > 0;
+    }
+    final Uint8List? bytes = media.bytes;
+    if (bytes == null || bytes.isEmpty) return false;
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    try {
+      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      return descriptor.width > 0 && descriptor.height > 0;
+    } on UnsupportedError {
+      // منصة مش بتدعم قراءة الهيدر: مش بنمنع الرفع بسبب كده.
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
   }
 
   /// نسخة مضغوطة من الصورة + الأصل، عشان المستخدم يختار.
@@ -795,6 +828,12 @@ class MediaService {
       final override = debugUpload;
       if (override != null) {
         return await override(chatId: chatId, uid: uid, media: payload);
+      }
+      // الباب الأخير قبل الشبكة: صورة مش بتتفك مش بتترفع. قبل كده كانت
+      // البايتات التالفة بتوصل للطرف التاني كفقاعة مكسورة، والمستخدم بيدوس
+      // «إعادة» على الفاضي لأن نفس الملف هيفشل كل مرة.
+      if (payload.isImage && !await imageDecodes(payload)) {
+        throw ImageFormatUnsupported(payload.name);
       }
       if (payload.size > limitFor(mime: payload.mime, isVideo: payload.isVideo)) {
         throw MediaTooLarge(payload.size);

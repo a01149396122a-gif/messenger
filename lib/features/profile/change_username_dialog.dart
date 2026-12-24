@@ -273,6 +273,9 @@ class _ChangeUsernameDialogState extends State<_ChangeUsernameDialog> {
         context,
         label: 'حفظ',
         loading: _busy,
+        // الحوار بيحط الأزرار في OverflowBar: عرض طبيعي عشان «إلغاء»
+        // يفضل جنبه بدل ما يتقص.
+        expand: false,
         onPressed: _save,
       ),
     ];

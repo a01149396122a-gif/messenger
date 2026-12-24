@@ -1543,6 +1543,21 @@ class _MediaViewerState extends State<MediaViewer>
     _waitChains.remove(path);
     _waitStartedAt.remove(path);
     _waitTimers.remove(path)?.cancel();
+    // الـFuture اللي فشل بيفضل محفوظ في `_files`، فإعادة البناء كانت
+    // بتقراه تاني بنفس النتيجة وترجّع «الصورة مش متاحة» فورًا — الزر كان
+    // ميّت. بنشيله، وبنمسح الملف وسبب الفشل من الكاش، عشان المحاولة
+    // الجديدة تنزّل من الأول.
+    _files.remove(path);
+    unawaited(MediaCache.instance.evict(path));
+    if (kIsWeb && widget.resolveUrl != null) {
+      // على الويب الفشل غالبًا لينك موقّع ميت: بننسى القديم ونطلب جديد.
+      final int index = _safeIndex;
+      _urls.remove(index);
+      _thumbUrls.remove(index);
+      unawaited(widget.resolveUrl!(path).then((String? url) {
+        _queueResolvedUrl(index, url, thumb: false);
+      }));
+    }
     setState(() {});
   }
 

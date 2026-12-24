@@ -272,7 +272,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     if (raw == null || !mounted) return;
 
-    setState(() => _avatarBusy = true);
     final rawBytes = raw;
     try {
       if (!mounted) return;
@@ -282,6 +281,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
       if (cropped == null || !mounted) return;
+      // السبينر بيبدأ بعد ما شاشة القص تقفل: قبل كده كان بيبدأ قبلها،
+      // فالمستخدم كان بيرجع من القص يلاقي دايرة سودا مكان بادج الكاميرا.
+      setState(() => _avatarBusy = true);
       final jpeg = await AvatarService.instance.compress(cropped);
       final path = await AvatarService.instance.upload(
         uid: widget.me.id,
@@ -801,14 +803,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         bottom: -Space.u4,
                         end: -Space.u4,
                         child: _avatarBusy
+                            // نفس ألوان AvatarEditBadge: خلفية accentGold
+                            // والسبينر onAccentGold. قبل كده كانت الخلفية
+                            // `surface` والسبينر غامق عليها، فالشكل كان
+                            // دايرة سودا فاضية بدل مؤشر شغل.
                             ? Container(
                                 width: Sizes.touchTargetMin,
                                 height: Sizes.touchTargetMin,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: context.colors.surface,
+                                  color: context.colors.accentGold,
                                   border: Border.all(
-                                    color: context.colors.border,
+                                    color: context.colors.surface,
                                     width: Sizes.borderWidth,
                                   ),
                                 ),

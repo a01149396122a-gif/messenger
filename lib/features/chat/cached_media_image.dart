@@ -342,13 +342,24 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
   /// الودجت النهائي لمصدر جاهز (ملف أو لينك) — نفس الرسم في الحالتين:
   /// أول إطار من كاش الرام، وبعد بحث asynchronous.
   Widget _picture(BuildContext context, Object source) {
-    Widget broken(BuildContext context, Object error, StackTrace? stack) =>
-        widget.errorWidget ??
-        SizedBox(
-          width: widget.width,
-          height: widget.height,
-          child: const Center(child: Icon(Icons.broken_image_outlined)),
-        );
+    // فشل الرسم (فك ترميز صورة تالفة مثلًا) لازم يعدّي على نفس مسار
+    // `errorBuilder` اللي بيوصّل `onError` للفقاعة. قبل كده كان بيرجّع
+    // `errorWidget` وبس، فالصورة تبان مكسورة والتك يفضل ✓ نجاح لأن
+    // الشات عمره ما عرف إن العرض فشل.
+    Widget broken(BuildContext context, Object error, StackTrace? stack) {
+      final builder = widget.errorBuilder;
+      if (builder != null) {
+        final String? reason =
+            MediaCache.instance.lastFailureFor(widget.path);
+        return builder(context, reason);
+      }
+      return widget.errorWidget ??
+          SizedBox(
+            width: widget.width,
+            height: widget.height,
+            child: const Center(child: Icon(Icons.broken_image_outlined)),
+          );
+    }
     Widget framed(Widget child, int? frame) {
       // مفيش فريم لسه: الـplaceholder بيفضل في مكان الصورة بدل مربع
       // فاضي بين اللينك وأول رسم.

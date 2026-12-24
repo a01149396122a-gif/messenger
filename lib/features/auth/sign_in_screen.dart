@@ -545,8 +545,14 @@ class _SignInScreenState extends State<SignInScreen> {
                             onFieldSubmitted: (_) => _busy ? null : _submit(),
                             validator: (v) {
                               if ((v ?? '').isEmpty) return 'اكتب كلمة السر';
-                              if ((v ?? '').length < 6)
+                              // الطول بيتحقق منه في التسجيل بس. في الدخول
+                              // الحساب موجود بالفعل وسياسة السيرفر هي
+                              // المرجع، والقيد هنا كان بيمنع الطلب من
+                              // الوصول للسيرفر أصلاً لحساب بكلمة سر أقدم
+                              // من ٦ حروف.
+                              if (_isSignUp && (v ?? '').length < 6) {
                                 return 'كلمة السر قصيرة';
+                              }
                               return null;
                             },
                           ),

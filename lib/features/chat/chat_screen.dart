@@ -6994,7 +6994,10 @@ class _ChatScreenState extends State<ChatScreen>
         alignment: (mine == _ChatBubbleSide.outgoingAtStart)
             ? AlignmentDirectional.centerStart
             : AlignmentDirectional.centerEnd,
-        widthFactor: 1,
+        // من غير widthFactor: الـAlign بياخد عرض الصف كله فيحاذي الصف على
+        // جهة المرسل. مع widthFactor: 1 كان بيتقلّص لعرض ابنه، والـColumn
+        // اللي فوقه (crossAxisAlignment الافتراضي center) كان بيوسّطه
+        // في الشاشة — فالألبوم كان بيطلع في النص بدل جهة صاحبه.
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -7032,34 +7035,32 @@ class _ChatScreenState extends State<ChatScreen>
     if (!hasReactions) return core;
 
     final bool atStart = mine == _ChatBubbleSide.outgoingAtStart;
-    // الشيب بيتحضن مع الفقاعة في Column، مش Positioned في Stack.
+    // الشيب في Stack فوق الفقاعة، مش طفل في Column.
     //
-    // السبب (مقاس على الشجرة): الـStack كان بعرض **الصف** (٣٥٧px) مش عرض
-    // الفقاعة (٣٢٥)، فالشيب كان بيتحاذى على حرف الصف ويقع بره الفقاعة
-    // بـ~١٦px، و`bottom` كان بيتقاس من قاع الصف. العمود عرضه = عرض أوسع
-    // عنصر (الفقاعة)، فالشيب بيتحاذى على حرفها، و`Transform.translate`
-    // بـ`-diameter/2` بيخلّي نصه فوق الحرف ونصه تحته مهما كان ارتفاع
-    // الفقاعة.
-    final Widget bubbleStack = Column(
-      mainAxisSize: MainAxisSize.min,
-      // الشيب على **أول** الرسالة دايمًا (ناحية بداية النص، يعني اليمين في
-      // RTL) — عبدالله طلبها كده صريح. مش على ناحية الذيل.
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // طفل الـColumn بيحجز ارتفاعه في التخطيط، فكل رسالة عليها تفاعل كان
+    // تحتها ~29dp فراغ زيادة، و`Transform.translate` بتزحزح الرسم بس مش
+    // الحجز. الـStack بيرسم الشيب بره صندوق الفقاعة من غير ما يحجز مساحة —
+    // الهامش السفلي `_reactionHang` هو المساحة المحجوزة أصلًا.
+    //
+    // الإحداثيات من **حرف الفقاعة** مش من صندوق الـStack: صندوق الـStack
+    // هو الفقاعة + هامشها الجانبي، فبنزوّد الهامش على الـinset. من غيره
+    // الشيب كان بيطلع بره حرف الفقاعة بـ11dp (مقاس في p27_chip_test).
+    final double bubbleStartInset = mine ? 12 : 19;
+    final Widget bubbleStack = Stack(
+      clipBehavior: Clip.none,
       children: <Widget>[
         core,
         if (hasReactions)
-          Transform.translate(
-            offset: const Offset(0, -(ChatReactionChips.diameter + 6)),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: _reactionChipInset,
-              ),
-              child: ChatReactionChips(
-                counts: _reactions[message.id]!.counts,
-                mine: _reactions[message.id]?.mine,
-                onTap: (String emoji) => _showReactors(message, emoji),
-                onLongPress: (String emoji) => _react(message, emoji),
-              ),
+          PositionedDirectional(
+            // نص القطر لفوق من قاع الهامش = مركز الشيب على حرف الفقاعة:
+            // نصه فوق الحرف ونصه تحته مهما كان ارتفاع الفقاعة.
+            bottom: _reactionHang - ChatReactionChips.diameter / 2,
+            start: bubbleStartInset + _reactionChipInset,
+            child: ChatReactionChips(
+              counts: _reactions[message.id]!.counts,
+              mine: _reactions[message.id]?.mine,
+              onTap: (String emoji) => _showReactors(message, emoji),
+              onLongPress: (String emoji) => _react(message, emoji),
             ),
           ),
       ],
@@ -7407,9 +7408,9 @@ class _ChatScreenState extends State<ChatScreen>
                 if ((!isMedia || _hasUserCaption(message)) &&
                     !_isVideoNameOnly(message)) ...<Widget>[
                   _messageText(message, mine: mine),
-                  // كارت معاينة اللينك تحت النص (لينك واحد بس، ومفيش حاجة لو
-                  // مفيش معاينة).
-                  MessageLinkPreview(text: message.content),
+                  // مفيش كارت معاينة تاني هنا: `_messageText` بيرجّع الفقاعة
+                  // ومعاها الكارت جواها، فالنداء التاني كان بيرسم الكارت
+                  // مرتين تحت بعض في أي رسالة ميديا بتعليق فيه لينك.
                 ],
                 // سطر «وفّرت ٦٤٪» اتشال من الفقاعة: ده كلام للمطورين مش
                 // للمستخدم، وكان بيبان تحت كل صورة مرسلة. الحجمين لسه

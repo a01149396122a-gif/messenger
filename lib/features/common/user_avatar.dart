@@ -24,6 +24,45 @@ bool isStorageAvatarPath(String? value) {
   return path.startsWith('avatar/') || path.startsWith('chat/');
 }
 
+/// كاش لينكات التوقيع على الويب.
+///
+/// [MediaService.signedUrl] نداء شبكة، والودجت الواحد بيطلب الصورة أكتر من
+/// مرة (إعادة بناء، تغيير في المتجر، نفس الشخص في أكتر من مكان)، وكان كل
+/// طلب بيستنى الشبكة من الأول — فالصورة كانت تتأخر وتفضل الأيقونة
+/// الافتراضية مكانها. اللينك الموقّع صالح فترة، فبنحتفظ بيه.
+class _SignedUrlCache {
+  _SignedUrlCache._();
+
+  static const Duration _ttl = Duration(minutes: 45);
+  static const int _maxEntries = 64;
+  static final Map<String, _SignedUrlEntry> _entries =
+      <String, _SignedUrlEntry>{};
+
+  static String? get(String path) {
+    final _SignedUrlEntry? entry = _entries[path];
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.at) > _ttl) {
+      _entries.remove(path);
+      return null;
+    }
+    return entry.url;
+  }
+
+  static void put(String path, String url) {
+    if (_entries.length >= _maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
+    _entries[path] = _SignedUrlEntry(url, DateTime.now());
+  }
+}
+
+class _SignedUrlEntry {
+  const _SignedUrlEntry(this.url, this.at);
+
+  final String url;
+  final DateTime at;
+}
+
 /// صورة بروفايل/جروب زي واتساب:
 ///
 /// - بتتحمّل من الكاش على القرص (مرة واحدة في عمر الجهاز).
@@ -163,9 +202,17 @@ class _UserAvatarState extends State<UserAvatar> {
     if (!MediaDownloadPreferences.instance.allowsKind(MediaKind.images)) {
       return;
     }
-    final source = kIsWeb
-        ? await MediaService.instance.signedUrl(next)
-        : await MediaCache.instance.get(next);
+    String? source;
+    if (kIsWeb) {
+      source = _SignedUrlCache.get(next);
+      if (source == null) {
+        source = await MediaService.instance.signedUrl(next);
+        if (source != null) _SignedUrlCache.put(next, source);
+      }
+    } else {
+      final File? cached = await MediaCache.instance.get(next);
+      source = cached?.path;
+    }
     if (!mounted || token != _loadToken) return;
     // فشل التنزيل مش سبب كافٍ إن الصورة اللي معروضة تختفي.
     if (source == null && _imageSource != null) return;
@@ -191,6 +238,25 @@ class _UserAvatarState extends State<UserAvatar> {
         alignment: Alignment.center,
         child: Icon(
           widget.isGroup ? Icons.groups : Icons.person,
+          size: widget.radius * 1.15,
+          color: context.colors.textSecondary,
+        ),
+      );
+    }
+    // الشخص اللي بلا صورة: دايرة سطح وأيقونة شخص — زي واتساب. الكومنت
+    // فوق بيقول «مفيش حرف للشخص» والكود كان بيرسم الحرف، فالصورة كانت
+    // بتبان كأنها بقت حرف في نص التحميل. الحرف فضل للجروبات بس.
+    if (!widget.isGroup) {
+      return Container(
+        width: diameter,
+        height: diameter,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: context.colors.border,
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.person,
           size: widget.radius * 1.15,
           color: context.colors.textSecondary,
         ),

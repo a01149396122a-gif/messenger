@@ -4,9 +4,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../data/media_cache.dart';
 import '../../design/numerals.dart';
 import '../../theme/chat_colors.dart';
 import '../../theme/design_tokens.dart';
+import 'cached_media_image.dart';
 
 /// بطاقة المستند جوه الفقاعة — زي واتساب ٢٠٢٦.
 ///
@@ -252,12 +254,16 @@ class _Preview extends StatelessWidget {
     if (_isImage && p != null) {
       return GestureDetector(
         onTap: onTap,
-        child: Image.file(
-          File(p),
+        // `path` مسار تخزين جوه الباكت مش ملف على الجهاز، فـ`Image.file`
+        // كان بيفشل دايمًا والبطاقة تطلع ورقة بيضاء. CachedMediaImage
+        // بتحوّل المسار لملف محلي (وبتنزّله) زي فقاعة الصورة بالظبط.
+        child: CachedMediaImage(
+          path: p,
+          alwaysLoad: true,
+          decodeWidth: DocCardMetrics.width,
           fit: BoxFit.cover,
           // ملف مش موجود أو مش صورة: الورقة البيضاء بدل مربع أحمر.
-          errorBuilder: (BuildContext ctx, Object error, StackTrace? st) =>
-              _sheet(c),
+          errorWidget: _sheet(c),
         ),
       );
     }
@@ -503,13 +509,22 @@ String fileFormatLabel(String name, String? mime) {
 Future<int?> documentPageCountAsync(String? path, {int window = 256 << 10}) async {
   if (path == null || path.isEmpty) return null;
   if (_pageCountCache.containsKey(path)) return _pageCountCache[path];
+  // `path` مسار تخزين جوه الباكت مش ملف على الجهاز، فـ`File(path)` كان
+  // بيفشل دايمًا وعدد الصفحات ما كانش بيظهر أبدًا. بنقرا الملف المحلي من
+  // الكاش لو اتنزّل، ولو لسه مش متنزّل مفيش رقم والسطر بيتعرض من غيره.
+  File? local;
+  try {
+    local = await MediaCache.instance.lookup(path);
+  } catch (_) {
+    // على الويب مفيش ملفات على القرص: مفيش عدد صفحات يتقرا.
+    local = null;
+  }
   int? pages;
   try {
-    final File f = File(path);
-    if (await f.exists()) {
-      final int len = await f.length();
+    if (local != null && await local.exists()) {
+      final int len = await local.length();
       if (len > 0) {
-        final RandomAccessFile raf = await f.open();
+        final RandomAccessFile raf = await local.open();
         try {
           final int head = len < window ? len : window;
           pages = _pdfPages(

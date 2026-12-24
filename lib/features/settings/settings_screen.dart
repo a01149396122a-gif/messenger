@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/app_design.dart';
 import '../../design/app_motion.dart';
 
 import '../../data/app_version.dart';
 import '../../data/auth_service.dart';
+import '../../data/avatar_store.dart';
 import '../../data/chat_repository.dart';
 import '../../data/ar_text.dart';
 import '../../data/models/app_user.dart';
@@ -69,9 +71,21 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  /// رقم الدعم مش مكتوب جوه الويدجت: بيتحدد وقت البناء
+  /// بـ`--dart-define=SUPPORT_PHONE`، فالبايلد اللي مش عايز الرقم فيه
+  /// بيتبني من غير أي تعديل كود. الافتراضي هو الرقم الحالي عشان الكارت
+  /// مايفضاش في البايلدات اللي بتتبني دلوقتي.
+  static const String _supportPhone =
+      String.fromEnvironment('SUPPORT_PHONE', defaultValue: '+201120269070');
+
   late String _displayName = widget.me.displayName;
   late String _username = widget.me.username;
   String? _about;
+
+  /// الصورة اللي الهيدر بيعرضها. بتيجي من الشاشة نفسها (المتجر أو
+  /// السيرفر) مش من `widget.me` اللي بيفضل على القيمة اللي الأب بعتها
+  /// وقت ما الشاشة اتفتحت — فالصورة كانت تفضل قديمة بعد تغييرها.
+  late String? _avatarPath = widget.me.avatarUrl;
   String? _version;
   bool _signingOut = false;
   final ScrollController _scroll = ScrollController();
@@ -92,7 +106,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadAvatar());
     unawaited(_loadVersion());
+  }
+
+  @override
+  void didUpdateWidget(SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // الأب ممكن يبعت مستخدم محدّث والشاشة مفتوحة: من غير ده الهيدر بيفضل
+    // على الاسم والصورة القديمين.
+    if (oldWidget.me.id != widget.me.id) {
+      _displayName = widget.me.displayName;
+      _username = widget.me.username;
+      _avatarPath = widget.me.avatarUrl;
+      unawaited(_load());
+      unawaited(_loadAvatar());
+      return;
+    }
+    if (oldWidget.me.displayName != widget.me.displayName) {
+      _displayName = widget.me.displayName;
+    }
+    if (oldWidget.me.username != widget.me.username) {
+      _username = widget.me.username;
+    }
+    if (oldWidget.me.avatarUrl != widget.me.avatarUrl) {
+      _avatarPath = widget.me.avatarUrl;
+    }
   }
 
   Future<void> _load() async {
@@ -107,6 +146,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {
       // Keep the last known profile if network is unavailable.
     }
+  }
+
+  /// مسار الصورة من المتجر (أحدث قيمة وصلت لحظيًا)، وإلا من السيرفر مرة
+  /// واحدة. المتجر بيجمّع النداءات، فمفيش طلب زيادة لكل مكان بيعرض
+  /// الصورة.
+  Future<void> _loadAvatar() async {
+    final uid = widget.me.id;
+    String? path = AvatarStore.instance.userPath(uid);
+    path ??= await AvatarStore.instance.resolveUser(uid);
+    if (!mounted || path == null || path == _avatarPath) return;
+    setState(() => _avatarPath = path);
   }
 
   bool _checkingUpdate = false;
@@ -246,6 +296,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         margin: const EdgeInsets.all(Space.u16),
       ),
     );
+  }
+
+  /// نسخ رقم الدعم. على الويب `Clipboard.setData` ممكن يرمي (متصفح منع
+  /// الـclipboard) — لازم رد للمستخدم بدل ما الضغطة تعدّي صامتة.
+  Future<void> _copySupportPhone() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: _supportPhone));
+      _toast('اتنسخ رقم الدعم');
+    } catch (_) {
+      _toast('مش قادر أنسخ الرقم');
+    }
   }
 
   Future<void> _open(Widget screen) async {
@@ -388,7 +449,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: UserAvatar(
                         uid: widget.me.id,
                         name: _displayName,
-                        path: widget.me.avatarUrl,
+                        path: _avatarPath,
                         radius: avatar / 2,
                       ),
                     ),
@@ -529,16 +590,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     SizedBox(height: context.spacing.xs),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        '+201120269070', // numerals-lint: ok (رقم تليفون)
-                        style: context.typography.subtitle.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: context.colors.textPrimary,
+                    // الرقم بقى عنصر بيتلمس: ضغطة بتنسخه، وقارئ الشاشة
+                    // بيعلن إنه زرار. قبل كده كان Text ميت من غير أي فعل.
+                    if (_supportPhone.isNotEmpty)
+                      Semantics(
+                        button: true,
+                        label: 'رقم الدعم — اضغط تنسخه',
+                        excludeSemantics: true,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            onTap: _copySupportPhone,
+                            borderRadius: BorderRadius.circular(Radii.r8),
+                            child: Padding(
+                              padding: EdgeInsetsDirectional.symmetric(
+                                horizontal: Space.u8,
+                                vertical: Space.u4,
+                              ),
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  _supportPhone,
+                                  style: context.typography.subtitle.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: context.colors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
