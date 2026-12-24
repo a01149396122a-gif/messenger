@@ -4844,7 +4844,24 @@ class _ChatScreenState extends State<ChatScreen>
       alwaysLoad: mine,
       overlay: overlayWithBadge,
       onTap: () => unawaited(_showImage(path)),
+      onError: (String? reason) => _markMediaFailed(message.id),
     );
+  }
+
+  /// الصورة فشلت في التحميل أو الفك: بنعلّمها فشل عشان التك يبقى علامة
+  /// خطأ بدل ✓ (الرسالة نفسها متحفوظة، فال✓ كانت بتقول للمستخدم إن كل
+  /// حاجة تمام والصورة مش ظاهرة). بنسجّل مرة واحدة لكل رسالة.
+  void _markMediaFailed(String messageId) {
+    if (_manualMedia[messageId]?.failure != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_manualMedia[messageId]?.failure != null) return;
+      setState(() {
+        _manualMedia[messageId] = const _ManualMediaState(
+          failure: VideoFailureReason.unknown,
+        );
+      });
+    });
   }
 
   /// ملصق: من غير فقاعة زي واتساب، وحجم ثابت.

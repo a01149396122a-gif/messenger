@@ -20,6 +20,7 @@ import 'cached_media_image.dart';
 class ChatImageBubble extends StatelessWidget {
   const ChatImageBubble({
     super.key,
+    this.onError,
     required this.path,
     required this.width,
     required this.height,
@@ -28,6 +29,10 @@ class ChatImageBubble extends StatelessWidget {
     required this.onTap,
     this.overlay,
   });
+
+  /// بيتنادى لما الصورة تفشل في التحميل أو الفك.
+  /// الشات بيستخدمه عشان يعلّم الرسالة كفشل بدل ما يعرض ✓ كاذبة.
+  final void Function(String? reason)? onError;
 
   /// مسار الملف في التخزين.
   final String path;
@@ -78,6 +83,10 @@ class ChatImageBubble extends StatelessWidget {
                 onTap: onTap,
                 placeholder: const _MediaSkeleton(width: 200, height: 150),
                 errorWidget: const ChatMediaBroken(width: 120, height: 90),
+                errorBuilder: (BuildContext ctx, String? reason) {
+                  onError?.call(reason);
+                  return const ChatMediaBroken(width: 120, height: 90);
+                },
               ),
               if (overlay != null)
                 PositionedDirectional(
@@ -111,6 +120,13 @@ class ChatImageBubble extends StatelessWidget {
               width: skeletonWidth,
               height: skeletonHeight,
             ),
+            errorBuilder: (BuildContext ctx, String? reason) {
+              onError?.call(reason);
+              return ChatMediaBroken(
+                width: skeletonWidth,
+                height: skeletonHeight,
+              );
+            },
           ),
           if (overlay != null)
             PositionedDirectional(
