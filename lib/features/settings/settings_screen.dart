@@ -27,6 +27,7 @@ import 'appearance_screen.dart';
 import 'chats_settings_screen.dart';
 import 'data_storage_screen.dart';
 import 'notifications_settings_screen.dart';
+import '../admin/admin_reports_tile.dart';
 import 'linked_devices_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'settings_cover_backdrop.dart';
@@ -645,6 +646,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               // واتساب بيكتب مصدر اللغة كمان (فريم ١٠٤): «العربية (لغة الجهاز)».
               subtitle: 'العربية (لغة الجهاز)',
               showChevron: false),
+          // صف البلاغات: بيظهر للمراجعين بس (الفحص جوه الصف نفسه).
+          AdminReportsTile(chat: widget.repository),
           SettingsTile(
               icon: Icons.system_update_alt_rounded,
               title: 'تحديث التطبيق',

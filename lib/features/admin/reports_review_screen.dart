@@ -1,0 +1,323 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/chat_repository.dart';
+import '../../data/models/content_report.dart';
+import '../../design/app_motion.dart';
+import '../../design/numerals.dart';
+import '../../theme/tokens.dart';
+import '../../widgets/app_empty_state.dart';
+import '../settings/settings_widgets.dart';
+import 'reports_repository.dart';
+
+/// مراجعة البلاغات — للمالك/الفريق بس.
+///
+/// الشاشة دي بتخلّي وعد شاشة الإبلاغ («هيوصل لفريق المراجعة») حقيقي:
+/// البلاغات اللي بتتكتب في `content_reports` بقت بتتقرا، وكل بلاغ ليه
+/// إجراء (حظر / تجاهل) بيكتب حالته على الصف نفسه.
+class ReportsReviewScreen extends StatefulWidget {
+  const ReportsReviewScreen({
+    super.key,
+    required this.reports,
+    required this.chat,
+  });
+
+  final ReportsRepository reports;
+
+  /// لتنفيذ الحظر الحقيقي (`blockUser`).
+  final ChatRepository chat;
+
+  @override
+  State<ReportsReviewScreen> createState() => _ReportsReviewScreenState();
+}
+
+class _ReportsReviewScreenState extends State<ReportsReviewScreen> {
+  List<ContentReport>? _items;
+  String? _kind;
+  ReportStatus? _status;
+  String? _error;
+  String? _busyId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final items = await widget.reports.load(kind: _kind, status: _status);
+      if (!mounted) return;
+      setState(() => _items = items);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _items = const <ContentReport>[];
+        _error = 'مقدرتش أجيب البلاغات — جرّب تحدّث';
+      });
+    }
+  }
+
+  Future<void> _block(ContentReport report) async {
+    final userId = report.targetUserId;
+    if (userId == null || userId.isEmpty) {
+      _toast('مش عارف صاحب المحتوى — البلاغ مالهوش هدف محدد');
+      return;
+    }
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('تحظر صاحب المحتوى؟'),
+        content: const Text(
+            'الحظر بيمنع الطرفين من المراسلة، والبلاغ هيتعلّم «اتحظر».'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'احظر',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _busyId = report.id);
+    try {
+      await widget.chat.blockUser(userId);
+      await widget.reports.setStatus(report.id, ReportStatus.blocked);
+      if (!mounted) return;
+      _toast('اتحظر والبلاغ اتقفل');
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      _toast('الحظر ماحصلش — جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _dismiss(ContentReport report) async {
+    setState(() => _busyId = report.id);
+    try {
+      await widget.reports.setStatus(report.id, ReportStatus.dismissed);
+      if (!mounted) return;
+      _toast('البلاغ اتجاهل');
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      _toast('مقدرتش أعلّم البلاغ — جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: SettingsAppBar(
+        'البلاغات',
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'تحديث',
+            onPressed: () => unawaited(_load()),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: DesktopSettingsBody(
+        child: Column(
+          children: <Widget>[
+            _filters(context),
+            Expanded(
+              child: items == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                      ? AppEmptyState(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'مش قادر أجيب البلاغات',
+                          description: _error!,
+                        )
+                      : items.isEmpty
+                          ? const AppEmptyState(
+                              icon: Icons.flag_outlined,
+                              title: 'مفيش بلاغات',
+                              description: 'مفيش بلاغات بالفلتر ده.',
+                            )
+                          : ListView.separated(
+                              itemCount: items.length,
+                              separatorBuilder: (_, __) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (BuildContext context, int index) =>
+                                  _row(context, items[index]),
+                            ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _filters(BuildContext context) {
+    final kinds = <String?, String>{
+      null: 'الكل',
+      'message': 'رسائل',
+      'user': 'أشخاص',
+      'chat': 'مجموعات',
+    };
+    final statuses = <ReportStatus?, String>{
+      null: 'أي حالة',
+      ReportStatus.pending: 'جديد',
+      ReportStatus.blocked: 'اتحظر',
+      ReportStatus.dismissed: 'اتجاهل',
+    };
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16, Space.u8, Space.u16, Space.u8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: Space.u8,
+            children: <Widget>[
+              for (final entry in kinds.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _kind == entry.key,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    setState(() => _kind = entry.key);
+                    unawaited(_load());
+                  },
+                ),
+            ],
+          ),
+          Wrap(
+            spacing: Space.u8,
+            children: <Widget>[
+              for (final entry in statuses.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _status == entry.key,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    setState(() => _status = entry.key);
+                    unawaited(_load());
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, ContentReport report) {
+    final busy = _busyId == report.id;
+    final when = report.createdAt;
+    final stamp = '${Ar.digits('${when.day}/${when.month}')} '
+        '${Ar.clock12(when)}';
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u16, Space.u8, Space.u16, Space.u8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '${report.kindLabel} · ${report.reason}',
+                  style: context.texts.titleMedium,
+                ),
+              ),
+              _StatusBadge(status: report.status),
+            ],
+          ),
+          const SizedBox(height: Space.u4),
+          if (report.targetPreview.isNotEmpty)
+            Text(
+              '«${report.targetPreview}»',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.texts.bodyMedium,
+            ),
+          const SizedBox(height: Space.u4),
+          Text(
+            'بلّغ عنه: ${report.reporterName.isEmpty ? 'مستخدم' : report.reporterName} · $stamp',
+            style: context.texts.bodySmall
+                ?.copyWith(color: context.colors.textSecondary),
+          ),
+          const SizedBox(height: Space.u8),
+          Row(
+            children: <Widget>[
+              TextButton.icon(
+                onPressed: busy || report.status == ReportStatus.blocked
+                    ? null
+                    : () => unawaited(_block(report)),
+                icon: const Icon(Icons.block_rounded, size: Sizes.iconSm),
+                label: Text(report.targetKind == 'chat'
+                    ? 'حظر المنشئ'
+                    : 'حظر'),
+              ),
+              const SizedBox(width: Space.u8),
+              TextButton.icon(
+                onPressed:
+                    busy || report.status != ReportStatus.pending
+                        ? null
+                        : () => unawaited(_dismiss(report)),
+                icon: const Icon(Icons.visibility_off_outlined,
+                    size: Sizes.iconSm),
+                label: const Text('تجاهل'),
+              ),
+              if (busy) ...<Widget>[
+                const SizedBox(width: Space.u12),
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status});
+
+  final ReportStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (status) {
+      ReportStatus.pending => context.colors.primary,
+      ReportStatus.blocked => context.colors.danger,
+      ReportStatus.dismissed => context.colors.textSecondary,
+    };
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          Space.u8, Space.u2, Space.u8, Space.u2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(Radii.r8),
+      ),
+      child: Text(status.label,
+          style: context.texts.labelSmall?.copyWith(color: color)),
+    );
+  }
+}
