@@ -34,6 +34,9 @@ import 'change_username_dialog.dart';
 import '../../theme/tokens.dart';
 import '../../design/numerals.dart';
 
+/// حالة رقم الموبايل كما نعرفها الآن — مش كما نفترضها.
+enum _PhoneState { unknown, linked, unlinked, failed }
+
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -132,24 +135,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
   // الرقم مربوط ولا لأ — بيتقري من السيرفر (my_phone_linked) لأن
   // profiles.phone_hash بقى دايماً null بعد patch_019.
-  bool _phoneLinked = false;
+  //
+  // `unknown` حالة حقيقية مش تفصيلة: قبل ما الرد يوصل الصف كان بيكتب
+  // «اربطه عشان تلاقي أصحابك» لمستخدم مربوط فعلاً وبعدين يقلب. و`failed`
+  // كانت بتسيب الاستثناء طاير من غير ما الشاشة تقول أي حاجة.
+  _PhoneState _phoneState = _PhoneState.unknown;
   bool _contactsDiscovery = false;
+  bool _contactsKnown = false;
+
+  bool get _phoneLinked => _phoneState == _PhoneState.linked;
+
+  String get _phoneSubtitle => switch (_phoneState) {
+        _PhoneState.unknown => 'بيتأكد…',
+        _PhoneState.linked => 'مربوط — بصمة بس، الرقم مش متخزن',
+        _PhoneState.unlinked => 'اربطه عشان تلاقي أصحابك',
+        _PhoneState.failed => 'مش قادر أتأكد دلوقتي — دوس تحاول تاني',
+      };
+
+  Future<void> _loadPhoneState() async {
+    try {
+      final linked = await widget.repository.myPhoneLinked();
+      if (!mounted) return;
+      setState(() => _phoneState =
+          linked ? _PhoneState.linked : _PhoneState.unlinked);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _phoneState = _PhoneState.failed);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     // الحالة بتتقرا من التخزين المحلي — الافتراضي مقفول
     unawaited(ContactsConsent.isEnabled().then((value) {
-      if (mounted && value != _contactsDiscovery) {
-        setState(() => _contactsDiscovery = value);
-      }
+      if (!mounted) return;
+      setState(() {
+        _contactsDiscovery = value;
+        _contactsKnown = true;
+      });
+    }).catchError((Object _) {
+      if (mounted) setState(() => _contactsKnown = true);
     }));
     unawaited(_loadCacheSize());
-    unawaited(widget.repository.myPhoneLinked().then((linked) {
-      if (mounted && linked != _phoneLinked) {
-        setState(() => _phoneLinked = linked);
-      }
-    }));
+    unawaited(_loadPhoneState());
   }
 
   Future<void> _enterInviteCode() async {
@@ -507,7 +536,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       try {
         await widget.repository.clearMyPhoneHash();
         if (!mounted) return;
-        setState(() => _phoneLinked = false);
+        setState(() => _phoneState = _PhoneState.unlinked);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('الرقم اتشال')),
         );
@@ -543,7 +572,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       await widget.repository.setMyPhoneHash(hash);
       if (!mounted) return;
-      setState(() => _phoneLinked = true);
+      setState(() => _phoneState = _PhoneState.linked);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الرقم اتربط')),
       );
@@ -821,6 +850,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       '@$_username',
                       textDirection: TextDirection.ltr,
                       textAlign: TextAlign.center,
+                      // سطر واحد و«…»: اسم مستخدم طويل كان بيكسر من نص
+                      // الكلمة على 320 مع تكبير 1.3 («…_202» / «6»).
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: context.typography.caption.copyWith(
                         color: context.colors.textSecondary,
                       ),
@@ -849,6 +882,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _username,
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 trailing: const Icon(Icons.edit_outlined, size: 20),
                 onTap: _busy ? null : _editUsername,
@@ -859,16 +894,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   color: _phoneLinked ? context.colors.success : context.colors.primary,
                 ),
                 title: const Text('رقم الموبايل'),
-                subtitle: Text(
-                  _phoneLinked
-                      ? 'مربوط — بصمة بس، الرقم مش متخزن'
-                      : 'اربطه عشان تلاقي أصحابك',
-                ),
+                subtitle: Text(_phoneSubtitle),
                 trailing: Icon(
                   _phoneLinked ? Icons.link_off : Icons.add_link,
                   size: 20,
                 ),
-                onTap: _busy ? null : _linkPhone,
+                // لو التأكد فشل، اللمسة بتحاول تاني بدل ما تفتح حوار ربط
+                // على مستخدم إحنا مش عارفين حالته.
+                onTap: _busy
+                    ? null
+                    : (_phoneState == _PhoneState.failed
+                        ? () => unawaited(_loadPhoneState())
+                        : _linkPhone),
               ),
             ]),
             const SizedBox(height: Space.u24),
@@ -886,14 +923,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 secondary: Icon(Icons.people_outline, color: context.colors.primary),
                 title: const Text('إيجاد الأصحاب من التليفونات'),
                 subtitle: Text(
-                  _contactsDiscovery
-                      ? 'مفتوحة — بصمات أرقام بس، والغرض إيجاد الأصحاب'
-                      : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
+                  !_contactsKnown
+                      ? 'بيتأكد…'
+                      : _contactsDiscovery
+                          ? 'مفتوحة — بصمات أرقام بس، والغرض إيجاد الأصحاب'
+                          : 'مقفولة — مش بيطلع أي حاجة من تليفوناتك',
                   style: context.texts.bodySmall,
                 ),
                 value: _contactsDiscovery,
                 activeColor: context.colors.primary,
-                onChanged: (value) async {
+                // المفتاح مش بيتحرك قبل ما نعرف حالته الحقيقية.
+                onChanged: !_contactsKnown ? null : (value) async {
                   if (value) {
                     final ok = await _confirmContactsDiscovery();
                     if (!ok) return;
