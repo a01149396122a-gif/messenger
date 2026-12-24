@@ -146,7 +146,7 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('deleteMyMessages')), isEmpty);
   });
 
-  testWidgets('رسالة محذوفة: مفيش حذف تاني ومفيش تعديل', (tester) async {
+  testWidgets('رسالة محذوفة: مفيش قائمة رسالة خالص', (tester) async {
     await _open(
       tester,
       _msg(
@@ -156,9 +156,14 @@ void main() {
     );
     await _openMenu(tester, 'رسالة محذوفة');
 
+    // واتساب مش بيعرض منيو على رسالة محذوفة — ولا تحديد ولا رد ولا أي بند.
     expect(find.text('حذف للجميع'), findsNothing);
     expect(find.text('حذف عندي'), findsNothing);
     expect(find.text('تعديل'), findsNothing);
     expect(find.text('احفظ الرسالة'), findsNothing);
+    expect(find.text('تحديد رسايل'), findsNothing);
+    expect(find.text('رد على الرسالة'), findsNothing);
+    expect(find.byType(ListTile), findsNothing,
+        reason: 'مفيش قائمة أصلًا على رسالة محذوفة');
   });
 }

@@ -3622,6 +3622,10 @@ class _ChatScreenState extends State<ChatScreen>
     final Offset? at = _pressAt;
     _pressAt = null;
     if (message.type == 'system') return;
+    // رسالة متحذوفة: مفيش قائمة خالص، زي واتساب (وjacd007/chatx
+    // chat_view.dart:1509 بيرجّع قايمة فاضية للحالة دي). قبل كده كانت
+    // بتعرض «تحديد رسايل» و«رد على الرسالة» على رسالة اتحذفت.
+    if (message.isDeleted) return;
     if (_actionsTooSoon()) return;
 
     // فتح القائمة حدث كبير: نبضة متوسطة، مش نقرة خفيفة.
