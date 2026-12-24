@@ -119,11 +119,15 @@ class AppTheme {
     onDanger: Color(0xFF2B0808),
     warning: Color(0xFFFBBF24),
     onWarning: Color(0xFF291A02),
-    bubbleIncomingBg: Color(0xFF162724),
-    bubbleIncomingText: Color(0xFFEDF3F1),
-    bubbleIncomingMeta: Color(0xFF9BAAB3),
-    bubbleIncomingLink: Color(0xFF25D3B0),
-    bubbleOutgoingBg: Color.fromRGBO(0x14, 0x4D, 0x37, 0.85),
+    // نفس ألوان واتساب الداكن بالحرف: الواردة رمادي-أزرق والصادرة أخضر.
+    // قبل كده الاتنين كانوا أخضر غامق قريب جدًا، فالمستخدم (والفحص) مكانش
+    // بيفرّق بين الصادرة والواردة غير بالمحاذاة. والصادرة كانت بـalpha 0.85
+    // فبتتلوّن حسب النقش اللي وراها — بقيت معتمة وثابتة.
+    bubbleIncomingBg: Color(0xFF202C33),
+    bubbleIncomingText: Color(0xFFE9EDEF),
+    bubbleIncomingMeta: Color(0xFF8696A0),
+    bubbleIncomingLink: Color(0xFF53BDEB),
+    bubbleOutgoingBg: Color(0xFF005C4B),
     bubbleOutgoingText: Color(0xFFF2FAF7),
     bubbleOutgoingMeta: Color(0xFFCBE3DC),
     bubbleOutgoingLink: Color(0xFF99F6E4),
