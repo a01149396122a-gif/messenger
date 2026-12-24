@@ -11,12 +11,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:messenger/data/contact_match_service.dart';
 import 'package:messenger/data/models/chat_summary.dart';
+import 'package:messenger/data/sticker_store.dart';
 import 'package:messenger/data/models/message.dart';
 import 'package:messenger/features/chat/chat_screen.dart';
 import 'package:messenger/features/chat/group_info_screen.dart';
 import 'package:messenger/features/chat/group_name_screen.dart';
 import 'package:messenger/features/chat/new_group_screen.dart';
 import 'package:messenger/features/chat/sticker_pack_preview_screen.dart';
+import 'package:messenger/features/chat/sticker_picker_sheet.dart';
+import 'package:messenger/features/report/report_screen.dart';
 import 'package:messenger/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -107,6 +110,93 @@ class _GroupSpyRepository extends FakeRepository {
     return super.createGroupChat(title, memberUids);
   }
 }
+
+/// نفس `_openInfo` بس بشاشة أطول: تاب الإعدادات فيه صفوف تحت بعضها،
+/// والشاشة القصيرة بتخلي آخر صفوف بره الشاشة.
+Future<FakeRepository> _openInfoTall(
+  WidgetTester tester, {
+  ChatSummary? chat,
+}) async {
+  final ChatSummary group = chat ?? groupChat();
+  final FakeRepository repo = FakeRepository(
+    chats: <ChatSummary>[group],
+    messages: <String, List<ChatMessage>>{group.id: <ChatMessage>[]},
+  );
+  tester.view.physicalSize = const Size(412, 1700);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(_wrap(GroupInfoScreen(
+    repository: repo,
+    chat: group,
+    me: repo.me,
+  )));
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+/// بيفتح تاب «الإعدادات» جوه معلومات المجموعة.
+Future<void> _openSettingsTab(WidgetTester tester) async {
+  await tester.tap(find.descendant(
+    of: find.byType(TabBar),
+    matching: find.text('الإعدادات'),
+  ));
+  await tester.pumpAndSettle();
+}
+
+/// مخزن ملصقات مزيّف: بيرجّع حزمة المستخدم ويسجّل النداءات.
+class _FakeStickerStore extends StickerStore {
+  _FakeStickerStore(this._packs);
+
+  final List<StickerPack> _packs;
+  final List<String> deleted = <String>[];
+
+  @override
+  Future<List<StickerPack>> installedPacks() async => _packs;
+
+  @override
+  Future<List<String>> favoriteStickerIds() async => <String>[];
+
+  @override
+  Future<void> deleteSticker(String stickerId) async {
+    deleted.add(stickerId);
+    for (final pack in _packs) {
+      pack.stickers.removeWhere((StickerItem s) => s.id == stickerId);
+    }
+  }
+}
+
+/// مجموعة بدوري أنا وإعداد «من يقدر يبعت» اللي أنا محتاجه.
+ChatSummary _groupAs(ChatRole role, {String? sendPermission}) => ChatSummary(
+      id: 'group-1',
+      type: ChatType.group,
+      title: 'الشلة',
+      myRole: role,
+      seq: 2,
+      sendPermission: sendPermission,
+      members: <ChatMemberInfo>[
+        ChatMemberInfo(
+            userId: 'me',
+            role: role,
+            username: 'abdullah',
+            displayName: 'عبدالله'),
+        ChatMemberInfo(
+            userId: 'friend',
+            role: role == ChatRole.member ? ChatRole.admin : ChatRole.member,
+            username: 'sara',
+            displayName: 'سارة'),
+      ],
+      lastMessageText: 'أهلاً',
+      lastMessageAt: DateTime.now(),
+    );
+
+StickerPack _userPack(String id, String name, int count) => StickerPack(
+      id: id,
+      name: name,
+      stickers: <StickerItem>[
+        for (var i = 0; i < count; i++)
+          StickerItem(id: '$id-$i', path: 'https://example.invalid/$id-$i.webp'),
+      ],
+    );
 
 void _verdict(String behavior, String token, String detail) {
   // ignore: avoid_print
@@ -542,5 +632,157 @@ void main() {
     expect(find.byType(GridView), findsWidgets,
         reason: 'شبكة ملصقات الحزمة فاضية');
     _verdict('ضغط مطوّل على ملصق', 'شغال', 'شيت + عرض الحزمة');
+  });
+
+  // ─────────────────── مسارات جديدة: إعدادات وأدوار وملصقات ───────────────────
+
+  testWidgets('إشعارات المجموعة: الكتم بيتحفظ على السيرفر', (tester) async {
+    final repo = await _openInfo(tester);
+    await _openSettingsTab(tester);
+    final Finder row = find.byKey(const ValueKey<String>('group_notifications_row'));
+    expect(row, findsOneWidget, reason: 'صف «إشعارات المجموعة» مش موجود');
+    expect(find.descendant(of: row, matching: find.text('مفعّلة')),
+        findsOneWidget,
+        reason: 'الحالة الابتدائية مش «مفعّلة»');
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('mute_option_٨ ساعات')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatMute:group-1'),
+        reason: 'الكتم ماناداش setChatMute');
+    expect(find.descendant(of: row, matching: find.text('مكتومة ٨ ساعات')),
+        findsOneWidget,
+        reason: 'الصف مابيّنش إن المجموعة اتكتمت');
+    _verdict('إشعارات المجموعة', 'شغال', 'setChatMute + الصف بيقول «مكتومة ٨ ساعات»');
+  });
+
+  testWidgets('من يقدر يبعت: الصف للمشرف والاختيار بيتحفظ', (tester) async {
+    final ChatSummary withPerm =
+        _groupAs(ChatRole.owner, sendPermission: ChatSendPermission.all);
+    final repo = await _openInfo(tester, chat: withPerm);
+    await _openSettingsTab(tester);
+    final Finder row =
+        find.byKey(const ValueKey<String>('group_send_permission_row'));
+    expect(row, findsOneWidget,
+        reason: 'صف «من يقدر يبعت» مش ظاهر للمشرف مع إن العمود موجود');
+    expect(find.descendant(of: row, matching: find.text('كل المشاركين')),
+        findsOneWidget,
+        reason: 'القيمة الحالية مش معروضة');
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('send_permission_admins')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatSendPermission:group-1:admins'),
+        reason: 'الاختيار ماناداش setChatSendPermission');
+    expect(find.descendant(of: row, matching: find.text('المشرفين فقط')),
+        findsOneWidget,
+        reason: 'الصف مابيّنش القيمة الجديدة');
+    _verdict('من يقدر يبعت', 'شغال', 'setChatSendPermission:admins + الصف بيتحدّث');
+  });
+
+  testWidgets('من يقدر يبعت: مش بيظهر لغير المشرف', (tester) async {
+    await _openInfo(
+        tester,
+        chat: _groupAs(ChatRole.member,
+            sendPermission: ChatSendPermission.all));
+    await _openSettingsTab(tester);
+    expect(find.byKey(const ValueKey<String>('group_send_permission_row')),
+        findsNothing,
+        reason: 'عضو عادي شايف إعداد مش قادر يغيّره');
+    _verdict('من يقدر يبعت (عضو عادي)', 'شغال', 'الصف متخفي لغير المشرف');
+  });
+
+  testWidgets('قفل الكومبوزر للأعضاء لما «المشرفين فقط»', (tester) async {
+    await _openChat(
+        tester,
+        chat: _groupAs(ChatRole.member,
+            sendPermission: ChatSendPermission.admins));
+    expect(find.text('المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.'),
+        findsOneWidget,
+        reason: 'مفيش سطر بيقول للعضو ليه الكومبوزر مقفول');
+    expect(find.byType(TextField), findsNothing,
+        reason: 'العضو لسه عنده كومبوزر يكتب فيه');
+
+    // نفس المجموعة وأنا مشرف: الكومبوزر رجع.
+    await _openChat(
+        tester,
+        chat: _groupAs(ChatRole.admin,
+            sendPermission: ChatSendPermission.admins));
+    expect(find.text('المشرفين بس اللي يقدروا يبعتوا في المجموعة دي.'),
+        findsNothing,
+        reason: 'المشرف كمان مقفول عليه');
+    expect(find.byType(TextField), findsWidgets,
+        reason: 'المشرف مالوش كومبوزر');
+    _verdict('قفل الكومبوزر للأعضاء', 'شغال',
+        'عضو مقفول برسالة واضحة، مشرف بيكتب');
+  });
+
+  testWidgets('إزالة ملصق: تأكيد → deleteSticker → بيختفي', (tester) async {
+    final store = _FakeStickerStore(<StickerPack>[_userPack('pack-a', 'حزمة أ', 2)]);
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_wrap(Scaffold(body: StickerPickerSheet(store: store))));
+    await _idle(tester, frames: 8);
+    await tester.tap(find.byKey(const ValueKey<String>('pack_tab_pack-a')));
+    await _idle(tester, frames: 6);
+    await tester.longPress(
+        find.byKey(const ValueKey<String>('sticker_tile_pack-a-0')));
+    await _idle(tester, frames: 10);
+    expect(find.byKey(const Key('sticker-action-delete')), findsOneWidget,
+        reason: 'صف «إزالة» مش في شيت الملصق');
+    await tester.tap(find.byKey(const Key('sticker-action-delete')));
+    await _idle(tester, frames: 10);
+    expect(find.text('تشيل الملصق؟'), findsOneWidget,
+        reason: 'مفيش تأكيد قبل الإزالة');
+    await tester.tap(find.text('شيله'));
+    await _idle(tester, frames: 10);
+    expect(store.deleted, <String>['pack-a-0'],
+        reason: 'الإزالة مانادتش deleteSticker');
+    expect(find.byKey(const ValueKey<String>('sticker_tile_pack-a-0')),
+        findsNothing,
+        reason: 'الملصق لسه في الشبكة بعد الإزالة');
+    _verdict('إزالة ملصق', 'شغال', 'تأكيد + deleteSticker + اختفى من الشبكة');
+  });
+
+  testWidgets('الرسائل ذاتية الاختفاء: بتتحفظ على السيرفر', (tester) async {
+    final repo = await _openInfoTall(tester);
+    await _openSettingsTab(tester);
+    final Finder row = find.text('الرسائل ذاتية الاختفاء');
+    expect(row, findsOneWidget, reason: 'صف الاختفاء مش موجود');
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('٧ أيام').last);
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('setChatDisappearing:group-1:604800'),
+        reason: 'الاختفاء ماناداش setChatDisappearing');
+    expect(find.text('٧ أيام'), findsOneWidget,
+        reason: 'الصف مابيّنش المدة الجديدة');
+    _verdict('الرسائل ذاتية الاختفاء', 'شغال',
+        'setChatDisappearing:604800 + الصف بيتحدّث');
+  });
+
+  testWidgets('مسح محتوى الدردشة: تأكيد وبعدها clearChat', (tester) async {
+    final repo = await _openInfoTall(tester);
+    await _openSettingsTab(tester);
+    await tester.tap(find.text('مسح محتوى الدردشة'));
+    await tester.pumpAndSettle();
+    expect(find.text('تمسح المحادثة؟'), findsOneWidget,
+        reason: 'مفيش تأكيد قبل المسح');
+    await tester.tap(find.text('امسح'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('clearChat:group-1'),
+        reason: 'المسح ماناداش clearChat');
+    _verdict('مسح محتوى الدردشة', 'شغال', 'تأكيد + clearChat:group-1');
+  });
+
+  testWidgets('إبلاغ عن المجموعة: بيفتح شاشة الإبلاغ', (tester) async {
+    await _openInfoTall(tester);
+    await _openSettingsTab(tester);
+    await tester.tap(find.text('إبلاغ عن المجموعة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReportScreen), findsOneWidget,
+        reason: 'صف الإبلاغ مافتحش شاشة الإبلاغ');
+    _verdict('إبلاغ عن المجموعة', 'شغال', 'بيفتح ReportScreen');
   });
 }
