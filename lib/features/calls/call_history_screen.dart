@@ -315,7 +315,7 @@ class _CallRow extends StatelessWidget {
                                 ? context.colors.primary
                                 : context.colors.success),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: Space.u4),
                       Flexible(
                         child: Text(
                           '${_statusLabel(outgoing)} · $when',
