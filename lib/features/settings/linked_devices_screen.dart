@@ -297,7 +297,7 @@ class _DeviceRow extends StatelessWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(
                   Space.u8, Space.u2, Space.u8, Space.u2),
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.16),
+                color: colors.primary.withValues(alpha: Opacities.a16),
                 borderRadius: BorderRadius.circular(Radii.r8),
               ),
               child: Text(

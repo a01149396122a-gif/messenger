@@ -1788,7 +1788,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
     final String? chosen = await showMenu<String>(
       context: context,
       color: context.p.surface,
-      elevation: 8,
+      elevation: Elevations.menu,
       position: RelativeRect.fromRect(_overflowRect(), Offset.zero & size),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.r8),
@@ -2363,7 +2363,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       secondaryBackground: Container(
         color: context.colors.card,
         alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsetsDirectional.fromSTEB(0, 0, 24, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.u0, Space.u0, Space.u24, Space.u0),
         child: const Icon(Icons.archive_outlined),
       ),
       confirmDismiss: (DismissDirection direction) async {
@@ -2446,7 +2447,7 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
       // وصلت رسالة في المحادثة دي: الصف بيتلوّن بلون الإبراز.
       // المختار في وضع التحديد ليه لون التحديد، وهو الأهم.
       backgroundColor: _selectedIds.contains(chat.id)
-          ? context.colors.primary.withValues(alpha: 0.16)
+          ? context.colors.primary.withValues(alpha: Opacities.a16)
           : (_flashChatIds.contains(chat.id)
               ? context.colors.unreadHighlightBg
               : null),
@@ -2737,7 +2738,8 @@ class _ChatListScreenState extends State<ChatListScreen> with WidgetsBindingObse
           // لو الشريحة لسه ظاهرة.
           if (!_searching && !_showArchived && !_selecting)
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  Space.u16, Space.u8, Space.u16, Space.u4),
               child: ValueListenableBuilder<List<ChatListChip>>(
                 valueListenable: ChatListsPrefs.instance.chips,
                 builder: (BuildContext context,

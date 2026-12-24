@@ -904,6 +904,15 @@ abstract final class Sizes {
   static const double avatarMd = 52;
   static const double avatarLg = 64;
 
+  /// أيقونة الحالة الفارغة الكبيرة (شاشة الكاميرا من غير صورة).
+  static const double iconHero = 64;
+
+  /// سُمك حلقة التحميل الدائرية الصغيرة.
+  static const double spinnerStroke = 2;
+
+  /// ارتفاع صف حزمة في شيت الملصقات المطوّل.
+  static const double stickerRowHeight = 52;
+
   /// أفاتار صف قائمة المحادثات: عمود الأفاتار في الـAPK عرضه ٨٠dp
   /// (16 + 48 + 16) والـWDSProfilePhoto مقاس medium = 48dp.
   static const double listAvatar = 48;
@@ -1167,6 +1176,8 @@ abstract final class Opacities {
   static const double a12 = 0.12;
   static const double a14 = 0.14;
   static const double a16 = 0.16;
+  /// شفافية خلفية الإيموجي المختار في شريط التفاعل.
+  static const double a20 = 0.20;
   static const double a25 = 0.25;
   static const double a28 = 0.28;
   static const double a35 = 0.35;
@@ -2065,4 +2076,24 @@ extension AppTokensContext on BuildContext {
         fontFamily: texts.bodyLarge?.fontFamily,
         fontFamilyFallback: texts.bodyLarge?.fontFamilyFallback,
       );
+}
+
+/// ارتفاعات Material (ظل القوائم والحوارات).
+///
+/// القيم دي مش ظل مرسوم في التصميم، هي رقم `elevation` اللي Material بيحسب
+/// بيه ظله؛ بنسميه هنا عشان الشاشة ما تكتبش رقم.
+abstract final class Elevations {
+  /// قائمة منبثقة (`showMenu` / `PopupMenuButton`).
+  static const double menu = 8;
+}
+
+/// مقاسات نص صغيرة بتحتاجها شاشات مش مغطاة بتوكنز [AppTypography].
+///
+/// القيم هي نفس الأرقام اللي كانت مكتوبة في الشاشات، فمفيش تغيير بصري؛
+/// الاسم بقى في ملف الإعداد بدل ما يتكرر رقم في كل شاشة.
+abstract final class TypeSizes {
+  static const double s13 = 13;
+  static const double s14 = 14;
+  static const double s15 = 15;
+  static const double s16 = 16;
 }

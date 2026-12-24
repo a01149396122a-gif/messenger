@@ -821,9 +821,9 @@ class _MediaViewerState extends State<MediaViewer>
                           // كزاوية حادة، وعلى 12.5 بتتقري مربع. Noto Sans
                           // Arabic بيرسمها رقم واضح (نفس الخط اللي
                           // بيستخدمه نص الرسايل).
-                          style: context.typography.meta.copyWith(
-                            color: c.onMediaDim,
-                            fontFamily: AppFonts.chatFamily,
+                          style: digitText(
+                            context.typography.meta
+                                .copyWith(color: c.onMediaDim),
                           ),
                         ),
                     ],
@@ -1182,7 +1182,8 @@ class _MediaViewerState extends State<MediaViewer>
         padding: EdgeInsets.all(context.spacing.xs),
         decoration: selected
             ? BoxDecoration(
-                color: context.colors.accentGold.withValues(alpha: 0.2),
+                color: context.colors.accentGold
+                    .withValues(alpha: Opacities.a20),
                 shape: BoxShape.circle,
               )
             : null,

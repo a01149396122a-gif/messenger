@@ -106,10 +106,11 @@ class _CameraScreenState extends State<CameraScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(Icons.photo_camera_outlined, size: 64),
-                  const SizedBox(height: 16),
+                  const Icon(Icons.photo_camera_outlined,
+                      size: Sizes.iconHero),
+                  const SizedBox(height: Space.u16),
                   const Text('صوّر صورة وابعتها في أي محادثة'),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: Space.u16),
                   FilledButton.icon(
                     onPressed: _capture,
                     icon: const Icon(Icons.camera_alt),
@@ -147,7 +148,7 @@ class _CameraScreenState extends State<CameraScreen> {
                     const Divider(height: 1),
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
-                          16, 12, 16, 6),
+                          Space.u16, Space.u12, Space.u16, Space.u6),
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: Text('ابعت لمين؟',

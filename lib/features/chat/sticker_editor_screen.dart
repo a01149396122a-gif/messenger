@@ -354,7 +354,9 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
                   ? SizedBox(
                       width: context.sizes.iconMd,
                       height: context.sizes.iconMd,
-                      child: const CircularProgressIndicator(strokeWidth: 2),
+                      child: const CircularProgressIndicator(
+                        strokeWidth: Sizes.spinnerStroke,
+                      ),
                     )
                   : const Text('حفظ'),
             ),
@@ -381,7 +383,7 @@ class _CropFramePainter extends CustomPainter {
     final Paint thin = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = line
-      ..color = color.withValues(alpha: 0.35);
+      ..color = color.withValues(alpha: Opacities.a35);
     final Paint thick = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = line * 2

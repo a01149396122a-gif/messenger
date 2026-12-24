@@ -429,7 +429,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                     autofocus: true,
                     onChanged: (value) => setState(() => _query = value),
                     style: context.typography.body.copyWith(
-                      fontSize: 14,
+                      fontSize: TypeSizes.s14,
                       color: context.colors.textPrimary,
                     ),
                     decoration: InputDecoration(
@@ -707,7 +707,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                   Text(
                     'إدارة الملصقات',
                     style: sheetContext.typography.listTitle.copyWith(
-                      fontSize: 16,
+                      fontSize: TypeSizes.s16,
                       color: sheetContext.colors.textPrimary,
                     ),
                   ),

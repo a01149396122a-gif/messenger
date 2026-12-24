@@ -1285,7 +1285,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.r12),
       ),
-      elevation: 8,
+      elevation: Elevations.menu,
       icon: Icon(Icons.more_vert, color: context.colors.textPrimary),
       onSelected: (value) {
         switch (value) {

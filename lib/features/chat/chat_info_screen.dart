@@ -180,7 +180,9 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                       ? const SizedBox(
                           width: Sizes.iconSm,
                           height: Sizes.iconSm,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: const CircularProgressIndicator(
+                            strokeWidth: Sizes.spinnerStroke,
+                          ),
                         )
                       : null,
                   onTap: _busy ? null : _pickDisappearing,

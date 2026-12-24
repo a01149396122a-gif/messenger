@@ -188,7 +188,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.typography.listTitle.copyWith(
-                fontSize: 15,
+                fontSize: TypeSizes.s15,
                 color: context.colors.textPrimary,
               ),
             ),
@@ -197,7 +197,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
           Text(
             '${widget.pack.stickers.length}',
             style: context.typography.subtitle.copyWith(
-              fontSize: 14,
+              fontSize: TypeSizes.s14,
               color: context.colors.textSecondary,
             ),
           ),
@@ -227,7 +227,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
       key: key,
       onTap: onTap,
       child: SizedBox(
-        height: 52,
+        height: Sizes.stickerRowHeight,
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: Space.u16,
@@ -238,7 +238,7 @@ class _StickerActionSheetState extends State<_StickerActionSheet> {
                 child: Text(
                   label,
                   style: context.typography.listTitle.copyWith(
-                    fontSize: 15,
+                    fontSize: TypeSizes.s15,
                     color: color ?? context.colors.textPrimary,
                   ),
                 ),

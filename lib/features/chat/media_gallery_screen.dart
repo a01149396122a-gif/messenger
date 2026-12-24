@@ -296,7 +296,7 @@ class _ChipStrip extends StatelessWidget {
             final selected = i == index;
             return Material(
               color: selected
-                  ? c.accentGold.withValues(alpha: 0.16)
+                  ? c.accentGold.withValues(alpha: Opacities.a16)
                   : Colors.transparent,
               shape: StadiumBorder(
                 side: BorderSide(

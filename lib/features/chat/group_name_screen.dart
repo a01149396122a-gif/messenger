@@ -141,7 +141,7 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
                     onSubmitted: (_) => _save(),
                     onChanged: (_) => setState(() {}),
                     style: context.typography.body.copyWith(
-                      fontSize: 16,
+                      fontSize: TypeSizes.s16,
                       color: context.colors.textPrimary,
                     ),
                     decoration: InputDecoration(
@@ -167,7 +167,7 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
                 Text(
                   Ar.number(_remaining),
                   style: context.typography.subtitle.copyWith(
-                    fontSize: 13,
+                    fontSize: TypeSizes.s13,
                     color: context.colors.textSecondary,
                   ),
                 ),
@@ -201,7 +201,7 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
                     child: Text(
                       'إلغاء',
                       style: context.typography.listTitle.copyWith(
-                        fontSize: 15,
+                        fontSize: TypeSizes.s15,
                         color: context.colors.textSecondary,
                       ),
                     ),
@@ -213,7 +213,7 @@ class _GroupNameScreenState extends State<GroupNameScreen> {
                     child: Text(
                       'موافق',
                       style: context.typography.listTitle.copyWith(
-                        fontSize: 15,
+                        fontSize: TypeSizes.s15,
                         color: _busy || !_changed || _tooLong
                             ? context.colors.textDisabled
                             : context.colors.primary,

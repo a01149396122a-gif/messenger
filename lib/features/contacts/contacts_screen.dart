@@ -825,7 +825,7 @@ class _ContactRow extends StatelessWidget {
                   vertical: Space.u2,
                 ),
                 decoration: BoxDecoration(
-                  color: context.colors.primary.withValues(alpha: 0.14),
+                  color: context.colors.primary.withValues(alpha: Opacities.a14),
                   borderRadius: BorderRadius.circular(Radii.pill),
                 ),
                 child: Text(

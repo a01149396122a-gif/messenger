@@ -152,8 +152,10 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    // الشاشة بقت أطول من الفيو، وListView(children:) بيبني العناصر
+    // اللي في الفيو بس — فالصف مش موجود في الشجرة قبل التمرير.
     final Finder row = find.widgetWithText(SettingsTile, 'القوائم');
-    await tester.ensureVisible(row);
+    await tester.scrollUntilVisible(row, 200);
     await tester.pumpAndSettle();
     await tester.tap(row);
     await tester.pumpAndSettle();
