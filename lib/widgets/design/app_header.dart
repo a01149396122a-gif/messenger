@@ -186,6 +186,10 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final hasAvatar =
         avatarWidget != null || avatar != null || initials != null;
     final search = this.search;
+    // سطر حالة فاضي ('') مش «مفيش سطر حالة»: الـColumn كان بيفضل محجوز
+    // ليه سطر كامل، فالعنوان كان بيطلع فوق منتصف الأفاتار بـ٩٫٤dp
+    // (مقاس على 1080×2400). الشرط على المحتوى مش على null بس.
+    final hasSubtitle = subtitle != null && subtitle!.trim().isNotEmpty;
 
     return Material(
       // الشاشات اللي خلفيتها هي خلفية الثيم (زي قائمة الشات في
@@ -291,9 +295,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                               mainAxisSize: MainAxisSize.min,
                               // من غير سطر حالة، الاسم لازم يتمركز رأسياً مع
                               // الصورة الشخصية — كان بيتحاذى تحت فبيطلع فوقها.
-                              mainAxisAlignment: subtitle == null
-                                  ? MainAxisAlignment.center
-                                  : MainAxisAlignment.end,
+                              mainAxisAlignment: hasSubtitle
+                                  ? MainAxisAlignment.end
+                                  : MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Row(
@@ -334,7 +338,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                                     ),
                                   ],
                                 ),
-                                if (subtitle != null)
+                                if (hasSubtitle)
                                   _TitleIn(
                                     animate: animateTitle,
                                     child: Text(
