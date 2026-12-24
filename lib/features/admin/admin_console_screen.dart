@@ -122,7 +122,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
             Expanded(
               child: TabBarView(
                 children: <Widget>[
-                  AdminUsersTab(admin: _admin),
+                  AdminUsersTab(admin: _admin, canModerate: _role == 'owner'),
                   AdminReportsTab(
                     chat: widget.chat,
                     reports: _reports,
@@ -136,6 +136,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                   AdminChatsTab(
                     admin: _admin,
                     showAccessLog: _role == 'owner',
+                    canModerate: _role == 'owner',
                   ),
                   AdminStatsTab(admin: _admin),
                 ],

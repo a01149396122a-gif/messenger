@@ -17,9 +17,16 @@ import 'admin_user_detail_screen.dart';
 /// التسجيل، آخر ظهور، عدد الرسايل، حالة الحساب). البحث بيتبعت للسيرفر
 /// زي ما هو — مفيش فلترة محلية بتوعد بنتايج مش موجودة.
 class AdminUsersTab extends StatefulWidget {
-  const AdminUsersTab({super.key, required this.admin});
+  const AdminUsersTab({
+    super.key,
+    required this.admin,
+    this.canModerate = false,
+  });
 
   final AdminRepository admin;
+
+  /// المالك بس اللي بيحظر/يعلّق/يمسح جلسات — المشرف بيشوف بس.
+  final bool canModerate;
 
   @override
   State<AdminUsersTab> createState() => _AdminUsersTabState();
@@ -66,6 +73,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
           admin: widget.admin,
           userId: user.id,
           initial: user,
+          canModerate: widget.canModerate,
         ),
       ),
     );

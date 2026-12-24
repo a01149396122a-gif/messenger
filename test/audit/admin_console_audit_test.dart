@@ -36,6 +36,26 @@ AdminUser _user({
 
 /// ريبو إدارة مزيّف: كل نداء بيتسجّل باسمه، وكل كتابة ليها سطرها الخاص.
 class _FakeAdmin implements AdminRepository {
+
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    calls.add('delete:$messageId:${reason ?? ''}');
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    calls.add('blockPhone:$phone');
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    calls.add('unblockPhone:$phone');
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
+
   _FakeAdmin({this.admin = true, this.role = 'owner'});
 
   bool admin;

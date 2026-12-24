@@ -30,11 +30,16 @@ class AdminChatViewerScreen extends StatefulWidget {
     required this.admin,
     required this.chatId,
     this.title = 'محادثة',
+    this.canModerate = false,
   });
 
   final AdminRepository admin;
   final String chatId;
   final String title;
+
+  /// الحظر ومسح الرسالة للمالك بس (patch_149). المشرف بيقرا بس،
+  /// والأزرار مابتظهرش أصلًا.
+  final bool canModerate;
 
   @override
   State<AdminChatViewerScreen> createState() => _AdminChatViewerScreenState();
@@ -50,6 +55,10 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
   /// آخر حساب اتحظر من الشاشة دي — بيتعرض شريط تأكيد تحته.
   String _bannedName = '';
   String? _bannedSenderId;
+
+  /// رسايل اتمسحت من الشاشة دي — بتظهر «اتمسحت للمخالفة» من غير ما نعيد
+  /// تحميل الصفحة كلها.
+  final Set<String> _deleted = <String>{};
 
   @override
   void initState() {
@@ -318,8 +327,56 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
     );
   }
 
+  Future<void> _deleteMessage(AdminChatMessage message) async {
+    if (_busy || !widget.canModerate) return;
+
+    final bool? sure = await showAppDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('تمسح الرسالة؟'),
+        content: const Text(
+            'حذف ناعم: الرسالة بتتشال من المحادثة للمستخدمين، والملف '
+            'بيفضل في التخزين. الحذف بيتسجّل في سجل الوصول.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          destructiveTextButton(
+            dialogContext,
+            label: 'امسح',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    final String? reason = await showAppDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) =>
+          const _BanReasonDialog(title: 'سبب مسح الرسالة (اختياري)'),
+    );
+    if (reason == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await widget.admin.deleteMessage(message.id, reason: reason);
+      if (!mounted) return;
+      setState(() => _deleted.add(message.id));
+      _toast('الرسالة اتمسحت');
+    } catch (_) {
+      if (!mounted) return;
+      _toast('المسح ماحصلش — جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _row(BuildContext context, AdminChatMessage message) {
-    final bool canBan = message.senderId != null &&
+    final bool deleted = message.isDeleted || _deleted.contains(message.id);
+    final bool canBan = widget.canModerate &&
+        message.senderId != null &&
         message.senderId!.isNotEmpty &&
         message.senderId != _myId &&
         message.senderId != _bannedSenderId &&
@@ -362,12 +419,24 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
                     color: settingsDanger(context),
                   ),
                 ),
+              if (widget.canModerate && !deleted)
+                IconButton(
+                  tooltip: 'امسح الرسالة',
+                  onPressed: () => unawaited(_deleteMessage(message)),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: Sizes.iconSm,
+                    color: settingsDanger(context),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: Space.u4),
-          if (message.isDeleted)
+          if (deleted)
             Text(
-              'رسالة محذوفة',
+              _deleted.contains(message.id)
+                  ? 'اتمسحت للمخالفة'
+                  : 'رسالة محذوفة',
               style: context.texts.bodyMedium
                   ?.copyWith(color: context.colors.textSecondary),
             )
@@ -388,7 +457,9 @@ class _AdminChatViewerScreenState extends State<AdminChatViewerScreen> {
 
 /// حوار سبب الحظر — الـcontroller ملك الحوار عشان مايتستخدمش بعد التخلص منه.
 class _BanReasonDialog extends StatefulWidget {
-  const _BanReasonDialog();
+  const _BanReasonDialog({this.title = 'سبب الحظر (اختياري)'});
+
+  final String title;
 
   @override
   State<_BanReasonDialog> createState() => _BanReasonDialogState();
@@ -406,7 +477,7 @@ class _BanReasonDialogState extends State<_BanReasonDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('سبب الحظر (اختياري)'),
+      title: Text(widget.title),
       content: TextField(
         controller: _controller,
         autofocus: true,

@@ -348,6 +348,26 @@ class AdminAccessEntry {
   }
 }
 
+/// رقم ممنوع من إنشاء حساب (`admin_blocked_phones`، patch_149).
+class BlockedPhone {
+  const BlockedPhone({required this.phone, this.reason, this.createdAt});
+
+  final String phone;
+  final String? reason;
+  final DateTime? createdAt;
+
+  static BlockedPhone? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final String phone = _text(raw['phone_e164']);
+    if (phone.isEmpty) return null;
+    return BlockedPhone(
+      phone: phone,
+      reason: _textOrNull(raw['reason']),
+      createdAt: _date(raw['created_at']),
+    );
+  }
+}
+
 String _text(Object? value) => value is String ? value : '';
 
 String? _textOrNull(Object? value) {

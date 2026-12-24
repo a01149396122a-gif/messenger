@@ -21,6 +21,7 @@ class AdminChatsTab extends StatefulWidget {
     required this.admin,
     this.initialQuery = '',
     this.showAccessLog = false,
+    this.canModerate = false,
   });
 
   final AdminRepository admin;
@@ -30,6 +31,9 @@ class AdminChatsTab extends StatefulWidget {
 
   /// سجل الوصول بيظهر للمالك بس.
   final bool showAccessLog;
+
+  /// الحظر ومسح الرسالة للمالك بس.
+  final bool canModerate;
 
   @override
   State<AdminChatsTab> createState() => _AdminChatsTabState();
@@ -77,6 +81,7 @@ class _AdminChatsTabState extends State<AdminChatsTab> {
           admin: widget.admin,
           chatId: hit.chatId,
           title: hit.title.isEmpty ? 'محادثة' : hit.title,
+          canModerate: widget.canModerate,
         ),
       ),
     );

@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_empty_state.dart';
 import '../settings/settings_widgets.dart';
+import 'admin_blocked_phones_screen.dart';
 import 'admin_chats_tab.dart';
 import 'admin_models.dart';
 import 'admin_repository.dart';
@@ -23,6 +24,7 @@ class AdminUserDetailScreen extends StatefulWidget {
     required this.admin,
     required this.userId,
     this.initial,
+    this.canModerate = false,
   });
 
   final AdminRepository admin;
@@ -30,6 +32,10 @@ class AdminUserDetailScreen extends StatefulWidget {
 
   /// الصف اللي جاي من القايمة — بيتعرض فورًا لحد ما التفاصيل توصل.
   final AdminUser? initial;
+
+  /// المالك بس اللي بيحظر/يعلّق/يمسح جلسات (patch_149). المشرف بيشوف
+  /// التفاصيل بس، والأزرار مابتظهرش أصلًا مش بتتقفل.
+  final bool canModerate;
 
   @override
   State<AdminUserDetailScreen> createState() => _AdminUserDetailScreenState();
@@ -222,7 +228,22 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
               _info(context, detail),
               const SizedBox(height: Space.u16),
               const SettingsSectionLabel('الإجراءات'),
-              SettingsCard(
+              if (!widget.canModerate)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    Space.u16,
+                    Space.u0,
+                    Space.u16,
+                    Space.u8,
+                  ),
+                  child: settingsErrorBar(
+                    context,
+                    'الحظر والإجراءات دي للمالك بس — إنت بتشوف التفاصيل '
+                    'قراءة فقط.',
+                  ),
+                ),
+              if (widget.canModerate)
+                SettingsCard(
                 children: <Widget>[
                   SettingsTile(
                     icon: Icons.block_rounded,
@@ -263,6 +284,17 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                                   ? AdminUserState.active
                                   : AdminUserState.suspended,
                             )),
+                  ),
+                  SettingsTile(
+                    icon: Icons.phone_disabled_rounded,
+                    title: 'أرقام ممنوعة من التسجيل',
+                    subtitle: 'منع رقم من إنشاء حساب جديد',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AdminBlockedPhonesScreen(admin: widget.admin),
+                      ),
+                    ),
                   ),
                   SettingsTile(
                     icon: Icons.forum_outlined,

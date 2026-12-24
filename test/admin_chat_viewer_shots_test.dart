@@ -91,6 +91,24 @@ class _ShotAdmin implements AdminRepository {
   @override
   Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
       const <AdminAccessEntry>[];
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    calls.add('delete:$messageId:${reason ?? ''}');
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    calls.add('blockPhone:$phone');
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    calls.add('unblockPhone:$phone');
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
 }
 
 Future<GlobalKey> _pump(WidgetTester tester, Widget home) async {
@@ -155,6 +173,7 @@ void main() {
         admin: admin,
         chatId: 'chat-1',
         title: 'منى سليم · عبدالله',
+        canModerate: true,
       ),
     );
     await tester.tap(find.byTooltip('احظر منى سليم').first);
@@ -169,5 +188,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(admin.calls, isNotEmpty);
     await _capture(tester, key, 'chat_viewer_banned_412_dark');
+  });
+
+  testWidgets('لقطة: العارض للمالك (حظر + مسح)', (WidgetTester tester) async {
+    final GlobalKey key = await _pump(
+      tester,
+      AdminChatViewerScreen(
+        admin: _ShotAdmin(),
+        chatId: 'chat-1',
+        title: 'منى سليم · عبدالله',
+        canModerate: true,
+      ),
+    );
+    expect(find.byTooltip('امسح الرسالة'), findsWidgets);
+    await _capture(tester, key, 'chat_viewer_owner_412_dark');
+  });
+
+  testWidgets('لقطة: العارض للمشرف (قراءة بس)', (WidgetTester tester) async {
+    final GlobalKey key = await _pump(
+      tester,
+      AdminChatViewerScreen(
+        admin: _ShotAdmin(),
+        chatId: 'chat-1',
+        title: 'منى سليم · عبدالله',
+      ),
+    );
+    expect(find.byTooltip('امسح الرسالة'), findsNothing);
+    expect(find.byTooltip('احظر منى سليم'), findsNothing);
+    await _capture(tester, key, 'chat_viewer_admin_412_dark');
   });
 }

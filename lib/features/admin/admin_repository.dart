@@ -54,6 +54,16 @@ abstract class AdminRepository {
 
   /// سجل الوصول — للمالك بس (السيرفر بيرفض غير المالك).
   Future<List<AdminAccessEntry>> accessLog({int limit = 100});
+
+  /// حذف ناعم لرسالة مخالفة (deleted_at + سبب) — للمالك بس (patch_149).
+  Future<void> deleteMessage(String messageId, {String? reason});
+
+  /// منع رقم من إنشاء حساب جديد — للمالك بس.
+  Future<void> blockPhone(String phone, {String? reason});
+
+  Future<void> unblockPhone(String phone);
+
+  Future<List<BlockedPhone>> blockedPhones();
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -195,6 +205,45 @@ class SupabaseAdminRepository implements AdminRepository {
     return rows
         .map(AdminChatMessage.fromJson)
         .whereType<AdminChatMessage>()
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    await _client.rpc('admin_delete_message', params: <String, Object?>{
+      'p_message_id': messageId,
+      'p_reason':
+          reason == null || reason.trim().isEmpty ? null : reason.trim(),
+    });
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    await _client.rpc('admin_block_phone', params: <String, Object?>{
+      'p_phone': phone,
+      'p_reason':
+          reason == null || reason.trim().isEmpty ? null : reason.trim(),
+    });
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    await _client.rpc(
+      'admin_unblock_phone',
+      params: <String, Object?>{'p_phone': phone},
+    );
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async {
+    final Object? rows = await _client.rpc(
+      'admin_blocked_phones',
+      params: <String, Object?>{'p_limit': 200},
+    );
+    if (rows is! List) return const <BlockedPhone>[];
+    return rows
+        .map(BlockedPhone.fromJson)
+        .whereType<BlockedPhone>()
         .toList(growable: false);
   }
 

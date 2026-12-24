@@ -102,6 +102,25 @@ class _ViewerAdmin implements AdminRepository {
   }
 
   @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    calls.add('delete:$messageId:${reason ?? ''}');
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    calls.add('blockPhone:$phone');
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    calls.add('unblockPhone:$phone');
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
+
+  @override
   Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async {
     calls.add('log');
     return <AdminAccessEntry>[
@@ -159,7 +178,11 @@ void main() {
       final _ViewerAdmin admin = _ViewerAdmin();
       await _pump(
         tester,
-        AdminChatViewerScreen(admin: admin, chatId: 'chat-1'),
+        AdminChatViewerScreen(
+          admin: admin,
+          chatId: 'chat-1',
+          canModerate: true,
+        ),
       );
       // زرار «الأقدم» في آخر القايمة: ننزل له الأول.
       final Finder list = find.byType(ListView);
@@ -206,7 +229,11 @@ void main() {
       final _ViewerAdmin admin = _ViewerAdmin();
       await _pump(
         tester,
-        AdminChatViewerScreen(admin: admin, chatId: 'chat-1'),
+        AdminChatViewerScreen(
+          admin: admin,
+          chatId: 'chat-1',
+          canModerate: true,
+        ),
       );
       await tester.tap(find.byTooltip('احظر منى سليم'));
       await tester.pump();

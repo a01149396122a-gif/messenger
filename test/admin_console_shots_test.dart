@@ -87,6 +87,10 @@ final List<AdminUser> _users = <AdminUser>[
 ];
 
 class _ShotsAdmin implements AdminRepository {
+  /// كل نداء كتابة اتعمل — التستات بتتأكد إنه فاضي في مسارات القراءة.
+  final List<String> calls = <String>[];
+
+
   @override
   Future<String> myRole() async => 'owner';
 
@@ -108,6 +112,24 @@ class _ShotsAdmin implements AdminRepository {
   @override
   Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
       const <AdminAccessEntry>[];
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    calls.add('delete:$messageId:${reason ?? ''}');
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    calls.add('blockPhone:$phone');
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    calls.add('unblockPhone:$phone');
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
 
   @override
   Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async =>
@@ -207,6 +229,20 @@ class _ShotsReports implements ReportsRepository {
 
 
 class _ViewerAdmin implements AdminRepository {
+
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {}
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {}
+
+  @override
+  Future<void> unblockPhone(String phone) async {}
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
+
   @override
   Future<String> myRole() async => 'owner';
 

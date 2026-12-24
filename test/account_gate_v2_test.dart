@@ -18,6 +18,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String _dir = 'test/shots/admin_console';
 
 class _RoleAdmin implements AdminRepository {
+  /// كل نداء كتابة اتعمل — التستات بتتأكد إنه فاضي في مسارات القراءة.
+  final List<String> calls = <String>[];
+
+
   _RoleAdmin({this.role = 'admin'});
 
   final String role;
@@ -40,6 +44,24 @@ class _RoleAdmin implements AdminRepository {
   @override
   Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
       const <AdminAccessEntry>[];
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    calls.add('delete:$messageId:${reason ?? ''}');
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    calls.add('blockPhone:$phone');
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    calls.add('unblockPhone:$phone');
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
   @override
   Future<String> myRole() async => role;
   @override

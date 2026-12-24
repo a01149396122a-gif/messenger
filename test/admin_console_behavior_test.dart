@@ -132,6 +132,24 @@ class _FakeAdmin implements AdminRepository {
   @override
   Future<List<AdminAccessEntry>> accessLog({int limit = 100}) async =>
       const <AdminAccessEntry>[];
+  @override
+  Future<void> deleteMessage(String messageId, {String? reason}) async {
+    calls.add('delete:$messageId:${reason ?? ''}');
+  }
+
+  @override
+  Future<void> blockPhone(String phone, {String? reason}) async {
+    calls.add('blockPhone:$phone');
+  }
+
+  @override
+  Future<void> unblockPhone(String phone) async {
+    calls.add('unblockPhone:$phone');
+  }
+
+  @override
+  Future<List<BlockedPhone>> blockedPhones() async =>
+      const <BlockedPhone>[];
 
   @override
   Future<List<AdminUser>> searchUsers(String query, {int limit = 50}) async {
@@ -503,6 +521,11 @@ void main() {
         (WidgetTester tester) async {
       final _FakeAdmin admin = _FakeAdmin()..sessions = 4;
       await openDetail(tester, admin);
+      // الصف تحت «أرقام ممنوعة» — ننزل له بالكامل جوه الشاشة.
+      for (var i = 0; i < 4; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -200));
+        await tester.pump();
+      }
       await tester.tap(find.text('مسح الجلسات'));
       await tester.pumpAndSettle();
       expect(find.text('تمسح جلسات المستخدم؟'), findsOneWidget);
